@@ -19,6 +19,8 @@ import (
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -289,12 +291,16 @@ func ownerOf(live *roster, id string) owner {
 }
 
 func (b *backlog) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	err := b.act(ctx, ev)
+	var reply any
+	err := b.act(ctx, ev, func(path string) (err error) {
+		reply, err = editorcall.Open(ctx, b.h, ev, editorapi.OpenArgs{Path: path})
+		return err
+	})
 	b.render(ctx, ev.WorkspaceID)
-	return nil, err
+	return reply, err
 }
 
-func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
+func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent, open opener) error {
 	w := b.workspace(ev.WorkspaceID)
 	ev = b.fromView(w, ev)
 	user := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID}
@@ -481,7 +487,7 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if card, ok := docrender.CardID(item); ok && ev.Action == actOpenDoc {
 			return cardcall.Open(ctx, b.h, ev, card)
 		}
-		return b.refAction(ctx, ev, w, ev.NodeID, ev.Action, item)
+		return b.refAction(ctx, ev, w, ev.NodeID, ev.Action, item, open)
 	case ev.Slot == mainSlot && ev.NodeID == ownersNode && ev.Action == actOpenMove:
 		var ref string
 		if err := json.Unmarshal(ev.Value, &ref); err != nil {
@@ -691,7 +697,7 @@ func (b *backlog) noteToSave(w *workspaceUI, id, ver int, note string) bool {
 	return true
 }
 
-func (b *backlog) refAction(ctx context.Context, ev pluginsdk.UIEvent, w *workspaceUI, node, action, item string) error {
+func (b *backlog) refAction(ctx context.Context, ev pluginsdk.UIEvent, w *workspaceUI, node, action, item string, open opener) error {
 	workspaceID := ev.WorkspaceID
 	id := b.selected(w)
 	if action == actOpenDoc {
@@ -725,7 +731,7 @@ func (b *backlog) refAction(ctx context.Context, ev pluginsdk.UIEvent, w *worksp
 		if n < 0 || n >= len(t.Attachments) {
 			return fmt.Errorf("task #%d has no attachment %d", id, n)
 		}
-		return b.openAttachment(ctx, workspaceID, t.Attachments[n])
+		return b.openAttachment(ctx, workspaceID, t.Attachments[n], open)
 	case action == actUnlink:
 		t, err := b.store.get(ctx, workspaceID, id)
 		if err != nil {

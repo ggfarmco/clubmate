@@ -61,23 +61,10 @@ const (
 
 var errNoWorktree = errors.New("no worktree row")
 
-type terminalInstance struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Root    string `json:"root"`
-	Session string `json:"session"`
-	Exited  bool   `json:"exited"`
-}
-
-type terminalsEvent struct {
-	Workspace string             `json:"workspace"`
-	Instances []terminalInstance `json:"instances"`
-}
-
 type worktreeTools struct {
 	mu        sync.Mutex
 	nvim      map[string]map[string]string
-	terminals map[string][]terminalInstance
+	terminals map[string][]contract.TerminalInstance
 }
 
 func (t *worktreeTools) apply(topic string, payload json.RawMessage) (string, bool) {
@@ -99,12 +86,12 @@ func (t *worktreeTools) apply(topic string, payload json.RawMessage) (string, bo
 		t.nvim[ev.Workspace] = roots
 		return ev.Workspace, true
 	case terminalInstancesTopic:
-		var ev terminalsEvent
+		var ev contract.TerminalInstances
 		if json.Unmarshal(payload, &ev) != nil || ev.Workspace == "" {
 			return "", false
 		}
 		if t.terminals == nil {
-			t.terminals = map[string][]terminalInstance{}
+			t.terminals = map[string][]contract.TerminalInstance{}
 		}
 		t.terminals[ev.Workspace] = ev.Instances
 		return ev.Workspace, true
@@ -127,7 +114,7 @@ func (t *worktreeTools) of(workspaceID string) rowTools {
 
 type rowTools struct {
 	nvim      map[string]string
-	terminals []terminalInstance
+	terminals []contract.TerminalInstance
 	screen    contract.UIScreen
 	folders   []string
 	workspace string

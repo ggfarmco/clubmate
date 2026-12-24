@@ -1,0 +1,401 @@
+{
+  "id": "editors",
+  "name": "Editors",
+  "version": "0.1.0",
+  "icon": "curlybraces",
+  "protocol": 1,
+  "command": [
+    "editors"
+  ],
+  "contributes": {
+    "views": [
+      {
+        "slot": "editors.settings"
+      },
+      {
+        "slot": "editor-nvim.review"
+      }
+    ],
+    "commands": [
+      {
+        "id": "editors.open",
+        "provides": ["editor.open"],
+        "aliases": ["editor-nvim.open"],
+        "timeout": 60,
+        "title": "Open file",
+        "hidden": true,
+        "agent": true,
+        "description": "Open a file in the editor the user chose in Settings › Code and terminal, optionally at a line and column. Neovim is the choice until the user picks another one: there is one Neovim per worktree, and a file inside a git worktree of a workspace folder opens in that worktree's Neovim. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
+        "details": "Open a file in the chosen editor: Neovim, an editor of this Mac, or the user's own command.\n\nThe target: Neovim while it is on and nothing else is chosen; the chosen editor over its connection when it has one with the capability open, else through its command; the user's own command, in a Clubmate terminal or in its own window. It never falls back to another editor by itself.\n\nWho may start an editor outside Clubmate: the user, on the Mac. A press on the phone opens a file only inside Clubmate (Neovim or a Clubmate terminal). An agent gets an offer card. A cron job, a trigger and a graph step start none.\n\nArgs: path (required), line, col, focus; from (\"mac\" or \"phone\") is for a plugin that calls for the user.\n\nReply: null, {offered: true} for an agent, or {note} with a sentence for the user, such as that the editor is still opening.\n\nRefusals: No editor is chosen. / Neovim is off. / <name> is not on this Mac. Choose another editor in Settings › Code and terminal. / <name> was not found. Choose another command in Settings › Code and terminal. / <file> opens in <name>. Open it on the Mac.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "File to open; absolute, or relative to the shown worktree. Called by an agent, a relative path resolves against the agent's worktree first."},
+            "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
+            "col": {"type": "integer", "description": "1-based byte column on that line; 0 or absent puts the cursor at the line start. Ignored without line."},
+            "focus": {"type": "boolean", "description": "Also show Neovim and focus it, when the file opens there. Only when the user calls this; ignored for an agent, which only offers."},
+            "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
+          },
+          "required": [
+            "path"
+          ]
+        }
+      },
+      {
+        "id": "editors.locations",
+        "provides": ["editor.quickfix"],
+        "aliases": ["editor-nvim.quickfix"],
+        "timeout": 60,
+        "title": "Show a list of places",
+        "hidden": true,
+        "agent": true,
+        "description": "Show the given locations as a list in the chosen editor when it is connected and can show one, else in the workspace's Neovim (its quickfix list, on the Neovim screen). Called by an agent it changes and moves nothing: your transcript gets an offer card, the user's key on it fills the list and shows it, and the reply is {offered: true}. For a user call it returns once validated. The first item's path picks the worktree. At most 2 MiB of paths and text in all. Takes 1 to 10000 items; only items in the first 1000 distinct files are kept, and the title then gets \" (first 1000 files)\". When no editor can show a list it fails with No editor can show a list of places. Name them in your reply. Unknown fields are rejected.",
+        "args": {
+          "properties": {
+            "title": {"type": "string", "description": "List title, at most 512 chars without line breaks or NUL."},
+            "items": {
+              "type": "array",
+              "description": "Locations, 1 to 10000.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {"type": "string", "description": "Absolute file path, at most 4096 bytes, without line breaks or NUL."},
+                  "line": {"type": "integer", "description": "1-based line, 1 to 2147483647."},
+                  "col": {"type": "integer", "description": "1-based byte column up to 2147483647; 0 or absent for none."},
+                  "text": {"type": "string", "description": "Entry text, at most 512 chars, without NUL."}
+                },
+                "required": [
+                  "path",
+                  "line"
+                ]
+              }
+            },
+            "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
+          },
+          "required": [
+            "title",
+            "items"
+          ]
+        }
+      },
+      {
+        "id": "editors.selection",
+        "aliases": ["editor-nvim.selection"],
+        "title": "Current selection",
+        "hidden": true,
+        "agent": false,
+        "description": "The current or last selection of the editor in use: the connected editor that was active last in the shown worktree, else its Neovim: {path, startLine, endLine, text}. Lines count from 1. Fails with no selection when there is none or no such editor runs."
+      },
+      {
+        "id": "editors.reload",
+        "aliases": ["editor-nvim.checktime"],
+        "handles": ["git.worktree.switched"],
+        "title": "Reload changed files",
+        "hidden": true,
+        "agent": false,
+        "description": "Ask every editor of the workspace that is connected and can reload to read again the files under root that changed on disk. An editor that is not connected gets nothing; a no-op when none is.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute path whose files changed on disk."}
+          },
+          "required": [
+            "root"
+          ]
+        }
+      },
+      {
+        "id": "editors.guard-switch",
+        "handles": ["git.worktree.switching"],
+        "title": "Guard branch switch",
+        "hidden": true,
+        "agent": false,
+        "description": "Refuse a branch switch of the given root while a connected editor that announces unsaved has unsaved files inside it, with the name of the editor and the files. An editor that does not answer in 3 s refuses the switch too, by its name. Neovim guards its own files with editor-nvim.guard-switch.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute root path of the folder being switched."}
+          },
+          "required": [
+            "root"
+          ]
+        }
+      },
+      {
+        "id": "editors.state",
+        "title": "Editors in use",
+        "hidden": true,
+        "agent": false,
+        "scope": "app",
+        "description": "Which editor opens files and what opens reviews now: {open, places?, review, problem?, toolCards?}. open is {id, name, terminal?} or null, review is {id, name, counts, comparesItself?} or null; null means that the matching buttons are hidden, and problem says why in words. A change is published on the bus topic editors.changed.",
+        "details": "Which editor opens files and what opens reviews now, for the whole app.\n\nReply: {open, places?, review, problem?, toolCards?}.\n- open: {id, name, terminal?} or null. terminal is true when the editor runs in a Clubmate terminal. null: no editor, so a client hides its Open in … buttons.\n- places: {id, name} of the editor that shows a list of places: the chosen one when it is connected and can, else Neovim when it is on. Absent: none can.\n- review: {id, name, counts, comparesItself?} or null. counts is false for a tool that reports no viewed files and no comments. comparesItself is true for a command that gets only the worktree and chooses what to compare. null: Full diff and the review buttons are hidden.\n- problem: No editor is chosen. / Neovim is off. / <name> was not found.\n- toolCards: ids of the Factory cards whose review is open in a console program in a Clubmate terminal now. Absent: none.\n\nThe bus topic editors.changed says that the answer changed; read this command again then.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "editors.choose",
+        "title": "Choose an editor",
+        "hidden": true,
+        "agent": true,
+        "description": "Set what opens files, or what opens reviews, for the user: an editor on this Mac or a command of the user's own. Give editor or command, not both. Called by an agent it stores nothing: the command is checked, your transcript gets an offer card that shows it whole, only the user's press sets it, and the reply is {offered: true, name}. Use it when the user asks for their own editor in Clubmate; then offer one file with editor_open as a test. A file command needs {file} and may use {line}, {col} and {root} (the worktree). A review command runs in a Clubmate terminal and may use {range} (the changes, new files included; prefer it), {base}, {head} and {root}; {base} alone compares with the files on disk and does not list new untracked files. The command is split into words once and no shell runs: a placeholder inside a sh -c script is refused, pass it after the script: sh -c 'vi \"$1\"' sh {file}.",
+        "details": "Set what opens files (for files, the default) or reviews (for reviews).\n\nArgs: for; editor or command, one of the two; terminal, only for a file command.\n\nPlaceholders of a file command: {file} (required), {line} and {col} (1 when unknown, also inside a word: +{line}), {root}. Of a review command: {range} (<base>..<head>; for a working tree the head is a snapshot, so new files are in it), {base}, {head}, {root}. A review command with none of {range}, {base} and {head}, such as lazygit, is allowed: the program then gets the worktree only.\n\nReply: {offered: true, name} for an agent, {name} for the user.\n\nRefused, with no card: neither or both of editor and command; no {file}; {file}, {line} or {col} in a review command; an unknown placeholder; a placeholder inside the script of a shell; {file} or {root} in a word with a space, a quote or another sign of a script, such as nvim -c 'e {file}'; a program or an editor that is not on this Mac; a line break, a control character or a bidirectional character; terminal with for reviews; a console editor with terminal false (vi needs a terminal. Leave terminal out or set it to true.).\n\nThe user's press checks the command again. A newer card in the same session makes the older one void.",
+        "args": {
+          "properties": {
+            "for": {"type": "string", "description": "What to set: files (the default) or reviews.", "enum": [ "files", "reviews" ]},
+            "editor": {"type": "string", "description": "Id or name of an editor on this Mac, such as zed or neovim. Not with command."},
+            "command": {
+              "type": "string",
+              "description": "The whole command with its placeholders, on one line, such as vi +{line} {file} or git -c core.pager=delta diff {range}. Not with editor."
+            },
+            "terminal": {"type": "boolean", "description": "Run a file command in a Clubmate terminal (true) or in its own window (false). Absent: true for a console editor such as vi, nvim, hx or nano. Not with for reviews."}
+          }
+        }
+      },
+      {
+        "id": "editors.ask-agent",
+        "title": "Ask an agent to set up an editor command",
+        "agent": false,
+        "description": "Start an agent session that asks the user for their editor or review tool, finds its command, offers it with editors_choose and then offers one file as a test. Only the user can run it. Fails with no open workspace.",
+        "args": {
+          "properties": {
+            "for": {"type": "string", "description": "What to set up: files (the default) or reviews.", "enum": [ "files", "reviews" ]}
+          }
+        }
+      },
+      {
+        "id": "editors.link-open",
+        "scope": "app",
+        "title": "Connect an editor",
+        "hidden": true,
+        "agent": false,
+        "description": "Called by the bridge clubmate editor: register a connected editor with its whole present state, {instance, session?, protocol, editor: {name, version}, roots, capabilities, active: {path?, review?}, reviews?}. editor, active and reviews are JSON objects and are not declared in args. reviews has every review open now; left out it means not known and ends nothing, [] means none is open. The same instance replaces its older link. Returns {link, app, nrev}: the link id for the other link commands, the app version and the path of the nrev binary. Fails for another protocol version, naming both.",
+        "args": {
+          "properties": {
+            "instance": {"type": "string", "description": "Id of the editor process: the same after the bridge or the editor's plugin starts again, new when the editor starts again."},
+            "session": {"type": "string", "description": "Clubmate session the editor runs in, when it runs in one."},
+            "protocol": {"type": "integer", "description": "Protocol version of the bridge; 1."},
+            "roots": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Absolute folders open in the editor."
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What the editor can do: open, locations, selection, unsaved, reload, review."
+            }
+          },
+          "required": [
+            "instance",
+            "protocol"
+          ]
+        }
+      },
+      {
+        "id": "editors.link-next",
+        "scope": "app",
+        "title": "Wait for editor requests",
+        "hidden": true,
+        "agent": false,
+        "timeout": 30,
+        "description": "Called by the bridge: wait up to 20 s for requests to the editor with a number above after, which also confirms the earlier ones. Returns {requests: [{id, method, params, notification?}]}, empty when the time is over. Fails with unknown link after a restart; the bridge then calls editors.link-open again.",
+        "args": {
+          "properties": {
+            "link": {"type": "string", "description": "Link id from editors.link-open."},
+            "after": {"type": "integer", "description": "Number of the last request the bridge has; 0 at the start."}
+          },
+          "required": [
+            "link"
+          ]
+        }
+      },
+      {
+        "id": "editors.link-reply",
+        "scope": "app",
+        "title": "Answer an editor request",
+        "hidden": true,
+        "agent": false,
+        "description": "Called by the bridge: the editor's answer to one request, as result or as error {code, message} (JSON values, not declared in args). Fails with unknown link after a restart.",
+        "args": {
+          "properties": {
+            "link": {"type": "string", "description": "Link id from editors.link-open."},
+            "id": {"type": "integer", "description": "Number of the request from editors.link-next."}
+          },
+          "required": [
+            "link",
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "editors.link-notify",
+        "scope": "app",
+        "title": "Report from an editor",
+        "hidden": true,
+        "agent": false,
+        "description": "Called by the bridge: something the editor reports, editor/roots, editor/active, review/state or review/send, with its params (a JSON object, not declared in args). Answers before slow work starts. Fails with unknown link after a restart.",
+        "args": {
+          "properties": {
+            "link": {"type": "string", "description": "Link id from editors.link-open."},
+            "method": {"type": "string", "description": "Method of the editor protocol."}
+          },
+          "required": [
+            "link",
+            "method"
+          ]
+        }
+      },
+      {
+        "id": "editors.link-close",
+        "scope": "app",
+        "title": "Disconnect an editor",
+        "hidden": true,
+        "agent": false,
+        "description": "Called by the bridge when the editor has ended: drop its link. Its open reviews are kept.",
+        "args": {
+          "properties": {
+            "link": {"type": "string", "description": "Link id from editors.link-open."}
+          },
+          "required": [
+            "link"
+          ]
+        }
+      },
+      {
+        "id": "editors.review",
+        "aliases": ["editor-nvim.review"],
+        "title": "Open review",
+        "hidden": true,
+        "agent": true,
+        "timeout": 60,
+        "description": "Offer the user a review of head against base, in the review tool they chose (Neovim by default). Call it when your changes are ready to be read. Nothing opens or moves on the Mac: your transcript gets a card with the number of files and open comments, the reply has offered: true, and the user's key opens the review. You become its opener: their Send hands the review comments back to you as one message. base defaults to main, head to your worktree's working tree. Returns {id, worktree, base, head, offered}.",
+        "details": "Offer a review of head against base, or open it when the user runs the command.\n\nbase: a branch is compared from its merge-base with head; a commit is the left side itself. Default main.\nhead: absent for the working tree of your worktree (or of the worktree of cwd). A branch checked out in a worktree of the repo means that worktree's working tree: editable, with its review comments and marks. A branch or commit checked out nowhere is its tip, read-only, in your worktree.\n\nCalled by an agent, nothing opens or moves: your transcript gets an offer card, and offered is true. The card shows the files that the review panel counts, the test and generated files that it leaves out, and the open comments. The offer stores nothing: a review begins when the user opens it, and you become its opener, so their Send hands the comments back to you as one message. Asking again for the same worktree, base and head means the same review. A card opens its review again also after the user closed it.\n\nReply: {id, worktree, base, head, offered?}. id is rv_ and 8 hex digits.\n\nRefusals: \"Neovim is off.\" when nothing can open a review: no card is made. \"review: unknown base …\" and \"review: unknown head …\". \"review: no worktree to review; pass cwd\". \"review: only the user or an agent in a conversation can open a review\" for a caller with no session, such as a cron job.",
+        "args": {
+          "properties": {
+            "base": {"type": "string", "description": "Left side: a branch (compared from its merge-base with head) or a commit; default main."},
+            "head": {"type": "string", "description": "Right side: a branch or commit; absent for the working tree of your worktree (or of cwd)."},
+            "cwd": {"type": "string", "description": "Absolute path inside the worktree the review is for, instead of your own worktree."},
+            "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
+          }
+        }
+      },
+      {
+        "id": "editors.review-show",
+        "aliases": ["editor-nvim.review-show"],
+        "title": "Show review",
+        "hidden": true,
+        "agent": false,
+        "timeout": 60,
+        "description": "Bring the review with this id to the front, or open it again when no editor shows it, also after Neovim quit or crashed: its opener, recipient, marks and comments are kept. A review that is open in a console program shows its terminal as it is. The Mac moves to it only for the user's own press there. With worktree and base it also opens a review that Clubmate does not know yet, such as the one of an agent's offer card, and session becomes its opener. Fails with unknown review for an unknown id without worktree and base.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "Review id (rv_ and 8 hex digits) from the review bus topic or an offer card."},
+            "worktree": {"type": "string", "description": "Absolute path of the reviewed worktree."},
+            "base": {"type": "string", "description": "Left side as the offer named it: a branch or a commit."},
+            "head": {"type": "string", "description": "Right side: a branch or commit; absent for the working tree."},
+            "session": {"type": "string", "description": "Agent session that becomes the opener of a new review."},
+            "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "editors.diffview",
+        "aliases": ["editor-nvim.diffview"],
+        "title": "Open Full diff",
+        "hidden": true,
+        "agent": false,
+        "timeout": 60,
+        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in the review tool the user chose. A console program runs in a Clubmate terminal and gets the changes as they are at the press; when they differ from those of its open terminal, a new terminal opens and the title of the former one gets old. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses the review of the same worktree and rev or base. The factory plugin also passes card, the reply of factory.review-card {id, board, number, step, stepTitle, backSteps, earlier, views} (a JSON object, not declared in args, as a manifest arg cannot be an object; id and board are required): the review is then a card review, and its Send shows the steps the card can go back to, Send back and Post to thread, calling factory.review-send, and never lists sessions. With card and rev it can also pass scope {id, title, about, tab, left, right} and head: the review is then one view of the card (a landed part, or what came after the parts), it shows and counts only the comments of its scope, there is one review for a worktree and scope (another rev or head opens it anew), and one Send takes the open comments of every scope of the worktree. With head the right side is that commit, read-only. The card and the scope are kept with the review. A Neovim whose diffview has no host API v5 refuses a scope.",
+        "args": {
+          "properties": {
+            "cwd": {"type": "string", "description": "Absolute path of the worktree root."},
+            "rev": {"type": "string", "description": "Commit sha, 7 to 40 lowercase hex digits. Pass rev or base, not both."},
+            "head": {"type": "string", "description": "Commit sha for the right side, read-only. Only with scope."},
+            "base": {"type": "string", "description": "Branch compared from its merge-base with HEAD; the left side reads <base> merge-base <sha>."},
+            "session": {"type": "string", "description": "Agent session whose turn is reviewed; it becomes the review's opener."},
+            "turn": {"type": "integer", "description": "Turn number of that session; the left side is labelled Before turn <turn>."},
+            "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
+          },
+          "required": [
+            "cwd"
+          ]
+        }
+      },
+      {
+        "id": "editors.review-progress",
+        "aliases": ["editor-nvim.review-progress"],
+        "title": "Count reviewed files",
+        "hidden": true,
+        "agent": false,
+        "description": "For the factory plugin only: how much of each view of a card is reviewed. Takes items, a list of {cwd, rev, head, scope} (a JSON list, not declared in args): cwd is inside the worktree, rev the commit on the left, head the commit on the right (absent for the working tree), scope the view. Replies {items: [{total, reviewed, tests, generated, error}]} in the same order: total and reviewed count the files the review panel shows (test and generated files are left out unless the card's review shows them), tests and generated the files left out. An item that cannot be counted has only error. 3 seconds for an item, 8 for the call.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "editors.review-end",
+        "timeout": 30,
+        "title": "Close review",
+        "hidden": true,
+        "agent": false,
+        "description": "End a review for good: the editor that shows it closes it, the review's record goes away and the review bus topic reports it closed. Marks and comments stay in the review database. When the editor does not close it, the command fails with the reason and the review stays. A review in a console program closes its terminal with the program in it, without a question: the caller asks first. Only the user can run it.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "Review id."}
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "editors.review-argv",
+        "title": "Command of a review",
+        "hidden": true,
+        "agent": false,
+        "timeout": 15,
+        "description": "Called by clubmate hold --review before it runs a review tool again: take the changes as they are now and return the command stored with the review, filled in, as {argv}. Fails when the changes cannot be read, and with the review was closed when it ended. Only the user can run it.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "Review id."},
+            "terminal": {"type": "string", "description": "Terminal that asks. Only the review's own terminal makes the changes the ones it shows; a former one gets them and changes nothing."}
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "editors.reviews-import",
+        "title": "Take over reviews",
+        "hidden": true,
+        "agent": false,
+        "scope": "app",
+        "description": "Called once by the Neovim plugin after the update: take over the people, the sent number and the card of the reviews that it stored before Clubmate kept them, and the sends that were not finished. reviews is a map from the storage key (review/… or review-send/…) to its value and is not declared in args. What is known already is left as it is; a review joins its people when Neovim reports it or the user opens it.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "editors.review-send-open",
+        "title": "Open Send review",
+        "hidden": true,
+        "agent": false,
+        "description": "Open the Send sheet for the review in front in the editor of root. Only the user, or the Neovim plugin for its Send button. Fails with unknown review when no review is in front there.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute path of the worktree."}
+          },
+          "required": [
+            "root"
+          ]
+        }
+      }
+    ]
+  }
+}

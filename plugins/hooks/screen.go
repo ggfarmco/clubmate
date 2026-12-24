@@ -11,19 +11,19 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
-	cmdNew        = "hooks.new"
-	cmdEditorOpen = cmdid.EditorOpen
-	allowWait     = 2 * time.Minute
-	revealWait    = 5 * time.Second
-	renderWait    = 30 * time.Second
-	defaultEvent  = "PreToolUse"
+	cmdNew       = "hooks.new"
+	allowWait    = 2 * time.Minute
+	revealWait   = 5 * time.Second
+	renderWait   = 30 * time.Second
+	defaultEvent = "PreToolUse"
 )
 
 var (
@@ -143,6 +143,7 @@ func (a *app) renderWorkspace(ctx context.Context, ws string) error {
 	if _, err := a.h.Render(ctx, ws, sidebarSlot, sidebarView(reply, st)); err != nil {
 		return fmt.Errorf("render %s: %w", ws, err)
 	}
+	st.OpenIn, _ = a.editors.State().FileLabel("Open in")
 	if _, err := a.h.Render(ctx, ws, mainSlot, mainView(reply, st, time.Now())); err != nil {
 		return fmt.Errorf("render %s: %w", ws, err)
 	}
@@ -161,6 +162,7 @@ func (a *app) renderAll(ctx context.Context, h *pluginsdk.Host) {
 }
 
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	a.editors.Handle(ev.Topic, ev.Payload)
 	if ev.Workspace == "" {
 		return
 	}
@@ -189,6 +191,9 @@ func decodeString(ev pluginsdk.UIEvent) string {
 func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
 	if ev.Slot != sidebarSlot && ev.Slot != mainSlot {
 		return nil, nil
+	}
+	if id, ok := strings.CutPrefix(ev.NodeID, actNvim+"/"); ok && ev.Action == actNvim {
+		return a.openRow(ctx, ev, id)
 	}
 	err := a.handle(ctx, ev)
 	logError("render", a.renderWorkspace(ctx, ev.WorkspaceID))
@@ -228,7 +233,7 @@ func (a *app) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case actAllow:
 		return a.allowEvent(ctx, ev)
 	}
-	for _, action := range []string{actEdit, actToggle, actDelete, actReveal, actNvim} {
+	for _, action := range []string{actEdit, actToggle, actDelete, actReveal} {
 		if id, ok := strings.CutPrefix(ev.NodeID, action+"/"); ok && ev.Action == action {
 			return a.rowAction(ctx, ev, action, id)
 		}
@@ -378,8 +383,6 @@ func (a *app) rowAction(ctx context.Context, ev pluginsdk.UIEvent, action, id st
 		return a.deleteRow(ctx, ev, row)
 	case actReveal:
 		return a.revealRow(ctx, row)
-	case actNvim:
-		return a.openRow(ctx, ws, row)
 	}
 	return nil
 }
@@ -455,11 +458,15 @@ func (a *app) revealRow(ctx context.Context, row Row) error {
 	return reveal(ctx, row.Path)
 }
 
-func (a *app) openRow(ctx context.Context, ws string, row Row) error {
-	if row.Path == "" {
-		return nil
+func (a *app) openRow(ctx context.Context, ev pluginsdk.UIEvent, id string) (any, error) {
+	row, ok := a.findRow(ev.WorkspaceID, id)
+	switch {
+	case !ok:
+		return nil, errNoRow
+	case row.Path == "":
+		return nil, nil
 	}
-	return a.h.RunCommand(ctx, cmdEditorOpen, ws, map[string]any{"path": row.Path, "focus": true}, nil)
+	return editorcall.Open(ctx, a.h, ev, editorapi.OpenArgs{Path: row.Path, Focus: true})
 }
 
 func (a *app) allowEvent(ctx context.Context, ev pluginsdk.UIEvent) error {

@@ -9,6 +9,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 type Deps struct {
@@ -23,6 +24,7 @@ type Deps struct {
 	GateEnded  func(workspace, run string)
 	GateCheck  func(ctx context.Context, c GateCheck)
 	ResetGate  func(ctx context.Context, workspace, run, tree string) error
+	Editors    func() editorapi.State
 	TestSlot   func(ctx context.Context, label string, note func(why string)) (started func(pid int), release func(), err error)
 }
 
@@ -52,6 +54,9 @@ func New(d Deps) *Engine {
 	}
 	a.gateCheck, a.resetGate = d.GateCheck, d.ResetGate
 	a.testSlot = d.TestSlot
+	if d.Editors != nil {
+		a.editors = d.Editors
+	}
 	e := &Engine{a: a, subscribed: make(chan struct{}), wake: make(chan struct{}, 1)}
 	a.onSubscribed = e.markSubscribed
 	return e
@@ -176,6 +181,15 @@ func (e *Engine) Refused(workspace string) int {
 		}
 	}
 	return n
+}
+
+func (e *Engine) Redraw(ctx context.Context) {
+	e.a.mu.Lock()
+	for _, r := range e.a.runs {
+		e.a.touch(r.Workspace)
+	}
+	e.a.mu.Unlock()
+	e.a.flush(ctx)
 }
 
 func (e *Engine) Page(ctx context.Context, workspace, id string) sdui.Node {

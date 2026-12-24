@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/hub"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -573,8 +574,15 @@ func entryNode(sc screen, en *entry, sha string) builtNode {
 	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
 		return build()
 	}
-	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: sc.EditorReview, pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now), onCard: sc.OnCard == en.ID, noDoc: en.AskedDoc != nil && sc.NoDocOnCard}
+	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: editorWords(sc.Editors), pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now), onCard: sc.OnCard == en.ID, noDoc: en.AskedDoc != nil && sc.NoDocOnCard}
 	return en.node.get(key, build)
+}
+
+func editorWords(st editorapi.State) string {
+	files, _ := st.FileLabel("")
+	review, _, reviewable := st.ReviewLabel("")
+	places, _ := st.PlacesLabel("")
+	return files + "/" + places + "/" + strconv.FormatBool(reviewable) + "/" + review
 }
 
 func (c *nodeCache) get(key nodeKey, build func() builtNode) builtNode {
@@ -677,7 +685,7 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if b != nil {
 			word = b.Word
 		}
-		return slotCard(toolCard(id, root, en, sc.Expanded[en.ID], sha != "" && sc.EditorReview == reviewDiffview, sc.EditorReview != reviewHidden, word), en, sc.Slot, sc.View.Session.Workspace, sc.Now), !en.Hidden
+		return slotCard(toolCard(id, root, en, sc.Expanded[en.ID], sha != "", sc.Editors, word), en, sc.Slot, sc.View.Session.Workspace, sc.Now), !en.Hidden
 	case entryPermission:
 		return permissionCard(sc, en), true
 	case entryElicitation:
@@ -721,7 +729,7 @@ func parseTool(tool map[string]json.RawMessage) (toolFields, string, string) {
 	return f, kind, command
 }
 
-func toolCard(id, root string, en *entry, expanded, reviewable, openable bool, word string) sdui.Node {
+func toolCard(id, root string, en *entry, expanded, reviewable bool, st editorapi.State, word string) sdui.Node {
 	f, kind, command := parseTool(en.Tool)
 	status := f.Status
 	if status == "" {
@@ -745,18 +753,20 @@ func toolCard(id, root string, en *entry, expanded, reviewable, openable bool, w
 	if en.Doc != "" {
 		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenDoc, Label: "Open", Icon: "doc.richtext", Value: en.Doc})
 	}
+	open, openable := st.FileLabel("Open in")
 	if path, line := location(f); openable && path != "" && kind != "execute" {
 		value := map[string]any{"path": path}
 		if line > 0 {
 			value["line"] = line
 		}
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenLocation, Label: "Open in nvim", Icon: "arrow.up.forward.square", Value: value})
+		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenLocation, Label: open, Icon: "arrow.up.forward.square", Value: value})
 	}
-	if reviewable && slices.Contains(editKinds, kind) {
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actReview, Label: "Full diff", Icon: "plus.forwardslash.minus", Value: map[string]any{"turn": en.Turn}})
+	if diff, _, ok := st.ReviewLabel("Full diff"); ok && reviewable && slices.Contains(editKinds, kind) {
+		p.Actions = append(p.Actions, sdui.CardAction{Action: actReview, Label: diff, Icon: "plus.forwardslash.minus", Value: map[string]any{"turn": en.Turn}})
 	}
-	if _, prompt := f.RawInput["prompt"].(string); scrolls || p.Truncated || prompt {
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenOutput, Label: "Open output", Icon: "doc.text"})
+	if _, prompt := f.RawInput["prompt"].(string); openable && (scrolls || p.Truncated || prompt) {
+		output, _ := st.FileLabel("Open output in")
+		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenOutput, Label: output, Icon: "doc.text"})
 	}
 	if p.Truncated && !expanded {
 		p.Actions = append(p.Actions, sdui.CardAction{Action: actShowAll, Label: "Show all", Icon: "arrow.down.right.and.arrow.up.left"})

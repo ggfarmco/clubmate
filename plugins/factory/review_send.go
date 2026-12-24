@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
@@ -22,8 +23,8 @@ const (
 	reviewModeSendBack = "sendBack"
 	reviewModePost     = "post"
 
-	viaEditorNvim     = "editor-nvim"
-	reviewOpenTimeout = 8 * time.Second
+	viaEditors        = "editors"
+	reviewOpenTimeout = 25 * time.Second
 )
 
 var (
@@ -41,6 +42,7 @@ type reviewOpenArgs struct {
 	Card    string `json:"card"`
 	View    string `json:"view,omitempty"`
 	Request string `json:"request,omitempty"`
+	From    string `json:"from,omitempty"`
 }
 
 type reviewSendReply struct {
@@ -49,7 +51,7 @@ type reviewSendReply struct {
 }
 
 func reviewCaller(cmd pluginsdk.CommandRun) bool {
-	return isUser(cmd) || cmd.Via == viaEditorNvim && cmd.Caller == "" && !cmd.Agent
+	return isUser(cmd) || cmd.Via == viaEditors && cmd.Caller == "" && !cmd.Agent
 }
 
 func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args reviewOpenArgs) (any, error) {
@@ -70,7 +72,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errNoWorktree
 	}
 	view := cmp.Or(args.View, own)
-	call := editorapi.DiffviewArgs{Cwd: tree, Base: diffBase(b, parent)}
+	call := editorapi.DiffviewArgs{Cwd: tree, Base: diffBase(b, parent), From: cmp.Or(editorcall.From(cmd), args.From)}
 	if view != "" {
 		if err := a.aimAt(ctx, ws, b, parent, view, &call); err != nil {
 			return nil, err
@@ -83,7 +85,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	call.Card = &card
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)
 	defer cancel()
-	if err := a.host.RunCommand(callCtx, cmdid.EditorNvimDiffview, ws, call, nil); err != nil {
+	if err := a.host.RunCommand(callCtx, cmdid.EditorsDiffview, ws, call, nil); err != nil {
 		return nil, err
 	}
 	return struct{}{}, nil

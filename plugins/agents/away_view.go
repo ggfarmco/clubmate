@@ -11,6 +11,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -64,15 +65,16 @@ type awayOther struct {
 }
 
 type awayPage struct {
-	View   *news.View
-	Phone  bool
-	Now    time.Time
-	Waits  int
-	First  string
-	Others []awayOther
-	Pick   string
-	Folds  map[string]bool
-	Back   bool
+	View    *news.View
+	Phone   bool
+	Now     time.Time
+	Waits   int
+	First   string
+	Others  []awayOther
+	Pick    string
+	Folds   map[string]bool
+	Back    bool
+	Editors editorapi.State
 }
 
 func awayMarkID(v *news.View) string {
@@ -430,18 +432,21 @@ func (p awayPage) row(it news.Item, at string) sdui.TreeItem {
 	if len(it.Acts) > 0 {
 		out.HasChildren, out.Expanded = true, !p.folded(foldRow+it.ID, false)
 		if out.Expanded {
-			out.Children = phoneActs(it)
+			out.Children = phoneActs(it, p.Editors)
 		}
 	}
 	return out
 }
 
-func phoneActs(it news.Item) []sdui.TreeItem {
+func phoneActs(it news.Item, st editorapi.State) []sdui.TreeItem {
 	why := "The task and why it was approved"
 	if it.Group == news.GroupBroken {
 		why = "Why it stopped, and the diff"
 	}
-	out := []sdui.TreeItem{{ID: awayOpenID + it.ID, Label: awayOpens(it), Icon: "arrow.right", Caption: why, Action: true}}
+	var out []sdui.TreeItem
+	if label := awayOpens(it, st); label != "" {
+		out = append(out, sdui.TreeItem{ID: awayOpenID + it.ID, Label: label, Icon: "arrow.right", Caption: why, Action: true})
+	}
 	for _, act := range it.Acts {
 		out = append(out, sdui.TreeItem{ID: awayActNode(it, act), Label: act.Label, Icon: act.Icon, Caption: act.Caption, Action: true})
 	}
@@ -464,7 +469,7 @@ func parseAwayAct(id string) (act, rev, row string, ok bool) {
 	return parts[0], parts[1], parts[2], true
 }
 
-func awayOpens(it news.Item) string {
+func awayOpens(it news.Item, st editorapi.State) string {
 	switch it.Open.Kind {
 	case news.OpenCard:
 		return "Open card"
@@ -473,7 +478,8 @@ func awayOpens(it news.Item) string {
 	case news.OpenCron:
 		return "Open job"
 	case news.OpenDiff:
-		return "Open diff"
+		label, _, _ := st.ReviewLabel("Open diff")
+		return label
 	case news.OpenReport:
 		return "Open report"
 	}
@@ -487,7 +493,7 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 	all := p.View.Items()
 	if i := slices.IndexFunc(all, func(it news.Item) bool { return it.ID == pick }); i >= 0 {
 		row = all[i]
-		name, label, acts = cmp.Or(row.Label, row.Title), awayOpens(row), row.Acts
+		name, label, acts = cmp.Or(row.Label, row.Title), awayOpens(row, p.Editors), row.Acts
 		if row.Open.Kind == news.OpenDiff {
 			name = "Landing"
 		}
@@ -506,9 +512,9 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 		}
 	}
 	hints := make([]string, 0, len(acts))
-	buttons := []sdui.Node{
-		sdui.WithLines(sdui.Text(name), 1),
-		sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(awayOpenID+pick, label, ""), actAwayOpen), sdui.VariantSecondary), "return"),
+	buttons := []sdui.Node{sdui.WithLines(sdui.Text(name), 1)}
+	if label != "" {
+		buttons = append(buttons, sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(awayOpenID+pick, label, ""), actAwayOpen), sdui.VariantSecondary), "return"))
 	}
 	for _, act := range acts {
 		b := sdui.WithVariant(sdui.WithAction(sdui.Button(awayActNode(row, act), act.Label, ""), actAwayAct), sdui.VariantGhost)

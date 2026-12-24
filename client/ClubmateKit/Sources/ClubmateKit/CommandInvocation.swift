@@ -39,6 +39,7 @@ public enum TerminalsSection {
     public static let renameCommand = "terminals.rename"
     public static let instancesCommand = "terminals.instances"
     public static let instancesTopic = "terminals.instances"
+    public static let closedTopic = "terminals.closed"
     public static let sidebarSlot = "terminals.sidebar"
     public static let listSlot = "terminals.list"
 

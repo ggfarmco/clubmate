@@ -15,6 +15,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -38,6 +40,7 @@ type runExtras struct {
 	summarizing bool
 	now         time.Time
 	home        string
+	editors     editorapi.State
 }
 
 type pick struct {
@@ -211,7 +214,7 @@ func agentPanel(r *Run, node string, move int, summarizing bool) sdui.Node {
 	return sdui.Card("", statusIcon("done"), append([]sdui.Node{head, text, sdui.HStack(open)}, notes...)...)
 }
 
-func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bool, now time.Time) sdui.Node {
+func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bool, now time.Time, editors editorapi.State) sdui.Node {
 	st := r.Moves[move].Step
 	role := roleOf(r, node)
 	var meta []string
@@ -244,9 +247,13 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 		meta = append(meta, noteFailedTwice)
 	}
 	head := sdui.HStack(sdui.Text(role), sdui.MutedText(strings.Join(meta, " · ")))
-	full := automation.ActionNode(r.ID, automation.DetailAction{Action: actFullOutput, Label: "Full output", Icon: "doc.text", Variant: sdui.VariantSecondary})
-	if st.Output == "" {
-		full = sdui.WithDisabled(full)
+	var buttons []sdui.Node
+	if label, ok := editors.FileLabel("Full output in"); ok {
+		full := automation.ActionNode(r.ID, automation.DetailAction{Action: actFullOutput, Label: label, Icon: "doc.text", Variant: sdui.VariantSecondary})
+		if st.Output == "" {
+			full = sdui.WithDisabled(full)
+		}
+		buttons = append(buttons, full)
 	}
 	tail, lines := strings.TrimRight(st.Tail, "\n"), st.Lines
 	if live != nil {
@@ -255,14 +262,15 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 	var body []sdui.Node
 	switch {
 	case st.Status == stepRunning && strings.TrimSpace(tail) == "":
-		body = append(body, sdui.BlockText("Nothing printed yet."), sdui.HStack(full), sdui.MutedText(role+" is still running: the tail follows its output."))
+		body = append(append(body, sdui.BlockText("Nothing printed yet.")), rowOf(buttons)...)
+		body = append(body, sdui.MutedText(role+" is still running: the tail follows its output."))
 	case strings.TrimSpace(tail) == "":
-		body = append(body, sdui.BlockText("No output — the command printed nothing.\n"+st.Command+" in "+cmp.Or(st.Dir, "the run's folder")), sdui.HStack(full))
+		body = append(append(body, sdui.BlockText("No output — the command printed nothing.\n"+st.Command+" in "+cmp.Or(st.Dir, "the run's folder"))), rowOf(buttons)...)
 	default:
 		split := strings.Split(tail, "\n")
 		shown := split[max(0, len(split)-tailLines):]
 		copyButton := sdui.WithCopy(sdui.WithVariant(sdui.Button(r.ID+"/copy", "Copy", "doc.on.doc"), sdui.VariantGhost), tail)
-		body = append(body, sdui.BlockText(strings.Join(shown, "\n")), sdui.HStack(full, copyButton))
+		body = append(body, sdui.BlockText(strings.Join(shown, "\n")), sdui.HStack(append(buttons, copyButton)...))
 		var notes []string
 		if r.Moves[move].Summary != "" {
 			notes = append(notes, "summary by Haiku")
@@ -291,6 +299,13 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 	return sdui.Card("", statusIcon(glyph), append(top, body...)...)
 }
 
+func rowOf(buttons []sdui.Node) []sdui.Node {
+	if len(buttons) == 0 {
+		return nil
+	}
+	return []sdui.Node{sdui.HStack(buttons...)}
+}
+
 func stepGlyph(status string) string {
 	switch status {
 	case stepWaiting, stepRunning:
@@ -307,7 +322,7 @@ func stepGlyph(status string) string {
 
 func (a *app) extras(r *Run) runExtras {
 	a.mu.Lock()
-	x := runExtras{pending: map[string]*pendingInfo{}, selected: a.stepSel[r.ID], now: a.now(), home: a.home}
+	x := runExtras{pending: map[string]*pendingInfo{}, selected: a.stepSel[r.ID], now: a.now(), home: a.home, editors: a.editors()}
 	for k, p := range a.pending {
 		if node, ok := strings.CutPrefix(k, r.ID+"/"); ok {
 			x.pending[node] = pendingOf(p)
@@ -327,11 +342,6 @@ func (a *app) extras(r *Run) runExtras {
 type permissionValue struct {
 	Request string `json:"request"`
 	Option  string `json:"option"`
-}
-
-type openArgs struct {
-	Path  string `json:"path"`
-	Focus bool   `json:"focus"`
 }
 
 func (a *app) approveFromSection(ctx context.Context, ev pluginsdk.UIEvent, runID string) error {
@@ -364,38 +374,45 @@ func (a *app) continueFromSection(ctx context.Context, workspace, runID string) 
 	return err
 }
 
-func (a *app) fullOutput(ctx context.Context, workspace, runID, node string) error {
-	r, err := a.lookup(workspace, runID)
+func (a *app) fullOutput(ctx context.Context, ev pluginsdk.UIEvent, runID, node string) (any, error) {
+	r, err := a.lookup(ev.WorkspaceID, runID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, move := r.outputStep(node)
 	if move < 0 || r.Moves[move].Step.Output == "" {
-		return fmt.Errorf("graph run %q has no output for %q", runID, cmp.Or(node, "its steps"))
+		return nil, fmt.Errorf("graph run %q has no output for %q", runID, cmp.Or(node, "its steps"))
 	}
-	args, err := json.Marshal(openArgs{Path: r.Moves[move].Step.Output, Focus: true})
+	from := editorcall.From(ev)
+	args, err := json.Marshal(editorapi.OpenArgs{Path: r.Moves[move].Step.Output, Focus: true, From: from})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = a.runCommand(ctx, automation.CommandRequest{ID: cmdid.EditorOpen, WorkspaceID: workspace, Args: args})
-	return err
+	raw, err := a.runCommand(ctx, automation.CommandRequest{ID: cmdid.EditorOpen, WorkspaceID: ev.WorkspaceID, Args: args, Caller: ev.Caller})
+	var opened struct {
+		Note string `json:"note"`
+	}
+	if err == nil && len(raw) > 0 {
+		err = json.Unmarshal(raw, &opened)
+	}
+	return editorcall.Answer(from, opened.Note, err)
 }
 
-func (a *app) stepOutput(ctx context.Context, workspace, runID string) error {
-	r, err := a.lookup(workspace, runID)
+func (a *app) stepOutput(ctx context.Context, ev pluginsdk.UIEvent, runID string) (any, error) {
+	r, err := a.lookup(ev.WorkspaceID, runID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	node := r.runningStep()
 	if node == "" {
-		return fmt.Errorf("graph run %q has no running step", runID)
+		return nil, fmt.Errorf("graph run %q has no running step", runID)
 	}
 	a.mu.Lock()
 	a.stepSel[runID] = pick{node: node}
-	a.touch(workspace)
+	a.touch(ev.WorkspaceID)
 	a.mu.Unlock()
 	a.flush(ctx)
-	return a.fullOutput(ctx, workspace, runID, node)
+	return a.fullOutput(ctx, ev, runID, node)
 }
 
 func needDetail(r *Run, n *runNeed) string {

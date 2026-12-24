@@ -16,6 +16,7 @@ client/Clubmate/Resources/terminfo
 /plugins/agents/agents
 /agents
 /editor-nvim
+/editors
 /factory
 /backlog
 /cron
@@ -47,6 +48,7 @@ __pycache__/
 /plugins/cron/cron
 /plugins/docs/docs
 /plugins/editor-nvim/editor-nvim
+/plugins/editors/editors
 /plugins/factory/factory
 /plugins/git/git
 /plugins/processes/processes

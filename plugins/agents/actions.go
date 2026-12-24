@@ -18,9 +18,11 @@ import (
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -81,10 +83,10 @@ const (
 	laterDocsNode   = "laterDocs"
 	laterDocsHelp   = "Docs this session kept for you"
 
-	selectionCmd = cmdid.EditorNvimSelection
+	selectionCmd = cmdid.EditorsSelection
 	openCmd      = cmdid.EditorOpen
 	docsOpenCmd  = cmdid.DocsOpen
-	diffviewCmd  = cmdid.EditorNvimDiffview
+	diffviewCmd  = cmdid.EditorsDiffview
 
 	outputDir = "output"
 )
@@ -98,7 +100,7 @@ var (
 	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
-var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actFirst, actRefused, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes}
+var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actFirst, actRefused, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes, actCloseReviews}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -171,6 +173,9 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		if reply := a.openSettings(ev); reply != nil {
 			return reply, nil
 		}
+	}
+	if reply, opens, err := a.fileAct(ctx, ev); opens {
+		return reply, err
 	}
 	err := a.act(ctx, ev)
 	if errors.Is(err, errStartKept) {
@@ -485,6 +490,63 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return a.sessionAct(ctx, ev, s, rest)
 }
 
+func (a *app) fileAct(ctx context.Context, ev pluginsdk.UIEvent) (reply any, opens bool, err error) {
+	file, opens, err := a.pressedFile(ev)
+	if !opens || err != nil {
+		return nil, opens, err
+	}
+	file.Focus = true
+	reply, err = editorcall.Open(ctx, a.host, ev, file)
+	return reply, true, err
+}
+
+func (a *app) pressedFile(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
+	switch ev.Action {
+	case actOpenLocation:
+		err = decode(ev.Value, &file)
+		return file, true, err
+	case actOpenOutput:
+		sid, node, _ := strings.Cut(ev.NodeID, "/")
+		tool, ok := strings.CutPrefix(node, "tool/")
+		if !ok {
+			return file, true, fmt.Errorf("%w: openOutput on %q", errUnknownAction, ev.NodeID)
+		}
+		s, err := a.lookup(ev.WorkspaceID, sid)
+		if err != nil {
+			return file, true, err
+		}
+		file.Path, err = a.writeOutput(s, tool)
+		return file, true, err
+	case actAsk:
+		var ae askEventText
+		if json.Unmarshal(ev.Value, &ae) != nil || ae.Op != askdoc.OpOpenFile {
+			return file, false, nil
+		}
+		session, request, ok := parseAskNode(ev.NodeID)
+		if !ok {
+			return file, true, errAskNoDoc
+		}
+		s, err := a.lookup(ev.WorkspaceID, session)
+		if err != nil {
+			return file, true, err
+		}
+		d, err := s.askSnapshot(request)
+		if err != nil {
+			return file, true, err
+		}
+		file, err = excerptFile(d, ae.X)
+		return file, true, err
+	case actAskOpenFile:
+		s, path, err := a.askLink(ev)
+		if err != nil {
+			return file, true, err
+		}
+		file.Path, err = fileInside(s.snapshot().Worktree, path)
+		return file, true, err
+	}
+	return file, false, nil
+}
+
 func startAction(action string) bool {
 	return action == actFirst || action == actRefused || action == actNew || action == actSetupFix
 }
@@ -554,7 +616,9 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		a.setReviewed(s)
 		return nil
 	case actOpenReview:
-		return a.openReview(ctx, ev.WorkspaceID, sid, a.cardReview(s, node))
+		return a.openReview(ctx, ev.WorkspaceID, sid, a.cardReview(s, node), editorcall.From(ev))
+	case actCloseReviews:
+		return a.reviews.end(ctx, a.host, ev.WorkspaceID, sid)
 	case actHeldReview:
 		_, id, _ := strings.Cut(strings.TrimPrefix(node, heldReviewPrefix), "/")
 		reviewer := a.session(id)
@@ -620,7 +684,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
-		return a.landAct(ctx, ev.WorkspaceID, v)
+		return a.landAct(ctx, ev.WorkspaceID, editorcall.From(ev), v)
 	case actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitDoc, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere:
 		return a.elicitAct(ctx, ev, s, node)
 	case actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actAsideForked:
@@ -698,13 +762,6 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		defer a.uiMu.Unlock()
 		st.attachments = slices.DeleteFunc(st.attachments, func(p pendingAttachment) bool { return p.ID == v.ID })
 		return nil
-	case actOpenLocation:
-		var v editorapi.OpenArgs
-		if err := decode(ev.Value, &v); err != nil {
-			return err
-		}
-		v.Focus = true
-		return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, v, nil)
 	case actOpenSlotHolder:
 		var holder string
 		if err := decode(ev.Value, &holder); err != nil {
@@ -725,7 +782,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
-		return a.review(ctx, ev.WorkspaceID, s, v.Turn)
+		return a.review(ctx, ev.WorkspaceID, editorcall.From(ev), s, v.Turn)
 	case actShowEarlier:
 		a.uiMu.Lock()
 		st.window.showEarlier()
@@ -751,16 +808,6 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		st.expanded[tool] = true
 		a.uiMu.Unlock()
 		return nil
-	case actOpenOutput:
-		tool, ok := strings.CutPrefix(node, "tool/")
-		if !ok {
-			return fmt.Errorf("%w: openOutput on %q", errUnknownAction, ev.NodeID)
-		}
-		path, err := a.writeOutput(s, tool)
-		if err != nil {
-			return err
-		}
-		return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, editorapi.OpenArgs{Path: path, Focus: true}, nil)
 	case actStopSubagent:
 		tool, ok := strings.CutPrefix(node, "tool/")
 		if !ok {
@@ -929,7 +976,7 @@ func (a *app) writeOutput(s *session, tool string) (string, error) {
 	return path, nil
 }
 
-func (a *app) review(ctx context.Context, workspaceID string, s *session, turn int) error {
+func (a *app) review(ctx context.Context, workspaceID, from string, s *session, turn int) error {
 	v := s.view(0)
 	if turn == 0 {
 		turn = firstCheckpoint(v.Turns).Turn
@@ -938,7 +985,7 @@ func (a *app) review(ctx context.Context, workspaceID string, s *session, turn i
 	if i < 0 {
 		return errNoCheckpoint
 	}
-	args := editorapi.DiffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn}
+	args := editorapi.DiffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn, From: from}
 	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
 }
 

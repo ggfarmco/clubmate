@@ -53,6 +53,7 @@ type parser struct {
 	depth   int
 	bad     bool
 	unread  bool
+	shell   error
 }
 
 type commandState struct {
@@ -176,6 +177,7 @@ func (p *parser) commands(i int, closer byte) int {
 		if i+1 < len(src) {
 			next = src[i+1]
 		}
+		p.note(c, i)
 		switch {
 		case ch == '\\':
 			if next != 0 && next != '\n' {

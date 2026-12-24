@@ -20,26 +20,8 @@ import (
 )
 
 const (
-	stubDiffview = `package.loaded["diffview.clubmate"] = {
-  version = 4,
-  open = function(opts)
-    vim.g.dv_log = vim.list_extend(vim.g.dv_log or {}, { vim.json.encode(opts) })
-    vim.cmd("tabnew")
-    return vim.api.nvim_get_current_tabpage()
-  end,
-  info = function() return { labels = { left = "main", right = "Working tree" }, editable = true } end,
-  entries = function() return { { path = "a.go", status = "M", kind = "modified", category = "code", additions = 1, deletions = 0, reviewed = false, stale = false, comments = 0 } } end,
-  filters = function() return { code = { shown = true, count = 1 }, tests = { shown = false, count = 0 }, generated = { shown = false, count = 0 }, reviewed = { shown = true, count = 0 } } end,
-  set_meta = function(tab, meta) vim.g.dv_meta = vim.json.encode(meta) end,
-  subscribe = function() end,
-  set_layout = function(layout) vim.g.dv_layout = layout end,
-  reviews = function() return {} end,
-}`
-	mainSlot      = "editor-nvim.main"
-	statusSlot    = "editor-nvim.status"
-	reviewSlot    = "editor-nvim.review"
-	restartWait   = 15 * time.Second
-	blockedBudget = 3 * time.Second
+	mainSlot   = "editor-nvim.main"
+	statusSlot = "editor-nvim.status"
 )
 
 type setup struct {
@@ -66,9 +48,8 @@ type editor struct {
 func TestUnsavedListsModifiedBuffersWithoutStopping(t *testing.T) {
 	e := startEditor(t)
 	path := e.file(t, "a.go")
-	require.NoError(t, e.open(t, path, 1))
 	v := dial(t, e.sock)
-	testutil.Eventually(t, func() bool { return eval[string](t, v, "expand('%:p')") == path }, 5*time.Second)
+	require.NoError(t, v.Command("edit "+path))
 	unsaved := func() []string {
 		var names []string
 		require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.unsaved", "workspaceId": e.workspaceID, "args": map[string]string{"root": e.repo}}, &names))
@@ -166,17 +147,6 @@ func (e *editor) file(t *testing.T, rel string) string {
 func (e *editor) run(t *testing.T, name string, args, res any) {
 	t.Helper()
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim." + name, "workspaceId": e.workspaceID, "args": args}, res))
-}
-
-func (e *editor) open(t *testing.T, path string, line int) error {
-	t.Helper()
-	return e.openAt(t, path, line, 0)
-}
-
-func (e *editor) openAt(t *testing.T, path string, line, col int) error {
-	t.Helper()
-	args := map[string]any{"path": path, "line": line, "col": col}
-	return e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "editor-nvim.open", "workspaceId": e.workspaceID, "args": args}, nil)
 }
 
 func (e *editor) running(t *testing.T) []string {

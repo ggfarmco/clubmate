@@ -21,10 +21,7 @@ func (a *app) spec() tuihost.Spec[*client, nvimState] {
 		Launch:   a.launchNvim,
 		Owns:     ownedSocket,
 		Attach:   a.attachNvim,
-		OnEnsure: func(ctx context.Context, h *pluginsdk.Host, ws string) { a.syncReviews(ctx, h, ws) },
 		OnAttach: func(h *pluginsdk.Host, e *editor, c *client) {
-			go a.clearTabOnExit(h, e.ID, e.Root, c, c.conn)
-			go a.adoptReviews(context.Background(), h, e.ID, e.Root, c)
 			go a.applyTheme(c)
 			go a.attachedShown(h, e, c)
 		},
@@ -72,15 +69,13 @@ func (a *app) launchNvim(_ context.Context, e *editor) (tuihost.Launch, error) {
 }
 
 func (a *app) attachNvim(ctx context.Context, h *pluginsdk.Host, e *editor, sock string) (*client, error) {
-	conn := &nvimConn{}
-	c, err := connect(ctx, sock, func(ev nvimEvent) {
-		ev.conn = conn
-		a.nvimEvent(h, e, ev)
-	})
+	c, err := connect(ctx, sock, func(ev nvimEvent) { a.nvimEvent(h, e, ev) })
 	if err != nil {
 		return nil, err
 	}
-	c.conn = conn
+	if err := c.link(e.Root); err != nil {
+		logError("connect the editor client", err)
+	}
 	return c, nil
 }
 

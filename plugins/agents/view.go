@@ -16,6 +16,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -109,7 +110,7 @@ type screen struct {
 	SignIn       string
 	NodeProblem  string
 	Installing   bool
-	EditorReview string
+	Editors      editorapi.State
 	Advisor      string
 	Branch       string
 	Parent       string
@@ -552,7 +553,7 @@ func header(sc screen) sdui.Node {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+reviewedNode, reviewedLabel, "checkmark"), actReviewed))
 	}
 	if sc.Review != nil {
-		buttons = append(buttons, openReviewButton(sid))
+		buttons = append(buttons, openReviewButton(sid), closeReviewsButton(sid, sc.Review))
 	}
 	if rec.aboutCard() != nil && sc.Code == nil {
 		buttons = append(buttons, backToCardButton(sid))

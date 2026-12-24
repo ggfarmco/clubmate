@@ -297,8 +297,15 @@ func exitCode(err error) int {
 	if !ok {
 		return 0
 	}
-	if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-		return exitSignal + int(status.Signal())
+	if status, ok := exit.Sys().(syscall.WaitStatus); ok {
+		return statusCode(status)
 	}
 	return exit.ExitCode()
+}
+
+func statusCode(status syscall.WaitStatus) int {
+	if status.Signaled() {
+		return exitSignal + int(status.Signal())
+	}
+	return status.ExitStatus()
 }

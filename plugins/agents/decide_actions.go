@@ -16,6 +16,7 @@ import (
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -193,13 +194,13 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 			return nil, err
 		}
 		if st.Kind == flowLand {
-			return nil, a.landAct(ctx, id.Workspace, landAnswerArgs{Request: st.Request, Action: landActionReview})
+			return nil, a.landAct(ctx, id.Workspace, editorcall.From(ev), landAnswerArgs{Request: st.Request, Action: landActionReview})
 		}
 		if d, _, _ := a.readDecision(id.Workspace, st); id.Client != flowPhone && d.Reviews != nil {
 			a.flows.ToggleForm(id, st.Key, flowFormList)
 			return nil, nil
 		}
-		return nil, a.openCardReview(ctx, id.Workspace, st, "")
+		return nil, a.openCardReview(ctx, id.Workspace, editorcall.From(ev), st, "")
 	case actFlowView:
 		if err := reviewRefused(fe); err != nil {
 			return nil, err
@@ -207,7 +208,7 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		if st.Entry == nil {
 			return nil, asking.ErrStale
 		}
-		return nil, a.openCardReview(ctx, id.Workspace, st, strings.TrimPrefix(fe.part, flowViewNode))
+		return nil, a.openCardReview(ctx, id.Workspace, editorcall.From(ev), st, strings.TrimPrefix(fe.part, flowViewNode))
 	case actFlowAnswer, actFlowPick, actFlowOption, actFlowReject:
 		if fe.discusses() {
 			return a.flowDiscuss(ctx, fe)
@@ -217,8 +218,8 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 	return nil, fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
-func (a *app) openCardReview(ctx context.Context, workspace string, st flowStep, view string) error {
-	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, workspace, map[string]string{"card": st.Entry.ID, "view": view, "request": st.Request}, nil)
+func (a *app) openCardReview(ctx context.Context, workspace, from string, st flowStep, view string) error {
+	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, workspace, map[string]string{"card": st.Entry.ID, "view": view, "request": st.Request, "from": from}, nil)
 }
 
 func flowMoves(action string) bool {
@@ -269,7 +270,7 @@ func (a *app) flowApply(ctx context.Context, ev flowEvent, s *session, plan flow
 	case plan.Connect != nil:
 		return plan.Out, a.answerConnect(ctx, workspace, *plan.Connect)
 	case plan.Land != nil:
-		return plan.Out, a.landAct(ctx, workspace, *plan.Land)
+		return plan.Out, a.landAct(ctx, workspace, editorcall.From(ev.UIEvent), *plan.Land)
 	case plan.Reopen:
 		_, err := a.askHandle(ctx, workspace, st.Session, st.Request, askdoc.Event{Op: askdoc.OpReopen})
 		return plan.Out, err
@@ -381,9 +382,12 @@ func (a *app) tellFactory(ctx context.Context, ev flowEvent, call flowCall) erro
 }
 
 func (a *app) flowDoc(ctx context.Context, ev flowEvent) (any, error) {
+	if reply, opens, err := a.fileAct(ctx, ev.UIEvent); opens {
+		return reply, err
+	}
 	switch ev.Action {
-	case actOpenDoc, actAskOpenFile:
-		return nil, a.askPageLink(ctx, ev.UIEvent)
+	case actOpenDoc:
+		return nil, a.askDocLink(ctx, ev.UIEvent)
 	case actAsk:
 	default:
 		return nil, nil

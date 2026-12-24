@@ -677,7 +677,12 @@
     doc.querySelectorAll('figure.cm-excerpt').forEach((fig) => {
       const stale = fig.querySelector('.stale');
       if (stale) stale.textContent = S.excerpts?.[fig.dataset.x]?.stale ?? '';
-      fig.querySelector('.open-nvim')?.replaceChildren(L('openInNvim', 'Open in nvim'));
+      const open = fig.querySelector('.open-nvim');
+      if (open) {
+        const label = L('openInNvim');
+        open.style.display = label ? '' : 'none';
+        open.replaceChildren(label);
+      }
     });
     doc.querySelectorAll('aside.cm-remark .rl').forEach((el) => { el.textContent = L('remark', 'Claude · note'); });
   };
@@ -1176,7 +1181,7 @@
       h('span', 'fk', fig.dataset.range ?? ''),
       spacer(),
       h('span', 'slot'),
-      h('button', { class: 'btn quiet open-nvim', type: 'button', onclick: () => emit({ op: 'openFile', x: fig.dataset.x }) }, 'Open in nvim'));
+      h('button', { class: 'btn quiet open-nvim', type: 'button', onclick: () => emit({ op: 'openFile', x: fig.dataset.x }) }));
     const stale = h('div', 'stale');
     const kids = [head, stale];
     if (fig.dataset.missing) {

@@ -370,7 +370,7 @@ func causeLabel(t *Trigger, titles map[string]string) string {
 	case strings.HasPrefix(t.On, notifyPrefix):
 		return "notifications"
 	}
-	if k, ok := catalogRow(t.On); ok && k.topic == t.On && k.group != "" {
+	if k, ok := catalogRow(t.On); ok && sameTopic(k.topic, t.On) && k.group != "" {
 		return k.group
 	}
 	return t.On

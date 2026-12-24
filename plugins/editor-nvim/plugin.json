@@ -11,23 +11,6 @@
     ],
     "commands": [
       {
-        "id": "editor-nvim.open",
-        "provides": ["editor.open"],
-        "title": "Open file",
-        "hidden": true,
-        "agent": true,
-        "description": "Open a file in the workspace's Neovim, starting it if needed, optionally at a line and column. There is one Neovim per worktree: an absolute path inside a git worktree of a workspace folder opens in that worktree's Neovim; the folder's worktree is never switched. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file in that worktree's Neovim, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
-        "args": {
-          "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to Neovim's working directory (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent, a relative path resolves against the agent's worktree first."},
-            "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
-            "col": {"type": "integer", "description": "1-based byte column on that line, clamped to the line length; 0 or absent puts the cursor at the line start. Ignored without line."},
-            "focus": {"type": "boolean", "description": "Also show that worktree's Neovim and focus it. Only when the user calls this; ignored for an agent, which only offers."}
-          },
-          "required": ["path"]
-        }
-      },
-      {
         "id": "editor-nvim.instances",
         "title": "Neovim instances",
         "hidden": true,
@@ -57,108 +40,6 @@
           "properties": {
             "folder": {"type": "string", "description": "A folder of the workspace, as its path. Empty reads without moving."}
           }
-        }
-      },
-      {
-        "id": "editor-nvim.quickfix",
-        "provides": ["editor.quickfix"],
-        "title": "Show in quickfix",
-        "hidden": true,
-        "agent": true,
-        "description": "Replace the workspace Neovim's quickfix list with the given locations, open the quickfix window and show the Neovim section. Called by an agent it changes and moves nothing: your transcript gets an offer card, the user's key on it fills the list and shows it, and the reply is {offered: true}. For a user call it returns once validated; nvim fills the list asynchronously in small batches. The first item's path picks the Neovim: the one of the worktree that holds it. The folder's worktree is never switched. At most 2 MiB of paths and text in all. Takes 1 to 10000 items; only items in the first 1000 distinct files are kept, and the title then gets \" (first 1000 files)\". Unknown fields are rejected.",
-        "args": {
-          "properties": {
-            "title": {"type": "string", "description": "Quickfix list title, at most 512 chars without line breaks or NUL."},
-            "items": {
-              "type": "array",
-              "description": "Locations, 1 to 10000.",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "path": {"type": "string", "description": "Absolute file path, at most 4096 bytes, without line breaks or NUL."},
-                  "line": {"type": "integer", "description": "1-based line, 1 to 2147483647."},
-                  "col": {"type": "integer", "description": "1-based byte column up to 2147483647; 0 or absent for none."},
-                  "text": {"type": "string", "description": "Entry text, at most 512 chars, without NUL."}
-                },
-                "required": ["path", "line"]
-              }
-            }
-          },
-          "required": ["title", "items"]
-        }
-      },
-      {
-        "id": "editor-nvim.review",
-        "title": "Open review",
-        "hidden": true,
-        "agent": true,
-        "description": "Open a review of head against base for the user in its worktree's Neovim (Diffview with its review file panel). A user call shows it at once; called by an agent the review is made ready, nothing on the Mac moves, your transcript gets an offer card whose key shows it, and the reply also has offered: true. base defaults to main; a branch base is compared from its merge-base with head. head defaults to your worktree's working tree; a branch checked out in a worktree of the repo means that worktree's working tree (editable, its nrev comments and marks); a branch or commit checked out nowhere is its tip, read-only, opened in your worktree. You become the review's opener: the user's Send hands the review comments back to you as one message. Asking again for the same worktree, base and head reuses the open review and makes you the opener. Returns {id, worktree, base, head}.",
-        "args": {
-          "properties": {
-            "base": {"type": "string", "description": "Left side: a branch (compared from its merge-base with head) or a commit; default main."},
-            "head": {"type": "string", "description": "Right side: a branch or commit; absent for the working tree of your worktree (or of cwd)."},
-            "cwd": {"type": "string", "description": "Absolute path inside the worktree the review is for, instead of your own worktree."}
-          }
-        }
-      },
-      {
-        "id": "editor-nvim.review-show",
-        "title": "Show review",
-        "hidden": true,
-        "agent": false,
-        "description": "Make the open review with this id the selected one, make its tab current in the Neovim it lives in and show the Neovim screen with Neovim focused. Fails for an id that is not open in the workspace.",
-        "args": {
-          "properties": {
-            "id": {"type": "string", "description": "Review id (rv_ and 8 hex digits) from the editor-nvim.review bus topic."}
-          },
-          "required": ["id"]
-        }
-      },
-      {
-        "id": "editor-nvim.review-progress",
-        "title": "Count reviewed files",
-        "hidden": true,
-        "agent": false,
-        "description": "For the factory plugin only: how much of each view of a card is reviewed. Takes items, a list of {cwd, rev, head, scope} (a JSON list, not declared in args): cwd is inside the worktree, rev the commit on the left, head the commit on the right (absent for the working tree), scope the view. Replies {items: [{total, reviewed, tests, generated, error}]} in the same order: total and reviewed count the files the review panel shows (test and generated files are left out unless the open review shows them), tests and generated the files left out. An item that cannot be counted has only error. 3 seconds for an item, 8 for the call.",
-        "args": {"properties": {}}
-      },
-      {
-        "id": "editor-nvim.diffview",
-        "title": "Open Diffview",
-        "hidden": true,
-        "agent": false,
-        "description": "Open a review of the working tree of the git worktree containing cwd (uncommitted and untracked files included) against rev, or against base's merge-base with HEAD, in that worktree's Neovim, and show it on the Neovim screen. The folder's worktree is never switched. With turn the left side reads Before turn <turn>; session becomes the review's opener. Reuses an open review of the same worktree and rev or base. The factory plugin also passes card, the reply of factory.review-card {id, board, number, step, stepTitle, backSteps, earlier, views} (a JSON object, not declared in args, as a manifest arg cannot be an object; id and board are required): the review is then a card review, and its Send shows the steps the card can go back to, Send back and Post to thread, calling factory.review-send, and never lists sessions. With card and rev it can also pass scope {id, title, about, tab, left, right} and head: the review is then one view of the card (a landed part, or what came after the parts), it shows and counts only the comments of its scope, there is one review for a worktree and scope (another rev or head opens it anew), and one Send takes the open comments of every scope of the worktree. With head the right side is that commit, read-only. The card and the scope are kept with the review across restarts. When the diffview host API is missing, or a scope is given and Neovim runs a diffview without host API v5, the command fails and the error shows as the open failed badge.",
-        "args": {
-          "properties": {
-            "cwd": {"type": "string", "description": "Absolute path of the worktree root."},
-            "rev": {"type": "string", "description": "Commit sha, 7 to 40 lowercase hex digits. Pass rev or base, not both."},
-            "head": {"type": "string", "description": "Commit sha for the right side, read-only. Only with scope."},
-            "base": {"type": "string", "description": "Branch compared from its merge-base with HEAD; the left side reads <base> merge-base <sha>."},
-            "session": {"type": "string", "description": "Agent session whose turn is reviewed; it becomes the review's opener."},
-            "turn": {"type": "integer", "description": "Turn number of that session; the left side is labelled Before turn <turn>."}
-          },
-          "required": ["cwd"]
-        }
-      },
-      {
-        "id": "editor-nvim.selection",
-        "title": "Current selection",
-        "hidden": true,
-        "agent": false,
-        "description": "The current or last visual selection of the Neovim of the shown root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME): {path, startLine, endLine, text}. Fails with no selection when there is none or Neovim is not running."
-      },
-      {
-        "id": "editor-nvim.checktime",
-        "title": "Reload changed files",
-        "hidden": true,
-        "agent": false,
-        "handles": ["git.worktree.switched"],
-        "description": "Run :checktime in every running Neovim of the workspace so buffers changed on disk under the given root reload; a no-op when none runs.",
-        "args": {
-          "properties": {
-            "root": {"type": "string", "description": "Absolute path whose files changed on disk."}
-          },
-          "required": ["root"]
         }
       },
       {

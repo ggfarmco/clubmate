@@ -21,6 +21,8 @@ func userOwner() owner {
 	return owner{caller: callerPrefix + rand.Text()}
 }
 
+func (o owner) byAgent() bool { return o.caller == "" }
+
 func (r record) owner() owner {
 	if r.Caller == "" && r.Opener == "" && !r.ByAgent {
 		return userOwner()

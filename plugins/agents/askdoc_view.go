@@ -3,12 +3,14 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"clubmate/pkg/docrender"
 	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -51,6 +53,8 @@ const (
 	askMidTurnShort = "Sends after Claude's turn"
 )
 
+const askOpenLabel = "openInNvim"
+
 var askLabels = map[string]string{
 	"other":           "Other…",
 	"otherPrefix":     "Other:",
@@ -76,7 +80,6 @@ var askLabels = map[string]string{
 	"typeAnswer":      "Type the sentence…",
 	"typeOther":       "Type your own answer…",
 	"comments":        "Comments",
-	"openInNvim":      "Open in nvim",
 	"copyPath":        "Copy path",
 	"couldntDraw":     "Couldn't draw this diagram",
 	"hideSource":      "Hide source",
@@ -292,6 +295,15 @@ type askViewCtx struct {
 	Asides  []askAside
 	Next    *askNextDoc
 	MidTurn bool
+	Editors editorapi.State
+}
+
+func askLabelsFor(st editorapi.State) map[string]string {
+	labels := maps.Clone(askLabels)
+	if label, ok := st.FileLabel("Open in"); ok {
+		labels[askOpenLabel] = label
+	}
+	return labels
 }
 
 func askStateOf(d *askDocState, c askViewCtx) askState {
@@ -299,7 +311,7 @@ func askStateOf(d *askDocState, c askViewCtx) askState {
 	left := d.Open()
 	st := askState{
 		V: askStateVersion, Request: d.Request, Rev: d.Rev, State: d.State, ReadOnly: !d.Waits(), Title: d.Title,
-		Badge: askBadgeOf(d.State), Meta: askMeta(d), Status: askStatus(d), Labels: askLabels,
+		Badge: askBadgeOf(d.State), Meta: askMeta(d), Status: askStatus(d), Labels: askLabelsFor(c.Editors),
 		Ask: askQuestions(d, c), Blocks: askBlocks(d, c), Figures: askFigures(d), Excerpts: askExcerpts(d, c),
 		DocNote: askDocNoteState{Label: "Note for Claude · sent with your answers, optional", Placeholder: "A note for the whole doc…", Text: d.DocNote},
 		Outline: askOutline(d), Fold: askFold(d, answered),

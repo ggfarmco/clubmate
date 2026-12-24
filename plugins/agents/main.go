@@ -39,6 +39,7 @@ import (
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/secretsapi"
 	"clubmate/plugins/internal/wikiapi"
@@ -49,6 +50,8 @@ const (
 	attachTimeout   = 2 * time.Minute
 	refsTimeout     = 30 * time.Second
 	checkpointLimit = 2 * time.Minute
+
+	pluginChangedTopic = "plugin.changed"
 )
 
 var (
@@ -91,7 +94,7 @@ type app struct {
 	codePanel    bool
 	wikiPanel    bool
 	factoryPanel bool
-	editorReview atomic.Pointer[string]
+	editors      *editorcall.Watcher
 	usage        limits.Tracker
 	branches     repocache.Branches
 	baseCache    baseCache
@@ -300,7 +303,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	a.codePanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == editorSection })
-	a.loadEditorReview(ctx)
+	logError("editor state", a.editors.Load(ctx))
 	a.wikiPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == wikiSection })
 	a.factoryPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == factorySection })
 	done("settings")
@@ -416,7 +419,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, factoryapi.TopicReady+","+factoryapi.TopicRefsChanged, ready.Seq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, editorapi.TopicFile, ready.Seq); err != nil {
+	if _, err := h.Subscribe(ctx, editorapi.TopicFile+","+editorapi.TopicChanged, ready.Seq); err != nil {
 		return err
 	}
 	if _, err := h.Subscribe(ctx, currentReviewTopic+","+wikiapi.TopicPage, 0); err != nil {
@@ -428,6 +431,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, secretsapi.TopicReady+","+secretsapi.TopicChanged, ready.Seq); err != nil {
 		return err
 	}
+	go a.editors.Refresh(context.WithoutCancel(ctx))
 	go a.envDrop.refreshStoredNames()
 	go func() { logError("remove the Qwen caches", dropQwenCaches(a.stateDir)) }()
 	time.AfterFunc(masking.Grace, a.masks.Settle)
@@ -524,6 +528,24 @@ func startStages() func(stage string) {
 	}
 }
 
+func (a *app) pluginChanged(payload json.RawMessage) {
+	var p struct {
+		ID      string `json:"id"`
+		Running bool   `json:"running"`
+		Enabled bool   `json:"enabled"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return
+	}
+	if !p.Running {
+		go a.dropHomeNeeds(context.Background(), p.ID, !p.Enabled)
+		go a.dropHomeNews(context.Background(), p.ID)
+	}
+	if p.ID == remotePlugin {
+		go a.firstSteps.loadCompanion(context.Background())
+	}
+}
+
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pluginsdk.Event) {
 	if a.graphs.Owns(sub) {
 		a.graphs.BusEvent(ctx, sub, ev)
@@ -555,6 +577,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 	case pluginChangedTopic:
 		a.cardsEvent(ev)
 		a.pluginChanged(ev.Payload)
+		a.editors.Handle(ev.Topic, ev.Payload)
 	case memoryChangedTopic:
 		if ev.Source == memorySource {
 			a.memory.memoryChanged(ctx, ev.Payload)
@@ -576,6 +599,8 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 				go a.noteTree(t)
 			}
 		}
+	case editorapi.TopicChanged:
+		a.editors.Handle(ev.Topic, ev.Payload)
 	case editorapi.TopicFile:
 		var f editorapi.File
 		if json.Unmarshal(ev.Payload, &f) == nil && a.setEditorFile(f) {
@@ -596,7 +621,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			a.reviewsChanged(ctx, ev.Seq, map[string][]string{ws: people})
 		}
 	case editorapi.TopicReady:
-		a.reviewsChanged(ctx, ev.Seq, a.reviews.closeAll())
+		a.reviewsChanged(ctx, ev.Seq, a.reviews.keepOnly(ev.Payload))
 	case docsOpenedTopic, docsapi.TopicPresented:
 		var p docsapi.Presented
 		if json.Unmarshal(ev.Payload, &p) == nil {
@@ -876,7 +901,7 @@ func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows
 		if info.ModeLabel == "" {
 			info.ModeLabel = modeWord(rec.Agent, rec.Mode, nil)
 		}
-		info.ReviewProgress = a.reviews.progress(rec.ID)
+		info.ReviewProgress = a.reviews.shown(rec.ID, a.editors.State())
 		if share := a.usage.SessionShare(tree.Of(rec.ID)); len(share) > 0 {
 			info.LimitShare, info.ShareLabel, info.ShareWords, info.ShareDetail = share, shareLabel(share), shareWords(share), shareDetail(share)
 		}

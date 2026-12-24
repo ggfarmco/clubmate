@@ -364,8 +364,8 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sd
 		meta = "Part of #" + cardNo(parent)
 		own = meta
 	}
-	if a.reviewable(ws, c) {
-		actions = append(actions, reviewButton(id, "Review", mac && a.form(ws, id).Kind == formReview))
+	if label, ok := a.reviewLabel(ws, c, "Review", mac); ok {
+		actions = append(actions, reviewButton(id, label, mac && a.form(ws, id).Kind == formReview))
 	}
 	if !isPart {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/moveOpen", "Move", "arrow.right"), actionMoveOpen))

@@ -94,6 +94,18 @@ func (e *RemoteError) Is(target error) bool {
 	return false
 }
 
+func Refusal(err error) (message string, refused bool) {
+	remote, ok := errors.AsType[*RemoteError](err)
+	if !ok || !(errors.Is(remote, ErrPluginError) || errors.Is(remote, ErrDenied)) {
+		return "", false
+	}
+	var data contract.PluginErrorData
+	if json.Unmarshal(remote.Data, &data) == nil && data.Message != "" {
+		return data.Message, true
+	}
+	return remote.Message, true
+}
+
 type outcomeUnknown struct {
 	err error
 }

@@ -179,7 +179,7 @@ func (a *app) countViews(ctx context.Context, ws, tree string, views []reviewVie
 	ctx, cancel := context.WithTimeout(ctx, progressTimeout)
 	defer cancel()
 	var reply editorapi.ProgressReply
-	err := a.host.RunCommand(ctx, cmdid.EditorNvimReviewProgress, ws, args, &reply)
+	err := a.host.RunCommand(ctx, cmdid.EditorsReviewProgress, ws, args, &reply)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: count reviewed files in %s: %v\n", ws, err)
 	}
@@ -221,7 +221,7 @@ func (a *app) storeReviews(ctx context.Context, ws string, c Card, next reviewRe
 
 func (a *app) noteReview(ev pluginsdk.Event) {
 	var r editorapi.Review
-	if ev.Source != pluginSource+viaEditorNvim || json.Unmarshal(ev.Payload, &r) != nil || r.Worktree == "" {
+	if ev.Source != pluginSource+viaEditors || json.Unmarshal(ev.Payload, &r) != nil || r.Worktree == "" {
 		return
 	}
 	a.renewReviews(func(rd reviewRead) bool { return rd.tree == r.Worktree })

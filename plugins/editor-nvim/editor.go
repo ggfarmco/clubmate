@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"sync"
 
 	"clubmate/plugins/internal/tuihost"
@@ -14,7 +13,6 @@ type nvimState struct {
 	mu       sync.Mutex
 	status   status
 	pending  bool
-	shared   string
 }
 
 func connected(e *editor) *client {
@@ -34,16 +32,6 @@ func (s *nvimState) clear() {
 	s.status = status{}
 }
 
-func (s *nvimState) share(file string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !filepath.IsAbs(file) || file == s.shared {
-		return false
-	}
-	s.shared = file
-	return true
-}
-
 func (s *nvimState) setOpenError(msg string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -53,7 +41,7 @@ func (s *nvimState) setOpenError(msg string) {
 func (s *nvimState) update(ev nvimEvent, branch string, refresh bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.status.File, s.status.Mode, s.status.LSP, s.status.Light, s.status.Statusline, s.status.Tab = ev.File, ev.Mode, ev.LSP, ev.Light, ev.Statusline, ev.Tab
+	s.status.File, s.status.Mode, s.status.LSP, s.status.Light, s.status.Statusline = ev.File, ev.Mode, ev.LSP, ev.Light, ev.Statusline
 	if ev.Event == "BufEnter" {
 		s.status.OpenError = ""
 	}
@@ -70,10 +58,4 @@ func (s *nvimState) setBranch(file, branch string) bool {
 	}
 	s.status.Branch = branch
 	return true
-}
-
-func (s *nvimState) tab() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.status.Tab
 }

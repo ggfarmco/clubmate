@@ -10,11 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -65,7 +66,7 @@ func (d *docs) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEv
 		if ev.Agent || ev.Caller != "" {
 			return nil, errNotForAgents
 		}
-		return nil, d.openFile(ctx, h, ev)
+		return d.openFile(ctx, h, ev)
 	case "back":
 		return nil, d.back(ctx, h, ev.WorkspaceID)
 	case "close":
@@ -146,22 +147,22 @@ func (d *docs) push(ctx context.Context, h *pluginsdk.Host, workspaceID, root st
 	return true, show(ctx, h, workspaceID, s.viewOf(src, missing, allow, d.cardsFor(h, workspaceID, root)))
 }
 
-func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
+func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
 	path, err := eventPath(ev)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ws, err := h.GetWorkspace(ctx, ev.WorkspaceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if d.space(ws.ID).rootNow() != "" || !d.scope(ctx, ws, lazySessions(ctx, h, ws.ID))(path) {
-		return errNotInWorkspace
+		return nil, errNotInWorkspace
 	}
 	if d.keptCopy(ws.ID, path) {
-		return errKeptCopy
+		return nil, errKeptCopy
 	}
-	return h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]string{"path": path}, nil)
+	return editorcall.Open(ctx, h, ev, editorapi.OpenArgs{Path: path})
 }
 
 func (d *docs) back(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {

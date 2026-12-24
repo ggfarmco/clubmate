@@ -12,14 +12,21 @@ struct CodeSettings: View {
     var body: some View {
         SettingsPageView(title: SettingsPage.code.title) {
             ForEach(own) { plugin in
-                if plugins.isEnabled(plugin), plugin.state == "failed" || plugin.state == "backoff" {
+                if plugins.isEnabled(plugin), stopped(plugin) {
                     PluginStoppedCard(plugin: plugin, plugins: plugins)
+                }
+            }
+            if let editors = own.first(where: { $0.id == EditorState.plugin }) {
+                if !plugins.isEnabled(editors) {
+                    SettingsSurface { PluginOffRow(plugin: editors, plugins: plugins) }
+                } else if editors.isEnabled, editors.declaresSettings, !stopped(editors) {
+                    PluginSlot(page: .code, plugin: editors, plugins: plugins)
                 }
             }
             SettingsSurface {
                 if let state = app.editors.state { editors(state) }
                 ForEach(own) { plugin in
-                    if plugin.id != EditorState.neovim, !plugins.isEnabled(plugin) { PluginOffRow(plugin: plugin, plugins: plugins) }
+                    if ![EditorState.plugin, EditorState.neovim].contains(plugin.id), !plugins.isEnabled(plugin) { PluginOffRow(plugin: plugin, plugins: plugins) }
                 }
                 NativeSettingRow(.terminalConfig) {
                     SettingsButton(label: "Reload", kind: .ghost) { GhosttyApp.shared.reloadConfig() }
@@ -29,13 +36,17 @@ struct CodeSettings: View {
                     SettingsButton(label: GhosttyApp.shared.imported ? "Import Again" : "Import", safe: false, action: importGhostty)
                 }
             }
-            ForEach(own.filter { $0.declaresSettings && $0.isEnabled }) { PluginSlot(page: .code, plugin: $0, plugins: plugins) }
+            ForEach(own.filter { $0.id != EditorState.plugin && $0.declaresSettings && $0.isEnabled }) { PluginSlot(page: .code, plugin: $0, plugins: plugins) }
             SettingsLinks(links: [.setting("textformat", "Terminals font", .terminalsFont), .shortcuts("Neovim shortcuts", matching: "neovim")])
         }
     }
 
     private var own: [PluginStatus] {
         plugins.sorted.filter { SettingsPage.code.plugins.contains($0.id) }
+    }
+
+    private func stopped(_ plugin: PluginStatus) -> Bool {
+        plugin.state == "failed" || plugin.state == "backoff"
     }
 
     @ViewBuilder private func editors(_ state: EditorState) -> some View {

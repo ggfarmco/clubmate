@@ -106,6 +106,8 @@ type repoLeaveArgs struct {
 type landReviewResult struct {
 	Session  string `json:"session"`
 	Worktree string `json:"worktree"`
+
+	base string
 }
 
 func (a *app) taskReportCommand(ctx context.Context, cmd pluginsdk.CommandRun, args taskReportArgs) (any, error) {
@@ -215,7 +217,7 @@ func (a *app) answerLand(ctx context.Context, workspaceID string, args landAnswe
 	r := &task.Repos[i]
 	switch args.Action {
 	case landActionReview:
-		out := landReviewResult{Session: r.Session}
+		out := landReviewResult{Session: r.Session, base: r.Base}
 		if kid := a.session(r.Session); kid != nil {
 			out.Worktree = kid.snapshot().Worktree
 		}

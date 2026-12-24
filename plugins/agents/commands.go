@@ -26,7 +26,7 @@ const (
 	voicePlugin   = "voice"
 	backlogPlugin = "backlog"
 	cronPlugin    = "cron"
-	editorPlugin  = "editor-nvim"
+	editorPlugin  = "editors"
 	triggerPlugin = "triggers"
 	hooksPlugin   = "hooks"
 	unknownCaller = "unknown"
@@ -197,7 +197,7 @@ var (
 	errOriginOnly     = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger and only the factory plugin may set card or handoff")
 	errFinishUser     = errors.New("invalid_params: only the user may set finish")
 	errBadReview      = errors.New("invalid_params: send-review needs a worktree and at least one comment")
-	errReviewOnly     = errors.New("invalid_params: only the editor-nvim plugin may send a review")
+	errReviewOnly     = errors.New("invalid_params: only the editors plugin may send a review")
 	errFirstModeUser  = errors.New("invalid_params: only the user may set firstMode")
 	errWorktreeUser   = errors.New("invalid_params: only the user may set worktree")
 	errSkipClosed     = errors.New("invalid_params: skipClosed goes without since")

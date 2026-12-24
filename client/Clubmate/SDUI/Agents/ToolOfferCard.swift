@@ -31,6 +31,7 @@ struct ToolOfferCard: View {
 
     private var state: String { node.string("state") ?? "" }
     private var warns: Bool { node.string("tone") == "warning" || state == "taken" }
+    private var sets: Bool { node.string("code") != nil }
     private var symbol: String { SymbolName.resolve(node.string("icon") ?? "arrow.right.circle") }
 
     var body: some View {
@@ -82,11 +83,18 @@ struct ToolOfferCard: View {
                     .lineLimit(1)
                     .truncationMode(.label)
                     .help(text)
+                if let code = node.string("code") {
+                    Text(code)
+                        .font(theme.ui)
+                        .foregroundStyle(gone ? theme.muted : theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 detail
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
-                    .lineLimit(1)
+                    .lineLimit(sets ? nil : 1)
                     .truncationMode(.label)
+                    .fixedSize(horizontal: false, vertical: sets)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .testNode(node.id ?? "", role: "text", label: text)
@@ -112,6 +120,8 @@ struct ToolOfferCard: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text("\(text) · \(ToolOffer.timeLeft(until: until, now: context.date))")
             }
+        } else if let lead = node.string("lead") {
+            Text("\(Text(lead).foregroundStyle(theme.warningInk)) \(text)")
         } else if !text.isEmpty {
             Text(text)
                 .help(text)

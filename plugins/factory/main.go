@@ -20,6 +20,7 @@ import (
 	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/secretsapi"
 	"clubmate/plugins/internal/wikiapi"
 )
@@ -81,6 +82,7 @@ type app struct {
 	reviewTree func(card string) (string, bool)
 	ui         *screenUI
 	uiHost     uiHost
+	editors    *editorcall.Watcher
 
 	allLoaded atomic.Bool
 }
@@ -206,6 +208,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		}
 	}
 	a.uiHost = sdkUI{h}
+	a.editors = editorcall.New(h, a.touchAll)
+	if err := a.editors.Start(ctx, h, ready.Seq); err != nil {
+		return err
+	}
 	h.Screen(routeHome, a.homeScreen)
 	h.Screen(routePage, a.pageScreen)
 	h.OnClose(routePage, a.pageClosed)
@@ -247,6 +253,7 @@ func (a *app) wire(exec Executor, host hostCalls) {
 }
 
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	a.editors.Handle(ev.Topic, ev.Payload)
 	if a.uiBusEvent(ctx, ev) {
 		return
 	}

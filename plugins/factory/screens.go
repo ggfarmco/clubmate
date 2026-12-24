@@ -475,6 +475,18 @@ func (a *app) touch(ws, card, board string) {
 	u.poke()
 }
 
+func (a *app) touchAll() {
+	if a.ui == nil {
+		return
+	}
+	a.ui.mu.Lock()
+	spaces := slices.Collect(maps.Keys(a.ui.ws))
+	a.ui.mu.Unlock()
+	for _, ws := range spaces {
+		a.touch(ws, "", "")
+	}
+}
+
 func (a *app) touchClock(ws string) {
 	u := a.ui
 	if u == nil || ws == "" {

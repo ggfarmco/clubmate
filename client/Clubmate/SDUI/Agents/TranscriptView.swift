@@ -278,7 +278,7 @@ struct TranscriptNodeView: View {
         case .step(let move):
             step(move, column: column)
         case .leader:
-            panes?.whichKey = TranscriptChord.whichKey(file: blocks.first { $0.id == cursor }?.file == true)
+            panes?.whichKey = TranscriptChord.whichKey(open: cursor.flatMap(node.transcriptChild).flatMap(TranscriptBlocks.file)?.label)
         case .help:
             panes?.keysShown.toggle()
         }

@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -44,6 +45,7 @@ type host interface {
 	StorageDelete(ctx context.Context, key string) error
 	StorageList(ctx context.Context, prefix string) ([]string, error)
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
+	RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error
 	GetWorkspace(ctx context.Context, id string) (pluginsdk.Workspace, error)
 	Approve(ctx context.Context, workspaceID, title, command string, args map[string]string, body string) error
 	Call(ctx context.Context, method string, params, result any) error
@@ -59,6 +61,7 @@ type app struct {
 	runMu    sync.Mutex
 	uiMu     sync.Mutex
 	screen   screens
+	editors  *editorcall.Watcher
 }
 
 func main() {
@@ -76,6 +79,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	if err := subscribeWorkspaces(ctx, h); err != nil {
+		return err
+	}
+	a.editors = editorcall.New(h, func() { a.renderAll(context.WithoutCancel(ctx), h) })
+	if err := a.editors.Start(ctx, h, 0); err != nil {
 		return err
 	}
 	go a.renderAll(context.WithoutCancel(ctx), h)

@@ -477,7 +477,7 @@ var (
 			required: []string{"offer", "session", "state", "text"},
 			props: map[string]propCheck{
 				"offer": isString, "session": isString, "state": oneOf(toolOfferStates), "icon": isString, "header": isString, "text": isString,
-				"detail": isString, "button": isString, "tone": isString, "word": isString, "until": isString, "browser": isBool,
+				"detail": isString, "button": isString, "tone": isString, "word": isString, "until": isString, "browser": isBool, "code": isString, "lead": isString,
 			},
 			children:    noChildren,
 			interactive: true,

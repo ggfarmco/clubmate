@@ -14,6 +14,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -52,11 +53,13 @@ const (
 	landBeforeFormat  = "%s already landed"
 	landAfterOne      = "%s waits for this one"
 	landAfterMany     = "%s wait for this one"
-	landHintText      = "Review opens the diff for this repo; Merge lands it now. The card has the keys until you click the composer. No time limit."
+	landReviewHint    = "Review opens the diff for this repo; "
+	landHintText      = landReviewHint + "Merge lands it now. The card has the keys until you click the composer. No time limit."
 	landHoldsFormat   = " Leaving it unlanded holds %s too."
 	landLeaveConfirm  = "Leave %s unlanded?"
 	landBadgeFormat   = "%d to land"
 	landReviewLabel   = "Review…"
+	landReviewWord    = "Review"
 	landMergeLabel    = "Merge"
 	landLeaveLabel    = "Leave it unlanded…"
 	landReviewShort   = "review"
@@ -148,7 +151,7 @@ func ownRequestCard(sc screen) (sdui.Node, bool) {
 		return sdui.Node{}, false
 	}
 	if i := slices.IndexFunc(rec.Task.Repos, func(r taskRepo) bool { return r.Request != "" }); i >= 0 {
-		return landCard(rec, i), true
+		return landCard(sc.Editors, rec, i), true
 	}
 	return sdui.Node{}, false
 }
@@ -319,9 +322,9 @@ func declinedLine(rec record, repos []connectRepo, agent string) string {
 	return fmt.Sprintf(connectWithout, agent, "them")
 }
 
-func landCard(rec record, i int) sdui.Node {
+func landCard(st editorapi.State, rec record, i int) sdui.Node {
 	r := rec.Task.Repos[i]
-	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+landHeadNode+"/"+r.Request, r.Request, landProps(rec, i)))
+	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+landHeadNode+"/"+r.Request, r.Request, withReviewTool(landProps(rec, i), st)))
 }
 
 func landProps(rec record, i int) sdui.LandRequestProps {
@@ -351,6 +354,28 @@ func landProps(rec record, i int) sdui.LandRequestProps {
 			{ID: landActionLeave, Label: landLeaveLabel, Kind: "reject_once", Shortcut: "opt+3", Short: landLeaveShort},
 		},
 	}
+}
+
+func withReviewTool(p sdui.LandRequestProps, st editorapi.State) sdui.LandRequestProps {
+	i := slices.IndexFunc(p.Options, func(o sdui.PermissionOption) bool { return o.ID == landActionReview })
+	if i < 0 {
+		return p
+	}
+	label, primary, ok := st.ReviewLabel(landReviewWord)
+	if !ok || !primary {
+		p.Hint = strings.TrimPrefix(p.Hint, landReviewHint)
+	}
+	p.Options = slices.Clone(p.Options)
+	switch {
+	case !ok:
+		p.Options = slices.Delete(p.Options, i, i+1)
+	case label == landReviewWord:
+	case primary:
+		p.Options[i].Label = label
+	default:
+		p.Options[i].Label, p.Options[i].Short, p.Options[i].Kind = label, lowerFirst(label), ""
+	}
+	return p
 }
 
 func landPropsOf(rec record, request string) (sdui.LandRequestProps, bool) {
@@ -428,7 +453,7 @@ func landBadge(rec record) string {
 	return fmt.Sprintf(landBadgeFormat, len(rec.Task.requests()))
 }
 
-func (a *app) landAct(ctx context.Context, workspaceID string, args landAnswerArgs) error {
+func (a *app) landAct(ctx context.Context, workspaceID, from string, args landAnswerArgs) error {
 	res, err := a.answerLand(ctx, workspaceID, args)
 	if err != nil || args.Action != landActionReview {
 		return err
@@ -437,10 +462,11 @@ func (a *app) landAct(ctx context.Context, workspaceID string, args landAnswerAr
 	if kid == nil {
 		return errNoCheckpoint
 	}
-	if a.reviews.progress(res.Session) != nil {
-		return a.openReview(ctx, workspaceID, res.Session, "")
+	if res.base == "" {
+		return a.review(ctx, workspaceID, from, kid, 0)
 	}
-	return a.review(ctx, workspaceID, kid, 0)
+	diff := editorapi.DiffviewArgs{Cwd: res.Worktree, Rev: res.base, Session: res.Session, From: from}
+	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, diff, nil)
 }
 
 func fromSource(source string) string {

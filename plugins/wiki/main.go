@@ -10,6 +10,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/slots"
 	"clubmate/plugins/internal/wikiapi"
@@ -23,6 +24,7 @@ type wiki struct {
 	painter *slots.Painter
 	sigs    map[string]string
 	links   map[string]map[string]linkEntry
+	editors *editorcall.Watcher
 
 	versionsMu sync.Mutex
 	versions   map[versionKey]pageVersion
@@ -58,11 +60,16 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 			return err
 		}
 	}
+	w.editors = editorcall.New(h, func() { w.renderAll(context.WithoutCancel(ctx)) })
+	if err := w.editors.Start(ctx, h, ready.Seq); err != nil {
+		return err
+	}
 	go w.poll(context.Background())
 	return w.loadPresence(ctx)
 }
 
 func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	w.editors.Handle(ev.Topic, ev.Payload)
 	if strings.HasPrefix(ev.Topic, "ui.") {
 		w.presenceEvent(ctx, ev)
 		return

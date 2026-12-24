@@ -107,6 +107,7 @@ type mainData struct {
 	CanRestore  bool
 	Folded      map[string]bool
 	Index       bool
+	Edit        string
 }
 
 func pageID(project, page string) string {
@@ -361,6 +362,13 @@ func newButton() sdui.Node {
 	return sdui.WithAction(sdui.Button(newNode, "New page", "plus"), "new")
 }
 
+func editButton(d mainData, variant string) []sdui.Node {
+	if d.Edit == "" || d.Page.Report {
+		return nil
+	}
+	return []sdui.Node{sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, d.Edit, "pencil"), "edit"), variant), "e")}
+}
+
 func mainView(d mainData) sdui.Node {
 	if d.Page == nil {
 		action := sdui.WithVariant(newButton(), sdui.VariantPrimary)
@@ -372,16 +380,14 @@ func mainView(d mainData) sdui.Node {
 	}
 	p := *d.Page
 	actions := []sdui.Node{
-		sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, "Edit", "pencil"), "edit"), sdui.VariantPrimary), "e"),
 		sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(historyNode, "History", "clock.arrow.circlepath"), "history"), sdui.VariantSecondary), "cmd+y"),
 		sdui.WithOverflow(sdui.WithCopy(sdui.Button(copyNode, "Copy path", "doc.on.doc"), d.Path)),
 		sdui.WithOverflow(sdui.WithAction(sdui.Button(revealNode, "Reveal in Finder", "folder"), "reveal")),
 		sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(deleteNode, "Delete", "trash"), "delete"), sdui.VariantDanger), "Delete "+p.Path+"? It stays in the wiki's git history.")),
 	}
 	props := sdui.HeaderProps{Icon: pageIcon(p.Path), Meta: meta(p.Updated, p.By, d.Now)}
-	at := 2
 	if p.Report {
-		at, actions = 1, actions[1:len(actions)-1]
+		actions = actions[:len(actions)-1]
 		props.Meta = "Updated daily by " + appName + " · " + stamp(p.Updated, d.Now)
 	}
 	if d.Index {
@@ -399,20 +405,16 @@ func mainView(d mainData) sdui.Node {
 		props.Meta = historyMeta(d.History, d.Total)
 		top := []sdui.Node{back}
 		if !p.Report {
-			top = append(top, restore, secondaryEdit())
+			top = append(append(top, restore), editButton(d, sdui.VariantSecondary)...)
 		}
-		actions = append(top, actions[at:]...)
-		header := sdui.WithID(sdui.Header(p.Title+" / History", props, actions...), headerNode)
+		header := sdui.WithID(sdui.Header(p.Title+" / History", props, append(top, actions[1:]...)...), headerNode)
 		return sdui.VStack(header, historyBody(d))
 	}
 	if d.ShowCards {
 		back := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(cardsNode, "Back to page", "chevron.left"), "cards"), sdui.VariantSecondary), "c")
-		top := []sdui.Node{back}
-		if !p.Report {
-			top = append(top, secondaryEdit())
-		}
+		top := append([]sdui.Node{back}, editButton(d, sdui.VariantSecondary)...)
 		props.Meta = plural.N(len(d.Cards), "card")
-		header := sdui.WithID(sdui.Header(p.Title+" / Cards", props, append(top, actions[at:]...)...), headerNode)
+		header := sdui.WithID(sdui.Header(p.Title+" / Cards", props, append(top, actions[1:]...)...), headerNode)
 		return sdui.VStack(header, cardList(pageID(d.Project, p.Path), d.Path, d.Cards))
 	}
 	if len(d.Cards) > 0 {
@@ -421,14 +423,10 @@ func mainView(d mainData) sdui.Node {
 			label += " · " + strconv.Itoa(len(d.Cards))
 		}
 		cards := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(cardsNode, label, "square.grid.3x2"), "cards"), sdui.VariantSecondary), "c")
-		actions = slices.Insert(actions, at, cards)
+		actions = slices.Insert(actions, 1, cards)
 	}
-	header := sdui.WithID(sdui.Header(p.Title, props, actions...), headerNode)
+	header := sdui.WithID(sdui.Header(p.Title, props, append(editButton(d, sdui.VariantPrimary), actions...)...), headerNode)
 	return sdui.VStack(header, sdui.Document(docNode, sdui.DocumentProps{HTML: d.HTML, Path: d.Path, Rev: d.Rev, Anchor: d.Anchor, Size: sdui.SizeFill, Kind: d.Kind}))
-}
-
-func secondaryEdit() sdui.Node {
-	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, "Edit", "pencil"), "edit"), sdui.VariantSecondary), "e")
 }
 
 func cardList(page, path string, cards []factoryapi.CardRef) sdui.Node {

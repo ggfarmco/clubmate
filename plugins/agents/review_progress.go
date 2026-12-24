@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -11,15 +12,17 @@ import (
 	"sync"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/editorapi"
 )
 
 const (
-	reviewShowCmd  = cmdid.EditorNvimReviewShow
-	actOpenReview  = "openReview"
-	openReviewNode = "openReview"
-	reviewBoardKey = "reviews"
+	reviewShowCmd   = cmdid.EditorsReviewShow
+	actOpenReview   = "openReview"
+	actCloseReviews = "closeReviews"
+	openReviewNode  = "openReview"
+	reviewBoardKey  = "reviews"
 )
 
 type savedBoard struct {
@@ -29,13 +32,16 @@ type savedBoard struct {
 }
 
 type reviewProgress struct {
-	ID       string `json:"id"`
-	Reviewed int    `json:"reviewed"`
-	Total    int    `json:"total"`
-	Open     int    `json:"open"`
-	Sent     int    `json:"sent"`
-	Text     string `json:"text"`
-	Short    string `json:"short"`
+	ID       string   `json:"id"`
+	Reviewed int      `json:"reviewed"`
+	Total    int      `json:"total"`
+	Open     int      `json:"open"`
+	Sent     int      `json:"sent"`
+	Text     string   `json:"text"`
+	Short    string   `json:"short"`
+	Counted  bool     `json:"-"`
+	Reviews  int      `json:"-"`
+	Programs []string `json:"-"`
 }
 
 type reviewBoard struct {
@@ -45,10 +51,6 @@ type reviewBoard struct {
 	states   map[string]map[int64]string
 	closedIn map[string]string
 	next     int
-}
-
-type reviewShowArgs struct {
-	ID string `json:"id"`
 }
 
 func newReviewBoard() *reviewBoard {
@@ -83,12 +85,21 @@ func (b *reviewBoard) apply(raw json.RawMessage) (string, []string, bool) {
 	return p.WorkspaceID, people, true
 }
 
-func (b *reviewBoard) closeAll() map[string][]string {
+func (b *reviewBoard) keepOnly(raw json.RawMessage) map[string][]string {
+	var ready editorapi.ReviewsReady
+	if json.Unmarshal(raw, &ready) != nil {
+		return nil
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	people := map[string][]string{}
 	for _, p := range b.open {
+		if slices.Contains(ready.Reviews, p.ID) {
+			continue
+		}
 		b.closedIn[p.ID] = p.Worktree
+		delete(b.open, p.ID)
+		delete(b.seq, p.ID)
 		for _, id := range []string{p.Opener, p.Recipient} {
 			if id != "" && !slices.Contains(people[p.WorkspaceID], id) {
 				people[p.WorkspaceID] = append(people[p.WorkspaceID], id)
@@ -98,8 +109,6 @@ func (b *reviewBoard) closeAll() map[string][]string {
 	for _, ids := range people {
 		slices.Sort(ids)
 	}
-	clear(b.open)
-	clear(b.seq)
 	return people
 }
 
@@ -197,23 +206,47 @@ func (b *reviewBoard) ref(id string) (reviewRef, bool) {
 }
 
 func (b *reviewBoard) progress(session string) *reviewProgress {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	var best editorapi.Review
-	newest := 0
-	for id, p := range b.open {
-		if (p.Opener == session || p.Recipient == session) && b.seq[id] > newest {
-			best, newest = p, b.seq[id]
-		}
-	}
-	if newest == 0 {
+	all := b.of(session)
+	if len(all) == 0 {
 		return nil
 	}
-	return &reviewProgress{
+	best := all[0]
+	out := &reviewProgress{
 		ID: best.ID, Reviewed: best.Reviewed, Total: best.Total, Open: best.Open, Sent: best.Sent,
-		Text:  fmt.Sprintf("review %d/%d · %d", best.Reviewed, best.Total, best.Open),
-		Short: shortProgress(best.Reviewed, best.Total, best.Open),
+		Text: "review", Short: "review", Counted: best.HasCount(), Reviews: len(all),
 	}
+	for _, p := range all {
+		if p.Program != "" {
+			out.Programs = append(out.Programs, p.Program)
+		}
+	}
+	if out.Counted {
+		out.Text = fmt.Sprintf("review %d/%d · %d", best.Reviewed, best.Total, best.Open)
+		out.Short = shortProgress(best.Reviewed, best.Total, best.Open)
+	}
+	return out
+}
+
+func (b *reviewBoard) shown(session string, editors editorapi.State) *reviewProgress {
+	if editors.Review == nil {
+		return nil
+	}
+	return b.progress(session)
+}
+
+func (b *reviewBoard) of(session string) []editorapi.Review {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []editorapi.Review
+	for _, p := range b.open {
+		if p.Opener == session || p.Recipient == session {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(x, y editorapi.Review) int {
+		return cmp.Or(y.UsedAt.Compare(x.UsedAt), b.seq[y.ID]-b.seq[x.ID])
+	})
+	return out
 }
 
 func shortProgress(reviewed, total, open int) string {
@@ -237,6 +270,9 @@ func (b *reviewBoard) cards(frozen map[string]map[int64]string) (map[string]map[
 }
 
 func reviewBadge(p *reviewProgress) sdui.HeaderBadge {
+	if !p.Counted {
+		return sdui.HeaderBadge{Text: "Review"}
+	}
 	tone := ""
 	if p.Total > 0 && p.Reviewed == p.Total {
 		tone = "success"
@@ -244,14 +280,44 @@ func reviewBadge(p *reviewProgress) sdui.HeaderBadge {
 	if p.Sent > 0 {
 		return sdui.HeaderBadge{Text: fmt.Sprintf("Review %d/%d · %d %s sent", p.Reviewed, p.Total, p.Sent, plural(p.Sent, "comment", "comments")), Tone: tone}
 	}
-	return sdui.HeaderBadge{Text: fmt.Sprintf("Review %d/%d · %d %s", p.Reviewed, p.Total, p.Open, plural(p.Open, "issue", "issues")), Tone: tone}
+	return sdui.HeaderBadge{Text: fmt.Sprintf("Review %d/%d · %d %s", p.Reviewed, p.Total, p.Open, plural(p.Open, "comment", "comments")), Tone: tone}
 }
 
 func openReviewButton(sid string) sdui.Node {
 	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openReviewNode, "Open review", "checklist"), actOpenReview), sdui.VariantGhost), "cmd+r")
 }
 
-func (a *app) openReview(ctx context.Context, workspaceID, sid, id string) error {
+func closeReviewsButton(sid string, p *reviewProgress) sdui.Node {
+	label := "Close review"
+	if p.Reviews > 1 {
+		label = fmt.Sprintf("Close %d reviews", p.Reviews)
+	}
+	button := sdui.WithOverflow(sdui.WithAction(sdui.Button(sid+"/"+actCloseReviews, label, "xmark"), actCloseReviews))
+	if ask := closeReviewsAsk(p.Programs); ask != "" {
+		button = sdui.WithConfirm(button, ask)
+	}
+	return button
+}
+
+func closeReviewsAsk(programs []string) string {
+	switch len(programs) {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf("“%s” is running. Close the terminal?", programs[0])
+	}
+	return fmt.Sprintf("%d programs are running. Close their terminals?", len(programs))
+}
+
+func (b *reviewBoard) end(ctx context.Context, host *pluginsdk.Host, workspaceID, session string) error {
+	var errs []error
+	for _, p := range b.of(session) {
+		errs = append(errs, host.RunCommand(ctx, cmdid.EditorsReviewEnd, workspaceID, map[string]string{"id": p.ID}, nil))
+	}
+	return errors.Join(errs...)
+}
+
+func (a *app) openReview(ctx context.Context, workspaceID, sid, id, from string) error {
 	if id == "" {
 		p := a.reviews.progress(sid)
 		if p == nil {
@@ -259,7 +325,7 @@ func (a *app) openReview(ctx context.Context, workspaceID, sid, id string) error
 		}
 		id = p.ID
 	}
-	return a.host.RunCommand(ctx, reviewShowCmd, workspaceID, reviewShowArgs{ID: id}, nil)
+	return a.host.RunCommand(ctx, reviewShowCmd, workspaceID, editorapi.ReviewShow{ID: id, From: from}, nil)
 }
 
 func plural(n int, one, many string) string {

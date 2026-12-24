@@ -12,14 +12,15 @@
         "provides": ["terminal.new"],
         "title": "New terminal",
         "agent": true,
-        "description": "Open a new login-shell terminal in the workspace. It belongs to the worktree that holds its working directory (the folder when there is no git). A user call shows it on the Mac; called by an agent it starts off screen, your transcript gets an offer card whose key shows it, and the reply has offered: true. With command, the terminal runs that command instead of a shell. A shell or command that exits stays in the list as exited until the user restarts or closes it. command is user-only: an agent call with it is refused. Returns {session, id, offered}: id names the terminal and stays when it is restarted, session is its current session.",
+        "description": "Open a new login-shell terminal in the workspace. It belongs to the worktree that holds its working directory (the folder when there is no git). A user call shows it on the Mac; called by an agent it starts off screen, your transcript gets an offer card whose key shows it, and the reply has offered: true. With command, the terminal runs that command instead of a shell. A shell or command that exits stays in the list as exited until the user restarts or closes it, except a command started with once, which closes its terminal when it ends with exit code 0. command is user-only: an agent call with it is refused. Returns {session, id, offered}: id names the terminal and stays when it is restarted, session is its current session.",
         "args": {
           "properties": {
             "cwd": {"type": "string", "description": "Working directory; root when absent, else the first workspace folder (or home)."},
             "root": {"type": "string", "description": "Worktree to open the terminal in, as its absolute path; the working directory when cwd is absent."},
             "command": {"type": "array", "items": {"type": "string"}, "description": "Argument list to run instead of the login shell. User only; refused from an agent."},
             "title": {"type": "string", "description": "The terminal's name in the Terminals list and on the offer card; \"Terminal N\" when absent."},
-            "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without selecting or focusing it; a plugin passes it for an agent with no session."}
+            "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without selecting or focusing it. With command it is still the user's own terminal, since command is user-only; without command it is an agent's, so a plugin passes it for an agent with no session."},
+            "once": {"type": "boolean", "agentHidden": true, "description": "Close the terminal when its command ends with exit code 0, also when it ended while this plugin did not run; any other end leaves it in the list as exited. Only with command, else an error. A restart starts a login shell and drops it."}
           }
         }
       },
@@ -41,7 +42,7 @@
         "title": "Terminal instances",
         "hidden": true,
         "agent": false,
-        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, lastUsed the time in milliseconds the user last brought it on screen (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited). Every change is published on the bus topic terminals.instances as {workspace, instances} without process."
+        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process, caller, once}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, lastUsed the time in milliseconds the user last brought it on screen (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited), byAgent true for one an agent opened, once true while its command closes the terminal at exit code 0. Every change is published on the bus topic terminals.instances as {workspace, instances} without process. When a once command ended with exit code 0 and closed its terminal, the bus topic terminals.closed carries {workspace, activity} before that change; no other close publishes it."
       },
       {
         "id": "terminals.restart",

@@ -843,7 +843,7 @@ func (a *app) sessionRow(ctx context.Context, rec record, children string) sessi
 	if rec.Night == "" {
 		branch = a.branches.Name(ctx, rec.Workspace, rec.Worktree)
 	}
-	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: repocache.Label(branch), Detached: repocache.Detached(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
+	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: repocache.Label(branch), Detached: repocache.Detached(branch), Review: a.reviews.shown(rec.ID, a.editors.State()), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
 	if s := a.session(rec.ID); s != nil {
 		row.Asking = s.asking()
 		row.Started = s.turnStart()
@@ -952,7 +952,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
 		Installing:   work.Installing && detached && !v.Session.closed(),
-		EditorReview: a.editorReviewMode(),
+		Editors:      a.editors.State(),
 		Advisor:      advisor,
 		Branch:       row.Branch,
 		Parent:       parent,

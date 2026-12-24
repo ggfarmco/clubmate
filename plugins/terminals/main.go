@@ -34,6 +34,7 @@ var (
 	errUnknownAction = errors.New("unknown action")
 	errUserOnly      = errors.New("command is user-only")
 	errEmptyTitle    = errors.New("empty title")
+	errOnceCommand   = errors.New("once needs command")
 )
 
 type closeArgs struct {
@@ -46,6 +47,7 @@ type newArgs struct {
 	Title   string   `json:"title"`
 	Quiet   bool     `json:"quiet"`
 	Root    string   `json:"root"`
+	Once    bool     `json:"once"`
 }
 
 type newResult struct {
@@ -65,7 +67,7 @@ type app struct {
 	seen      map[string]time.Time
 	rendered  map[string]views
 	records   map[string]record
-	published map[string][]instance
+	published map[string][]contract.TerminalInstance
 	front     map[string]map[string]bool
 	clock     int64
 }
@@ -78,7 +80,7 @@ type views struct {
 
 func main() {
 	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{},
-		records: map[string]record{}, published: map[string][]instance{}, front: map[string]map[string]bool{}}
+		records: map[string]record{}, published: map[string][]contract.TerminalInstance{}, front: map[string]map[string]bool{}}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent})
 }
 
@@ -94,6 +96,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, p := range workspaces {
+		if _, err := a.closeEnded(ctx, h, p.ID); err != nil {
+			fmt.Fprintln(os.Stderr, "terminals: close ended:", err)
+		}
 		if err := a.render(ctx, h, p.ID); err != nil {
 			return err
 		}
@@ -206,9 +211,12 @@ func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.C
 	if len(args.Command) > 0 && agent {
 		return nil, fmt.Errorf("%w: terminals.new with command", errUserOnly)
 	}
+	if args.Once && len(args.Command) == 0 {
+		return nil, errOnceCommand
+	}
 	quiet := agent || args.Quiet
 	own := userOwner()
-	if quiet {
+	if agent || args.Quiet && len(args.Command) == 0 {
 		own = owner{opener: cmd.Caller}
 	}
 	created, title, err := a.add(ctx, h, cmd.WorkspaceID, args, !quiet, own)
@@ -265,8 +273,23 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 	if workspaceID == "" {
 		return
 	}
+	if ev.Topic == contract.TopicSessionExited {
+		a.leaveEnded(ctx, h, workspaceID)
+	}
 	if err := a.render(ctx, h, workspaceID); err != nil {
 		fmt.Fprintln(os.Stderr, "terminals: render:", err)
+	}
+}
+
+func (a *app) leaveEnded(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
+	closed, err := a.closeEnded(ctx, h, workspaceID)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "terminals: close ended:", err)
+	}
+	for _, activity := range closed {
+		if _, err := h.Publish(ctx, closedTopic, contract.TerminalClosed{Workspace: workspaceID, Activity: activity}); err != nil {
+			fmt.Fprintln(os.Stderr, "terminals: closed:", err)
+		}
 	}
 }
 
@@ -350,7 +373,7 @@ func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string,
 	if err != nil {
 		return newResult{}, "", err
 	}
-	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: !show, Caller: own.caller, Opener: own.opener}
+	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: own.byAgent(), Caller: own.caller, Opener: own.opener, Once: args.Once}
 	if show {
 		r.LastUsed = a.stamp()
 	}
@@ -405,7 +428,7 @@ func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID, id st
 	if !ok {
 		return fmt.Errorf("%w: %q", errUnknownTerminal, id)
 	}
-	r.Caller, r.Opener = own.caller, own.opener
+	r.Caller, r.Opener, r.Once = own.caller, own.opener, false
 	if err := a.replace(ctx, h, workspaceID, old, r, env); err != nil {
 		return err
 	}

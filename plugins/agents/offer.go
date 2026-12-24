@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -41,6 +42,8 @@ const (
 	moveBrowser  = "browser"
 	moveSettings = "settings"
 
+	offerReviews = "reviews"
+
 	handoffGrace = 15 * time.Second
 
 	offerHead          = "offer"
@@ -57,7 +60,10 @@ const (
 	fileGoneReason     = "The file is gone."
 	terminalGoneReason = "The terminal was closed."
 	reviewGoneReason   = "The review was closed."
-	unknownReviewText  = "unknown review"
+	newerCommandReason = "A newer command is below."
+
+	oldNvimDetail  = " · in its nvim"
+	oldPlacesLabel = " in the quickfix list"
 )
 
 var (
@@ -82,6 +88,7 @@ var offerLooks = map[string]offerLook{
 	contract.OfferWorktreeNew:    {icon: "chevron.left.forwardslash.chevron.right", button: "Open", done: "Open ", did: "Opened "},
 	contract.OfferBrowser:        {icon: "globe", button: "Take over"},
 	contract.OfferSecret:         {icon: "key", button: "Add…", done: "Add ", did: "Opened the sheet to add "},
+	contract.OfferEditor:         {icon: "doc", button: "Use"},
 }
 
 type offerCard struct {
@@ -91,6 +98,7 @@ type offerCard struct {
 	State  string    `json:"state"`
 	Reason string    `json:"reason,omitempty"`
 	Result string    `json:"result,omitempty"`
+	Editor string    `json:"editor,omitempty"`
 	At     time.Time `json:"at,omitzero"`
 	Until  time.Time `json:"until,omitzero"`
 
@@ -120,6 +128,7 @@ type offerChange struct {
 	State  string `json:"state"`
 	Reason string `json:"reason,omitempty"`
 	Result string `json:"result,omitempty"`
+	Editor string `json:"editor,omitempty"`
 }
 
 type offerRef struct {
@@ -179,7 +188,7 @@ func (s *session) applyOfferState(e envelope) {
 		if id != p.ID {
 			return false
 		}
-		c.State, c.Reason, c.Result, c.At = p.State, p.Reason, p.Result, e.TS
+		c.State, c.Reason, c.Result, c.Editor, c.At = p.State, p.Reason, p.Result, p.Editor, e.TS
 		return true
 	})
 }
@@ -240,11 +249,24 @@ func (s *session) countOffers() {
 func (s *session) postOffer(p offerPayload) string {
 	s.mu.Lock()
 	s.loadLocked()
+	for _, id := range outdatedBy(s.offers, p) {
+		s.recordLocked(actorClubmate, kindOfferState, offerChange{ID: id, State: offerGone, Reason: newerCommandReason})
+	}
 	p.ID = offerIDPrefix + strconv.Itoa(s.nextOffer+1)
 	s.recordLocked(s.actor(), kindOffer, p)
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return p.ID
+}
+
+func outdatedBy(offers []*entry, p offerPayload) []string {
+	var ids []string
+	for _, en := range offers {
+		if c := en.Offer; p.Tool == contract.OfferEditor && c.Tool == p.Tool && c.waits() && c.args.For == p.Args.For {
+			ids = append(ids, en.ID)
+		}
+	}
+	return ids
 }
 
 func (s *session) offer(id string) (offerCard, bool) {
@@ -333,7 +355,8 @@ func (a *app) offerTakeCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !card.waits() {
 		return offerTakeResult{}, nil
 	}
-	reason := offerProblem(card.args.Root, offeredPath(card.args))
+	to := offerTargetOf(a.editors.State(), card)
+	reason, note := offerProblem(card.args.Root, offeredPath(card.args)), ""
 	if reason == "" && card.args.Terminal != "" {
 		reason, err = a.terminalProblem(ctx, cmd.WorkspaceID, card.args.Terminal)
 		if err != nil {
@@ -341,12 +364,16 @@ func (a *app) offerTakeCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 		}
 	}
 	if reason == "" {
-		if reason, err = a.replayOffer(ctx, cmd.WorkspaceID, card); err != nil {
-			return nil, err
+		reason, note, err = a.replayOffer(ctx, cmd.WorkspaceID, args.Session, card)
+		if err != nil && to.names && editorapi.IsGone(err.Error()) {
+			return offerTakeResult{Move: &offerMove{Kind: moveSettings, Plugin: editorcall.SettingsPage}}, nil
+		}
+		if err != nil {
+			return nil, editorcall.Plain(err)
 		}
 	}
-	change := offerChange{ID: args.Offer, State: offerUsed}
-	result := offerTakeResult{}
+	change := offerChange{ID: args.Offer, State: offerUsed, Editor: to.name}
+	result := offerTakeResult{Note: note}
 	switch {
 	case reason != "":
 		change.State, change.Reason = offerGone, reason
@@ -354,7 +381,7 @@ func (a *app) offerTakeCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	case card.Tool == contract.OfferBrowser:
 		change.State = offerTaken
 		result.Move = moveFor(s.snapshot(), card)
-	default:
+	case !to.elsewhere:
 		result.Move = moveFor(s.snapshot(), card)
 	}
 	s.setOffer(actorUser, change)
@@ -362,25 +389,131 @@ func (a *app) offerTakeCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	return result, a.render(ctx, cmd.WorkspaceID)
 }
 
-func (a *app) replayOffer(ctx context.Context, workspaceID string, card offerCard) (string, error) {
+func (a *app) replayOffer(ctx context.Context, workspaceID, sessionID string, card offerCard) (reason, note string, err error) {
 	args := card.args
+	var reply struct {
+		Note string `json:"note"`
+	}
 	switch card.Tool {
 	case contract.OfferOpen:
-		return "", a.host.RunCommand(ctx, openCmd, workspaceID, editorapi.OpenArgs{Path: args.Path, Line: args.Line, Col: args.Col}, nil)
+		err = a.host.RunCommand(ctx, openCmd, workspaceID, editorapi.OpenArgs{Path: args.Path, Line: args.Line, Col: args.Col, From: editorapi.FromMac}, &reply)
+		return "", reply.Note, err
 	case contract.OfferQuickfix:
-		return "", a.host.RunCommand(ctx, cmdid.EditorQuickfix, workspaceID, map[string]any{"title": args.Title, "items": args.Items}, nil)
-	case contract.OfferReview:
-		err := a.host.RunCommand(ctx, reviewShowCmd, workspaceID, map[string]string{"id": args.Review}, nil)
-		if err != nil && strings.Contains(err.Error(), unknownReviewText) {
-			return reviewGoneReason, nil
+		err = a.host.RunCommand(ctx, cmdid.EditorQuickfix, workspaceID, map[string]any{"title": args.Title, "items": args.Items, "from": editorapi.FromMac}, &reply)
+		return "", reply.Note, err
+	case contract.OfferEditor:
+		err = a.host.RunCommand(ctx, cmdid.EditorsChoose, workspaceID, choiceOf(args), nil)
+		if err != nil {
+			if reason = editorapi.WhyGone(err.Error(), args.Name); reason != "" {
+				return reason, "", nil
+			}
 		}
-		return "", err
+		return "", "", err
+	case contract.OfferReview:
+		err = a.host.RunCommand(ctx, reviewShowCmd, workspaceID, editorapi.ReviewShow{
+			ID: args.Review, Worktree: cmp.Or(args.Worktree, args.Root), Base: args.Base, Head: args.Head, Session: sessionID, From: editorapi.FromMac,
+		}, nil)
+		if err != nil && strings.Contains(err.Error(), editorapi.UnknownReview) {
+			return reviewGoneReason, "", nil
+		}
+		return "", "", err
 	case contract.OfferSecret:
 		var opened secretsapi.RequestOpened
-		err := a.host.RunCommand(ctx, cmdid.SecretsRequestOpen, workspaceID, secretsapi.RequestOpen{Request: args.Request}, &opened)
-		return opened.Gone, err
+		err = a.host.RunCommand(ctx, cmdid.SecretsRequestOpen, workspaceID, secretsapi.RequestOpen{Request: args.Request}, &opened)
+		return opened.Gone, "", err
 	}
-	return "", nil
+	return "", "", nil
+}
+
+type offerTarget struct {
+	names     bool
+	button    string
+	name      string
+	problem   string
+	elsewhere bool
+}
+
+func offerTargetOf(st editorapi.State, card offerCard) offerTarget {
+	switch card.Tool {
+	case contract.OfferOpen:
+		button, ok := st.FileLabel("Open in")
+		if !ok {
+			return offerTarget{names: true, problem: st.NoEditor()}
+		}
+		return offerTarget{names: true, button: button, name: st.Open.Name, elsewhere: st.Open.ID != editorapi.NeovimID}
+	case contract.OfferQuickfix:
+		button, ok := st.PlacesLabel("Show in")
+		if !ok {
+			return offerTarget{names: true, problem: editorapi.NeovimOff}
+		}
+		return offerTarget{names: true, button: button, name: st.Places.Name, elsewhere: st.Places.ID != editorapi.NeovimID}
+	case contract.OfferReview:
+		button, ok := st.NamedReviewLabel("Open")
+		if !ok {
+			return offerTarget{names: true, problem: editorapi.NeovimOff}
+		}
+		return offerTarget{names: true, button: button, name: st.Review.Name, elsewhere: st.Review.ID != editorapi.NeovimID}
+	case contract.OfferEditor:
+		return offerTarget{button: "Use " + card.args.Name, name: card.args.Name, elsewhere: true}
+	}
+	return offerTarget{}
+}
+
+func choiceOf(args contract.OfferArgs) map[string]any {
+	choice := map[string]any{"for": args.For}
+	if args.Command == "" {
+		choice["editor"] = args.Editor
+		return choice
+	}
+	choice["command"] = args.Command
+	if args.For != offerReviews {
+		choice["terminal"] = args.InTerminal
+	}
+	return choice
+}
+
+func choiceDetail(st editorapi.State, args contract.OfferArgs) (lead, detail string) {
+	var words []string
+	reviews, now := args.For == offerReviews, ""
+	switch {
+	case reviews && st.Review != nil:
+		now = st.Review.Name
+	case !reviews && st.Open != nil:
+		now = st.Open.Name
+	}
+	if args.InTerminal && !reviews {
+		words = append(words, "In a Clubmate terminal.")
+	}
+	if args.ComparesItself {
+		lead = "It doesn’t get the changes to review,"
+		words = append(words, "only the worktree.")
+	}
+	if now != "" && now != args.Name {
+		words = append(words, "Instead of "+now+".")
+	}
+	if reviews && args.Command != "" {
+		words = append(words, "No comments on lines, no count of viewed files.")
+	}
+	return lead, strings.Join(words, " ")
+}
+
+func offerDone(look offerLook, c *offerCard) string {
+	if c.Tool == contract.OfferEditor {
+		what := "Files"
+		if c.args.For == offerReviews {
+			what = "Reviews"
+		}
+		return what + " open in " + c.args.Name
+	}
+	line := look.did + strings.TrimPrefix(offerLabel(c), look.done)
+	if c.Editor != "" {
+		line += " in " + c.Editor
+	}
+	return line
+}
+
+func offerLabel(c *offerCard) string {
+	return strings.TrimSuffix(c.Label, oldPlacesLabel)
 }
 
 func moveFor(rec record, card offerCard) *offerMove {
@@ -433,7 +566,7 @@ func offerProblem(root, path string) string {
 }
 
 func (a *app) terminalProblem(ctx context.Context, workspaceID, id string) (string, error) {
-	if slices.ContainsFunc(a.tools.of(workspaceID).terminals, func(t terminalInstance) bool { return t.ID == id }) {
+	if slices.ContainsFunc(a.tools.of(workspaceID).terminals, func(t contract.TerminalInstance) bool { return t.ID == id }) {
 		return "", nil
 	}
 	sessions, err := a.host.ListSessions(ctx, workspaceID, false)
@@ -468,9 +601,15 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	if c == nil {
 		return sdui.Node{}, false
 	}
-	look := offerLooks[c.Tool]
+	look, to := offerLooks[c.Tool], offerTargetOf(sc.Editors, *c)
+	if c.args.For == offerReviews {
+		look.icon = offerLooks[contract.OfferReview].icon
+	}
 	sid := sc.View.Session.ID
-	p := sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, Header: offerHead, State: c.State, Text: c.Label, Detail: c.Detail, Button: look.button}
+	p := sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, Header: offerHead, State: c.State, Text: offerLabel(c), Code: c.args.Command, Detail: strings.TrimSuffix(c.Detail, oldNvimDetail), Button: cmp.Or(to.button, look.button)}
+	if c.Tool == contract.OfferEditor {
+		p.Lead, p.Detail = choiceDetail(sc.Editors, c.args)
+	}
 	browser := c.Tool == contract.OfferBrowser
 	state := c.State
 	if browser && c.waits() && sc.Now.After(c.Until.Add(handoffGrace)) {
@@ -478,10 +617,11 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	}
 	switch {
 	case state == offerGone:
-		p.State, p.Detail, p.Button = offerGone, c.Reason, ""
+		p.State, p.Lead, p.Detail, p.Button = offerGone, "", c.Reason, ""
+	case state == offerOffered && to.problem != "":
+		p.State, p.Detail, p.Button = offerGone, to.problem, ""
 	case state == offerUsed:
-		line := look.did + strings.TrimPrefix(c.Label, look.done)
-		p = sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, State: offerUsed, Text: line + " · " + c.At.Local().Format(clockForm)}
+		p = sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, State: offerUsed, Text: offerDone(look, c) + " · " + c.At.Local().Format(clockForm)}
 	case state == offerEnded:
 		line := fmt.Sprintf(handoffDoneLine, c.At.Local().Format(clockForm))
 		if c.Result != contract.HandoffDone {

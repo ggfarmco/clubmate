@@ -18,7 +18,6 @@ import (
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -149,38 +148,44 @@ func (a *app) askPageEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, erro
 	if ev.Agent || a.session(ev.Caller) != nil {
 		return nil, errUserAction
 	}
+	if reply, opens, err := a.fileAct(ctx, ev); opens {
+		return reply, err
+	}
 	switch ev.Action {
 	case actAsk:
 		err := a.askAct(ctx, ev)
 		a.kick(ev.WorkspaceID)
 		return nil, err
-	case actOpenDoc, actAskOpenFile:
-		return nil, a.askPageLink(ctx, ev)
+	case actOpenDoc:
+		return nil, a.askDocLink(ctx, ev)
 	}
 	return nil, nil
 }
 
-func (a *app) askPageLink(ctx context.Context, ev pluginsdk.UIEvent) error {
+func (a *app) askLink(ev pluginsdk.UIEvent) (s *session, path string, err error) {
 	sid, _, ok := parseAskNode(ev.NodeID)
 	if !ok {
-		return errAskNoDoc
+		return nil, "", errAskNoDoc
 	}
-	s, err := a.lookup(ev.WorkspaceID, sid)
+	if s, err = a.lookup(ev.WorkspaceID, sid); err != nil {
+		return nil, "", err
+	}
+	return s, path, decode(ev.Value, &path)
+}
+
+func (a *app) askDocLink(ctx context.Context, ev pluginsdk.UIEvent) error {
+	s, path, err := a.askLink(ev)
 	if err != nil {
 		return err
 	}
-	var path string
-	if err := decode(ev.Value, &path); err != nil {
-		return err
-	}
-	if ev.Action == actOpenDoc {
-		return a.openDocLink(ctx, ev, sid, path)
-	}
-	wt := s.snapshot().Worktree
+	return a.openDocLink(ctx, ev, s.snapshot().ID, path)
+}
+
+func fileInside(wt, path string) (string, error) {
 	if !filepath.IsAbs(path) || wt == "" || !gitrepo.Within(filepath.Clean(path), filepath.Clean(wt)) {
-		return fmt.Errorf("%w: %s", errAskLinkOutside, path)
+		return "", fmt.Errorf("%w: %s", errAskLinkOutside, path)
 	}
-	return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, editorapi.OpenArgs{Path: filepath.Clean(path), Focus: true}, nil)
+	return filepath.Clean(path), nil
 }
 
 func (a *app) openAskPage(ctx context.Context, workspace, sid, request, focus string) error {

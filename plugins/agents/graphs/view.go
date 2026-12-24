@@ -12,6 +12,7 @@ import (
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -254,14 +255,14 @@ func mainView(r *Run, sessions map[string]agentsapi.Session, x runExtras) sdui.N
 	switch node, move := r.shownMove(x.selected); {
 	case move < 0:
 	case r.Moves[move].Step != nil:
-		children = append(children, outputPanel(r, node, move, x.live, x.summarizing, x.now))
+		children = append(children, outputPanel(r, node, move, x.live, x.summarizing, x.now, x.editors))
 	default:
 		children = append(children, agentPanel(r, node, move, x.summarizing))
 	}
-	return sdui.VStack(runHeader(r, sessions, need), automation.Properties(rows...), runDiagram(r, sessions, children...))
+	return sdui.VStack(runHeader(r, sessions, need, x.editors), automation.Properties(rows...), runDiagram(r, sessions, children...))
 }
 
-func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed) sdui.Node {
+func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed, editors editorapi.State) sdui.Node {
 	state := "stopped"
 	if r.Status == statusRunning {
 		state = "running"
@@ -291,7 +292,11 @@ func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed) sdu
 	case n != nil && (status == "waiting" || status == "error"):
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	case r.Status == statusRunning && r.runningStep() != "":
-		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actStepOutput, Label: "Open " + roleOf(r, r.runningStep()) + " output", Icon: "terminal", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
+		label, ok := editors.FileLabel("Open " + roleOf(r, r.runningStep()) + " output in")
+		if !ok {
+			break
+		}
+		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actStepOutput, Label: label, Icon: "terminal", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	case n != nil:
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	}

@@ -13,6 +13,7 @@ import (
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -52,7 +53,7 @@ var catalog = []eventKind{
 	{"Projects", contract.TopicFolderAdded, "a project is added to the workspace", "path"},
 	{"Backlog", "backlog.changed", "a backlog task changes", "added · claimed · done · closed · cards"},
 	{"Docs", "docs.presented", "an agent presents a doc", ""},
-	{"Review", "editor-nvim.review", "a review in nvim changes", "comments sent · closed"},
+	{"Review", editorapi.TopicReview, "a review changes", "comments sent · closed"},
 }
 
 var helpFacts = [][2]string{
@@ -64,7 +65,7 @@ var helpFacts = [][2]string{
 }
 
 func catalogPhrase(topic string) (string, bool) {
-	i := slices.IndexFunc(catalog, func(k eventKind) bool { return k.topic == topic && k.topic != emitAny })
+	i := slices.IndexFunc(catalog, func(k eventKind) bool { return sameTopic(k.topic, topic) && k.topic != emitAny })
 	if i < 0 {
 		return "", false
 	}
@@ -74,7 +75,7 @@ func catalogPhrase(topic string) (string, bool) {
 func catalogRow(on string) (eventKind, bool) {
 	var best eventKind
 	for _, k := range catalog {
-		if bus.Match(k.topic, on) && len(k.topic) > len(best.topic) {
+		if (bus.Match(k.topic, on) || sameTopic(k.topic, on)) && len(k.topic) > len(best.topic) {
 			best = k
 		}
 	}

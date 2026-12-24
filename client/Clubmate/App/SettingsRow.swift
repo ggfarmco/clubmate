@@ -215,9 +215,7 @@ private struct SDUISettingsControl: View {
             SettingsButton(label: press.loading ?? node.string("label") ?? "", icon: node.string("icon"), kind: kind, safe: safe, action: press.click)
                 .disabled(press.disabled)
         case "textField" where node.props["lines"] == nil && node.bool("live") != true && node.bool("drop") != true:
-            SettingsTextField(title: title, text: $text, prompt: node.string("placeholder") ?? "", secure: node.bool("secure") == true, submit: submit) {
-                text = node.string("value") ?? ""
-            }
+            SettingsTextField(title: title, text: $text, prompt: node.string("placeholder") ?? "", secure: node.bool("secure") == true, submit: submit, left: leave)
         case "text":
             Text(node.string("text") ?? "")
                 .font(theme.uiSmall)
@@ -242,6 +240,15 @@ private struct SDUISettingsControl: View {
         value = next
         dispatch(node, .change(next)) { taken in
             if !taken, value == next { value = node.string("value") ?? "" }
+        }
+    }
+
+    private func leave() {
+        let stored = node.string("value") ?? ""
+        if node.bool("secure") == true {
+            text = stored
+        } else if text != stored {
+            submit()
         }
     }
 

@@ -36,8 +36,13 @@ const (
 )
 
 var (
-	placeholderRe   = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}`)
-	workspacePaths  = []string{"workspace", "workspaceId", "session.workspaceId"}
+	placeholderRe  = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}`)
+	workspacePaths = []string{"workspace", "workspaceId", "session.workspaceId"}
+	renamedTopics  = map[string]string{
+		"editors.review":         "editor-nvim.review",
+		"editors.review.current": "editor-nvim.review.current",
+		"editors.file":           "editor-nvim.file",
+	}
 	coreOwners      = []string{"workspace", "session", "ui"}
 	errNotInEvent   = errors.New("not in the event")
 	errBadOnPattern = errors.New(`on: give a topic like agents.turn, a prefix like event.* or a comma-separated list of those; "*" is not allowed`)
@@ -104,7 +109,8 @@ func eventWorkspace(payload any) string {
 }
 
 func matches(t *Trigger, topic string, payload any) bool {
-	if !bus.Match(t.On, topic) {
+	old, renamed := renamedTopics[topic]
+	if !bus.Match(t.On, topic) && (!renamed || !bus.Match(t.On, old)) {
 		return false
 	}
 	if eventWorkspace(payload) != t.Workspace {
@@ -124,6 +130,10 @@ func matches(t *Trigger, topic string, payload any) bool {
 		}
 	}
 	return true
+}
+
+func sameTopic(a, b string) bool {
+	return a == b || renamedTopics[a] == b || renamedTopics[b] == a
 }
 
 func equal(got, expected any) bool {

@@ -73,6 +73,7 @@ const (
 )
 
 type viewState struct {
+	OpenIn  string
 	Event   string
 	Row     string
 	Search  string
@@ -801,7 +802,7 @@ func detailView(ev EventRow, r Row, st viewState, now time.Time) sdui.Node {
 	if !readOnly(r) && !r.Editable && r.On && r.Kind != kindAction {
 		rows = append(rows, sdui.MutedText("Edit it in the file."))
 	}
-	rows = append(rows, buttonStrip(r))
+	rows = append(rows, buttonStrip(r, st.OpenIn))
 	return sdui.Card("", "", rows...)
 }
 
@@ -837,7 +838,7 @@ func rowButton(action, id, label, icon, variant string) sdui.Node {
 	return sdui.WithAction(sdui.WithVariant(sdui.Button(action+"/"+id, label, icon), variant), action)
 }
 
-func buttonStrip(r Row) sdui.Node {
+func buttonStrip(r Row, openIn string) sdui.Node {
 	var strip []sdui.Node
 	if r.NeedsTrust {
 		strip = append(strip, rowButton(actAllow, r.ID, "Allow…", "checkmark.shield", sdui.VariantPrimary))
@@ -856,9 +857,10 @@ func buttonStrip(r Row) sdui.Node {
 		strip = append(strip, edit, sdui.WithShortcut(rowButton(actToggle, r.ID, label, "power", sdui.VariantSecondary), keyToggle))
 	}
 	if r.Path != "" {
-		strip = append(strip,
-			rowButton(actNvim, r.ID, "Open in Neovim", "chevron.left.forwardslash.chevron.right", sdui.VariantGhost),
-			sdui.WithShortcut(rowButton(actReveal, r.ID, "Reveal in Finder", "folder", sdui.VariantGhost), keyReveal))
+		if openIn != "" {
+			strip = append(strip, rowButton(actNvim, r.ID, openIn, "chevron.left.forwardslash.chevron.right", sdui.VariantGhost))
+		}
+		strip = append(strip, sdui.WithShortcut(rowButton(actReveal, r.ID, "Reveal in Finder", "folder", sdui.VariantGhost), keyReveal))
 	}
 	if !readOnly(r) {
 		del := rowButton(actDelete, r.ID, "Delete", "trash", sdui.VariantDanger)

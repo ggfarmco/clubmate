@@ -33,6 +33,14 @@ func (k *Keyed) Go(key string, work func()) <-chan struct{} {
 	return q.done
 }
 
+func (k *Keyed) Alone(key string, work func() error) error {
+	var err error
+	for ran := false; !ran; {
+		<-k.Go(key, func() { ran, err = true, work() })
+	}
+	return err
+}
+
 func (k *Keyed) Wait() {
 	k.wg.Wait()
 }

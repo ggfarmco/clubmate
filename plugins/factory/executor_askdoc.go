@@ -8,6 +8,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -53,17 +54,20 @@ func (e *localExecutor) AskPress(ctx context.Context, ev pluginsdk.UIEvent, card
 	return e.askCall(ctx, ev, cmdid.AgentsElicitation, rec.Workspace, args, nil)
 }
 
-func (e *localExecutor) AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card, run, request, event string) (string, error) {
+type AskReply struct {
+	Request string          `json:"request"`
+	Opened  json.RawMessage `json:"opened"`
+}
+
+func (e *localExecutor) AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card, run, request, event string) (AskReply, error) {
 	rec, err := e.runOnCard(card, run)
 	if err != nil {
-		return "", err
+		return AskReply{}, err
 	}
-	var reply struct {
-		Request string `json:"request"`
-	}
-	args := map[string]string{"session": rec.Session, "request": request, "event": event}
+	var reply AskReply
+	args := map[string]string{"session": rec.Session, "request": request, "event": event, "from": editorcall.From(ev)}
 	err = e.askCall(ctx, ev, cmdid.AgentsAskDocEvent, rec.Workspace, args, &reply)
-	return reply.Request, err
+	return reply, err
 }
 
 func (e *localExecutor) askCall(ctx context.Context, ev pluginsdk.UIEvent, id, ws string, args, out any) error {

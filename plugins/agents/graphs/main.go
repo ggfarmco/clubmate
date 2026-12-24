@@ -21,6 +21,7 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/claudecli"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -64,6 +65,7 @@ type app struct {
 	host         *pluginsdk.Host
 	ready        chan struct{}
 	now          func() time.Time
+	editors      func() editorapi.State
 	runCommand   func(ctx context.Context, req automation.CommandRequest) (json.RawMessage, error)
 	sessions     func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	workspace    func(ctx context.Context, workspace string) (pluginsdk.Workspace, error)
@@ -142,6 +144,7 @@ func newApp() *app {
 		now:       func() time.Time { return time.Now().UTC() },
 	}
 	a.runCommand = a.callCommand
+	a.editors = func() editorapi.State { return editorapi.NeovimState(true) }
 	a.sessions = a.agentSessions
 	a.workspace = a.getWorkspace
 	a.workspaces = a.listWorkspaces
@@ -288,7 +291,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		if strings.HasPrefix(run, graphPrefix) {
 			return nil, a.openNode(ctx, ev, strings.TrimPrefix(run, graphPrefix))
 		}
-		return nil, a.openGraph(ctx, ev, run)
+		return a.openGraph(ctx, ev, run)
 	}
 	var id string
 	switch ev.Slot {
@@ -354,11 +357,11 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		a.mu.Lock()
 		node := a.stepSel[id].node
 		a.mu.Unlock()
-		return nil, a.fullOutput(ctx, ev.WorkspaceID, id, node)
+		return a.fullOutput(ctx, ev, id, node)
 	case actOpenTurn:
 		return a.openShownTurn(ctx, ev.WorkspaceID, id)
 	case actStepOutput:
-		return nil, a.stepOutput(ctx, ev.WorkspaceID, id)
+		return a.stepOutput(ctx, ev, id)
 	case "select":
 		a.mu.Lock()
 		delete(a.drafts, ev.WorkspaceID)
@@ -476,61 +479,61 @@ func (a *app) openAttention(ctx context.Context, workspace, id string) (any, err
 	return agentcall.Open(n.Session, 0), nil
 }
 
-func (a *app) openGraph(ctx context.Context, ev pluginsdk.UIEvent, id string) error {
+func (a *app) openGraph(ctx context.Context, ev pluginsdk.UIEvent, id string) (any, error) {
 	r, err := a.lookup(ev.WorkspaceID, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var node string
 	turn, move := 0, -1
 	switch ev.Action {
 	case actOpen, actOutput:
 		if err := json.Unmarshal(ev.Value, &node); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
+			return nil, fmt.Errorf("%s value: %w", ev.Action, err)
 		}
 	case actOpenMove:
 		var i int
 		if err := json.Unmarshal(ev.Value, &i); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
+			return nil, fmt.Errorf("%s value: %w", ev.Action, err)
 		}
 		if i < 0 || i >= len(r.Moves) {
-			return fmt.Errorf("graph run %q has no move %d", id, i)
+			return nil, fmt.Errorf("graph run %q has no move %d", id, i)
 		}
 		node, turn, move = r.Moves[i].Node, r.Moves[i].Turn, i
 	case actOpenEdge:
 		var trigger string
 		if err := json.Unmarshal(ev.Value, &trigger); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
+			return nil, fmt.Errorf("%s value: %w", ev.Action, err)
 		}
 		if r.Status != statusRunning {
-			return fmt.Errorf("graph run %q is %s: its triggers are gone", id, r.Status)
+			return nil, fmt.Errorf("graph run %q is %s: its triggers are gone", id, r.Status)
 		}
 		if trigger == "" || !slices.ContainsFunc(r.Edges, func(e RunEdge) bool { return e.Trigger == trigger }) {
-			return fmt.Errorf("graph run %q has no trigger %q", id, trigger)
+			return nil, fmt.Errorf("graph run %q has no trigger %q", id, trigger)
 		}
-		return a.selectTrig(ctx, ev.WorkspaceID, trigger)
+		return nil, a.selectTrig(ctx, ev.WorkspaceID, trigger)
 	default:
-		return fmt.Errorf("%w: action %q", agentcall.ErrUnknownCommand, ev.Action)
+		return nil, fmt.Errorf("%w: action %q", agentcall.ErrUnknownCommand, ev.Action)
 	}
 	n := r.node(node)
 	if n != nil && n.Step {
 		if ev.Action == actOutput {
-			return a.fullOutput(ctx, ev.WorkspaceID, id, node)
+			return a.fullOutput(ctx, ev, id, node)
 		}
 		a.mu.Lock()
 		a.stepSel[id] = pick{node: node}
 		a.touch(ev.WorkspaceID)
 		a.mu.Unlock()
 		a.flush(ctx)
-		return nil
+		return nil, nil
 	}
 	if n == nil || n.Session == "" {
-		return fmt.Errorf("graph run %q has no session for node %q", id, node)
+		return nil, fmt.Errorf("graph run %q has no session for node %q", id, node)
 	}
 	if ev.Action != actOutput && a.previewTurn(ctx, ev.WorkspaceID, r, node, move) {
-		return nil
+		return nil, nil
 	}
-	return a.revealTurn(ctx, ev.WorkspaceID, n.Session, turn)
+	return nil, a.revealTurn(ctx, ev.WorkspaceID, n.Session, turn)
 }
 
 func (a *app) previewTurn(ctx context.Context, workspace string, r *Run, node string, move int) bool {

@@ -16,8 +16,8 @@ const (
 	reviewDiffview = "diffview"
 	reviewHidden   = "hidden"
 
-	captionNvim = "Full diff opens diffview in Neovim, where you comment on lines."
-	captionNone = "Neovim is off: no editor page. Full diff and Open in editor are hidden; edit cards keep their inline diff."
+	captionNvim = "The editor that comes with Clubmate."
+	captionNone = "The editor that comes with Clubmate. Its open reviews are kept."
 )
 
 func (c *Control) Editors(ctx context.Context) (rpc.EditorState, error) {

@@ -182,7 +182,7 @@ public enum AppShortcuts {
             Shortcut("transcript.toggle", ["return"], "Fold or unfold the block; on a pending card, give the card the keys", when: "Agents, transcript focused"),
             Shortcut("transcript.ends", ["gg", "G"], "First block (Show earlier first), newest block and follow new output", when: "Agents, transcript focused"),
             Shortcut("transcript.copy", ["cmd+c"], "Copy the focused block as Markdown; a text selection copies as usual", when: "Agents, transcript focused"),
-            Shortcut("transcript.file", ["gf"], "Open the focused block's file in nvim", when: "Agents, a Read or Edit block focused"),
+            Shortcut("transcript.file", ["gf"], "Open the focused block's file in your editor", when: "Agents, a Read or Edit block focused"),
             Shortcut("transcript.sessions", ["g1…g9", "gl", "gn", "gN"], "Nth session, last session, next or previous that needs you", when: "Agents, transcript focused"),
             Shortcut("transcript.panes", ["gt", "gi", "gc"], "Go to the tree, the prompt, the search field", when: "Agents, transcript focused"),
             Shortcut("transcript.keys", ["?"], "Show the keys of the focused pane", when: "Agents, transcript focused"),

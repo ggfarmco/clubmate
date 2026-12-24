@@ -553,9 +553,10 @@ func (v partsView) line() string {
 
 func (a *app) partKeyLine(ws string, part Card) string {
 	parent, _ := a.parentOf(ws, part)
+	review, ok := a.reviewLabel(ws, part, "review", true)
 	switch {
-	case !stuckPart(parent, part) && a.reviewable(ws, part):
-		return "T thread · R review · Esc back"
+	case !stuckPart(parent, part) && ok:
+		return "T thread · R " + lowerFirst(review) + " · Esc back"
 	case !stuckPart(parent, part):
 		return "T thread · Esc back"
 	case a.mayLeaveOut(ws, part) == nil:

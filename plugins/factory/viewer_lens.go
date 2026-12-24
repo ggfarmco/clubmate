@@ -77,8 +77,8 @@ func (noExecutor) AskDoc(context.Context, string, string, string) (AskDocPage, e
 func (noExecutor) AskPress(context.Context, pluginsdk.UIEvent, string, AskPress) error {
 	return errWatchOnly
 }
-func (noExecutor) AskEvent(context.Context, pluginsdk.UIEvent, string, string, string, string) (string, error) {
-	return "", errWatchOnly
+func (noExecutor) AskEvent(context.Context, pluginsdk.UIEvent, string, string, string, string) (AskReply, error) {
+	return AskReply{}, errWatchOnly
 }
 func (noExecutor) AskWait(string) *agentsapi.AskWait { return nil }
 func (noExecutor) AnswerOf(context.Context, string, string) (agentsapi.Asked, error) {
@@ -249,7 +249,7 @@ func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 		g.docs[d.Card+"/"+d.Step] = papersOf(d.Docs)
 	}
 
-	v := &app{now: main.now, exec: noExecutor{}, ui: main.ui, prs: newPRs(), uiHost: main.uiHost, people: newRosters(), notes: newNoteCache(), engines: main.engines, guest: g}
+	v := &app{now: main.now, exec: noExecutor{}, ui: main.ui, prs: newPRs(), uiHost: main.uiHost, people: newRosters(), notes: newNoteCache(), engines: main.engines, editors: main.editors, guest: g}
 	refuse := func(context.Context, string, string) error { return errWatchOnly }
 	v.store = newStore(noStorage{}, main.now)
 	v.store.guard = refuse

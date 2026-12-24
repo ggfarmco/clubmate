@@ -58,10 +58,18 @@ public enum ScreenRules {
     }
 
     public static func terminal(_ screens: Screens, root: String?, terminals: [TerminalInstance]) -> TerminalMove {
-        if screens.front == TerminalsSection.id { return .back(screens.back ?? AgentsSection.id) }
+        if screens.front == TerminalsSection.id { return .back(back(from: screens)) }
         guard let root else { return .refused(.noWorktree) }
         let shown = screens.shown[TerminalsSection.id].flatMap(ActivityID.terminalID(of:))
         return TerminalInstances.target(root: root, shown: shown, in: terminals).map(TerminalMove.show) ?? .start(root: root)
+    }
+
+    public static func closed(_ screens: Screens, activity: String) -> String? {
+        screens.activity == activity && screens.place == .main ? back(from: screens) : nil
+    }
+
+    private static func back(from screens: Screens) -> String {
+        screens.back ?? AgentsSection.id
     }
 
     public static func needs(_ screens: Screens, session: String, root: String?) -> Screens {

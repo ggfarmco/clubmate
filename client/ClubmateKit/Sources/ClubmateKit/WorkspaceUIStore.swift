@@ -210,7 +210,7 @@ public final class WorkspaceUIStore {
         }
         let client = self.client
         pluginWatch = Task { [weak self] in
-            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
+            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic, TerminalsSection.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
@@ -219,6 +219,7 @@ public final class WorkspaceUIStore {
                 case Self.activitiesTopic: self?.activitiesPublished(event.payload)
                 case NvimInstances.topic: self?.nvimsPublished(event)
                 case NvimInstances.closedTopic: self?.nvimClosed(event.payload)
+                case TerminalsSection.closedTopic: self?.terminalClosed(event.payload)
                 case Self.docShownTopic: self?.docShown(event.payload)
                 default:
                     await self?.refreshSections(generation)
@@ -689,6 +690,7 @@ public final class WorkspaceUIStore {
     }
 
     private func follow(_ reply: JSONValue) {
+        if let note = reply["note"]?.stringValue, !note.isEmpty { onNote?(note) }
         if let plugin = reply["open"]?["settings"]?.stringValue, !plugin.isEmpty { openPluginSettings?(plugin) }
         if reply["open"]?["page"]?.stringValue == AgentsSection.decideLocal, let workspace = reply["open"]?["workspace"]?.stringValue, !workspace.isEmpty { decideIn?(workspace) }
         guard let session = reply["take"]?["session"]?.stringValue, let offer = reply["take"]?["offer"]?.stringValue else { return }
@@ -1403,6 +1405,11 @@ public final class WorkspaceUIStore {
     private func nvimClosed(_ payload: JSONValue) {
         guard payload["workspace"]?.stringValue == workspaceID, let closed = payload["activity"]?.stringValue, closed == activity, place == .main else { return }
         focusPlace()
+    }
+
+    private func terminalClosed(_ payload: JSONValue) {
+        guard payload["workspace"]?.stringValue == workspaceID, let closed = payload["activity"]?.stringValue, let plugin = ScreenRules.closed(screens, activity: closed) else { return }
+        pick(plugin)
     }
 
     private func successor(_ payload: JSONValue) {

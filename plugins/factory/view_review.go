@@ -31,7 +31,7 @@ type reviewShown struct {
 
 func (a *app) reviewShown(ws, id string, c Card) (reviewShown, bool) {
 	f := a.form(ws, id)
-	if f.Kind != formReview || f.About != c.ID {
+	if f.Kind != formReview || f.About != c.ID || a.editors.State().Review == nil {
 		return reviewShown{}, false
 	}
 	list := a.reviewListOf(ws, c)
@@ -72,15 +72,27 @@ func reviewButton(id, label string, open bool) sdui.Node {
 	return sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), actionReview)
 }
 
+func (a *app) reviewLabel(ws string, c Card, word string, mac bool) (string, bool) {
+	label, _, ok := a.editors.State().ReviewLabel(word)
+	if !ok || !a.reviewable(ws, c) {
+		return "", false
+	}
+	if mac && a.reviewListOf(ws, c) != nil {
+		return word, true
+	}
+	return label, true
+}
+
 func (a *app) keysForReview(ws, id string, c Card, keys []string, hints string, mac bool) ([]string, string) {
-	if !a.reviewable(ws, c) {
+	label, ok := a.reviewLabel(ws, c, "open review", mac)
+	if !ok {
 		keys = slices.DeleteFunc(slices.Clone(keys), func(combo string) bool { return combo == reviewKey })
 		return keys, strings.Replace(hints, reviewKeyHint+keySeparator, "", 1)
 	}
 	if _, ok := a.reviewShown(ws, id, c); ok && mac {
 		return append(slices.Clone(reviewKeys), keys...), reviewKeyLead + strings.Replace(hints, reviewKeyHint, "R "+strings.ToLower(agentsapi.LabelHideReviews), 1)
 	}
-	return keys, hints
+	return keys, strings.Replace(hints, reviewKeyHint, "R "+lowerFirst(label), 1)
 }
 
 func (a *app) toggleReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) error {

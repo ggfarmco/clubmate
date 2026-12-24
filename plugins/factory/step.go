@@ -56,6 +56,7 @@ var (
 )
 
 type hostCalls interface {
+	RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
 	Call(ctx context.Context, method string, params, result any) error
 	SetNeedsYou(ctx context.Context, workspaceID, section string, count int) error

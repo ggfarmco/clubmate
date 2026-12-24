@@ -21,6 +21,7 @@ import (
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiapi"
 )
@@ -45,8 +46,8 @@ const (
 	actChatBack = "chatBack"
 	actChatOpen = "open"
 
-	currentReviewTopic = "editor-nvim.review.current"
-	reviewOpenCmd      = cmdid.EditorNvimReview
+	currentReviewTopic = editorapi.TopicCurrentReview
+	reviewOpenCmd      = cmdid.EditorsReview
 
 	reasonOpener    = "opened this review"
 	reasonRecipient = "gets this review's comments"
@@ -528,7 +529,7 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if rev == nil {
 		return nil
 	}
-	args := map[string]string{"base": rev.Base, "head": rev.Head, "cwd": rev.Worktree}
+	args := map[string]string{"base": rev.Base, "head": rev.Head, "cwd": rev.Worktree, "from": editorcall.From(ev)}
 	if err := a.host.RunCommandFor(ctx, res.Session, reviewOpenCmd, ev.WorkspaceID, args, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: open the review for the new session:", err)
 	}

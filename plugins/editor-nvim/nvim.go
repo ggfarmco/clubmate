@@ -11,7 +11,6 @@ import (
 
 	"github.com/neovim/go-client/nvim"
 
-	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/tuihost"
 )
 
@@ -47,10 +46,6 @@ type nvimEvent struct {
 	Light      bool     `msgpack:"light"`
 	Statusline bool     `msgpack:"statusline"`
 	Message    string   `msgpack:"message"`
-	Kind       string   `msgpack:"kind"`
-	Path       string   `msgpack:"path"`
-	Tab        int      `msgpack:"tab"`
-	conn       *nvimConn
 }
 
 var _ tuihost.Unsaved = (*client)(nil)
@@ -58,7 +53,6 @@ var _ tuihost.Unsaved = (*client)(nil)
 type client struct {
 	v    *nvim.Nvim
 	done chan struct{}
-	conn *nvimConn
 }
 
 func socketPath(runtimeDir, workspaceID, root string) (string, error) {
@@ -160,29 +154,6 @@ func (c *client) hook() error {
 		return fmt.Errorf("nvim hook: %w", err)
 	}
 	return nil
-}
-
-func (c *client) open(path string, line, col int, light bool) error {
-	return c.exec(openLua, nil, path, line, col, light)
-}
-
-func (c *client) quickfix(title string, items []quickfixItem) error {
-	return c.exec(quickfixLua, nil, title, items)
-}
-
-func (c *client) selection() (*editorapi.Selection, error) {
-	var sel *editorapi.Selection
-	if err := c.exec(selectionLua, &sel); err != nil {
-		return nil, err
-	}
-	if sel == nil {
-		return nil, errNoSelection
-	}
-	return sel, nil
-}
-
-func (c *client) checktime() error {
-	return c.exec(checktimeLua, nil)
 }
 
 func (c *client) SaveAll() error {

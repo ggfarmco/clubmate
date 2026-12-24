@@ -147,6 +147,7 @@
     {"files": ["plugins/wiki/view*.go"], "shots": ["Wiki-1280"]},
     {"files": ["plugins/hooks/view*.go", "plugins/hooks/screen.go"], "shots": ["Hooks-1280"]},
     {"files": ["plugins/processes/view*.go"], "shots": ["Processes-1280", "Processes-640"]},
+    {"files": ["plugins/editors/settings_view.go"], "shots": ["Settings-Code"]},
     {"files": ["plugins/editor-nvim/view*.go", "plugins/editor-nvim/sidebar.go"], "shots": ["NT-Neovim-1280"]},
     {"files": ["plugins/remote/view*.go"], "shots": ["Mac-Settings-Remote", "x-Title-Dot-1280"]},
     {"files": ["plugins/*/view*.go"], "shots": ["MAC"]}

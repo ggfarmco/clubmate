@@ -22,6 +22,8 @@ const (
 	opensSystem = "system"
 )
 
+type opener func(path string) error
+
 type attachmentView struct {
 	Attachment
 	Path  string `json:"path,omitempty"`
@@ -57,7 +59,7 @@ func (b *backlog) root(ctx context.Context, workspaceID string) string {
 	return ws.Folders[0].Path
 }
 
-func (b *backlog) openAttachment(ctx context.Context, workspaceID string, a Attachment) error {
+func (b *backlog) openAttachment(ctx context.Context, workspaceID string, a Attachment, open opener) error {
 	v := attachmentOf(a, b.root(ctx, workspaceID))
 	switch v.Opens {
 	case opensURL:
@@ -65,7 +67,7 @@ func (b *backlog) openAttachment(ctx context.Context, workspaceID string, a Atta
 	case opensDoc:
 		return b.h.RunCommand(ctx, cmdid.DocsOpen, workspaceID, map[string]string{"path": v.Path}, nil)
 	case opensEditor:
-		return b.h.RunCommand(ctx, cmdid.EditorOpen, workspaceID, map[string]string{"path": v.Path}, nil)
+		return open(v.Path)
 	}
 	path, err := insideRoot(b.root(ctx, workspaceID), v.Path)
 	if err != nil {

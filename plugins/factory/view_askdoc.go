@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -180,7 +180,7 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	}
 	switch ev.Action {
 	case actionOpenFile:
-		return nil, a.openCardFile(ctx, ev.WorkspaceID, card, value)
+		return a.openCardFile(ctx, ev, card, value)
 	case actionAsk:
 	default:
 		return nil, errAskOp
@@ -199,10 +199,14 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
 			return nil, err
 		}
-		moved, err := a.exec.AskEvent(ctx, ev, card, run, request, value)
+		reply, err := a.exec.AskEvent(ctx, ev, card, run, request, value)
 		if err != nil {
 			return nil, err
 		}
+		if len(reply.Opened) > 0 {
+			return reply.Opened, nil
+		}
+		moved := reply.Request
 		if after == askThenMoved && moved != "" && moved != request {
 			return nil, a.swapPage(ctx, ev.WorkspaceID, id, agentsapi.AskDocPage(card, run, moved))
 		}
@@ -239,21 +243,21 @@ func (a *app) openDocPage(ctx context.Context, ws, card, run, request string) er
 	return a.display(ctx, ws, target)
 }
 
-func (a *app) openCardFile(ctx context.Context, ws, card, path string) error {
+func (a *app) openCardFile(ctx context.Context, ev pluginsdk.UIEvent, card, path string) (any, error) {
 	root := ""
 	if a.reviewTree != nil {
 		root, _ = a.reviewTree(card)
 	}
 	if !filepath.IsAbs(path) || root == "" {
-		return errFileOutside
+		return nil, errFileOutside
 	}
 	path = gitrepo.Canonical(filepath.Clean(path))
 	if !gitrepo.Within(path, gitrepo.Canonical(root)) {
-		return errFileOutside
+		return nil, errFileOutside
 	}
 	ctx, cancel := context.WithTimeout(ctx, docOpenTimeout)
 	defer cancel()
-	return a.host.RunCommand(ctx, cmdid.EditorOpen, ws, editorapi.OpenArgs{Path: path, Focus: true}, nil)
+	return editorcall.Open(ctx, a.host, ev, editorapi.OpenArgs{Path: path, Focus: true})
 }
 
 func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) (any, error) {

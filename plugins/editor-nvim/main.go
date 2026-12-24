@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sync"
-	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -17,13 +15,11 @@ import (
 )
 
 const (
-	mainSlot           = "editor-nvim.main"
-	statusSlot         = "editor-nvim.status"
-	reviewSlot         = "editor-nvim.review"
-	currentReviewTopic = "editor-nvim.review.current"
-	closedTopic        = "editor-nvim.closed"
-	sessionTitle       = "nvim"
-	gitChangedTopic    = "git.changed"
+	mainSlot        = "editor-nvim.main"
+	statusSlot      = "editor-nvim.status"
+	closedTopic     = "editor-nvim.closed"
+	sessionTitle    = "nvim"
+	gitChangedTopic = "git.changed"
 )
 
 var errUnknownAction = errors.New("unknown action")
@@ -39,51 +35,17 @@ type app struct {
 	needsMu    sync.Mutex
 	needs      map[string]map[string]bool
 
-	reviewMu         sync.Mutex
-	reviews          map[string]*review
-	reviewSel        map[string]string
-	reviewLayouts    map[string]string
-	reviewPublished  map[string]editorapi.Review
-	tabMu            sync.Mutex
-	reviewTabs       map[string]editorTab
-	currentSent      map[string]editorapi.CurrentReview
-	reviewSeq        int
-	reviewWatched    map[*client]bool
-	reviewStatusHint func(workspaceID string)
-	reviewDBMu       sync.Mutex
-	reviewDBPending  map[string]bool
-	reviewDBDelay    time.Duration
-	held             map[string]heldComments
-	sendTurns        map[string]chan struct{}
-	sentAt           map[string]time.Time
-	nrev             string
-	readComments     commentReader
-	sheetSeq         int64
+	fronts frontReviews
 }
 
 func main() {
-	a := &app{
-		reviews:         map[string]*review{},
-		reviewSel:       map[string]string{},
-		reviewLayouts:   map[string]string{},
-		reviewPublished: map[string]editorapi.Review{},
-		reviewTabs:      map[string]editorTab{},
-		currentSent:     map[string]editorapi.CurrentReview{},
-		reviewWatched:   map[*client]bool{},
-		reviewDBDelay:   reviewDBDelay,
-		held:            map[string]heldComments{},
-		sendTurns:       map[string]chan struct{}{},
-		sentAt:          map[string]time.Time{},
-	}
+	a := &app{}
 	a.host = tuihost.New(a.spec())
 	a.heads = editorroot.NewHeads(a.host.IsDeleted)
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, FSChanged: a.fsChanged})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
-	a.reviewStatusHint = func(workspaceID string) { a.refreshStatus(h, workspaceID) }
-	a.nrev = filepath.Join(pluginsdk.ResourcesDir(), "tools", "nrev")
-	a.readComments = nrevComments(a.nrev)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -102,8 +64,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	go a.publishAllActivities(context.WithoutCancel(ctx), h)
-	go a.pruneReviews(ctx, h, time.Now())
-	go a.pruneSends(ctx, h, time.Now())
+	if _, err := h.Subscribe(ctx, editorapi.TopicCurrentReview, 0); err != nil {
+		return err
+	}
+	if _, err := h.Subscribe(ctx, editorapi.TopicReady, ready.Seq); err != nil {
+		return err
+	}
+	go a.handReviews(ctx, h)
 	return nil
 }
 
@@ -141,6 +108,10 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 		return
 	}
 	switch ev.Topic {
+	case editorapi.TopicReady:
+		go a.handReviews(ctx, h)
+	case editorapi.TopicCurrentReview:
+		a.reviewInFront(h, ev.Payload)
 	case themeTopic:
 		a.themeChanged(ev.Payload)
 		if err := h.StorageSet(ctx, themeSeqKey, ev.Seq); err != nil {
@@ -153,11 +124,8 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	if ev.Slot == sidebarSlot {
 		return nil, a.sidebarEvent(ctx, h, ev)
 	}
-	if ev.Slot == reviewSlot {
-		return nil, a.reviewUIEvent(ctx, h, ev)
-	}
 	if ev.Slot == statusSlot && ev.Action == sendAction {
-		return nil, a.sendFromStatus(ctx, h, ev.WorkspaceID)
+		return nil, a.sendReview(ctx, h, ev.WorkspaceID)
 	}
 	if ok, err := a.host.UIEvent(ctx, h, ev); ok {
 		return nil, err

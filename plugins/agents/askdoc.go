@@ -24,6 +24,7 @@ import (
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -87,11 +88,13 @@ type askEventArgs struct {
 	Session string       `json:"session"`
 	Request string       `json:"request"`
 	Event   askEventText `json:"event"`
+	From    string       `json:"from"`
 }
 
 type askEventResult struct {
 	State   askState `json:"state"`
 	Request string   `json:"request,omitempty"`
+	Opened  any      `json:"opened,omitempty"`
 }
 
 type askEventText askdoc.Event
@@ -396,10 +399,27 @@ func (a *app) askReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 }
 
 func (a *app) askEventCommand(ctx context.Context, cmd pluginsdk.CommandRun, args askEventArgs) (any, error) {
-	if _, err := a.askedByUser(cmd, args.Session); err != nil {
+	s, err := a.askedByUser(cmd, args.Session)
+	if err != nil {
 		return nil, err
 	}
+	var opened any
+	if args.Event.Op == askdoc.OpOpenFile {
+		d, err := s.askSnapshot(args.Request)
+		if err != nil {
+			return nil, err
+		}
+		file, err := excerptFile(d, args.Event.X)
+		if err != nil {
+			return nil, err
+		}
+		file.Focus = true
+		if opened, err = editorcall.Open(ctx, a.host, pressOf(cmd, args.From), file); err != nil {
+			return nil, err
+		}
+	}
 	res, err := a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askdoc.Event(args.Event))
+	res.Opened = opened
 	if err == nil && cmd.Via == factoryPlugin && (args.Event.Op == askdoc.OpAside || args.Event.Op == askdoc.OpAsideOpen) {
 		logError("show the side question of a card's doc", a.focusCardAside(ctx, cmd.WorkspaceID, args.Session))
 	}
@@ -508,9 +528,7 @@ func (a *app) askDispatch(ctx context.Context, s *session, request string, ev as
 		return a.askNext(ctx, s, request)
 	case askdoc.OpBack:
 		return a.selectSession(ctx, s.snapshot().Workspace, s.snapshot().ID)
-	case askdoc.OpOpenFile:
-		return a.askOpenFile(ctx, s, request, ev.X)
-	case askdoc.OpCopy:
+	case askdoc.OpCopy, askdoc.OpOpenFile:
 		return nil
 	}
 	return s.askLog(request, ev)
@@ -672,22 +690,30 @@ func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 	return nil
 }
 
-func (a *app) askOpenFile(ctx context.Context, s *session, request, x string) error {
-	d, err := s.askSnapshot(request)
-	if err != nil {
-		return err
+func pressOf(cmd pluginsdk.CommandRun, from string) pluginsdk.UIEvent {
+	ev := pluginsdk.UIEvent{WorkspaceID: cmd.WorkspaceID, Caller: cmd.Caller, Via: cmd.Via}
+	switch {
+	case cmd.Via != factoryPlugin:
+	case from == editorapi.FromMac:
+		ev.Via = ""
+	case from == editorapi.FromPhone:
+		ev.Via = pluginsdk.ViaRemote
 	}
+	return ev
+}
+
+func excerptFile(d *askDocState, x string) (editorapi.OpenArgs, error) {
 	i := slices.IndexFunc(d.Doc.Excerpts, func(e docrender.AskExcerpt) bool { return e.ID == x })
 	if i < 0 || d.Doc.Excerpts[i].Missing != "" {
-		return fmt.Errorf("%w: %s", errAskExcerpt, x)
+		return editorapi.OpenArgs{}, fmt.Errorf("%w: %s", errAskExcerpt, x)
 	}
 	e := d.Doc.Excerpts[i]
-	return a.host.RunCommand(ctx, openCmd, s.snapshot().Workspace, editorapi.OpenArgs{Path: e.Abs, Line: e.From, Focus: true}, nil)
+	return editorapi.OpenArgs{Path: e.Abs, Line: e.From}, nil
 }
 
 func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos []sessionInfo) askState {
 	rec := s.snapshot()
-	c := askViewCtx{Asides: a.askAsides(rec.ID, d.Request), MidTurn: turnActive(rec)}
+	c := askViewCtx{Asides: a.askAsides(rec.ID, d.Request), MidTurn: turnActive(rec), Editors: a.editors.State()}
 	if d.Base != "" && d.Waits() {
 		c.Base, _ = s.askSnapshot(d.Base)
 	}

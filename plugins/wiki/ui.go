@@ -28,6 +28,8 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/slots"
@@ -251,6 +253,7 @@ func (w *wiki) pageData(ctx context.Context, ws contract.Workspace, projects []w
 	folder, isIndex := indexFolder(page.Path, pages)
 	refs := w.cardsFor(ws.ID)
 	m := mainData{Project: row.Project, Page: &page, ShowHistory: over.history, ShowCards: over.cards, Now: w.now(), Path: filepath.Join(s.p.Dir, filepath.FromSlash(page.Path)), Index: isIndex}
+	m.Edit, _ = w.editors.State().FileLabel("Edit in")
 	m.Cards = refs.OnPage(pageID(row.Project, page.Path))
 	if over.history || over.cards {
 		return m
@@ -375,14 +378,18 @@ func scope(ws contract.Workspace, projects []wikiroot.Project) func(string) bool
 }
 
 func (w *wiki) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	err := w.handle(ctx, ev)
+	var reply any
+	err := w.handle(ctx, ev, func(file editorapi.OpenArgs) (err error) {
+		reply, err = editorcall.Open(ctx, w.h, ev, file)
+		return err
+	})
 	if rerr := w.renderNow(ctx, ev.WorkspaceID); err == nil {
 		err = rerr
 	}
-	return nil, err
+	return reply, err
 }
 
-func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
+func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent, open opener) error {
 	u := w.workspace(ev.WorkspaceID)
 	if id, ok := viewPage(ev.Slot); ok {
 		w.mu.Lock()
@@ -434,7 +441,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		return nil
 	case ev.NodeID == newNode:
-		return w.newPage(ctx, ev, u)
+		return w.newPage(ctx, ev, u, open)
 	case ev.NodeID == editNode:
 		s, page, err := w.current(ctx, ev.WorkspaceID)
 		if err != nil {
@@ -444,7 +451,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return cmp.Or(err, errReport)
 		}
 		path := filepath.Join(s.p.Dir, filepath.FromSlash(page))
-		return w.h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]any{"path": path, "focus": true}, nil)
+		return open(editorapi.OpenArgs{Path: path, Focus: true})
 	case ev.NodeID == revealNode:
 		path, err := w.selectedPath(ctx, ev.WorkspaceID)
 		if err != nil {
@@ -491,7 +498,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if card, ok := docrender.CardID(target); ok && ev.Action == "openDoc" {
 			return cardcall.Open(ctx, w.h, ev, card)
 		}
-		return w.openLink(ctx, ev, u, target)
+		return w.openLink(ctx, ev, u, target, open)
 	}
 	return fmt.Errorf("%w: %s %q", errUnknownAction, ev.NodeID, ev.Action)
 }
@@ -598,7 +605,9 @@ func (w *wiki) restoreSelected(ctx context.Context, workspaceID string, u *works
 	return nil
 }
 
-func (w *wiki) newPage(ctx context.Context, ev pluginsdk.UIEvent, u *workspaceUI) error {
+type opener func(file editorapi.OpenArgs) error
+
+func (w *wiki) newPage(ctx context.Context, ev pluginsdk.UIEvent, u *workspaceUI, open opener) error {
 	workspaceID := ev.WorkspaceID
 	c, err := w.who(ctx, pluginsdk.CommandRun{WorkspaceID: workspaceID})
 	if err != nil {
@@ -628,10 +637,13 @@ func (w *wiki) newPage(ctx context.Context, ev pluginsdk.UIEvent, u *workspaceUI
 			return err
 		}
 	}
-	return w.h.RunCommand(ctx, cmdid.EditorOpen, workspaceID, map[string]any{"path": filepath.Join(p.Dir, page), "focus": true}, nil)
+	if w.editors.State().Open == nil {
+		return nil
+	}
+	return open(editorapi.OpenArgs{Path: filepath.Join(p.Dir, page), Focus: true})
 }
 
-func (w *wiki) openLink(ctx context.Context, ev pluginsdk.UIEvent, u *workspaceUI, target string) error {
+func (w *wiki) openLink(ctx context.Context, ev pluginsdk.UIEvent, u *workspaceUI, target string, open opener) error {
 	workspaceID := ev.WorkspaceID
 	path, anchor, _ := strings.Cut(target, "#")
 	ws, err := w.h.GetWorkspace(ctx, workspaceID)
@@ -644,7 +656,7 @@ func (w *wiki) openLink(ctx context.Context, ev pluginsdk.UIEvent, u *workspaceU
 		return errNotInWorkspace
 	}
 	if ev.Action == "openFile" {
-		return w.h.RunCommand(ctx, cmdid.EditorOpen, workspaceID, map[string]string{"path": abs}, nil)
+		return open(editorapi.OpenArgs{Path: abs})
 	}
 	if p, page, ok := locate(projects, abs); ok {
 		id, cards := pageID(p.Name, page), anchor == cardsAnchor

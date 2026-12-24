@@ -58,6 +58,10 @@ type hostPost struct {
 	Params any
 }
 
+func (h *fakeHost) RunCommandFor(ctx context.Context, _, id, workspaceID string, args any, out any) error {
+	return h.RunCommand(ctx, id, workspaceID, args, out)
+}
+
 func (h *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

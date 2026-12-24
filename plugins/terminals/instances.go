@@ -19,6 +19,7 @@ import (
 
 const (
 	instancesTopic = "terminals.instances"
+	closedTopic    = "terminals.closed"
 	recordPrefix   = "terminal/"
 	listSlot       = "terminals.list"
 	terminalGlyph  = "terminal"
@@ -35,23 +36,7 @@ type record struct {
 	ByAgent  bool   `json:"byAgent,omitempty"`
 	Caller   string `json:"caller,omitempty"`
 	Opener   string `json:"opener,omitempty"`
-}
-
-type instance struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Root     string `json:"root"`
-	Session  string `json:"session"`
-	Exited   bool   `json:"exited"`
-	LastUsed int64  `json:"lastUsed"`
-	ByAgent  bool   `json:"byAgent,omitempty"`
-	Process  string `json:"process,omitempty"`
-	Caller   string `json:"caller,omitempty"`
-}
-
-type instancesEvent struct {
-	Workspace string     `json:"workspace"`
-	Instances []instance `json:"instances"`
+	Once     bool   `json:"once,omitempty"`
 }
 
 type idArgs struct {
@@ -137,17 +122,17 @@ func (a *app) sessionOf(ctx context.Context, h *pluginsdk.Host, workspaceID, id 
 	return s.ID, nil
 }
 
-func (a *app) instances(ctx context.Context, h *pluginsdk.Host, workspaceID string, sessions []pluginsdk.Session) ([]instance, error) {
-	out := make([]instance, 0, len(sessions))
+func (a *app) instances(ctx context.Context, h *pluginsdk.Host, workspaceID string, sessions []pluginsdk.Session) ([]contract.TerminalInstance, error) {
+	out := make([]contract.TerminalInstance, 0, len(sessions))
 	for _, s := range sessions {
 		r, err := a.record(ctx, h, workspaceID, s)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, instance{ID: r.ID, Title: cmp.Or(r.Title, s.Title), Root: r.Root, Session: s.ID,
-			Exited: s.State != contract.SessionStateRunning, LastUsed: r.LastUsed, ByAgent: r.ByAgent, Caller: r.Caller})
+		out = append(out, contract.TerminalInstance{ID: r.ID, Title: cmp.Or(r.Title, s.Title), Root: r.Root, Session: s.ID,
+			Exited: s.State != contract.SessionStateRunning, LastUsed: r.LastUsed, ByAgent: r.ByAgent, Caller: r.Caller, Once: r.Once})
 	}
-	slices.SortFunc(out, func(x, y instance) int { return strings.Compare(x.ID, y.ID) })
+	slices.SortFunc(out, func(x, y contract.TerminalInstance) int { return strings.Compare(x.ID, y.ID) })
 	return out, nil
 }
 
@@ -162,14 +147,40 @@ func (a *app) publish(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	if last, ok := a.published[workspaceID]; ok && slices.Equal(last, list) {
 		return nil
 	}
-	if _, err := h.Publish(ctx, instancesTopic, instancesEvent{Workspace: workspaceID, Instances: list}); err != nil {
+	if _, err := h.Publish(ctx, instancesTopic, contract.TerminalInstances{Workspace: workspaceID, Instances: list}); err != nil {
 		return err
 	}
 	a.published[workspaceID] = list
 	return nil
 }
 
-func activities(plugin string, list []instance) []contract.Activity {
+func (a *app) closeEnded(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]string, error) {
+	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	if err != nil {
+		return nil, err
+	}
+	var closed []string
+	for _, s := range sessions {
+		r, err := a.record(ctx, h, workspaceID, s)
+		if err != nil {
+			return closed, err
+		}
+		if !endsOnce(r, s) {
+			continue
+		}
+		if err := a.closeSession(ctx, h, workspaceID, s.ID); err != nil {
+			return closed, err
+		}
+		closed = append(closed, contract.ActivityID(h.PluginID(), r.ID))
+	}
+	return closed, nil
+}
+
+func endsOnce(r record, s pluginsdk.Session) bool {
+	return r.Once && s.State == contract.SessionStateExited && s.ExitCode != nil && *s.ExitCode == 0
+}
+
+func activities(plugin string, list []contract.TerminalInstance) []contract.Activity {
 	out := make([]contract.Activity, 0, len(list))
 	for _, in := range list {
 		state := contract.StateRunning
@@ -184,7 +195,7 @@ func activities(plugin string, list []instance) []contract.Activity {
 	return out
 }
 
-func (a *app) listInstances(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]instance, error) {
+func (a *app) listInstances(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]contract.TerminalInstance, error) {
 	sessions, err := h.ListSessions(ctx, workspaceID, true)
 	if err != nil {
 		return nil, err

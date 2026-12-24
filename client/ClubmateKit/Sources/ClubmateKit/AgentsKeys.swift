@@ -104,8 +104,8 @@ public enum TranscriptChord: Equatable, Sendable {
 
     public static let fileLabel = "gf"
 
-    public static func whichKey(file: Bool) -> String {
-        "g → " + (file ? "f file · " : "") + "g first · 1–9 session · l last · n needs you · t tree · i reply"
+    public static func whichKey(open: String?) -> String {
+        "g → " + (open.map { $0.replacing("Open ", with: "f file ", maxReplacements: 1) + " · " } ?? "") + "g first · 1–9 session · l last · n needs you · t tree · i reply"
     }
 }
 

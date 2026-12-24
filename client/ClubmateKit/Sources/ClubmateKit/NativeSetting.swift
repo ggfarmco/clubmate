@@ -73,7 +73,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         switch self {
         case .name: "Shown on your iPhone and iPad and in their notifications."
         case .notifications: "Clubmate can’t show banners until you allow them. They are off in System Settings."
-        case .neovim: "Built in. Opens files, and reviews diffs with line comments."
+        case .neovim: "The editor that comes with Clubmate."
         case .neovimImport: "Brings your keys and plugins in. An agent does it in a session you can watch."
         case .terminalConfig: "Clubmate’s own Ghostty config; ~/.config/ghostty is not read."
         case .ghosttyImport: "Copies ~/.config/ghostty/config, except its theme and colours."

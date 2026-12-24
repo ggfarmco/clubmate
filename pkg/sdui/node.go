@@ -1997,6 +1997,8 @@ type ToolOfferProps struct {
 	Icon    string `json:"icon,omitempty"`
 	Header  string `json:"header,omitempty"`
 	Text    string `json:"text"`
+	Code    string `json:"code,omitempty"`
+	Lead    string `json:"lead,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 	Button  string `json:"button,omitempty"`
 	Tone    string `json:"tone,omitempty"`

@@ -522,11 +522,11 @@ func (f *fakeExecutor) AskPress(_ context.Context, _ pluginsdk.UIEvent, _ string
 	return nil
 }
 
-func (f *fakeExecutor) AskEvent(_ context.Context, _ pluginsdk.UIEvent, _, _, request, event string) (string, error) {
+func (f *fakeExecutor) AskEvent(_ context.Context, _ pluginsdk.UIEvent, _, _, request, event string) (AskReply, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.AskEvents = append(f.AskEvents, request+" "+event)
-	return f.AskMoved, nil
+	return AskReply{Request: f.AskMoved}, nil
 }
 
 func (f *fakeExecutor) AskWait(run string) *agentsapi.AskWait {

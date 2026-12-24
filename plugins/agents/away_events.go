@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/news"
+	"clubmate/plugins/internal/editorcall"
 )
 
 const (
@@ -61,7 +62,7 @@ func (a *app) awayPageOf(workspace string, phone bool, back string, infos []sess
 	view := a.news.View(workspace)
 	names, _ := a.news.Spaces()
 	waits := waitingEntries(infos)
-	page := awayPage{View: view, Phone: phone, Now: time.Now(), Waits: len(waits), Others: awayOthers(a.news, a.presentSpaces(names), workspace), Back: back != ""}
+	page := awayPage{View: view, Phone: phone, Now: time.Now(), Waits: len(waits), Others: awayOthers(a.news, a.presentSpaces(names), workspace), Back: back != "", Editors: a.editors.State()}
 	if len(waits) > 0 {
 		page.First = waits[0].Label
 	}
@@ -101,7 +102,7 @@ func (a *app) awayEvent(ctx context.Context, ev pluginsdk.UIEvent, phone bool) (
 	if err != nil {
 		return nil, err
 	}
-	return move.reply, a.awayGo(ctx, ws, move)
+	return move.reply, a.awayGo(ctx, ws, editorcall.From(ev), move)
 }
 
 func awayMoveOf(ev pluginsdk.UIEvent, page awayPage) (awayMove, error) {
@@ -158,7 +159,7 @@ func markAway(ctx context.Context, wire *newsWire, ws, node string) error {
 	return nil
 }
 
-func (a *app) awayGo(ctx context.Context, ws string, move awayMove) error {
+func (a *app) awayGo(ctx context.Context, ws, from string, move awayMove) error {
 	switch {
 	case move.act != nil:
 		return a.host.RunCommand(ctx, cmdid.FactoryAwayAct, ws, *move.act, nil)
@@ -181,7 +182,10 @@ func (a *app) awayGo(ctx context.Context, ws string, move awayMove) error {
 	case news.OpenCron:
 		return a.host.FocusNode(ctx, ws, cronSection, cronSidebarSlot, it.Open.Ref)
 	case news.OpenDiff:
-		return a.host.RunCommand(ctx, cmdid.EditorNvimReview, ws, map[string]string{"cwd": it.Repo, "base": it.Commit + "^", "head": it.Commit}, nil)
+		if awayOpens(it, a.editors.State()) == "" {
+			return nil
+		}
+		return a.host.RunCommand(ctx, cmdid.EditorsReview, ws, map[string]string{"cwd": it.Repo, "base": it.Commit + "^", "head": it.Commit, "from": from}, nil)
 	case news.OpenReport:
 		if it.Open.Workspace != ws {
 			if err := a.host.OpenWorkspace(ctx, it.Open.Workspace); err != nil {

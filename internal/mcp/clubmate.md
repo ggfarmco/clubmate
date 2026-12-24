@@ -12,7 +12,7 @@
 - Track multi-step work in backlog: `backlog_add`, `backlog_claim`, `backlog_done` naming the commit. `memory_search` if on, then `wiki_search`; `wiki_write` after.
 - Load Clubmate tools in one ToolSearch `select:a,b,c`; send independent calls together.
 - Show a spec, plan, report with `docs_open` or `docs_present`, locations with `editor_quickfix`; `notify_post` if the user must look now.
-- `editor_open`, `editor_quickfix`, `editor_nvim_review`, `terminal_new`, `ui_focus` and worktree switches never move the user's Mac: they reply `offered` (a card for the user); go on.
+- `editor_open`, `editor_quickfix`, `editors_review`, `terminal_new`, `ui_focus` and worktree switches never move the user's Mac: they reply `offered` (a card for the user); go on.
 - Web pages: `browser_open`, `browser_snapshot`; `browser_handoff` for a captcha or sign-in.
 - For a Clubmate bug where it isn't developed, offer `report_send`.
 - Tokens, keys: `secrets_list`, its `proxy` URL, `secrets_run`, `secrets_sign`; no `.env`, Keychain, env.

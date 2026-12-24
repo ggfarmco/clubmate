@@ -26,7 +26,6 @@ type status struct {
 	Light      bool
 	Statusline bool
 	OpenError  string
-	Tab        int
 	Review     bool
 	Open       int
 }
@@ -56,7 +55,7 @@ func (a *app) scheduleStatus(h *pluginsdk.Host, e *editor) {
 		e.X.pending = false
 		st := e.X.status
 		e.X.mu.Unlock()
-		st.Review, st.Open = a.reviewStatus(e.ID, e.Root, st.Tab)
+		st.Review, st.Open = a.fronts.at(e.ID, e.Root)
 		if err := a.host.Render(context.Background(), h, e, statusSlot, statusView(st, a.host.Folders(e.ID))); err != nil {
 			logError("render status", err)
 		}

@@ -60,6 +60,7 @@ var (
 		"terminals":   "terminal",
 		"agents":      "sparkles",
 		"editor-nvim": "chevron.left.forwardslash.chevron.right",
+		"editors":     "curlybraces",
 		"cron":        "clock",
 		"triggers":    "bolt",
 	}

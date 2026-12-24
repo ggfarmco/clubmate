@@ -65,7 +65,7 @@ type Executor interface {
 	Answer(ctx context.Context, run, request string, reply Reply) error
 	AskDoc(ctx context.Context, card, run, request string) (AskDocPage, error)
 	AskPress(ctx context.Context, ev pluginsdk.UIEvent, card string, press AskPress) error
-	AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card, run, request, event string) (moved string, err error)
+	AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card, run, request, event string) (AskReply, error)
 	AskWait(run string) *agentsapi.AskWait
 	AnswerOf(ctx context.Context, ws, ref string) (agentsapi.Asked, error)
 	Look(run string)

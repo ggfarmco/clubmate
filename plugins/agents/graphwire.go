@@ -20,6 +20,7 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/claudecli"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -45,6 +46,7 @@ func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 		GateEnded:  a.gateRunEnded,
 		GateCheck:  a.gateCheckVerdict,
 		ResetGate:  a.resetGateTree,
+		Editors:    func() editorapi.State { return a.editors.State() },
 		TestSlot: func(ctx context.Context, label string, note func(string)) (func(int), func(), error) {
 			return a.resources.AcquireStep(ctx, resources.KindTest, "", label, note)
 		},

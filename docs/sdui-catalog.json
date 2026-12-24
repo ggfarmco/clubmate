@@ -1338,9 +1338,11 @@
       "props": [
         "browser",
         "button",
+        "code",
         "detail",
         "header",
         "icon",
+        "lead",
         "offer",
         "session",
         "state",

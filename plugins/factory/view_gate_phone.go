@@ -4,16 +4,19 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
 	noteLines  = 6
 	openKey    = "cmd+opt+o"
 	onYourMac  = "on your Mac"
+	openOnMac  = "now open " + onYourMac
 	readsDiff  = "reading the diff…"
 	sendsWords = "Sending…"
 )
@@ -44,7 +47,7 @@ func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.N
 	p.Heading = a.needQuestion(ws, b, at, nil, agentsapi.DecideGate, "")
 	p.Left = &sdui.DecisionLeft{ID: id + "/left", Label: "#" + cardNo(c) + " left this gate", Detail: "Now at " + titleOfStep(b, c.Step), Action: actionGateCard}
 	d := a.stepContent(ctx, ws, b, c, s.ID)
-	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(gateBody(id, d)...), sdui.HStack())
+	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(gateBody(a.editors.State(), id, c.ID, d)...), sdui.HStack())
 }
 
 func gateHead(b Board, c Card) sdui.DecisionProps {
@@ -89,7 +92,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if r.discussed() {
 		votes = append([]sdui.Node{sdui.Text(a.talkOpenLine(r))}, votes...)
 	}
-	body := gateBody(id, d, votes...)
+	body := gateBody(a.editors.State(), id, c.ID, d, votes...)
 	if ok {
 		body = append(body, section(result...))
 	}
@@ -107,7 +110,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(body...), sdui.HStack(a.gateButtons(ws, id, b, c, r, d, &p)...))
 }
 
-func gateBody(id string, d agentsapi.Decision, said ...sdui.Node) []sdui.Node {
+func gateBody(st editorapi.State, id, card string, d agentsapi.Decision, said ...sdui.Node) []sdui.Node {
 	var body []sdui.Node
 	if d.Why != "" {
 		body = append(body, sdui.Text(d.Why))
@@ -129,7 +132,7 @@ func gateBody(id string, d agentsapi.Decision, said ...sdui.Node) []sdui.Node {
 	for i, doc := range d.Docs {
 		row("/doc/"+strconv.Itoa(i), doc.Title, doc.Rel, "doc.richtext", actionStepDoc)
 	}
-	if d.Review {
+	if label, _, ok := st.ReviewLabel("Review changes"); ok && d.Review {
 		diff := d.Diff
 		if d.DiffPending {
 			diff = readsDiff
@@ -137,7 +140,11 @@ func gateBody(id string, d agentsapi.Decision, said ...sdui.Node) []sdui.Node {
 		if diff != "" {
 			diff += keySeparator
 		}
-		row("/review", "Review changes", diff+onYourMac, "arrow.triangle.branch", actionReview)
+		where := onYourMac
+		if slices.Contains(st.ToolCards, card) {
+			where = openOnMac
+		}
+		row("/review", label, diff+where, "arrow.triangle.branch", actionReview)
 	}
 	if len(rows) > 0 {
 		body = append(body, sdui.WithGap(sdui.VStack(rows...), 0))

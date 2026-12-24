@@ -36,8 +36,8 @@ var whySilent = fmt.Sprintf("no post in %d minutes", int(answerTime.Minutes()))
 
 var (
 	errPostText      = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxPost)
-	errQuietPost     = errors.New("invalid_params: quiet is only for the user and the editor-nvim plugin")
-	errPluginPost    = errors.New("only the user, agent sessions and the editor-nvim plugin post to a card thread")
+	errQuietPost     = errors.New("invalid_params: quiet is only for the user and the editors plugin")
+	errPluginPost    = errors.New("only the user, agent sessions and the editors plugin post to a card thread")
 	errSinceNotFound = errors.New("invalid_params: since is not an entry of this card")
 )
 

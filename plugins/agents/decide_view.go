@@ -20,6 +20,7 @@ import (
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -144,6 +145,7 @@ type flowFacts struct {
 	OpenCard   openCardData
 	OpenDraft  openDraft
 	Workspaces []otherSpace
+	Editors    editorapi.State
 	Agents     agentpick.Catalog
 }
 
@@ -193,7 +195,7 @@ func (a *app) flowPage(ctx context.Context, ws pluginsdk.Workspace, client strin
 
 func (a *app) flowFacts(ctx context.Context, id asking.FlowID, p asking.Pass, st flowStep, infos []sessionInfo) flowFacts {
 	workspace := id.Workspace
-	f := flowFacts{Workspaces: a.flowOthers(workspace)}
+	f := flowFacts{Workspaces: a.flowOthers(workspace), Editors: a.editors.State()}
 	if p.Gone {
 		st = goneStep(p)
 	}
@@ -592,16 +594,23 @@ func (v *flowView) row(node, label, detail, icon, action, combo string) sdui.Nod
 	return sdui.WithShortcut(b, combo)
 }
 
-func (v *flowView) review(diff string) sdui.Node {
-	if v.id.Client != flowPhone {
-		return v.row(flowReviewNode, flowReviewWord, diff, flowIconReview, actFlowReview, "r")
+func (v *flowView) review(diff string, list *agentsapi.ReviewList) []sdui.Node {
+	word, _, ok := v.Editors.ReviewLabel(flowReviewWord)
+	if !ok {
+		return nil
 	}
-	return sdui.WithDisabled(v.row(flowReviewNode, flowReviewWord, strings.Join(nonEmpty(diff, flowOnMac), flowPlaceGap), flowIconReview, actFlowReview, ""))
+	if list != nil && v.id.Client != flowPhone {
+		word = flowReviewWord
+	}
+	if v.id.Client != flowPhone {
+		return []sdui.Node{v.row(flowReviewNode, word, diff, flowIconReview, actFlowReview, "r")}
+	}
+	return []sdui.Node{sdui.WithDisabled(v.row(flowReviewNode, word, strings.Join(nonEmpty(diff, flowOnMac), flowPlaceGap), flowIconReview, actFlowReview, ""))}
 }
 
-func (v *flowView) reviews(diff string, list *agentsapi.ReviewList) sdui.Node {
-	row := v.review(diff)
-	if list == nil || v.id.Client == flowPhone || v.pass.Form != flowFormList {
+func (v *flowView) reviews(diff string, list *agentsapi.ReviewList) []sdui.Node {
+	row := v.review(diff, list)
+	if len(row) == 0 || list == nil || v.id.Client == flowPhone || v.pass.Form != flowFormList {
 		return row
 	}
 	v.head.Cancel = &sdui.DecisionLink{ID: v.lead + flowFormNode, Label: agentsapi.LabelHideReviews, Action: actFlowForm}
@@ -613,11 +622,11 @@ func (v *flowView) reviews(diff string, list *agentsapi.ReviewList) sdui.Node {
 		}
 		views = append(views, view)
 	}
-	nodes := []sdui.Node{row, sdui.WithInset(sdui.WithGap(sdui.VStack(views...), 0), sdui.InsetIcon)}
+	nodes := append(row, sdui.WithInset(sdui.WithGap(sdui.VStack(views...), 0), sdui.InsetIcon))
 	for _, line := range nonEmpty(list.Outside, list.Foot) {
 		nodes = append(nodes, sdui.WithInset(sdui.VStack(sdui.MutedText(line)), sdui.InsetIcon))
 	}
-	return sdui.WithGap(sdui.VStack(nodes...), 0)
+	return []sdui.Node{sdui.WithGap(sdui.VStack(nodes...), 0)}
 }
 
 func ruled(rows []sdui.Node) []sdui.Node {
@@ -858,6 +867,7 @@ func (v *flowView) land() {
 		v.elsewhereOnly()
 		return
 	}
+	p = withReviewTool(p, v.Editors)
 	v.head.Icon, v.head.Heading = flowIconLand, p.Title
 	if p.Question != "" {
 		v.head.Heading = p.Question
@@ -874,7 +884,7 @@ func (v *flowView) land() {
 	}
 	v.body = append(v.body, nonEmptyText(p.Rule, p.Hint)...)
 	if slices.ContainsFunc(p.Options, func(o sdui.PermissionOption) bool { return o.ID == landActionReview }) {
-		v.body = append(v.body, ruled([]sdui.Node{v.review("")})...)
+		v.body = append(v.body, ruled(v.review("", nil))...)
 	}
 	if v.ReadErr != nil && !ready {
 		v.readFailed("Couldn't read the commits.")
@@ -1051,7 +1061,7 @@ func (v *flowView) gate() {
 				diff = "Diff isn't ready"
 			}
 		}
-		rows = append(rows, v.reviews(diff, d.Reviews))
+		rows = append(rows, v.reviews(diff, d.Reviews)...)
 	}
 	v.body = append(v.body, ruled(rows)...)
 	v.body = append(v.body, nonEmptyText(d.Note)...)

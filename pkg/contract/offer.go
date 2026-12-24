@@ -19,6 +19,7 @@ const (
 	OfferWorktreeNew    = "git_worktree_new"
 	OfferBrowser        = "browser_handoff"
 	OfferSecret         = "secrets_request"
+	OfferEditor         = "editors_choose"
 
 	HandoffDone    = "done"
 	HandoffNoHuman = "no-human"
@@ -33,21 +34,31 @@ type OfferRequest struct {
 }
 
 type OfferArgs struct {
-	Root     string          `json:"root,omitempty"`
-	Path     string          `json:"path,omitempty"`
-	Line     int             `json:"line,omitempty"`
-	Col      int             `json:"col,omitempty"`
-	Exists   bool            `json:"exists,omitempty"`
-	Title    string          `json:"title,omitempty"`
-	Items    json.RawMessage `json:"items,omitempty"`
-	Review   string          `json:"review,omitempty"`
-	Terminal string          `json:"terminal,omitempty"`
-	Section  string          `json:"section,omitempty"`
-	Slot     string          `json:"slot,omitempty"`
-	Node     string          `json:"node,omitempty"`
-	Timeout  int             `json:"timeout,omitempty"`
-	Plugin   string          `json:"plugin,omitempty"`
-	Request  string          `json:"request,omitempty"`
+	Root       string          `json:"root,omitempty"`
+	Path       string          `json:"path,omitempty"`
+	Line       int             `json:"line,omitempty"`
+	Col        int             `json:"col,omitempty"`
+	Exists     bool            `json:"exists,omitempty"`
+	Title      string          `json:"title,omitempty"`
+	Items      json.RawMessage `json:"items,omitempty"`
+	Review     string          `json:"review,omitempty"`
+	Terminal   string          `json:"terminal,omitempty"`
+	Section    string          `json:"section,omitempty"`
+	Slot       string          `json:"slot,omitempty"`
+	Node       string          `json:"node,omitempty"`
+	Timeout    int             `json:"timeout,omitempty"`
+	Plugin     string          `json:"plugin,omitempty"`
+	Request    string          `json:"request,omitempty"`
+	Base       string          `json:"base,omitempty"`
+	Head       string          `json:"head,omitempty"`
+	Worktree   string          `json:"worktree,omitempty"`
+	For        string          `json:"for,omitempty"`
+	Command    string          `json:"command,omitempty"`
+	Editor     string          `json:"editor,omitempty"`
+	InTerminal bool            `json:"inTerminal,omitempty"`
+	Name       string          `json:"name,omitempty"`
+
+	ComparesItself bool `json:"comparesItself,omitempty"`
 }
 
 type OfferResult struct {

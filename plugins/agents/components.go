@@ -6,9 +6,14 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/editorcall"
 )
 
 func (a *app) wire() {
+	a.editors = editorcall.New(a.host, func() {
+		a.graphs.Redraw(context.Background())
+		a.kickAll()
+	})
 	a.envDrop = envDrop{host: a.host, stateDir: a.stateDir}
 	a.memory = memoryHooks{core: a, host: a.host, notes: a.notes}
 	a.limitWait = limitWaits{core: a, usage: &a.usage, host: a.host}

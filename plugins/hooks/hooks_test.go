@@ -89,6 +89,10 @@ func (f *fakeHost) StorageList(_ context.Context, prefix string) ([]string, erro
 	return keys, nil
 }
 
+func (f *fakeHost) RunCommandFor(ctx context.Context, _, id, workspaceID string, args any, out any) error {
+	return f.RunCommand(ctx, id, workspaceID, args, out)
+}
+
 func (f *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any) error {
 	raw, err := json.Marshal(args)
 	if err != nil {

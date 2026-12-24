@@ -360,8 +360,8 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	if goesBack(b, s) {
 		more = append(more, button("/backOpen", agentsapi.SendBack, "", actionBackOpen, "b", sdui.VariantSecondary))
 	}
-	if a.reviewable(ws, picked) {
-		more = append(more, sdui.WithHint(reviewButton(id, "Open review", mac && a.form(ws, id).Kind == formReview), reviewKey))
+	if label, ok := a.reviewLabel(ws, picked, "Open review", mac); ok {
+		more = append(more, sdui.WithHint(reviewButton(id, label, mac && a.form(ws, id).Kind == formReview), reviewKey))
 	}
 	row := primary
 	if len(more) > 0 {

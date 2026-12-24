@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	checktimeCmd  = cmdid.EditorNvimChecktime
+	checktimeCmd  = cmdid.EditorsReload
 	embedLimit    = 1 << 20
 	imageOmitted  = "[An image was attached, but this agent does not accept images.]"
 	retryDelay    = 3 * time.Second

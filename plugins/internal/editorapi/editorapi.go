@@ -2,14 +2,22 @@ package editorapi
 
 import (
 	"slices"
+	"time"
 
 	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
-	TopicFile   = "editor-nvim.file"
-	TopicReview = "editor-nvim.review"
-	TopicReady  = "editor-nvim.ready"
+	TopicFile          = "editors.file"
+	TopicReview        = "editors.review"
+	TopicCurrentReview = "editors.review.current"
+	TopicReady         = "editors.ready"
+	TopicChanged       = "editors.changed"
+
+	UnknownReview = "unknown review"
+
+	FromMac   = "mac"
+	FromPhone = "phone"
 )
 
 const otherView = "Another part"
@@ -21,10 +29,17 @@ type File struct {
 }
 
 type Selection struct {
-	Path      string `json:"path" msgpack:"path"`
-	StartLine int    `json:"startLine" msgpack:"startLine"`
-	EndLine   int    `json:"endLine" msgpack:"endLine"`
-	Text      string `json:"text" msgpack:"text"`
+	Path      string `json:"path"`
+	StartLine int    `json:"startLine"`
+	EndLine   int    `json:"endLine"`
+	Text      string `json:"text"`
+}
+
+type Place struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col,omitempty"`
+	Text string `json:"text,omitempty"`
 }
 
 type Review struct {
@@ -42,6 +57,13 @@ type Review struct {
 	Closed      bool           `json:"closed"`
 	Comments    []CommentState `json:"comments,omitempty"`
 	Scope       string         `json:"scope,omitempty"`
+	UsedAt      time.Time      `json:"usedAt,omitzero"`
+	Counted     *bool          `json:"counted,omitempty"`
+	Program     string         `json:"program,omitempty"`
+}
+
+func (r Review) HasCount() bool {
+	return r.Counted == nil || *r.Counted
 }
 
 type Scope struct {
@@ -62,6 +84,28 @@ type CurrentReview struct {
 	WorkspaceID string `json:"workspaceId"`
 	Worktree    string `json:"worktree"`
 	ID          string `json:"id"`
+	Open        int    `json:"open,omitempty"`
+}
+
+type ReviewsReady struct {
+	Reviews []string `json:"reviews"`
+}
+
+type ReviewShow struct {
+	ID       string `json:"id"`
+	Worktree string `json:"worktree,omitempty"`
+	Base     string `json:"base,omitempty"`
+	Head     string `json:"head,omitempty"`
+	Session  string `json:"session,omitempty"`
+	From     string `json:"from,omitempty"`
+}
+
+type ReviewResult struct {
+	ID       string `json:"id"`
+	Worktree string `json:"worktree"`
+	Base     string `json:"base"`
+	Head     string `json:"head"`
+	Offered  bool   `json:"offered,omitempty"`
 }
 
 type ReviewComment struct {
@@ -131,6 +175,7 @@ type DiffviewArgs struct {
 	Turn    int         `json:"turn,omitempty"`
 	Card    *ReviewCard `json:"card,omitempty"`
 	Scope   *Scope      `json:"scope,omitempty"`
+	From    string      `json:"from,omitempty"`
 }
 
 type ReviewCardArgs struct {
@@ -163,6 +208,7 @@ type Progress struct {
 
 type SendReviewArgs struct {
 	Session  string          `json:"session"`
+	New      bool            `json:"new,omitempty"`
 	Worktree string          `json:"worktree"`
 	Review   string          `json:"review"`
 	Base     string          `json:"base"`
@@ -183,4 +229,5 @@ type OpenArgs struct {
 	Line  int    `json:"line,omitempty"`
 	Col   int    `json:"col,omitempty"`
 	Focus bool   `json:"focus,omitempty"`
+	From  string `json:"from,omitempty"`
 }

@@ -111,10 +111,13 @@ func ScreenDefs(manifests []Manifest) []sdui.ScreenRoute {
 }
 
 func ViewDefs(manifests []Manifest, logger *slog.Logger) []sdui.ViewDef {
-	sections := map[string]bool{}
+	sections, listed := map[string]bool{}, map[string]bool{}
 	for _, m := range manifests {
 		for _, s := range m.Contributes.Sections {
 			sections[s.ID] = true
+			for _, name := range s.Slots {
+				listed[s.ID+"."+name] = true
+			}
 		}
 	}
 	claimed := map[string]string{}
@@ -122,8 +125,8 @@ func ViewDefs(manifests []Manifest, logger *slog.Logger) []sdui.ViewDef {
 	for _, m := range manifests {
 		for _, v := range m.Contributes.Views {
 			section, _ := sdui.SlotSection(v.Slot)
-			if _, settings := sdui.SettingsPlugin(v.Slot); !settings && !sections[section] {
-				logger.Warn("view ignored: section not registered", "plugin", m.ID, "slot", v.Slot)
+			if _, settings := sdui.SettingsPlugin(v.Slot); !settings && !sections[section] && !listed[v.Slot] {
+				logger.Warn("view ignored: no section has this slot", "plugin", m.ID, "slot", v.Slot)
 				continue
 			}
 			if first, ok := claimed[v.Slot]; ok {
@@ -206,7 +209,7 @@ func (m Manifest) validate() error {
 		return err
 	}
 	for _, v := range m.Contributes.Views {
-		if _, ok := sdui.SlotSection(v.Slot); ok {
+		if _, ok := sdui.SlotSection(v.Slot); ok || namesListedSlot(v.Slot) {
 			continue
 		}
 		if owner, ok := sdui.SettingsPlugin(v.Slot); !ok || owner != m.ID {
@@ -217,6 +220,11 @@ func (m Manifest) validate() error {
 		return err
 	}
 	return m.validateShortcuts()
+}
+
+func namesListedSlot(slot string) bool {
+	section, name, ok := strings.Cut(slot, ".")
+	return ok && idPattern.MatchString(section) && slotPattern.MatchString(name) && !slices.Contains(fixedSlots, name)
 }
 
 func (m Manifest) screenSection(screen string) (sdui.SectionDef, string) {
