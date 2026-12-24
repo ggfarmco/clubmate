@@ -1,4 +1,4 @@
-// A snapshot of Clubmate and an independent wide-board exercise. All edits are in memory.
+// Clubmate snapshot. Drafts are local to the prototype.
 const titles = ['','Запасная модель агента','Память агентов','Доступ агентов к секретам','Время по карточке','Страница команды','Расход на борде','Диктовка на Mac','Задачи бэклога','Настройки приложения','Разбор кода','Замеры работы сессии','Время и токены','Удалённая борда','Общий доступ к борде','Правила слияния','Разделение карточки на части','Очередь решений','Поиск по приложению','Единый ввод','Итог сессии','Пока тебя не было','Решения на телефоне','Уведомления и колонки','Память проекта','Время и уроки ретро','Вопрос на странице карточки','Возобновление работы борды','Размер карточки','Изменения через агента','Доска с pull request','Разные ветки на одной доске','Совет экспертов','Агент на нескольких досках','Схема большого процесса','Разбор возможностей','Ошибки при проверке','Уроки для агента','Текущее действие агента','Ответы на комментарии','Запросить документ','Продолжение длинной сессии','Мои сессии и сессии борды','Доступность агентов','Единые элементы интерфейса','Очередь слияния','Изменение агента','Обсуждение на ревью','Простои из-за лимитов','Навигация в Factory','Зависимости карточек','Язык системных текстов','Сворачивание групп','Загрузка старых сессий','История решений','Ссылки на карточки','Подключение других редакторов','Ревью по частям','Ежедневное ретро команды','Упростить интерфейс борды']
 const roles=[
  ['Заказчик','Принимает результат и решает, запускать ли слияние.','Вы'],
@@ -8,7 +8,7 @@ const roles=[
  ['Дизайнер','Готовит макеты и варианты взаимодействия.','Designer'],
  ['Проверка удобства','Проверяет понятность сценария и действий.','Designer-2'],
  ['Проверка дизайна','Сверяет макет с другими экранами Clubmate.','Designer-3'],
- ['Разработка','Планирует правки и пишет код. На роль назначены три агента.','Dev-1','Dev-2','Dev-4'],
+ ['Разработка','Планирует правки и пишет код.','Dev-1','Dev-2','Dev-4'],
  ['Ревью кода','Проверяет план и код. Возвращает замечания разработчику.','Dev-3'],
  ['Структура кода','Проверяет границы модулей до и после реализации.','Keeper'],
  ['Тестирование','Проверяет изменения и описывает найденные проблемы.','QA','QA-2']
@@ -19,7 +19,7 @@ const gates={6:'Утверждаете вы. После согласования
 const assigned={55:'QA',56:'Dev-1',59:'Designer-3'}
 const atStep={55:13,56:10,59:6}
 const actions={55:'Проверка после исправлений',56:'Не прошла 1 проверка из 19',59:'Согласовать дизайн борды?'}
-const pages={board:'Борда',wide:'Много колонок',team:'Команда',flow:'Процесс',journal:'Журнал'}
+const pages={board:'Борда',team:'Команда',flow:'Процесс',journal:'Журнал'}
 const stepGroups=[[1,3,'Подготовка'],[4,6,'Дизайн'],[7,9,'План'],[10,12,'Реализация'],[13,15,'Проверка и выпуск']]
 const kindNames={move:'Переходы',back:'Возвраты',verdict:'Решения',mark:'Отметки',post:'Сообщения',retro:'Ретро'}
 const personNames=roles.flatMap(r=>r.slice(2))
@@ -27,19 +27,18 @@ const eventCards=[...new Set(events.map(e=>e[0]))]
 const active=[59,56,55]
 const done=titles.map((_,n)=>n).filter(n=>n&&n!==46&&!active.includes(n)).reverse()
 const panel=(act,body,title)=>btn(act,body,'bare',title)
-const cols=(name,items=[],tone='')=>({name,items,tone})
-function columns(wide){
-  if(!wide)return [cols('Ждут вас',[59],'ask'),cols('Очередь'),cols('В работе',[56,55]),cols('Заблокировано',[],'stop'),cols('Слияние'),cols('Готово',done,'end')]
-  const list=[cols('Ждут вас',[59],'ask'),cols('Входящие',[54,53,52,51]),cols('Разбор задачи',[50,49,48]),cols('Архитектура',[47,45]),cols('Дизайн',[44,43]),cols('Проверка удобства и согласование дизайна',[42]),cols('Планирование'),cols('Разработка',[56,41,40]),cols('Ревью кода',[39,38]),cols('Тестирование',[55,37,36]),cols('Заблокировано',[35],'stop')]
-  const seen=new Set(list.flatMap(c=>c.items))
-  return [...list,cols('Готово',done.filter(n=>!seen.has(n)),'end')]
-}
-const start=()=>({page:'journal',wide:false,sets:[columns(false),columns(true)],left:[0,0],skip:[true,false],tab:'summary',kind:'',agent:'',day:'',card:0,team:'all',step:6,flowFilter:'',stack:[],limit:40})
+const columns=[
+ {name:'Ждут вас',items:[59],tone:'ask'},
+ {name:'Очередь',items:[],rail:true},
+ {name:'В работе',items:[56,55]},
+ {name:'Заблокировано',items:[],rail:true},
+ {name:'Слияние',items:[],rail:true},
+ {name:'Готово',items:done,rail:true,tone:'end'}
+]
+const start=()=>({page:'board',lane:0,left:0,kind:'',agent:'',day:'',card:0,step:6,stack:[],drafts:{}})
 let s=start(),mode=innerWidth<600?'phone':innerWidth<990?'small':'mac',side=mode==='mac',light=false,original=false,natural=false
 const phone=()=>mode==='phone'
-const boardPage=()=>s.page==='board'||s.page==='wide'
-const list=()=>s.sets[+s.wide]
-const visible=()=>list().filter(c=>!s.skip[+s.wide]||c.items.length)
+const boardPage=()=>s.page==='board'
 const current=()=>s.stack.at(-1)
 const push=(kind,value)=>{s.stack.push({kind,value})}
 const number=n=>'<span class="num">№'+n+'</span>'
@@ -73,54 +72,44 @@ function shellHeader(){
 function cardLink(n){
  return btn('card:'+n,number(n)+safe(titles[n])+flex+icon('arrow',14),'line')
 }
-function task(n,c){
+function task(n){
  const main=n===59?actions[n]:titles[n]
- const sub=n===59?titles[n]:actions[n]||(c.tone==='stop'?'Ждёт другую карточку':'')
+ const sub=n===59?titles[n]:actions[n]||''
  return btn('card:'+n,`<b class="task-title">${safe(main)}</b><span class="meta">${number(n)}${sub?' · '+safe(sub):''}</span>
  ${assigned[n]?row(n===59?'Только вы':dot()+assigned[n],n===59?'Рассмотреть '+icon('arrow',13):'','owner '+(n===59?'amber':'')):''}`,'tile')
 }
 function board(){
- const lanes=visible(),wide=+s.wide
- const bar=btn('columns',icon('grid')+'Колонки · '+list().length+icon('down',12),'secondary')+
-   filterBtn('skip',s.skip[wide]?'Только с карточками':'Все колонки',s.skip[wide])
- return `<div class="b-tools">${bar}${flex}
-   <small id="range"></small>${panel('prev',icon('back'),'Предыдущая колонка')}${panel('next',icon('arrow'),'Следующая колонка')}</div>
-  <div id="tracks">${lanes.map(c=>`<section class="track ${c.tone}">
-   ${btn('edit:'+list().indexOf(c),'<b>'+safe(c.name)+'</b><span>'+c.items.length+'</span>'+flex+icon('more',14),'track-head','')}
-   <div class="stack">${c.items.map(n=>task(n,c)).join('')||empty('Нет карточек')}</div></section>`).join('')}</div>
-   <div class="ruler">${lanes.map((c,i)=>btn('jump:'+list().indexOf(c),'<i></i>','tick '+c.tone,safe(c.name)+' · '+c.items.length)).join('')}</div>`
+ return `<div id="tracks">${columns.map((c,i)=>{
+   const folded=c.rail&&s.lane!==i
+   const title=safe(c.name),count=c.items.length
+   const rail=c.rail?btn('enter:'+i,`<span>${count}</span><b>${title}</b>`,'rail','Раскрыть · '+title+' · '+count):''
+   const header=btn('enter:'+i,`<b>${title}</b><span>${count}</span>${flex}`,'track-head')
+   return `<section class="track ${c.tone||''} ${folded?'folded':''} ${s.lane===i?'selected':''}">
+     ${rail}<div class="full">${header}<div class="stack">${c.items.map(n=>task(n)).join('')||empty('Нет карточек')}</div></div></section>`
+ }).join('')}</div>`
 }
-function syncBoard(){
+// Keep the selected lane visible without moving the document around the mockup.
+function revealLane(){
  const el=$('tracks')
  if(!el)return
- const step=el.children[0].offsetWidth+10
- const left=Math.round(el.scrollLeft/step)
- const count=Math.max(1,Math.floor((el.clientWidth+10)/step+.05))
- const last=Math.min(visible().length,left+count)
- s.left[+s.wide]=left
- $('range').textContent=(count>1?left+1+'–'+last:left+1)+' / '+visible().length
- document.querySelectorAll('.tick').forEach((t,i)=>t.classList.toggle('seen',i>=left&&i<last))
- document.querySelector('[data-act=prev]').disabled=left===0
- document.querySelector('[data-act=next]').disabled=el.scrollLeft+el.clientWidth>=el.scrollWidth-2
+ const lane=el.children[s.lane]
+ const left=lane.offsetLeft, right=left+lane.offsetWidth
+ if(left<el.scrollLeft)el.scrollLeft=left
+ else if(right>el.scrollLeft+el.clientWidth)el.scrollLeft=right-el.clientWidth
+ s.left=el.scrollLeft
 }
-function jump(i){
+function enter(i){
  const el=$('tracks')
- el.scrollLeft=Math.max(0,i)*(el.children[0].offsetWidth+10)
- syncBoard()
+ s.lane=Math.max(0,Math.min(i,columns.length-1))
+ for(const [index,lane] of [...el.children].entries()){
+   lane.classList.toggle('folded',!!columns[index].rail&&index!==s.lane)
+   lane.classList.toggle('selected',index===s.lane)
+ }
+ revealLane()
 }
 function picker(){
- const c=list()
- return '<input id="filter" placeholder="Найти колонку…" aria-label="Поиск колонок"><div class="picker">'+c.map((col,i)=>
-   row(btn('jump:'+i,'<span class="num">'+(i+1)+'</span>'+safe(col.name)+flex+'<small>'+col.items.length+'</small>','pick-col'),panel('edit:'+i,icon('more'),'Изменить колонку'),'pick-row')).join('')+
-   '</div>'+btn('edit:new',icon('plus')+'Добавить колонку','secondary')
-}
-function editColumn(index){
- const c=list()[index]
- return `<label for="col-name">Название</label><input id="col-name" maxlength="100" placeholder="Например, проверка на устройствах" value="${safe(c?.name||'')}">
- <label for="col-pos">Место на доске</label><select id="col-pos">${Array.from({length:list().length+(c?0:1)},(_,i)=>
-   `<option value="${i}" ${i===(c?index:list().length)?'selected':''}>${i+1}</option>`).join('')}</select>
- <p class="muted">Меняется только раскладка этого примера. Порядок шагов процесса остаётся прежним.</p>
- ${row(btn('close','Отмена','ghost'),btn('saveCol',c?'Сохранить':'Добавить','primary','',c?'':'disabled'))}`
+ return '<input id="filter" placeholder="Название колонки…" aria-label="Найти колонку"><div class="picker">'+columns.map((col,i)=>
+   btn('jump:'+i,`<span class="num">${i+1}</span>${safe(col.name)}${flex}<small>${col.items.length}</small>`,'line')).join('')+'</div>'
 }
 function avatar(name){
  const short=name==='Вы'?'Я':name.replace('Designer','D').replace('Dev','D').replace('Arch','A').replace('QA-','Q').replace('-','').slice(0,2)
@@ -130,43 +119,105 @@ const roleSteps=i=>roleFor.flatMap((r,n)=>i===r?[n]:[])
 const workFor=name=>active.filter(n=>assigned[n]===name)
 function team(){
  const order=[6,7,10,0,1,2,3,4,5,8,9]
- const filter=Object.entries({all:'Все роли',busy:'С карточками',idle:'Без карточек'}).map(([k,t])=>filterBtn('team:'+k,t,s.team===k)).join('')
  const body=order.map(i=>{
    const [label,,...members]=roles[i]
-   const busy=members.some(name=>workFor(name).length)
-   if(s.team!=='all'&&busy!==(s.team==='busy'))return ''
    const names=members.map(name=>btn('person:'+name,avatar(name)+name,'person')).join('')
    const tasks=members.flatMap(workFor).map(n=>btn('card:'+n,(n===59?icon('question',14):dot())+number(n)+' '+(n===59?'Ждёт решения':stages[atStep[n]])+icon('arrow',13),'job '+(n===59?'amber':''))).join('')
    return `<div class="role-row">${btn('role:'+i,label+icon('arrow',13),'role-name')}<div class="members">${names}</div><div class="jobs">${tasks||'<small>—</small>'}</div></div>`
  }).join('')
  return head('Команда','11 ролей · 13 агентов и вы',btn('members',icon('people')+'Участники','secondary'))+
-   '<div class="filters">'+filter+'</div><div class="role-row table-head"><span>Роль</span><span>Исполняют</span><span>Сейчас</span></div>'+body
+   '<div class="role-row table-head"><span>Роль</span><span>Исполняют</span><span>Сейчас</span></div>'+body
 }
+// Snapshot: simultaneous cards, memory note count and reasoning effort.
+const agentFacts={
+ 'Analyst':[2,43,"Средняя"],
+ 'Arch-1':[2,31,"Средняя"],
+ 'Arch-2':[2,17,"Высокая"],
+ 'Designer':[1,25,"Средняя"],
+ 'Designer-2':[1,19,"Высокая"],
+ 'Designer-3':[1,7,"Средняя"],
+ 'Dev-1':[2,56,"Средняя"],
+ 'Dev-2':[2,57,"Средняя"],
+ 'Dev-3':[2,39,"Высокая"],
+ 'Dev-4':[1,18,"Средняя"],
+ 'Keeper':[2,18,"Средняя"],
+ 'QA':[2,32,"Средняя"],
+ 'QA-2':[1,21,"Средняя"]
+}
+const stepLinks=i=>roleSteps(i).map(n=>link('step:'+n,'plan',n+' · '+stages[n])).join('')
+const askChange=key=>btn('draft:'+key,icon('thread')+(s.drafts[key]?'Черновик для агента':'Обсудить с агентом'),'secondary')
 function roleInfo(i){
- const [name,desc,...people]=roles[i]
- return `<p>${desc}</p><h4>Кто выполняет</h4>${people.map(p=>link('person:'+p,'people',p)).join('')}
-   <h4>Шаги процесса</h4>${roleSteps(i).map(n=>link('step:'+n,'plan',n+' · '+stages[n])).join('')}`
+ const [,desc,...people]=roles[i]
+ const cards=active.filter(n=>roleFor[atStep[n]]===i)
+ const points=roleSteps(i).filter(n=>gates[n])
+ const workers=people.map(name=>{
+   const info=name==='Вы'?'Решения':workFor(name).length+' из '+agentFacts[name][0]
+   return btn('person:'+name,avatar(name)+name+flex+`<small>${info}</small>`+icon('arrow',14),'line')
+ }).join('')
+ return `<div class="profile">
+   <div><small>Роль на борде Clubmate</small><p>${desc}</p>
+   <h4>Сейчас</h4>${cards.map(cardLink).join('')||'<p class="muted">У роли нет активных карточек.</p>'}
+   <h4>Шаги процесса</h4>${stepLinks(i)}
+   ${points.map(n=>`<div class="rule">${gates[n]}</div>`).join('')}</div>
+   <div><h4>Исполнители · ${people.length}</h4>${workers}
+   ${people.length>1?'<p class="muted">Новую карточку берёт один из свободных исполнителей.</p>':''}</div>
+   </div><div class="context-actions">${askChange('role-'+i)}</div>`
 }
 function personInfo(name){
  const i=roles.findIndex(r=>r.slice(2).includes(name))
  const jobs=workFor(name)
- const user=name==='Вы',cap=['Designer','Designer-2','Designer-3','Dev-4','QA-2'].includes(name)?1:2
- return `<p>${roles[i][1]}</p>${link('role:'+i,'people',roles[i][0])}
- ${user?'<p>Ваши решения доступны из любой колонки.</p>':
-   row('Модель',name==='Designer-2'?'GPT-6.3 Astra':'Claude Opus','fact')+
-   row('Карточки в работе',jobs.length+' из '+cap,'fact')}
- ${jobs.map(cardLink).join('')}${user?cardLink(59):''}
- <h4>Ответственность</h4>${roleSteps(i).map(n=>link('step:'+n,'plan',n+' · '+stages[n])).join('')}
- ${events.some(e=>e[3]===name)?link('by:'+name,'clock','Действия в журнале'):''}`
+ if(name==='Вы')return `<p>Сейчас вас ждёт одно решение.</p>${cardLink(59)}<h4>Ваша роль</h4>${link('role:0','people',roles[0][0])}
+   <h4>Где нужен ваш ответ</h4>${Object.keys(gates).map(n=>link('step:'+n,'plan',stages[n])).join('')}`
+ const [cap,notes,effort]=agentFacts[name]
+ const model=name==='Designer-2'?'GPT-6.3 Astra':'Claude Opus'
+ const related=events.some(e=>e[3]===name)
+ return `<div class="profile">
+   <div><small>Агент · Clubmate</small>
+   <p class="workload">${dot()}${jobs.length?'В работе':'Свободен'}${flex}<small>${jobs.length} из ${cap}</small></p>
+   ${jobs.map(cardLink).join('')||'<p class="muted">Нет активных карточек.</p>'}
+   <h4>Роль и шаги</h4>${link('role:'+i,'people',roles[i][0])}${stepLinks(i)}
+   ${related?link('by:'+name,'clock','Карточки в журнале'):''}</div>
+   <div><h4>Модель</h4><b>${model}</b>
+   ${row('Глубина рассуждения',effort,'fact')}
+   ${row('Одновременно',cap===1?'1 карточка':'2 карточки','fact')}
+   <details class="fold"><summary>${icon('arrow',14)}Инструкции</summary><div>${roles[i][1]} Это краткое описание роли.</div></details>
+   <details class="fold"><summary>${icon('arrow',14)}Память${flex}<span>${notes}</span></summary><div>Заметки из разборов работы агента. В макете показано только их количество.</div></details>
+   <details class="fold"><summary>${icon('arrow',14)}База знаний</summary><div>Для этого агента не указаны страницы вики.</div></details></div>
+   </div><div class="context-actions">${askChange('agent-'+name)}</div>`
+}
+function draftInfo(key){
+ const [type,id]=key.split('-')
+ let title={board:'Колонки',flow:'Процесс'}[key]
+ let context='',example=''
+ if(type==='role'){
+   const [label,,...people]=roles[id]
+   title='Роль · '+label
+   const held=active.filter(n=>roleFor[atStep[n]]===Number(id))
+   context=people.join(', ')+'. '+(held.length?'При замене исполнителя текущий шаг по №'+held.join(', №')+' остаётся у того, кто его начал.':'Изменение коснётся новых карточек этой борды.')
+   example='Кому ещё можно поручить эту роль?'
+ }else if(type==='agent'){
+   const name=key.slice(6)
+   title='Агент · '+name
+   context='Роль · '+roles.find(r=>r.slice(2).includes(name))[0]
+   example='Какие инструкции стоит уточнить после последних возвратов?'
+ }else if(type==='flow'){
+   context='15 шагов до завершения · 13 путей возврата'
+   example='На каких шагах карточки чаще всего возвращаются?'
+ }else{
+   context=columns.map(c=>c.name).join(' · ')
+   example='Предложи отдельную колонку для тестирования.'
+ }
+ return `<small>Clubmate</small><h3>${safe(title)}</h3><p>${safe(context)}</p>
+   <label for="draft">Сообщение агенту</label>
+   <textarea id="draft" rows="4" placeholder="${safe(example)}">${safe(s.drafts[key]||'')}</textarea>
+   <small>Черновик останется в макете. Агент его не получит.</small>
+   ${row(btn('close','Назад','ghost'),btn('saveDraft','Сохранить черновик','primary','',s.drafts[key]?'':'disabled'))}`
 }
 function flow(){
- const nav=filterBtn('flow:all','Весь путь',!s.flowFilter)+filterBtn('flow:gates','Ваши решения · 3',s.flowFilter==='gates')+
-   filterBtn('flow:back','С возвратом',s.flowFilter==='back')
  const rows=stepGroups.map(([lo,hi,title])=>{
    const group=[]
    for(let n=lo;n<=hi;n++){
      const returns=routes.filter(([a,,cap])=>a===n&&cap).length
-     if(s.flowFilter==='back'&&!returns||s.flowFilter==='gates'&&!gates[n])continue
      const live=active.find(id=>atStep[id]===n)
      group.push(btn('step:'+n,`<span class="sn">${n}</span><span class="step-copy"><b>${stages[n]}</b><small>${roles[roleFor[n]][0]}</small></span>${flex}
        ${live?pill('№'+live,live===59?'amber':''):''}${gates[n]?pill(n===9?'По условию':n===15?'Вы / ИИ':'Вы','amber'):''}
@@ -175,7 +226,7 @@ function flow(){
    return group.length?'<div class="phase"><strong>'+title+'</strong>'+group.join('')+'</div>':''
  }).join('')
  return head('Процесс','15 шагов до завершения · 13 путей возврата',btn('rules','Правила','secondary'))+
-  '<div class="filters">'+nav+'</div><div class="paths"><div>'+rows+'</div>'+
+  '<div class="paths"><div>'+rows+'</div>'+
   (!phone()?'<div class="inspector" id="inspector">'+stepInfo(s.step)+'</div>':'')+'</div>'
 }
 function stepInfo(n){
@@ -207,7 +258,7 @@ const summaries={
  31:'После двух отказов слияние завершилось.'
 }
 const hasFilters=()=>s.card||s.kind||s.day||s.agent
-const matches=()=>events.filter(([id,d,,by,k])=>(!s.card||id===s.card)&&(!s.kind||s.kind===k)&&(!s.agent||s.agent===by)&&(!s.day||s.day===d))
+const matches=({card,kind,agent,day}=s)=>events.filter(([id,d,,by,k])=>(!card||id===card)&&(!kind||kind===k)&&(!agent||agent===by)&&(!day||day===d))
 const when=e=>e[1]+' дек · '+e[2]
 const eventTone=e=>e[4]==='back'?'coral':e[4]==='verdict'?'amber':''
 function summaryList(data){
@@ -225,29 +276,26 @@ function summaryList(data){
      <span class="sum-meta"><span>${when(first)}</span><span>${items.length} ${icon('plan',13)}</span></span>${icon('arrow',15)}`,'summary-item')
  }).join('')
 }
-function eventList(data,cap){
- let day=0
- return data.slice(0,cap).map(e=>{
-   const [id,d,t,by]=e
-   const title=d===day?'':'<h4 class="date">'+d+' декабря</h4>'
-   day=d
-   return title+btn('card:'+id,`<time>${t}</time>${number(id)}<span class="event-desc ${eventTone(e)}">${eventText(e)}</span><small>${by}</small>`,'event-row')
- }).join('')
-}
-const countKind=(data,k)=>data.filter(e=>e[4]===k).length
 function history(n){
  const data=matches().filter(e=>e[0]===n)
- const milestones=data.filter(e=>e[4]!=='post'&&e[4]!=='mark')
- const path=milestones.length?milestones:data
- const desc=hasFilters()?'События по фильтру':summaries[n]
- const label=milestones.length?'Путь карточки':'События'
- const row=e=>`<div class="milestone"><time>${e[1]} дек<br>${e[2]}</time>
-   <div><span class="${eventTone(e)}">${eventText(e)}</span><small>${e[3]}</small></div></div>`
- const rest=path.length-5
- return `<p class="${hasFilters()?'':tint(n)}">${desc}</p>
-   ${link('only:'+n,'clock','Лента этой карточки · '+data.length)}${link('card:'+n,'grid','Открыть карточку')}
-   <h4>${label} · сначала новые</h4>${path.slice(0,5).map(row).join('')}
-   ${rest>0?'<details class="earlier"><summary>Ранее · '+rest+'</summary>'+path.slice(5).map(row).join('')+'</details>':''}`
+ const groups=[]
+ for(const e of data){
+   // Fold the messages leading up to a transition under that transition.
+   if(!s.kind&&e[4]==='post'&&groups.length&&groups.at(-1)[0][1]===e[1])groups.at(-1).push(e)
+   else groups.push([e])
+ }
+ const path=groups.map(([e,...posts])=>{
+   const stamp=`<time>${e[1]} дек<br>${e[2]}</time>`
+   const who=`<small>${e[3]}</small>`
+   const main=`<span class="${eventTone(e)}">${eventText(e)}</span>`
+   const more=posts.length?`<details class="post-group"><summary aria-label="Сообщения · ${posts.length}">${who}${icon('thread',13)}${posts.length}${icon('down',12)}</summary>
+     ${posts.map(p=>`<div>${p[2]} · ${p[3]} · ${stages[p[5]]}</div>`).join('')}</details>`:''
+   return `<div class="milestone">${stamp}<div>${main}${more||who}</div></div>`
+ })
+ return `<p class="${hasFilters()?'':tint(n)}">${hasFilters()?eventText(data[0]):summaries[n]}</p>
+   ${link('card:'+n,'grid','Открыть карточку')}
+   <h4>${hasFilters()?'По фильтру · '+data.length+' из '+events.filter(e=>e[0]===n).length:'Путь карточки · '+data.length}</h4>
+   ${path.slice(0,5).join('')}${path.length>5?'<details class="earlier"><summary>Предыдущие события</summary>'+path.slice(5).join('')+'</details>':''}`
 }
 function spend(){
  const parts=[['Планирование',21,'1 095,30'],['Код',41,'2 127,90'],['Проверки и слияние',35,'1 788,30'],['Ретро',3,'172,90']]
@@ -256,45 +304,52 @@ function spend(){
    ${parts.map(([k,p,v])=>`<div class="spending"><span>${k}</span><div><i style="width:${p}%"></i></div><b>${p}%</b><span>$${v}</span></div>`).join('')}
    <p>Разбивка на $5 184,40. В общий итог также входит часть расходов №10.</p></div>`
 }
+const criteria=()=>[
+ ['kind','Событие',Object.entries(kindNames)],
+ ['agent','Участник',[...new Set(events.map(e=>e[3]))].sort().map(t=>[t,t])],
+ ['day','Дата',[24,23,22].map(d=>[d,d+' декабря'])],
+ ['card','Карточка',eventCards.map(n=>[n,'№'+n+' · '+titles[n]])]
+]
 function journal(){
  const data=matches()
- const tabsHTML=tabs({summary:'По карточкам',feed:'Лента',spend:'Расход'},s.tab,'tab')
- const filter=btn('filters',icon('plan')+'Фильтры','secondary')
- const tags=[['card',s.card?'№'+s.card:''],['kind',kindNames[s.kind]],['agent',s.agent],['day',s.day?s.day+' дек':'']].filter(([,v])=>v)
- const note=s.tab==='spend'?'Оценка расходов за 30 дней':'22–24 декабря · '+events.length+' событий по 6 карточкам'
- return head('Журнал',note,s.tab==='spend'?'':filter)+
-   '<div class="filters journal-nav">'+tabsHTML+'</div>'+
-   (s.tab==='spend'?spend():`
-    <div class="filterline">${tags.length?tags.map(([k,t])=>btn('clear:'+k,t+icon('close',12),'pill')).join('')+btn('clear:all','Сбросить','bare'):
-      btn('kind:back','↶ Возвраты · '+countKind(events,'back'),'bare')+btn('kind:verdict','Решения · '+countKind(events,'verdict'),'bare')}
-      ${flex}<small>${tags.length?data.length+' из '+events.length:s.tab==='summary'?'Последнее изменение':'Сначала новые'}</small></div>
-    ${!data.length?empty('Совпадений нет. Измените фильтры.'):s.tab==='summary'?summaryList(data):eventList(data,s.limit)+
-       (data.length>s.limit?btn('more','Показать ещё · осталось '+(data.length-s.limit),'secondary'):'')}
-   `)
-}
-function selectField(id,title,options,value){
- return `<label for="${id}">${title}</label><select id="${id}"><option value="">Все</option>${options.map(([k,t])=>`<option value="${k}" ${k===value?'selected':''}>${t}</option>`).join('')}</select>`
+ const tools=btn('filters',icon('plan')+'Фильтр','secondary')
+ const tags=criteria().filter(([key])=>s[key]).map(([key,,options])=>{
+   const value=options.find(([v])=>v===s[key])[1]
+   return btn('clear:'+key,(key==='card'?'№'+s[key]:value)+icon('close',13),'pill')
+ })
+ const summary=tags.length?data.length+' из '+events.length+' событий':'22–24 декабря · '+events.length+' событий по 6 карточкам'
+ return head('Журнал',summary,tools)+
+   (tags.length?'<div class="filterline">'+tags.join('')+btn('clear:all','Сбросить','bare')+'</div>':'')+
+   (data.length?summaryList(data):empty('Совпадений нет. Измените фильтр.'))+
+   link('spend','plan','Расходы за 30 дней')
 }
 function filters(){
- return selectField('theCard','Карточка',eventCards.map(n=>[n,'№'+n+' · '+titles[n]]),s.card)+
-   selectField('theAgent','Участник',[...new Set(events.map(e=>e[3]))].sort().map(t=>[t,t]),s.agent)+
-   selectField('theKind','Тип события',Object.entries(kindNames),s.kind)+
-   selectField('theDay','Дата',[24,23,22].map(d=>[d,d+' декабря']),s.day)+
-   row(btn('clear:all','Сбросить','ghost'),btn('apply','Показать','primary'))
+ return criteria().map(([key,title,options])=>{
+   const selected=options.find(([v])=>v===s[key])
+   const choices=options.map(([v,label])=>{
+     const count=matches({...s,[key]:v}).length
+     const mark=s[key]===v?icon('check',14):''
+     return btn('filter-'+key+':'+v,label+flex+mark+'<small>'+count+'</small>','criterion','',!count&&!mark?'disabled':'')
+   }).join('')
+   const symbol={kind:'plan',agent:'people',card:'grid',day:'clock'}[key]
+   return `<details name="criteria" class="condition"><summary>${icon(symbol)}${title}${flex}<small>${selected?selected[1]:''}</small>${icon('down',14)}</summary>
+     <div class="options">${choices}</div></details>`
+ }).join('')+(hasFilters()?btn('clear:all','Сбросить фильтры','ghost'):'')
 }
 function cardInfo(n){
- const slot=list().find(c=>c.items.includes(n))
+ const slot=columns.find(c=>c.items.includes(n))
  const step=atStep[n]
  const sub=slot?safe(slot.name):'Архив'
- return `<p>${sub}${s.wide?' · Учебная раскладка':''}</p>
+ return `<p>${sub}</p>
    ${step?'<h4>Состояние на снимке Clubmate</h4><p>'+summaries[n]+'</p>'+link('step:'+step,'plan',stages[step])+link('person:'+assigned[n],'people',assigned[n]):''}
    ${slot?link('locate:'+n,'grid','К колонке на доске'):''}
    ${eventCards.includes(n)?link('log:'+n,'clock','История · '+events.filter(e=>e[0]===n).length+' событий'):''}`
 }
 function sheetBody(k,v){
  switch(k){
- case 'columns':return ['Все колонки',picker()]
- case 'edit':return [v==='new'?'Новая колонка':'Изменить колонку',editColumn(v)]
+ case 'columns':return ['Перейти к колонке',picker()]
+ case 'draft':return ['Обсудить с агентом',draftInfo(v)]
+ case 'spend':return ['Расходы',spend()]
  case 'find':return ['Найти карточку','<input id="filter" placeholder="Название или номер…" aria-label="Поиск"><div class="picker">'+
    titles.slice(1).map((_,i)=>cardLink(i+1)).reverse().join('')+'</div>']
  case 'members':return ['Участники',personNames.map(name=>link('person:'+name,'people',name)).join('')]
@@ -305,28 +360,27 @@ function sheetBody(k,v){
  case 'story':return ['№'+v+' · '+titles[v],history(v)]
  case 'filters':return ['Фильтры журнала',filters()]
  case 'completed':return ['Готово','<p>Конечная точка процесса. Завершённые карточки остаются в истории.</p>'+link('done','done','К завершённым карточкам')]
- case 'rules':return ['Правила переходов','<p>На доске есть обычный путь, сокращённые переходы и возвраты. Выберите шаг, чтобы увидеть его варианты.</p>'+
+ case 'rules':return ['Правила переходов',askChange('flow')+'<p>На доске есть обычный путь, сокращённые переходы и возвраты. Выберите шаг, чтобы увидеть его варианты.</p>'+
    Object.entries(gates).map(([n,t])=>link('step:'+n,'flag',stages[n])+'<p>'+t+'</p>').join('')]
  case 'keys':return ['Клавиши','<p>← →　Прокрутить доску<br>⌃⌘S　Список досок<br>Esc　Вернуться</p>']
- default:return ['Clubmate · Борда','<p>Состояние на 24 декабря. В архиве одна карточка, на борде 58.</p>'+link('page:wide','grid','Учебная раскладка')+link('page:flow','plan','Этапы процесса')+link('keys','term','Клавиши')]
+ default:return ['Clubmate',link('columns','grid','Перейти к колонке')+link('spend','plan','Расходы за 30 дней')+link('keys','term','Клавиши')+askChange(boardPage()?'board':'flow')]
  }
 }
 function sheet(){
  const [title,body]=sheetBody(current().kind,current().value)
- return `<div class="veil" data-dismiss><section class="sheet" role="dialog" aria-modal="true" aria-label="${safe(title)}">
+ return `<div class="veil ${current().kind==='filters'?'filter-pop':''}" data-dismiss><section class="sheet ${['role','person','spend'].includes(current().kind)?'wide-sheet':''}" role="dialog" aria-modal="true" aria-label="${safe(title)}">
   <div class="row modal-title">${s.stack.length>1?panel('close',icon('back'),'Назад'):''}<h3>${safe(title)}</h3>${flex}${panel('dismiss',icon('close'),'Закрыть')}</div>
   ${body}</section></div>`
 }
 const copy={
- journal:['Сначала результат, затем события','Открой №56 и посмотри, почему карточка вернулась. Фильтры работают и в сводке, и в ленте. Вкладка «Расход» открывает отдельный отчёт.','К команде','team'],
- team:['От роли к исполнителю','Нажми «Разработка», чтобы увидеть назначенных агентов. В профиле Dev-1 можно перейти к его карточке и действиям в журнале.','К процессу','flow'],
- flow:['Развилки видны у выбранного шага','Открой «Приёмку». Можно проследить возврат к разработчику, перейти к роли или проверить, кто решит вопрос о слиянии.','К колонкам','wide'],
- board:['Срез Clubmate · 24 декабря','Шесть колонок, три заполнены. Нажми «Только с карточками», чтобы увидеть пустые, или перейди к учебной раскладке.','Много колонок','wide'],
- wide:['Пользовательские колонки','Открой «Колонки», найди тестирование или добавь свой этап. Нажми заголовок колонки, чтобы изменить название и позицию. Нижняя шкала переносит к нужной колонке.','К журналу','journal']
+ board:['Одна доска','Нажми «Готово», затем «В работе». Узкая колонка раскроется и снова свернётся. На небольшом экране доску можно листать по горизонтали.','К команде','team'],
+ team:['Роль и агент','Открой роль «Разработка», затем Dev-1. Посмотри, кто занят, кто может взять ещё одну карточку. В «Обсудить с агентом» у роли видно, что будет при замене исполнителя.','К процессу','flow'],
+ flow:['Развилки у выбранного шага','Открой «Приёмку». Проследи возврат к разработчику или перейди к решению о слиянии.','К журналу','journal'],
+ journal:['Одна строка на карточку','Открой №56. Сообщения собраны под переходами. Через «Фильтр» можно найти возвраты или решения и уточнить поиск по участнику.','К доске','board']
 }
 function ref(){
  if(mode==='pad'||phone()&&!boardPage())return null
- const key=boardPage()?(phone()?'phone':mode==='small'?'small':'board'):s.page
+ const key=current()?.kind==='person'&&current().value!=='Вы'&&!phone()?'agent':boardPage()?(phone()?'phone':mode==='small'?'small':'board'):s.page
  return $('references').content.querySelector('[data-ref="'+key+'"]')
 }
 function controls(){
@@ -376,43 +430,47 @@ function draw(keep=false){
  if($('scroll'))$('scroll').scrollTop=y||0
  if(drawer)app.querySelector('.pane').inert=true
  if($('tracks')){
-   jump(s.left[+s.wide])
-   $('tracks').onscroll=syncBoard
+   const tracks=$('tracks')
+   tracks.scrollLeft=s.left
+   tracks.onscroll=()=>{if(tracks.isConnected)s.left=tracks.scrollLeft}
+   tracks.ontransitionend=e=>{if(e.propertyName==='flex-basis')revealLane()}
    app.querySelectorAll('.stack').forEach((el,i)=>el.scrollTop=scrolls[i]||0)
  }
  if(s.page==='flow')app.querySelector('[data-act="step:'+s.step+'"].step-row')?.classList.add('selected')
  if(current()){
    app.querySelector('.shell').inert=true
    app.querySelector('.tabs,.dock')?.setAttribute('inert','')
-   const first=app.querySelector('.sheet input')||app.querySelector('.sheet button')
+   const first=app.querySelector('.sheet input,.sheet textarea')||app.querySelector('.sheet')
+   first.tabIndex=first.matches('.sheet')?-1:0
    first?.focus({preventScroll:true})
  }
 }
 function page(next){
  s.page=next
- s.wide=next==='wide'
  s.stack=[]
  original=false
  if(mode!=='mac')side=false
 }
 function resetFilters(){
- Object.assign(s,{agent:'',kind:'',day:'',card:0,limit:40})
+ Object.assign(s,{agent:'',kind:'',day:'',card:0})
 }
 function locate(col,card){
  if(!col)return
- page(s.wide?'wide':'board')
- if(!col.items.length)s.skip[+s.wide]=false
- s.left[+s.wide]=visible().indexOf(col)
+ page('board')
+ s.lane=columns.indexOf(col)
  draw()
- const lane=$('tracks').children[visible().indexOf(col)]
- const focus=card?lane.querySelector('[data-act="card:'+card+'"]'):lane.querySelector('button')
- focus?.classList.add('found')
- if(focus&&card)focus.parentElement.scrollTop=focus.offsetTop
+ revealLane()
+ const lane=$('tracks').children[s.lane]
+ if(card){
+   const focus=lane.querySelector('[data-act="card:'+card+'"]')
+   focus.classList.add('found')
+   focus.parentElement.scrollTop=focus.offsetTop
+ }
 }
 function act(value){
  const [a,raw]=value.split(':')
  const v=/^\d+$/.test(raw)?Number(raw):raw
- const keep=['close','dismiss','more','side','step','theme'].includes(a)
+ const keep=['close','dismiss','saveDraft','side','step','theme'].includes(a)
  switch(a){
  case 'page':page(v);break
  case 'mode':mode=v;side=mode==='mac';natural=false;break
@@ -420,50 +478,45 @@ function act(value){
  case 'reset':s=start();side=mode==='mac';original=false;natural=false;break
  case 'theme':light=!light;break
  case 'zoom':natural=!natural;fit();return
- case 'before':original=true;s.stack=[];break
+ case 'before':original=true;break
  case 'after':original=false;break
  case 'close':s.stack.pop();break
  case 'dismiss':s.stack=[];break
- case 'skip':s.skip[+s.wide]=!s.skip[+s.wide];s.left[+s.wide]=0;break
- case 'next':case 'prev':jump(s.left[+s.wide]+(a==='next'?1:-1));return
- case 'jump':return locate(list()[v])
- case 'locate':return locate(list().find(c=>c.items.includes(v)),v)
- case 'done':return locate(list().find(c=>c.tone==='end'))
- case 'saveCol':{
-   const name=$('col-name').value.trim()
-   if(!name)return
-   const i=current().value
-   const col=i==='new'?cols(name):list().splice(i,1)[0]
-   col.name=name
-   list().splice(Number($('col-pos').value),0,col)
-   return locate(col)
- }
- case 'team':s.team=v;break
- case 'flow':s.flowFilter=v==='all'?'':v;s.step=({all:6,gates:6,back:3})[v];break
+ case 'enter':return enter(v)
+ case 'jump':return locate(columns[v])
+ case 'locate':return locate(columns.find(c=>c.items.includes(v)),v)
+ case 'done':return locate(columns.find(c=>c.tone==='end'))
+ case 'saveDraft':
+   s.drafts[current().value]=$('draft').value.trim()
+   s.stack.pop()
+   break
  case 'step':
    if(s.page==='flow'&&!phone()&&!current()){
      s.step=v
-     if(!document.querySelector('.step-row[data-act="step:'+v+'"]'))s.flowFilter=''
    }
    else push(a,v)
    break
- case 'tab':s.tab=v;s.limit=40;break
- case 'kind':s.kind=v;s.limit=40;break
- case 'by':case 'only':case 'log':
-   if(a!=='only')resetFilters()
-   s[a==='by'?'agent':'card']=v
-   s.tab='feed'
+ case 'by':
+   resetFilters()
+   s.agent=v
    page('journal')
    break
- case 'more':s.limit+=40;break
+ case 'log':
+   resetFilters()
+   page('journal')
+   push('story',v)
+   break
  case 'clear':
    if(v==='all')resetFilters()
    else s[v]=v==='card'||v==='day'?0:''
-   s.stack=[];s.limit=40
+   s.stack=[]
    break
- case 'apply':
-   Object.assign(s,{card:Number($('theCard').value),kind:$('theKind').value,day:Number($('theDay').value),agent:$('theAgent').value,stack:[],limit:40})
+ case 'filter-kind':case 'filter-agent':case 'filter-card':case 'filter-day':{
+   const key=a.slice(7)
+   s[key]=s[key]===v?'':v
+   s.stack=[]
    break
+ }
  default:push(a,v)
  }
  draw(keep||!!current())
@@ -481,12 +534,18 @@ function act(value){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
  if(e.target.hasAttribute('data-dismiss'))return act('dismiss')
- if(!b)return
+ if(!b){
+   const lane=e.target.closest('.track')
+   if(lane)enter([...$('tracks').children].indexOf(lane))
+   return
+ }
+ const column=b.closest('.track')
+ if(column&&b.classList.contains('tile'))s.lane=[...$('tracks').children].indexOf(column)
  if(b.dataset.original)return act(b.dataset.original==='yes'?'before':'after')
  if(b.dataset.act||b.id)act(b.dataset.act||b.id)
 })
 document.addEventListener('input',e=>{
- if(e.target.id==='col-name')document.querySelector('[data-act=saveCol]').disabled=!e.target.value.trim()
+ if(e.target.id==='draft')document.querySelector('[data-act=saveDraft]').disabled=!e.target.value.trim()
  if(e.target.id!=='filter')return
  const q=e.target.value.trim().toLowerCase()
  const box=document.querySelector('.picker')
@@ -505,7 +564,7 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.metaKey&&e.code==='KeyS'){e.preventDefault();act('side')}
  if(boardPage()&&['ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault()
-   act(e.key==='ArrowRight'?'next':'prev')
+   enter(s.lane+(e.key==='ArrowRight'?1:-1))
  }
 })
 window.addEventListener('resize',fit)

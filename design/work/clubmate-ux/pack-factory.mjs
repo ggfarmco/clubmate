@@ -22,7 +22,7 @@ if (existsSync(local(doc))) {
   }
 }
 if (scale) {
-  for (const [key,label,file] of [['team','Команда','Team'],['flow','Процесс','Workflow'],['journal','Журнал','Journal']]) {
+  for (const [key,label,file] of [['agent','Агент','Agent'],['team','Команда','Team'],['flow','Процесс','Workflow'],['journal','Журнал','Journal']]) {
     const path = local('../../../build/design-registry/Factory-'+file+'.png')
     if (existsSync(path)) pics += `<img data-ref="${key}" alt="Снимок приложения · ${label}" src="data:image/png;base64,${readFileSync(path).toString('base64')}">`
   }
