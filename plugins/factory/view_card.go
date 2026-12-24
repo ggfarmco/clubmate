@@ -1060,7 +1060,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		if !mac || c.PR == nil {
 			return nil, nil
 		}
-		return nil, openPRLink(ctx, c)
+		return nil, openPRLink(ctx, ev, c)
 	case "f":
 		target := cardPage(c.ID)
 		if len(q["moves"]) == 0 {

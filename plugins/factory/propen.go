@@ -326,7 +326,7 @@ func (a *app) notOpened(ctx context.Context, ask prAsk, err error) (prOpenReply,
 	}
 	why := upperFirstWord(fail)
 	if ask.revert {
-		return prOpenReply{Text: fmt.Sprintf(replyPRBlocked, why)}, a.noRevert(ctx, ask.ws, ask.card.ID, fail.Error())
+		return prOpenReply{Text: fmt.Sprintf(replyPRBlocked, why)}, a.noRevert(ctx, ask.ws, ask.card.ID, ask.run, fail.Error())
 	}
 	if fail.definite() {
 		return prOpenReply{Text: fmt.Sprintf(replyPRBlocked, why)}, a.blockPR(ctx, ask.ws, ask.card.ID, fail)
@@ -493,6 +493,13 @@ func (a *app) askPR(ctx context.Context, ws, card string) error {
 }
 
 func (a *app) askUndo(ctx context.Context, ws, card, run string) error {
+	if err := a.keepRevertRun(ctx, ws, card, run); err != nil {
+		return err
+	}
+	return a.exec.AskPR(ctx, run, "")
+}
+
+func (a *app) keepRevertRun(ctx context.Context, ws, card, run string) error {
 	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
 		if c.Landing == nil || !c.Landing.Reverted {
 			return errNoChange
@@ -500,10 +507,7 @@ func (a *app) askUndo(ctx context.Context, ws, card, run string) error {
 		c.Landing.RevertRun, c.RevertPR = run, nil
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	return a.exec.AskPR(ctx, run, "")
+	return err
 }
 
 func (a *app) askAfterStart(ctx context.Context, ws string) {
@@ -524,7 +528,7 @@ func (a *app) askAfterStart(ctx context.Context, ws string) {
 		case c.State == stateWorking && l.asksPR() && l.Asked && !a.exec.Asked(l.Run):
 			err = a.unmarkAsked(ctx, ws, c.ID)
 		case c.State == stateDone && undoable(c) && l.Reverted && c.RevertPR == nil && !a.exec.Asked(l.RevertRun):
-			err = a.noRevert(ctx, ws, c.ID, whyUndoRestart)
+			err = a.noRevert(ctx, ws, c.ID, l.RevertRun, whyUndoRestart)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "factory: ask card #%d again after the start: %v\n", c.Number, err)
@@ -604,7 +608,7 @@ func (a *app) prTurnEnded(ctx context.Context, ev ExecEvent) (handled bool, err 
 	case revert && c.Landing.RevertRun != ev.Run:
 		return true, nil
 	case revert && c.RevertPR == nil:
-		return true, a.noRevert(ctx, ev.Workspace, id, ev.Text)
+		return true, a.noRevert(ctx, ev.Workspace, id, ev.Run, ev.Text)
 	case !revert && (c.State != statePullRequest || c.Landing.Run != ev.Run):
 		return false, nil
 	}
@@ -614,9 +618,9 @@ func (a *app) prTurnEnded(ctx context.Context, ev ExecEvent) (handled bool, err 
 	return true, a.store.endPast(ctx, ev.Workspace, id, ev.Run)
 }
 
-func (a *app) noRevert(ctx context.Context, ws, card, why string) error {
+func (a *app) noRevert(ctx context.Context, ws, card, run, why string) error {
 	c, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		if c.Landing == nil || !c.Landing.Reverted {
+		if c.Landing == nil || !c.Landing.Reverted || c.Landing.RevertRun != run {
 			return errNoChange
 		}
 		c.Landing.Reverted, c.Landing.Over = false, false
@@ -625,7 +629,11 @@ func (a *app) noRevert(ctx context.Context, ws, card, why string) error {
 	if err != nil {
 		return ignoreNoChange(err)
 	}
-	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markNoUndo + why}})
+	mark := markNoRevert
+	if undoable(c) {
+		mark = markNoUndo
+	}
+	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: mark + why}})
 	return err
 }
 

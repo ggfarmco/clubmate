@@ -257,8 +257,8 @@ func (a *app) orphaned(ws string, c Card) bool {
 	if _, held := a.store.claim(ws, c.ID); held {
 		return false
 	}
-	_, gate := a.openGateOf(ws, c)
-	return !gate
+	_, waits := a.waitingGate(ws, c)
+	return !waits
 }
 
 func (a *app) take(ctx context.Context, ws string, item pullItem, rts *runtimeReader, first bool) (later bool, err error) {
@@ -449,6 +449,9 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 		if _, held := a.store.claim(ws, c.ID); held || b.Live && splits(b, *c) {
 			return errNoChange
 		}
+		if _, waits := a.waitingGate(ws, *c); waits {
+			return errNoChange
+		}
 		ag, ok := a.fillerOf(ws, b, step, addr)
 		if !ok || !a.stillFills(ws, c.Board, step.ID, addr) || !mayTake(ag, a.store.openClaims(ws)[addr], c.Board) {
 			return errNoChange
@@ -535,7 +538,7 @@ func (a *app) readBranches(ctx context.Context, ws string, b Board, c Card, step
 		why := whyNoStart + fmt.Sprintf(whyNoBranch, base)
 		return branchFrom{}, false, a.blockQueued(ctx, ws, c.ID, step, by, why, &Stuck{Kind: stuckNoBranch, Branch: base, Why: why})
 	}
-	return branchFrom{read: true, base: base, taken: list.Local}, true, nil
+	return branchFrom{read: true, base: base, taken: slices.Concat(list.Local, list.Origin)}, true, nil
 }
 
 func (a *app) launch(ws string, cl claim) {
@@ -1107,8 +1110,10 @@ func (a *app) quiet(ctx context.Context, ev ExecEvent) bool {
 func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 	_, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
 		cl, held := a.store.claim(ev.Workspace, c.ID)
+		gate, waits := a.waitingGate(ev.Workspace, *c)
+		waits = waits && !held
 		switch {
-		case held && cl.Run != ev.Run, c.atWork() != nil:
+		case held && cl.Run != ev.Run, c.atWork() != nil, waits && ev.Kind == execLimit:
 			return errNoChange
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
 			runtime := a.runtimeOfCard(ev.Workspace, *c)
@@ -1120,7 +1125,10 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 			a.store.standStartLocked(ctx, ev.Workspace, c.ID, runtime, cmp.Or(ev.At, a.now()))
 		case ev.Kind == execLimitOver && c.State == stateWaitsForLimit:
 			c.State, c.LimitBack = stateWorking, nil
-			if !held && !(c.Landing != nil && c.Landing.Asked) {
+			switch {
+			case waits:
+				c.State = gateState(gate.To)
+			case !held && !(c.Landing != nil && c.Landing.Asked):
 				c.State = stateQueued
 			}
 			a.store.standEndLocked(ctx, ev.Workspace, c.ID, cmp.Or(ev.At, a.now()))

@@ -1778,7 +1778,9 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 	lock.Lock()
 	defer lock.Unlock()
 	if path, ok := e.Worktree(s.Card); ok {
-		return path, nil
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			return path, nil
+		}
 	}
 	row, err := e.treeOf(ctx, s.Workspace, s.Repo, s.Branch)
 	if err != nil {

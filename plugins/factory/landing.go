@@ -25,6 +25,7 @@ const (
 	markRefused      = "landing refused: "
 	markRevertLanded = "revert landed "
 	markReverted     = "reverted by you"
+	markNoRevert     = "the revert did not land: "
 	revertLimit      = 110 * time.Second
 	whyRefusedTwice  = "the landing was refused twice: "
 	whyLandFailed    = "the landing failed: "
@@ -88,6 +89,9 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 			return err
 		}
 		cur.Landing.Reverted, cur.Landing.RevertBy = true, by
+		if !undoable(*cur) {
+			cur.Landing.RevertRun = ""
+		}
 		return nil
 	}); err != nil {
 		return nil, err
@@ -107,15 +111,8 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
-	if undoable(c) {
-		err = a.askUndo(ctx, ws, c.ID, run)
-	} else {
-		err = a.exec.Land(ctx, run, into, "")
-	}
-	if err != nil && undoable(c) {
+	if err = a.askRevert(ctx, ws, c, run, into); err != nil {
 		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
-	}
-	if err != nil {
 		return nil, fmt.Errorf("the revert run %s started; asking it to land failed: %w", run, err)
 	}
 	cur, _ := a.store.card(ws, c.ID)
@@ -123,6 +120,16 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		return nil, err
 	}
 	return a.withColumn(ws, cur), nil
+}
+
+func (a *app) askRevert(ctx context.Context, ws string, c Card, run, into string) error {
+	if undoable(c) {
+		return a.askUndo(ctx, ws, c.ID, run)
+	}
+	if err := a.keepRevertRun(ctx, ws, c.ID, run); err != nil {
+		return err
+	}
+	return a.exec.Land(ctx, run, into, "")
 }
 
 func checkRevertable(c Card) error {
@@ -428,7 +435,7 @@ func approveFinal(c *Card, b Board, step string, byUser bool) bool {
 func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	ws := ev.Workspace
 	if card, ok := strings.CutSuffix(ev.Card, revertSuffix); ok {
-		return a.revertLanded(ctx, ws, card, ev.Commit)
+		return a.revertLanded(ctx, ws, card, ev.Run, ev.Commit)
 	}
 	now := cmp.Or(ev.At, a.now())
 	if earlierVisit(a.store.log(ws, ev.Card), now) {
@@ -516,7 +523,7 @@ func (a *app) keepVerdict(ws string, c *Card, put func(Request) Request) {
 	c.Marks.DecidedForYou = true
 }
 
-func (a *app) revertLanded(ctx context.Context, ws, card, commit string) error {
+func (a *app) revertLanded(ctx context.Context, ws, card, run, commit string) error {
 	c, ok := a.store.card(ws, card)
 	if !ok {
 		return errCardNotFound
@@ -528,8 +535,30 @@ func (a *app) revertLanded(ctx context.Context, ws, card, commit string) error {
 	if slices.ContainsFunc(a.tl.list(ws, card, 0, a.tl.count(ws, card)), func(e Entry) bool { return e.Kind == entryMark && e.Text == text }) {
 		return errNoChange
 	}
+	if err := a.settleRevert(ctx, ws, card, run); err != nil {
+		return err
+	}
 	_, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: text}})
 	return err
+}
+
+func (a *app) settleRevert(ctx context.Context, ws, card, run string) error {
+	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+		if c.Landing == nil || c.Landing.RevertRun == "" || undoable(*c) || !c.Landing.Reverted && c.Landing.RevertRun != run {
+			return errNoChange
+		}
+		c.Landing.Reverted, c.Landing.RevertRun = true, ""
+		return nil
+	})
+	return ignoreNoChange(err)
+}
+
+func (a *app) revertEnded(ctx context.Context, ev ExecEvent) (handled bool, err error) {
+	id, revert := strings.CutSuffix(ev.Card, revertSuffix)
+	if !revert {
+		return false, nil
+	}
+	return true, a.noRevert(ctx, ev.Workspace, id, ev.Run, ev.Text)
 }
 
 func earlierVisit(log []spell, at time.Time) bool {
@@ -566,6 +595,9 @@ func (a *app) landWaits(ctx context.Context, ev ExecEvent) error {
 
 func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
 	if handled, err := a.prTurnEnded(ctx, ev); handled {
+		return err
+	}
+	if handled, err := a.revertEnded(ctx, ev); handled {
 		return err
 	}
 	var entries []Entry
@@ -608,6 +640,9 @@ func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
 
 func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {
 	if handled, err := a.prTurnEnded(ctx, ev); handled {
+		return err
+	}
+	if handled, err := a.revertEnded(ctx, ev); handled {
 		return err
 	}
 	var by Address

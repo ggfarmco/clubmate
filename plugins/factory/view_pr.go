@@ -495,7 +495,10 @@ func failKind(c Card) string {
 	return c.Landing.Fail.Kind
 }
 
-func openPRLink(ctx context.Context, c Card) error {
+func openPRLink(ctx context.Context, ev pluginsdk.UIEvent, c Card) error {
+	if ev.Agent || ev.Caller != "" {
+		return errUserOnlyPR
+	}
 	p := c.PR
 	if p == nil {
 		return errNoPRLink
