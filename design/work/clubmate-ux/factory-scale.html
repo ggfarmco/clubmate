@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubmate · Команда, процесс и журнал · Астра</title>
+<link rel="stylesheet" href="factory.css">
+<link rel="stylesheet" href="factory-scale.css">
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><img src="../../system/assets/icon_32x32.png" width="27" height="27" alt="">Clubmate <span>Factory · 06</span></div>
+ <div class="controls"><div id="devices" class="switch" aria-label="Устройство"></div>
+ <button id="theme" title="Сменить тему"></button><button id="reset">Сначала</button></div>
+</header>
+<div class="intro"><h1>Команда, процесс и журнал</h1><div id="compare" class="switch" hidden><button data-original="yes">Снимок</button><button data-original="no">Предложение</button></div></div>
+<nav id="views" aria-label="Экраны макета"></nav>
+<div id="stage">
+ <div id="frame"><div id="app"></div></div>
+ <section id="notes"><b id="why"></b><p id="hint"></p><div id="try"></div></section>
+</div>
+<div class="fine"><span>Интерактивный макет · все изменения остаются в примере</span><button id="zoom">1:1</button></div>
+<details class="design"><summary>Откуда данные и как читать макет</summary>
+<div>
+ <p><b>Clubmate, 24 декабря 2026 года.</b> На момент просмотра у борды 59 карточек. На доске видны 58, ещё одна в архиве. Названия сокращены. Это снимок состояния. Данные не обновляются автоматически.</p>
+ <p><b>Много колонок.</b> Кнопка «Много колонок» открывает учебную раскладку из 12 колонок. Для проверки плотности я распределила карточки по другим этапам. Добавление, перенос и переименование колонок действуют только до сброса макета.</p>
+ <p><b>Команда и процесс.</b> Состав, текущие шаги и правила возврата взяты из Clubmate. Конкретные исполнители на активных шагах показаны для примера. Обязанности пересказаны кратко. Колонка показывает положение карточки на доске. Несколько шагов процесса могут использовать одну колонку.</p>
+ <p><b>Журнал.</b> В выборке 415 событий по №31 и №55–59 за 22–24 декабря. Сохранены тип, участник, время до минуты и переходы без текста переписки. Краткие итоги составлены вручную. Расходы взяты из отдельного примера в материалах №59. Это оценка по тарифам API.</p>
+</div></details>
+</main>
+<template id="references"></template>
+<script src="factory-ui.js"></script>
+<script src="factory-events.js"></script>
+<script src="factory-scale.js"></script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+.scale{--aqua:#78c7b1;--rule:1px solid var(--line);--faint:color-mix(in srgb,var(--fg) 3%,var(--bg));--tiny:12px}
+.scale.light{--aqua:#247060}
+.scale .shell,.scale .pane{min-width:0}
+.scale .titlebar{font-size:13px}
+.scale aside{width:205px}
+.scale .navitem{padding-block:9px}
+.scale small,.scale .muted,.scale time,.scale .num,.scale .loops{color:var(--dim);font-size:var(--tiny)}
+.scale .num,.scale time,.scale .loops{font-family:var(--mono);white-space:nowrap}
+.scale .coral{color:var(--red)}
+.scale .pill,.scale .filter,.scale .journal-nav button{background:var(--hover);font-size:var(--tiny);line-height:1.35;padding:4px 8px;border-radius:6px;white-space:nowrap}
+.scale button[aria-pressed=true]:not(.tick){background:var(--line);color:var(--fg);font-weight:550}
+.scale .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--aqua);flex:none}
+.scale h2{font-size:21px}
+.scale h4{font-size:12px;color:var(--dim);margin:17px 0 5px;font-weight:550}
+.scale .bare{gap:5px}
+#scroll{overflow:auto;scrollbar-width:thin;padding:19px 22px 24px;min-height:0;flex:1}
+.pagehead{margin-bottom:13px;gap:12px}
+.pagehead p{font-size:13px;color:var(--dim);margin:4px 0 0}
+.pagehead .secondary,.b-tools .secondary{font-size:13px;min-height:30px}
+.filters,.filterline,.b-tools,.ruler,.summary-item,.sum-title,.sum-meta,.step-row,.jobs,.members,.role-row,.tabs button{display:flex;align-items:center}
+.filters{gap:5px;font-size:13px;margin:0 0 10px;overflow:auto;scrollbar-width:none}
+.scale .filters button{font-size:13px;padding:6px 12px;color:var(--mid);background:var(--faint)}
+.scale .filters button[aria-pressed=true]{color:var(--fg);background:var(--line)}
+.filterline{gap:8px;flex-wrap:wrap;font-size:13px;min-height:36px;margin-bottom:4px}
+.filterline .bare{color:var(--mid)}
+.zero{padding:18px 10px;text-align:center;color:var(--dim);font-size:13px}
+.scale .line{line-height:1.4;overflow-wrap:anywhere;justify-content:start}
+.scale .sheet{font-size:14px;max-width:470px;width:95%;padding:0 18px 17px;overscroll-behavior:contain}
+.scale .modal-title{background:var(--bg);z-index:1;position:sticky;top:0;padding:13px 0 10px;margin-bottom:4px;overflow-wrap:anywhere}
+.scale .sheet input,.scale .sheet select{width:100%;padding:8px;border:var(--rule);border-radius:6px;min-width:0;background:var(--tile);color:var(--fg);font:inherit;margin:2px 0 6px}
+.scale .sheet .row:last-child{margin-top:16px}
+.scale .sheet .event-row{grid-template-columns:45px 40px 1fr}
+.scale .sheet .event-row small{grid-column:3;text-align:left}
+.scale .sheet .fact{padding:10px 0;border-top:var(--rule)}
+/* A column always has reading room. The viewport pans instead of scaling individual cards. */
+.b-tools{gap:8px;padding:10px 12px 4px;min-height:46px}
+.scale .b-tools .secondary{gap:6px}
+.b-tools .bare{padding:6px}
+#range{font:12px var(--mono);white-space:nowrap}
+#tracks{--count:3;--gap:10px;display:flex;min-height:0;flex:1;gap:var(--gap);margin:0 11px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:thin}
+.track{min-width:0;flex:0 0 calc((100% - (var(--count) - 1)*var(--gap))/var(--count));scroll-snap-align:start;display:flex;flex-direction:column}
+.track-head{min-height:46px;text-align:left;white-space:normal;padding:7px 5px;flex:none;gap:6px;overflow-wrap:anywhere}
+.track-head b{font-size:14px;font-weight:570}
+.track-head span,.track-head svg{color:var(--dim);font-size:12px}
+.track.ask .track-head,.track.ask .task-title{color:var(--amber)}
+.track.stop:has(.tile) .track-head{color:var(--red)}
+.stack{position:relative;min-height:0;overflow:auto;scrollbar-width:thin;padding-bottom:8px;flex:1}
+.stack .zero{border:1px dashed var(--line);border-radius:9px}
+.scale .stack .tile{padding:12px;gap:6px;justify-content:start}
+.scale .stack .tile .task-title{font-size:14.5px}
+.scale .stack .owner{font-size:12px;padding-top:5px;color:var(--mid)}
+.scale .stack .found,.scale .track-head.found{box-shadow:inset 2px 0 var(--amber);background-color:var(--hover)}
+.scale .ruler{gap:3px;margin:0 11px;min-height:28px;overflow:auto}
+.scale button.tick{padding:0;height:24px;flex:1;min-width:5px}
+.tick i{border-radius:2px;width:100%;height:4px;background:var(--line)}
+.tick.seen i{background:var(--dim)}
+.tick.ask i{background:var(--amber)}
+.scale .pick-row{border-bottom:var(--rule);margin:0}
+.pick-col{white-space:normal;overflow-wrap:anywhere;flex:1;text-align:left;padding:9px 5px;justify-content:start;min-width:0}
+.pick-col .num{min-width:21px}
+.picker{max-height:46vh;overflow:auto;margin:5px 0 12px}
+.scale .sheet .picker .pick-row{margin-top:0}
+/* A role can have several agents. Each name and card has a separate target. */
+.role-row{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;padding:6px 0;border-top:var(--rule);min-height:44px}
+.scale .table-head{font-size:12px;color:var(--dim);border:0;min-height:30px;padding:3px 4px}
+.role-name,.person,.job{text-align:left;white-space:normal;justify-content:start;font-size:13px;padding:5px;min-width:0}
+.role-name{font-weight:550}
+.role-name svg,.job svg{color:var(--dim)}
+.members,.jobs{gap:3px;flex-wrap:wrap}
+.avatar{display:inline-grid;place-items:center;border:var(--rule);background:var(--hover);border-radius:7px;width:23px;height:23px;flex:none;font:11px var(--mono);color:var(--mid)}
+.person{font-size:12.5px}
+.jobs small{margin-left:5px}
+.job{color:var(--mid);gap:5px}
+.job.amber svg,.job.amber .num{color:inherit}
+/* Select one node to see its outgoing transitions, including backward paths. */
+.paths{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(255px,1fr);gap:20px;align-items:start}
+.phase{margin:8px 0 16px}
+.phase>strong{font-size:12px;color:var(--dim);font-weight:550;display:block;margin:0 0 4px 7px}
+.scale .step-row{display:flex;position:relative;width:100%;gap:8px;text-align:left;white-space:normal;justify-content:flex-start;padding:8px;min-height:49px}
+.sn{font:12px var(--mono);color:var(--mid);display:grid;place-items:center;border-radius:50%;width:24px;height:24px;border:1px solid var(--line);flex:none}
+.step-row:not(:last-child) .sn:after{content:'';position:absolute;top:calc(50% + 12px);height:calc(100% - 24px);width:1px;background:var(--line)}
+.step-row .step-copy b{font-size:14px;display:block;font-weight:520}
+.step-copy small{display:block;font-size:12px}
+.step-row.selected{background:var(--hover);box-shadow:inset 2px 0 var(--aqua)}
+.step-row svg{color:var(--dim)}
+.inspector{position:sticky;top:0;padding:14px 15px;border-radius:11px;border:var(--rule);background:var(--panel)}
+.inspector h3,.sheet>h3{margin:4px 0 8px}
+.inspector .line{font-size:13px;padding:10px 2px}
+.rule{color:var(--amber);font-size:13px;line-height:1.45;margin:10px 0}
+/* Journal. One short summary per card, with the original event sequence one level down. */
+.scale .summary-item{width:100%;gap:17px;text-align:left;white-space:normal;border-top:var(--rule);border-radius:0;padding:13px 5px;justify-content:start}
+.summary-main{min-width:0;flex:1}
+.sum-title{gap:9px}
+.sum-title b{font-size:15px;font-weight:560}
+.summary-desc{display:block;font-size:13.5px;line-height:1.45;color:var(--mid);margin:5px 0 0 37px}
+.sum-meta{flex-direction:column;align-items:end;gap:6px}
+.sum-meta span{display:flex;gap:6px;align-items:center;color:var(--dim);font-size:12px}
+.summary-item>svg{color:var(--dim)}
+.scale .event-row{display:grid;width:100%;grid-template-columns:52px 46px 1fr 102px;text-align:left;white-space:normal;gap:3px 8px;padding:10px 4px;border-top:var(--rule);border-radius:0;font-size:13px}
+.event-row small{text-align:right}
+.scale .date{margin:11px 0 7px}
+.spend{margin:21px 0;max-width:680px}
+.spend h2{margin:7px 0}
+.spend p{color:var(--mid);font-size:14px;margin:8px 0 22px}
+.spending{display:grid;grid-template-columns:165px 1fr 52px 87px;gap:10px;align-items:center;padding:11px 0;border-bottom:var(--rule);font-size:13px}
+.spending>div{background:var(--line);height:6px;border-radius:4px;overflow:hidden}
+.spending i{height:100%;display:block;background:var(--aqua)}
+.spending b,.spending span:last-child{text-align:right;font:12px var(--mono)}
+.phone #tracks{--count:1}
+.phone #scroll{padding:12px 13px 15px}
+.phone .pagehead h2,.phone .role-row.table-head{display:none}
+.phone .pagehead p{font-size:12px}
+.phone .pagehead{margin-bottom:5px}
+.phone .b-tools{gap:3px;padding:5px 9px 1px}
+.phone .b-tools button,.phone .b-tools .filter{padding:4px 5px;min-width:32px;font-size:12px;white-space:normal;min-height:40px}
+.phone #range{font-size:11px}
+.phone .filters{gap:3px;margin-bottom:3px}
+.phone .filters button{padding:5px 9px;font-size:13px}
+.phone .filterline{gap:4px}
+.phone .filterline .bare{font-size:12px;min-width:0;padding:5px 2px}
+.scale.phone .summary-item{padding:12px 0;display:grid;grid-template-columns:1fr 13px;gap:5px}
+.phone .sum-title{align-items:baseline;gap:7px}
+.phone .summary-desc{margin:5px 0 0;font-size:14px}
+.phone .sum-meta{grid-row:2;flex-direction:row;gap:13px}
+.phone .summary-item>svg{grid-column:2;grid-row:1/3}
+.scale.phone .event-row{grid-template-columns:42px 32px 1fr}
+.phone .event-row small{grid-column:3;text-align:left}
+.phone .paths{display:block}
+.phone .step-row{gap:5px;padding:8px 2px}
+.phone .step-row .pill{padding:4px}
+.phone .role-row{display:flex;align-items:start;gap:1px;flex-direction:column;padding:7px 0}
+.phone .role-name{font-size:15px;justify-content:space-between;width:100%}
+.phone .jobs small{display:none}
+.phone .person,.phone .job{font-size:14px}
+.phone .spending{grid-template-columns:1fr 36px 75px}
+.phone .spending div{grid-column:1/-1;grid-row:2}
+.scale.phone .tabs{margin:0;border-radius:0;border-top:var(--rule);padding:3px 7px 11px}
+.scale.phone .tabs button{flex:1;display:grid;gap:3px;background:none;color:var(--dim);font-size:11px}
+.scale.phone .tabs button[aria-pressed=true]{background:none;color:var(--green)}
+.scale.phone .sheet{width:100%;margin-bottom:0;border-radius:19px 19px 0 0;padding:0 15px 20px}
+.scale.phone input,.scale.phone select{font-size:16px}
+.scale.phone .ruler .tick{min-height:26px}
+.scale.phone .stack .tile{padding:14px}
+.scale.phone .stack .task-title{font-size:17px}
+.scale.phone .track-head b{font-size:16px}
+.small #scroll,.pad #scroll{padding-inline:15px}
+.small .paths,.pad .paths{gap:12px}
+.milestone{display:grid;grid-template-columns:58px 1fr;gap:12px;line-height:1.4;padding:8px 0;border-top:var(--rule)}
+.milestone small{display:block;margin-top:2px}
+.earlier summary{cursor:pointer;color:var(--mid);padding:10px 0}
+#no-match{display:block;margin-bottom:12px}
