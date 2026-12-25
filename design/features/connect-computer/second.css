@@ -1,0 +1,15 @@
+.connect .connection {display:flex;align-items:center;gap:12px;padding:8px 6px;min-height:54px}
+.connect .connection+.connection {border-top:1px solid var(--bd)}
+.connect .connection .grow>.line {gap:6px}
+.connect .connection .cap {line-height:18px}
+.connect .connection.emph {background:var(--wa-bg);border-radius:5px}
+.connect .pagebody .connection {padding-inline:0}
+.connect .pairviews {display:flex;justify-content:center;align-items:center;gap:24px;padding:16px;background:var(--s1)}
+.connect .pairviews .comp {width:393px;height:812px;border-radius:24px}
+.connect .mobile .callout {padding:14px 16px}
+.connect .mobile .c .i {width:18px;height:18px}
+.connect .qr {shape-rendering:crispEdges}
+.connect .th-matelight .qr,.connect.th-matelight .qr {fill:var(--fg);background:var(--bg)}
+.connect .infofold {display:flex;align-items:center;gap:8px;padding:4px 14px}
+.connect .compact {gap:8px}
+.connect.comp .tog.on::after {width:24px;height:24px;left:auto;right:2px;border-radius:12px;background:var(--fg)}

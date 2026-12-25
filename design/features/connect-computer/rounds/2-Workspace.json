@@ -1,0 +1,49 @@
+{
+  "title": "Рабочее пространство shop · Участники",
+  "intro": [
+    "Nori приглашает Vasya в shop. В настройках shop он выбирает, какие доски увидит Vasya и что сможет делать в рабочем пространстве. На самой доске в Team назначают роли."
+  ],
+  "fit": 800,
+  "css": [
+    "../connect.css",
+    "../second.css"
+  ],
+  "boards": [
+    {
+      "file": "2-Workspace-Entry.dc.html",
+      "title": "1 · Где пригласить человека",
+      "caption": "В меню shop внизу окна Nori выбирает Workspace settings. В настройках shop под Folders появляется пункт People.",
+      "w": 800
+    },
+    {
+      "file": "2-Workspace-People.dc.html",
+      "title": "2 · Кто подключён к shop",
+      "caption": "Nori раскрыл строку Vasya. В Edit access можно изменить права для shop и отдельных досок. Например, Vasya может работать с Orders, а Returns ему не видна.",
+      "w": 800
+    },
+    {
+      "file": "2-Workspace-Invite.dc.html",
+      "title": "3 · Приглашение в shop",
+      "caption": "Nori выбирает Developer и проверяет права. Агенты могут выполнять команды от имени владельца компьютера. В Slack Nori отправляет одну ссылку. Для входа ещё нужно его подтверждение.",
+      "w": 800
+    },
+    {
+      "file": "2-Workspace-Review.dc.html",
+      "title": "4 · Nori сверяет код в People",
+      "caption": "Из Needs you Nori попадает прямо к запросу в настройках shop. Vasya читает код вслух. Если хотя бы один символ отличается, Nori отклоняет запрос.",
+      "w": 800
+    },
+    {
+      "file": "2-Workspace-Remove.dc.html",
+      "title": "5 · Закрыть доступ к shop",
+      "caption": "Remove person закрывает доступ ко всему рабочему пространству со всех устройств Vasya. Чтобы убрать только одну доску, достаточно изменить права в Edit access.",
+      "w": 800
+    },
+    {
+      "file": "../iPhone-Request.dc.html",
+      "title": "6 · Подтверждение на iPhone",
+      "caption": "На телефоне Nori может ответить прямо из Needs you. Код тот же, что на Mac.",
+      "w": 393
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>States Wait</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../system/assets/cm.css">
+<link rel="stylesheet" href="../../system/assets/c.css">
+<link rel="stylesheet" href="connect.css">
+<link rel="stylesheet" href="second.css">
+</head>
+<body>
+<x-dc>
+<div class="cm connect th-mate" style="width:800px;height:600px">
+<div class="setting">
+<div class="nav">
+<div class="lights"><i></i><i></i><i></i></div>
+<div class="field"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M11 6.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0ZM10 10l4 4"/></svg>Search<span class="grow"></span><span class="kbd">⌘F</span></div>
+<div class="row identity"><span class="avatar id-purple"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v9H2zM5 14h6m-3 0v-2.5"/></svg></span>
+<div class="">MacBook
+<div class="cap mut">This Mac</div></div></div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5l1.2 4.8L12 8l-4.8 1.4L6 14 4.6 9.4 1 8l3.6-1.7L6 1.5ZM12 1v4m-2-2h4"/></svg>Agents</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4a2 2 0 0 1 4 0v4a2 2 0 0 1-4 0ZM3.5 7a4.5 4.5 0 0 0 9 0M8 12v2m-2 0h4"/></svg>Voice</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M4 5L1 8l3 3m8-6 3 3-3 3M10 2 6 14"/></svg>Code and terminal</div>
+<div class="row"><span class="mut">Aa</span>Text and layout</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M4 5h7v4a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3ZM11 6h1a2 2 0 0 1 0 4h-1M6 1v2m3-2v2M2 14h12"/></svg>Keep Awake</div>
+<div class="row sel"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3h10v4M1 3v9h7m2-5h5v7h-5z"/></svg>Connections</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M11 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM7 8v5l1 1 1-1V8M8 4h.1"/></svg>Secrets</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l6 2v4q0 5-6 8-6-3-6-8V3z"/></svg>Privacy</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM4 6h.2M7 6h.2M10 6h.2M12 6h.1M4 8.5h.2M7 8.5h.2M10 8.5h.2M12 8.5h.1M6 11h4"/></svg>Shortcuts</div>
+<div class="row"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h5a2 2 0 1 1 4 0h2v4a2 2 0 1 1 0 4v2H2z"/></svg>Plugins</div></div>
+<div class="pagebody stack spaced">
+<div class="inset h">Connections</div>
+<div class="spread inset">
+<button class="btn pri"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h13v9h-13ZM2 4l6 5 6-5"/></svg>Open invitation…</button>
+<button class="btn "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>Invite my device…</button></div>
+<div class="inset cap mut">Computers I use from this Mac</div>
+<div class="surface stack">
+<div class="connection">
+<div class="grow">
+<div class="line"><span class="b">Studio Mac</span></div>
+<div class="cap mut">Requests access to shop · Developer</div></div><span class="cap mut">Pending</span><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></div>
+<div class="hr"></div>
+<div class="stack ">
+<div class="line"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><path d="M15 8a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM8 4v4l3 2"/></svg>
+<div class="h">Waiting for Nori</div></div>
+<div class="t2">shop on Studio Mac · Developer</div>
+<div class="codebox spread">K7MP  9QXT  4BND</div>
+<div class="">Read all 12 characters to Nori on a call. Someone else may have seen the invitation in chat.</div>
+<div class="cap mut">Only Nori can approve your request.</div>
+<div class="end">
+<button class="btn gh">Cancel request…</button></div></div></div>
+<div class="infofold"><svg class="i mut s12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>MacBook<span class="cap mut">This Mac · Incoming connections off</span><span class="grow"></span>
+<button class="btn gh sm">Edit…</button></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 800, "height": 600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

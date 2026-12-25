@@ -1,0 +1,86 @@
+/* Mate window and Settings metrics. The Shared page uses the same sheets. */
+.cm.connect { position:relative; box-sizing:border-box; }
+.connect .line,.connect .end,.connect .spread {display:flex;align-items:center;gap:8px}
+.connect .end {justify-content:flex-end}
+.connect .spread {justify-content:space-between}
+.connect .grow {flex:1;min-width:0}
+.connect .stack {display:flex;flex-direction:column;gap:12px}
+.connect .tight {gap:6px}
+.connect .spaced {gap:16px}
+.connect .setting {display:grid;grid-template-columns:200px 1fr;height:100%}
+.connect .nav {padding:0 8px;background:var(--s1);border-right:1px solid var(--bd)}
+.connect .lights {height:36px;align-items:center;margin-bottom:4px}
+.connect .lights i:first-child {background:#ff5f57}
+.connect .lights i+i {background:#febc2e}
+.connect .lights i:last-child {background:#28c840}
+.connect .nav .field {height:26px;margin-bottom:8px}
+.connect .nav .row {height:30px;gap:10px;margin-bottom:2px;border-radius:5px}
+.connect .nav .row svg {color:var(--t3)}
+.connect .nav .identity {height:44px;margin-bottom:6px}
+.connect .nav .avatar {background:color-mix(in srgb,var(--id) 18%,transparent);display:grid;place-items:center;width:28px;height:28px;border-radius:7px}
+.connect .nav .avatar svg {color:var(--id);width:18px;height:18px}
+.connect .pagebody {padding:24px;min-width:0}
+.connect .inset {padding-inline:14px}
+.connect .surface {border-radius:8px;background:var(--s1);padding:14px}
+.connect .group {padding:6px 14px;background:var(--s1);border-radius:8px}
+.connect .item {padding:9px 0;display:flex;gap:12px;align-items:center;min-height:44px}
+.connect .item .cap {margin-top:3px}
+.connect .item+.item {border-top:1px solid var(--bd)}
+.connect .seg {border:1px solid var(--bd2);padding:2px;display:inline-flex;gap:2px;border-radius:5px;background:var(--bg);align-self:flex-start}
+.connect .seg button {padding:0 10px;border-radius:3px;line-height:18px;color:var(--t2)}
+.connect .seg button[aria-pressed=true] {background:var(--sel);color:var(--fg)}
+.connect .pick {display:grid;grid-template-columns:112px 1fr;align-items:center;gap:6px 8px}
+.connect .rights {display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.connect .mark {display:inline-flex;align-items:center;justify-content:center;height:13px;width:13px;border:1px solid var(--bd2);border-radius:3px;background:var(--bg)}
+.connect .mark.on {background:var(--ac);color:var(--on-ac);border-color:var(--ac)}
+.connect .mark svg.i {stroke-width:2}
+.connect .codebox {font-size:20px;line-height:28px;letter-spacing:1px;font-weight:600;white-space:pre;background:var(--bg);padding:12px 16px;border-radius:5px}
+.connect .request {padding:16px;border-radius:8px;border:1px solid var(--wa-bd);background:color-mix(in srgb,var(--wa) 7%,var(--bg))}
+.connect .overlay {position:absolute;inset:0;display:flex;justify-content:center;align-items:center;background:var(--scrim)}
+.connect .sheet {padding:20px;border-radius:14px}
+.connect .desk {padding:8px 8px 0;height:100%;display:grid;grid-template-rows:1fr 34px}
+.connect .panes {display:grid;grid-template-columns:230px 1fr;gap:8px;min-height:0}
+.connect .pane {border:1px solid var(--bd);border-radius:14px;background:var(--s1);min-width:0}
+.connect .pane+.pane {background:var(--bg);border-color:var(--ac-bd)}
+.connect .panehead {height:42px;padding:0 12px;border-bottom:1px solid var(--bd);gap:8px;display:flex;align-items:center}
+.connect .navlist {padding:8px}
+.connect .navlist .row {height:24px}
+.connect .navlist .two {height:40px}
+.connect .work {padding:20px}
+.connect .switch {padding:16px;border-radius:14px}
+.connect .switch .row {height:28px;border-radius:5px}
+.connect .switch .two {height:40px;align-items:center;padding-top:0}
+.connect .split {display:grid;grid-template-columns:272px 1fr;gap:16px}
+.connect .split>div+div {border-left:1px solid var(--bd);padding-left:16px}
+.connect .tiles {display:grid;grid-template-columns:240px 240px;gap:16px}
+.connect .tile {height:150px;overflow:hidden;border-radius:7px;background:var(--s1);border:1px solid var(--bd);display:grid;place-items:center;position:relative}
+.connect .tile.current {box-shadow:0 0 0 2px var(--ac)}
+.connect .thumbnail {width:800px;height:500px;position:absolute;inset:0;transform-origin:top left;transform:scale(.3);background:var(--bg)}
+.connect .gridlabel {padding-top:6px;line-height:16px}
+.connect .strip {display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--bd);padding:10px 12px}
+.connect .specimen {padding:24px;background:var(--s1);display:flex;gap:20px;flex-direction:column;justify-content:center}
+.connect .specimen .sheet {background:var(--s3);border:1px solid var(--bd)}
+.connect .qr {background:var(--fg);fill:var(--bg);width:168px;height:168px;border-radius:8px;flex:none}
+.connect .device-code {display:flex;gap:20px;align-items:center}
+.connect.comp {--t3:var(--p-caption-ink)}
+.connect .status {display:flex;align-items:center;justify-content:space-between;padding:18px 34px;font-weight:600}
+.connect .status svg {height:16px;width:74px;fill:currentColor}
+.connect .mobile {padding-top:60px}
+.connect .mobile .big {margin:0 16px 8px}
+.connect .mobile .c {padding-block:11px}
+.connect .mobile .c+.c:before {left:16px}
+.connect .mobile .note {margin:8px 32px 0}
+.connect .mobile .mobilecode {font:600 24px/32px 'JetBrains Mono',monospace;letter-spacing:.8px;text-align:center;padding:18px 0}
+.connect .iosmenu {position:absolute;top:106px;left:16px;width:312px;border-radius:26px;padding:8px 0;background:var(--s2);box-shadow:var(--sh)}
+.connect .iosmenu .c+.c:before {left:40px}
+.connect .iosmenu .c {padding:8px 16px;min-height:52px}
+.connect .iosmenu .cbody {padding-left:4px}
+.connect .iosmenu .gbtn {flex:1;font-size:13px;gap:6px}
+.connect .iosmenu .gbtn svg.i {width:17px}
+.connect .pad {display:grid;grid-template-columns:310px 1fr;height:100%}
+.connect .pad .mobile {padding-top:14px}
+.connect .pad .mobile:first-child {border-right:1px solid var(--bd)}
+.connect .pad .ig .chosen {background:var(--p-selected-row)}
+.connect .codebox .btn {font:400 12px/20px 'JetBrains Mono',monospace;letter-spacing:0}
+.connect .pagebody {padding-bottom:16px}
+.connect .slim {font-size:11px;line-height:16px}

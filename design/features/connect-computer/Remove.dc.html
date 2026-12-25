@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>States Remove</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../system/assets/cm.css">
+<link rel="stylesheet" href="../../system/assets/c.css">
+<link rel="stylesheet" href="connect.css">
+<link rel="stylesheet" href="second.css">
+</head>
+<body>
+<x-dc>
+<div class="cm connect th-mate" style="width:696px;height:840px">
+<div class="specimen" style="height:100%;gap:12px">
+<div class="connection">
+<div class="grow">
+<div class="line"><span class="b">You</span><span class="t2">on iPhone</span></div>
+<div class="cap mut">Access to Studio Mac · Owner</div></div><span class="cap mut">Connected</span>
+<button class="btn gh">Revoke…</button></div>
+<div class="sheet stack">
+<div class="h">Revoke access for iPhone?</div>
+<div class="t2">Your iPhone will lose access to every workspace on Studio Mac. Your other devices will stay connected.</div>
+<div class="end">
+<button class="btn foc">Cancel</button>
+<button class="btn dg">Revoke access</button></div></div>
+<div class="connection">
+<div class="grow">
+<div class="line"><span class="b">Build server</span></div>
+<div class="cap mut">All workspaces · Owner</div></div><span class="cap mut">Connected</span>
+<button class="btn gh">Disconnect…</button></div>
+<div class="sheet stack">
+<div class="h">Disconnect Studio Mac from Build server?</div>
+<div class="t2">shop-api and shop-web will disappear from this Mac. Both stay on Build server. Your other devices stay connected.</div>
+<div class="end">
+<button class="btn foc">Cancel</button>
+<button class="btn dg">Disconnect</button></div></div>
+<div class="connection">
+<div class="grow">
+<div class="line"><span class="b">Vasya</span><span class="t2">on MacBook</span></div>
+<div class="cap mut">Access to shop on Studio Mac · Developer</div></div><span class="cap mut">Connected</span>
+<button class="btn gh dg">Remove from shop…</button></div>
+<div class="sheet stack">
+<div class="h">Remove Vasya from shop?</div>
+<div class="">Vasya loses access to shop on every device. Vasya can still use the clubmate workspace on Studio Mac.</div>
+<div class="t2">You get Vasya’s pending requests in shop. Vasya’s sessions in shop stop after the current turn. You can take them over.</div>
+<div class="line"><svg class="i wa-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1ZM8 6v3m0 2.5v.1"/></svg>
+<div class="">Vasya had developer access. Clubmate can’t recall copies or stop programs Vasya started outside Clubmate.</div></div>
+<div class="spread">
+<button class="btn gh">Review secrets to change…</button>
+<div class="line">
+<button class="btn foc">Cancel</button>
+<button class="btn dg">Remove from shop</button></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 696, "height": 840}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

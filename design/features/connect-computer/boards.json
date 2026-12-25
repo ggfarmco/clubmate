@@ -1,0 +1,121 @@
+{
+  "title": "Подключение к другому компьютеру",
+  "intro": [
+    "Nori приглашает Vasya в workspace shop на Studio Mac. Люди и права настраиваются у workspace, подключения на странице Connections, на борде только роли. Правила: rules.md."
+  ],
+  "fit": 960,
+  "css": [
+    "connect.css",
+    "second.css"
+  ],
+  "boards": [
+    {
+      "file": "People.dc.html",
+      "title": "1 · Участники shop",
+      "caption": "В меню shop Nori открывает Workspace settings. Под Folders он выбирает People. В строке Vasya видны его права в shop и доступ к каждой доске.",
+      "w": 800
+    },
+    {
+      "file": "People-Invite.dc.html",
+      "title": "2 · Какие доски увидит Vasya",
+      "caption": "Nori выбирает Developer. В разделе Boards он отмечает только Orders. Права в Across shop действуют во всём рабочем пространстве. Nori отправляет в Slack одноразовую ссылку. Она действует 24 часа.",
+      "w": 800
+    },
+    {
+      "file": "People-Request.dc.html",
+      "title": "3 · Из Needs you в People",
+      "caption": "Nori открывает запрос и звонит Vasya. Если все 12 символов совпадают, Nori подтверждает вход. При несовпадении он отклоняет запрос.",
+      "w": 824
+    },
+    {
+      "file": "People-Access.dc.html",
+      "title": "4 · Изменить одно право",
+      "caption": "Nori снял флажок Merge changes. Перед сохранением видно, что изменится. Права на доску Orders остаются прежними. Remove from shop закрывает доступ только к shop.",
+      "w": 800
+    },
+    {
+      "file": "Board-Role.dc.html",
+      "title": "5 · Дать роль на другой доске",
+      "caption": "В Returns → Team Nori открыл роль Reviewer и выбрал Vasya. Сейчас Vasya не видит Returns. Одной кнопкой Nori назначит роль и даст доступ к карточкам и решениям на этой доске.",
+      "w": 960
+    },
+    {
+      "file": "iPhone-Request.dc.html",
+      "title": "6 · Ответить на iPhone",
+      "caption": "Nori может сверить код и ответить прямо из Needs you. Права участников он меняет в настройках shop.",
+      "w": 393
+    },
+    {
+      "file": "Connections.dc.html",
+      "title": "7 · Подключения к этому Mac и с него",
+      "caption": "Сверху видны устройства и люди с доступом к Studio Mac. Ссылка в строке Vasya открывает People в shop. Ниже видно, что сам Studio Mac подключён к серверу.",
+      "w": 800
+    },
+    {
+      "file": "Connections-Empty.dc.html",
+      "title": "8 · Первое подключение",
+      "caption": "На новом Mac можно открыть приглашение от Nori или от своего компьютера. Чтобы добавить свой телефон, владелец выбирает Invite my device.",
+      "w": 800
+    },
+    {
+      "file": "Connections-Join.dc.html",
+      "title": "9 · Войти в shop по приглашению",
+      "caption": "Vasya вставляет приглашение из Slack. До отправки запроса он видит, кто его пригласил, где находится shop и какие права он получит.",
+      "w": 800
+    },
+    {
+      "file": "iPhone-Join.dc.html",
+      "title": "10 · Вход с iPhone",
+      "caption": "Vasya открывает ссылку или сканирует QR-код. Он проверяет права, отправляет запрос и читает код Nori по телефону. Для своего устройства звонок не нужен.",
+      "w": 842
+    },
+    {
+      "file": "Workspaces.dc.html",
+      "title": "11 · После подключения на Mac и iPad",
+      "caption": "На Mac под каждой миниатюрой видны рабочее пространство и компьютер. На iPad те же данные видны в строке. Оба устройства открывают shop напрямую.",
+      "w": 920
+    },
+    {
+      "file": "Connections-ThisMac.dc.html",
+      "title": "12 · Как подключиться к Studio Mac",
+      "caption": "Владелец раскрыл строку Studio Mac в Connections. Имя и цвет меняются в This Mac. Clubmate сам выбирает доступный адрес из приглашения.",
+      "w": 800
+    },
+    {
+      "file": "Invitation-Errors.dc.html",
+      "title": "13 · Приглашение или версия приложения",
+      "caption": "Каждое сообщение указывает причину и следующее действие. Если версия устарела, видно, на каком компьютере обновить Clubmate.",
+      "w": 640
+    },
+    {
+      "file": "Offline.dc.html",
+      "title": "14 · Если Studio Mac не отвечает",
+      "caption": "Последние данные остаются на экране. Внизу виден док удалённого рабочего пространства. Раздел Terminals есть только у локальных рабочих пространств.",
+      "w": 800
+    },
+    {
+      "file": "Remove.dc.html",
+      "title": "15 · Что изменится при отключении",
+      "caption": "Revoke отключает устройство. Disconnect убирает рабочие пространства сервера с этого Mac. В People действие Remove from shop закрывает Vasya доступ к shop. В clubmate он остаётся участником.",
+      "w": 696
+    },
+    {
+      "file": "Connections-OwnDevice.dc.html",
+      "title": "16 · Пригласить свой Mac или телефон",
+      "caption": "Nori выбирает Invite my device в Connections. Приглашение действует пять минут и даёт права владельца без сверки кода. Эту ссылку нельзя отправлять в общий чат.",
+      "w": 800
+    },
+    {
+      "file": "Pair-Mac-Server-iPhone.dc.html",
+      "title": "17 · Второй Mac, сервер и настройки iPhone",
+      "caption": "Слева показаны вход со второго Mac и создание приглашения на сервере. Справа владелец настраивает запасной способ связи для телефонов.",
+      "w": 920
+    },
+    {
+      "file": "Connections-Waiting.dc.html",
+      "title": "18 · Ожидание на Mac после запроса",
+      "caption": "Vasya читает код Nori во время звонка. После подтверждения в переключателе появляется плитка shop.",
+      "w": 800
+    }
+  ]
+}

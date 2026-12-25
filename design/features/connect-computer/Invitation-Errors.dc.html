@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>States Recovery</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../system/assets/cm.css">
+<link rel="stylesheet" href="../../system/assets/c.css">
+<link rel="stylesheet" href="connect.css">
+</head>
+<body>
+<x-dc>
+<div class="cm connect th-matelight" style="width:640px;height:632px">
+<div class="specimen" style="height:100%">
+<div class="sheet stack">
+<div class="line"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1ZM8 6v3m0 2.5v.1"/></svg>
+<div class="ttl">Invitation already used</div></div>
+<div class="t2">This invitation works once. Ask Nori for a new one.</div>
+<div class="end">
+<button class="btn ">Paste another invitation</button></div></div>
+<div class="sheet stack">
+<div class="line"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1ZM8 6v3m0 2.5v.1"/></svg>
+<div class="ttl">Invitation expired</div></div>
+<div class="t2">Invitations last 24 h. Ask Nori for a new one.</div>
+<div class="end">
+<button class="btn ">Paste another invitation</button></div></div>
+<div class="sheet stack">
+<div class="line"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1ZM8 6v3m0 2.5v.1"/></svg>
+<div class="ttl">Update Clubmate on this Mac</div></div>
+<div class="t2">This app is too old to connect to Studio Mac.</div>
+<div class="end">
+<button class="btn ">Check for updates…</button></div></div>
+<div class="sheet stack">
+<div class="line"><svg class="i er-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1ZM8 6v3m0 2.5v.1"/></svg>
+<div class="ttl">Studio Mac needs an update</div></div>
+<div class="t2">Ask Nori to update Clubmate on Studio Mac.</div>
+<div class="end">
+<button class="btn ">Try again</button></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 640, "height": 632}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
