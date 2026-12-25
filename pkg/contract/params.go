@@ -10,6 +10,17 @@ type WorkspaceParams struct {
 	WorkspaceID string `json:"workspaceId"`
 }
 
+type UIGetParams struct {
+	WorkspaceID string   `json:"workspaceId"`
+	Viewer      string   `json:"viewer,omitempty"`
+	Slots       []string `json:"slots,omitempty"`
+}
+
+type ViewerPairParams struct {
+	Viewer  string `json:"viewer"`
+	Pairing int64  `json:"pairing"`
+}
+
 type CreateWorkspaceParams struct {
 	Name  string   `json:"name"`
 	Repos []string `json:"repos"`
@@ -103,6 +114,7 @@ type StorageKeys struct {
 
 type RenderParams struct {
 	WorkspaceID string          `json:"workspaceId"`
+	Viewer      string          `json:"viewer,omitempty"`
 	Slot        string          `json:"slot"`
 	Tree        json.RawMessage `json:"tree,omitempty"`
 	Base        int64           `json:"base,omitempty"`
@@ -111,6 +123,7 @@ type RenderParams struct {
 
 type SlotParams struct {
 	WorkspaceID string `json:"workspaceId"`
+	Viewer      string `json:"viewer,omitempty"`
 	Slot        string `json:"slot"`
 }
 
@@ -176,4 +189,15 @@ type LegacySeed struct {
 	WorkspaceID string `json:"workspaceId"`
 	Slot        string `json:"slot"`
 	Row         string `json:"row"`
+}
+
+type FocusParams struct {
+	WorkspaceID string `json:"workspaceId"`
+	Section     string `json:"section"`
+	Slot        string `json:"slot"`
+	Field       bool   `json:"field,omitempty"`
+	Node        string `json:"node,omitempty"`
+	OpenedFor   string `json:"openedFor,omitempty"`
+	Root        string `json:"root,omitempty"`
+	Viewer      string `json:"viewer,omitempty"`
 }

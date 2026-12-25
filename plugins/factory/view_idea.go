@@ -87,16 +87,30 @@ func (a *app) openIdea(ws, from string) {
 	a.setForm(ws, pageIdea, pageForm{Kind: pageIdea, Open: open})
 }
 
+func (a *app) pinIdea(ws, id string) (Board, bool) {
+	was := a.form(ws, id)
+	b, f, ok := a.ideaPick(ws, was)
+	if !ok || was.Board == b.ID || a.seat == "" && !a.dialogOpen(ws) {
+		return b, ok
+	}
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	if forms := a.here(ws).forms; forms[id].Board == was.Board {
+		forms[id] = f
+	}
+	return b, true
+}
+
 func (a *app) frontPage(ws string) string {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return a.ui.pages(ws).front
+	return a.here(ws).front
 }
 
 func (a *app) dialogOpen(ws string) bool {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return a.ui.pages(ws).hist.index(pageIdea) >= 0
+	return a.here(ws).hist.index(pageIdea) >= 0
 }
 
 func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {

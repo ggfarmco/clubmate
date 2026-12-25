@@ -19,6 +19,8 @@ import (
 const (
 	legacyDevicesKey = "devices"
 	devicePrefix     = "device/"
+	forgetPrefix     = "forget/"
+	pairingsKey      = "pairings"
 	tokenPrefix      = "cmt_"
 	tokenBytes       = 32
 	ticketPrefix     = "cmk_"
@@ -42,6 +44,8 @@ type device struct {
 	PushEnvironment string `json:"pushEnvironment,omitempty"`
 
 	App *phoneApp `json:"app,omitempty"`
+
+	Pairing int64 `json:"-"`
 }
 
 type phoneApp struct {
@@ -55,11 +59,12 @@ type deviceStore struct {
 	kv  kvStore
 	now func() time.Time
 
-	writeMu sync.Mutex
-	saveMu  sync.Mutex
-	mu      sync.Mutex
-	devices []device
-	saved   map[string]time.Time
+	writeMu  sync.Mutex
+	saveMu   sync.Mutex
+	mu       sync.Mutex
+	devices  []device
+	saved    map[string]time.Time
+	pairings int64
 }
 
 func newDeviceStore(kv kvStore, now func() time.Time) *deviceStore {
@@ -85,21 +90,65 @@ func (s *deviceStore) load(ctx context.Context) error {
 	if list, err = s.migrate(ctx, list); err != nil {
 		return err
 	}
+	marks, err := s.kv.StorageList(ctx, forgetPrefix)
+	if err != nil {
+		return err
+	}
+	list = slices.DeleteFunc(list, func(d device) bool { return slices.Contains(marks, forgetPrefix+d.ID) })
+	var pairings int64
+	if _, err := s.kv.StorageGet(ctx, pairingsKey, &pairings); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.devices = list
-	for _, d := range list {
+	s.devices, s.pairings = list, pairings
+	for i, d := range list {
 		s.saved[d.ID] = d.LastSeen
+		s.devices[i].Pairing = pairings
 	}
 	return nil
 }
 
-func (s *deviceStore) add(ctx context.Context, info deviceInfo) (string, string, error) {
+func (s *deviceStore) nextPairing(ctx context.Context) (int64, error) {
+	next := s.lastPairing() + 1
+	if err := s.kv.StorageSet(ctx, pairingsKey, next); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pairings = next
+	return next, nil
+}
+
+func (s *deviceStore) lastPairing() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pairings
+}
+
+func (s *deviceStore) renumber(id string, pairing int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
+		s.devices[i].Pairing = max(s.devices[i].Pairing, pairing)
+	}
+}
+
+func (s *deviceStore) tokenHash(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
+		return s.devices[i].TokenHash
+	}
+	return ""
+}
+
+func (s *deviceStore) add(ctx context.Context, info deviceInfo, pairing int64) (string, string, error) {
 	token := newSecret(tokenPrefix)
 	ticket := newSecret(ticketPrefix)
 	now := s.now()
 	id := info.ID
-	d := device{ID: id, Name: info.Name, Model: info.Model, PairedAt: now, LastSeen: now, TokenHash: hashToken(token), TicketHash: hashToken(ticket)}
+	d := device{ID: id, Name: info.Name, Model: info.Model, PairedAt: now, LastSeen: now, TokenHash: hashToken(token), TicketHash: hashToken(ticket), Pairing: pairing}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
@@ -177,16 +226,23 @@ func (s *deviceStore) valid(d device) bool {
 func (s *deviceStore) revoke(ctx context.Context, id string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	s.mu.Lock()
-	n := len(s.devices)
-	s.devices = slices.DeleteFunc(s.devices, func(d device) bool { return d.ID == id })
-	removed := len(s.devices) < n
-	delete(s.saved, id)
-	s.mu.Unlock()
-	if !removed {
+	if s.tokenHash(id) == "" {
 		return errUnknownDevice
 	}
-	return s.persist(ctx, id)
+	if err := s.kv.StorageSet(ctx, forgetPrefix+id, true); err != nil {
+		return errors.Join(err, s.kv.StorageDelete(ctx, forgetPrefix+id))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.devices = slices.DeleteFunc(s.devices, func(d device) bool { return d.ID == id })
+	delete(s.saved, id)
+	return nil
+}
+
+func (s *deviceStore) revoking(ctx context.Context, id string) (bool, error) {
+	var marked bool
+	_, err := s.kv.StorageGet(ctx, forgetPrefix+id, &marked)
+	return marked, err
 }
 
 func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (bool, error) {

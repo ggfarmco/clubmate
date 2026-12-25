@@ -128,7 +128,7 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 			}
 		}
 	case pageIdea:
-		if b, _, ok := a.ideaPick(ws, a.form(ws, id)); ok {
+		if b, ok := a.pinIdea(ws, id); ok {
 			a.warmBranches(ctx, ws, b.Repo)
 		}
 		return

@@ -511,6 +511,9 @@ func (a *app) reveal(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	if _, err := a.lookup(cmd.WorkspaceID, args.ID); err != nil {
 		return err
 	}
+	if cmd.Viewer != "" {
+		return nil
+	}
 	if err := a.host.StorageSet(ctx, selectedPrefix+cmd.WorkspaceID, args.ID); err != nil {
 		return err
 	}

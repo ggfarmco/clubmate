@@ -19,6 +19,8 @@ type ScreenRequest struct {
 	WorkspaceID string
 	Route       string
 	Params      sdui.Params
+	Viewer      string
+	Gen         int64
 }
 
 type ScreenFunc func(ctx context.Context, r ScreenRequest) (sdui.Screen, error)
@@ -27,6 +29,7 @@ type UIOpen struct {
 	WorkspaceID string          `json:"workspaceId"`
 	Route       string          `json:"route"`
 	Params      sdui.Params     `json:"params,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
 	Env         sdui.Env        `json:"env"`
 	Caps        json.RawMessage `json:"caps,omitempty"`
 	Have        string          `json:"have,omitempty"`
@@ -44,16 +47,16 @@ type screenRenderParams struct {
 	WorkspaceID string          `json:"workspaceId"`
 	Route       string          `json:"route"`
 	Params      sdui.Params     `json:"params,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
 	Screen      json.RawMessage `json:"screen"`
 }
 
 type screenRef struct {
-	workspace, route, params string
+	workspace, viewer, route, params string
 }
 
 type openScreen struct {
 	req   ScreenRequest
-	gen   int64
 	sent  sentScreen
 	dirty bool
 	busy  bool
@@ -106,10 +109,18 @@ func (h *Host) OnClose(route string, fn ScreenCloseFunc) {
 }
 
 func (h *Host) Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error {
+	return h.invalidate(ctx, workspaceID, route, params, func(screenRef) bool { return true })
+}
+
+func (h *Host) InvalidateFor(ctx context.Context, workspaceID, viewer, route string, params sdui.Params) error {
+	return h.invalidate(ctx, workspaceID, route, params, func(ref screenRef) bool { return ref.viewer == viewer })
+}
+
+func (h *Host) invalidate(ctx context.Context, workspaceID, route string, params sdui.Params, match func(screenRef) bool) error {
 	key := sdui.ParamsKey(params)
 	h.screens.mu.Lock()
 	refs := h.screens.matchLocked(func(ref screenRef) bool {
-		return ref.workspace == workspaceID && ref.route == route && (params == nil || ref.params == key)
+		return ref.workspace == workspaceID && ref.route == route && (params == nil || ref.params == key) && match(ref)
 	})
 	h.screens.mu.Unlock()
 	var errs []error
@@ -151,14 +162,14 @@ func (rt *runtime) screenOpened(ctx context.Context, h *Host, req *jsonrpc2.Requ
 	ref := refOf(ev)
 	s := &rt.screens
 	s.mu.Lock()
-	if cur := s.open[ref]; cur != nil && ev.Gen <= cur.gen {
+	if cur := s.open[ref]; cur != nil && ev.Gen <= cur.req.Gen {
 		s.mu.Unlock()
 		return
 	}
 	if s.open == nil {
 		s.open = map[screenRef]*openScreen{}
 	}
-	s.open[ref] = &openScreen{req: ScreenRequest{WorkspaceID: ev.WorkspaceID, Route: ev.Route, Params: ev.Params}, gen: ev.Gen}
+	s.open[ref] = &openScreen{req: ScreenRequest{WorkspaceID: ev.WorkspaceID, Route: ev.Route, Params: ev.Params, Viewer: ev.Viewer, Gen: ev.Gen}}
 	s.mu.Unlock()
 	go h.renderScreen(ctx, ref)
 }
@@ -172,7 +183,7 @@ func (rt *runtime) screenClosed(ctx context.Context, req *jsonrpc2.Request) {
 	s := &rt.screens
 	s.mu.Lock()
 	cur := s.open[ref]
-	if cur == nil || ev.Gen < cur.gen {
+	if cur == nil || ev.Gen < cur.req.Gen {
 		s.mu.Unlock()
 		return
 	}
@@ -231,7 +242,7 @@ func (h *Host) renderScreen(ctx context.Context, ref screenRef) error {
 		req, last, pass := inst.req, inst.sent, inst.next
 		inst.next = nil
 		s.mu.Unlock()
-		sent, err := h.sendScreen(withoutRecorder(ctx), fn, req, last)
+		sent, err := h.sendScreen(WithViewer(withoutRecorder(ctx), ref.viewer), fn, req, last)
 		if err != nil {
 			errs = append(errs, err)
 			sent = last
@@ -264,7 +275,7 @@ func (h *Host) sendScreen(ctx context.Context, fn ScreenFunc, req ScreenRequest,
 		return last, nil
 	}
 	var rev screenRev
-	err = h.Call(ctx, "ui.screen.render", screenRenderParams{WorkspaceID: req.WorkspaceID, Route: req.Route, Params: req.Params, Screen: raw}, &rev)
+	err = h.Call(ctx, "ui.screen.render", screenRenderParams{WorkspaceID: req.WorkspaceID, Route: req.Route, Params: req.Params, Viewer: req.Viewer, Screen: raw}, &rev)
 	if rpcErr, ok := errors.AsType[*jsonrpc2.Error](err); ok && contract.ReasonIn(rpcErr.Data) == contract.ReasonNotOpen {
 		return sentScreen{sum: last.sum}, nil
 	}
@@ -296,5 +307,5 @@ func decodeLifecycle(req *jsonrpc2.Request) (sdui.ScreenLifecycle, bool) {
 }
 
 func refOf(ev sdui.ScreenLifecycle) screenRef {
-	return screenRef{workspace: ev.WorkspaceID, route: ev.Route, params: sdui.ParamsKey(ev.Params)}
+	return screenRef{workspace: ev.WorkspaceID, viewer: ev.Viewer, route: ev.Route, params: sdui.ParamsKey(ev.Params)}
 }

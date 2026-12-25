@@ -87,20 +87,11 @@ type uiState struct {
 
 type uiSubscribeParams struct {
 	WorkspaceID string `json:"workspaceId"`
+	Viewer      string `json:"viewer,omitempty"`
 	Delta       bool   `json:"delta,omitempty"`
 	Append      bool   `json:"append,omitempty"`
 	Presence    *bool  `json:"presence,omitempty"`
 	Keep        bool   `json:"keep,omitempty"`
-}
-
-type focusParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Section     string `json:"section"`
-	Slot        string `json:"slot"`
-	Field       bool   `json:"field"`
-	Node        string `json:"node"`
-	OpenedFor   string `json:"openedFor"`
-	Root        string `json:"root"`
 }
 
 type uiFocusParams struct {
@@ -135,6 +126,8 @@ type uiEventParams struct {
 	Route       string          `json:"route,omitempty"`
 	Params      pubsdui.Params  `json:"params,omitempty"`
 	Via         string          `json:"via,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
+	Pairing     int64           `json:"pairing,omitempty"`
 }
 
 type capabilitiesResult struct {
@@ -149,11 +142,13 @@ type commandRunParams struct {
 	Caller      string          `json:"caller,omitempty"`
 	Terminal    string          `json:"terminal,omitempty"`
 	Via         string          `json:"via,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
 }
 
 func (s *Server) SetUI(store *sdui.Store, sections *sdui.Sections, routes *sdui.Routes, screens *sdui.ScreenStore, router Router) {
 	screens.OnLifecycle(s.screenLifecycle(router))
 	legacy := sdui.NewAdapter(store, screens, sections, routes, s.kv, s.logger)
+	store.OnWatch(legacy.Sync)
 	s.ui.Store(&uiState{store: store, sections: sections, routes: routes, screens: screens, legacy: legacy, exprs: pubsdui.NewParseCache(parsedExprs), router: router})
 	s.keepLegacy(legacy)
 }
@@ -185,7 +180,7 @@ func (s *Server) uiSections(context.Context, empty) ([]sdui.Section, error) {
 	return lists.NonNil(slices.DeleteFunc(u.sections.List(), func(sec sdui.Section) bool { return !s.pluginEnabled(sec.Plugin) })), nil
 }
 
-func (s *Server) uiGet(_ context.Context, p contract.WorkspaceParams) ([]sdui.SlotView, error) {
+func (s *Server) uiGet(ctx context.Context, p contract.UIGetParams) ([]sdui.SlotView, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
@@ -193,7 +188,9 @@ func (s *Server) uiGet(_ context.Context, p contract.WorkspaceParams) ([]sdui.Sl
 	if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {
 		return nil, err
 	}
-	return lists.NonNil(u.store.Get(p.WorkspaceID)), nil
+	viewer := viewerOf(ctx, p.Viewer, "", false)
+	u.legacy.Await(ctx, p.WorkspaceID, viewer, p.Slots)
+	return lists.NonNil(u.store.Get(p.WorkspaceID, viewer)), nil
 }
 
 func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (contract.Subscription, error) {
@@ -206,7 +203,10 @@ func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (contract
 			return contract.Subscription{}, err
 		}
 	}
-	sub, err := u.store.Subscribe(p.WorkspaceID)
+	if err := checkViewer(p.Viewer); err != nil {
+		return contract.Subscription{}, err
+	}
+	sub, err := u.store.Subscribe(p.WorkspaceID, viewerOf(ctx, p.Viewer, "", false))
 	if err != nil {
 		return contract.Subscription{}, err
 	}
@@ -234,7 +234,7 @@ func (s *Server) uiPresence(context.Context, empty) ([]string, error) {
 	return lists.NonNil(s.presence.workspaces()), nil
 }
 
-func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, error) {
+func (s *Server) uiFocus(ctx context.Context, p contract.FocusParams) (deliveredResult, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return deliveredResult{}, err
@@ -269,6 +269,9 @@ func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, e
 	}
 	if isAgentCall(ctx) || originFrom(ctx).caller != "" {
 		return s.offerPlace(ctx, u, p)
+	}
+	if viewerFrom(ctx) != "" || viewerOf(ctx, p.Viewer, "", false) != "" {
+		return deliveredResult{}, nil
 	}
 	token, err := s.expectSection(ctx, p.WorkspaceID, p.Section, p.OpenedFor)
 	if err != nil {
@@ -315,13 +318,13 @@ func (s *Server) uiRender(ctx context.Context, p contract.RenderParams) (revResu
 		return revResult{}, err
 	}
 	if p.Delta == nil {
-		rev, err := u.store.RenderJSON(ctx, p.WorkspaceID, p.Slot, caller.PluginID, p.Tree)
+		rev, err := u.store.RenderJSON(ctx, p.WorkspaceID, p.Slot, p.Viewer, caller.PluginID, p.Tree)
 		return revResult{Rev: rev}, err
 	}
 	if p.Tree != nil || p.Base <= 0 {
 		return revResult{}, invalidParams("ui.render takes either tree or base with delta")
 	}
-	rev, err := u.store.RenderDelta(ctx, p.WorkspaceID, p.Slot, caller.PluginID, p.Base, p.Delta)
+	rev, err := u.store.RenderDelta(ctx, p.WorkspaceID, p.Slot, p.Viewer, caller.PluginID, p.Base, p.Delta)
 	return revResult{Rev: rev}, err
 }
 
@@ -343,7 +346,7 @@ func (s *Server) uiDrop(ctx context.Context, p contract.SlotParams) (empty, erro
 	if err := s.requireSlotScope(ctx, u, p.Slot, p.WorkspaceID); err != nil {
 		return empty{}, err
 	}
-	u.store.Drop(p.WorkspaceID, p.Slot)
+	u.store.Drop(p.WorkspaceID, p.Slot, p.Viewer)
 	return empty{}, nil
 }
 
@@ -357,6 +360,7 @@ func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage,
 	}
 	p.Route, p.Params = "", nil
 	p.Via = CallerFrom(ctx).PluginID
+	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
 	if !u.sections.Known(p.Slot) {
 		return nil, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
 	}
@@ -368,7 +372,7 @@ func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage,
 	if err := s.requireSlotScope(ctx, u, p.Slot, p.WorkspaceID); err != nil {
 		return nil, err
 	}
-	if p.Agent && confirmGated(u.store.Get(p.WorkspaceID), p.Slot, p.Action) {
+	if p.Agent && confirmGated(u.store.Get(p.WorkspaceID, ""), p.Slot, p.Action) {
 		return nil, needsConfirmation(p.Action)
 	}
 	if u.legacy.Backs(p.Slot) {
@@ -457,7 +461,9 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 			return nil, err
 		}
 	}
+	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
 	if isPrimitive {
+		ctx = withViewer(ctx, p.Viewer)
 		if p.Agent {
 			ctx = withAgentCall(ctx)
 		}

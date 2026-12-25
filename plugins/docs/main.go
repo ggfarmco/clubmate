@@ -219,6 +219,9 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	if err != nil {
 		return nil, err
 	}
+	if cmd.Viewer != "" {
+		return openResult{Path: abs}, nil
+	}
 	if note := d.queued(ctx, h, cmd, docsapi.GateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}); note != "" {
 		return openResult{Path: abs, Note: note}, nil
 	}

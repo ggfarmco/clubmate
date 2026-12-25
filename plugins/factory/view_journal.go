@@ -313,7 +313,7 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	f, open := a.journalAt(ws, id, q, mac)
 	all := a.journalRows(ws, b)
-	period := a.store.period(ws)
+	period := a.period(ws)
 	lines, cards := f.lines(all, a.periodCut(period, f))
 	drawn := sdui.Node{}
 	if f.View == viewHistory {
@@ -568,7 +568,7 @@ func (a *app) periodPick(ws, id string) sdui.Node {
 	for _, p := range historyPeriods {
 		options = append(options, sdui.Option{Value: p.id, Label: p.label})
 	}
-	return section(sdui.StrongText("Period"), sdui.WithAction(sdui.Select(id+"/period", options, a.store.period(ws).id), actionJournalPeriod))
+	return section(sdui.StrongText("Period"), sdui.WithAction(sdui.Select(id+"/period", options, a.period(ws).id), actionJournalPeriod))
 }
 
 func (a *app) journalAct(ctx context.Context, ev pluginsdk.UIEvent, ref string, mac bool) (any, error) {
@@ -584,7 +584,7 @@ func (a *app) journalAct(ctx context.Context, ev pluginsdk.UIEvent, ref string, 
 		if err != nil {
 			return nil, err
 		}
-		return nil, a.store.setPeriod(ctx, ws, value)
+		return nil, a.setPeriod(ctx, ws, value)
 	case actionJournalAgent, actionJournalCard, actionJournalKind:
 		if err != nil {
 			return nil, err
@@ -634,7 +634,7 @@ func (a *app) journalKey(ctx context.Context, ev pluginsdk.UIEvent, id, board, c
 		if !ok || f.View == viewHistory {
 			return nil
 		}
-		lines, _ := f.lines(a.journalRows(ws, b), a.periodCut(a.store.period(ws), f))
+		lines, _ := f.lines(a.journalRows(ws, b), a.periodCut(a.period(ws), f))
 		most := journalLines * (f.More + 1)
 		var out []string
 		for _, r := range lines[:min(len(lines), most)] {
@@ -663,7 +663,7 @@ func (a *app) journalKey(ctx context.Context, ev pluginsdk.UIEvent, id, board, c
 	case "h":
 		return a.turnHistory(ws, id, board, f, f.View != viewHistory, mac)
 	case "p":
-		return nil, a.store.setPeriod(ctx, ws, a.store.period(ws).next())
+		return nil, a.setPeriod(ctx, ws, a.period(ws).next())
 	case "t":
 		if f.View == viewHistory && !a.watches() {
 			return a.show(ctx, ws, spendPage(board, f.Card), mac)

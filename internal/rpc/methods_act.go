@@ -42,8 +42,9 @@ func (s *Server) uiAct(ctx context.Context, p actParams) (json.RawMessage, error
 	if !s.pluginEnabled(def.Plugin) {
 		return nil, fmt.Errorf("%w: %s", ErrPluginDisabled, def.Plugin)
 	}
+	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
 	if p.Agent || strings.HasPrefix(p.Caller, agentSessionPrefix) {
-		tree, ok := u.screens.Tree(p.key())
+		tree, ok := u.screens.Tree(p.key(def))
 		if !ok {
 			return nil, &jsonrpc2.Error{Code: codeDenied, Message: fmt.Sprintf("screen %q is not open: an agent acts only on an open screen", p.Route)}
 		}

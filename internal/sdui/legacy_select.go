@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 
 	"clubmate/pkg/sdui"
@@ -44,16 +45,16 @@ func (a *Adapter) Backs(slot string) bool {
 	return ok
 }
 
-func (a *Adapter) Event(ctx context.Context, workspaceID, slot, nodeID, action string, value json.RawMessage) (LegacyEvent, error) {
+func (a *Adapter) Event(ctx context.Context, workspaceID, viewer string, pairing int64, slot, nodeID, action string, value json.RawMessage) (LegacyEvent, error) {
 	def, ok := a.legacy.bySlot[slot]
 	if !ok {
 		return LegacyEvent{}, fmt.Errorf("slot %q backs no screen", slot)
 	}
-	u := a.unit(workspaceID)
+	u := a.unit(workspaceID, viewer)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if row, forward, ok := a.rowChoiceLocked(u, slot, nodeID, action, value); ok {
-		if err := a.chooseLocked(ctx, u, slot, row); err != nil {
+		if err := a.chooseLocked(ctx, u, pairing, slot, row); err != nil {
 			return LegacyEvent{}, err
 		}
 		if !forward {
@@ -63,7 +64,7 @@ func (a *Adapter) Event(ctx context.Context, workspaceID, slot, nodeID, action s
 	return LegacyEvent{Route: def.ID, Params: a.paramsLocked(ctx, u, def)}, nil
 }
 
-func (a *Adapter) Reply(ctx context.Context, workspaceID, slot string, raw json.RawMessage) (json.RawMessage, error) {
+func (a *Adapter) Reply(ctx context.Context, workspaceID, viewer string, pairing int64, slot string, raw json.RawMessage) (json.RawMessage, error) {
 	var reply legacyReply
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &reply); err != nil {
@@ -71,7 +72,7 @@ func (a *Adapter) Reply(ctx context.Context, workspaceID, slot string, raw json.
 		}
 	}
 	if reply.Nav != nil {
-		if err := a.navigate(ctx, workspaceID, slot, *reply.Nav); err != nil {
+		if err := a.navigate(ctx, workspaceID, viewer, pairing, slot, *reply.Nav); err != nil {
 			a.logger.Warn("follow the navigation of a reply", "slot", slot, "err", err)
 		}
 	}
@@ -82,7 +83,7 @@ func (a *Adapter) Reply(ctx context.Context, workspaceID, slot string, raw json.
 }
 
 func (a *Adapter) ScreenTree(workspaceID, slot string) ([]byte, bool) {
-	u := a.unit(workspaceID)
+	u := a.unit(workspaceID, "")
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	h := u.holds[slot]
@@ -96,7 +97,7 @@ func (a *Adapter) ScreenTree(workspaceID, slot string) ([]byte, bool) {
 	return content.tree.JSON(), true
 }
 
-func (a *Adapter) navigate(ctx context.Context, workspaceID, slot string, nav sdui.Nav) error {
+func (a *Adapter) navigate(ctx context.Context, workspaceID, viewer string, pairing int64, slot string, nav sdui.Nav) error {
 	from, row := "", ""
 	target := nav.Push
 	if target == nil {
@@ -118,10 +119,10 @@ func (a *Adapter) navigate(ctx context.Context, workspaceID, slot string, nav sd
 	if from == "" {
 		return nil
 	}
-	u := a.unit(workspaceID)
+	u := a.unit(workspaceID, viewer)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return a.chooseLocked(ctx, u, from, row)
+	return a.chooseLocked(ctx, u, pairing, from, row)
 }
 
 func (a *Adapter) rowChoiceLocked(u *legacyUnit, slot, nodeID, action string, value json.RawMessage) (row string, forward, ok bool) {
@@ -177,29 +178,50 @@ func (a *Adapter) paramsLocked(ctx context.Context, u *legacyUnit, def ScreenRou
 }
 
 func (a *Adapter) choiceLocked(ctx context.Context, u *legacyUnit, from string) string {
-	if chosen, ok := u.chosen[from]; ok || a.kv == nil {
+	if chosen, ok := u.chosen[from]; ok {
 		return chosen
 	}
-	raw, found, err := a.kv.Get(ctx, coreStorage, choiceKey(u.workspace, from))
+	if a.kv == nil {
+		return a.inheritLocked(ctx, u, from)
+	}
+	raw, found, err := a.kv.Get(ctx, coreStorage, choiceKey(u.unitKey, from))
 	if err != nil {
 		a.logger.Warn("read legacy selection", "slot", from, "err", err)
 		return ""
 	}
+	if !found {
+		return a.inheritLocked(ctx, u, from)
+	}
 	var chosen string
-	if found && json.Unmarshal(raw, &chosen) != nil {
+	if json.Unmarshal(raw, &chosen) != nil {
 		a.logger.Warn("legacy selection is not a string", "slot", from)
 	}
 	u.chosen[from] = chosen
 	return chosen
 }
 
-func (a *Adapter) chooseLocked(ctx context.Context, u *legacyUnit, from, row string) error {
+func (a *Adapter) inheritLocked(ctx context.Context, u *legacyUnit, from string) string {
+	chosen := ""
+	if u.viewer != "" {
+		shared := a.unit(u.workspace, "")
+		shared.mu.Lock()
+		chosen = a.choiceLocked(ctx, shared, from)
+		shared.mu.Unlock()
+	}
+	u.chosen[from] = chosen
+	return chosen
+}
+
+func (a *Adapter) chooseLocked(ctx context.Context, u *legacyUnit, pairing int64, from, row string) error {
+	if !a.mayChoose(u.viewer, pairing) {
+		return nil
+	}
 	if a.kv != nil {
 		raw, err := json.Marshal(row)
 		if err != nil {
 			return err
 		}
-		if err := a.kv.Set(ctx, coreStorage, choiceKey(u.workspace, from), raw); err != nil {
+		if err := a.kv.Set(ctx, coreStorage, choiceKey(u.unitKey, from), raw); err != nil {
 			return fmt.Errorf("keep the selection of %q: %w", from, err)
 		}
 	}
@@ -212,7 +234,7 @@ func (a *Adapter) forgetChoices(ctx context.Context, workspaceID string) error {
 	if a.kv == nil {
 		return nil
 	}
-	return a.kv.DeletePrefix(ctx, coreStorage, choiceKey(workspaceID, ""))
+	return a.kv.DeletePrefix(ctx, coreStorage, choiceKey(unitKey{workspace: workspaceID}, ""))
 }
 
 func (d ScreenRoute) legacyParams(row string) sdui.Params {
@@ -272,6 +294,13 @@ func usableRow(row string) bool {
 	return row != "" && len(row) <= maxParamBytes
 }
 
-func choiceKey(workspaceID, from string) string {
-	return legacyPrefix + workspaceID + "/" + from
+func choiceKey(of unitKey, from string) string {
+	if of.viewer == "" {
+		return legacyPrefix + of.workspace + "/" + from
+	}
+	return legacyPrefix + of.workspace + "/" + viewerSegment(of.viewer) + from
+}
+
+func viewerSegment(viewer string) string {
+	return "@" + url.PathEscape(viewer) + "/"
 }

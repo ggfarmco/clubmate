@@ -228,14 +228,14 @@ func (a *app) unfolded(ws, page string) bool {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return a.ui.pages(ws).unfolded[page]
+	return a.here(ws).unfolded[page]
 }
 
 func (a *app) fold(ws, page string) {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	p := a.ui.pages(ws)
-	p.unfolded[page] = !p.unfolded[page]
+	s := a.here(ws)
+	s.unfolded[page] = !s.unfolded[page]
 }
 
 type sideForm struct {
@@ -583,7 +583,7 @@ func waits(out any) bool {
 func (a *app) askTeam(ev pluginsdk.UIEvent, id string, f pageForm, button, server string, mac bool, command string, args any, done func(*pageForm, any)) {
 	ws := ev.WorkspaceID
 	a.ui.mu.Lock()
-	forms := a.ui.pages(ws).forms
+	forms := a.here(ws).forms
 	if forms[id].Busy != "" {
 		a.ui.mu.Unlock()
 		return

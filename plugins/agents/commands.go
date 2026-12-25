@@ -1040,6 +1040,9 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
+	if cmd.Viewer != "" {
+		return nil, nil
+	}
 	if args.Call != "" {
 		if err := a.anchorCall(cmd.WorkspaceID, s, args.Call); err != nil {
 			return nil, err

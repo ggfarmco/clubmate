@@ -334,7 +334,7 @@ func (a *app) seeEnds(ws, page string, c Card, end cardEnd) (changed bool) {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	seen := a.ui.pages(ws).ends
+	seen := a.here(ws).ends
 	was, ok := seen[page]
 	if !ok || was.Card != c.ID {
 		was = gateSeen{Card: c.ID, First: end.Ends}
@@ -350,7 +350,7 @@ func (a *app) seenEnds(ws, page string, c Card) string {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	seen, ok := a.ui.pages(ws).ends[page]
+	seen, ok := a.here(ws).ends[page]
 	if !ok || seen.Card != c.ID {
 		return ""
 	}
@@ -362,7 +362,7 @@ func (a *app) forgetEnds(ws, page string) {
 		return
 	}
 	a.ui.mu.Lock()
-	delete(a.ui.pages(ws).ends, page)
+	delete(a.here(ws).ends, page)
 	a.ui.mu.Unlock()
 }
 

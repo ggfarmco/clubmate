@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -54,6 +55,12 @@ type fakeBackend struct {
 	headRelease chan struct{}
 	subs        []pluginsdk.UISubscribe
 	unsubs      []string
+	subEntered  chan struct{}
+	subRelease  chan error
+	pairErr     error
+	forgetErr   error
+	forgetHold  chan struct{}
+	viewerCalls []string
 	uiEvents    []pluginsdk.UIEvent
 	views       []pluginsdk.SlotView
 	sessions    json.RawMessage
@@ -82,6 +89,7 @@ type memKV struct {
 	limit   int
 	data    map[string][]byte
 	fail    error
+	failing string
 	entered chan struct{}
 	release chan struct{}
 }
@@ -291,7 +299,7 @@ func (b *fakeBackend) UISections(context.Context) ([]json.RawMessage, error) {
 	return []json.RawMessage{json.RawMessage(`{"id":"cron","scope":"workspace"}`), json.RawMessage(`{"id":"settings","scope":"app"}`)}, nil
 }
 
-func (b *fakeBackend) UIGet(context.Context, string) ([]pluginsdk.SlotView, error) {
+func (b *fakeBackend) UIGet(context.Context, string, string, ...string) ([]pluginsdk.SlotView, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return slices.Clone(b.views), nil
@@ -304,14 +312,49 @@ func (b *fakeBackend) UIEvent(_ context.Context, ev pluginsdk.UIEvent) (json.Raw
 	return json.RawMessage(`{"ok":true}`), nil
 }
 
-func (b *fakeBackend) UISubscribe(_ context.Context, p pluginsdk.UISubscribe) (string, error) {
+func (b *fakeBackend) UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error) {
+	if b.subRelease != nil {
+		b.subEntered <- struct{}{}
+		select {
+		case err := <-b.subRelease:
+			if err != nil {
+				return "", err
+			}
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.subs = append(b.subs, p)
 	return "uisub_" + strconv.Itoa(len(b.subs)), nil
 }
 
-func (b *fakeBackend) UIUnsubscribe(_ context.Context, sub string) error {
+func (b *fakeBackend) ForgetViewer(_ context.Context, viewer string, pairing int64) error {
+	if b.forgetHold != nil {
+		b.forgetHold <- struct{}{}
+		<-b.forgetHold
+	}
+	return b.noteViewer("forget", viewer, pairing, b.forgetErr)
+}
+
+func (b *fakeBackend) PairViewer(_ context.Context, viewer string, pairing int64) error {
+	return b.noteViewer("pair", viewer, pairing, b.pairErr)
+}
+
+func (b *fakeBackend) noteViewer(call, viewer string, pairing int64, err error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err == nil {
+		b.viewerCalls = append(b.viewerCalls, fmt.Sprintf("%s %s %d", call, viewer, pairing))
+	}
+	return err
+}
+
+func (b *fakeBackend) UIUnsubscribe(ctx context.Context, sub string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.unsubs = append(b.unsubs, sub)
@@ -338,7 +381,7 @@ func (m *memKV) StorageSet(_ context.Context, key string, v any) error {
 		m.mu.Unlock()
 		return errValueTooLarge
 	}
-	fail, entered, release := m.fail, m.entered, m.release
+	fail, entered, release := m.failOf(key), m.entered, m.release
 	m.entered, m.release = nil, nil
 	m.mu.Unlock()
 	if entered != nil {
@@ -354,11 +397,18 @@ func (m *memKV) StorageSet(_ context.Context, key string, v any) error {
 	return nil
 }
 
+func (m *memKV) failOf(key string) error {
+	if m.failing != "" && strings.HasPrefix(key, m.failing) {
+		return errors.New("the disk is full")
+	}
+	return m.fail
+}
+
 func (m *memKV) StorageDelete(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.fail != nil {
-		return m.fail
+	if err := m.failOf(key); err != nil {
+		return err
 	}
 	delete(m.data, key)
 	return nil

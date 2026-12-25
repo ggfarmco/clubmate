@@ -197,8 +197,8 @@ func (a *app) bringBackInNeeds(ctx context.Context, ev pluginsdk.UIEvent) error 
 func (a *app) keepAnswered(ws string, n answeredNeed) {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	p := a.ui.pages(ws)
-	p.answered = append(slices.DeleteFunc(slices.Clone(p.answered), func(old answeredNeed) bool { return old.ID == n.ID }), n)
+	s := a.here(ws)
+	s.answered = append(slices.DeleteFunc(slices.Clone(s.answered), func(old answeredNeed) bool { return old.ID == n.ID }), n)
 }
 
 func (a *app) answeredNeeds(ws string) []answeredNeed {
@@ -207,7 +207,7 @@ func (a *app) answeredNeeds(ws string) []answeredNeed {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return slices.Clone(a.ui.pages(ws).answered)
+	return slices.Clone(a.here(ws).answered)
 }
 
 func (a *app) listedNeeds(ws string, needs []Need) []sdui.Item {

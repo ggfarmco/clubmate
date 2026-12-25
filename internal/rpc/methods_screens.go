@@ -40,6 +40,7 @@ type screenTarget struct {
 	WorkspaceID string         `json:"workspaceId"`
 	Route       string         `json:"route"`
 	Params      pubsdui.Params `json:"params,omitempty"`
+	Viewer      string         `json:"viewer,omitempty"`
 }
 
 type screenOpenParams struct {
@@ -80,10 +81,14 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (contract.Subsc
 	if err != nil {
 		return contract.Subscription{}, err
 	}
-	owner, slot, err := s.requireOpenable(ctx, u, p.screenTarget)
+	def, slot, err := s.requireOpenable(ctx, u, p.screenTarget)
 	if err != nil {
 		return contract.Subscription{}, err
 	}
+	if err := checkViewer(p.Viewer); err != nil {
+		return contract.Subscription{}, err
+	}
+	p.Viewer = viewerOf(ctx, p.Viewer, "", false)
 	if !slices.Contains(screenIdioms, p.Env.Idiom) || !slices.Contains(screenWidths, p.Env.Width) || !slices.Contains(screenInputs, p.Env.Input) {
 		return contract.Subscription{}, invalidParams(fmt.Sprintf("env needs idiom %v, width %v and input %v", screenIdioms, screenWidths, screenInputs))
 	}
@@ -101,9 +106,10 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (contract.Subsc
 	if countsAsPresence(p.WorkspaceID, p.Presence) {
 		leave = s.presence.join(s.bus, s.logger, p.WorkspaceID)
 	}
-	sub := u.open(p, owner, slot)
-	if !u.router.Available(owner) {
-		u.screens.Refuse(p.key())
+	key := p.key(def)
+	sub := u.open(p, key, def.Plugin, slot)
+	if !u.router.Available(def.Plugin) {
+		u.screens.Refuse(key)
 	}
 	sid, err := subscriptionsFrom(ctx).addValue(kindScreen, sub, limit, sync.OnceFunc(func() {
 		sub.Close()
@@ -145,14 +151,15 @@ func (s *Server) uiScreenRender(ctx context.Context, p screenRenderParams) (sdui
 	if def.Plugin != caller.PluginID {
 		return sdui.Rev{}, invalidParams(fmt.Sprintf("screen %q is not owned by plugin %q", p.Route, caller.PluginID))
 	}
+	key := p.key(def)
 	compiled, err := u.compileScreen(p.Screen)
 	if err != nil {
-		u.screens.Refuse(p.key())
+		u.screens.Refuse(key)
 		return sdui.Rev{}, err
 	}
-	rev, err := u.screens.Render(ctx, p.key(), caller.PluginID, compiled)
+	rev, err := u.screens.Render(ctx, key, caller.PluginID, compiled)
 	if errors.Is(err, sdui.ErrInvalidTree) {
-		u.screens.Refuse(p.key())
+		u.screens.Refuse(key)
 	}
 	return rev, err
 }
@@ -174,22 +181,23 @@ func (s *Server) requireScreen(ctx context.Context, u *uiState, t screenTarget) 
 	return def, nil
 }
 
-func (s *Server) requireOpenable(ctx context.Context, u *uiState, t screenTarget) (owner string, slot bool, err error) {
+func (s *Server) requireOpenable(ctx context.Context, u *uiState, t screenTarget) (def sdui.ScreenRoute, slot bool, err error) {
 	if _, declared := u.routes.Def(t.Route); declared || !u.sections.Known(t.Route) {
 		def, err := s.requireScreen(ctx, u, t)
-		return def.Plugin, false, err
+		return def, false, err
 	}
 	owner, ok := u.sections.SlotOwner(t.Route)
 	if !ok {
-		return "", true, invalidParams(fmt.Sprintf("unknown screen: %q", t.Route))
+		return def, true, invalidParams(fmt.Sprintf("unknown screen: %q", t.Route))
 	}
 	if len(t.Params) > 0 {
-		return "", true, invalidParams(fmt.Sprintf("slot %q takes no params", t.Route))
+		return def, true, invalidParams(fmt.Sprintf("slot %q takes no params", t.Route))
 	}
-	return owner, true, s.requireSlotScope(ctx, u, t.Route, t.WorkspaceID)
+	def.Plugin = owner
+	return def, true, s.requireSlotScope(ctx, u, t.Route, t.WorkspaceID)
 }
 
-func (u *uiState) open(p screenOpenParams, owner string, slot bool) *sdui.ScreenSub {
+func (u *uiState) open(p screenOpenParams, key sdui.ScreenKey, owner string, slot bool) *sdui.ScreenSub {
 	opts := sdui.OpenOpts{
 		Owner:       owner,
 		Env:         p.Env,
@@ -201,7 +209,7 @@ func (u *uiState) open(p screenOpenParams, owner string, slot bool) *sdui.Screen
 	if slot {
 		return u.legacy.OpenSlot(p.WorkspaceID, p.Route, owner, opts)
 	}
-	sub, _ := u.screens.Open(p.key(), opts)
+	sub, _ := u.screens.Open(key, opts)
 	return sub
 }
 
@@ -236,7 +244,7 @@ func (s *Server) screenLifecycle(router Router) func(sdui.ScreenEvent) {
 	return func(ev sdui.ScreenEvent) {
 		ctx, cancel := context.WithTimeout(context.Background(), lifecycleTimeout)
 		defer cancel()
-		note := pubsdui.ScreenLifecycle{WorkspaceID: ev.Key.Workspace, Route: ev.Key.Route, Params: ev.Key.ParamsMap(), Gen: ev.Gen}
+		note := pubsdui.ScreenLifecycle{WorkspaceID: ev.Key.Workspace, Route: ev.Key.Route, Params: ev.Key.ParamsMap(), Viewer: ev.Key.Viewer, Gen: ev.Gen}
 		send := router.ScreenClosed
 		if ev.Open {
 			send = router.ScreenOpened
@@ -266,8 +274,8 @@ func tooManyScreens(limit int) error {
 	return invalidParams(fmt.Sprintf("a connection keeps at most %d open screens", limit))
 }
 
-func (t screenTarget) key() sdui.ScreenKey {
-	return sdui.NewScreenKey(t.WorkspaceID, t.Route, t.Params)
+func (t screenTarget) key(def sdui.ScreenRoute) sdui.ScreenKey {
+	return sdui.NewScreenKey(t.WorkspaceID, def.ViewerOf(t.Viewer), t.Route, t.Params)
 }
 
 func uiScreenFrame(sid string, frame sdui.Frame) (json.RawMessage, error) {

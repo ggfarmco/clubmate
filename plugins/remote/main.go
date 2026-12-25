@@ -258,6 +258,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.srv.clearWatching(ctx); err != nil {
 		logf("clear watching: %v", err)
 	}
+	if err := a.srv.forgetRevoked(ctx); err != nil {
+		logf("forget revoked devices: %v", err)
+	}
 	a.ln = newListeners(a.srv.handler(), os.Getenv(listenEnv), a.scanAddrs)
 	a.tun = newTunnelClient(ctx, relay, h, newKeyStore(comp.ID), a.srv.handler(), a.changed)
 	a.tun.allowed = enabled
@@ -496,7 +499,7 @@ func (a *app) uiUpdated(_ context.Context, _ *pluginsdk.Host, ev pluginsdk.UIUpd
 	default:
 		return
 	}
-	a.srv.uiUpdated(ev.View)
+	a.srv.uiUpdated(ev)
 }
 
 func (a *app) uiFrame(_ context.Context, _ *pluginsdk.Host, f pluginsdk.UIFrame) {

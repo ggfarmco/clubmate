@@ -68,6 +68,9 @@ func (w *wiki) reveal(ctx context.Context, workspaceID, id string) error {
 		w.missing(ctx, workspaceID, id)
 		return errNotFound
 	}
+	if pluginsdk.ViewerFrom(ctx) != "" {
+		return nil
+	}
 	u := w.workspace(workspaceID)
 	w.mu.Lock()
 	u.showPage(id)

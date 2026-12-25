@@ -241,6 +241,9 @@ const (
 )
 
 func (a *app) showRun(ctx context.Context, workspace, run string) error {
+	if pluginsdk.ViewerFrom(ctx) != "" {
+		return nil
+	}
 	if err := a.selectPage(ctx, workspace, runPrefix+run); err != nil {
 		return err
 	}

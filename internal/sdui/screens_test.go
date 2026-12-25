@@ -12,5 +12,5 @@ const (
 
 var (
 	regularEnv = sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}
-	listKey    = internalsdui.NewScreenKey(ws, screenRoute, nil)
+	listKey    = internalsdui.NewScreenKey(ws, "", screenRoute, nil)
 )

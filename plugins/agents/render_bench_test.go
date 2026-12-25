@@ -59,7 +59,7 @@ func BenchmarkStreamingFrame(b *testing.B) {
 			s := benchSession(b, 60)
 			s.applyPrompt(envelope{Turn: 61, Payload: json.RawMessage(`{"prompt":[{"type":"text","text":"Explain the change"}]}`)})
 			store := internalsdui.NewStore()
-			sub, err := store.Subscribe("prj_bench")
+			sub, err := store.Subscribe("prj_bench", "")
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -125,10 +125,10 @@ func benchCore(b *testing.B, store *internalsdui.Store) *jsonrpc2.Conn {
 			return nil, err
 		}
 		if p.Delta != nil {
-			rev, err := store.RenderDelta(ctx, p.WorkspaceID, p.Slot, "agents", p.Base, p.Delta)
+			rev, err := store.RenderDelta(ctx, p.WorkspaceID, p.Slot, "", "agents", p.Base, p.Delta)
 			return map[string]int64{"rev": rev}, err
 		}
-		rev, err := store.RenderJSON(ctx, p.WorkspaceID, p.Slot, "agents", p.Tree)
+		rev, err := store.RenderJSON(ctx, p.WorkspaceID, p.Slot, "", "agents", p.Tree)
 		return map[string]int64{"rev": rev}, err
 	}))
 	plugin := jsonrpc2.NewConn(b.Context(), jsonrpc2.NewPlainObjectStream(pluginSide), jsonrpc2.HandlerWithError(func(context.Context, *jsonrpc2.Conn, *jsonrpc2.Request) (any, error) { return nil, nil }))

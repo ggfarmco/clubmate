@@ -254,9 +254,11 @@ func (a *app) showsReviews(ws string, c Card) bool {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	for _, f := range a.ui.pages(ws).forms {
-		if f.Kind == formReview && f.About == c.ID {
-			return true
+	for _, s := range a.ui.pages(ws).seats {
+		for _, f := range s.forms {
+			if f.Kind == formReview && f.About == c.ID {
+				return true
+			}
 		}
 	}
 	return false

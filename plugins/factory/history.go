@@ -249,7 +249,7 @@ func (a *app) push(ws, from, target string) {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	h := &a.ui.pages(ws).hist
+	h := &a.here(ws).hist
 	if from != "" {
 		if i := h.index(from); i >= 0 {
 			h.pages = h.pages[:i+1]
@@ -260,52 +260,52 @@ func (a *app) push(ws, from, target string) {
 	h.push(target)
 }
 
-func (p *pagesUI) come(id string) {
-	if p.front == pageIdea && id != pageIdea {
-		delete(p.forms, pageIdea)
+func (s *seatUI) come(id string) {
+	if s.front == pageIdea && id != pageIdea {
+		delete(s.forms, pageIdea)
 	}
-	p.front = id
+	s.front = id
 }
 
 func (a *app) arrive(ws, id string) {
 	pages := a.entry(ws, id)
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	p := a.ui.pages(ws)
-	p.hist.pages = pages
-	p.come(id)
+	s := a.here(ws)
+	s.hist.pages = pages
+	s.come(id)
 }
 
 func (a *app) arriveFront(ws, id string) {
 	pages := a.entry(ws, id)
 	if id == pageIdea {
 		a.ui.mu.Lock()
-		last := a.ui.pages(ws).hist.last()
+		last := a.here(ws).hist.last()
 		a.ui.mu.Unlock()
 		a.openIdea(ws, last)
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	p := a.ui.pages(ws)
-	if p.front == id {
+	s := a.here(ws)
+	if s.front == id {
 		return
 	}
-	p.come(id)
+	s.come(id)
 	if id == pageIdea {
-		p.hist.push(id)
+		s.hist.push(id)
 		return
 	}
-	p.hist.dropDialog()
-	if i := p.hist.index(id); i >= 0 {
-		p.hist.pages[i] = id
+	s.hist.dropDialog()
+	if i := s.hist.index(id); i >= 0 {
+		s.hist.pages[i] = id
 		return
 	}
-	p.hist.pages = pages
+	s.hist.pages = pages
 }
 
 func (a *app) back(ws, page string) (target, name string) {
 	a.ui.mu.Lock()
-	h := slices.Clone(a.ui.pages(ws).hist.pages)
+	h := slices.Clone(a.here(ws).hist.pages)
 	a.ui.mu.Unlock()
 	hist := history{pages: h}
 	if i := hist.index(page); i > 0 {
@@ -342,7 +342,7 @@ func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {
 	a = a.root()
 	target, _ := a.back(ws, page)
 	a.ui.mu.Lock()
-	a.ui.pages(ws).hist.pop(target)
+	a.here(ws).hist.pop(target)
 	a.ui.mu.Unlock()
 	return nil, a.display(ctx, ws, target)
 }
@@ -437,7 +437,7 @@ func (a *app) sidebarMark(ws string) string {
 		return ""
 	}
 	a.ui.mu.Lock()
-	pages := a.ui.pages(ws).hist.pages
+	pages := a.here(ws).hist.pages
 	root := ""
 	if len(pages) > 0 {
 		root = pages[0]

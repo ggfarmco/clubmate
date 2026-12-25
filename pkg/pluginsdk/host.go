@@ -1,6 +1,7 @@
 package pluginsdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -102,27 +103,35 @@ func (h *Host) DeleteWorkspace(ctx context.Context, id string) error {
 }
 
 func (h *Host) OpenWorkspace(ctx context.Context, id string) error {
+	if ViewerFrom(ctx) != "" {
+		return nil
+	}
 	return h.Call(ctx, "workspace.show", contract.IDParams{ID: id}, nil)
 }
 
 func (h *Host) Focus(ctx context.Context, workspaceID, section, slot string) error {
-	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot}, nil)
+	return h.focus(ctx, contract.FocusParams{WorkspaceID: workspaceID, Section: section, Slot: slot})
 }
 
 func (h *Host) FocusFor(ctx context.Context, workspaceID, section, slot, openedFor string) error {
-	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "openedFor": openedFor}, nil)
+	return h.focus(ctx, contract.FocusParams{WorkspaceID: workspaceID, Section: section, Slot: slot, OpenedFor: openedFor})
 }
 
 func (h *Host) FocusRoot(ctx context.Context, workspaceID, section, slot, openedFor, root string) error {
-	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "openedFor": openedFor, "root": root}, nil)
+	return h.focus(ctx, contract.FocusParams{WorkspaceID: workspaceID, Section: section, Slot: slot, OpenedFor: openedFor, Root: root})
 }
 
 func (h *Host) FocusNode(ctx context.Context, workspaceID, section, slot, node string) error {
-	return h.Call(ctx, "ui.focus", map[string]string{"workspaceId": workspaceID, "section": section, "slot": slot, "node": node}, nil)
+	return h.focus(ctx, contract.FocusParams{WorkspaceID: workspaceID, Section: section, Slot: slot, Node: node})
 }
 
 func (h *Host) FocusField(ctx context.Context, workspaceID, section string) error {
-	return h.Call(ctx, "ui.focus", map[string]any{"workspaceId": workspaceID, "section": section, "slot": section + ".sidebar", "field": true}, nil)
+	return h.focus(ctx, contract.FocusParams{WorkspaceID: workspaceID, Section: section, Slot: section + ".sidebar", Field: true})
+}
+
+func (h *Host) focus(ctx context.Context, p contract.FocusParams) error {
+	p.Viewer = ViewerFrom(ctx)
+	return h.Call(ctx, "ui.focus", p, nil)
 }
 
 func (h *Host) CreateSession(ctx context.Context, req SessionRequest) (Session, error) {
@@ -156,11 +165,11 @@ func (h *Host) SetNeedsYou(ctx context.Context, workspaceID, section string, cou
 }
 
 func (h *Host) RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args}, out)
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Viewer: ViewerFrom(ctx)}, out)
 }
 
 func (h *Host) RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller}, out)
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, Viewer: ViewerFrom(ctx)}, out)
 }
 
 func (h *Host) Broadcast(ctx context.Context, topic, workspaceID string, args any) error {
@@ -328,9 +337,9 @@ func (h *Host) UISections(ctx context.Context) ([]json.RawMessage, error) {
 	return out, err
 }
 
-func (h *Host) UIGet(ctx context.Context, workspaceID string) ([]SlotView, error) {
+func (h *Host) UIGet(ctx context.Context, workspaceID, viewer string, slots ...string) ([]SlotView, error) {
 	var out []SlotView
-	err := h.Call(ctx, "ui.get", contract.WorkspaceParams{WorkspaceID: workspaceID}, &out)
+	err := h.Call(ctx, "ui.get", contract.UIGetParams{WorkspaceID: workspaceID, Viewer: viewer, Slots: slots}, &out)
 	return out, err
 }
 
@@ -345,6 +354,7 @@ func (h *Host) UIUnsubscribe(ctx context.Context, subscription string) error {
 }
 
 func (h *Host) UIEvent(ctx context.Context, ev UIEvent) (json.RawMessage, error) {
+	ev.Viewer = cmp.Or(ev.Viewer, ViewerFrom(ctx))
 	var out json.RawMessage
 	err := h.Call(ctx, "ui.event", ev, &out)
 	return out, err
@@ -390,6 +400,7 @@ type processTreeParams struct {
 
 type UISubscribe struct {
 	WorkspaceID string `json:"workspaceId"`
+	Viewer      string `json:"viewer,omitempty"`
 	Presence    bool   `json:"presence"`
 }
 
@@ -408,6 +419,7 @@ type runCommandParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	Args        any    `json:"args"`
 	Caller      string `json:"caller,omitempty"`
+	Viewer      string `json:"viewer,omitempty"`
 }
 
 type broadcastParams struct {

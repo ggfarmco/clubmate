@@ -86,25 +86,17 @@ type screenUI struct {
 type pagesUI struct {
 	views  []string
 	behind []string
-	phone  map[string]bool
+	seats  map[string]*seatUI
 	sent   map[string][sha256.Size]byte
 	home   [sha256.Size]byte
 	dirty  scope
-	forms  map[string]pageForm
-	hist   history
 	minute time.Time
-	front  string
 	lines  map[string]*boardLines
-	shown  map[string]shownGate
-	ends   map[string]gateSeen
-	cursor map[string]string
 	draws  map[string]*pageDraw
 
 	runtimes []RuntimeInfo
 	agents   agentpick.Catalog
 	branches map[string]BranchList
-	unfolded map[string]bool
-	answered []answeredNeed
 	docs     map[string]askDocSeen
 	waking   map[string]time.Time
 	talks    map[string]dayTalk
@@ -179,7 +171,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]shownGate{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}, talks: map[string]dayTalk{}, plans: map[string]dayPlan{}}
+		p = &pagesUI{seats: map[string]*seatUI{}, sent: map[string][sha256.Size]byte{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}, talks: map[string]dayTalk{}, plans: map[string]dayPlan{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -508,7 +500,7 @@ func (a *app) flush(ctx context.Context, ws string) {
 	sc := p.dirty
 	p.dirty = scope{}
 	shown := append(slices.Clone(p.views), p.behind...)
-	phone := slices.Sorted(maps.Keys(p.phone))
+	phone := p.phonePages()
 	a.ui.mu.Unlock()
 	linked, ended := a.waitLinks(ws, sc.cards)
 	if ended || a.waitsChanged(ws, sc.cards) {
@@ -745,12 +737,13 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	a.ui.mu.Lock()
 	p := a.ui.pages(s.Workspace)
 	p.views, p.behind = front, behind
+	mac := a.here(s.Workspace)
 	seen := make([]string, 0, len(front))
 	for _, id := range front {
-		seen = append(seen, p.hist.under(id))
+		seen = append(seen, mac.hist.under(id))
 	}
 	if !slices.ContainsFunc(seen, isNeeds) {
-		p.answered = nil
+		mac.answered = nil
 	}
 	maps.DeleteFunc(p.docs, func(id string, _ askDocSeen) bool { return !keep[viewSlot(id)] && !slices.Contains(seen, id) })
 	var gone []string
@@ -814,13 +807,9 @@ func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
 		return sdui.Screen{}, err
 	}
+	a = a.at(r.Viewer)
 	id := r.Params[pageParam]
-	a.ui.mu.Lock()
-	p := a.ui.pages(r.WorkspaceID)
-	seen := p.phone[id]
-	p.phone[id] = true
-	a.ui.mu.Unlock()
-	if !seen {
+	if a.enter(r.WorkspaceID, id, r.Gen) {
 		a.lookAtPage(r.WorkspaceID, id)
 	}
 	a.prepare(ctx, r.WorkspaceID, id)
@@ -828,18 +817,20 @@ func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 }
 
 func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
+	a = a.at(r.Viewer)
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	p, id := a.ui.pages(r.WorkspaceID), r.Params[pageParam]
-	delete(p.phone, id)
-	kind, ref := pageOf(id)
+	s, id := a.here(r.WorkspaceID), r.Params[pageParam]
+	if !s.leave(id, r.Gen, a.now()) {
+		return
+	}
+	kind, _ := pageOf(id)
 	switch {
-	case kind == pageLink || kind == pageIdea:
-		delete(p.forms, id)
-	case (kind == kindTeam || kind == kindHowto) && strings.Contains(ref, "?"):
-		if base, _ := pageQuery(ref); id != mergeFormPage(base) || p.forms[rulePage(base)].Kind == "" {
-			delete(p.forms, id)
-		}
+	case a.seat == "" && kind == pageNeeds:
+	case a.seat != "" && len(s.phone) == 0:
+		s.last = id
+	default:
+		s.drop(id)
 	}
 }
 
@@ -867,6 +858,9 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, err
 	}
 	id, mac := eventPage(ev)
+	if !mac {
+		a = a.at(ev.Viewer)
+	}
 	out, err := a.act(context.WithValue(withAction(ctx), originKey{}, id), ev, id, mac)
 	if id != "" {
 		a.rerender(ctx, ws, id, mac)
@@ -1081,7 +1075,7 @@ func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error
 
 func (a *app) display(ctx context.Context, ws, target string) error {
 	a = a.root()
-	if a.uiHost == nil {
+	if a.uiHost == nil || a.seat != "" {
 		return nil
 	}
 	a.renderView(ctx, ws, target)
@@ -1122,23 +1116,23 @@ func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, arg
 	if err != nil {
 		return nil, err
 	}
-	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via})
+	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via, Viewer: a.seat})
 }
 
 func (a *app) setForm(ws, id string, f pageForm) {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
 	if f.Kind == "" {
-		delete(a.ui.pages(ws).forms, id)
+		delete(a.here(ws).forms, id)
 		return
 	}
-	a.ui.pages(ws).forms[id] = f
+	a.here(ws).forms[id] = f
 }
 
 func (a *app) dropForm(ws, id, kind string) bool {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	forms := a.ui.pages(ws).forms
+	forms := a.here(ws).forms
 	if f, ok := forms[id]; !ok || f.Kind != kind {
 		return false
 	}
@@ -1152,13 +1146,13 @@ func (a *app) form(ws, id string) pageForm {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return a.ui.pages(ws).forms[id]
+	return a.here(ws).forms[id]
 }
 
 func (a *app) editForm(ws, id string, edit func(*pageForm)) {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	forms := a.ui.pages(ws).forms
+	forms := a.here(ws).forms
 	f := forms[id]
 	edit(&f)
 	if f.Kind != "" {
@@ -1172,14 +1166,14 @@ func (a *app) cursor(ws, id string) string {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return a.ui.pages(ws).cursor[id]
+	return a.here(ws).cursor[id]
 }
 
 func (a *app) moveCursor(ws, id string, move func(at string) string) {
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	p := a.ui.pages(ws)
-	p.cursor[id] = move(p.cursor[id])
+	s := a.here(ws)
+	s.cursor[id] = move(s.cursor[id])
 }
 
 func stringValue(raw json.RawMessage) (string, error) {

@@ -159,6 +159,7 @@ func run(logger *slog.Logger) error {
 		logger.Error("ensure home workspace", "err", err)
 	}
 	uiStore := sdui.NewStore()
+	uiStore.PerViewer(plugin.ViewerSlots(manifests)...)
 	screens := sdui.NewScreenStore()
 	onStop := func(id string) {
 		uiStore.ClearOwner(id)

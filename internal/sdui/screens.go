@@ -31,11 +31,11 @@ const (
 var ErrNotOpen = errors.New("screen is not open")
 
 type ScreenKey struct {
-	Workspace, Route, Params string
+	Workspace, Viewer, Route, Params string
 }
 
-func NewScreenKey(workspace, route string, params sdui.Params) ScreenKey {
-	return ScreenKey{Workspace: workspace, Route: route, Params: sdui.ParamsKey(params)}
+func NewScreenKey(workspace, viewer, route string, params sdui.Params) ScreenKey {
+	return ScreenKey{Workspace: workspace, Viewer: viewer, Route: route, Params: sdui.ParamsKey(params)}
 }
 
 func (k ScreenKey) ParamsMap() sdui.Params {
@@ -346,7 +346,7 @@ func (s *ScreenStore) ownedLocked(owner string) []ScreenKey {
 		}
 	}
 	slices.SortFunc(keys, func(a, b ScreenKey) int {
-		return cmp.Or(strings.Compare(a.Workspace, b.Workspace), strings.Compare(a.Route, b.Route), strings.Compare(a.Params, b.Params))
+		return cmp.Or(strings.Compare(a.Workspace, b.Workspace), strings.Compare(a.Route, b.Route), strings.Compare(a.Params, b.Params), strings.Compare(a.Viewer, b.Viewer))
 	})
 	return keys
 }

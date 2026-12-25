@@ -42,6 +42,8 @@ type UIEvent struct {
 	RequestID   string          `json:"requestId,omitempty"`
 	Device      string          `json:"device,omitempty"`
 	Via         string          `json:"via,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
+	Pairing     int64           `json:"pairing,omitempty"`
 }
 
 func (e UIEvent) Held(key string) bool {
@@ -68,6 +70,7 @@ type CommandRun struct {
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
 	Via         string          `json:"via,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
 }
 
 type Plugin struct {
@@ -268,6 +271,7 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		if err := decode(req, &ev); err != nil {
 			return nil, nil, err
 		}
+		ctx = WithViewer(ctx, ev.Viewer)
 		if ev.Route != "" {
 			result, err := rt.act(ctx, h, ev)
 			return result, nil, err
@@ -292,7 +296,7 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		if err := decode(req, &cmd); err != nil {
 			return nil, nil, err
 		}
-		result, err := rt.plugin.Command(ctx, h, cmd)
+		result, err := rt.plugin.Command(WithViewer(ctx, cmd.Viewer), h, cmd)
 		return result, nil, err
 	}
 	return nil, nil, methodNotFound(req.Method)

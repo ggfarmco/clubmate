@@ -791,7 +791,7 @@ func (a *app) focusKeys(ctx context.Context, ws, id string) error {
 }
 
 func (a *app) focusNode(ctx context.Context, ws, id, node string) error {
-	if a.uiHost == nil {
+	if a.uiHost == nil || a.seat != "" {
 		return nil
 	}
 	page := id

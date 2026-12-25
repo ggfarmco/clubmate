@@ -90,11 +90,11 @@ func (a *app) noteShown(ws, page string, now shownGate) {
 		return
 	}
 	a.ui.mu.Lock()
-	p := a.ui.pages(ws)
-	if p.shown[page].card != now.card {
-		delete(p.ends, page)
+	s := a.here(ws)
+	if s.shown[page].card != now.card {
+		delete(s.ends, page)
 	}
-	p.shown[page] = now
+	s.shown[page] = now
 	a.ui.mu.Unlock()
 }
 
@@ -125,7 +125,7 @@ func (a *app) shownGate(ws, page string) shownGate {
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
-	return a.ui.pages(ws).shown[page]
+	return a.here(ws).shown[page]
 }
 
 func (a *app) gateSentence(ws string, b Board, s Step) string {

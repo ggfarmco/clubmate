@@ -38,7 +38,7 @@ var (
 
 func (a *app) root() *app {
 	if a.guest != nil {
-		return a.guest.main
+		return a.guest.main.at(a.seat)
 	}
 	return a
 }
@@ -91,7 +91,7 @@ func (a *app) watchedCard(ws, card string) (*watched, *app) {
 
 func (a *app) viewerOf(ws, page string) *app {
 	if w := a.linkOf(ws, page); w != nil {
-		return w.viewer()
+		return w.viewer().at(a.seat)
 	}
 	return nil
 }
@@ -103,7 +103,7 @@ func (a *app) watchedTree(ctx context.Context, ws, id string, w *watched, mac bo
 			n = sdui.Empty(textCannotShow)
 		}
 	}()
-	st, v := w.status(), w.viewer()
+	st, v := w.status(), w.viewer().at(a.seat)
 	status, line := a.watcherStatus(st)
 	if v == nil || status == statusRemoved {
 		return a.linkedView(ws, id, st)

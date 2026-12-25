@@ -79,6 +79,7 @@ type uiActCall struct {
 	Value       json.RawMessage `json:"value,omitempty"`
 	RequestID   string          `json:"requestId,omitempty"`
 	Device      string          `json:"device,omitempty"`
+	Viewer      string          `json:"viewer,omitempty"`
 }
 
 type windowRange struct {
@@ -124,11 +125,6 @@ type frameQueue struct {
 	ready   chan struct{}
 }
 
-type orphanFrames struct {
-	opening int
-	frames  map[string]json.RawMessage
-}
-
 type screenError struct {
 	SID   string `json:"sid"`
 	Error string `json:"error"`
@@ -162,16 +158,19 @@ func (s *server) uiOpen(ctx context.Context, d device, p uiOpenRequest) error {
 	}
 	s.hub.beginOpen()
 	defer s.hub.endOpen()
-	sub, err := s.backend.UIOpen(ctx, pluginsdk.UIOpen{
-		WorkspaceID: p.Workspace,
-		Route:       p.Route,
-		Params:      p.Params,
-		Env:         p.Env,
-		Caps:        phoneCaps(d.App),
-		Have:        p.Have,
-		Windows:     p.Windows,
-		MinInterval: phoneMinInterval,
-	})
+	sub, err := openHeld(ctx, func(ctx context.Context) (string, error) {
+		return s.backend.UIOpen(ctx, pluginsdk.UIOpen{
+			WorkspaceID: p.Workspace,
+			Route:       p.Route,
+			Params:      p.Params,
+			Viewer:      d.ID,
+			Env:         p.Env,
+			Caps:        phoneCaps(d.App),
+			Have:        p.Have,
+			Windows:     p.Windows,
+			MinInterval: phoneMinInterval,
+		})
+	}, s.closeSubscription)
 	if err != nil {
 		return err
 	}
@@ -208,7 +207,7 @@ func (s *server) uiAct(ctx context.Context, d device, p uiActRequest) (json.RawM
 	if err := s.phoneRoute(ctx, p.Workspace, p.Route); err != nil {
 		return nil, err
 	}
-	call := uiActCall{WorkspaceID: p.Workspace, Route: p.Route, Params: p.Params, NodeID: p.NodeID, Action: p.Action, Value: p.Value, RequestID: p.RequestID, Device: d.ID}
+	call := uiActCall{WorkspaceID: p.Workspace, Route: p.Route, Params: p.Params, NodeID: p.NodeID, Action: p.Action, Value: p.Value, RequestID: p.RequestID, Device: d.ID, Viewer: d.ID}
 	if p.RequestID == "" {
 		return s.sendUIAct(ctx, call)
 	}
@@ -261,11 +260,15 @@ func (s *server) dropBrokenScreen(ctx context.Context, st *stream, f screenFrame
 	return "event: ui2\ndata: " + string(data) + "\n\n", true
 }
 
-func (s *server) closeScreens(ctx context.Context, screens []phoneScreen) {
+func (s *server) closeSubscription(ctx context.Context, sub string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unwatchTimeout)
 	defer cancel()
+	return s.backend.UIClose(ctx, sub)
+}
+
+func (s *server) closeScreens(ctx context.Context, screens []phoneScreen) {
 	for _, scr := range screens {
-		if err := s.backend.UIClose(ctx, scr.sub); err != nil {
+		if err := s.closeSubscription(ctx, scr.sub); err != nil {
 			logf("close screen %s: %v", scr.sub, err)
 		}
 	}
@@ -327,7 +330,8 @@ func (h *hub) addScreen(device, id, sid string, scr phoneScreen) (*phoneScreen, 
 	}
 	st.screens[sid] = scr
 	h.subs[scr.sub] = screenSlot{st: st, sid: sid}
-	if frame, ok := h.orphans.take(scr.sub); ok {
+	if frame, ok := h.early.frames[scr.sub]; ok {
+		delete(h.early.frames, scr.sub)
 		st.ui2.push(screenFrame{sid: sid, sub: scr.sub, frame: frame})
 	}
 	if replaced {
@@ -367,21 +371,6 @@ func (h *hub) removeSub(st *stream, sub string) (phoneScreen, bool) {
 	return scr, true
 }
 
-func (h *hub) beginOpen() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.orphans.opening++
-}
-
-func (h *hub) endOpen() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.orphans.opening--
-	if h.orphans.opening == 0 {
-		clear(h.orphans.frames)
-	}
-}
-
 func (h *hub) screenSub(device, id, sid string) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -401,7 +390,7 @@ func (h *hub) deliverFrame(sub string, frame json.RawMessage) {
 	defer h.mu.Unlock()
 	slot, ok := h.subs[sub]
 	if !ok {
-		h.orphans.put(sub, frame)
+		h.early.putFrame(sub, frame)
 		return
 	}
 	slot.st.ui2.push(screenFrame{sid: slot.sid, sub: sub, frame: frame})
@@ -492,24 +481,6 @@ func (q *frameQueue) take() []screenFrame {
 	q.order = nil
 	clear(q.pending)
 	return out
-}
-
-func (o *orphanFrames) put(sub string, frame json.RawMessage) {
-	if o.opening == 0 {
-		return
-	}
-	if o.frames == nil {
-		o.frames = map[string]json.RawMessage{}
-	}
-	o.frames[sub] = frame
-}
-
-func (o *orphanFrames) take(sub string) (json.RawMessage, bool) {
-	frame, ok := o.frames[sub]
-	if ok {
-		delete(o.frames, sub)
-	}
-	return frame, ok
 }
 
 func phoneCaps(app *phoneApp) json.RawMessage {

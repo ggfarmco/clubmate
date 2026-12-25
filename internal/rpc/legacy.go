@@ -39,7 +39,7 @@ func (s *Server) followWorkspaces(adapter *sdui.Adapter, sub *bus.Subscription) 
 				s.logger.Warn("bad workspace event", "err", err)
 				continue
 			}
-			adapter.Sync(created.Workspace)
+			adapter.Sync(created.Workspace, "")
 		}
 		if !errors.Is(sub.Err(), bus.ErrSlowSubscriber) {
 			return
@@ -53,14 +53,14 @@ func (s *Server) followWorkspaces(adapter *sdui.Adapter, sub *bus.Subscription) 
 }
 
 func (s *Server) syncLegacy(adapter *sdui.Adapter) {
-	adapter.Sync("")
+	adapter.Sync("", "")
 	workspaces, err := s.svc.ListWorkspaces(context.Background())
 	if err != nil {
 		s.logger.Error("list workspaces for legacy slots", "err", err)
 		return
 	}
 	for _, w := range workspaces {
-		adapter.Sync(w.ID)
+		adapter.Sync(w.ID, "")
 	}
 }
 
@@ -71,14 +71,15 @@ func (s *Server) legacyEvent(ctx context.Context, u *uiState, owner string, p ui
 		}
 	}
 	slot := p.Slot
-	target, err := u.legacy.Event(ctx, p.WorkspaceID, slot, p.NodeID, p.Action, p.Value)
+	target, err := u.legacy.Event(ctx, p.WorkspaceID, p.Viewer, p.Pairing, slot, p.NodeID, p.Action, p.Value)
 	if err != nil {
 		return nil, err
 	}
 	if target.Handled {
 		return json.RawMessage("null"), nil
 	}
-	p.Slot, p.Route, p.Params = "", target.Route, target.Params
+	pairing := p.Pairing
+	p.Slot, p.Route, p.Params, p.Pairing = "", target.Route, target.Params, 0
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
@@ -87,7 +88,7 @@ func (s *Server) legacyEvent(ctx context.Context, u *uiState, owner string, p ui
 	if err != nil {
 		return nil, err
 	}
-	return u.legacy.Reply(ctx, p.WorkspaceID, slot, reply)
+	return u.legacy.Reply(ctx, p.WorkspaceID, p.Viewer, pairing, slot, reply)
 }
 
 func needsConfirmation(action string) error {

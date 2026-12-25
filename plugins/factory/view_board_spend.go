@@ -30,7 +30,7 @@ func (a *app) boardSpendView(ws, id, ref string, mac bool) sdui.Node {
 	if !ok {
 		return sdui.Empty(textGone)
 	}
-	period := a.store.period(ws)
+	period := a.period(ws)
 	page := func(meta string, body ...sdui.Node) sdui.Node {
 		header := sdui.Header(nameSpend, sdui.HeaderProps{Meta: meta, Large: true})
 		return pageKeys(id, spendActions(mac && !a.watches() && f.Card == ""), sdui.VStack(header, asideBody(body...)))
@@ -67,12 +67,12 @@ func (a *app) boardSpendAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref s
 		if err != nil {
 			return nil, err
 		}
-		return nil, a.store.setPeriod(ctx, ev.WorkspaceID, value)
+		return nil, a.setPeriod(ctx, ev.WorkspaceID, value)
 	case ev.Action == actionKey && value == "p" && !a.watches():
 		if _, q := pageQuery(ref); q.Get("card") != "" {
 			return nil, nil
 		}
-		return nil, a.store.setPeriod(ctx, ev.WorkspaceID, a.store.period(ev.WorkspaceID).next())
+		return nil, a.setPeriod(ctx, ev.WorkspaceID, a.period(ev.WorkspaceID).next())
 	}
 	return a.subpageAct(ctx, ev, id, mac)
 }

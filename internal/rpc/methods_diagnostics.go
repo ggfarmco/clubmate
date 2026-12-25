@@ -128,7 +128,7 @@ func (s *Server) diagnosticsEntries(ctx context.Context, p diagnosticsParams, no
 		open = []string{p.WorkspaceID}
 	}
 	for _, id := range open {
-		if err := add("ui/"+id+".json", redactViews(u.store.Get(id))); err != nil {
+		if err := add("ui/"+id+".json", redactViews(u.store.Get(id, ""))); err != nil {
 			return nil, err
 		}
 	}

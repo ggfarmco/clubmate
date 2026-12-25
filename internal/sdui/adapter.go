@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +18,11 @@ const legacyRefused = "Its plugin sent a screen that could not be shown. The plu
 
 var legacyEnv = sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}
 
+const (
+	awaitFirst = 2 * time.Second
+	awaitLook  = 20 * time.Millisecond
+)
+
 type Adapter struct {
 	store   *Store
 	screens *ScreenStore
@@ -24,12 +31,23 @@ type Adapter struct {
 	logger  *slog.Logger
 
 	mu      sync.Mutex
-	units   map[string]*legacyUnit
+	units   map[unitKey]*legacyUnit
+	viewers map[string]viewerState
 	backing sync.Mutex
+	pairs   sync.Mutex
+}
+
+type unitKey struct {
+	workspace, viewer string
+}
+
+type viewerState struct {
+	pairing int64
+	from    int64
 }
 
 type legacyUnit struct {
-	workspace string
+	unitKey
 
 	mu      sync.Mutex
 	holds   map[string]*legacyHold
@@ -56,10 +74,13 @@ func NewAdapter(store *Store, screens *ScreenStore, sections *Sections, routes *
 		legacy:  indexLegacy(sections, routes),
 		kv:      selections,
 		logger:  logger,
-		units:   map[string]*legacyUnit{},
+		units:   map[unitKey]*legacyUnit{},
+		viewers: map[string]viewerState{},
 	}
 	store.OnPut(a.slotPut)
-	store.OnWatch(a.Sync)
+	for slot := range a.legacy.bySlot {
+		store.PerViewer(slot)
+	}
 	screens.OnChange(a.screenChanged)
 	return a
 }
@@ -68,44 +89,149 @@ func (a *Adapter) Active() bool {
 	return len(a.legacy.bySlot) > 0
 }
 
-func (a *Adapter) Sync(workspaceID string) {
+func (a *Adapter) Sync(workspaceID, viewer string) {
 	if !a.Active() {
+		a.store.DropViewer(workspaceID, viewer)
 		return
 	}
-	u := a.unit(workspaceID)
+	u := a.unit(workspaceID, viewer)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	a.reconcileLocked(context.Background(), u)
+}
+
+func (a *Adapter) ForgetViewer(ctx context.Context, viewer string, pairing int64) error {
+	if viewer == "" {
+		return nil
+	}
+	a.pairs.Lock()
+	defer a.pairs.Unlock()
+	a.mu.Lock()
+	state := a.viewers[viewer]
+	if pairing < state.pairing {
+		a.mu.Unlock()
+		return nil
+	}
+	state.from = max(state.from, pairing+1)
+	a.viewers[viewer] = state
+	a.mu.Unlock()
+	a.clearChosen(viewer)
+	defer a.clearChosen(viewer)
+	if a.kv == nil {
+		return nil
+	}
+	keys, err := a.kv.List(ctx, coreStorage, legacyPrefix)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, key := range keys {
+		if _, rest, ok := strings.Cut(strings.TrimPrefix(key, legacyPrefix), "/"); ok && strings.HasPrefix(rest, viewerSegment(viewer)) {
+			errs = append(errs, a.kv.Delete(ctx, coreStorage, key))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *Adapter) PairViewer(viewer string, pairing int64) {
+	a.pairs.Lock()
+	defer a.pairs.Unlock()
+	a.mu.Lock()
+	state := a.viewers[viewer]
+	state.pairing, state.from = max(state.pairing, pairing), max(state.from, pairing)
+	a.viewers[viewer] = state
+	a.mu.Unlock()
+	for _, u := range a.unitsOf(func(key unitKey) bool { return key.viewer == viewer }) {
+		u.mu.Lock()
+		u.mu.Unlock()
+	}
+}
+
+func (a *Adapter) clearChosen(viewer string) {
+	for _, u := range a.unitsOf(func(key unitKey) bool { return key.viewer == viewer }) {
+		u.mu.Lock()
+		clear(u.chosen)
+		u.mu.Unlock()
+	}
+}
+
+func (a *Adapter) mayChoose(viewer string, pairing int64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return viewer == "" || pairing >= a.viewers[viewer].from
+}
+
+func (a *Adapter) Await(ctx context.Context, workspaceID, viewer string, slots []string) {
+	if viewer == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, awaitFirst)
+	defer cancel()
+	look := time.NewTicker(awaitLook)
+	defer look.Stop()
+	for a.pending(workspaceID, viewer, slots) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-look.C:
+		}
+	}
+}
+
+func (a *Adapter) pending(workspaceID, viewer string, slots []string) bool {
+	if !a.store.Watched(workspaceID, viewer) {
+		return false
+	}
+	u := a.unit(workspaceID, viewer)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return !u.dropped && slices.ContainsFunc(slots, func(slot string) bool {
+		def, ok := a.legacy.bySlot[slot]
+		if !ok || !def.legacyApplies(workspaceID, true) || a.brokenLocked(u, slot) || a.brokenLocked(u, def.Legacy.From) {
+			return false
+		}
+		_, shown := a.store.View(workspaceID, slot, viewer)
+		return !shown
+	})
+}
+
+func (a *Adapter) brokenLocked(u *legacyUnit, slot string) bool {
+	h := u.holds[slot]
+	if h == nil {
+		return false
+	}
+	content, ok := a.screens.content(h.key)
+	return ok && (content.stale || content.failure != "")
 }
 
 func (a *Adapter) Drop(ctx context.Context, workspaceID string) {
 	if !a.Active() {
 		return
 	}
-	u := a.unit(workspaceID)
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.dropped = true
-	for slot := range u.holds {
-		u.release(slot)
+	a.unit(workspaceID, "")
+	for _, u := range a.unitsOf(func(key unitKey) bool { return key.workspace == workspaceID }) {
+		u.mu.Lock()
+		u.dropped = true
+		u.releaseAll()
+		u.mu.Unlock()
+		a.mu.Lock()
+		delete(a.units, u.unitKey)
+		a.mu.Unlock()
 	}
 	if err := a.forgetChoices(ctx, workspaceID); err != nil {
 		a.logger.Warn("forget legacy selections", "workspace", workspaceID, "err", err)
 	}
-	a.mu.Lock()
-	delete(a.units, workspaceID)
-	a.mu.Unlock()
 }
 
 func (a *Adapter) OpenSlot(workspaceID, slot, owner string, opts OpenOpts) *ScreenSub {
 	opts.Owner, opts.Quiet = owner, true
-	sub, _ := a.screens.Open(NewScreenKey(workspaceID, slot, nil), opts)
+	sub, _ := a.screens.Open(NewScreenKey(workspaceID, "", slot, nil), opts)
 	a.follow(workspaceID, slot)
 	return sub
 }
 
 func (a *Adapter) slotPut(view SlotView) {
-	if a.screens.quiet(NewScreenKey(view.WorkspaceID, view.Slot, nil)) {
+	if view.Viewer == "" && a.screens.quiet(NewScreenKey(view.WorkspaceID, "", view.Slot, nil)) {
 		a.follow(view.WorkspaceID, view.Slot)
 	}
 }
@@ -113,11 +239,11 @@ func (a *Adapter) slotPut(view SlotView) {
 func (a *Adapter) follow(workspaceID, slot string) {
 	a.backing.Lock()
 	defer a.backing.Unlock()
-	view, ok := a.store.View(workspaceID, slot)
+	view, ok := a.store.View(workspaceID, slot, "")
 	if !ok {
 		return
 	}
-	key := NewScreenKey(workspaceID, slot, nil)
+	key := NewScreenKey(workspaceID, "", slot, nil)
 	err := a.screens.renderSlot(context.Background(), key, view.Owner, view.Tree)
 	if errors.Is(err, ErrInvalidTree) {
 		a.screens.Refuse(key)
@@ -130,26 +256,40 @@ func (a *Adapter) screenChanged(key ScreenKey) {
 	if !ok {
 		return
 	}
-	u := a.unit(key.Workspace)
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if h := u.holds[def.Legacy.Slot]; h != nil && h.key == key {
-		a.reconcileLocked(context.Background(), u)
+	for _, u := range a.unitsOf(func(of unitKey) bool { return of.workspace == key.Workspace }) {
+		u.mu.Lock()
+		if h := u.holds[def.Legacy.Slot]; h != nil && h.key == key {
+			a.reconcileLocked(context.Background(), u)
+		}
+		u.mu.Unlock()
 	}
 }
 
-func (a *Adapter) unit(workspaceID string) *legacyUnit {
+func (a *Adapter) unitsOf(match func(unitKey) bool) []*legacyUnit {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if u := a.units[workspaceID]; u != nil {
+	var units []*legacyUnit
+	for key, u := range a.units {
+		if match(key) {
+			units = append(units, u)
+		}
+	}
+	return units
+}
+
+func (a *Adapter) unit(workspaceID, viewer string) *legacyUnit {
+	key := unitKey{workspaceID, viewer}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if u := a.units[key]; u != nil {
 		return u
 	}
-	u := &legacyUnit{workspace: workspaceID, holds: map[string]*legacyHold{}, chosen: map[string]string{}}
+	u := &legacyUnit{unitKey: key, holds: map[string]*legacyHold{}, chosen: map[string]string{}}
 	if a.store.isDropped(workspaceID) {
 		u.dropped = true
 		return u
 	}
-	a.units[workspaceID] = u
+	a.units[key] = u
 	return u
 }
 
@@ -157,7 +297,12 @@ func (a *Adapter) reconcileLocked(ctx context.Context, u *legacyUnit) {
 	if u.dropped {
 		return
 	}
-	watched := a.store.Watched(u.workspace)
+	watched := a.store.Watched(u.workspace, u.viewer)
+	if u.viewer != "" && !watched {
+		u.releaseAll()
+		a.store.DropViewer(u.workspace, u.viewer)
+		return
+	}
 	for _, list := range a.legacy.lists {
 		detail, paired := a.legacy.details[list.Legacy.Slot]
 		if !list.legacyApplies(u.workspace, watched) {
@@ -179,7 +324,7 @@ func (a *Adapter) reconcileLocked(ctx context.Context, u *legacyUnit) {
 			}
 			a.writeLocked(ctx, u, detail, nil)
 			if listed {
-				if !a.detailShownLocked(u, detail) {
+				if first := u.viewer != "" && h.shown == ""; !first && !a.detailShownLocked(u, detail) {
 					row = h.shown
 				}
 				selected[detail.ID] = row
@@ -200,7 +345,7 @@ func (a *Adapter) detailShownLocked(u *legacyUnit, detail ScreenRoute) bool {
 }
 
 func (a *Adapter) holdLocked(u *legacyUnit, def ScreenRoute, params sdui.Params) *legacyHold {
-	key := NewScreenKey(u.workspace, def.ID, params)
+	key := NewScreenKey(u.workspace, def.ViewerOf(u.viewer), def.ID, params)
 	old := u.holds[def.Legacy.Slot]
 	if old != nil && old.key == key {
 		return old
@@ -221,15 +366,15 @@ func (a *Adapter) writeLocked(ctx context.Context, u *legacyUnit, def ScreenRout
 	if !ok {
 		return
 	}
-	view := SlotView{WorkspaceID: u.workspace, Slot: def.Legacy.Slot, Owner: def.Plugin}
+	view := SlotView{WorkspaceID: u.workspace, Viewer: u.viewer, Slot: def.Legacy.Slot, Owner: def.Plugin}
 	if content.stale {
-		a.store.clearSlot(view.WorkspaceID, view.Slot, view.Owner)
+		a.store.clearSlot(view)
 		h.written = legacyStamp{}
 		return
 	}
 	if content.tree == nil {
 		if content.failure != "" {
-			_, _ = a.store.refuse(ctx, view.WorkspaceID, view.Slot, view.Owner, errors.New(legacyRefused))
+			_, _ = a.store.refuse(ctx, view, errors.New(legacyRefused))
 		}
 		return
 	}
@@ -243,7 +388,9 @@ func (a *Adapter) writeLocked(ctx context.Context, u *legacyUnit, def ScreenRout
 		return
 	}
 	view.Tree, view.index = tree, indexOrNil(tree)
-	if _, err := a.store.put(ctx, view, 0); err != nil {
+	if _, err := a.store.put(ctx, view, 0); errors.Is(err, ErrViewerGone) {
+		return
+	} else if err != nil {
 		a.logger.Warn("write legacy slot", "slot", view.Slot, "err", err)
 		return
 	}
@@ -254,6 +401,12 @@ func (u *legacyUnit) release(slot string) {
 	if h := u.holds[slot]; h != nil {
 		h.sub.Close()
 		delete(u.holds, slot)
+	}
+}
+
+func (u *legacyUnit) releaseAll() {
+	for slot := range u.holds {
+		u.release(slot)
 	}
 }
 
@@ -283,8 +436,6 @@ func (s *ScreenStore) quiet(key ScreenKey) bool {
 	return in != nil && in.quiet
 }
 
-func (s *Store) clearSlot(workspaceID, slot, owner string) {
-	s.clear(func(key slotKey, view SlotView) bool {
-		return key == slotKey{workspaceID, slot} && view.Owner == owner
-	})
+func (s *Store) clearSlot(of SlotView) {
+	s.clear(func(key slotKey, view SlotView) bool { return key == of.key() && view.Owner == of.Owner })
 }

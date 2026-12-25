@@ -93,6 +93,7 @@ func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
 	router := plugin.NewRouter(h.Sup, plugin.WithTimeScale(Timeout))
 	require.NoError(t, control.Attach(h.Sup, router))
 	h.Srv.SetPluginControl(control)
+	h.Store.PerViewer(plugin.ViewerSlots(manifests)...)
 	h.Routes = internalsdui.NewRoutes(plugin.ScreenDefs(manifests))
 	h.Srv.SetUI(h.Store, internalsdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, slog.New(slog.DiscardHandler))...), h.Routes, h.Screens, router)
 	h.Sup.Start(context.Background(), manifests)

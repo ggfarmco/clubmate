@@ -59,9 +59,9 @@ type hub struct {
 
 	mu      sync.Mutex
 	streams map[*stream]struct{}
-	spaces  map[string]*space
+	spaces  map[spaceKey]*space
+	early   earlyUpdates
 	subs    map[string]screenSlot
-	orphans orphanFrames
 	closed  map[string]time.Time
 	opened  time.Time
 	used    time.Time
@@ -70,6 +70,7 @@ type hub struct {
 type stream struct {
 	id      string
 	device  string
+	token   string
 	path    string
 	probe   bool
 	opened  time.Time
@@ -86,20 +87,20 @@ type stream struct {
 }
 
 func newHub(changed func()) *hub {
-	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, streams: map[*stream]struct{}{}, spaces: map[string]*space{}, subs: map[string]screenSlot{}}
+	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, streams: map[*stream]struct{}{}, spaces: map[spaceKey]*space{}, subs: map[string]screenSlot{}}
 }
 
-func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream, bool) {
-	st := &stream{id: rand.Text(), device: device, path: path, probe: probe, events: make(chan pluginsdk.Event, streamBuffer), lagged: make(chan struct{}, 1), ui: newUIQueue(), ui2: newFrameQueue(), watch: map[string][]string{}, screens: map[string]phoneScreen{}, done: make(chan struct{})}
+func (h *hub) open(d device, path string, probe bool, valid func() bool) (*stream, bool) {
+	st := &stream{id: rand.Text(), device: d.ID, token: d.TokenHash, path: path, probe: probe, events: make(chan pluginsdk.Event, streamBuffer), lagged: make(chan struct{}, 1), ui: newUIQueue(), ui2: newFrameQueue(), watch: map[string][]string{}, screens: map[string]phoneScreen{}, done: make(chan struct{})}
 	h.mu.Lock()
 	if !valid() {
 		h.mu.Unlock()
 		return nil, false
 	}
-	first := !h.connectedLocked(device)
+	first := !h.connectedLocked(d.ID)
 	if !probe {
 		for other := range h.streams {
-			if other.device == device && other.path != path && !other.probe {
+			if other.device == d.ID && other.path != path && !other.probe {
 				other.stopWith(closeSwitched)
 			}
 		}
@@ -114,6 +115,10 @@ func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream,
 		h.changed()
 	}
 	return st, true
+}
+
+func (st *stream) of(device, token string) bool {
+	return st.device == device && st.token == token && !st.stopped()
 }
 
 func (h *hub) close(st *stream) ([]string, []phoneScreen) {
@@ -253,6 +258,15 @@ func (h *hub) connectedLocked(device string) bool {
 	return false
 }
 
+func (st *stream) stopped() bool {
+	select {
+	case <-st.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (st *stream) stop() {
 	st.stopWith(closeError)
 }
@@ -274,7 +288,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 	_ = rc.SetReadDeadline(time.Time{})
 	valid := func() bool { return s.devices.valid(d) }
 	path, probe := streamPath(r), r.URL.Query().Get(probeQuery) == "1"
-	st, ok := s.hub.open(d.ID, path, probe, valid)
+	st, ok := s.hub.open(d, path, probe, valid)
 	if !ok {
 		logEvent("auth", "device", logID(d.ID), "path", r.URL.Path, "err", "revoked")
 		writeError(w, http.StatusUnauthorized, codeUnauthorized, "unknown or revoked device token")

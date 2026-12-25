@@ -31,7 +31,7 @@ const (
 	discussLimit   = 50 * time.Second
 )
 
-type app struct {
+type appState struct {
 	h        *pluginsdk.Host
 	pub      publisher
 	titles   sessionTitles
@@ -174,7 +174,7 @@ var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryRe
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit, cmdid.FactoryDiscuss: discussLimit}
 
 func main() {
-	a := &app{now: time.Now, loaded: time.Now()}
+	a := &app{appState: &appState{now: time.Now, loaded: time.Now()}}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, UIEvent: a.uiEvent, Shutdown: a.shutdown})
 }
 
@@ -304,6 +304,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if a.guest != nil {
 		return nil, errWatchOnly
 	}
+	a = a.at(cmd.Viewer)
 	fn, ok := commands[cmd.ID]
 	if !ok {
 		fn, ok = teamCommands[cmd.ID]

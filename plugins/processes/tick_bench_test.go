@@ -34,7 +34,7 @@ func BenchmarkRenderJSON(b *testing.B) {
 	store := internalsdui.NewStore()
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := store.RenderJSON(context.Background(), "p", "processes.main", "processes", tree); err != nil {
+		if _, err := store.RenderJSON(context.Background(), "p", "processes.main", "", "processes", tree); err != nil {
 			b.Fatal(err)
 		}
 	}

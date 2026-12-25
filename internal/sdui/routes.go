@@ -19,6 +19,8 @@ const (
 	LegacyAlways  = "always"
 	LegacyWatched = "watched"
 
+	VaryViewer = "viewer"
+
 	maxParamBytes = 256
 )
 
@@ -31,6 +33,7 @@ type ScreenDef struct {
 	DetailOf     string     `json:"detailOf,omitempty"`
 	Presentation string     `json:"presentation,omitempty"`
 	Native       string     `json:"native,omitempty"`
+	Vary         string     `json:"vary,omitempty"`
 	Legacy       *LegacyDef `json:"legacy,omitempty"`
 }
 
@@ -90,6 +93,13 @@ func (r *Routes) Known(route string) bool {
 
 func (r *Routes) List() []ScreenRoute {
 	return slices.Clone(r.list)
+}
+
+func (d ScreenDef) ViewerOf(viewer string) string {
+	if d.Vary != VaryViewer {
+		return ""
+	}
+	return viewer
 }
 
 func (d ScreenDef) CheckParams(p sdui.Params) error {

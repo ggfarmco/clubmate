@@ -336,6 +336,9 @@ func (a *app) openGateSession(ctx context.Context, workspaceID, sid string) erro
 	if _, err := a.lookup(workspaceID, sid); err != nil {
 		return err
 	}
+	if pluginsdk.ViewerFrom(ctx) != "" {
+		return nil
+	}
 	if err := a.openSession(ctx, workspaceID, sid); err != nil {
 		return err
 	}

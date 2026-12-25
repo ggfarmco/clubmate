@@ -57,6 +57,8 @@ type Contributes struct {
 	Views     []View            `json:"views"`
 	Shortcuts []Shortcut        `json:"shortcuts"`
 	Screens   []sdui.ScreenDef  `json:"screens,omitempty"`
+
+	ViewerSlots []string `json:"viewerSlots,omitempty"`
 }
 
 type View struct {
@@ -108,6 +110,14 @@ func ScreenDefs(manifests []Manifest) []sdui.ScreenRoute {
 		}
 	}
 	return defs
+}
+
+func ViewerSlots(manifests []Manifest) []string {
+	var slots []string
+	for _, m := range manifests {
+		slots = append(slots, m.Contributes.ViewerSlots...)
+	}
+	return slots
 }
 
 func ViewDefs(manifests []Manifest, logger *slog.Logger) []sdui.ViewDef {
@@ -219,7 +229,21 @@ func (m Manifest) validate() error {
 	if err := m.validateScreens(); err != nil {
 		return err
 	}
+	if err := m.validateViewerSlots(); err != nil {
+		return err
+	}
 	return m.validateShortcuts()
+}
+
+func (m Manifest) validateViewerSlots() error {
+	for _, slot := range m.Contributes.ViewerSlots {
+		section, name := m.screenSection(slot)
+		view := slices.ContainsFunc(m.Contributes.Views, func(v View) bool { return v.Slot == slot })
+		if !view && (section.ID == "" || (!slices.Contains(fixedSlots, name) && !slices.Contains(section.Slots, name))) {
+			return invalid(m.Dir, "viewer slot %q is not a slot of this plugin", slot)
+		}
+	}
+	return nil
 }
 
 func namesListedSlot(slot string) bool {
@@ -250,6 +274,9 @@ func (m Manifest) validateScreens() error {
 			return invalid(m.Dir, "duplicate screen id %q", sc.ID)
 		}
 		parents[sc.ID] = sc.Parent
+		if sc.Vary != "" && sc.Vary != sdui.VaryViewer {
+			return invalid(m.Dir, "screen %q has invalid vary %q", sc.ID, sc.Vary)
+		}
 		if !slices.Contains(presentations, sc.Presentation) {
 			return invalid(m.Dir, "screen %q has invalid presentation %q", sc.ID, sc.Presentation)
 		}

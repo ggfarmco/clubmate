@@ -225,7 +225,7 @@ func (a *app) toCard(ctx context.Context, ws, card string) error {
 
 func (a *app) swapPage(ctx context.Context, ws, old, next string) error {
 	a.ui.mu.Lock()
-	h := &a.ui.pages(ws).hist
+	h := &a.here(ws).hist
 	if i := h.index(old); i >= 0 {
 		h.pages = append(h.pages[:i], next)
 	}

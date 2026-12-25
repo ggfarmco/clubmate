@@ -19,15 +19,15 @@ func (a *Adapter) Seed(ctx context.Context, workspaceID, slot, owner, row string
 	if a.kv == nil {
 		return false, nil
 	}
-	u := a.unit(workspaceID)
+	u := a.unit(workspaceID, "")
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.dropped {
 		return false, nil
 	}
-	_, found, err := a.kv.Get(ctx, coreStorage, choiceKey(workspaceID, slot))
+	_, found, err := a.kv.Get(ctx, coreStorage, choiceKey(u.unitKey, slot))
 	if err != nil || found {
 		return false, err
 	}
-	return true, a.chooseLocked(ctx, u, slot, row)
+	return true, a.chooseLocked(ctx, u, 0, slot, row)
 }

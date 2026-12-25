@@ -17,7 +17,7 @@ func newTestApp(t *testing.T) *app {
 }
 
 func newTestAppOn(t *testing.T, kv storage, now func() time.Time) *app {
-	a := &app{pub: &fakePublisher{}, now: now}
+	a := &app{appState: &appState{pub: &fakePublisher{}, now: now}}
 	a.store = newStore(kv, a.now)
 	a.tl = newTimeline(kv, a.now, a.boardOf)
 	a.shareParts(kv)

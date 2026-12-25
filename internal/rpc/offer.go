@@ -50,7 +50,7 @@ func (s *Server) pluginCommand(ctx context.Context, workspaceID, id string, args
 	return json.Unmarshal(res, out)
 }
 
-func (s *Server) offerPlace(ctx context.Context, u *uiState, p focusParams) (deliveredResult, error) {
+func (s *Server) offerPlace(ctx context.Context, u *uiState, p contract.FocusParams) (deliveredResult, error) {
 	caller := originFrom(ctx).caller
 	if caller == "" {
 		return deliveredResult{}, errNoOfferSession

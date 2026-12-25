@@ -57,7 +57,7 @@ func BenchmarkScreenPathAgentsMainAdapter(b *testing.B) {
 		return store, screens, internalsdui.NewAdapter(store, screens, sections, routes, nil, slog.New(slog.DiscardHandler))
 	}
 	slotRender := func(b *testing.B, store *internalsdui.Store, i int) {
-		_, err := store.RenderJSON(b.Context(), ws, "cron.status", screenOwner, trees[i%2])
+		_, err := store.RenderJSON(b.Context(), ws, "cron.status", "", screenOwner, trees[i%2])
 		require.NoError(b, err)
 	}
 	frameOf := func(b *testing.B, sub *internalsdui.ScreenSub, buf []byte) []byte {
@@ -88,9 +88,9 @@ func BenchmarkScreenPathAgentsMainAdapter(b *testing.B) {
 	})
 	b.Run("screen as a slot", func(b *testing.B) {
 		_, screens, adapter := rig()
-		adapter.Sync(ws)
+		adapter.Sync(ws, "")
 		for i := 0; b.Loop(); i++ {
-			_, err := screens.Render(b.Context(), internalsdui.NewScreenKey(ws, listRoute, nil), screenOwner, append(append([]byte(`{"meta":{},"tree":`), trees[i%2]...), '}'))
+			_, err := screens.Render(b.Context(), internalsdui.NewScreenKey(ws, "", listRoute, nil), screenOwner, append(append([]byte(`{"meta":{},"tree":`), trees[i%2]...), '}'))
 			require.NoError(b, err)
 		}
 	})

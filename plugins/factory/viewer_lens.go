@@ -249,7 +249,7 @@ func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 		g.docs[d.Card+"/"+d.Step] = papersOf(d.Docs)
 	}
 
-	v := &app{now: main.now, exec: noExecutor{}, ui: main.ui, prs: newPRs(), uiHost: main.uiHost, people: newRosters(), notes: newNoteCache(), engines: main.engines, editors: main.editors, guest: g}
+	v := &app{appState: &appState{now: main.now, exec: noExecutor{}, ui: main.ui, prs: newPRs(), uiHost: main.uiHost, people: newRosters(), notes: newNoteCache(), engines: main.engines, editors: main.editors, guest: g}}
 	refuse := func(context.Context, string, string) error { return errWatchOnly }
 	v.store = newStore(noStorage{}, main.now)
 	v.store.guard = refuse

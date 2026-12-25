@@ -773,7 +773,7 @@ func (b *backlog) openOwner(ctx context.Context, workspaceID, owner string) erro
 
 func (b *backlog) reveal(ctx context.Context, workspaceID string, id int) error {
 	t, err := b.store.get(ctx, workspaceID, id)
-	if err != nil {
+	if err != nil || pluginsdk.ViewerFrom(ctx) != "" {
 		return err
 	}
 	w := b.workspace(workspaceID)

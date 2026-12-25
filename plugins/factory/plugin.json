@@ -33,6 +33,7 @@
         ],
         "parent": "factory.home",
         "detailOf": "factory.home",
+        "vary": "viewer",
         "legacy": {
           "slot": "factory.main",
           "param": "id",

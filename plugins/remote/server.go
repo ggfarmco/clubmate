@@ -68,6 +68,7 @@ type server struct {
 	relayAlert relayAlert
 	pushBudget time.Duration
 
+	pairMu   sync.Mutex
 	uiMu     sync.Mutex
 	sections map[string][]string
 
@@ -222,7 +223,7 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, codePairingFailed, "the pairing code is wrong, expired or already used")
 		return
 	}
-	token, ticket, err := s.devices.add(r.Context(), req.Device)
+	token, ticket, err := s.pairDevice(r.Context(), req.Device)
 	if err != nil {
 		s.pairing.reopen(gen)
 		writeError(w, http.StatusInternalServerError, codeFailed, err.Error())
@@ -237,6 +238,31 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 	_ = s.syncTickets(r.Context(), s.pairing.ticketHash())
 	onReplySent(r.Context(), func() { _ = s.syncTickets(context.Background()) })
 	writeJSON(w, http.StatusOK, pairResponse{Token: token, Computer: s.identity.get(), RelayTicket: ticket})
+}
+
+func (s *server) pairDevice(ctx context.Context, info deviceInfo) (token, ticket string, err error) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	revoking, err := s.devices.revoking(ctx, info.ID)
+	if err == nil && revoking {
+		err = s.finishRevoke(ctx, info.ID)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	pairing, err := s.devices.nextPairing(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	tell, cancel := context.WithTimeout(ctx, pairWait)
+	defer cancel()
+	if err = s.backend.PairViewer(tell, info.ID, pairing); err == nil {
+		token, ticket, err = s.devices.add(ctx, info, pairing)
+	}
+	if err != nil {
+		s.devices.renumber(info.ID, pairing)
+	}
+	return token, ticket, err
 }
 
 func (s *server) syncTickets(ctx context.Context, keep ...string) error {
@@ -283,14 +309,29 @@ func (s *server) ticketSet(keep ...string) []tunnelrelay.Ticket {
 }
 
 func (s *server) revoke(ctx context.Context, id string) error {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
 	if err := s.devices.revoke(ctx, id); err != nil {
 		return err
 	}
 	s.hub.revoke(id)
+	err := s.devices.persist(ctx, id)
+	if err == nil {
+		if err := s.forgetViewer(ctx, id); err != nil {
+			logEvent("forget device", "device", logID(id), "err", err.Error())
+		}
+	}
 	s.changed()
 	s.relayDevicesChanged(ctx)
 	_ = s.syncTickets(ctx)
-	return nil
+	return err
+}
+
+func (s *server) finishRevoke(ctx context.Context, id string) error {
+	if err := s.devices.persist(ctx, id); err != nil {
+		return err
+	}
+	return s.forgetViewer(ctx, id)
 }
 
 func (s *server) authed(next authedHandler) http.HandlerFunc {
@@ -307,7 +348,7 @@ func (s *server) authed(next authedHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "unknown or revoked device token")
 			return
 		}
-		next(w, r.WithContext(withDevice(r.Context(), d)), d)
+		next(w, r.WithContext(pluginsdk.WithViewer(withDevice(r.Context(), d), d.ID)), d)
 	}
 }
 
@@ -382,7 +423,7 @@ func (s *server) call(ctx context.Context, d device, req rpcRequest) (any, error
 		if err := decodeParams(req.Params, &p); err != nil {
 			return nil, err
 		}
-		return s.uiGet(ctx, p)
+		return s.uiGet(ctx, d, p)
 	case "uiEvent":
 		var p uiEventRequest
 		if err := decodeParams(req.Params, &p); err != nil {

@@ -18,10 +18,12 @@ type backend interface {
 	Head(ctx context.Context) (int64, error)
 	Version(ctx context.Context) (string, error)
 	UISections(ctx context.Context) ([]json.RawMessage, error)
-	UIGet(ctx context.Context, workspace string) ([]pluginsdk.SlotView, error)
+	UIGet(ctx context.Context, workspace, viewer string, slots ...string) ([]pluginsdk.SlotView, error)
 	UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error)
 	UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error)
 	UIUnsubscribe(ctx context.Context, sub string) error
+	ForgetViewer(ctx context.Context, viewer string, pairing int64) error
+	PairViewer(ctx context.Context, viewer string, pairing int64) error
 	UIScreens(ctx context.Context) ([]json.RawMessage, error)
 	UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error)
 	UIClose(ctx context.Context, sub string) error
@@ -95,8 +97,8 @@ func (b hostBackend) UISections(ctx context.Context) ([]json.RawMessage, error) 
 	return b.host.UISections(ctx)
 }
 
-func (b hostBackend) UIGet(ctx context.Context, workspace string) ([]pluginsdk.SlotView, error) {
-	return b.host.UIGet(ctx, workspace)
+func (b hostBackend) UIGet(ctx context.Context, workspace, viewer string, slots ...string) ([]pluginsdk.SlotView, error) {
+	return b.host.UIGet(ctx, workspace, viewer, slots...)
 }
 
 func (b hostBackend) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error) {
@@ -109,6 +111,14 @@ func (b hostBackend) UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (
 
 func (b hostBackend) UIUnsubscribe(ctx context.Context, sub string) error {
 	return b.host.UIUnsubscribe(ctx, sub)
+}
+
+func (b hostBackend) ForgetViewer(ctx context.Context, viewer string, pairing int64) error {
+	return b.host.Call(ctx, "ui.viewer.forget", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
+}
+
+func (b hostBackend) PairViewer(ctx context.Context, viewer string, pairing int64) error {
+	return b.host.Call(ctx, "ui.viewer.pair", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
 }
 
 func (b hostBackend) UIScreens(ctx context.Context) ([]json.RawMessage, error) {

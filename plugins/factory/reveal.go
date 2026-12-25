@@ -49,6 +49,9 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	case !pageIDForm.MatchString(page) || len(page) > maxPageIDBytes:
 		return nil, errRevealPage
 	}
+	if cmd.Viewer != "" {
+		return nil, nil
+	}
 	if isNeeds(page) {
 		page = pageNeeds
 	}

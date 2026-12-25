@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/repocache"
 )
@@ -502,6 +503,9 @@ func (a *app) closeReviewer(ctx context.Context, s *session) {
 func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from string) error {
 	if _, err := a.lookup(workspaceID, reviewer); err != nil {
 		return err
+	}
+	if pluginsdk.ViewerFrom(ctx) != "" {
+		return nil
 	}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()

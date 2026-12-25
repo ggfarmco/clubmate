@@ -180,11 +180,11 @@ func (a *app) fillLink(ws, text string, turn int) {
 
 func (a *app) goNext(ctx context.Context, ws, id string) bool {
 	a.ui.mu.Lock()
-	p := a.ui.pages(ws)
-	next := p.forms[id].Next
-	front := slices.Contains(p.views, id)
+	s := a.here(ws)
+	next := s.forms[id].Next
+	front := slices.Contains(a.ui.pages(ws).views, id)
 	if next != "" {
-		delete(p.forms, id)
+		delete(s.forms, id)
 	}
 	a.ui.mu.Unlock()
 	if next == "" || !front {

@@ -416,6 +416,9 @@ func (a *app) open(ctx context.Context, workspaceID, id string) error {
 	if !pageID(id) {
 		return a.reveal(ctx, workspaceID, id, a.openSession)
 	}
+	if pluginsdk.ViewerFrom(ctx) != "" {
+		return nil
+	}
 	a.setSection(workspaceID, sectionID)
 	if err := a.selectPage(ctx, workspaceID, id); err != nil {
 		return err
