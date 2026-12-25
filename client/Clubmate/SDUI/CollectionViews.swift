@@ -850,7 +850,7 @@ struct TreeNodeView: View {
             ListBack(item: row.item, titled: row.list == .openTitled, cursor: cursor, action: action)
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: active && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.macTone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, second: row.item.second, lines: row.item.lines > 1 ? labelLines(row) : nil, plain: grouped, fold: grouped && row.item.foldable ? row.item.expanded : nil, foldTap: { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon && !grouped, keyCap: digit, wordEms: TreeWords.ems, action: action) {
+            ItemRow(item: row.item.item, selected: selected, active: active, soft: soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.macTone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, second: row.item.second, lines: row.item.lines > 1 ? labelLines(row) : nil, plain: grouped, fold: grouped && row.item.foldable ? row.item.expanded : nil, foldTap: { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon && !grouped, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 if !grouped {
                     Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
                         dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
@@ -1218,6 +1218,7 @@ struct ItemRow<Leading: View>: View {
     let item: SDUIItem
     let selected: Bool
     var active = true
+    var soft = false
     var cursor = false
     var muted = false
     var faint = false
@@ -1413,7 +1414,7 @@ struct ItemRow<Leading: View>: View {
         .frame(height: thin ? theme.rowHeightThin : theme.rowHeight(lines: lines ?? 1, under: under != nil || item.caption != nil))
         .background(alignment: .leading) { if !plain { guides } }
         .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
-        .modifier(RowChrome(selected: selected, active: active, cursor: cursor, inside: inside, hovering: $hovering, action: action))
+        .modifier(RowChrome(selected: selected, active: active, cursor: cursor, soft: soft, inside: inside, hovering: $hovering, action: action))
     }
 
     private var under: String? { second ?? (lines == nil ? nil : item.detail) }

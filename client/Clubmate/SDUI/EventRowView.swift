@@ -159,12 +159,14 @@ struct RowChrome: ViewModifier {
     let selected: Bool
     let active: Bool
     let cursor: Bool
+    var soft = false
     var inside = false
     @Binding var hovering: Bool
     let action: () -> Void
 
     @Environment(\.theme) private var theme
     @Environment(\.rowOutset) private var outset
+    @Environment(\.sidebarSlot) private var sidebarSlot
 
     func body(content: Content) -> some View {
         content
@@ -173,7 +175,7 @@ struct RowChrome: ViewModifier {
                 if cursor && !selected { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
             }
             .overlay(alignment: .leading) {
-                if selected && active { theme.accent.frame(width: 2).offset(x: -outset) }
+                if selected && !soft && (active || sidebarSlot != nil) { theme.accent.frame(width: 2).offset(x: -outset) }
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
@@ -181,7 +183,7 @@ struct RowChrome: ViewModifier {
     }
 
     private var background: Color {
-        if selected { return active ? theme.selected : theme.selectedIdle }
+        if selected { return active && !soft ? theme.selected : theme.selectedIdle }
         if inside { return theme.selectedIdle }
         return hovering ? theme.hover : .clear
     }

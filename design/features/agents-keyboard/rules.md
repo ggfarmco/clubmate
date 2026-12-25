@@ -42,7 +42,7 @@ Measured in the test app before the round (which handler takes `ui key esc`; the
 
 Ruling (`boards/round2.html`, boards `boards/r2-*.dc.html`, final handoff `r2-Handoff.dc.html`):
 
-- Every Agents pane (tree, transcript, composer, cards, aside, 640 drawer) takes every Esc, also where there is nothing to step out of; the status bar then says why ("No session open · ↩ open · ⌘N new"). A row click gives the tree key focus; a click in the transcript focuses that block. Full screen ends only with ⌃⌘F, Globe F or the green button. Other sections keep today's Esc.
+- Every Agents pane (tree, transcript, composer, cards, aside, 640 drawer) takes every Esc, also where there is nothing to step out of; the status bar then says why ("No session open · ↩ open · ⌘N new"). A row click gives the keys to what opens, the prompt (since 10 Dec 2026), and the open row keeps its accent bar; a click in the transcript focuses that block. Full screen ends only with ⌃⌘F, Globe F or the green button. Other sections keep today's Esc.
 - A way out that is not Esc: ⌥⌘← ↑ ↓ → go straight to a pane, also from the composer. ⌃[ is an Esc alias.
 - ⌘O stays Open Folder…; "open in nvim" on a focused file block is gf. The diff card prints gf only while its block has the bar.
 - The "⌘. stops" hint shows for 4 s, the first 20 times on a device that Esc leaves a running turn's prompt.
