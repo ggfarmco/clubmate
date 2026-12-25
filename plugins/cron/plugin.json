@@ -40,7 +40,7 @@
             "every": {"type": "string", "description": "Repeat interval as a Go duration, at least 1m, e.g. 1m, 15m, 2h."},
             "at": {"type": "string", "description": "Run once at this RFC 3339 time, e.g. 2026-10-31T09:00:00+01:00; the job deletes itself after a run that went well; one that failed stays, paused, with its error."},
             "in": {"type": "string", "description": "Run once after this Go duration from now, e.g. 30m; then as for at."},
-            "owner": {"type": "string", "enum": ["self", "none"], "default": "self", "description": "self (default): the job belongs to your agent session, fires as you and is deleted when your session is closed. none: the job outlives your session and fires with no caller (an agents.new then starts a top-level session). Jobs created by the user have no owner."},
+            "owner": {"type": "string", "enum": ["self", "none"], "default": "self", "description": "self (default): the job belongs to your agent session, fires as you and is deleted when your session is closed. none: the job outlives your session and fires with no caller (an agents_new then starts a top-level session). Jobs created by the user have no owner."},
             "missed": {"type": "string", "enum": ["once", "skip"], "description": "What to do with runs missed while the Mac slept or Clubmate was down: once runs it once when back, skip drops it. Default skip for a job with an owner, once otherwise."}
           },
           "required": ["name", "command"]
@@ -74,7 +74,7 @@
         "title": "Show cron job",
         "hidden": true,
         "agent": true,
-        "description": "Show one cron job with its last 100 runs: history [{at, status, reason?, result?, target?}] (target: the session an agents.prompt run prompted) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, missed, previous run still running, owner gone, owner unknown; skips are not failures). Non-destructive.",
+        "description": "Show one cron job with its last 100 runs: history [{at, status, reason?, result?, target?}] (target: the session an agents_prompt run prompted) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, missed, previous run still running, owner gone, owner unknown; skips are not failures). Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Job id (cj_…)."}
@@ -87,7 +87,7 @@
         "title": "Update cron job",
         "hidden": true,
         "agent": true,
-        "description": "Change a cron job; only the given fields change. Any of cron, timezone, every, at, in replaces the whole schedule (give exactly one of cron, every, at, in) and recomputes the next run. command and args are checked like in cron.add. An agent may change only jobs owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the job. Non-destructive.",
+        "description": "Change a cron job; only the given fields change. Any of cron, timezone, every, at, in replaces the whole schedule (give exactly one of cron, every, at, in) and recomputes the next run. command and args are checked like in cron_add. An agent may change only jobs owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the job. Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Job id (cj_…)."},
@@ -109,7 +109,7 @@
         "title": "Pause cron job",
         "hidden": true,
         "agent": true,
-        "description": "Stop a cron job from firing until cron.resume. An agent may pause only jobs owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the job. Non-destructive.",
+        "description": "Stop a cron job from firing until cron_resume. An agent may pause only jobs owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the job. Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Job id (cj_…)."},

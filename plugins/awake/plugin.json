@@ -179,7 +179,7 @@
         "title": "Hold the Mac awake",
         "hidden": true,
         "agent": true,
-        "description": "Keep the Mac awake for a long build or run, then release it with awake.release. The hold ends by itself after minutes (default 60, at most 720), when the process pid exits, or when your session closes. Returns {hold, until}.",
+        "description": "Keep the Mac awake for a long build or run, then release it with awake_release. The hold ends by itself after minutes (default 60, at most 720), when the process pid exits, or when your session closes. Returns {hold, until}.",
         "args": {
           "properties": {
             "reason": {
@@ -221,7 +221,7 @@
         "title": "Release the Mac",
         "hidden": true,
         "agent": true,
-        "description": "End a hold made with awake.hold.",
+        "description": "End a hold made with awake_hold.",
         "args": {
           "properties": {
             "hold": {

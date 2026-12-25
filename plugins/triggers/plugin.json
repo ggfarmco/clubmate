@@ -29,7 +29,7 @@
         "args": {
           "properties": {
             "name": {"type": "string", "description": "Short human name of the trigger."},
-            "on": {"type": "string", "description": "Bus topic to listen to, e.g. agents.turn, a prefix pattern, e.g. event.*, or a comma-separated list of those; * alone is not allowed. triggers.emit {name} publishes event.<name>."},
+            "on": {"type": "string", "description": "Bus topic to listen to, e.g. agents.turn, a prefix pattern, e.g. event.*, or a comma-separated list of those; * alone is not allowed. triggers_emit {name} publishes event.<name>."},
             "match": {"type": "string", "description": "Payload filter as JSON text (a string holding a JSON object): every key, a dotted path into the event payload, must equal its value."},
             "command": {"type": "string", "description": "Id of the agent-visible command to call, e.g. agents.prompt or agents.new."},
             "args": {"type": "string", "default": "{}", "description": "Arguments of the command as JSON text, e.g. {\"session\":\"<id>\",\"text\":\"{{payload.session}} finished\"}; default {}."},
@@ -56,7 +56,7 @@
         "title": "Show trigger",
         "hidden": true,
         "agent": true,
-        "description": "Show one trigger with its last 100 runs: history [{at, topic, seq, status, reason?, result?, target?, chain?}] (target: the session an agents.prompt run prompted; chain: the session, cron job or trigger that led to the event) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, previous run still running, owner gone, owner unknown, emitted by another agent session; skips are not failures). Non-destructive.",
+        "description": "Show one trigger with its last 100 runs: history [{at, topic, seq, status, reason?, result?, target?, chain?}] (target: the session an agents_prompt run prompted; chain: the session, cron job or trigger that led to the event) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, previous run still running, owner gone, owner unknown, emitted by another agent session; skips are not failures). Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Trigger id (tr_…)."}
@@ -69,7 +69,7 @@
         "title": "Update trigger",
         "hidden": true,
         "agent": true,
-        "description": "Change a trigger; only the given fields change; match \"\" or \"{}\" drops the filter. command and args are checked like in triggers.add. An agent may change only triggers owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the trigger. Non-destructive.",
+        "description": "Change a trigger; only the given fields change; match \"\" or \"{}\" drops the filter. command and args are checked like in triggers_add. An agent may change only triggers owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the trigger. Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Trigger id (tr_…)."},
@@ -89,7 +89,7 @@
         "title": "Pause trigger",
         "hidden": true,
         "agent": true,
-        "description": "Stop a trigger from firing until triggers.resume. An agent may pause only triggers owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the trigger. Non-destructive.",
+        "description": "Stop a trigger from firing until triggers_resume. An agent may pause only triggers owned or created by itself or its child sessions, or ones a plugin added (createdBy plugin:<id>). Returns the trigger. Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Trigger id (tr_…)."}
@@ -128,7 +128,7 @@
         "title": "Emit event",
         "hidden": true,
         "agent": true,
-        "description": "Publish the bus event event.<name> in this workspace, with payload plus workspace set to this workspace and by set to your agent session; an owned trigger whose args use placeholders ignores events emitted by sessions other than its owner and the owner's descendants; triggers listening on it fire. A name under graph. is refused unless it is graph.<run>.<node> of the agent node your session is. Schedule it with cron.add to run triggers on a timer. Returns {topic, seq}. Non-destructive.",
+        "description": "Publish the bus event event.<name> in this workspace, with payload plus workspace set to this workspace and by set to your agent session; an owned trigger whose args use placeholders ignores events emitted by sessions other than its owner and the owner's descendants; triggers listening on it fire. A name under graph. is refused unless it is graph.<run>.<node> of the agent node your session is. Schedule it with cron_add to run triggers on a timer. Returns {topic, seq}. Non-destructive.",
         "args": {
           "properties": {
             "name": {"type": "string", "description": "Event name: lowercase dot-separated words, e.g. nightly or build.done; the topic is event.<name>."},
