@@ -36,6 +36,7 @@ type UIEvent struct {
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
 	Modifiers   []string        `json:"modifiers,omitempty"`
+	Front       string          `json:"front,omitempty"`
 	Route       string          `json:"route,omitempty"`
 	Params      sdui.Params     `json:"params,omitempty"`
 	RequestID   string          `json:"requestId,omitempty"`

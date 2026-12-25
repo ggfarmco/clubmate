@@ -85,6 +85,7 @@ public struct UIEvent: Codable, Sendable, Equatable {
     public let action: String
     public let value: JSONValue
     public let modifiers: [String]?
+    public var front: String?
 
     public init(workspaceId: String, slot: String, nodeId: String, action: String, value: JSONValue = .null, modifiers: [String]? = nil) {
         self.workspaceId = workspaceId

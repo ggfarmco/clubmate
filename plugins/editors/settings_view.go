@@ -43,9 +43,9 @@ func (a *app) settingsEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk
 	}
 	switch ev.Action {
 	case actAsk + launch.ForFiles:
-		return nil, a.launch.AskAgent(ctx, launch.Who{User: true}, ev.WorkspaceID, launch.ForFiles)
+		return nil, a.launch.AskAgentAt(ctx, ev.Front, launch.ForFiles)
 	case actAsk + launch.ForReviews:
-		return nil, a.launch.AskAgent(ctx, launch.Who{User: true}, ev.WorkspaceID, launch.ForReviews)
+		return nil, a.launch.AskAgentAt(ctx, ev.Front, launch.ForReviews)
 	}
 	var value string
 	if err := json.Unmarshal(ev.Value, &value); err != nil {

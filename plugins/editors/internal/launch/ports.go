@@ -63,7 +63,7 @@ type Workspaces interface {
 	AgentWorktree(ctx context.Context, workspace, session string) (string, error)
 	Shown(ctx context.Context, workspace string) (root string, err error)
 	Locate(ctx context.Context, workspace, path string) (root string, err error)
-	Front(ctx context.Context) (workspace string, ok bool)
+	Show(ctx context.Context, workspace string) error
 }
 
 type Agents interface {

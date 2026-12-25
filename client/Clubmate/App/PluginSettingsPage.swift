@@ -197,14 +197,24 @@ struct PluginSlot: View {
     let plugins: SettingsPlugins
     var group: String?
 
+    @Environment(AppModel.self) private var app
+
     var body: some View {
         let slot = SettingsPage.slot(plugin: plugin.id)
         if let store = plugins.store, let view = store.slot(slot), page.drawnByPlugin {
-            PluginDrawnPage(tree: view.tree, slot: slot, rev: view.rev) { [store] event in await store.send(event) }
+            PluginDrawnPage(tree: view.tree, slot: slot, rev: view.rev, send: sink(store))
         } else if let store = plugins.store, let view = store.slot(slot) {
-            SDUISettingsRows(page: page, tree: view.tree, slot: slot, rev: view.rev, send: { [store] event in await store.send(event) }, group: group)
+            SDUISettingsRows(page: page, tree: view.tree, slot: slot, rev: view.rev, send: sink(store), group: group)
         } else if plugin.declaresSettings, group == nil {
             ProgressView().controlSize(.small).padding(.horizontal, SettingsMetrics.inset)
+        }
+    }
+
+    private func sink(_ store: WorkspaceUIStore) -> UIEventSink {
+        { [app, store] event in
+            var event = event
+            event.front = await app.windows.activeWorkspace
+            return await store.send(event)
         }
     }
 }

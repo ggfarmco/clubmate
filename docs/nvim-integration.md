@@ -18,7 +18,7 @@ VS Code and lazygit were plugins until December 2026. A Mac that had only VS Cod
 
 - Files open in Neovim, in an editor found on this Mac (VS Code, Cursor, Zed, a JetBrains editor) or with the user's own command, in a Clubmate terminal or in its own window. Reviews open in Neovim or with a command, always in a Clubmate terminal.
 - A command is split into words once and no shell runs. A file command needs `{file}` and may use `{line}`, `{col}` and `{root}`; a review command may use `{range}`, `{base}`, `{head}` and `{root}`. While a typed command does not work, the row says why and the former choice goes on.
-- "Ask an agent" starts a session that finds the command. The agent offers it with `editors_choose`; only the user's press on the card sets it.
+- "Ask an agent" starts a session that finds the command. It opens in the workspace of the window the user was in last, and that window comes to the front. The agent offers it with `editors_choose`; only the user's press on the card sets it.
 - An editor outside Clubmate starts only from the user's press on this Mac. A press on the phone answers `offer.go opens in VS Code. Open it on the Mac.`; an agent makes an offer card; a cron job, a trigger and a graph step start none. A program in a Clubmate terminal also starts from the phone, and the Mac's screen stays.
 - An editor that is gone from the Mac is named in the message, which leads to these settings. Nothing else opens in its place.
 - Clubmate knows the unsaved files of an editor only when it is connected and announces them ([editor protocol](editor-protocol.md)). Else a branch switch does not wait for it, and the caption says so.

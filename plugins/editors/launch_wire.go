@@ -139,10 +139,6 @@ func (d workspaceDesk) Locate(ctx context.Context, workspace, path string) (stri
 	return root, nil
 }
 
-func (d workspaceDesk) Front(ctx context.Context) (string, bool) {
-	front, err := d.h.Presence(ctx)
-	if err != nil || len(front) == 0 {
-		return "", false
-	}
-	return front[0], true
+func (d workspaceDesk) Show(ctx context.Context, workspace string) error {
+	return d.h.OpenWorkspace(ctx, workspace)
 }

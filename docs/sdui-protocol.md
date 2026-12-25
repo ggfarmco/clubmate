@@ -286,6 +286,10 @@ Every one of these props is optional and a client that does not know them ignore
 
 `ui.event` takes `modifiers`, the keys held during a click: an array of `opt`, `cmd`, `shift`, `ctrl`, sent only when one is held. The Mac sends it with a `button` click and a tree item's `add`; the plugin decides what a held key does (⌥ on a + of the Agents sidebar opens New session in…). Other events and other clients send none.
 
+### Front workspace
+
+`ui.event` takes `front`, the workspace of the window the user was in last. The Mac sends it with each event of a plugin's page in Settings, which has no workspace of its own; it is absent when no workspace is open, and other clients send none. A plugin starts there what a Settings button starts (`pluginsdk.UIEvent.Front`).
+
 ### Sender
 
 The core writes `via` on a `ui.event`, over what the caller gave: the plugin id of the calling connection (`""` for the app and the CLI). It refuses the call from a process below an agent. A page that is only for the user refuses an event with `agent`, `caller`, `device` or a `via`.

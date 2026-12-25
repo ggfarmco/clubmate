@@ -105,12 +105,15 @@ func (s *Service) AskAgent(ctx context.Context, who Who, workspace, what string)
 		return errUserAsks
 	}
 	if workspace == "" {
-		front, ok := s.ports.Workspaces.Front(ctx)
-		if !ok {
-			return errNoWorkspace
-		}
-		workspace = front
+		return errNoWorkspace
 	}
 	title, prompt := askText(what)
 	return s.ports.Agents.Ask(ctx, workspace, title, prompt)
+}
+
+func (s *Service) AskAgentAt(ctx context.Context, front, what string) error {
+	if err := s.AskAgent(ctx, Who{User: true}, front, what); err != nil {
+		return err
+	}
+	return s.ports.Workspaces.Show(ctx, front)
 }
