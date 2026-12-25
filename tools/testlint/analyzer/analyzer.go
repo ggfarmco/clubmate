@@ -36,9 +36,7 @@ var testifyBounds = map[string]bool{
 }
 
 var allowedSleepers = map[string]bool{
-	"clubmate/internal/cli.syncBuffer.Write":       true,
-	"clubmate/internal/sessionhost.throttled.Read": true,
-	"clubmate/internal/macui.instance.eventually":  true,
+	"clubmate/internal/macui.instance.eventually": true,
 }
 
 var testifyWaits = map[string]bool{

@@ -169,17 +169,17 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	logError("render", a.renderWorkspace(ctx, ev.Workspace))
 }
 
-func subscribeWorkspaces(ctx context.Context, h *pluginsdk.Host) error {
+func subscribeWorkspaces(ctx context.Context, h *pluginsdk.Host) (since int64, err error) {
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, topic := range []string{contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return ready.Seq, nil
 }
 
 func decodeString(ev pluginsdk.UIEvent) string {

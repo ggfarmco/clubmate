@@ -23,6 +23,8 @@ const (
 	taskLookupTimeout = 10 * time.Second
 )
 
+var taskRetries = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute}
+
 type cardLink = docrender.CardLink
 
 type numbered struct {
@@ -37,6 +39,7 @@ type taskLookups struct {
 	pending map[string]map[*session]bool
 	noCards map[string]map[*session]bool
 	running map[string]bool
+	failed  map[string]int
 	cards   cardcall.Cards
 }
 
@@ -53,6 +56,7 @@ func (a *app) wantTasks(workspaceID string, s *session) {
 	defer t.mu.Unlock()
 	if t.pending == nil {
 		t.pending, t.noCards, t.running = map[string]map[*session]bool{}, map[string]map[*session]bool{}, map[string]bool{}
+		t.failed = map[string]int{}
 	}
 	a.lookupLocked(workspaceID, map[*session]bool{s: true})
 }
@@ -85,6 +89,13 @@ func (a *app) cardsEvent(ev pluginsdk.Event) {
 	}
 }
 
+func (t *taskLookups) keepLocked(workspaceID string, sessions map[*session]bool) {
+	if t.noCards[workspaceID] == nil {
+		t.noCards[workspaceID] = map[*session]bool{}
+	}
+	maps.Copy(t.noCards[workspaceID], sessions)
+}
+
 func (a *app) lookupTasks(workspaceID string) {
 	t := &a.taskLookups
 	for {
@@ -102,15 +113,24 @@ func (a *app) lookupTasks(workspaceID string) {
 			fmt.Fprintln(os.Stderr, "agents: task links:", err)
 			t.mu.Lock()
 			delete(t.running, workspaceID)
+			t.keepLocked(workspaceID, batch)
+			if n := t.failed[workspaceID]; n < len(taskRetries) {
+				t.failed[workspaceID] = n + 1
+				time.AfterFunc(taskRetries[n], func() {
+					t.mu.Lock()
+					defer t.mu.Unlock()
+					sessions := t.noCards[workspaceID]
+					delete(t.noCards, workspaceID)
+					a.lookupLocked(workspaceID, sessions)
+				})
+			}
 			t.mu.Unlock()
 			return
 		}
 		t.mu.Lock()
+		delete(t.failed, workspaceID)
 		if found.again {
-			if t.noCards[workspaceID] == nil {
-				t.noCards[workspaceID] = map[*session]bool{}
-			}
-			maps.Copy(t.noCards[workspaceID], batch)
+			t.keepLocked(workspaceID, batch)
 		} else {
 			maps.Copy(batch, t.noCards[workspaceID])
 			delete(t.noCards, workspaceID)

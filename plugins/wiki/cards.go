@@ -120,9 +120,9 @@ func (w *wiki) wantedCards(ctx context.Context, workspaceID, page string, asked 
 	return ids, nil
 }
 
-func (w *wiki) attach(ctx context.Context, cmd pluginsdk.CommandRun, place factoryapi.PinPlace, cards []string, auto bool) string {
+func (w *wiki) attach(ctx context.Context, cmd pluginsdk.CommandRun, place factoryapi.PinPlace, cards []string, auto bool) (note string, failed bool) {
 	if len(cards) == 0 {
-		return ""
+		return "", false
 	}
 	ctx, cancel := context.WithTimeout(ctx, attachTimeout)
 	defer cancel()
@@ -130,15 +130,15 @@ func (w *wiki) attach(ctx context.Context, cmd pluginsdk.CommandRun, place facto
 	err := w.h.RunCommandFor(ctx, cmd.Caller, cmdid.FactoryAttach, cmd.WorkspaceID, factoryapi.Attach{Cards: cards, PinPlace: place, Auto: auto}, &out)
 	switch {
 	case auto && factoryapi.Off(err):
-		return ""
+		return "", false
 	case err != nil:
-		return "The page is written, but its cards are not attached: " + err.Error()
+		return "The page is written, but its cards are not attached: " + err.Error(), true
 	case auto || len(out.Skipped) == 0:
-		return ""
+		return "", false
 	}
 	why := make([]string, 0, len(out.Skipped))
 	for _, s := range out.Skipped {
 		why = append(why, s.Card+": "+s.Why)
 	}
-	return "Not attached: " + strings.Join(why, "; ")
+	return "Not attached: " + strings.Join(why, "; "), false
 }

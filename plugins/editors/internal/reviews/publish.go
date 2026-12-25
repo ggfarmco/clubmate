@@ -120,7 +120,9 @@ func (s *Service) tellFront(at seat) {
 	}
 	s.mu.Lock()
 	last, told := s.fronts[at]
-	s.fronts[at] = now
+	if !told {
+		s.fronts[at] = editorapi.CurrentReview{}
+	}
 	s.mu.Unlock()
 	if told && last == now {
 		return
@@ -129,7 +131,11 @@ func (s *Service) tellFront(at seat) {
 	defer cancel()
 	if _, err := s.ports.Host.Publish(ctx, editorapi.TopicCurrentReview, now); err != nil {
 		logError("publish current review", err)
+		return
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fronts[at] = now
 }
 
 func (s *Service) FrontOf(root string) (string, bool) {

@@ -14,10 +14,6 @@ const boardFactoryManifest = `{"id":"factory","name":"Factory","version":"0.1.0"
 
 var testEpoch = time.Now().UnixNano()
 
-func newBoardEnvWith(t *testing.T, agents string) env {
-	return newFactoryEnv(t, testutil.EchoPluginDirAs(t, agents), testutil.EchoPluginDirAs(t, boardFactoryManifest))
-}
-
 func newFactoryEnv(t *testing.T, dirs ...string) env {
 	e := newEnv(t, dirs...)
 	testutil.Eventually(t, func() bool {

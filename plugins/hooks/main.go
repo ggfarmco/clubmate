@@ -78,11 +78,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := os.MkdirAll(filepath.Join(a.stateDir, localFolder), 0o700); err != nil {
 		return err
 	}
-	if err := subscribeWorkspaces(ctx, h); err != nil {
+	since, err := subscribeWorkspaces(ctx, h)
+	if err != nil {
 		return err
 	}
 	a.editors = editorcall.New(h, func() { a.renderAll(context.WithoutCancel(ctx), h) })
-	if err := a.editors.Start(ctx, h, 0); err != nil {
+	if err := a.editors.Start(ctx, h, since); err != nil {
 		return err
 	}
 	go a.renderAll(context.WithoutCancel(ctx), h)

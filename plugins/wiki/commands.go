@@ -414,9 +414,10 @@ func (w *wiki) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args writ
 	w.changed(ctx, cmd.WorkspaceID, page.Path)
 	w.renderAll(ctx)
 	place := factoryapi.PinPlace{Kind: factoryapi.PlaceWiki, Ref: id, Title: page.Title}
-	note := w.attach(ctx, cmd, place, cards, false)
-	if c.card != "" && !isShadow(clean) && note == "" {
-		note = w.attach(ctx, cmd, place, []string{c.card}, true)
+	note, failed := w.attach(ctx, cmd, place, cards, false)
+	if c.card != "" && !isShadow(clean) && !failed {
+		own, _ := w.attach(ctx, cmd, place, []string{c.card}, true)
+		note = strings.TrimSpace(note + " " + own)
 	}
 	return writeOut{Note: note, Page: page.Path, Path: filepath.Join(p.Dir, filepath.FromSlash(page.Path))}, nil
 }

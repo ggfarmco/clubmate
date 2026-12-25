@@ -22,13 +22,20 @@ func seqSession(t *testing.T, lines ...string) (*session, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	require.NoError(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
-	return newSession(record{ID: "s"}, newEventLog(path), false, func(string, bool) {}), path
+	return openSeq(t, path), path
+}
+
+func openSeq(t *testing.T, path string) *session {
+	t.Helper()
+	log := newEventLog(path)
+	t.Cleanup(log.Close)
+	return newSession(record{ID: "s"}, log, false, func(string, bool) {})
 }
 
 func restarted(t *testing.T, s *session, path string) *session {
 	t.Helper()
 	s.log.Close()
-	return newSession(record{ID: "s"}, newEventLog(path), false, func(string, bool) {})
+	return openSeq(t, path)
 }
 
 func entryJSON(t *testing.T, v transcriptView) map[string]string {
