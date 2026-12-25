@@ -105,7 +105,7 @@ struct InboxListView: View {
                         Text("Stuck")
                         Text(String(split.stuck.count)).monospacedDigit()
                         Spacer()
-                        Button("Mark Read") { model.inbox.markStuckRead() }
+                        Button("Mark read") { model.inbox.markStuckRead() }
                             .font(.subheadline)
                             .accessibilityIdentifier("inbox.stuck.read")
                     }
