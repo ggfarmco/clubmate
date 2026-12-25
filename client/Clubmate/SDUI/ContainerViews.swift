@@ -504,6 +504,8 @@ struct AsideFoldView: View {
 struct ScrollNodeView: View {
     let node: SDUINode
 
+    @Environment(\.sduiDispatch) private var dispatch
+
     var body: some View {
         if node.bool("fit") == true {
             FitScrollView(node: node)
@@ -513,6 +515,7 @@ struct ScrollNodeView: View {
                     SDUIChildren(node: node)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .id(dispatch.slot)
                 .environment(\.scrollProxy, proxy)
             }
         }

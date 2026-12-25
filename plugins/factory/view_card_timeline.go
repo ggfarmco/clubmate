@@ -274,6 +274,13 @@ func (a *app) timelineNodes(ws, id string, b Board, c Card, v timelineView) []sd
 		}
 	}
 	if v.from == "" {
+		if total := a.tl.count(ws, c.ID); v.before > 0 && v.before < total {
+			target := timelineAt(c.ID, "", "", v.moves)
+			if next := v.before + timelineChunk; next < total {
+				target = timelineAt(c.ID, queryBefore, strconv.Itoa(next), v.moves)
+			}
+			link(target, "Show later", "arrow.up")
+		}
 		slices.Reverse(kept)
 	} else {
 		earlier("arrow.up")
