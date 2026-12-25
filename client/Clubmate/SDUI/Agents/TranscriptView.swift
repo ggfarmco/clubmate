@@ -356,7 +356,7 @@ extension SDUINode {
         switch type {
         case "shots": true
         case "stack": flushStack
-        case "text": ["heading", "lead"].contains(string("style"))
+        case "text": true
         case "button": bool("keyCap") == true && string("variant") == "ghost"
         default: false
         }
