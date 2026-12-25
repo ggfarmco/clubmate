@@ -21,7 +21,6 @@ const (
 	iconUser  = "person"
 	iconGate  = "checkmark.shield"
 	iconWork  = "play.circle"
-	iconSteps = "list.number"
 	iconAlert = "exclamationmark.circle"
 
 	toneAccent  = "accent"

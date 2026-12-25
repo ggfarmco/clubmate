@@ -52,8 +52,13 @@ func pinCount(kept map[string]pin, ws string, place factoryapi.PinPlace) int {
 	return n
 }
 
+func pinned(kept map[string]pin, ws string, place factoryapi.PinPlace, c, on Card) bool {
+	p, ok := kept[newPin(ws, "", place, c, on, time.Time{}).key()]
+	return ok && p.Off == nil
+}
+
 func pinRefusal(kept map[string]pin, ws string, place factoryapi.PinPlace, c, on Card) refusal {
-	if p, ok := kept[newPin(ws, "", place, c, on, time.Time{}).key()]; ok && p.Off == nil {
+	if pinned(kept, ws, place, c, on) {
 		return refusal{why: pinThere}
 	}
 	full := pinCount(kept, ws, place) >= pinLimit(place.Kind)

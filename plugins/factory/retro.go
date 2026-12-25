@@ -29,7 +29,6 @@ const (
 	maxNoteChars  = dayretro.MostNoteChars
 	maxMemory     = dayretro.MostNotes
 	retroDrops    = 500
-	notifyTitle   = "Factory"
 	notifyKind    = "info"
 	notifyTimeout = 5 * time.Second
 

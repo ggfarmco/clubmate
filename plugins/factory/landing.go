@@ -532,6 +532,9 @@ func (a *app) revertLanded(ctx context.Context, ws, card, run, commit string) er
 			return errNoChange
 		}
 		c.Landing.RevertedAt = cmp.Or(c.Landing.RevertedAt, a.now())
+		if !undoable(*c) {
+			c.Landing.Reverted, c.Landing.RevertRun = true, ""
+		}
 		return nil
 	})
 	if errors.Is(err, errNoChange) {

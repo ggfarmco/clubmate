@@ -96,7 +96,7 @@ func (a *app) attachSource(ws string, c Card, query string) []attachGroup {
 		kept := a.pins.all()
 		there := func(r attachRow) bool {
 			on, _ := a.store.card(ws, r.Ref)
-			return pinRefusal(kept, ws, r.place(), c, on).why == pinThere
+			return pinned(kept, ws, r.place(), c, on)
 		}
 		named := attachGroup{Kind: placeCard, Title: "Mentioned in this card", Rows: slices.DeleteFunc(a.mentionedRows(ws, c), there)}
 		named.Rows = named.Rows[:min(len(named.Rows), attachMentioned)]

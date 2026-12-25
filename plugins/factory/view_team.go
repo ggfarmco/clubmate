@@ -31,7 +31,6 @@ const (
 
 	actionTeamBack   = "teamBack"
 	actionRoleChange = "roleChange"
-	actionTeamAdd    = "teamAdd"
 
 	formRole     = "role"
 	formAdd      = "add"

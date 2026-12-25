@@ -23,7 +23,6 @@ const (
 
 	taskTodo      = "Todo"
 	taskIdea      = "Idea"
-	taskDone      = "Done"
 	placeIsWiki   = "Wiki page"
 	pageDeleted   = "Page deleted"
 	taskDeleted   = "Task deleted"

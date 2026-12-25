@@ -22,7 +22,6 @@ import (
 const (
 	actionPartOpen = "partOpen"
 	actionPartAct  = "partAct"
-	actionLeaveAsk = "leaveAsk"
 	actionLeaveOut = "leaveOut"
 	actionTryAgain = "tryAgain"
 

@@ -230,7 +230,7 @@ func (a *app) detach(ctx context.Context, ws, card string, place factoryapi.PinP
 	}
 	kept := maps.Clone(a.pins.all())
 	for key, p := range kept {
-		if p.Off != nil || !p.has(card) || !p.at(ws, place) {
+		if p.Off != nil || !p.has(card) || !p.at(ws, place) || p.Kind == placeCard && p.other(card) != place.Ref {
 			continue
 		}
 		at := a.now()
