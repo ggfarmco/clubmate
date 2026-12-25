@@ -3,17 +3,9 @@ import SwiftUI
 
 import ClubmateKit
 
-struct SidebarTerminals: Equatable, Sendable {
+struct TerminalList: View {
     let store: WorkspaceUIStore
     let session: WorkspaceSession
-
-    nonisolated static func == (lhs: SidebarTerminals, rhs: SidebarTerminals) -> Bool {
-        lhs.store === rhs.store && lhs.session === rhs.session
-    }
-}
-
-struct TerminalList: View {
-    let terminals: SidebarTerminals
     let root: String
 
     @State private var cursor = 0
@@ -25,7 +17,6 @@ struct TerminalList: View {
     private static let rowHeight: CGFloat = 40
     private static let width: CGFloat = 320
 
-    private var store: WorkspaceUIStore { terminals.store }
     private var items: [TerminalInstance] { TerminalInstances.of(root, in: store.terminals) }
 
     var body: some View {
@@ -37,11 +28,11 @@ struct TerminalList: View {
             } else {
                 title("Terminals · " + store.worktreeName(root))
                 list
-                footer("↩ show · ⌥↩ into the split · m menu")
+                footer("↩ show · m menu")
             }
         }
         .frame(width: Self.width)
-        .background(theme.surface3, ignoresSafeAreaEdges: [])
+        .glassPopover(theme.surface3)
         .environment(\.sduiParent, "terminals.list")
         .testNode("terminals.list", role: "list", label: menu.map { "menu " + $0.title } ?? root)
         .keyMonitor(active: true, handle: handle)
@@ -186,7 +177,7 @@ struct TerminalList: View {
     }
 
     private func note(_ item: TerminalInstance, shown: Bool) -> String? {
-        if shown { return "in this tab" }
+        if shown { return "on screen" }
         return item.byAgent == true ? "by agent" : nil
     }
 
@@ -213,17 +204,17 @@ struct TerminalList: View {
 
     private func rename(_ item: TerminalInstance) {
         dismiss()
-        terminals.session.askToRenameTerminal(item.id)
+        session.askToRenameTerminal(item.id)
     }
 
     private func restart(_ item: TerminalInstance) {
         dismiss()
-        terminals.session.askToRestartTerminal(item.id)
+        session.askToRestartTerminal(item.id)
     }
 
     private func close(_ item: TerminalInstance) {
         dismiss()
-        terminals.session.closeTerminal(TerminalsSection.close(item.id))
+        session.closeTerminal(TerminalsSection.close(item.id))
     }
 
     private func perform(_ action: TerminalAction, _ item: TerminalInstance) {
@@ -236,7 +227,6 @@ struct TerminalList: View {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        let option = event.modifierFlags.contains(.option)
         guard event.modifierFlags.intersection([.command, .control]).isEmpty else { return false }
         let count = menu == nil ? items.count : TerminalAction.allCases.count
         switch (event.keyCode, event.charactersIgnoringModifiers) {

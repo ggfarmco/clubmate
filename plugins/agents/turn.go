@@ -535,7 +535,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		}
 	}
 	a.endSnapshot(s, rec, turn, sha)
-	commits := a.attributeTurn(rec, turn, sha, args.Text)
+	commits := attributeTurn(rec, turn, sha, args.Text)
 	a.logUngatedMain(rec, commits)
 	a.pruneBackground(s)
 	s.mu.Lock()

@@ -4,6 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 struct SidebarHeader: View {
+    let store: WorkspaceUIStore
     let title: String
     let lights: Bool
     var side: SidebarSide = .left
@@ -12,7 +13,7 @@ struct SidebarHeader: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: theme.spacing.m) {
+        HStack(spacing: theme.spacing.s) {
             if side == .left, let hide {
                 SidebarButton(id: "sidebar.hide", shown: true, action: hide)
             }
@@ -24,14 +25,17 @@ struct SidebarHeader: View {
                 .help(title)
                 .layoutPriority(1)
             Spacer(minLength: 0)
-            BellButton(id: "sidebar.bell")
+            HStack(spacing: 0) {
+                BellButton(id: "sidebar.bell")
+                PlusButton(store: store)
+            }
             if side == .right, let hide {
                 SidebarButton(id: "sidebar.hide", shown: true, action: hide)
             }
         }
         .padding(.leading, leading)
-        .padding(.trailing, theme.spacing.m)
-        .frame(height: theme.header)
+        .padding(.trailing, theme.spacing.s)
+        .frame(height: theme.pageHeader)
         .background(WindowDragArea())
         .testNode("sidebar.header", role: "header", label: title)
     }

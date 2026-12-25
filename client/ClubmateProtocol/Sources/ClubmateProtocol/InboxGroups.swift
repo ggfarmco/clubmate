@@ -25,8 +25,9 @@ public struct InboxNote: Sendable, Equatable, Identifiable {
     public let since: Date?
     public let read: Bool
     public let listed: Bool
+    public let workspace: String?
 
-    public init(id: String, item: String? = nil, request: String? = nil, kind: NotificationKind, name: String, point: String = "", date: Date, since: Date? = nil, read: Bool = false, listed: Bool = false) {
+    public init(id: String, item: String? = nil, request: String? = nil, kind: NotificationKind, name: String, point: String = "", date: Date, since: Date? = nil, read: Bool = false, listed: Bool = false, workspace: String? = nil) {
         self.id = id
         self.item = item
         self.request = request
@@ -37,6 +38,7 @@ public struct InboxNote: Sendable, Equatable, Identifiable {
         self.since = since
         self.read = read
         self.listed = listed
+        self.workspace = workspace
     }
 
     private static let empty: Set<String> = ["asks you a question", "has a question", "wants permission", "please answer the following questions.", "finished"]
@@ -67,14 +69,14 @@ public struct InboxSplit: Sendable, Equatable {
     public private(set) var past: [InboxNote] = []
     public let count: Int
 
-    public init<Row: WaitingItem>(rows: [Row], answered: [Row] = [], notes: [InboxNote], fetched: (InboxNote) -> Date?) {
+    public init<Row: WaitingItem>(rows: [Row], answered: [Row] = [], notes: [InboxNote], eachError: Bool = false, fetched: (InboxNote) -> Date?) {
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let pale = Dictionary(answered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var asking: Set<String> = []
         for note in notes.sorted(by: { ($0.date, $0.id) > ($1.date, $1.id) }) {
             let row = note.item.flatMap { byID[$0] }
             if note.kind == .stuck {
-                if note.read || row != nil { past.append(note) } else { stuck.append(note) }
+                if note.read || row != nil && !eachError { past.append(note) } else { stuck.append(note) }
                 continue
             }
             guard note.kind.asks else {
@@ -98,6 +100,10 @@ public struct InboxDay: Sendable, Equatable, Identifiable {
         public let times: Int
 
         public var id: String { note.id }
+
+        fileprivate var titled: Line {
+            times > 1 && note.kind == .done && point.isEmpty ? Line(note: note, point: "Finished", times: times) : self
+        }
     }
 
     public struct Fold: Sendable, Equatable, Identifiable {
@@ -129,7 +135,7 @@ public struct InboxDay: Sendable, Equatable, Identifiable {
 
     public var id: Date { start }
 
-    public static func list(_ past: [InboxNote], kind: NotificationKind? = nil, now: Date, calendar: Calendar = .autoupdatingCurrent) -> [InboxDay] {
+    public static func list(_ past: [InboxNote], kind: NotificationKind? = nil, eachError: Bool = false, now: Date, calendar: Calendar = .autoupdatingCurrent) -> [InboxDay] {
         var days: [(start: Date, notes: [InboxNote])] = []
         for note in past where kind == nil || note.kind == kind {
             let start = calendar.startOfDay(for: note.date)
@@ -137,12 +143,15 @@ public struct InboxDay: Sendable, Equatable, Identifiable {
         }
         return days.map { day in
             let folded = kind == nil
+            let key = eachError ? repeatKey : joinKey
+            let repeated = eachError ? Set(Dictionary(grouping: day.notes.filter { $0.kind == .done }, by: repeatKey).filter { $0.value.count > 1 }.keys) : []
+            let single = { (note: InboxNote) in note.kind == .done && !repeated.contains(repeatKey(note)) }
             return InboxDay(
                 start: day.start,
                 title: title(day.start, now: now, calendar: calendar),
-                finished: fold(.finished, day.start, day.notes.filter { folded && $0.kind == .done }),
-                closed: fold(.closed, day.start, day.notes.filter { folded && $0.kind.asks }),
-                rest: join(day.notes.filter { !folded || $0.kind != .done && !$0.kind.asks })
+                finished: fold(.finished, day.start, day.notes.filter { folded && single($0) }, key),
+                closed: fold(.closed, day.start, day.notes.filter { folded && $0.kind.asks }, joinKey),
+                rest: join(day.notes.filter { !folded || !single($0) && !$0.kind.asks }, key).map { eachError ? $0.titled : $0 }
             )
         }
     }
@@ -159,15 +168,15 @@ public struct InboxDay: Sendable, Equatable, Identifiable {
         return start.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
     }
 
-    private static func fold(_ kind: Fold.Kind, _ start: Date, _ notes: [InboxNote]) -> Fold {
-        Fold(kind: kind, start: start, count: notes.count, lines: join(notes))
+    private static func fold(_ kind: Fold.Kind, _ start: Date, _ notes: [InboxNote], _ key: (InboxNote) -> String?) -> Fold {
+        Fold(kind: kind, start: start, count: notes.count, lines: join(notes, key))
     }
 
-    private static func join(_ notes: [InboxNote]) -> [Line] {
+    private static func join(_ notes: [InboxNote], _ key: (InboxNote) -> String?) -> [Line] {
         var lines: [Line] = []
         var places: [String: Int] = [:]
         for note in notes {
-            guard let key = joinKey(note) else {
+            guard let key = key(note) else {
                 lines.append(Line(note: note, point: note.point, times: 1))
                 continue
             }
@@ -180,6 +189,11 @@ public struct InboxDay: Sendable, Equatable, Identifiable {
             }
         }
         return lines
+    }
+
+    private static func repeatKey(_ note: InboxNote) -> String? {
+        guard note.kind == .done || note.kind == .info && joinKey(note) == nil, !note.name.isEmpty else { return joinKey(note) }
+        return [note.kind.rawValue, note.workspace ?? "", note.name, note.point].joined(separator: "|")
     }
 
     private static func joinKey(_ note: InboxNote) -> String? {

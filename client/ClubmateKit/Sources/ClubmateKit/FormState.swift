@@ -5,6 +5,29 @@ import ClubmateProtocol
 
 @MainActor
 @Observable
+public final class CardFolds {
+    public static let shared = CardFolds(defaults: .standard)
+    private static let key = "cardFolds"
+    private static let limit = 200
+
+    private var folded: [String]
+    @ObservationIgnored private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+        folded = defaults.stringArray(forKey: Self.key) ?? []
+    }
+
+    public func contains(_ card: String) -> Bool { folded.contains(card) }
+
+    public func toggle(_ card: String) {
+        folded = Array((contains(card) ? folded.filter { $0 != card } : folded + [card]).suffix(Self.limit))
+        defaults.set(folded, forKey: Self.key)
+    }
+}
+
+@MainActor
+@Observable
 public final class FormState {
     public static let typingDelay = Duration.milliseconds(600)
 
@@ -27,6 +50,7 @@ public final class FormState {
     @ObservationIgnored public var autosave = false
     @ObservationIgnored public var keeps = false
     @ObservationIgnored public var seeds: [String: ChoiceSeed] = [:]
+    @ObservationIgnored public var parked: [String: String] = [:]
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var touched: Set<String> = []
     @ObservationIgnored private var sending: Set<String> = []
@@ -94,7 +118,11 @@ public final class FormState {
     }
 
     public func draft(_ id: String) -> JSONValue? {
-        !autosave && touched.contains(id) ? values[id] : nil
+        drafted(id) ? values[id] : nil
+    }
+
+    public func drafted(_ id: String) -> Bool {
+        !autosave && touched.contains(id)
     }
 
     public func submit() {

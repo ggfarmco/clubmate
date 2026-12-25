@@ -78,7 +78,6 @@ func TestClosedSessionsAreGroupedByWhoStartedThem(t *testing.T) {
 		total += g.Count
 	}
 	assert.Equal(t, 14, total)
-	assert.Equal(t, []string{"closed:board:fb", "card:fb/fc1"}, x.opens("qa-old"))
 
 	facts.Recs = append(facts.Recs, made("qa", time.Minute, card(1, "QA")))
 	assert.Equal(t, shape(x)["closed:"], shape(indexClosed(facts))["closed:"])

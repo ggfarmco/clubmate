@@ -16,6 +16,7 @@ struct StatusName: Equatable {
 }
 
 struct StatusBar<Slot: View>: View {
+    let store: WorkspaceUIStore
     var voice: VoiceController?
     let connection: ConnectionStatus
     let usage: SubscriptionUsage?
@@ -23,41 +24,37 @@ struct StatusBar<Slot: View>: View {
     var whichKey: String?
     var note: String?
     var mode: String?
+    let label: String
+    var plus = false
     var name: StatusName?
     var bell = false
     var needsCount = 0
     var newFolders: [String] = []
-    var showFolders: () -> Void = {}
-    var seenFolders: () -> Void = {}
-    var pairPhone: (() -> Void)?
     var slotShown = false
     let retry: () -> Void
+    let showFolders: () -> Void
+    let seenFolders: () -> Void
     let awakeSettings: () -> Void
     let openSession: (_ session: String, _ workspace: String) -> Void
     let decide: () -> Void
-    let keys: () -> Void
     @ViewBuilder let slot: Slot
 
-    @State private var width: CGFloat = 0
+    @State private var askWidth: CGFloat = 0
+    @State private var toolWidth: CGFloat = 0
     @State private var reconnectShown = false
     @Environment(\.theme) private var theme
 
-    private static var spacing: CGFloat { 14 }
+    private static var spacing: CGFloat { CGFloat(FooterFit.gap) }
+    private static var margin: CGFloat { 12 }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach(StatusRoom.allCases, id: \.self) { room in
-                HStack(spacing: Self.spacing) {
-                    left(room)
-                    Spacer(minLength: 0)
-                    right(room)
-                        .layoutPriority(3)
-                }
+        TimelineView(.everyMinute) { time in
+            GeometryReader { geo in
+                bar(geo.size.width, usage?.shown(now: time.date) ?? [], now: time.date)
             }
         }
         .font(theme.uiSmall)
         .lineLimit(1)
-        .padding(.horizontal, 12)
         .frame(height: DockModel.height)
         .background(alignment: .topLeading) {
             if let mode {
@@ -66,7 +63,6 @@ struct StatusBar<Slot: View>: View {
             }
         }
         .background(WindowDragArea())
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .testNode("statusbar", role: "statusbar")
         .task(id: reconnecting) {
             reconnectShown = false
@@ -76,84 +72,142 @@ struct StatusBar<Slot: View>: View {
         }
     }
 
-    @ViewBuilder private func left(_ room: StatusRoom) -> some View {
-        if let text = whichKey ?? note {
-            line(text, room)
-                .foregroundStyle(whichKey == nil ? theme.foreground : theme.text2)
-                .help(text)
-                .testNode("statusbar.hints", role: "text", label: text)
-        } else {
-            if let name, let range = StatusLine.name(Double(textWidth(name.text)), room: room) {
-                HStack(spacing: theme.spacing.s) {
-                    Image(systemName: name.icon)
-                    Text(name.text)
-                        .truncationMode(.tail)
-                        .frame(minWidth: range.lowerBound, idealWidth: range.lowerBound, maxWidth: range.upperBound, alignment: .leading)
-                }
-                .foregroundStyle(theme.text2)
-                .help(name.text)
-                .testNode("statusbar.name", role: "text", label: name.text)
-                .layoutPriority(2)
+    private func bar(_ width: CGFloat, _ windows: [UsageWindow], now: Date) -> some View {
+        let message = message
+        let fit = FooterFit(FooterFit.Widths(
+            space: Double(width - 2 * Self.margin),
+            fixed: Double(taken(plus ? SidebarButton.size : 0) + taken(askWidth) + taken(toolWidth)),
+            label: Double(textWidth(label)),
+            message: Double(message.map(messageWidth) ?? 0),
+            name: name.map { Double(textWidth($0.text) + theme.spacing.s + theme.uiSize) } ?? 0,
+            usage: windows.isEmpty ? 0 : Double(textWidth(UsageStatus.text(windows)))
+        ))
+        return HStack(spacing: Self.spacing) {
+            if fit.label {
+                Text(label)
+                    .foregroundStyle(theme.accentInk)
+                    .fixedSize()
+                    .testNode("statusbar.section", role: "text", label: label)
             }
-            problem
-            folders(room)
-                .layoutPriority(1)
+            if plus { PlusButton(store: store) }
+            if let name, let width = fit.name { nameView(name, CGFloat(width)) }
+            if let message { messageView(message, CGFloat(fit.message)) }
+            Spacer(minLength: 0)
+            asks
+            if fit.usage { UsageStatus(windows: windows, updatedAt: usage?.updatedAt, now: now) }
+            tools
+        }
+        .padding(.horizontal, Self.margin)
+        .frame(width: width, height: DockModel.height)
+        .clipped()
+    }
+
+    private func taken(_ width: CGFloat) -> CGFloat {
+        width > 0 ? width + Self.spacing : 0
+    }
+
+    private enum Message {
+        case text(String, waits: Bool)
+        case stopped(String)
+        case reconnecting
+        case folders(String)
+    }
+
+    private var message: Message? {
+        if let whichKey { return .text(whichKey, waits: true) }
+        if let failure { return .stopped(failure) }
+        if reconnectShown, reconnecting { return .reconnecting }
+        if let note { return .text(note, waits: false) }
+        return StatusLine.newFolders(newFolders).map(Message.folders)
+    }
+
+    private var retryKey: String? { ShortcutOverrides.shared.label(AppShortcuts.retry) }
+
+    private func messageWidth(_ message: Message) -> CGFloat {
+        switch message {
+        case .text(let text, _): textWidth(text) + 1
+        case .stopped: problemWidth("core stopped", action: "Retry", key: retryKey)
+        case .reconnecting: problemWidth("core reconnecting", action: "Retry now", key: nil)
+        case .folders(let text): textWidth(text) + theme.spacing.m + actionWidth("Seen", key: nil)
         }
     }
 
-    private func line(_ text: String, _ room: StatusRoom) -> some View {
-        Text(text)
-            .truncationMode(.tail)
-            .frame(idealWidth: room < .nameCut ? nil : min(textWidth(text), StatusLine.shortestName))
-            .layoutPriority(1)
+    private func problemWidth(_ text: String, action: String, key: String?) -> CGFloat {
+        textWidth("●") + textWidth(text) + 2 * theme.spacing.m + actionWidth(action, key: key)
+    }
+
+    private func actionWidth(_ title: String, key: String?) -> CGFloat {
+        textWidth(title) + (key.map { textWidth($0) + theme.spacing.s } ?? 0) + 2 * theme.spacing.m + 2
     }
 
     private func textWidth(_ text: String) -> CGFloat {
-        DockSwitcher.text(text, theme: theme)
+        DockText.width(text, theme: theme)
     }
 
-    @ViewBuilder private var problem: some View {
-        if let failure {
-            HStack(spacing: theme.spacing.m) {
-                Text("●").foregroundStyle(theme.dangerInk)
-                Text("core stopped").foregroundStyle(theme.foreground)
-                StatusAction(title: "Retry", key: ShortcutOverrides.shared.label(AppShortcuts.retry), action: retry)
-            }
-            .help(failure)
-            .testNode("statusbar.problem", role: "text", label: "core stopped")
-        } else if reconnectShown, case .reconnecting = connection {
-            HStack(spacing: theme.spacing.m) {
-                Text("●").foregroundStyle(theme.warningInk)
-                Text("core reconnecting").foregroundStyle(theme.foreground)
-                StatusAction(title: "Retry now", key: nil, action: retry)
-            }
-            .testNode("statusbar.problem", role: "text", label: "core reconnecting")
+    private func nameView(_ name: StatusName, _ width: CGFloat) -> some View {
+        HStack(spacing: theme.spacing.s) {
+            Image(systemName: name.icon)
+                .frame(width: theme.uiSize)
+            Text(name.text)
+                .truncationMode(.middle)
         }
+        .foregroundStyle(theme.text2)
+        .frame(width: width, alignment: .leading)
+        .help(name.text)
+        .testNode("statusbar.name", role: "text", label: name.text)
     }
 
-    @ViewBuilder private func folders(_ room: StatusRoom) -> some View {
-        if let text = StatusLine.newFolders(newFolders) {
-            HStack(spacing: theme.spacing.m) {
-                Button(action: showFolders) {
-                    line(text, room)
-                        .foregroundStyle(theme.foreground)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .testNode("statusbar.folders.show", role: "button", label: "Show folders")
-                StatusAction(title: "Seen", key: nil, action: seenFolders)
-                    .testNode("statusbar.folders.seen", role: "button", label: "Seen")
+    @ViewBuilder private func messageView(_ message: Message, _ width: CGFloat) -> some View {
+        Group {
+            switch message {
+            case .text(let text, let waits):
+                Text(text)
+                    .foregroundStyle(waits ? theme.text2 : theme.foreground)
+                    .help(text)
+                    .testNode("statusbar.hints", role: "text", label: text)
+            case .stopped(let failure):
+                problem("core stopped", ink: theme.dangerInk, action: "Retry", key: retryKey)
+                    .help(failure)
+            case .reconnecting:
+                problem("core reconnecting", ink: theme.warningInk, action: "Retry now", key: nil)
+            case .folders(let text):
+                folders(text)
             }
-            .help(newFolders.joined(separator: "\n"))
-            .testNode("statusbar.folders", role: "text", label: text)
         }
+        .truncationMode(.tail)
+        .frame(width: width, alignment: .leading)
     }
 
-    private func needsButton(_ room: StatusRoom) -> some View {
+    private func problem(_ text: String, ink: Color, action: String, key: String?) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            Text("●").foregroundStyle(ink)
+            Text(text).foregroundStyle(theme.foreground)
+            StatusAction(title: action, key: key, action: retry)
+        }
+        .testNode("statusbar.problem", role: "text", label: text)
+    }
+
+    private func folders(_ text: String) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            Button(action: showFolders) {
+                Text(text)
+                    .foregroundStyle(theme.foreground)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .testNode("statusbar.folders.show", role: "button", label: "Show folders")
+            StatusAction(title: "Seen", key: nil, action: seenFolders)
+                .testNode("statusbar.folders.seen", role: "button", label: "Seen")
+        }
+        .help(newFolders.joined(separator: "\n"))
+        .testNode("statusbar.folders", role: "text", label: text)
+    }
+
+    private var needsButton: some View {
         Button(action: decide) {
             HStack(spacing: theme.spacing.s) {
                 Image(systemName: "exclamationmark.circle")
-                Text(StatusLine.needs(needsCount, room: room))
+                Text(StatusLine.needsLabel(needsCount))
                     .monospacedDigit()
             }
             .foregroundStyle(theme.warningInk)
@@ -166,68 +220,41 @@ struct StatusBar<Slot: View>: View {
         .testNode("statusbar.needs", role: "button", label: StatusLine.needsLabel(needsCount))
     }
 
-    private func right(_ room: StatusRoom) -> some View {
-        HStack(spacing: Self.spacing) {
-            if slotShown {
-                HStack(spacing: Self.spacing) {
+    private var asksShown: Bool { slotShown || needsCount > 0 || bell }
+
+    @ViewBuilder private var asks: some View {
+        if asksShown {
+            HStack(spacing: Self.spacing) {
+                if slotShown {
                     slot
                         .lineLimit(1)
                         .fixedSize()
                         .frame(height: 22)
                         .clipped()
-                    theme.border.frame(width: 1, height: 14)
                 }
-                .fixedSize()
+                if needsCount > 0 { needsButton }
+                if bell { BellButton(id: "statusbar.bell") }
             }
-            if needsCount > 0 {
-                needsButton(room)
-            }
-            if bell {
-                BellButton(id: "statusbar.bell")
-            }
-            if let voice {
-                VoiceButton(voice: voice)
-            }
-            if connected, let pairPhone, room < .noPair {
-                Button(action: pairPhone) {
-                    if room < .pairIcon {
-                        Label("Pair iPhone", systemImage: "iphone").labelStyle(StatusItemLabel())
-                    } else {
-                        Image(systemName: "iphone")
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.muted)
-                .fixedSize()
-                .help("Pair an iPhone or iPad")
-                .accessibilityIdentifier("statusbar.pair-phone")
-            }
-            if room < .noUsage, usage?.shown(now: .now).isEmpty == false {
-                UsageStatus(usage: usage, short: room >= .usageShort)
-            }
-            if connected, let awake {
-                KeepAwakeItem(model: awake, barWidth: room < .awakeIcon ? width : 0, settings: awakeSettings, openSession: openSession)
-            }
-            Button(action: keys) {
-                Text(room < .keysShort ? "\(keysLabel) keys" : keysLabel)
-                    .foregroundStyle(theme.muted)
-            }
-            .buttonStyle(.plain)
             .fixedSize()
-            .help("Keys of the pane (\(keysLabel))")
-            .testNode("statusbar.keys", role: "button", label: "keys")
-            if let palette = ShortcutOverrides.shared.label(AppShortcuts.palette) {
-                Text(palette)
-                    .foregroundStyle(theme.muted)
-                    .fixedSize()
-                    .help("Command palette (\(palette))")
-            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { askWidth = $0 }
+            .onDisappear { askWidth = 0 }
         }
-        .fixedSize()
     }
 
-    private var keysLabel: String {
-        ShortcutOverrides.shared.label(AppShortcuts.keys) ?? "⌘/"
+    private var awakeShown: Bool { connected && awake?.state.map { $0.look != .off } == true }
+
+    @ViewBuilder private var tools: some View {
+        if voice != nil || awakeShown {
+            HStack(spacing: Self.spacing) {
+                if awakeShown, let awake {
+                    KeepAwakeItem(model: awake, settings: awakeSettings, openSession: openSession)
+                }
+                if let voice { VoiceButton(voice: voice) }
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toolWidth = $0 }
+            .onDisappear { toolWidth = 0 }
+        }
     }
 
     private static var reconnectQuiet: Duration { .milliseconds(500) }
@@ -272,57 +299,29 @@ private struct StatusAction: View {
     }
 }
 
-private struct StatusItemLabel: LabelStyle {
-    @Environment(\.theme) private var theme
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: theme.spacing.s) {
-            configuration.icon
-            configuration.title
-        }
-    }
-}
-
 private struct UsageStatus: View {
-    let usage: SubscriptionUsage?
-    var short = false
+    let windows: [UsageWindow]
+    let updatedAt: Date?
+    let now: Date
 
     @Environment(\.theme) private var theme
+
+    static func text(_ windows: [UsageWindow]) -> String {
+        "Claude · " + windows.map(\.label).joined(separator: " · ")
+    }
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            let windows = Array((usage?.shown(now: context.date) ?? []).prefix(short ? 1 : .max))
-            if !windows.isEmpty {
-                HStack(spacing: 0) {
-                    ForEach(Array(windows.enumerated()), id: \.element.kind) { index, window in
-                        if index > 0 { Text(" · ").foregroundStyle(theme.muted) }
-                        Text(window.barLabel).foregroundStyle(tone(window.status))
-                        if !short {
-                            Text(" · \(window.resetLabel(now: context.date))").foregroundStyle(theme.muted)
-                        }
-                    }
-                }
-                .fixedSize()
-                .help(help(windows, now: context.date))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(windows.map { $0.detail(now: context.date) }.joined(separator: ". "))
-            }
-        }
+        Text(Self.text(windows))
+            .foregroundStyle(windows.contains { $0.status == .rejected } ? theme.dangerInk : theme.warningInk)
+            .fixedSize()
+            .help(help)
+            .accessibilityLabel(windows.map { $0.detail(now: now) }.joined(separator: ". "))
+            .testNode("statusbar.usage", role: "text", label: Self.text(windows))
     }
 
-    private func tone(_ status: UsageWindow.Status) -> Color {
-        switch status {
-        case .allowed: theme.muted
-        case .warning: theme.warningInk
-        case .rejected: theme.dangerInk
-        }
-    }
-
-    private func help(_ windows: [UsageWindow], now: Date) -> String {
+    private var help: String {
         var lines = windows.map { $0.detail(now: now) }
-        if let updated = usage?.updatedAt {
-            lines.append("Updated \(updated.formatted(date: .omitted, time: .shortened)) from the latest agent reply")
-        }
+        if let updatedAt { lines.append("Updated \(updatedAt.formatted(date: .omitted, time: .shortened)) from the latest agent reply") }
         return lines.joined(separator: "\n")
     }
 }

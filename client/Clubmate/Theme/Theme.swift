@@ -112,10 +112,13 @@ struct Theme: Sendable {
     var labelMaxWidth: CGFloat { (uiSize * 12).rounded() }
     var rowHeightThin: CGFloat { (uiSize * 3 / 2).rounded() }
     var rowHeight2: CGFloat { (uiSize * 3).rounded() }
+    var rowLine: CGFloat { (uiSize * 4 / 3).rounded() }
     var control: CGFloat { (uiSize * 2).rounded() }
     var pill: CGFloat { (uiSize * 11 / 6).rounded() }
     var header: CGFloat { (uiSize * 8 / 3).rounded() }
     let rail: CGFloat = 40
+    let pageHeader: CGFloat = 48
+    let pageColumn: CGFloat = 680
     private static let paneGutter: CGFloat = 8
     private(set) var gutter = Self.paneGutter
     let indent: CGFloat = 12
@@ -221,6 +224,10 @@ struct Theme: Sendable {
         var theme = self
         theme.gutter = Self.paneGutter
         return theme
+    }
+
+    func rowHeight(lines: Int, under: Bool) -> CGFloat {
+        (under ? rowHeight2 : rowHeight) + rowLine * CGFloat(max(0, lines - 1))
     }
 
     func nsFont(size: CGFloat, bold: Bool) -> NSFont {

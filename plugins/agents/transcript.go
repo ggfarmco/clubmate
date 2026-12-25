@@ -818,6 +818,7 @@ func (s *session) apply(e envelope) {
 	case kindPresented:
 		var p presentedDoc
 		if json.Unmarshal(e.Payload, &p) == nil && p.Path != "" {
+			p.At = e.TS
 			s.present(e.Turn, p)
 		}
 	case kindError:

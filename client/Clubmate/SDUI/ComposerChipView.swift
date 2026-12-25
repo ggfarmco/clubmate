@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct ComposerChip: View {
     let parts: [ComposerChipPart]
@@ -15,15 +16,18 @@ struct ComposerChip: View {
     private static let inlineOptions = 6
 
     var body: some View {
-        HStack(spacing: theme.spacing.s) {
+        FlowLayout(spacing: theme.spacing.s, rowSpacing: theme.spacing.xs) {
             ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
-                if index == 1 {
-                    theme.border.frame(width: 1, height: theme.rowHeight / 2)
-                } else if index > 1 {
-                    Text("·").foregroundStyle(theme.faint)
+                HStack(spacing: theme.spacing.s) {
+                    self.part(part)
+                    if index < parts.count - 1 {
+                        if index == 0 {
+                            theme.border.frame(width: 1, height: theme.rowHeight / 2)
+                        } else {
+                            Text("·").foregroundStyle(theme.faint)
+                        }
+                    }
                 }
-                self.part(part)
-                    .layoutPriority(index == 0 ? 1 : 0)
             }
         }
         .font(theme.uiSmall)

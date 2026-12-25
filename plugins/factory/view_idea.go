@@ -1,8 +1,8 @@
 package main
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -19,10 +19,15 @@ const (
 	actionIdeaBoard = "ideaBoard"
 )
 
+var errBoardNotOffered = errors.New("the board of this form changed or takes no cards here now: pick a board, then send again")
+
 func (a *app) ideaView(ctx context.Context, ws, id string, mac bool) sdui.Node {
 	form := a.ideaForm(ws, id, mac)
 	if !mac {
 		return pageKeys(id, ideaActions(), sdui.VStack(sdui.Header(nameNewCard, sdui.HeaderProps{Icon: "plus", Large: true}), form))
+	}
+	if form.Props == nil {
+		form.Props = map[string]any{}
 	}
 	form.Props["sheet"] = true
 	page, _ := a.back(ws, id)
@@ -43,17 +48,12 @@ func (a *app) ideaForm(ws, id string, mac bool) sdui.Node {
 	if mac {
 		children = append(children, sdui.TitleText(nameNewCard))
 	}
-	boards := a.store.boards(ws)
-	if len(boards) == 0 {
-		return sdui.Form(id+"/form", append(children, sdui.Empty("Make a board first: New board in the list of boards."))...)
-	}
-	f := a.form(ws, id)
-	b, err := a.ideaBoard(ws, f.Board)
-	if err != nil {
-		b, f = boards[0], pageForm{}
+	b, f, ok := a.ideaPick(ws, a.form(ws, id))
+	if !ok {
+		return sdui.Form(id+"/form", append(children, sdui.Empty(a.noBoardText(ws)))...)
 	}
 	children = append(children, sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should the team do?"), 6))
-	if len(boards) > 1 {
+	if boards := a.offeredBoards(ws); len(boards) > 1 {
 		options := make([]sdui.Option, 0, len(boards))
 		for _, b := range boards {
 			options = append(options, sdui.Option{Value: b.ID, Label: b.Title})
@@ -69,12 +69,28 @@ func (a *app) ideaForm(ws, id string, mac bool) sdui.Node {
 	return sdui.WithNeedsAny(sdui.Form(id+"/form", append(children, sdui.HStack(talk, add))...), []string{id + "/form/text"})
 }
 
-func (a *app) presetIdea(ws, from string) {
-	board := a.pageBoard(ws, from)
-	if _, ok := a.store.board(ws, board); !ok || a.stoppedHere(ws, board) || a.form(ws, pageIdea).Board == board {
+func (a *app) noBoardText(ws string) string {
+	if len(a.store.boards(ws)) > 0 {
+		return "No board takes cards here: every board is stopped on this Mac."
+	}
+	return "Make a board first: New board in the list of boards."
+}
+
+func (a *app) openIdea(ws, from string) {
+	if from == pageIdea {
 		return
 	}
-	a.setForm(ws, pageIdea, pageForm{Kind: pageIdea, Board: board})
+	open := liveBoard(a.pageBoard(ws, from))
+	if f := a.form(ws, pageIdea); f.Kind == pageIdea && f.Open == open {
+		return
+	}
+	a.setForm(ws, pageIdea, pageForm{Kind: pageIdea, Open: open})
+}
+
+func (a *app) frontPage(ws string) string {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	return a.ui.pages(ws).front
 }
 
 func (a *app) dialogOpen(ws string) bool {
@@ -97,7 +113,6 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 		action = actionCancel
 	}
 	f := a.form(ws, id)
-	f.Kind = pageIdea
 	switch action {
 	case actionCancel:
 		if mac && !a.dialogOpen(ws) {
@@ -117,29 +132,41 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, pageForm{Kind: pageIdea, Board: board})
-		return nil, nil
+		if boardIndex(a.offeredBoards(ws), board) < 0 {
+			return nil, errBoardNotOffered
+		}
+		if _, f, _ = a.ideaPick(ws, f); f.Board != board {
+			was, _ := a.store.board(ws, f.Board)
+			b, _ := a.store.board(ws, board)
+			f.Board, f.Branch = board, f.Branch.carried(was, b)
+		}
+		a.setForm(ws, id, f)
+		return nil, a.store.noteBoard(ctx, ws, board, func() bool { return true })
 	case actionBranch:
 		value, err := choiceValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
-		b, err := a.ideaBoard(ws, f.Board)
-		if err != nil {
-			return nil, err
+		b, f, ok := a.ideaPick(ws, f)
+		if !ok {
+			return nil, errNoBoard
 		}
 		field, _ := a.cardField(ws, id, b)
 		return nil, a.pickBranch(ctx, ws, id, f, field, value, mac)
 	case actionTalk, actionAdd:
 		fields := fieldsValue(ev.Value)
-		b, err := a.ideaBoard(ws, cmp.Or(fields[id+"/form/board"], f.Board))
-		if err != nil {
-			return nil, err
+		b, f, ok := a.ideaPick(ws, f)
+		if !ok {
+			return nil, errNoBoard
 		}
-		if f.Board != "" && f.Board != b.ID {
-			f.Branch = branchPick{}
+		if sent := fields[id+"/form/board"]; sent != "" && sent != b.ID {
+			boards := a.offeredBoards(ws)
+			i := boardIndex(boards, sent)
+			if i < 0 {
+				return nil, errBoardNotOffered
+			}
+			f.Board, f.Branch, b = sent, f.Branch.carried(b, boards[i]), boards[i]
 		}
-		f.Board = b.ID
 		field, _ := a.cardField(ws, id, b)
 		was := f.Branch.Typing
 		f.Branch = field.read(f.Branch, fields)

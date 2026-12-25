@@ -75,6 +75,16 @@ func onlyOne(names []string) string {
 	return ""
 }
 
+func (c gateCount) words() string {
+	switch {
+	case c.Asking > 0:
+		return strconv.Itoa(c.Asking) + " asking"
+	case c.InLine > 0:
+		return fmt.Sprintf(queueInLine, c.InLine)
+	}
+	return heldCount(c.Held)
+}
+
 func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) []agentsapi.DockRow {
 	asks := 0
 	for _, s := range service {
@@ -91,11 +101,9 @@ func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) 
 	case gates.Trust > 0:
 		gate.State, gate.Which, gate.Attention = strconv.Itoa(gates.Trust)+" to trust", onlyOne(gates.trusted), true
 	case gates.Asking > 0:
-		gate.State, gate.Attention = strconv.Itoa(gates.Asking)+" asking", true
-	case gates.InLine > 0:
-		gate.Detail = fmt.Sprintf(queueInLine, gates.InLine)
-	case gates.Held > 0:
-		gate.Detail = heldCount(gates.Held)
+		gate.State, gate.Attention = gates.words(), true
+	default:
+		gate.Detail = cmp.Or(gates.words(), gate.Detail)
 	}
 	gate.PhoneDetail = gate.Detail
 	var waiting []string

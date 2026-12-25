@@ -38,13 +38,14 @@ struct WorkspaceView: View {
                 Task { await app.remoteDevices.pair(in: windowID) }
                 return true
             })
-            .environment(\.sduiMenuClientAction) { [actions, session] action, item in
+            .environment(\.sduiMenuClientAction) { [app, actions, session] action, item in
                 switch action {
                 case SDUIClientAction.switchBranch: session.chooseBranch(repo: RowSplit.worktree(item))
                 case SDUIClientAction.newWorktree:
                     guard let repo = RowSplit.worktree(item) else { return false }
                     session.newWorktree(repo: repo)
                 case SDUIClientAction.addFolder: actions.addFolder(to: session.workspaceID)
+                case SDUIClientAction.manageFolders: app.showSettings(ofWorkspace: session.workspaceID)
                 case SDUIClientAction.quitNvim: session.quitNvim(ActivityID.nvim(root: item))
                 default: return false
                 }
@@ -143,7 +144,23 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, materials: materials != nil, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, session: sessionHeader?.node, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
+    }
+
+    private var headers: [(slot: String, node: SDUINode)] {
+        guard let store = session.store else { return [] }
+        return [store.activity.flatMap(store.viewSlot(of:)), store.columnSlot].compactMap { slot in
+            slot.flatMap { slot in store.slot(slot)?.tree.leadingHeader.map { (slot, $0) } }
+        }
+    }
+
+    private var materials: String? { headers.lazy.compactMap(\.node.headerMaterials?.session).first }
+
+    private var sessionHeader: (slot: String, node: SDUINode)? { headers.first { $0.node.headerMaterials != nil } }
+
+    private func chooseInSession(_ id: String) {
+        guard let store = session.store, let header = sessionHeader, let item = header.node.id, let entry = CommandPalette.sessionMenu(header.node).first(where: { $0.entry.id == id })?.entry else { return }
+        SDUIDispatch(slot: header.slot, workspaceID: session.workspaceID, sink: { [store] in await store.send($0) }, banner: session.banner).choose(entry, item: item, in: header.node)
     }
 
     private var awayWords: [String: String] {
@@ -153,7 +170,7 @@ struct WorkspaceView: View {
 
     private var newKey: [String: String] {
         guard let store = session.store, let key = ShortcutOverrides.shared.label(AppShortcuts.new) else { return [:] }
-        let target = ShellRules.newTarget(place: store.place, picked: store.screens.tree)
+        let target = store.newTarget
         guard target != .session, let command = CommandInvocation.new(target, commands: app.commands) else { return [:] }
         return [command.id: key]
     }
@@ -193,11 +210,13 @@ struct WorkspaceView: View {
         case .removeWorktree: session.chooseWorktreeToRemove()
         case .openDoc: session.chooseDoc()
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
-        case .capture: session.overlay = .capture
+        case .capture: session.quickField()
+        case .materials: MaterialsShown.shared.session = materials
         case .editor(let id): runEditor(id)
         case .folder(let action, let path): session.folderAction(action, path)
         case .quitNvim(let activity): session.quitNvim(activity)
         case .closeTerminal(let id): session.closeTerminal(TerminalsSection.close(id))
+        case .session(let id): chooseInSession(id)
         }
     }
 
@@ -265,7 +284,10 @@ private struct WorkspaceWatch: View {
 
     var body: some View {
         Color.clear
-            .onAppear { Speed.launch?.shows { [weak session] in session?.speedContent ?? .gone } }
+            .onAppear {
+                Speed.launch?.shows { [weak session] in session?.speedContent ?? .gone }
+                session.focusSettled = { [weak focus] in focus?.pending == nil }
+            }
             .onChange(of: session.store?.focusRequest) { _, request in
                 guard let request, !request.slot.isEmpty else { return }
                 session.closeOverlay()
@@ -290,8 +312,8 @@ private struct WorkspaceWatch: View {
             .onChange(of: panesPending) { _, pending in
                 if session.ready, !pending { handOver.finish(reduceMotion: reduceMotion) }
             }
-            .onChange(of: session.store?.front) {
-                session.closeOverlay()
+            .onChange(of: session.store?.front) { old, _ in
+                if session.overlay != .capture || old?.isEmpty == false { session.closeOverlay() }
                 app.notifications.focusChanged()
             }
             .onChange(of: session.store?.mainFocus, initial: true) { _, slot in

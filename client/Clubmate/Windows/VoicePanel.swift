@@ -30,7 +30,7 @@ struct VoicePanel: View {
             if !inColumn, Self.showsConversation(conversation, error: voice.error) {
                 ConversationPanel(voice: voice, conversation: conversation, openSession: openSession)
             }
-        } else if voice.visible, let phase = voice.phase {
+        } else if voice.visible, !voice.dictating, let phase = voice.phase {
             VStack(alignment: .leading, spacing: theme.spacing.m) {
                 header(phase)
                 heard(phase)
@@ -87,7 +87,7 @@ struct VoicePanel: View {
             }
             Spacer(minLength: theme.spacing.m)
             if voice.acceptsCancelKey {
-                Text("Esc to cancel")
+                Text(VoiceController.escHint)
                     .foregroundStyle(theme.muted)
                     .lineLimit(1)
             }
@@ -117,7 +117,7 @@ struct VoicePanel: View {
         let text = voice.heard
         if text.isEmpty {
             if voice.active {
-                Text(phase == .loading ? "Keep talking, nothing is lost" : voice.micOpening ? "Wait for the microphone…" : "Speak…")
+                Text(voice.speakHint)
                     .foregroundStyle(theme.faint)
             }
         } else {

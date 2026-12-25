@@ -63,6 +63,11 @@ public struct HubNotification: Sendable, Equatable, Codable {
         )
     }
 
+    public var address: String? {
+        guard session == nil, open == nil, let origin, MovedPlaces.place(of: origin) != nil else { return nil }
+        return origin
+    }
+
     public var isAgentSession: Bool {
         session.map(AgentSessionID.matches) == true
     }
@@ -200,7 +205,8 @@ public struct NotificationHub: Sendable {
         InboxSplit(
             rows: rows.filter { workspace == nil || $0.workspace == workspace },
             answered: trail.gone,
-            notes: inbox.entries.filter { workspace == nil || $0.note.workspace == workspace }.map(\.line)
+            notes: inbox.entries.filter { workspace == nil || $0.note.workspace == workspace }.map(\.line),
+            eachError: true
         ) { _ in listedAt }
     }
 

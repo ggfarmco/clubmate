@@ -9,7 +9,9 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/slots"
@@ -30,6 +32,7 @@ type wiki struct {
 	versions   map[versionKey]pageVersion
 
 	cards cardcall.Cards
+	tasks coalesce.Lists[taskKey, linkedTask]
 }
 
 type changedEvent struct {
@@ -38,7 +41,7 @@ type changedEvent struct {
 }
 
 func newWiki() *wiki {
-	return &wiki{now: time.Now, ui: map[string]*workspaceUI{}, painter: slots.NewPainter(viewPrefix, pagesOf), sigs: map[string]string{}, links: map[string]map[string]linkEntry{}, versions: map[versionKey]pageVersion{}}
+	return &wiki{now: time.Now, ui: map[string]*workspaceUI{}, painter: slots.NewPainter(viewPrefix, pagesOf), sigs: map[string]string{}, links: map[string]map[string]linkEntry{}, versions: map[versionKey]pageVersion{}, tasks: coalesce.Lists[taskKey, linkedTask]{Limit: keptTaskSets}}
 }
 
 func main() {
@@ -55,7 +58,7 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceDeleted, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range append([]string{"ui.*"}, factoryapi.RefTopics...) {
+	for _, topic := range append([]string{"ui.*", backlogapi.TopicChanged, backlogapi.TopicReady}, factoryapi.RefTopics...) {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -74,6 +77,9 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 		w.presenceEvent(ctx, ev)
 		return
 	}
+	if w.tasksEvent(ctx, ev) {
+		return
+	}
 	if ev.Topic != contract.TopicWorkspaceDeleted {
 		w.cardsEvent(ctx, ev)
 		return
@@ -85,6 +91,7 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 	}
 	w.painter.Forget(p.Workspace)
 	w.cards.Forget(p.Workspace)
+	w.tasks.Forget(func(key taskKey) bool { return key.workspace == p.Workspace })
 	w.mu.Lock()
 	delete(w.ui, p.Workspace)
 	w.mu.Unlock()

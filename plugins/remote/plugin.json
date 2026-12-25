@@ -132,6 +132,17 @@
         }
       },
       {
+        "id": "remote.push-rule",
+        "title": "Push to phone of a workspace",
+        "hidden": true,
+        "description": "Whether the workspace of the call sends its notifications to paired phones; with on it turns that on or off by resuming or pausing the workspace's Push to phone trigger. Returns {on, missing}; missing is true when that trigger was deleted, and turning on makes it again. Only the user can run it.",
+        "args": {
+          "properties": {
+            "on": {"type": "boolean", "description": "The new state; omit to read it."}
+          }
+        }
+      },
+      {
         "id": "remote.push",
         "title": "Push to phone",
         "hidden": true,

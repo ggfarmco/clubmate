@@ -6,6 +6,7 @@ import ClubmateKit
 enum SettingsMetrics {
     static let window = CGSize(width: 800, height: 600)
     static let titlebar: CGFloat = 38
+    static let lights: CGFloat = 76
     static let header: CGFloat = 56
     static let inset: CGFloat = 14
     static let gap: CGFloat = 12
@@ -111,6 +112,24 @@ struct SettingsSurface<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.surface1, in: RoundedRectangle(cornerRadius: theme.radius.l))
             .padding(.bottom, theme.spacing.m)
+    }
+}
+
+struct SettingsSectionTitle: View {
+    let title: String
+
+    @Environment(\.theme) private var theme
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .padding(.horizontal, SettingsMetrics.inset)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -172,6 +172,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, noting: current != nil && noting == current.ID, boards: boards, noteVer: noteVer, rev: rev + fieldRev, cards: cards}
 		d.agreed = current != nil && guard.task == current.ID && strings.HasPrefix(current.Description, guard.head)
 		if current != nil {
+			d.pages = b.wikiPages(ctx, workspaceID)
 			if p := primary(current, owners[current.ClaimedBy]); p != nil && p.Action == actStart {
 				d.cat = b.catalog(ctx, workspaceID)
 			}
@@ -302,7 +303,7 @@ func (b *backlog) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.U
 
 func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent, open opener) error {
 	w := b.workspace(ev.WorkspaceID)
-	ev = b.fromView(w, ev)
+	ev = fromHeading(b.fromView(w, ev))
 	user := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID}
 	verb, value := parseAction(ev.Action)
 	run, isWay := parseWay(ev.Action)
@@ -328,14 +329,10 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 			return nil
 		}
 		return b.focusNew(ctx, ev.WorkspaceID)
-	case ev.Slot == sidebarSlot && (ev.Action == actNewOpen || ev.Action == actNewClose):
+	case ev.Slot == sidebarSlot && ev.Action == actNewClose:
 		b.mu.Lock()
-		w.adding = ev.Action == actNewOpen
+		w.adding = false
 		b.mu.Unlock()
-		if ev.Action == actNewClose {
-			return nil
-		}
-		return b.focusNew(ctx, ev.WorkspaceID)
 	case ev.NodeID == tagMenu && ev.Action == actFilter:
 		var tag string
 		if err := json.Unmarshal(ev.Value, &tag); err != nil {
@@ -488,6 +485,8 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 			return cardcall.Open(ctx, b.h, ev, card)
 		}
 		return b.refAction(ctx, ev, w, ev.NodeID, ev.Action, item, open)
+	case ev.Slot == mainSlot && ev.NodeID == placesNode && ev.Action == "select":
+		return b.openLinked(ctx, ev)
 	case ev.Slot == mainSlot && ev.NodeID == ownersNode && ev.Action == actOpenMove:
 		var ref string
 		if err := json.Unmarshal(ev.Value, &ref); err != nil {
@@ -575,6 +574,13 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 		err = fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 	}
 	return err
+}
+
+func fromHeading(ev pluginsdk.UIEvent) pluginsdk.UIEvent {
+	if id, ok := strings.CutPrefix(ev.NodeID, headingNode); ok && ev.Slot == mainSlot {
+		ev.NodeID, ev.Value = "tasks", json.RawMessage(strconv.Quote(id))
+	}
+	return ev
 }
 
 var taskVerbs = append([]string{actOpenWay, actBoard, "status", "priority", actDrop, actUnlink, actDetach}, wayIDs...)

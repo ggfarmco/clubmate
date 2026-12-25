@@ -17,7 +17,7 @@ BEZEL = "#0B0E0C"
 WINDOW_RADIUS = 24
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
-ROWS = ["agents", "ask-doc", "aside", "backlog", "cron", "triggers", "wiki", "graph", "gate"]
+ROWS = ["agents", "ask-doc", "aside", "backlog", "cron", "wiki", "graph", "gate"]
 RAW_NAMES = {"gate": "gate-row"}
 JOIN = [580, 322, 1155, 32]
 PHONES = ["readme-phone-agents", "readme-phone-brief"]

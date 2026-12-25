@@ -185,9 +185,9 @@ private struct WorkspaceCommands: Commands {
             Button("New") { newItem() }
                 .keyboardShortcut(AppShortcuts.new)
                 .disabled(store == nil && !welcome)
-            Button("Capture…") { capture() }
+            Button("Quick Session…") { shortcut(.capture) }
                 .keyboardShortcut(AppShortcuts.capture)
-                .disabled(store == nil)
+                .disabled(session == nil)
             Button("New Home Terminal") { actions.newHomeTerminal(in: windowID) }
                 .keyboardShortcut(AppShortcuts.newHomeTerminal)
             Button("Open Folder…") { actions.openFolder(in: windowID) }
@@ -331,11 +331,6 @@ private struct WorkspaceCommands: Commands {
         session.toggle(overlay)
     }
 
-    private func capture() {
-        guard app.canCapture else { return session?.flash(CaptureCommand.off) ?? () }
-        shortcut(.capture)
-    }
-
     private var canStepSession: Bool {
         store != nil && AgentsSection.step(1, commands: app.commands) != nil
     }
@@ -356,10 +351,7 @@ private struct WorkspaceCommands: Commands {
     private func newItem() {
         guard store != nil else { return actions.newHomeTerminal(in: windowID) }
         guard let session, let store else { return }
-        let target = ShellRules.newTarget(place: store.place, picked: store.screens.tree)
-        guard target == .session else { return session.run(.new(target, commands: app.commands)) }
-        let args: JSONValue = store.activity.flatMap(store.root(of:)).map { .object(["worktree": .string($0)]) } ?? .null
-        session.runNew(.new(section: AgentsSection.id, commands: app.commands, args: args))
+        session.new(store.newTarget, commands: app.commands)
     }
 
     private func closeWorkspace() {

@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -29,13 +28,6 @@ const (
 	terminalListSlot       = terminalsSection + ".list"
 	editorMainSlot         = editorSection + ".main"
 
-	markNvim      = "nvim"
-	markTerminals = "terminals"
-	nvimMarkIcon  = "chevron.left.forwardslash.chevron.right"
-	termMarkIcon  = "apple.terminal"
-
-	actMarkNvim        = "mark.nvim"
-	actMarkTerminals   = "mark.terminals"
 	folderPrefix       = "folder."
 	folderNvim         = folderPrefix + "nvim"
 	folderTerminal     = folderPrefix + "terminal"
@@ -48,16 +40,21 @@ const (
 	folderSwitchBranch = folderPrefix + "switchBranch"
 	folderNewWorktree  = folderPrefix + "newWorktree"
 	folderAddFolder    = folderPrefix + "addFolder"
+	folderManage       = folderPrefix + "manage"
 
 	clientSwitchBranch = "switchBranch"
 	clientNewWorktree  = "newWorktree"
 	clientAddFolder    = "addFolder"
+	clientManage       = "manageFolders"
 
 	showNvimWord  = "Show nvim"
 	startNvimWord = "Start nvim"
 	removeWord    = "Remove from %s…"
-	addFolderWord = "Add a folder to %s…"
+	addFolderWord = "Add folder"
+	manageWord    = "Manage folders"
 )
+
+var manageEntry = sdui.MenuEntry{Action: folderManage, Label: manageWord, ClientAction: clientManage}
 
 var errNoWorktree = errors.New("no worktree row")
 
@@ -115,9 +112,9 @@ func (t *worktreeTools) of(workspaceID string) rowTools {
 type rowTools struct {
 	nvim      map[string]string
 	terminals []contract.TerminalInstance
-	screen    contract.UIScreen
 	folders   []string
 	workspace string
+	built     map[string][]sdui.MenuEntry
 }
 
 func (r rowTools) nvimRuns(root string) bool {
@@ -131,61 +128,6 @@ func (r rowTools) liveTerminals(root string) []string {
 		if !t.Exited && filepath.Clean(t.Root) == filepath.Clean(root) {
 			out = append(out, "terminal:"+t.ID)
 		}
-	}
-	return out
-}
-
-func activityOfItem(item string) string {
-	if root, ok := strings.CutPrefix(item, contract.ScreenNvim); ok {
-		return contract.ActivityID(editorSection, root)
-	}
-	if id, ok := strings.CutPrefix(item, "terminal:"); ok {
-		return contract.ActivityID(terminalsSection, id)
-	}
-	return ""
-}
-
-func (r rowTools) viewTone(items []string) string {
-	ids := make([]string, 0, len(items))
-	for _, item := range items {
-		if id := activityOfItem(item); id != "" {
-			ids = append(ids, id)
-		}
-	}
-	switch {
-	case r.screen.ViewsKeys != "" && slices.Contains(ids, r.screen.ViewsKeys):
-		return sdui.MarkKeys
-	case slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(r.screen.Views, id) }):
-		return sdui.MarkFront
-	case slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(r.screen.ViewsBehind, id) }):
-		return sdui.MarkFull
-	}
-	return sdui.MarkQuiet
-}
-
-func (r rowTools) tone(items ...string) string {
-	if r.screen.HasViews() {
-		return r.viewTone(items)
-	}
-	switch {
-	case r.screen.Keys != "" && slices.Contains(items, r.screen.Keys):
-		return sdui.MarkKeys
-	case slices.ContainsFunc(items, func(item string) bool { return slices.Contains(r.screen.OnScreen, item) }):
-		return sdui.MarkFront
-	case slices.ContainsFunc(items, func(item string) bool { return slices.Contains(r.screen.Behind, item) }):
-		return sdui.MarkFull
-	}
-	return sdui.MarkQuiet
-}
-
-func (r rowTools) marks(root string) []sdui.RowMark {
-	nvim := sdui.RowMark{ID: markNvim, Icon: nvimMarkIcon, State: sdui.MarkStart, Action: actMarkNvim, Label: startNvimWord}
-	if r.nvimRuns(root) {
-		nvim.State, nvim.Label = r.tone("nvim:"+filepath.Clean(root)), showNvimWord
-	}
-	out := []sdui.RowMark{nvim}
-	if live := r.liveTerminals(root); len(live) > 0 {
-		out = append(out, sdui.RowMark{ID: markTerminals, Icon: termMarkIcon, Text: strconv.Itoa(len(live)), State: r.tone(live...), Action: actMarkTerminals, Label: "Terminals"})
 	}
 	return out
 }
@@ -214,15 +156,15 @@ func (r rowTools) menu(root string) []sdui.MenuEntry {
 		group = append(group, sdui.MenuEntry{Action: folderAddRepos, Label: "Add repos…"})
 	}
 	if own {
-		group = append(group,
-			sdui.MenuEntry{Action: folderAddFolder, Label: fmt.Sprintf(addFolderWord, r.workspace), ClientAction: clientAddFolder},
-			r.removeEntry())
+		group = append(group, r.removeEntry())
 	}
 	if len(group) > 0 {
 		group[0].Divider = true
 		out = append(out, group...)
 	}
-	return append(out, sdui.MenuEntry{Action: folderReveal, Label: "Reveal in Finder", Divider: true})
+	manage := manageEntry
+	manage.Divider = true
+	return append(out, manage, sdui.MenuEntry{Action: folderReveal, Label: "Reveal in Finder"})
 }
 
 func (r rowTools) removeEntry() sdui.MenuEntry {
@@ -230,13 +172,13 @@ func (r rowTools) removeEntry() sdui.MenuEntry {
 }
 
 func isFolderAction(action string) bool {
-	return strings.HasPrefix(action, folderPrefix) || action == actMarkNvim || action == actMarkTerminals
+	return strings.HasPrefix(action, folderPrefix)
 }
 
 func (a *app) rowTools(w pluginsdk.Workspace) rowTools {
 	r := a.tools.of(w.ID)
 	r.folders, r.workspace = w.Paths(), w.Name
-	r.screen = a.shownScreen(w.ID)
+	r.built = map[string][]sdui.MenuEntry{}
 	return r
 }
 
@@ -250,14 +192,14 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return errNoWorktree
 	}
 	switch ev.Action {
-	case actMarkNvim, folderNvim:
+	case folderNvim:
 		if err := a.host.RunCommandFor(ctx, ev.Caller, nvimStartCmd, ev.WorkspaceID, map[string]string{"root": root}, nil); err != nil {
 			return err
 		}
 		return a.host.FocusRoot(ctx, ev.WorkspaceID, editorSection, editorMainSlot, "", root)
 	case folderTerminal:
 		return a.host.RunCommandFor(ctx, ev.Caller, terminalNewCmd, ev.WorkspaceID, map[string]string{"root": root}, nil)
-	case actMarkTerminals, folderTerminals:
+	case folderTerminals:
 		return a.host.FocusRoot(ctx, ev.WorkspaceID, terminalsSection, terminalListSlot, "", root)
 	case folderNewSession:
 		a.openPicker(ev.WorkspaceID, root)

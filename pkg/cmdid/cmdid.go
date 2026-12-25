@@ -275,6 +275,7 @@ const (
 	TriggersList            = "triggers.list"
 	TriggersPause           = "triggers.pause"
 	TriggersResume          = "triggers.resume"
+	TriggersShow            = "triggers.show"
 	TriggersUpdate          = "triggers.update"
 	WikiEndReport           = "wiki.end-report"
 	WikiNames               = "wiki.names"

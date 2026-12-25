@@ -85,6 +85,14 @@ final class WorkspaceActions {
         }
     }
 
+    func ask(_ text: String, in workspaceID: String) {
+        guard let session = sessions.existing(workspaceID), let store = session.store else { return }
+        windows.open(workspaceID)
+        Task {
+            if let error = await store.runNew(CommandInvocation(id: "agents.new", args: .object([:])), draft: text) { session.banner.show(error.commandText) }
+        }
+    }
+
     private func perform(_ action: @escaping (CoreClient) async throws -> Void) {
         guard let client = supervisor.client else {
             return AppAlert.warning("Clubmate is not connected to its core yet.")

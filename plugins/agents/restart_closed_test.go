@@ -53,7 +53,7 @@ func TestAClosedJobKeepsItsRowAndItsNewNameReachesAClientAfterARestart(t *testin
 		raw, _ := json.Marshal(n)
 		return strings.Contains(string(raw), `"id":"`+id+`"`)
 	}
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return shows(n, "wt:closed:jobs") && !shows(n, news) })
+	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return shows(n, "wt:mac:runs") && !shows(n, news) })
 	f.h.Event(t, workspace, "agents.sidebar", "sessions", "select", news)
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return shows(n, "wt:job:cron:News") && shows(n, news) })
+	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool { return shows(n, news) })
 }

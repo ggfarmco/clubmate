@@ -33,6 +33,10 @@ public final class VoiceController: VoiceStatus {
     public static let confirmArmDelay: TimeInterval = 0.6
     public static let openingAfter: TimeInterval = 1
     public static let openingMessage = "Opening the microphone…"
+    public static let cleaningUp = "Cleaning up"
+    public static let escHint = "Esc to cancel"
+    public static let fieldCheck = Duration.milliseconds(150)
+    static let cleanupLimit = Duration.seconds(8)
     static let openingCheck = Duration.milliseconds(250)
     static let meterBars = 16
     static let logLimit = 60
@@ -44,7 +48,10 @@ public final class VoiceController: VoiceStatus {
     public private(set) var micDenied = false
     public private(set) var micOpening = false
     public private(set) var holding = false
-    public private(set) var target: String?
+    public private(set) var field: DictationTarget?
+    public private(set) var fieldHeld = false
+    public private(set) var replacing = false
+    public private(set) var notInserted: String?
     public private(set) var levels: [Double] = Array(repeating: 0, count: VoiceController.meterBars)
     public private(set) var conversation: VoiceConversation?
     public let workspace: String
@@ -56,9 +63,11 @@ public final class VoiceController: VoiceStatus {
     @ObservationIgnored private let run: Run
     @ObservationIgnored private let source: VoiceAudioSource
     @ObservationIgnored private let pointer: @MainActor () -> VoicePointer
-    @ObservationIgnored private let focusedComposer: @MainActor () -> String?
-    @ObservationIgnored private let insert: @MainActor (String, String, Bool) -> Void
+    @ObservationIgnored private let fields: DictationFields?
     @ObservationIgnored private var inserted = false
+    @ObservationIgnored public private(set) var inserting = false
+    @ObservationIgnored private var listensAfterDictation = false
+    @ObservationIgnored private var fieldWatch: Task<Void, Never>?
     @ObservationIgnored private let uptime: @MainActor () -> TimeInterval
     @ObservationIgnored private var confirmShownAt: TimeInterval = 0
     @ObservationIgnored private var chain: Task<Void, Never>?
@@ -110,8 +119,7 @@ public final class VoiceController: VoiceStatus {
         soundsOn: @escaping @MainActor () -> Bool = { true },
         appActive: @escaping @MainActor () -> Bool = { true },
         uptime: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        focusedComposer: @escaping @MainActor () -> String? = { nil },
-        insert: @escaping @MainActor (String, String, Bool) -> Void = { _, _, _ in },
+        fields: DictationFields? = nil,
         pointer: @escaping @MainActor () -> VoicePointer
     ) {
         self.run = run
@@ -123,13 +131,25 @@ public final class VoiceController: VoiceStatus {
         self.soundsOn = soundsOn
         self.appActive = appActive
         self.uptime = uptime
-        self.focusedComposer = focusedComposer
-        self.insert = insert
+        self.fields = fields
         self.pointer = pointer
     }
 
     public var dictating: Bool {
-        target != nil
+        field != nil
+    }
+
+    public var target: String? {
+        guard case .composer(let id) = field else { return nil }
+        return id
+    }
+
+    public var dictationRuns: Bool {
+        dictating && visible && failure == nil && state?.phase.finished != true
+    }
+
+    public var takesDictationCancel: Bool {
+        dictationRuns && fields?.held == true
     }
 
     public var conversing: Bool {
@@ -146,10 +166,6 @@ public final class VoiceController: VoiceStatus {
 
     var confirmPending: Bool {
         inConversation && state?.phase == .confirm
-    }
-
-    public var composerFocused: Bool {
-        focusedComposer() != nil
     }
 
     public var acceptsConfirmKeys: Bool {
@@ -190,7 +206,7 @@ public final class VoiceController: VoiceStatus {
     }
 
     public var closeCancels: Bool {
-        active || acceptsCancelKey || (state?.phase == .thinking && state?.sendsDictation == true)
+        active || acceptsCancelKey || dictationRuns
     }
 
     public func sendRemaining(at now: Date) -> Double {
@@ -200,8 +216,12 @@ public final class VoiceController: VoiceStatus {
 
     public var sendHint: String? {
         guard active else { return nil }
-        if dictating, state?.send != true { return holding ? "Release to insert" : "⌥Space to insert" }
-        return holding ? "Release to send" : "⌥Space to send"
+        let act = dictating && state?.send != true ? (replacing ? "replace" : "insert") : "send"
+        return holding ? "Release to \(act)" : "⌥Space to \(act)"
+    }
+
+    public var speakHint: String {
+        phase == .loading ? "Keep talking, nothing is lost" : micOpening ? "Wait for the microphone…" : "Speak…"
     }
 
     public var status: String {
@@ -209,9 +229,9 @@ public final class VoiceController: VoiceStatus {
         case .loading: "Loading the speech model…"
         case .listening, nil: micOpening ? Self.openingMessage : "Listening"
         case .sending: "Sending"
-        case .thinking: dictating ? "Cleaning up" : "Thinking"
+        case .thinking: "Thinking"
         case .confirm: "Confirm"
-        case .done: dictating ? (state?.send == true ? "Sent" : "Inserted") : "Done"
+        case .done: "Done"
         case .error: "Didn't work"
         case .cancelled: "Cancelled"
         case .other: "Working"
@@ -219,6 +239,7 @@ public final class VoiceController: VoiceStatus {
     }
 
     public func press(at time: TimeInterval, into composer: String? = nil) {
+        let target = composer.map(DictationTarget.composer) ?? fields?.focused ?? .assistant
         if acceptsCancelKey {
             swallowRelease = true
             pressedAt = nil
@@ -226,7 +247,6 @@ public final class VoiceController: VoiceStatus {
             cancel()
             return
         }
-        let composer = composer ?? focusedComposer()
         if active, inConversation, ownsConversation, let phase = conversation?.phase, phase == .speaking || phase == .waiting {
             pressedAt = nil
             holding = false
@@ -235,7 +255,7 @@ public final class VoiceController: VoiceStatus {
                 stopSpeech()
                 return
             }
-            guard let composer else {
+            guard target.isField, target != .password else {
                 swallowRelease = true
                 return
             }
@@ -244,7 +264,7 @@ public final class VoiceController: VoiceStatus {
             swallowRelease = false
             pressedAt = time
             holding = true
-            begin(into: composer)
+            begin(into: target)
             return
         }
         if active {
@@ -254,7 +274,11 @@ public final class VoiceController: VoiceStatus {
             finish()
             return
         }
-        if composer == nil, ownsConversation {
+        if target == .password {
+            swallowRelease = true
+            return
+        }
+        if !target.isField, ownsConversation {
             swallowRelease = true
             pressedAt = nil
             holding = false
@@ -264,7 +288,7 @@ public final class VoiceController: VoiceStatus {
         swallowRelease = false
         pressedAt = time
         holding = true
-        begin(into: composer)
+        begin(into: target)
     }
 
     public func release(at time: TimeInterval) {
@@ -277,11 +301,12 @@ public final class VoiceController: VoiceStatus {
         finish()
     }
 
-    public func begin(into composer: String? = nil, mode: String? = nil) {
+    public func begin(into target: DictationTarget = .assistant, mode: String? = nil) {
         guard !active else { return }
         if acceptsCancelKey, let pending = utterance {
             enqueue { _ = await self.run(CommandInvocation(id: "voice.cancel", args: .object(["utterance": .string(pending)]))) }
         }
+        let left = dictationRuns && !inserted ? heard : ""
         generation += 1
         state = nil
         partial = ""
@@ -290,13 +315,15 @@ public final class VoiceController: VoiceStatus {
         confirming = false
         levels = Array(repeating: 0, count: Self.meterBars)
         utterance = nil
-        target = composer
+        field = target.isField ? target : nil
+        if dictating || !left.isEmpty { notInserted = left.isEmpty ? nil : left }
         inserted = false
         failed = false
         accepting = true
         active = true
-        let mode = mode ?? (composer == nil ? nil : Dictation.mode)
+        let mode = mode ?? (dictating ? Dictation.mode : nil)
         self.mode = mode
+        holdField(target)
         if inConversation { startFailed = false }
         busy = false
         visible = mode != VoiceConversation.mode
@@ -306,7 +333,28 @@ public final class VoiceController: VoiceStatus {
         enqueue { await self.start(pointer, mode, generation) }
     }
 
-    public func send(_ pcm: Data) {
+    private func holdField(_ target: DictationTarget) {
+        fieldWatch?.cancel()
+        fieldWatch = nil
+        guard dictating, let fields else { return }
+        fields.hold(target)
+        fieldHeld = true
+        replacing = fields.replaces
+        fieldWatch = Task { [weak self] in
+            var missed = 0
+            while true {
+                try? await Task.sleep(for: Self.fieldCheck)
+                guard !Task.isCancelled, let self, self.dictationRuns else { return }
+                let held = fields.held
+                missed = held ? 0 : missed + 1
+                if self.fieldHeld != held { self.fieldHeld = held }
+                if self.replacing != fields.replaces { self.replacing = fields.replaces }
+                if missed == 2 { self.finish() }
+            }
+        }
+    }
+
+    private func send(_ pcm: Data) {
         guard accepting, !failed else { return }
         levels = Array((levels + [VoiceAudio.level(pcm)]).suffix(Self.meterBars))
         let generation = generation
@@ -360,21 +408,26 @@ public final class VoiceController: VoiceStatus {
         if inConversation { heldListening = true }
         ending = nil
         let id = utterance
-        let pending = active || !(state?.phase.finished ?? true)
+        let pending = active || dictationRuns || !(state?.phase.finished ?? true)
+        inserted = true
         generation += 1
-        let cancelled = generation
         active = false
         accepting = false
         visible = false
         enqueue {
             await self.stopCapture()
-            if pending, let id = id ?? (self.generation == cancelled ? self.utterance : nil) { _ = await self.run(CommandInvocation(id: "voice.cancel", args: .object(["utterance": .string(id)]))) }
+            if pending, let id { _ = await self.run(CommandInvocation(id: "voice.cancel", args: .object(["utterance": .string(id)]))) }
+            self.listenAfterDictation()
         }
     }
 
     public func dismiss() {
         guard !active else { return }
         visible = false
+    }
+
+    public func dropNotInserted() {
+        notInserted = nil
     }
 
     public func close() {
@@ -430,12 +483,13 @@ public final class VoiceController: VoiceStatus {
     private func start(_ pointer: VoicePointer, _ mode: String?, _ generation: Int) async {
         guard generation == self.generation else { return }
         let prompted = source.permissionPrompts
-        guard await source.permission() else {
+        let permitted = await source.permission()
+        guard generation == self.generation else { return }
+        guard permitted else {
             micDenied = true
             await fail(Self.micDeniedMessage)
             return
         }
-        guard generation == self.generation else { return }
         guard active || !prompted else {
             accepting = false
             visible = false
@@ -449,11 +503,18 @@ public final class VoiceController: VoiceStatus {
         }
         var fields: [String: JSONValue] = ["pointer": (try? JSONValue.encoding(pointer)) ?? .null]
         if let mode { fields["mode"] = .string(mode) }
+        if dictating, target == nil { fields["insertOnly"] = .bool(true) }
         let args: JSONValue = .object(fields)
-        switch await run(CommandInvocation(id: "voice.start", args: args)) {
+        let started = await run(CommandInvocation(id: "voice.start", args: args))
+        guard generation == self.generation else {
+            if case .success(let value) = started, let id = value["utterance"]?.stringValue {
+                _ = await run(CommandInvocation(id: "voice.cancel", args: .object(["utterance": .string(id)])))
+            }
+            return
+        }
+        switch started {
         case .success(let value):
             if value["busy"]?.boolValue == true {
-                guard generation == self.generation else { return }
                 busy = true
                 active = false
                 accepting = false
@@ -462,10 +523,9 @@ public final class VoiceController: VoiceStatus {
             }
             guard let id = value["utterance"]?.stringValue else { return await fail("voice.start returned no utterance") }
             utterance = id
-            if generation == self.generation { await refresh(id) }
+            await refresh(id)
         case .failure(let error):
             if inConversation, error.commandText.contains("voice mode is muted") {
-                guard generation == self.generation else { return }
                 active = false
                 accepting = false
                 await stopCapture()
@@ -481,6 +541,7 @@ public final class VoiceController: VoiceStatus {
         case .success(let value):
             if let text = value["partial"]?.stringValue, generation == self.generation { partial = text }
         case .failure(let error):
+            guard generation == self.generation else { return }
             accepting = false
             if inConversation, error.commandText.contains("unknown utterance") {
                 active = false
@@ -488,20 +549,36 @@ public final class VoiceController: VoiceStatus {
                 return
             }
             await refresh(id)
-            if state?.phase.capturing ?? true { await fail(error.commandText) }
+            if generation == self.generation, state?.phase.capturing ?? true { await fail(error.commandText) }
         }
     }
 
     private func end(_ generation: Int, _ micEnded: Bool) async {
+        guard generation == self.generation else { return }
         accepting = false
-        guard generation == self.generation, !failed, let id = utterance else { return }
+        guard !failed, let id = utterance else { return }
         var args: [String: JSONValue] = ["utterance": .string(id)]
         if micEnded { args["micEnded"] = .bool(true) }
         switch await run(CommandInvocation(id: "voice.end", args: .object(args))) {
-        case .success:
+        case .success(let value):
             await refresh(id)
+            if generation == self.generation, dictationRuns { watchCleanup(id, heard: value["heard"]?.stringValue ?? "") }
         case .failure(let error):
-            await fail(error.commandText)
+            if generation == self.generation { await fail(error.commandText) }
+        }
+    }
+
+    private func watchCleanup(_ id: String, heard: String) {
+        let generation = generation
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.cleanupLimit)
+            guard let self, generation == self.generation, self.dictationRuns else { return }
+            await self.refresh(id)
+            guard generation == self.generation, self.dictationRuns else { return }
+            await self.insert(heard, send: false)
+            guard generation == self.generation else { return }
+            self.state = nil
+            self.listenAfterDictation()
         }
     }
 
@@ -516,16 +593,34 @@ public final class VoiceController: VoiceStatus {
         }
         state = next
         if inConversation, let heard = next.heard, !heard.isEmpty { phrase = heard }
-        if next.phase == .done, !inserted, let target, let text = next.text, !text.isEmpty {
-            inserted = true
-            insert(target, text, next.sendsDictation)
-            visible = false
-        }
+        let generation = generation
+        if next.phase == .done, !inserted, dictating { await insert(next.text ?? "", send: next.sendsDictation) }
+        guard generation == self.generation else { return }
+        if next.phase == .cancelled, dictating { visible = false }
+        if next.phase == .error, dictating, (next.heard ?? "").isEmpty, partial.isEmpty, fields?.held == false { visible = false }
         if active, !next.phase.capturing, !(inConversation && next.phase == .sending) {
             active = false
             accepting = false
-            await stopCapture()
+            enqueue { await self.stopCapture() }
         }
+        listenAfterDictation()
+    }
+
+    private func insert(_ text: String, send: Bool) async {
+        inserted = true
+        inserting = true
+        let generation = generation
+        let placed = text.isEmpty ? true : await fields?.insert(text, send: send && target != nil) == true
+        inserting = false
+        if !placed { notInserted = text }
+        guard generation == self.generation else { return }
+        visible = false
+    }
+
+    private func listenAfterDictation() {
+        guard listensAfterDictation, !dictationRuns, !inserting else { return }
+        listensAfterDictation = false
+        if ownsConversation, conversation?.listens == true { listen() }
     }
 
     private func fail(_ message: String) async {
@@ -536,8 +631,11 @@ public final class VoiceController: VoiceStatus {
         failed = true
         accepting = false
         active = false
+        let generation = generation
         await stopCapture()
+        guard generation == self.generation else { return }
         failure = message
+        listenAfterDictation()
     }
 
     private func stopCapture() async {
@@ -866,6 +964,10 @@ public final class VoiceController: VoiceStatus {
 
     private func listen() {
         guard ending == nil, !heldListening, !busy, !active, !confirmPending, conversation?.paused != true else { return }
+        if dictationRuns || inserting {
+            listensAfterDictation = true
+            return
+        }
         if cancelEcho, playback != nil { stopSpeech() }
         begin(mode: VoiceConversation.mode)
     }
@@ -874,7 +976,9 @@ public final class VoiceController: VoiceStatus {
         gotChunk = false
         source.select(microphone)
         source.allowEchoCancellation(inConversation && cancelEcho)
-        try source.start(onChunk: { [weak self] pcm in self?.captured(pcm) }, onEnd: { [weak self] end in self?.captureEnded(end) })
+        let generation = generation
+        let ifCurrent = { [weak self] in self.flatMap { $0.generation == generation ? $0 : nil } }
+        try source.start(onChunk: { ifCurrent()?.captured($0) }, onEnd: { ifCurrent()?.captureEnded($0) })
         capturing = true
         watchOpening()
         reportDevices()
@@ -906,6 +1010,7 @@ public final class VoiceController: VoiceStatus {
         enqueue {
             guard generation == self.generation, self.capturing else { return }
             await self.stopCapture()
+            guard generation == self.generation else { return }
             do {
                 try self.openSource()
             } catch {

@@ -12,10 +12,11 @@ public struct SettingsSearchEntry: Equatable, Sendable, Identifiable {
     public let options: [String]
     public let value: String
     public let safe: Bool
+    public let workspace: WorkspaceSettingsPlace?
 
     public var id: String { anchor }
 
-    public init(page: SettingsPage, group: String? = nil, anchor: String, title: String, caption: String = "", keywords: [String] = [], options: [String] = [], value: String = "", safe: Bool = true) {
+    public init(page: SettingsPage, group: String? = nil, anchor: String, title: String, caption: String = "", keywords: [String] = [], options: [String] = [], value: String = "", safe: Bool = true, workspace: WorkspaceSettingsPlace? = nil) {
         self.page = page
         self.group = group
         self.anchor = anchor
@@ -25,6 +26,7 @@ public struct SettingsSearchEntry: Equatable, Sendable, Identifiable {
         self.options = options
         self.value = value
         self.safe = safe
+        self.workspace = workspace
     }
 }
 
@@ -71,6 +73,17 @@ public enum SettingsSearch {
                     value: value(row),
                     safe: row.safe
                 )
+            }
+        }
+    }
+
+    public static func entries(workspace: String, name: String, tree: (WorkspacePage) -> SDUINode?) -> [SettingsSearchEntry] {
+        let entry = { (place: WorkspaceSettingsPlace, title: String, caption: String, keywords: [String]) in
+            SettingsSearchEntry(page: .workspace, anchor: ["workspace", place.page?.section, place.row].compactMap(\.self).joined(separator: "/"), title: title, caption: caption, keywords: keywords, safe: false, workspace: place)
+        }
+        return [entry(.folders(of: workspace), WorkspaceSettingsPlace.folders.capitalized, name, ["repo", "worktree", "project"])] + WorkspacePage.allCases.flatMap { page in
+            [entry(WorkspaceSettingsPlace(workspace, page: page), page.title, name, [])] + page.objects(in: tree(page)).map { item in
+                entry(WorkspaceSettingsPlace(workspace, page: page, row: item.id), item.item.label, "\(name) › \(page.title)", [])
             }
         }
     }
@@ -175,5 +188,67 @@ public enum SettingsSearch {
         case "select": return control.options().first { $0.value == control.string("value") }?.label ?? ""
         default: return ""
         }
+    }
+}
+
+extension WorkspaceSettingsPlace {
+    public static let folders = "folders"
+
+    public static func folders(of workspace: String) -> WorkspaceSettingsPlace {
+        WorkspaceSettingsPlace(workspace, row: folders)
+    }
+}
+
+extension WorkspacePage {
+    private static let graph = "graph:"
+    private static let gateToTrust = "trust:"
+
+    public var plugin: String {
+        switch self {
+        case .cron: "cron"
+        case .hooks: "hooks"
+        case .processes: "processes"
+        case .graphs, .gates: "agents"
+        }
+    }
+
+    public func objects(in slot: SDUINode?) -> [SDUITreeItem] {
+        let items = Self.items(slot)
+        switch self {
+        case .cron: return items.filter { $0.id != "help" }
+        case .graphs: return items.flatMap(\.children).filter { $0.id.hasPrefix(Self.graph) }
+        case .hooks, .gates: return items.flatMap(\.children)
+        case .processes: return []
+        }
+    }
+
+    public func toTrust(in slot: SDUINode?) -> Int {
+        switch self {
+        case .graphs: objects(in: slot).count { $0.macTone == "warning" }
+        case .gates: Self.items(slot).count { $0.id.hasPrefix(Self.gateToTrust) }
+        case .cron, .hooks, .processes: 0
+        }
+    }
+
+    public func summary(in slot: SDUINode?) -> String? {
+        guard let slot else { return nil }
+        switch self {
+        case .cron, .graphs: return "\(objects(in: slot).count)"
+        case .hooks: return "\(objects(in: slot).compactMap { $0.item.detail?.split(separator: " ").last.flatMap { Int($0) } }.reduce(0, +))"
+        case .gates:
+            let count = objects(in: slot).count
+            return "\(count) gate\(count == 1 ? "" : "s")"
+        case .processes: return slot.firstNode(type: "list")?.items().first?.detail.map { "\($0) running" }
+        }
+    }
+
+    public func row(_ row: String, in slot: SDUINode?) -> String? {
+        let row = row.hasPrefix(Self.gateToTrust) ? String(row.dropFirst(Self.gateToTrust.count)) : row
+        let items = Self.items(slot)
+        return (items + items.flatMap(\.children)).first { !$0.hasChildren && ($0.id == row || $0.id == Self.graph + row) }?.id
+    }
+
+    private static func items(_ slot: SDUINode?) -> [SDUITreeItem] {
+        slot?.firstNode(type: "tree")?.treeItems() ?? []
     }
 }

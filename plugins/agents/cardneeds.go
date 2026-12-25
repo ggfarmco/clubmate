@@ -401,7 +401,6 @@ func (a *app) cardRetry(workspace string, args newArgs) (newResult, bool) {
 const (
 	cardItemPrefix = "card:"
 	cardIcon       = "rectangle.stack"
-	backCardNode   = "backcard"
 	backCardLabel  = "Back to the card"
 	backCardKey    = "cmd+["
 	actBackToCard  = "backToCard"
@@ -435,10 +434,6 @@ func cardFact(c *agentsapi.Card) string {
 		return fmt.Sprintf(cardFactFormat, c.Number, c.Title)
 	}
 	return c.Title
-}
-
-func backToCardButton(sid string) sdui.Node {
-	return sdui.WithRest(sdui.WithShortcut(sdui.WithAction(sdui.Button(sid+"/"+backCardNode, backCardLabel, "chevron.left"), actBackToCard), backCardKey))
 }
 
 func (a *app) backToCard(ctx context.Context, ev pluginsdk.UIEvent) error {

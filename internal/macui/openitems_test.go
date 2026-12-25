@@ -81,7 +81,7 @@ func TestOpenItemsCardPointer(t *testing.T) {
 		in.eventually("the Other field has the caret", func() bool { return in.snapshot().key().Focus == a+"/open/oi-1" })
 		in.key("esc")
 		in.eventually("esc gives the keys back to the card", func() bool { return in.snapshot().key().Focus == "" })
-		in.pointer("click", a+"/open/oi-1#other", "--at", "100,34")
+		in.pointer("click", a+"/open/oi-1#other", "--at", "100,44")
 		in.key("h", "i", "space", "j", "k")
 		in.eventually("j and k land in the field", func() bool { return in.otherText(a+"/open/oi-1") == "hi jk" })
 		oneLine := in.snapshot().main().node(a + "/open/oi-1").Frame.Height

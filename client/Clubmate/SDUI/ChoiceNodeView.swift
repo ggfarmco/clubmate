@@ -23,6 +23,7 @@ struct ChoiceNodeView: View {
     @State private var otherOn = false
     @State private var otherText = ""
     @State private var focusOther = false
+    @State private var ownSent = false
     @FocusState private var otherFocused: Bool
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -36,10 +37,18 @@ struct ChoiceNodeView: View {
     @Environment(\.decisionDesk) private var desk
     @Environment(\.sduiReading) private var reading
     @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.quietCard) private var quietCard
+    @Environment(\.answersFolded) private var answersFolded
+    @Environment(\.composerDrafts) private var drafts
+    @Environment(\.composerFocusSlot) private var focusSlot
+    @Environment(\.focusRouter) private var router
     @Environment(\.theme) private var theme
+
+    private static let sendCombo = KeyCombo("cmd+return")
 
     private var paged: Bool { desk != nil || reading }
     private var boxed: Bool { paged && quietKeys }
+    private var ownField: Bool { quietCard && !serverOpens && !paged }
     private var radio: Bool { node.string("style") == "radio" }
     private var options: [SDUIChoiceOption] { node.choiceOptions() }
     private var other: SDUIChoiceOther? { node.choiceOther() }
@@ -77,7 +86,9 @@ struct ChoiceNodeView: View {
 
     var body: some View {
         Group {
-            if node.bool("pinned") == true {
+            if answersFolded, let other {
+                foldedAnswer(other)
+            } else if node.bool("pinned") == true {
                 PinnedStrip(node: node, options: options, picked: picked) { pick($0) }
             } else if folded, let change { changeRow(change) } else if folded { foldedRow } else if paged { page } else { unfolded }
         }
@@ -95,6 +106,10 @@ struct ChoiceNodeView: View {
             if text.contains(where: \.isNewline) { otherText = Self.oneLine(text) }
         }
         .onChange(of: other, initial: true) { old, new in
+            if ownField {
+                if old?.on != new?.on || old?.value != new?.value { restore() }
+                return
+            }
             guard let new, !otherFocused else { return }
             if new.on { otherOn = true }
             otherText = new.value ?? otherText
@@ -215,8 +230,13 @@ struct ChoiceNodeView: View {
             if let question {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                     badges
-                    Text("\(Text(question).font(theme.strong))\(note)")
+                    Text("\(Text(question).font(quietCard ? theme.title : theme.strong))\(note)")
                         .fixedSize(horizontal: false, vertical: true)
+                    if quietCard, asideAction != nil {
+                        Spacer(minLength: 0)
+                        QuietButton(label: "Ask aside", icon: "bubble.left.and.bubble.right", help: "Ask aside: a read-only side conversation about this question") { ask("")?() }
+                            .testNode("\(node.id ?? "")/askAside", role: "button")
+                    }
                 }
             }
             if let quote = node.string("quote") {
@@ -249,7 +269,25 @@ struct ChoiceNodeView: View {
         ForEach(options) { option in
             ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil) { pick(option.value) }
         }
-        if let other {
+        if let other, ownField {
+            otherField(other)
+                .overlay(alignment: .trailing) {
+                    if !otherFocused, otherText.isEmpty, let key = ownCombo(other)?.label {
+                        Text(key)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(theme.faint)
+                            .padding(.trailing, theme.spacing.l)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .padding(.top, theme.spacing.s)
+                .keyMonitor(active: ownCombo(other) != nil) { event in
+                    guard ownCombo(other)?.fires(on: event) == true else { return false }
+                    enterOwn()
+                    return true
+                }
+                .onFocusPending(router, initial: true) { claim(other) }
+        } else if let other {
             VStack(alignment: .leading, spacing: 1) {
                 ChoiceRow(probe: "other", label: other.label, description: nil, shortcut: other.shortcut, hint: other.hint, radio: radio, on: otherOn, inline: !narrow, fills: !(otherOn && paged), tabStop: !serverOpens, aside: other.aside, ask: other.aside == nil ? nil : ask(Self.otherOption), press: toggleOther)
                 if otherOn, paged {
@@ -264,6 +302,43 @@ struct ChoiceNodeView: View {
             .background { if otherOn, paged, !boxed { theme.selected.padding(.horizontal, reading ? -theme.spacing.l : 0) } }
             .overlay(alignment: .leading) { if otherOn, paged, !boxed { theme.accent.frame(width: Self.accentBar).offset(x: reading ? -theme.spacing.l : 0) } }
         }
+    }
+
+    private func ownCombo(_ other: SDUIChoiceOther) -> KeyCombo? {
+        guard drafts?.formTyping.elsewhere(than: form?.key) != true else { return nil }
+        return ShortcutOverrides.shared.combos(other.shortcut, slot: dispatch.slot).first
+    }
+
+    private func foldedAnswer(_ other: SDUIChoiceOther) -> some View {
+        VStack(alignment: .trailing, spacing: theme.spacing.m) {
+            otherField(other)
+            CardButton(label: "Send", icon: "paperplane.fill", tone: .primary, disabled: !UIForm.holds(.string(otherText))) { sendOwn() }
+                .fixedSize()
+        }
+        .padding(theme.gutter)
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.surface2))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.border, lineWidth: 1))
+        .reportsFocus(.composer(running: false, queues: false, steps: AgentsKeys.isAgents(slot: focusSlot)), otherFocused, slot: focusSlot)
+        .onFocusPending(router, initial: true) { claim(other) }
+    }
+
+    private func claim(_ other: SDUIChoiceOther) {
+        guard let focusSlot, answersFolded || router?.pending?.node == other.id,
+              !focusSlot.hasPrefix(AgentsSection.sessionViewPrefix) || focusSlot.dropFirst(AgentsSection.sessionViewPrefix.count) == ComposerDrafts.session(of: other.id),
+              router?.take(focusSlot, node: other.id) == true else { return }
+        Task { @MainActor in enterOwn() }
+    }
+
+    private func enterOwn() {
+        otherFocused = true
+        Task { @MainActor in await FieldCaret.toEndWhenFocused { otherText } }
+    }
+
+    private func sendOwn() {
+        guard let form else { return }
+        let before = form.submissions
+        form.submit()
+        ownSent = form.submissions > before
     }
 
     @ViewBuilder
@@ -300,7 +375,7 @@ struct ChoiceNodeView: View {
             .modifier(DecisionField(id: other.id, focused: $otherFocused))
             .textFieldStyle(.plain)
             .font(theme.ui)
-            .foregroundStyle(theme.foreground)
+            .foregroundStyle(ownField && !otherOn ? theme.muted : theme.foreground)
             .clipped()
             .padding(.horizontal, theme.spacing.m)
             .padding(.vertical, theme.spacing.xs)
@@ -313,11 +388,23 @@ struct ChoiceNodeView: View {
                 Task { @MainActor in scroll?.scrollTo(other.id) }
             }
             .onSubmit {
-                if reading, let next = form?.next { form?.openChoice = next } else { form?.submit() }
+                if reading, let next = form?.next { form?.openChoice = next } else { sendOwn() }
                 keysRefocus?.take()
             }
-            .onChange(of: otherFocused) { _, now in form?.focus(other.id, now) }
-            .onDisappear { form?.focus(other.id, false) }
+            .onChange(of: otherFocused) { _, now in
+                form?.focus(other.id, now)
+                if now, ownField, !otherOn, UIForm.holds(.string(otherText)) { own(otherText) }
+            }
+            .keyMonitor(active: ownField && otherFocused, claims: { Self.sendCombo?.fires(on: $0) == true ? .typed : nil }) { event in
+                guard Self.sendCombo?.fires(on: event) == true else { return false }
+                sendOwn()
+                return true
+            }
+            .onDisappear {
+                form?.focus(other.id, false)
+                guard ownField, ownSent, let focusSlot else { return }
+                Task { @MainActor [router] in router?.request(focusSlot) }
+            }
             .modifier(ExitToKeys(refocus: keysRefocus, focused: otherFocused))
             .onAppear {
                 guard focusOther else { return }
@@ -331,15 +418,32 @@ struct ChoiceNodeView: View {
         ChoiceSeed(picks: options.filter(\.on).map(\.value), other: other.flatMap { $0.on ? $0.value ?? "" : nil })
     }
 
+    private func restoreOwn(_ other: SDUIChoiceOther, in id: String) {
+        let server = serverSeed
+        let edited = form.map { $0.drafted(id) || $0.drafted(other.id) } ?? false
+        let local = edited ? ChoiceSeed(picks: picks(form?.values[id]) ?? [], other: form?.values[other.id]?.stringValue) : nil
+        let chosen = ChoiceSeed.resolve(draft: local, server: server, seen: form?.seeds[id])
+        form?.seeds[id] = server
+        if chosen == server, let note = server.other { form?.parked[other.id] = note }
+        picked = chosen.picks
+        otherText = chosen.other ?? form?.parked[other.id] ?? otherText
+        otherOn = chosen.other.map { UIForm.holds(.string($0)) } ?? false
+        store()
+    }
+
+    private func picks(_ value: JSONValue?) -> [String]? {
+        switch value {
+        case .string(let one)?: [one]
+        case .array(let many)?: many.compactMap(\.stringValue)
+        default: nil
+        }
+    }
+
     private func restore() {
         guard let id = node.id else { return }
+        if ownField, let other { return restoreOwn(other, in: id) }
         let server = serverSeed
-        var draftPicks: [String]?
-        switch form?.draft(id) {
-        case .string(let value)?: draftPicks = [value]
-        case .array(let values)?: draftPicks = values.compactMap(\.stringValue)
-        default: break
-        }
+        let draftPicks = picks(form?.draft(id))
         let draftOther = other.flatMap { form?.draft($0.id)?.stringValue }
         let local = draftPicks == nil && draftOther == nil ? nil : ChoiceSeed(picks: draftPicks ?? server.picks, other: draftOther ?? server.other)
         let seen = form?.seeds[id]
@@ -409,10 +513,19 @@ struct ChoiceNodeView: View {
 
     private func typed(_ text: String, in other: SDUIChoiceOther) {
         otherText = text
-        guard otherOn else { return }
+        if ownField { own(text) }
+        guard otherOn || ownField else { return }
         store()
         form?.touch(other.id)
         form?.edited(after: FormState.typingDelay)
+    }
+
+    private func own(_ text: String) {
+        let on = UIForm.holds(.string(text))
+        if on, !otherOn, radio { picked = [] }
+        otherOn = on
+        if let other { form?.parked[other.id] = text }
+        commit()
     }
 
     private func open() {
@@ -462,14 +575,22 @@ private struct ChoiceRow: View {
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.quietCard) private var quietCard
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
 
     private var paged: Bool { desk != nil || reading }
     private var boxed: Bool { paged && quietKeys }
+    private var leadHint: String? { quietCard && radio && !on ? hint : nil }
 
     private static let inlineGap = "   "
+    private static let advised = " (Recommended)"
+
+    private var title: Text {
+        guard quietCard, label.hasSuffix(Self.advised) else { return Text(label) }
+        return Text("\(label.dropLast(Self.advised.count))\(Text("  Recommended").font(theme.uiSmall).foregroundStyle(theme.accentInk))")
+    }
 
     private var quiet: Bool { reading && chatKeys?.held == true || drafts?.formTyping.elsewhere(than: form?.key) == true }
     private var combo: KeyCombo? { quiet ? nil : ShortcutOverrides.shared.combos(shortcut, slot: dispatch.slot).first }
@@ -480,7 +601,8 @@ private struct ChoiceRow: View {
         ChoicePressable(radius: boxed ? theme.radius.m : reading ? 0 : theme.radius.s, fill: on && fills && desk == nil && !boxed ? theme.selected : nil, bleed: reading && !boxed ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 ChoiceMark(radio: radio, on: on)
-                    .opacity(more ? 0 : 1)
+                    .opacity(more || leadHint != nil ? 0 : 1)
+                    .overlay { if let leadHint { Text(leadHint.uppercased()).font(theme.uiSmall).foregroundStyle(theme.muted) } }
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 text
                     .fixedSize(horizontal: false, vertical: true)
@@ -496,7 +618,7 @@ private struct ChoiceRow: View {
                         .foregroundStyle(theme.faint)
                 }
             }
-            .padding(.vertical, paged ? theme.spacing.l : inline ? theme.spacing.xs : theme.spacing.s)
+            .padding(.vertical, paged ? theme.spacing.l : quietCard ? theme.spacing.m : inline ? theme.spacing.xs : theme.spacing.s)
             .padding(.horizontal, boxed || desk != nil ? theme.spacing.xl : reading ? 0 : theme.spacing.m)
             .overlay {
                 if cursor {
@@ -525,7 +647,7 @@ private struct ChoiceRow: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var key: String? { quietKeys ? nil : combo?.label ?? hint }
+    private var key: String? { quietKeys || quietCard && radio && hint != nil ? nil : combo?.label ?? hint }
 
     private var keyWidth: CGFloat {
         guard let key else { return 0 }
@@ -547,17 +669,17 @@ private struct ChoiceRow: View {
     private var text: some View {
         if let description, !description.isEmpty {
             if inline, !paged {
-                Text("\(Text(label).foregroundStyle(theme.foreground))\(Self.inlineGap)\(Text(description).font(theme.uiSmall).foregroundStyle(theme.muted))")
+                Text("\(title.foregroundStyle(theme.foreground))\(Self.inlineGap)\(Text(description).font(theme.uiSmall).foregroundStyle(theme.muted))")
             } else {
                 VStack(alignment: .leading, spacing: paged ? theme.spacing.xs : 0) {
-                    Text(label).font(boxed ? theme.strong : nil).foregroundStyle(theme.foreground)
+                    title.font(boxed ? theme.strong : theme.ui).foregroundStyle(theme.foreground)
                     Text(description)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
                 }
             }
         } else {
-            Text(label).font(boxed ? theme.strong : nil).foregroundStyle(more ? theme.text2 : theme.foreground)
+            title.font(boxed ? theme.strong : theme.ui).foregroundStyle(more ? theme.text2 : theme.foreground)
         }
     }
 }

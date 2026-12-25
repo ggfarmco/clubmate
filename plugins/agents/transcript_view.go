@@ -320,6 +320,24 @@ func entryKey(en *entry) string {
 	return en.Kind + "/" + en.ID
 }
 
+func entryNodeID(sid string, en *entry) string {
+	switch en.Kind {
+	case entryTool:
+		return sid + "/tool/" + en.ID
+	case entryPlan:
+		return sid + "/plan/" + strconv.Itoa(en.Turn)
+	case entryPermission:
+		return sid + "/permission/" + en.ID
+	case entryElicitation:
+		return elicitationNode(sid, en.ID)
+	case entryAskDoc:
+		if en.AskDoc != nil {
+			return askOpenNode(sid, en.AskDoc.Request, "entry")
+		}
+	}
+	return sid + "/msg/" + en.Kind + "/" + en.ID
+}
+
 func lastOfTurn(shown []*entry, i int) bool {
 	return i == len(shown)-1 || shown[i+1].Turn != shown[i].Turn
 }
@@ -569,6 +587,9 @@ func entryNode(sc screen, en *entry, sha string) builtNode {
 		if !ok {
 			return builtNode{}
 		}
+		if n.ID == "" {
+			n.ID = entryNodeID(sc.View.Session.ID, en)
+		}
 		return builtNode{node: n, shown: true, cost: nodeCost(n)}
 	}
 	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
@@ -620,7 +641,7 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 			n.Props["rewind"] = en.Turn
 		}
 		sentAt(n, en)
-		n.ID = sid + "/msg/" + en.Kind + "/" + en.ID
+		n.ID = entryNodeID(sid, en)
 		return n, true
 	case entryAgent, entryThought:
 		if strings.TrimSpace(en.Text) == "" {
@@ -657,7 +678,7 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if en.Kind == entryAgent {
 			sentAt(n, en)
 		}
-		n.ID = sid + "/msg/" + en.Kind + "/" + en.ID
+		n.ID = entryNodeID(sid, en)
 		return n, true
 	case entryPlan:
 		var p planUpdate
@@ -673,10 +694,10 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 			entries = append(entries, sdui.PlanEntry{Content: e.Content, Status: status})
 		}
 		n := sdui.Plan(entries)
-		n.ID = sid + "/plan/" + strconv.Itoa(en.Turn)
+		n.ID = entryNodeID(sid, en)
 		return n, true
 	case entryTool:
-		id := sid + "/tool/" + en.ID
+		id := entryNodeID(sid, en)
 		b := callBlockOf(en, sc.Calls[en.ID], refusalMessage(en, messageIn(sc.View.Entries)), agentLabel(sc.View.Session.Agent), sc.Now)
 		if b != nil && b.Title != "" {
 			return callBlockNode(id, sid, *b), !en.Hidden

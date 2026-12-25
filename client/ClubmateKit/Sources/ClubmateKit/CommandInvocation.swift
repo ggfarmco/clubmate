@@ -76,10 +76,13 @@ public enum AgentsSection {
     public static let offerTakeCommand = "agents.offer-take"
     public static let needsCommand = "agents.needs"
     public static let decideCommand = "agents.decide"
+    static let refusedAction = "refusedStart"
+    public static let newAction = "new"
     public static let decideLocal = "decide"
     public static let decidePage = id + ":page/" + decideLocal
     public static let awayCommand = "agents.away-open"
     public static let awayActivity = "agents:page/away"
+    public static let startActivity = "agents:page/start"
     public static let openToggleCommand = "agents.open-toggle"
     public static let sidebarSlot = "agents.sidebar"
     public static let asideSlot = "agents.aside"
@@ -121,33 +124,21 @@ public enum AgentsSection {
         return CommandInvocation(id: closeCommand, args: .object(["session": .string(selected)]))
     }
 
+    static func tree(_ sidebar: SDUINode?) -> SDUINode? {
+        trees.lazy.compactMap { sidebar?.node(type: "tree", id: $0) }.first
+    }
+
+    static func roots(_ sidebar: SDUINode?) -> [SDUITreeRoot] {
+        tree(sidebar)?.treeRoots() ?? []
+    }
+
     public static func branch(of root: String, sidebar: SDUINode?) -> String? {
-        func find(_ items: [SDUITreeItem]) -> String? {
-            for item in items {
-                if item.id == SidebarDrawer.groupPrefix + root { return item.item.label }
-                if let found = find(item.children) { return found }
-            }
-            return nil
-        }
-        return trees.lazy.compactMap { find(sidebar?.node(type: "tree", id: $0)?.treeItems() ?? []) }.first
+        roots(sidebar).first { $0.path == root }?.name
     }
 
     public static func worktree(of row: String, sidebar: SDUINode?, home: String?) -> String? {
-        let prefix = SidebarDrawer.groupPrefix
-        func items(_ all: [SDUITreeItem]) -> [SDUITreeItem] { all.flatMap { [$0] + items($0.children) } }
-        let all = trees.flatMap { sidebar?.node(type: "tree", id: $0)?.treeItems() ?? [] }
-        let session = items(all).first { $0.id == row }?.target ?? row
-        func find(_ items: [SDUITreeItem], group: String?) -> String?? {
-            for item in items {
-                if item.id == session, item.mirrorOf == nil { return .some(group) }
-                if let found = find(item.children, group: item.id.hasPrefix(prefix) ? item.id : group) { return found }
-            }
-            return nil
-        }
-        guard let found = find(all, group: nil) else { return nil }
-        guard let group = found else { return home }
-        let path = String(group.dropFirst(prefix.count))
-        return path.hasPrefix("/") ? path : nil
+        let roots = roots(sidebar)
+        return roots.isEmpty ? home : roots.first { $0.asides.contains(row) }?.path
     }
 
     public static func title(of session: String, sidebar: SDUINode?) -> String? {
@@ -202,12 +193,12 @@ public enum AgentsSection {
 }
 
 extension SDUINode {
-    func node(type: String, id: String) -> SDUINode? {
+    public func node(type: String, id: String) -> SDUINode? {
         if self.type == type, self.id == id { return self }
         return children.lazy.compactMap { $0.node(type: type, id: id) }.first
     }
 
-    func firstNode(type: String) -> SDUINode? {
+    public func firstNode(type: String) -> SDUINode? {
         if self.type == type { return self }
         return children.lazy.compactMap { $0.firstNode(type: type) }.first
     }

@@ -57,6 +57,7 @@ public enum SidebarDrawer {
 
 public enum FactorySection {
     public static let id = "factory"
+    public static let newCardActivity = "factory:page/idea"
     public static let readingMin: Double = 560
     public static let readingMax: Double = 720
     public static let asideMin: Double = 212

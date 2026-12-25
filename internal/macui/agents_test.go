@@ -84,10 +84,10 @@ func TestAgentsMenuKeys(t *testing.T) {
 		in.focusPlugin("agents", "agents.sidebar")
 		in.focusIn(added)
 	})
-	t.Run("the sidebar + shows the new session too", func(t *testing.T) {
+	t.Run("the header + shows the new session too", func(t *testing.T) {
 		in := app.at(t)
 		before := in.sessions()
-		in.pointer("click", "new")
+		in.pointer("click", "plus")
 		in.focusIn(in.added(before).ID)
 	})
 }

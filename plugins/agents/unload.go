@@ -67,3 +67,12 @@ func (s *session) unloadLocked() {
 	s.transcriptState = transcriptState{index: map[string]int{}}
 	s.loaded = false
 }
+
+func (s *session) readColdLocked(read func()) {
+	cold := !s.loaded
+	s.loadLocked()
+	read()
+	if cold && s.unloadableLocked(0) {
+		s.unloadLocked()
+	}
+}

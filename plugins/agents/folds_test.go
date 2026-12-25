@@ -41,7 +41,7 @@ func flatItems(items []sdui.TreeItem) []sdui.TreeItem {
 
 func holds(id string) func(sdui.TreeItem) bool {
 	return func(item sdui.TreeItem) bool {
-		return strings.HasPrefix(item.ID, "wt:") && item.Block == nil && slices.ContainsFunc(item.Children, func(c sdui.TreeItem) bool { return c.ID == id })
+		return strings.HasPrefix(item.ID, "wt:") && slices.ContainsFunc(item.Children, func(c sdui.TreeItem) bool { return c.ID == id })
 	}
 }
 
@@ -50,12 +50,10 @@ func TestAFoldedGroupStaysFoldedForANewQuestionAndOpensWhenTheUserGoesToARowInIt
 	f := start(t, waitingScript())
 	workspace := f.workspace(t, newRepo(t))
 	quiet := f.newSession(t, workspace)
-	home := f.listItem(t, workspace, holds(f.asks(t, workspace, "run tests", "waiting"))).ID
+	home := f.listItem(t, workspace, holds(quiet)).ID
 	f.h.Event(t, workspace, "agents.sidebar", "sessions", "collapse", home)
-	f.asks(t, workspace, "run tests", "waiting")
-	f.listItem(t, workspace, func(item sdui.TreeItem) bool {
-		return item.ID == home && !item.Expanded && item.Waits != nil && item.Waits.Text == "2 need you"
-	})
+	f.listItem(t, workspace, holds(f.asks(t, workspace, "run tests", "waiting")))
+	f.listItem(t, workspace, func(item sdui.TreeItem) bool { return item.ID == home && !item.Expanded })
 	require.NoError(t, f.run(t, workspace, "agents.select", map[string]any{"session": quiet}, nil))
 	f.listItem(t, workspace, holds(quiet))
 }

@@ -248,7 +248,7 @@ func (k hooks) notifyUntrusted(ctx context.Context, src, script string) {
 		return
 	}
 	msg := fmt.Sprintf("%s in %s did not run: %s/ changed and needs trust. Allow it on the Hooks screen.", script, filepath.Base(k.primary), hooksDir)
-	if k.notify(ctx, contract.Notification{Title: needsTrustTitle, Message: msg, Quiet: true}) {
+	if k.notify(ctx, contract.Notification{Title: needsTrustTitle, Message: msg, Quiet: true, Source: hooksPlugin}) {
 		k.store(ctx, key, true)
 	}
 }
@@ -327,7 +327,7 @@ func (a *app) runScriptEvent(ctx context.Context, h *pluginsdk.Host, e hookEvent
 	}
 	defer a.events.release(key)
 	if _, err := k.runEvent(ctx, home, e.path, e, asyncLimit); err != nil {
-		k.notify(ctx, contract.Notification{Title: failedTitle, Message: fmt.Sprintf("%s in %s: %s", e.id, filepath.Base(home), err)})
+		k.notify(ctx, contract.Notification{Title: failedTitle, Message: fmt.Sprintf("%s in %s: %s", e.id, filepath.Base(home), err), Source: hooksPlugin})
 	}
 }
 

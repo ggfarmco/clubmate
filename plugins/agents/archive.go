@@ -220,7 +220,7 @@ func (a *app) archivePlan(ctx context.Context, workspaceID string, s *session) (
 			plan.Sessions++
 		}
 	}
-	plan.Blockers, plan.Holds = a.archiveHolds(rec, tree)
+	plan.Blockers, plan.Holds = archiveHolds(rec, tree)
 	var trees []worktreeRef
 	var found []int
 	var states []folderWorktree
@@ -404,7 +404,7 @@ func (r taskRepo) branchStep(wt folderWorktree, removing bool) archiveStep {
 	return archiveStep{Action: stepDelete, Title: archiveDropBranch, Why: archiveMerged}
 }
 
-func (a *app) archiveHolds(rec record, tree []*session) ([]folderSession, []string) {
+func archiveHolds(rec record, tree []*session) ([]folderSession, []string) {
 	blockers := []folderSession{}
 	for _, x := range tree {
 		if x.blocksFolder() {
@@ -468,7 +468,7 @@ func (a *app) archive(ctx context.Context, workspaceID string, s *session, choic
 	out.Kept = kept
 	rec := s.snapshot()
 	tree := a.subtree(s)
-	if err := refusedArchive(a.archiveHolds(rec, tree)); err != nil {
+	if err := refusedArchive(archiveHolds(rec, tree)); err != nil {
 		return archiveResult{}, err
 	}
 	for i := range rows {

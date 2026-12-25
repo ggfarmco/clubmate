@@ -107,8 +107,6 @@ EOF
   cm command run cron.add name="Poll CI for main" command=backlog.list every=2h owner=none >/dev/null || return 1
   id="$(cm --json command run cron.add name="Weekly release notes" command=agents.new cron="0 9 * * 1" owner=none args='{"title":"Release notes","prompt":"Draft release notes"}' | json_field .id)"
   [[ -n "$id" ]] && cm command run cron.pause id="$id" >/dev/null
-  cm command run triggers.add name="Review finished sessions" on=agents.turn match='{"status":"done"}' command=notify.post args='{"message":"{{payload.title}} finished"}' owner=none >/dev/null || return 1
-  cm command run triggers.add name="Tidy done → release" on=event.tidy.done command=agents.new args='{"title":"Release","prompt":"Cut a release"}' owner=none >/dev/null || return 1
   cm command run terminals.new >/dev/null
   cm command run terminals.new >/dev/null
   cm notify "Build finished on main" >/dev/null
@@ -122,11 +120,10 @@ EOF
   cp "$TREE/plugins/agents/graphs/testdata/.clubmate/graphs/review-loop.json" "$TREE/.clubmate/graphs/"
   cm --json command run agents.graph-run graph=review-loop input="fix the flaky switcher test" > "$DIR/raw/graph-run.json" || return 1
   REVIEWER="$(json_field '.nodes[] | select(.id == "reviewer") | .session' < "$DIR/raw/graph-run.json")"
-  GRAPH_TRIGGER="$(json_field '.edges[0].trigger' < "$DIR/raw/graph-run.json")"
   sleep 3
   RATE="$(cm --json agent spawn "Rate-limit notifications per workspace" | json_field .session)"
   sleep 8
-  [[ -n "$RATE" && -n "$MIGRATE" && -n "$REVIEWER" && -n "$GRAPH_TRIGGER" ]] || { echo "seed: missing ids rate=$RATE migrate=$MIGRATE reviewer=$REVIEWER trigger=$GRAPH_TRIGGER"; return 1; }
+  [[ -n "$RATE" && -n "$MIGRATE" && -n "$REVIEWER" ]] || { echo "seed: missing ids rate=$RATE migrate=$MIGRATE reviewer=$REVIEWER"; return 1; }
 }
 
 close_pickers() {
@@ -174,7 +171,7 @@ present_snap() {
 }
 
 pass_dark() {
-  any_wanted Agents-1280 Mac-AlwaysAllow x-Failed-Session-1280 Backlog-1280 Cron-1280 x-Triggers-1280 Graphs-1280 Processes-1280 x-Palette x-Switcher x-Inbox-popover || return 0
+  any_wanted Agents-1280 Mac-AlwaysAllow x-Failed-Session-1280 Backlog-1280 Cron-1280 Graphs-1280 Processes-1280 x-Palette x-Switcher x-Inbox-popover || return 0
   relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
   if any_wanted Agents-1280 Mac-AlwaysAllow; then
     agents_card
@@ -199,21 +196,15 @@ pass_dark() {
   fi
   if wanted Cron-1280; then
     focus_plugin cron
-    snap Cron-1280
-  fi
-  if wanted x-Triggers-1280; then
-    focus_plugin triggers triggers.sidebar
-    select_in triggers.sidebar triggers "$GRAPH_TRIGGER"
-    click "triggers#$GRAPH_TRIGGER" 2
-    snap x-Triggers-1280
+    snap Cron-1280 1280x800 settings
   fi
   if wanted Graphs-1280; then
     open_view agents page/graph:review-loop
-    snap Graphs-1280
+    snap Graphs-1280 1280x800 settings
   fi
   if wanted Processes-1280; then
     focus_plugin processes "" 2.5
-    snap Processes-1280
+    snap Processes-1280 1280x800 settings
   fi
   focus_plugin agents
   wanted x-Palette && present_snap palette x-Palette window
@@ -251,7 +242,7 @@ pass_screens() {
 
 pass_light() {
   local pid
-  any_wanted NT-Narrow-800 Agents-640 Backlog-640 Triggers-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
+  any_wanted NT-Narrow-800 Agents-640 Backlog-640 Graphs-640 Processes-640 x-Approval-Sheet || return 0
   relaunch "Catppuccin Latte" -NSRequiresAquaSystemAppearance YES || return 1
   if wanted NT-Narrow-800; then
     focus_plugin agents agents.sidebar
@@ -270,21 +261,15 @@ pass_light() {
     click "tasks#2" 2
     snap Backlog-640 640x800
   fi
-  if wanted Triggers-640; then
-    focus_plugin triggers triggers.sidebar
-    select_in triggers.sidebar triggers "$GRAPH_TRIGGER"
-    click "triggers#$GRAPH_TRIGGER" 2
-    snap Triggers-640 640x800
-  fi
   if wanted Graphs-640; then
     open_view agents page/graph:review-loop
-    snap Graphs-640 640x800
+    snap Graphs-640 640x800 settings
   fi
   if wanted Processes-640; then
     focus_plugin processes "" 2.5
     pid="$(terminal_pid)"
     [[ -n "$pid" ]] && select_in processes.main processes "$pid" select-pid
-    snap Processes-640 640x800
+    snap Processes-640 640x800 settings
   fi
   if wanted x-Approval-Sheet; then
     focus_plugin agents

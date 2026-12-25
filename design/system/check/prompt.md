@@ -52,7 +52,6 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 | `Agents-640.png` | Agents-640 | Same at 800pt, Latte |
 | `Backlog-1280.png`, `Backlog-640.png` | Backlog-* | Tree by status, task detail with header, properties and autosave |
 | `Cron-1280.png` | Cron-1280 | Job detail |
-| `Triggers-640.png` | Triggers-640 | Graph edge trigger detail (`x-Triggers-1280.png` is the same at full width) |
 | `Graphs-1280.png`, `Graphs-640.png` | Graphs-* | A review-loop run with the Coder waiting |
 | `Processes-1280.png`, `Processes-640.png` | Processes-* | All processes grouped by owner, totals strip |
 | `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings › iPhone and iPad (the board is the old native form) |

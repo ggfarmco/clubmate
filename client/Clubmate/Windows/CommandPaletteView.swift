@@ -245,6 +245,7 @@ struct PaletteField: NSViewRepresentable {
 @MainActor
 protocol OverlayField: NSView {
     var previous: NSView? { get set }
+    var previousSelection: NSRange? { get set }
     var autofocus: Bool { get }
 }
 
@@ -269,13 +270,25 @@ enum OverlayFocus {
     }
 
     static func remember(_ responder: NSResponder?, for field: any OverlayField) {
-        field.previous = owner(of: responder).map(\.previous) ?? responder as? NSView
+        if let overlay = owner(of: responder) {
+            field.previous = overlay.previous
+            field.previousSelection = overlay.previousSelection
+        } else if let editor = responder as? NSTextView, editor.isFieldEditor, let edited = editor.delegate as? NSView {
+            field.previous = edited
+            field.previousSelection = editor.selectedRange()
+        } else {
+            field.previous = responder as? NSView
+            field.previousSelection = nil
+        }
     }
 
     static func giveBack(_ field: any OverlayField) {
         guard let window = field.window, let previous = field.previous, previous.window === window,
               field.autofocus && window.firstResponder === window || owner(of: window.firstResponder) === field else { return }
         window.makeFirstResponder(previous)
+        if let selection = field.previousSelection, let editor = (previous as? NSTextField)?.currentEditor(), NSMaxRange(selection) <= (editor.string as NSString).length {
+            editor.selectedRange = selection
+        }
     }
 
     private static func firstAutofocus(in view: NSView) -> (any OverlayField)? {
@@ -286,6 +299,7 @@ enum OverlayFocus {
 
 final class PaletteTextField: NSTextField, OverlayField {
     weak var previous: NSView?
+    var previousSelection: NSRange?
 
     var autofocus = true
     var onListKey: ((ListKeyAction) -> Bool)?

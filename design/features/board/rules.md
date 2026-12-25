@@ -62,7 +62,7 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 
 ## The Factory screen (Mac, its own dock slot)
 
-**Sidebar.** (Card #59.) Filter cards (`/`) · New card (⌘N) · Needs you (count) · Stuck (count, only while a card is stuck) · Daily retro · Boards (a row each, no count) · New board · Open a team link. No agents in the sidebar (user ruling: "very strange"), and no card: a wait stands once, on Needs you.
+**Sidebar.** (Card #59.) Filter cards (`/`) · Needs you (count) · Stuck (count, only while a card is stuck) · Daily retro · Boards (a row each, no count) · New board · Open a team link. New card is the + of the screen title (⌘N), with no row (card #60). No agents in the sidebar (user ruling: "very strange"), and no card: a wait stands once, on Needs you.
 
 **Board header.** The board name; Board · Team · Workflow · Journal (⇧B ⇧T ⇧W ⇧J); •••. No team line (card #59): who works on what is on Team.
 

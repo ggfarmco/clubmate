@@ -63,6 +63,7 @@ private struct DecisionPage: View {
     @Environment(\.paneFocus) private var panes
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.keysRefocus) private var keysRefocus
+    @Environment(\.pageBar) private var bar
     @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
@@ -92,8 +93,15 @@ private struct DecisionPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            theme.border.frame(height: 1)
+            if let bar {
+                PageHeader(bar: bar, title: decision.title) { header }
+            } else {
+                header
+                    .padding(.leading, theme.spacing.l)
+                    .padding(.trailing, theme.spacing.xxl)
+                    .padding(.vertical, theme.spacing.l)
+                theme.border.frame(height: 1)
+            }
             if decision.fill {
                 column { place }
                     .padding(.top, theme.spacing.section)
@@ -188,9 +196,6 @@ private struct DecisionPage: View {
             if let later = decision.later { DecisionLinkView(link: later, dispatch: dispatch) }
         }
         .font(theme.ui)
-        .padding(.leading, theme.spacing.l)
-        .padding(.trailing, theme.spacing.xxl)
-        .padding(.vertical, theme.spacing.l)
     }
 
     private var scroll: some View {

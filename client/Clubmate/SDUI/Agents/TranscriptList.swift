@@ -10,6 +10,7 @@ final class TranscriptRowShared {
     var environment = EnvironmentValues()
     var asideQuote: AsideQuote?
     var offerFromPrompt: String?
+    var away: String?
     @ObservationIgnored var reveal: TranscriptReveal?
     @ObservationIgnored var pick: @MainActor (String) -> Void = { _ in }
     @ObservationIgnored var follows: @MainActor (SDUINode?) -> Bool = { _ in true }
@@ -83,6 +84,15 @@ struct TranscriptRowRoot: View {
                 }
                 .simultaneousGesture(TapGesture().onEnded { shared.pick(item.id) })
                 .padding(.leading, insets.leading)
+                .background {
+                    if TranscriptJump.shared.lit == item.id {
+                        RoundedRectangle(cornerRadius: theme.radius.m)
+                            .fill(theme.selected)
+                            .padding(.horizontal, -theme.spacing.m)
+                            .padding(.vertical, -theme.spacing.s)
+                            .testNode("transcript.jumped", role: "bar", label: item.id)
+                    }
+                }
                 .overlay(alignment: .leading) {
                     if case let .member(_, group, _) = item, TranscriptBar.shared.block == group { BlockBar(id: group) }
                 }
@@ -115,7 +125,6 @@ private struct TranscriptRowPane: ViewModifier {
             .environment(\.sduiDispatch, outer.sduiDispatch)
             .environment(\.sduiGutter, outer.sduiGutter)
             .environment(\.sduiParent, outer.sduiParent)
-            .environment(\.sduiHeaderPlace, outer.sduiHeaderPlace)
             .environment(\.sduiClientAction, outer.sduiClientAction)
             .environment(\.sduiMenuClientAction, outer.sduiMenuClientAction)
             .environment(\.sduiPopover, outer.sduiPopover)
@@ -227,7 +236,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private var slack: CGFloat = 24
     private var center = false
     private var top = false
-    private var pinned = true
+    private var pinned = true {
+        didSet { if pinned { arrive() } }
+    }
     private var moving = false
     private var flushing = false
     private var stale: [String: Bool] = [:]
@@ -374,6 +385,17 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         hold(nil)
         table.needsLayout = true
         return true
+    }
+
+    func row(of id: String) -> String? {
+        index(of: id).map { rows[$0].id }
+    }
+
+    private func arrive() {
+        guard let shared, let store, shared.away == store.id else { return }
+        DispatchQueue.main.async { [weak self] in
+            if self?.pinned == true, self?.shared === shared, shared.away == store.id { shared.away = nil }
+        }
     }
 
     func bottom() {

@@ -3,11 +3,10 @@ import SwiftUI
 
 import ClubmateKit
 
-final class CaptureTextView: NSTextView, OverlayField {
+final class CaptureOverlayView: CaptureTextView, OverlayField {
     weak var previous: NSView?
+    var previousSelection: NSRange?
     let autofocus = true
-    var onKey: ((NSEvent) -> Bool)?
-    var onHeight: ((CGFloat) -> Void)?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -18,6 +17,36 @@ final class CaptureTextView: NSTextView, OverlayField {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil { OverlayFocus.giveBack(self) }
         super.viewWillMove(toWindow: newWindow)
+    }
+}
+
+class CaptureTextView: NSTextView {
+    var onKey: ((NSEvent) -> Bool)?
+    var onHeight: ((CGFloat) -> Void)?
+    var onFocus: ((Bool) -> Void)?
+    var wantsFocus = false
+
+    func takeFocus() {
+        guard wantsFocus, let window else { return }
+        wantsFocus = false
+        window.makeFirstResponder(self)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        takeFocus()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocus?(true) }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { onFocus?(false) }
+        return accepted
     }
 
     override func keyDown(with event: NSEvent) {
@@ -35,19 +64,14 @@ final class CaptureTextView: NSTextView, OverlayField {
         layoutManager.ensureLayout(for: textContainer)
         onHeight?(layoutManager.usedRect(for: textContainer).height)
     }
-
-    var caretOnLastLine: Bool {
-        guard let layoutManager, layoutManager.numberOfGlyphs > 0 else { return true }
-        let end = selectedRange().upperBound
-        guard end < (string as NSString).length else { return true }
-        let glyph = layoutManager.glyphIndexForCharacter(at: end)
-        return layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).maxY >= layoutManager.lineFragmentRect(forGlyphAt: layoutManager.numberOfGlyphs - 1, effectiveRange: nil).maxY && layoutManager.extraLineFragmentTextContainer == nil
-    }
 }
 
 struct CaptureTextArea: NSViewRepresentable {
     let field: CaptureField
     let lineHeight: CGFloat
+    let overlay: Bool
+    let focus: Int
+    let focused: (Bool) -> Void
     let key: (NSEvent, CaptureTextView) -> Bool
     let height: (CGFloat) -> Void
 
@@ -63,7 +87,7 @@ struct CaptureTextArea: NSViewRepresentable {
         layout.addTextContainer(container)
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
-        let view = CaptureTextView(frame: .zero, textContainer: container)
+        let view = overlay ? CaptureOverlayView(frame: .zero, textContainer: container) : CaptureTextView(frame: .zero, textContainer: container)
         view.isRichText = false
         view.allowsUndo = true
         view.drawsBackground = false
@@ -84,6 +108,9 @@ struct CaptureTextArea: NSViewRepresentable {
         view.onHeight = { [weak coordinator = context.coordinator] height in
             DispatchQueue.main.async { coordinator?.parent.height(height) }
         }
+        view.onFocus = { [weak coordinator = context.coordinator] focused in
+            DispatchQueue.main.async { coordinator?.parent.focused(focused) }
+        }
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -97,6 +124,11 @@ struct CaptureTextArea: NSViewRepresentable {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? CaptureTextView else { return }
         style(view)
+        if context.coordinator.focus != focus {
+            context.coordinator.focus = focus
+            view.wantsFocus = true
+            DispatchQueue.main.async { [weak view] in view?.takeFocus() }
+        }
         guard view.string != field.text, !view.hasMarkedText() else { return }
         view.string = field.text
         view.undoManager?.removeAllActions()
@@ -129,6 +161,7 @@ struct CaptureTextArea: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CaptureTextArea
+        var focus = 0
 
         init(_ parent: CaptureTextArea) {
             self.parent = parent
@@ -151,6 +184,8 @@ struct CaptureTextArea: NSViewRepresentable {
             let end = String.Index(utf16Offset: view.selectedRange().upperBound, in: text)
             let caret = text.distance(from: text.startIndex, to: end)
             if parent.field.caret != caret { parent.field.caret = caret }
+            let selected = Range(view.selectedRange(), in: text).map { text[$0].count } ?? 0
+            if parent.field.selected != selected { parent.field.selected = selected }
         }
     }
 }

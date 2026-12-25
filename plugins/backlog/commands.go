@@ -16,6 +16,7 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/factoryapi"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
@@ -260,7 +261,7 @@ func (b *backlog) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.
 
 func (b *backlog) showCmd(ctx context.Context, cmd pluginsdk.CommandRun, id int) error {
 	switch {
-	case !cmd.ByUser(factoryapi.PluginID, agentsPlugin):
+	case !cmd.ByUser(factoryapi.PluginID, agentsPlugin, wikiapi.PluginID):
 		return errShowUser
 	case cmd.ID == cmdid.BacklogReveal:
 		return b.reveal(ctx, cmd.WorkspaceID, id)

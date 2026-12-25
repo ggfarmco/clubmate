@@ -193,15 +193,7 @@ func (a *app) anchorCall(workspace string, s *session, call string) error {
 	if err != nil {
 		return err
 	}
-	sid := s.snapshot().ID
-	s.showTranscript(true, true)
-	st := a.sessionState(workspace, sid)
-	current := s.currentTurn()
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	st.anchor, st.anchorTurn, st.anchorBy = sid+"/tool/"+en.ID, current, anchoredByJump
-	st.anchorRev++
-	st.window.reveal = entryKey(en)
+	a.anchorEntry(workspace, s, en)
 	return nil
 }
 
@@ -224,10 +216,7 @@ func (s *session) innerCallLocked(call string) *entry {
 		if s.toolEntryLocked(agent, call) == nil {
 			continue
 		}
-		for sub.parent != nil {
-			sub = sub.parent
-		}
-		return sub.entry
+		return sub.row()
 	}
 	return nil
 }
@@ -365,8 +354,4 @@ func timesPick(page, name, value string) (func(*timesState), error) {
 func splitTimesNode(id string) (page, name string, ok bool) {
 	page, name, ok = strings.Cut(id, "/")
 	return page, name, ok && timesPageOf(page)
-}
-
-func timesButton(sid string) sdui.Node {
-	return sdui.WithOverflow(sdui.WithShortcut(sdui.WithAction(sdui.Button(sid+"/"+actTimes, timesTitle, timesIcon), actTimes), timesKey))
 }

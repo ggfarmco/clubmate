@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -177,7 +176,7 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 	if ok {
 		d.Selected = pageID(current.Project, current.Page.Path)
 		shown.Page, shown.Title = d.Selected, current.Page.Title
-		m = w.pageData(ctx, ws, projects, stores[current.Project], current, projectPages(d.Projects, current.Project), over, f)
+		m = w.pageData(ctx, ws, projects, stores[current.Project], current, d.Projects, over, f, false)
 		if over.history {
 			w.historyData(ctx, stores[current.Project], &m, change, collapsed)
 		}
@@ -248,11 +247,11 @@ type overlay struct {
 	cards   bool
 }
 
-func (w *wiki) pageData(ctx context.Context, ws contract.Workspace, projects []wikiroot.Project, s *Store, row recentRow, pages []Page, over overlay, f find) mainData {
-	page := row.Page
+func (w *wiki) pageData(ctx context.Context, ws contract.Workspace, projects []wikiroot.Project, s *Store, row recentRow, listed []projectView, over overlay, f find, mac bool) mainData {
+	page, pages := row.Page, projectPages(listed, row.Project)
 	folder, isIndex := indexFolder(page.Path, pages)
 	refs := w.cardsFor(ws.ID)
-	m := mainData{Project: row.Project, Page: &page, ShowHistory: over.history, ShowCards: over.cards, Now: w.now(), Path: filepath.Join(s.p.Dir, filepath.FromSlash(page.Path)), Index: isIndex}
+	m := mainData{Mac: mac, Project: row.Project, Page: &page, ShowHistory: over.history, ShowCards: over.cards, Now: w.now(), Path: filepath.Join(s.p.Dir, filepath.FromSlash(page.Path)), Index: isIndex}
 	m.Edit, _ = w.editors.State().FileLabel("Edit in")
 	m.Cards = refs.OnPage(pageID(row.Project, page.Path))
 	if over.history || over.cards {
@@ -282,7 +281,14 @@ func (w *wiki) pageData(ctx context.Context, ws contract.Workspace, projects []w
 		if isIndex {
 			here = folderEntries(s.p.Dir, folder, page.Path, pages)
 		}
-		m.HTML = w.margin(ctx, s, m, pages, here) + body
+		d := w.margin(ctx, s, m, pages, here)
+		if mac {
+			linked := d.Linked
+			d.Linked = nil
+			m.HTML = pageHead(page, m.Now) + margin(d) + body + linkedRows(linked, w.tasksOn(ctx, taskKey{ws.ID, nameOf(listed, pageID(row.Project, page.Path))}))
+		} else {
+			m.HTML = margin(d) + body
+		}
 	}
 	m.Kind, m.Rev = sdui.DocumentMarkdown, rev([]byte(m.HTML))
 	return m
@@ -304,7 +310,7 @@ func rev(b []byte) int {
 	return int(crc32.ChecksumIEEE(b) & 0x7fffffff)
 }
 
-func (w *wiki) margin(ctx context.Context, s *Store, m mainData, pages []Page, here []folderEntry) string {
+func (w *wiki) margin(ctx context.Context, s *Store, m mainData, pages []Page, here []folderEntry) marginData {
 	page := *m.Page
 	changes, err := s.History(ctx, page.Path, marginChanges)
 	logError("history "+page.Path, err)
@@ -314,7 +320,7 @@ func (w *wiki) margin(ctx context.Context, s *Store, m mainData, pages []Page, h
 	for _, l := range w.linkedFrom(s, pages, page.Path) {
 		d.Linked = append(d.Linked, linkedPage{Title: l.Title, Path: filepath.Join(s.p.Dir, filepath.FromSlash(l.Path)), Shadow: l.Shadow})
 	}
-	return margin(d)
+	return d
 }
 
 func (w *wiki) historyData(ctx context.Context, s *Store, m *mainData, change string, folded map[string]bool) {
@@ -398,7 +404,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 		}
 		w.mu.Unlock()
 	}
-	if (ev.NodeID == newNode || ev.NodeID == deleteNode || ev.NodeID == editNode || ev.NodeID == revealNode || ev.NodeID == restoreNode) && (ev.Agent || w.fromSession(ctx, ev.WorkspaceID, ev.Caller)) {
+	if (isPageAct(ev.Action) && (ev.NodeID == pagesNode || ev.NodeID == headerNode) || ev.NodeID == newNode || ev.NodeID == deleteNode || ev.NodeID == editNode || ev.NodeID == revealNode || ev.NodeID == restoreNode) && (ev.Agent || w.fromSession(ctx, ev.WorkspaceID, ev.Caller)) {
 		return errNotForAgents
 	}
 	switch {
@@ -414,10 +420,19 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 		}
 		w.mu.Unlock()
 		return nil
+	case ev.NodeID == headerNode && isPageAct(ev.Action):
+		id, ok := viewPage(ev.Slot)
+		if !ok {
+			return fmt.Errorf("%w: %s %q", errUnknownAction, ev.NodeID, ev.Action)
+		}
+		return w.pageAct(ctx, ev.WorkspaceID, id, ev.Action)
 	case ev.NodeID == pagesNode:
 		var id string
 		if err := json.Unmarshal(ev.Value, &id); err != nil {
 			return fmt.Errorf("%s value: %w", ev.Action, err)
+		}
+		if isPageAct(ev.Action) {
+			return w.pageAct(ctx, ev.WorkspaceID, strings.TrimPrefix(id, newPrefix), ev.Action)
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -457,7 +472,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 		if err != nil {
 			return err
 		}
-		return exec.CommandContext(ctx, "/usr/bin/open", "-R", path).Run()
+		return runTool(ctx, "", "/usr/bin/open", "-R", path)
 	case ev.NodeID == historyNode:
 		w.mu.Lock()
 		u.history, u.cards, u.change = !u.history, false, ""
@@ -487,7 +502,7 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 	case ev.NodeID == restoreNode:
 		return w.restoreSelected(ctx, ev.WorkspaceID, u)
 	case ev.NodeID == deleteNode:
-		return w.deleteSelected(ctx, ev.WorkspaceID, u)
+		return w.deleteSelected(ctx, ev.WorkspaceID)
 	case ev.NodeID == docNode && ev.Action == "openFile" && (ev.Agent || w.fromSession(ctx, ev.WorkspaceID, ev.Caller)):
 		return errNotForAgents
 	case ev.NodeID == docNode && (ev.Action == "openDoc" || ev.Action == "openFile"):
@@ -497,6 +512,9 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent, open opener) er
 		}
 		if card, ok := docrender.CardID(target); ok && ev.Action == "openDoc" {
 			return cardcall.Open(ctx, w.h, ev, card)
+		}
+		if task, ok := docrender.TaskID(target); ok && ev.Action == "openDoc" {
+			return w.openTask(ctx, ev, task)
 		}
 		return w.openLink(ctx, ev, u, target, open)
 	}
@@ -541,6 +559,18 @@ func (w *wiki) current(ctx context.Context, workspaceID string) (*Store, string,
 		id = u.selected
 		w.mu.Unlock()
 	}
+	return w.storeOf(ctx, ws, id)
+}
+
+func (w *wiki) pageStore(ctx context.Context, workspaceID, id string) (*Store, string, error) {
+	ws, err := w.h.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, "", err
+	}
+	return w.storeOf(ctx, ws, id)
+}
+
+func (w *wiki) storeOf(ctx context.Context, ws contract.Workspace, id string) (*Store, string, error) {
 	projects := w.projects(ctx, ws)
 	name, page, ok := splitID(id)
 	if !ok {
@@ -562,16 +592,23 @@ func (w *wiki) selectedPath(ctx context.Context, workspaceID string) (string, er
 	return filepath.Join(s.p.Dir, filepath.FromSlash(page)), nil
 }
 
-func (w *wiki) deleteSelected(ctx context.Context, workspaceID string, u *workspaceUI) error {
+func (w *wiki) deleteSelected(ctx context.Context, workspaceID string) error {
 	s, page, err := w.current(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
+	return w.deletePage(ctx, workspaceID, s, page, pageID(s.p.Name, page))
+}
+
+func (w *wiki) deletePage(ctx context.Context, workspaceID string, s *Store, page, id string) error {
 	if err := s.Delete(ctx, page, userName); err != nil {
 		return err
 	}
+	u := w.workspace(workspaceID)
 	w.mu.Lock()
-	u.showPage("")
+	if u.selected == id {
+		u.showPage("")
+	}
 	w.mu.Unlock()
 	w.changed(ctx, workspaceID, page)
 	w.renderOthers(ctx, workspaceID)

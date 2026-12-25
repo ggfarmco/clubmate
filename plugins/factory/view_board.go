@@ -45,7 +45,7 @@ func (a *app) homeTree(ws string) sdui.Node {
 	needs, stuck := a.needList(ws), a.stuckCards(ws)
 	var items []sdui.Item
 	if len(a.store.boards(ws)) > 0 {
-		items = append(items, sdui.Item{ID: pageIdea, Label: nameNewCard, Icon: "plus", Activity: pageActivity(pageIdea)})
+		items = append(items, sdui.Item{ID: pageIdea, Label: nameNewCard, Icon: "plus", Activity: pageActivity(pageIdea), PhoneOnly: true})
 	}
 	items = append(items, sdui.Item{ID: pageNeeds, Label: nameNeeds, Detail: countText(len(needs)), Icon: iconNeeds, Tone: needsTone(len(needs)), Activity: pageActivity(pageNeeds)})
 	if len(stuck) > 0 {

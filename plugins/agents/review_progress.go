@@ -21,6 +21,8 @@ const (
 	reviewShowCmd   = cmdid.EditorsReviewShow
 	actOpenReview   = "openReview"
 	actCloseReviews = "closeReviews"
+	openReviewLabel = "Open review"
+	openReviewKey   = "cmd+r"
 	openReviewNode  = "openReview"
 	reviewBoardKey  = "reviews"
 )
@@ -284,19 +286,14 @@ func reviewBadge(p *reviewProgress) sdui.HeaderBadge {
 }
 
 func openReviewButton(sid string) sdui.Node {
-	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openReviewNode, "Open review", "checklist"), actOpenReview), sdui.VariantGhost), "cmd+r")
+	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openReviewNode, openReviewLabel, "checklist"), actOpenReview), sdui.VariantGhost), openReviewKey)
 }
 
-func closeReviewsButton(sid string, p *reviewProgress) sdui.Node {
-	label := "Close review"
+func closeReviewsLabel(p *reviewProgress) string {
 	if p.Reviews > 1 {
-		label = fmt.Sprintf("Close %d reviews", p.Reviews)
+		return fmt.Sprintf("Close %d reviews", p.Reviews)
 	}
-	button := sdui.WithOverflow(sdui.WithAction(sdui.Button(sid+"/"+actCloseReviews, label, "xmark"), actCloseReviews))
-	if ask := closeReviewsAsk(p.Programs); ask != "" {
-		button = sdui.WithConfirm(button, ask)
-	}
-	return button
+	return "Close review"
 }
 
 func closeReviewsAsk(programs []string) string {

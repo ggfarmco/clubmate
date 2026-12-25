@@ -78,6 +78,8 @@ var (
 		"agents.blame":                 typed((*app).blameCommand),
 		"agents.trace":                 typed((*app).traceCommand),
 		"agents.docs":                  withArgs((*app).docsCommand),
+		"agents.materials":             withArgs((*app).materialsCommand),
+		"agents.material-open":         withArgs((*app).materialOpenCommand),
 		"agents.doc-gate":              withArgs((*app).docGateCommand),
 		"agents.doc-seen":              withArgs((*app).docSeenCommand),
 		"agents.image":                 withArgs((*app).imageCommand),
@@ -150,8 +152,8 @@ var (
 		"agents.repo-fix":              withArgs((*app).repoFixCommand),
 		"agents.gates":                 withArgs((*app).gatesCommand),
 		"agents.gates.new":             withArgs((*app).gatesNewCommand),
-		"agents.graph-start":           withArgs(openDockCommand(dockGraphs)),
-		"agents.gates-open":            withArgs(openDockCommand(dockGates)),
+		"agents.graph-start":           withArgs(openPageCommand(dockGraphs)),
+		"agents.gates-open":            withArgs(openPageCommand(dockGates)),
 		"agents.gate-verdicts":         withArgs((*app).gateVerdictsCommand),
 		"agents.gate-add":              withArgs((*app).gateAddCommand),
 		"agents.gate-update":           withArgs((*app).gateUpdateCommand),
@@ -255,6 +257,7 @@ type newArgs struct {
 	RunTitle        string               `json:"runTitle"`
 	RunAfter        []agentsapi.RunAfter `json:"runAfter"`
 	RunNext         []string             `json:"runNext"`
+	RunCron         string               `json:"runCron"`
 	DisallowedTools []string             `json:"disallowedTools"`
 	SystemPrompt    string               `json:"systemPrompt"`
 	Mode            string               `json:"mode"`
@@ -509,7 +512,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	}
 	selected := res.parent == "" && args.Run == "" && args.Card == nil && (args.Discuss == nil || args.Discuss.Card == nil) && !restricted && !fromAway(cmd) && !args.Background
 	if selected {
-		if err := a.selectSession(ctx, cmd.WorkspaceID, res.Session); err != nil {
+		if err := a.showNew(ctx, cmd.WorkspaceID, res.Session); err != nil {
 			return nil, err
 		}
 	}

@@ -83,7 +83,7 @@ func (a *app) slotSettingsRows(v resources.View) []sdui.Node {
 	if !v.Enabled {
 		return rows
 	}
-	for _, label := range a.liveAgentsWithout(a.allSessions(), func(c agentsapi.Can) bool { return c.Slots }) {
+	for _, label := range liveAgentsWithout(a.allSessions(), func(c agentsapi.Can) bool { return c.Slots }) {
 		rows = append(rows, sdui.MutedText(fmt.Sprintf(slotsUnlimitedAgent, label)))
 	}
 	wait := int(time.Duration(v.MaxWait) / time.Minute)

@@ -97,11 +97,8 @@ func (s *session) docs() []docRef {
 	if s.rec.DocIndex.fresh(s.log.Size(), s.rec.Worktree) {
 		return s.rec.DocIndex.refs(s.rec.ID)
 	}
-	s.loadLocked()
-	docs := s.docsLocked()
-	if s.loaded {
-		s.unloadLocked()
-	}
+	var docs []docRef
+	s.readColdLocked(func() { docs = s.docsLocked() })
 	return docs
 }
 
@@ -173,8 +170,9 @@ const (
 )
 
 type presentedDoc struct {
-	Path  string `json:"path"`
-	Title string `json:"title,omitempty"`
+	Path  string    `json:"path"`
+	Title string    `json:"title,omitempty"`
+	At    time.Time `json:"-"`
 }
 
 func (a *app) docPresented(mode string, p docsapi.Presented) {
@@ -287,7 +285,7 @@ func (s *session) present(turn int, p presentedDoc) {
 	}
 	docs := s.presented[turn]
 	if i := slices.IndexFunc(docs, func(d presentedDoc) bool { return d.Path == p.Path }); i >= 0 {
-		docs[i].Title = cmp.Or(p.Title, docs[i].Title)
+		docs[i].Title, docs[i].At = cmp.Or(p.Title, docs[i].Title), p.At
 	} else {
 		s.presented[turn] = append(docs, p)
 	}
@@ -744,7 +742,7 @@ func (l *docsLater) with(lead gatedDoc, docs []gatedDoc) *docsLater {
 	return out
 }
 
-var errLaterDocDown = errors.New("the docs plugin is not running; the doc stays in the header list")
+var errLaterDocDown = errors.New("the docs plugin is not running; the doc stays in Materials")
 
 func laterDocValue(d gatedDoc) string {
 	return d.For + laterDocSep + d.Path
@@ -752,34 +750,22 @@ func laterDocValue(d gatedDoc) string {
 
 func (a *app) openLaterDoc(s *session, value string) error {
 	forID, path, _ := strings.Cut(value, laterDocSep)
-	s.mu.Lock()
-	var doc gatedDoc
-	found := false
-	if l := s.rec.DocsLater; l != nil {
-		doc, found = laterDoc(l.Docs, forID, path)
-	}
-	s.mu.Unlock()
+	doc, found := laterDoc(keptDocs(s.snapshot()), forID, path)
 	if !found {
 		return nil
 	}
 	settled, missed, _ := a.replayDocs([]gatedDoc{doc})
-	s.mu.Lock()
-	if l := s.rec.DocsLater; l != nil {
-		rest := slices.Clone(l.Docs)
-		if len(settled) > 0 {
-			rest = slices.DeleteFunc(rest, func(d gatedDoc) bool { return sameDoc(d, doc) })
-		}
-		for i, d := range rest {
-			if len(missed) > 0 && sameDoc(d, doc) {
-				rest[i].Missed++
-			}
-		}
-		s.rec.DocsLater = nil
-		if len(rest) > 0 {
-			s.rec.DocsLater = &docsLater{Lead: l.Lead, Docs: rest}
-		}
+	if len(settled) > 0 {
+		s.dropKeptDocs(func(d gatedDoc) bool { return sameDoc(d, doc) })
 	}
-	s.mu.Unlock()
+	if len(missed) > 0 {
+		s.mu.Lock()
+		s.rec.OpenOnSelect = missedAgain(s.rec.OpenOnSelect, doc)
+		if l := s.rec.DocsLater; l != nil {
+			s.rec.DocsLater = &docsLater{Lead: l.Lead, Docs: missedAgain(l.Docs, doc)}
+		}
+		s.mu.Unlock()
+	}
 	if len(settled) > 0 || len(missed) > 0 {
 		s.changed(changeUpdate, true)
 	}
@@ -787,6 +773,16 @@ func (a *app) openLaterDoc(s *session, value string) error {
 		return errLaterDocDown
 	}
 	return nil
+}
+
+func missedAgain(docs []gatedDoc, doc gatedDoc) []gatedDoc {
+	out := slices.Clone(docs)
+	for i, d := range out {
+		if sameDoc(d, doc) {
+			out[i].Missed++
+		}
+	}
+	return out
 }
 
 func laterDoc(docs []gatedDoc, forID, path string) (gatedDoc, bool) {

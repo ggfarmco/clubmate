@@ -64,7 +64,6 @@ struct ComposerNodeView: View {
     @Environment(\.composerDrafts) private var shared
     @Environment(\.composerFocusSlot) private var focusSlot
     @Environment(\.focusRouter) private var router
-    @Environment(\.voice) private var voice
     @Environment(\.undoManager) private var undoManager
     @State private var local = ComposerDrafts()
 
@@ -225,6 +224,11 @@ struct ComposerNodeView: View {
     private var lead: ComposerLead? {
         guard let object = node.props["lead"]?.objectValue, let text = object["text"]?.stringValue, let action = object["action"]?.stringValue else { return nil }
         return ComposerLead(text: text, action: action, help: object["help"]?.stringValue ?? "")
+    }
+
+    private var stop: SDUINode? {
+        guard node.bool("stops") == true, let session = ComposerFocus.session(of: node.id) else { return nil }
+        return SDUINode(type: "button", id: session + "/stop", props: ["label": .string("Stop"), "icon": .string("stop.fill"), "action": .string("stop"), "shortcut": .string("cmd+.")])
     }
 
     private func leadChip(_ lead: ComposerLead) -> some View {
@@ -410,7 +414,6 @@ struct ComposerNodeView: View {
     @ViewBuilder private var tools: some View {
         if !disabled {
             attachMenu
-            mic
         }
     }
 
@@ -437,27 +440,12 @@ struct ComposerNodeView: View {
         }
     }
 
-    @ViewBuilder private var mic: some View {
-        if let voice {
-            let on = voice.active && voice.target == node.id
-            Button {} label: {
-                Image(systemName: on ? "mic.fill" : "mic")
-                    .foregroundStyle(on ? theme.accentInk : theme.foreground)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(VoicePressStyle(
-                press: {
-                    focused = true
-                    voice.press(at: ProcessInfo.processInfo.systemUptime, into: node.id)
-                },
-                release: { voice.release(at: ProcessInfo.processInfo.systemUptime) }
-            ))
-            .help(on ? "Stop dictating (⌥Space)" : "Dictate into this message: click, or hold ⌥Space while typing")
-            .accessibilityLabel(on ? "Stop dictating" : "Dictate")
-        }
-    }
-
     @ViewBuilder private var actions: some View {
+        if let stop {
+            SDUINodeView(node: stop)
+                .equatable()
+                .fixedSize()
+        }
         CardButton(label: sendLabel, icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             if case .send(let text) = model.handle(.send) { send(text) }
         }

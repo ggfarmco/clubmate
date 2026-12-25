@@ -1332,6 +1332,9 @@ func dayTime(t, now time.Time) string {
 }
 
 func upperFirst(text string) string {
+	if text == "" {
+		return ""
+	}
 	r, size := utf8.DecodeRuneInString(text)
 	return strings.ToUpper(string(r)) + text[size:]
 }

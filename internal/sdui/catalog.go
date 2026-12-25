@@ -76,7 +76,7 @@ const (
 
 var (
 	actionPattern   = regexp.MustCompile(`^[a-z][a-zA-Z0-9.-]*$`)
-	menuKeyPattern  = regexp.MustCompile(`^([a-z0-9]|cmd\+(delete|return))$`)
+	menuKeyPattern  = regexp.MustCompile(`^([a-z0-9]|(cmd|ctrl|opt|shift)\+.+)$`)
 	shortcutPattern = regexp.MustCompile("^((cmd|ctrl|opt|shift)\\+){0,4}(return|tab|space|delete|esc|left|right|down|up|[a-z0-9=\\-\\[\\]';\\\\,/.`])$")
 )
 
@@ -110,12 +110,12 @@ var (
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing", "top"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot", "page", "hang", "reading", sdui.InsetEvent, sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
+	insets            = []string{"bar", "foot", "page", "hang", "reading", sdui.InsetColumn, sdui.InsetEvent, sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
 	buttonSides       = []string{"end"}
 	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice"}
 	buttonOpens       = []string{"session"}
-	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
+	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "manageFolders", "quitNvim"}
 	toggleStyles      = []string{"switch", "checkbox"}
 	choiceStyles      = []string{"radio", "check"}
 	avatarColours     = []string{"sky", "blue", "indigo", "purple", "magenta", "graphite"}
@@ -130,7 +130,7 @@ var (
 	itemFields = map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "hint": shortcutCheck, "caption": isString, "section": isBool,
-		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "dot": oneOf(badgeTones),
+		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "phoneOnly": isBool, "dot": oneOf(badgeTones),
 		"lead": isString, "excerpt": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
 		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
 		"grid":   gridCheck,
@@ -359,7 +359,7 @@ var (
 	}
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "lead": isString, "notes": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
+		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "lead": isString, "notes": isBool, "phoneOnly": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool, "asideColumn": isBool}, children: childRule{min: 2, max: 4}},
 		"asideFold": {required: []string{"label"}, props: map[string]propCheck{"label": nonEmptyString, "value": isString, "note": isString}, children: noChildren, interactive: true},
 		"scroll":    {props: map[string]propCheck{"fit": isBool, "tallest": unitNumber}, children: childRule{min: 1, max: 1}},
@@ -379,7 +379,7 @@ var (
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "selectedIn": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool}),
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "selectedIn": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool, "roots": listOf(treeRootCheck), "rowMenu": listOf(menuEntryCheck), "submenus": listOf(menuEntryCheck)}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -409,14 +409,14 @@ var (
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines, "taskLinks": stringMap, "cardLinks": cardLinksCheck}, children: noChildren},
 		"document": {
 			required:    []string{"html"},
-			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool},
+			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool, "column": positive},
 			children:    noChildren,
 			interactive: true,
 			check:       documentCheck,
 		},
 		"button": {
 			required:    []string{"label"},
-			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "sending": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString, "next": isBool, "shownLabel": nonEmptyString, "menu": menuWords},
+			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hidden": isBool, "hint": isString, "loading": isString, "sending": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString, "next": isBool, "shownLabel": nonEmptyString, "menu": menuWords},
 			children:    childRule{min: 0, max: 1, only: []string{"form"}},
 			interactive: true,
 		},
@@ -458,16 +458,14 @@ var (
 				"details":  listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString})),
 				"compact":  isBool,
 				"sessions": listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": isString, "icon": isString, "tone": oneOf(badgeTones)})), "sessionsAction": actionCheck, "sessionsNew": actionCheck,
-				"docs": objectCheck([]string{"id", "action", "label", "items"}, map[string]propCheck{
-					"id": nonEmptyString, "action": actionCheck, "label": isString, "help": isString,
-					"items": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString, "help": isString})),
-				}),
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
 				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
 				"large":   isBool, "keys": isString, "keysShort": isString, "titleLines": positive,
-				"keysIn": objectCheck([]string{"form", "keys"}, map[string]propCheck{"form": nonEmptyString, "keys": isString}),
-				"pick":   objectCheck([]string{"node", "hints"}, map[string]propCheck{"node": nonEmptyString, "hints": isString, "entries": arrayOf(keyEntry), "keys": isString, "keysShort": isString}),
-				"state":  objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
+				"keysIn":    objectCheck([]string{"form", "keys"}, map[string]propCheck{"form": nonEmptyString, "keys": isString}),
+				"pick":      objectCheck([]string{"node", "hints"}, map[string]propCheck{"node": nonEmptyString, "hints": isString, "entries": arrayOf(keyEntry), "keys": isString, "keysShort": isString}),
+				"menu":      listOf(menuEntryCheck),
+				"materials": objectCheck([]string{"session"}, map[string]propCheck{"session": nonEmptyString, "waiting": countNumber}),
+				"state":     objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
 			},
 			children: childRule{min: 0, max: 16, only: []string{"button", "textField", "tabs"}, once: []string{"textField", "tabs"}},
 		},
@@ -515,7 +513,7 @@ var (
 			props:    map[string]propCheck{"lines": arrayOf(objectCheck([]string{"sign", "text"}, map[string]propCheck{"sign": oneOf(diffSigns), "text": isString})), "fold": isBool},
 			children: noChildren,
 		},
-		"card": {props: map[string]propCheck{"tone": oneOf(badgeTones), "icon": isString, "rows": isBool}, children: childRule{min: 1, max: -1}},
+		"card": {props: map[string]propCheck{"tone": oneOf(badgeTones), "icon": isString, "rows": isBool, "quiet": isBool}, children: childRule{min: 1, max: -1}},
 		"sheet": {
 			required:    []string{"title", "cancel"},
 			props:       map[string]propCheck{"title": isString, "icon": isString, "tone": oneOf(badgeTones), "cancel": actionCheck, "note": isString, "noteTone": oneOf(badgeTones)},
@@ -691,7 +689,7 @@ var (
 		"composer": {
 			props: map[string]propCheck{
 				"placeholder": isString, "agent": isString, "modes": listOf(optionCheck), "mode": isString, "pickers": listOf(pickerCheck), "chip": listOf(chipPartCheck),
-				"commands": listOf(commandCheck), "attach": listOf(oneOf(attachSources)), "attachments": attachmentsCheck, "running": isBool, "steers": isBool, "docked": isBool, "disabled": isBool, "context": isString, "suggestion": isString, "continue": isString, "sendLabel": isString, "caption": isString,
+				"commands": listOf(commandCheck), "attach": listOf(oneOf(attachSources)), "attachments": attachmentsCheck, "running": isBool, "stops": isBool, "steers": isBool, "docked": isBool, "disabled": isBool, "context": isString, "suggestion": isString, "continue": isString, "sendLabel": isString, "caption": isString,
 				"lead":  objectCheck([]string{"text", "action"}, map[string]propCheck{"text": isString, "action": actionCheck, "help": isString}),
 				"draft": objectCheck([]string{"text", "rev"}, map[string]propCheck{"text": isString, "rev": countNumber}),
 			},
@@ -1412,13 +1410,16 @@ func timerCheck(c *validator, v any) error {
 }
 
 func menuEntryCheck(c *validator, v any) error {
-	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions)})(c, v)
+	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck})(c, v)
 }
 
 func menuKeyCheck(_ *validator, v any) error {
 	s, ok := v.(string)
 	if !ok || !menuKeyPattern.MatchString(s) {
-		return fmt.Errorf("must be one lowercase letter or digit, or cmd+delete")
+		return fmt.Errorf("must be one lowercase letter or digit, or a combo like cmd+delete")
+	}
+	if strings.Contains(s, "+") {
+		return shortcutCheck(nil, s)
 	}
 	return nil
 }
@@ -1499,10 +1500,9 @@ func isScalar(v any) bool {
 
 var (
 	treeOpens      = []string{"session", "run", "graph", "gate", "page"}
-	rowMarkStates  = []string{sdui.MarkQuiet, sdui.MarkFull, sdui.MarkFront, sdui.MarkKeys, sdui.MarkStart}
 	treeWaitsCheck = objectCheck([]string{"count", "text"}, map[string]propCheck{"count": countNumber, "text": nonEmptyString})
+	treeRootCheck  = objectCheck([]string{"path", "name"}, map[string]propCheck{"path": nonEmptyString, "name": isString, "asides": listOf(nonEmptyString)})
 	treeBlockCheck = objectCheck([]string{"tone"}, map[string]propCheck{"tone": oneOf(badgeTones), "fill": isBool})
-	rowMarkCheck   = objectCheck([]string{"id", "icon", "action", "label"}, map[string]propCheck{"id": isString, "icon": isString, "text": isString, "state": oneOf(rowMarkStates), "action": isString, "label": isString})
 	treeAddCheck   = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString})
 	treeDockRows   = objectCheck([]string{"id", "label"}, map[string]propCheck{
 		"id": isString, "label": isString, "icon": isString, "detail": isString, "state": isString, "attention": isBool, "expanded": isBool,
@@ -1533,9 +1533,9 @@ func treeItemCheck(c *validator, v any) error {
 		"muted": isBool, "faint": isBool, "action": isBool, "hasChildren": isBool, "expanded": isBool, "children": listOf(treeItemCheck),
 		"badges": listOf(headerBadgeCheck), "changes": changesCheck, "detailTone": oneOf(detailTones), "detailFaint": isBool,
 		"labelIcon": isString, "pinned": isBool, "open": oneOf(treeOpens), "mirrorOf": isString, "keepFolded": isBool, "fixed": isBool, "help": isString,
-		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck, "caption": isString, "block": treeBlockCheck, "marks": listOf(rowMarkCheck), "offer": isString, "thin": isBool,
+		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck, "caption": isString, "block": treeBlockCheck, "offer": isString, "thin": isBool,
 		"mark":  objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
-		"waits": treeWaitsCheck,
+		"waits": treeWaitsCheck, "second": isString, "count": countNumber, "opensList": isBool, "lines": textLines, "menuOff": listOf(isString), "phoneTone": isBool,
 	}
 	for k, f := range itemFields {
 		if k == "section" || k == "disabled" || k == "footer" {

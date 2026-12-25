@@ -690,12 +690,20 @@ func (s *session) optionAnchor(node, value string) (asideAnchor, bool) {
 			return asideAnchor{}, false
 		}
 		question := cmp.Or(el.Fields[field].Title, el.Message)
-		return asideAnchor{Elicitation: entry, Field: field, Option: value, Question: question}, true
+		an := asideAnchor{Elicitation: entry, Field: field, Option: value, Question: question}
+		if value == "" {
+			an.Quote = cmp.Or(el.Fields[field].Description, el.Message)
+		}
+		return an, true
 	}
 	if item, ok := strings.CutPrefix(node, openNode+"/"); ok {
 		items := s.openList()
 		if i := slices.IndexFunc(items, func(it openItem) bool { return it.ID == item }); i >= 0 {
-			return asideAnchor{Open: item, Option: value, Question: items[i].Question}, true
+			an := asideAnchor{Open: item, Option: value, Question: items[i].Question}
+			if value == "" {
+				an.Quote = an.Question
+			}
+			return an, true
 		}
 	}
 	return asideAnchor{}, false

@@ -344,7 +344,7 @@ func (s *session) applyOpenChanged(e envelope) {
 	}
 	for _, r := range p.Resolved {
 		s.editItem(r.Item, func(it *openItem) {
-			it.State, it.Answer, it.FromMessage, it.Task = r.State, r.Answer, r.FromMessage, r.Task
+			it.State, it.Answer, it.FromMessage, it.Task, it.answered = r.State, r.Answer, r.FromMessage, r.Task, e.TS
 		})
 	}
 	for _, id := range p.Told {

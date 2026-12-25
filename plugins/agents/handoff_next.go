@@ -8,7 +8,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -21,10 +20,7 @@ const (
 	continuedTitleAt = 48
 	continuedHops    = 64
 	handoffEarlier   = "Earlier session"
-	handoffIcon      = "clock.arrow.circlepath"
 	chainLabel       = "Handoff chain"
-	chainNode        = "handoffChain"
-	chainPrefix      = "chain/"
 	chainThis        = "This session"
 	chainMin         = 3
 )
@@ -97,44 +93,6 @@ func (a *app) handoffChain(rec record) []chainEntry {
 	return out
 }
 
-func handoffFromButton(sid string, chain []chainEntry, now time.Time) sdui.Node {
-	if len(chain) == 0 {
-		return sdui.WithAction(sdui.Button(sid+"/"+handoffFromNode, handoffEarlier, handoffIcon), actOpenHandoff)
-	}
-	items := make([]sdui.Item, 0, len(chain))
-	for i, e := range chain {
-		detail := strings.Join(nonEmpty(e.State, startClock(e.CreatedAt, now)), " · ")
-		if e.Session == sid {
-			detail = chainThis
-		}
-		items = append(items, sdui.Item{ID: chainPrefix + e.Session, Label: fmt.Sprintf("%d. %s", i+1, e.Title), Detail: detail, Disabled: e.Session == sid})
-	}
-	list := sdui.WithAction(sdui.List(sid+"/"+chainNode, items, chainPrefix+sid).WithFocus(chainPrefix+sid), actOpenHandoff)
-	button := sdui.WithAction(sdui.Button(sid+"/"+handoffFromNode, chainLabel, handoffIcon), actOpenHandoff)
-	return sdui.WithPopover(button, sdui.Form(sid+"/"+chainNode+"/form", list))
-}
-
-func (a *app) handoffTarget(ev pluginsdk.UIEvent, rec record, node string) (string, error) {
-	switch node {
-	case handoffFromNode:
-		return rec.HandoffFrom, nil
-	case chainNode:
-		id, err := itemID(ev)
-		if err != nil {
-			return "", err
-		}
-		id = strings.TrimPrefix(id, chainPrefix)
-		if id == rec.ID || !slices.ContainsFunc(a.handoffChain(rec), func(e chainEntry) bool { return e.Session == id }) {
-			return "", nil
-		}
-		return id, nil
-	}
-	if n := a.continuedOf(rec); n != nil {
-		return n.Session, nil
-	}
-	return "", nil
-}
-
 type handoffNext struct {
 	Session string `json:"session,omitempty"`
 	Text    string `json:"text"`
@@ -196,7 +154,7 @@ func cutTitle(title string, limit int) string {
 func continuedFooter(sid string, n handoffNext, panel bool) sdui.Node {
 	caption := sdui.MutedText(n.caption())
 	if n.Session == "" {
-		return sdui.HStack(caption)
+		return sdui.WithInset(sdui.HStack(caption), sdui.InsetFoot)
 	}
 	open := sdui.WithAction(sdui.Button(sid+"/"+handoffToNode, continuedOpen, "arrow.turn.down.right"), actOpenHandoff)
 	variant := sdui.VariantPrimary
@@ -207,5 +165,5 @@ func continuedFooter(sid string, n handoffNext, panel bool) sdui.Node {
 	if !panel {
 		open = sdui.WithShortcut(open, "cmd+return")
 	}
-	return sdui.HStack(caption, sdui.Spacer(), open)
+	return sdui.WithInset(sdui.HStack(caption, sdui.Spacer(), open), sdui.InsetFoot)
 }

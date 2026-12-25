@@ -531,17 +531,86 @@ public final class RemoteDevicesModel: BusFollower {
     }
 
     private func call<T: Decodable>(_ id: String, _ args: [String: JSONValue] = [:]) async throws -> T {
-        switch await run(CommandInvocation(id: id, args: .object(args))) {
-        case .success(let value):
-            return try value.decode(T.self)
-        case .failure(let failure):
-            throw failure
-        }
+        try await reply(id, args, run)
     }
 
     static func unavailable(_ error: any Error) -> String {
         guard let error = error as? ClubmateError else { return "unexpected reply: \(error)" }
         if case .rpc(_, let message) = error, message.contains("unknown command") { return missingPlugin }
         return error.commandText
+    }
+}
+
+@MainActor
+private func reply<T: Decodable>(_ id: String, _ args: [String: JSONValue], _ run: RemoteDevicesModel.Run) async throws -> T {
+    switch await run(CommandInvocation(id: id, args: .object(args))) {
+    case .success(let value):
+        return try value.decode(T.self)
+    case .failure(let failure):
+        throw failure
+    }
+}
+
+@MainActor
+@Observable
+public final class PushRules {
+    public struct Rule: Equatable, Sendable {
+        public var on: Bool?
+        public var busy = false
+        public var error: String?
+    }
+
+    public typealias Run = @MainActor (CommandInvocation, _ workspace: String) async -> Result<JSONValue, ClubmateError>
+
+    private struct State: Decodable {
+        let on: Bool
+    }
+
+    private static let command = "remote.push-rule"
+
+    public private(set) var rules: [String: Rule] = [:]
+    @ObservationIgnored private var reads: [String: Int] = [:]
+
+    public init() {}
+
+    public func rule(_ workspace: String) -> Rule {
+        rules[workspace] ?? Rule()
+    }
+
+    public func load(_ workspaces: [String], run: @escaping Run) async {
+        await withDiscardingTaskGroup { group in
+            for workspace in workspaces {
+                group.addTask { await self.read(workspace, run) }
+            }
+        }
+    }
+
+    public func set(_ workspace: String, _ on: Bool, run: @escaping Run) async {
+        guard !rule(workspace).busy else { return }
+        reads[workspace, default: 0] += 1
+        rules[workspace] = Rule(on: on, busy: true)
+        do {
+            let state: State = try await reply(Self.command, ["on": .bool(on)]) { await run($0, workspace) }
+            rules[workspace] = Rule(on: state.on)
+        } catch {
+            rules[workspace] = Rule()
+            await read(workspace, run)
+            rules[workspace, default: Rule()].error = RemoteDevicesModel.unavailable(error)
+        }
+    }
+
+    private func read(_ workspace: String, _ run: @escaping Run) async {
+        guard !rule(workspace).busy else { return }
+        reads[workspace, default: 0] += 1
+        let read = reads[workspace]
+        let next: Rule
+        do {
+            let state: State = try await reply(Self.command, [:]) { await run($0, workspace) }
+            next = Rule(on: state.on)
+        } catch {
+            next = Rule(on: rule(workspace).on, error: RemoteDevicesModel.unavailable(error))
+        }
+        guard reads[workspace] == read else { return }
+        rules[workspace] = next
     }
 }

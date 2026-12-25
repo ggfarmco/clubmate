@@ -34,9 +34,9 @@ Same `empty` nodes as a project; one text changes per section. The phone shows t
 | Section | Part | Home | Project today |
 |---|---|---|---|
 | Agents | sidebar | No agent sessions | same |
-| Agents | title | Start a session about anything | Start an agent session with + New (the only text) |
+| Agents | title | What’s next? (the Start field) | same |
 | Agents | text | Agents in Home can read every workspace's backlog, sessions and wiki, and never change them. Try "What waits for me today?" | none |
-| Agents | action | New session ⌘N (the header's + action) | none |
+| Agents | action | the Start field | same |
 | Backlog | title | Nothing in the backlog | same |
 | Backlog | text | Tasks are ideas and todos outside your projects, for you or for an agent. Start agent hands a task to a session; it owns the task until it ends or you take it back. | "Tasks are ideas and todos, for you or for an agent. …" |
 | Wiki | title | No wiki pages yet | same |
@@ -72,7 +72,7 @@ Gone: "Agents aren't available in the home workspace", "Open a project workspace
 
 - ⇧⌘H is free: `docs/shortcuts.md` has no ⇧⌘H.
 - A project's wiki empty state has a primary New page action (`plugins/wiki/view.go:369-370`); Home keeps it.
-- A project's Agents main pane is a plain `sdui.Empty(pickSession)` (`plugins/agents/ui.go:324`; `pickSession` in `plugins/agents/view.go:20` reads "Start an agent session with + New"): no title, no action.
+- A project's Agents main pane was a plain text, "Start an agent session with + New", with no title and no action. Since card #60 it is Start (`docs/capture.md` § Quick session on the Mac), in Home too.
 
 ## User's answers (22 Nov)
 

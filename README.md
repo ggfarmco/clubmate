@@ -158,13 +158,6 @@ Agent graphs and land gates are in the use cases above.
 <tr>
 <td width="50%" valign="top">
 
-**Triggers** — When something happens, run a command: this one pushes each notification that needs you to the phone. [More](docs/triggers.md)
-
-<img src=".github/shots/triggers.png" width="100%" alt="A trigger: when a notification is posted, push it to the phone">
-
-</td>
-<td width="50%" valign="top">
-
 **Wiki** — Your own wiki. Agents write to it as they learn your code and your plans. [More](docs/wiki.md)
 
 <img src=".github/shots/wiki.png" width="100%" alt="A wiki page the agents keep">

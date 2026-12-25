@@ -218,7 +218,7 @@ struct ListNodeView: View {
     }
 
     private var items: [SDUIItem] {
-        let all = node.items()
+        let all = node.items().filter { !$0.phoneOnly }
         guard let rowPicked, all.contains(where: { $0.hiddenOn != nil }) else { return all }
         return SDUIItem.visible(all, on: rowPicked.page ?? all.first { $0.id == node.string("marked") }?.activity)
     }
@@ -348,6 +348,9 @@ struct ListNodeView: View {
         }
         .task(id: popover == nil) {
             if picking, popover != nil { focused = true }
+        }
+        .onChange(of: focused) { _, on in
+            if picking { popover?.listFocused = on }
         }
     }
 
@@ -589,6 +592,7 @@ struct TreeNodeView: View {
     @State private var leader = false
     @State private var ownScroll: ScrollViewProxy?
     @State private var menuAnchor = RowMenuAnchor()
+    @State private var width: CGFloat = 0
     @FocusState private var focused: Bool
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
@@ -597,7 +601,6 @@ struct TreeNodeView: View {
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
     @Environment(\.sidebarRowPicked) private var rowPicked
-    @Environment(\.sidebarTerminals) private var sidebarTerminals
     @Environment(\.sidebarHasField) private var sidebarHasField
     @Environment(\.sidebarTabs) private var sidebarTabs
     @Environment(\.treeHold) private var treeHold
@@ -614,9 +617,16 @@ struct TreeNodeView: View {
         let section: Bool
         let first: Bool
         var block: SDUITreeBlock?
+        var list: ListPlace?
 
         var id: String { item.id }
     }
+
+    private enum ListPlace {
+        case first, next, open, openTitled
+    }
+
+    private var grouped: Bool { sidebarSlot == AgentsSection.sidebarSlot }
 
     private struct Columns {
         let chevron: Bool
@@ -625,15 +635,22 @@ struct TreeNodeView: View {
 
     private var rows: [Row] {
         var rows: [Row] = []
+        let items = node.treeItems()
         func visit(_ items: [SDUITreeItem], _ depth: Int, _ block: SDUITreeBlock?) {
             for item in items {
                 let section = depth == 0 && item.heading
                 let block = section ? item.block : block
-                rows.append(Row(item: item, depth: depth, section: section, first: rows.isEmpty, block: block))
+                let list: ListPlace? = item.opensList ? rows.last.map { $0.list == nil } == true ? .first : .next : nil
+                rows.append(Row(item: item, depth: depth, section: section, first: rows.isEmpty, block: block, list: list))
                 visit(item.shownChildren, section ? depth : depth + 1, block)
             }
         }
-        visit(node.treeItems(), 0, nil)
+        if let list = TreeCursor.openList(items) {
+            rows.append(Row(item: list, depth: 0, section: false, first: true, list: list.shownChildren.first?.heading == true ? .open : .openTitled))
+            visit(list.shownChildren, 0, nil)
+        } else {
+            visit(items, 0, nil)
+        }
         return rows
     }
 
@@ -694,6 +711,7 @@ struct TreeNodeView: View {
         )
         let primary = TreeSelection.primary(rows.map { TreeSelection.Row(id: $0.id, target: $0.item.target, mirror: $0.item.mirrorOf != nil) }, selected: selected, origin: origin)
         let blocked = Array(rows.prefix { $0.block != nil })
+        let measured = grouped || rows.contains { $0.item.lines > 1 }
         return LazyVStack(alignment: .leading, spacing: 0) {
             if !blocked.isEmpty {
                 TreeBlockFrame(sections: TreeBlockFrame.sections(blocked.map { ($0.id, $0.section, $0.block) })) { id in
@@ -707,12 +725,13 @@ struct TreeNodeView: View {
             }
         }
         .disclosureAnimation(Set(rows.filter(\.item.expanded).map(\.id)))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .top) {
             if scroller != nil, !node.pageKeys {
                 let tree = TreeCursor.rows(node.treeItems())
-                StickyHeaders(rows: tree, limit: Self.stickyLimit) { id in
+                StickyHeaders(rows: tree, limit: Self.stickyLimit, heights: measured ? rows.map(height) : nil, pinned: measured ? rows.map(pinnedHeight) : []) { id in
                     if let found = rows.first(where: { $0.id == id }) {
-                        let row = Row(item: found.item, depth: found.depth, section: found.section, first: true)
+                        let row = Row(item: found.item, depth: found.depth, section: found.section, first: true, list: found.list == nil ? nil : .open)
                         itemRow(row, columns: columns, selected: false, cursor: false) {
                             if let target = TreeCursor.stickyTarget(id, in: tree, limit: Self.stickyLimit) {
                                 scroller?.scrollTo(target, anchor: .top)
@@ -721,6 +740,27 @@ struct TreeNodeView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func labelLines(_ row: Row) -> Int {
+        guard row.item.lines > 1, width > 0 else { return 1 }
+        let badges = row.item.badges.reduce(CGFloat.zero) { $0 + TextLines.width($1.text, font: theme.nsFont(size: theme.typeSize - 1, bold: false)) + theme.spacing.xl }
+        let taken = theme.gutter * 2 + CGFloat(row.depth) * theme.indent + (row.depth > 0 || row.item.hasChildren ? theme.indent + theme.spacing.m : 0) + (badges > 0 ? badges + theme.gutter + theme.spacing.m * 2 : 0)
+        return TextLines.count(row.item.item.label, font: theme.nsFont(size: theme.typeSize, bold: false), width: width - taken, limit: row.item.lines)
+    }
+
+    private func pinnedHeight(_ row: Row) -> Double {
+        if row.section || row.list != nil { return theme.rowHeight }
+        if row.item.thin { return theme.rowHeightThin }
+        return theme.rowHeight(lines: labelLines(row), under: row.item.second != nil || row.item.item.caption != nil || row.item.lines > 1 && row.item.item.detail != nil)
+    }
+
+    private func height(_ row: Row) -> Double {
+        switch row.list {
+        case .openTitled: theme.rowHeight * 2 + theme.spacing.m
+        case .first: theme.rowHeight + ListDivider.height(theme)
+        default: pinnedHeight(row) + (row.section && !row.first ? theme.spacing.m : 0)
         }
     }
 
@@ -782,6 +822,14 @@ struct TreeNodeView: View {
         }
         .onChange(of: TreeCursor.rows(node.treeItems(), dock: dock).map(\.id)) { old, new in
             defer { activated = nil }
+            if let list = rows.first(where: { $0.item.opensList && $0.id == cursor }), old.contains(list.id), new.contains(list.id) {
+                scroller?.scrollTo(list.id, anchor: list.item.expanded ? .top : nil)
+                return
+            }
+            if grouped, let cursor, !new.contains(cursor), old.first != new.first {
+                self.cursor = selected.map(rowID).flatMap { new.contains($0) ? $0 : nil } ?? new.first
+                return
+            }
             guard let id = TreeCursor.settle(cursor, activated: cursor == activated, from: old, to: new) else { return }
             cursor = id
             scroller?.scrollTo(id)
@@ -791,23 +839,26 @@ struct TreeNodeView: View {
     @ViewBuilder
     private func itemRow(_ row: Row, columns: Columns, selected: Bool, soft: Bool = false, inside: Bool = false, cursor: Bool, action: @escaping () -> Void) -> some View {
         if row.section {
-            SectionLabel(item: row.item, spaced: !row.first, cursor: cursor) {
+            SectionLabel(item: row.item, spaced: !row.first, cursor: cursor, leads: row.item.foldable && (grouped || row.item.runs)) {
                 arrive(at: row.id)
                 rowPicked?(row.id, row.item.item.activity)
             } fold: {
                 arrive(at: row.id)
                 if row.item.foldable { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }
             }
+        } else if row.list == .open || row.list == .openTitled {
+            ListBack(item: row.item, titled: row.list == .openTitled, cursor: cursor, action: action)
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: active && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, markTap: { mark in
-                dispatch(node, .named(mark.action, .string(row.id)))
-            }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
-                Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
-                    dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
+            ItemRow(item: row.item.item, selected: selected, active: active && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.macTone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, second: row.item.second, lines: row.item.lines > 1 ? labelLines(row) : nil, plain: grouped, fold: grouped && row.item.foldable ? row.item.expanded : nil, foldTap: { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon && !grouped, keyCap: digit, wordEms: TreeWords.ems, action: action) {
+                if !grouped {
+                    Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
+                        dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
+                    }
                 }
             }
-            .itemMenu(row.item.item.menu) { dispatch.choose($0, item: row.item.target, in: node) }
+            .modifier(ListDivider(shown: row.list == .first))
+            .itemMenu(node.rowMenu(row.item)) { dispatch.choose($0, item: row.item.target, in: node) }
             .modifier(RowAdd(add: row.item.add, cursor: cursor) {
                 if let add = row.item.add { dispatch(node, .named(add.action, .string(row.id))) }
             })
@@ -884,10 +935,12 @@ struct TreeNodeView: View {
             router?.requestMain(from: sidebarSlot ?? dispatch.slot)
         case .remove(let id):
             let item = treeItem(id)
-            guard let item, let entry = item.item.menu.first(where: { $0.key == Self.removeKey }) else { return false }
+            guard let item, let entry = node.rowMenu(item).first(where: { $0.key == Self.removeKey }) else { return false }
             dispatch.choose(entry, item: item.target, in: node)
         case .expand(let id): dispatch(node, .expand(id))
-        case .collapse(let id): dispatch(node, .collapse(id))
+        case .collapse(let id):
+            if rows.contains(where: { $0.list && $0.id == id }) { cursor = id }
+            dispatch(node, .collapse(id))
         case .focusMain: router?.requestMain(from: sidebarSlot ?? dispatch.slot)
         case .cycleTabs(let delta): cycleTabs(by: delta)
         case nil: break
@@ -902,14 +955,14 @@ struct TreeNodeView: View {
     }
 
     private func menuKey(_ key: String) -> Bool {
-        guard let id = cursor ?? selected, let row = rows.first(where: { $0.id == id }), let entry = row.item.item.menu.first(where: { $0.key == key && !$0.disabled }) else { return false }
+        guard let id = cursor ?? selected, let row = rows.first(where: { $0.id == id }), let entry = node.rowMenu(row.item).first(where: { $0.key == key && !$0.disabled }) else { return false }
         dispatch.choose(entry, item: row.item.target, in: node)
         return true
     }
 
     private func openRowMenu() -> Bool {
-        guard let id = cursor, let row = rows.first(where: { $0.id == id }), !row.item.item.menu.isEmpty else { return false }
-        RowMenu.popUp(row.item.item.menu, at: menuAnchor.view, danger: theme.dangerInk) { dispatch.choose($0, item: row.item.target, in: node) }
+        guard let id = cursor, let row = rows.first(where: { $0.id == id }), case let entries = node.rowMenu(row.item), !entries.isEmpty else { return false }
+        RowMenu.popUp(entries, at: menuAnchor.view, theme: theme, slot: dispatch.slot) { dispatch.choose($0, item: row.item.target, in: node) }
         return true
     }
 
@@ -966,17 +1019,83 @@ private struct RowAdd: ViewModifier {
     }
 }
 
+private struct ListDivider: ViewModifier {
+    let shown: Bool
+
+    @Environment(\.theme) private var theme
+
+    static func height(_ theme: Theme) -> CGFloat { theme.spacing.m * 2 + 1 }
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, shown ? Self.height(theme) : 0)
+            .overlay(alignment: .top) {
+                if shown { theme.border.frame(height: 1).padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.m) }
+            }
+    }
+}
+
+private struct ListBack: View {
+    let item: SDUITreeItem
+    let titled: Bool
+    let cursor: Bool
+    let action: () -> Void
+
+    static let label = "All sessions"
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: theme.spacing.m) {
+                Image(systemName: "chevron.left")
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .frame(width: 14)
+                Text(Self.label)
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(theme.ui)
+            .padding(.horizontal, theme.gutter)
+            .frame(height: theme.rowHeight)
+            .modifier(RowChrome(selected: false, active: false, cursor: cursor, hovering: $hovering, action: action))
+            .help("Back to all sessions (Esc)")
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .testRow(item.id, label: Self.label, selected: false, focused: cursor, hovered: hovering)
+            if titled {
+                HStack(spacing: theme.spacing.m) {
+                    Text(item.item.label)
+                        .lineLimit(1)
+                    Spacer(minLength: theme.spacing.m)
+                    Text((item.count ?? 0).formatted(.number.locale(Locale(identifier: "en_US"))))
+                        .monospacedDigit()
+                }
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .padding(.horizontal, theme.gutter)
+                .padding(.top, theme.spacing.m)
+                .frame(height: theme.rowHeight + theme.spacing.m)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
+        }
+    }
+}
+
 private struct SectionLabel: View {
     let item: SDUITreeItem
     let spaced: Bool
     let cursor: Bool
+    let leads: Bool
     let open: () -> Void
     let fold: () -> Void
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
-
-    private var leads: Bool { item.runs && item.foldable }
 
     private var tap: () -> Void { item.runs ? open : fold }
 
@@ -1024,17 +1143,26 @@ private struct SectionLabel: View {
 private struct StickyHeaders<Header: View>: View {
     let rows: [TreeRow]
     let limit: Int
+    let heights: [Double]?
+    let pinned: [Double]
     @ViewBuilder let header: (String) -> Header
 
     @State private var offset: CGFloat = 0
     @Environment(\.theme) private var theme
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.needsPassed) private var needsPassed
+
+    private var passed: Bool {
+        needsPassed != nil && heights.map { TreeCursor.passed(StatusLine.needsGroup, in: rows, offset: offset, heights: $0) } ?? false
+    }
 
     var body: some View {
         Color.clear
+            .onChange(of: passed, initial: true) { needsPassed?(passed) }
+            .onDisappear { needsPassed?(false) }
             .onGeometryChange(for: CGFloat.self) { max(0, -$0.frame(in: .scrollView).minY) } action: { offset = $0 }
             .overlay(alignment: .top) {
-                let ids = TreeCursor.sticky(rows, top: Int(offset / theme.rowHeight), limit: limit)
+                let ids = heights.map { TreeCursor.sticky(rows, offset: offset, heights: $0, pinned: pinned, limit: limit) } ?? TreeCursor.sticky(rows, top: Int(offset / theme.rowHeight), limit: limit)
                 if !ids.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(ids.indices, id: \.self) { header(ids[$0]) }
@@ -1105,11 +1233,14 @@ struct ItemRow<Leading: View>: View {
     var trail: String?
     var help: String?
     var offer: String?
-    var marks: [SDUIRowMark] = []
     var waits: SDUITreeWaits?
     var inside = false
     var thin = false
-    var markTap: (SDUIRowMark) -> Void = { _ in }
+    var second: String?
+    var lines: Int?
+    var plain = false
+    var fold: Bool?
+    var foldTap: () -> Void = {}
     var menuAnchor: RowMenuAnchor?
     var note: ItemNote?
     var reserveIcon = false
@@ -1134,8 +1265,10 @@ struct ItemRow<Leading: View>: View {
     private var row: some View {
         HStack(spacing: theme.spacing.m) {
             leading()
-            if thin {
-                Color.clear.frame(width: 14, height: 1)
+            if second != nil || lines != nil {
+                EmptyView()
+            } else if thin {
+                if !plain { Color.clear.frame(width: 14, height: 1) }
             } else if let avatar = item.avatar {
                 AvatarView(avatar: avatar)
                     .frame(width: 14)
@@ -1163,12 +1296,12 @@ struct ItemRow<Leading: View>: View {
                 AgentTile(mark: mark)
                     .padding(.leading, theme.spacing.s - theme.spacing.m)
             }
-            RowLayout(hasDetail: item.detail != nil && !detailHidden && !parted, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
+            RowLayout(hasDetail: item.detail != nil && lines == nil && !detailHidden && !parted, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: theme.spacing.s) {
                         Text(item.label)
                             .foregroundStyle(faint ? theme.faint : muted ? theme.muted : theme.foreground)
-                            .lineLimit(1)
+                            .lineLimit(lines ?? 1)
                             .truncationMode(Text.TruncationMode(item.truncate))
                             .help(help ?? item.label)
                             .layoutPriority(1)
@@ -1183,7 +1316,14 @@ struct ItemRow<Leading: View>: View {
                             ItemNoteView(note: note)
                         }
                     }
-                    if let caption = item.caption {
+                    if let second = under {
+                        Text(second)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(theme.tone(detailTone) ?? theme.muted)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(second)
+                    } else if let caption = item.caption {
                         Text(caption)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
@@ -1199,7 +1339,6 @@ struct ItemRow<Leading: View>: View {
                         Color.clear.frame(width: 0, height: 0)
                     }
                 }
-                RowMarks(row: item.id, marks: marks, reveal: hovering || selected || cursor, tap: markTap)
                 if let waits {
                     RowWaits(waits: waits, total: item.detail)
                 }
@@ -1213,7 +1352,7 @@ struct ItemRow<Leading: View>: View {
                             .frame(minWidth: theme.typeSize, alignment: .trailing)
                     }
                 }
-                if let detail = item.detail, !detailHidden, !parted {
+                if let detail = item.detail, lines == nil, !detailHidden, !parted {
                     Text(detail)
                         .font(theme.uiSmall)
                         .foregroundStyle(detailInk)
@@ -1263,17 +1402,23 @@ struct ItemRow<Leading: View>: View {
                     .frame(width: 6, height: 6)
                     .testNode(item.id + ".dot", role: "dot")
             }
+            if let fold {
+                Disclosure(hasChildren: true, expanded: fold) { _ in foldTap() }
+                    .padding(.trailing, theme.spacing.s - theme.gutter)
+            }
         }
         .font(theme.ui)
         .padding(.leading, theme.gutter + CGFloat(depth) * theme.indent)
         .padding(.trailing, theme.gutter + reserveTrailing)
-        .frame(height: thin ? theme.rowHeightThin : item.caption == nil ? theme.rowHeight : theme.rowHeight2)
-        .background(alignment: .leading) { guides }
+        .frame(height: thin ? theme.rowHeightThin : theme.rowHeight(lines: lines ?? 1, under: under != nil || item.caption != nil))
+        .background(alignment: .leading) { if !plain { guides } }
         .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
         .modifier(RowChrome(selected: selected, active: active, cursor: cursor, inside: inside, hovering: $hovering, action: action))
     }
 
-    private var parted: Bool { !marks.isEmpty || waits != nil }
+    private var under: String? { second ?? (lines == nil ? nil : item.detail) }
+
+    private var parted: Bool { waits != nil }
 
     private var detailInk: Color {
         if detailFaint { return theme.faint }
@@ -1396,31 +1541,13 @@ private struct ItemMenu: ViewModifier {
     let entries: [SDUIMenuEntry]
     let choose: (SDUIMenuEntry) -> Void
 
+    @Environment(\.sduiDispatch) private var dispatch
+
     func body(content: Content) -> some View {
         if entries.isEmpty {
             content
         } else {
-            content.contextMenu {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    if entry.confirm != nil || entry.divider, index > 0 { Divider() }
-                    Group {
-                        switch MenuEntryKey(entry.key) {
-                        case .plain(let key):
-                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
-                                .keyboardShortcut(KeyEquivalent(key), modifiers: [])
-                        case .commandDelete:
-                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
-                                .keyboardShortcut(.delete, modifiers: .command)
-                        case .commandReturn:
-                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
-                                .keyboardShortcut(.return, modifiers: .command)
-                        case nil:
-                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
-                        }
-                    }
-                    .disabled(entry.disabled)
-                }
-            }
+            content.contextMenu { RowMenuItems(entries: entries, slot: dispatch.slot, choose: choose) }
         }
     }
 }

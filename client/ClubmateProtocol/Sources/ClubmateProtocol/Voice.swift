@@ -29,12 +29,16 @@ public struct VoicePointer: Encodable, Sendable, Equatable {
 public enum Dictation {
     public static let mode = "dictation"
 
+    public static func piece(_ dictated: String, after left: Character?, before right: Character?) -> String {
+        let lead = left.map { !$0.isWhitespace } == true ? " " : ""
+        let tail = right.map { !$0.isWhitespace } == true ? " " : ""
+        return lead + dictated + tail
+    }
+
     public static func insert(_ dictated: String, into text: String, at caret: Int?) -> (text: String, caret: Int) {
         var text = text
         let at = caret.map { text.index(text.startIndex, offsetBy: min(max($0, 0), text.count)) } ?? text.endIndex
-        var piece = dictated
-        if at > text.startIndex, !text[text.index(before: at)].isWhitespace { piece = " " + piece }
-        if at < text.endIndex, !text[at].isWhitespace { piece += " " }
+        let piece = piece(dictated, after: text[..<at].last, before: text[at...].first)
         let offset = text.distance(from: text.startIndex, to: at)
         text.insert(contentsOf: piece, at: at)
         return (text, offset + piece.count)

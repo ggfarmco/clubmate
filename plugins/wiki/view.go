@@ -88,6 +88,7 @@ type sidebarData struct {
 }
 
 type mainData struct {
+	Mac         bool
 	Home        bool
 	Project     string
 	Page        *Page
@@ -124,7 +125,7 @@ func sidebarView(d sidebarData) sdui.Node {
 	var body sdui.Node
 	switch {
 	case len(items) > 0:
-		body = sdui.Tree(pagesNode, items, d.Selected)
+		body = sdui.WithRowMenu(sdui.Tree(pagesNode, items, d.Selected), pageMenu()...)
 	case d.Query != "":
 		body = sdui.Empty("No match for \u201c" + d.Query + "\u201d")
 	default:
@@ -139,7 +140,7 @@ func sidebarHead(d sidebarData) sdui.Node {
 	if n := pageCount(d.Projects); n > 0 {
 		head = append(head, sdui.MutedText(plural.N(n, "page")))
 	}
-	return sdui.HStack(append(head, sdui.Spacer(), add)...)
+	return sdui.WithPhoneOnly(sdui.HStack(append(head, sdui.Spacer(), add)...))
 }
 
 func pageCount(projects []projectView) int {
@@ -165,7 +166,7 @@ func pageItems(d sidebarData) []sdui.TreeItem {
 	var groups []sdui.TreeItem
 	for _, p := range d.Projects {
 		notesOpen := d.AgentNotes || strings.HasPrefix(d.Selected, pageID(p.Name, shadowDir+"/"))
-		items := folderItems(p.Name, "", p.Pages, d.Collapsed, notesOpen, len(d.Projects) == 1)
+		items := folderItems(p.Name, "", p.Pages, d.Collapsed, notesOpen, len(d.Projects) == 1, d.Now)
 		if len(d.Projects) == 1 {
 			return append(top, rootPages(items, len(top) > 0, d.Collapsed)...)
 		}
@@ -207,7 +208,7 @@ func newItems(d sidebarData) []sdui.TreeItem {
 	items := make([]sdui.TreeItem, 0, len(d.New))
 	for _, r := range d.New {
 		id := pageID(r.Project, r.Page.Path)
-		items = append(items, sdui.TreeItem{ID: newPrefix + id, MirrorOf: id, Activity: pageActivityID(id), Label: r.Page.Title, Icon: "circlebadge.fill", Tone: "accent", DetailTone: "neutral", Detail: r.Page.By + " · " + shortTime(r.Page.Updated, d.Now), Truncate: "tail"})
+		items = append(items, sdui.TreeItem{ID: newPrefix + id, MirrorOf: id, Activity: pageActivityID(id), Label: r.Page.Title, Icon: "circlebadge.fill", Tone: "accent", DetailTone: "neutral", Detail: r.Page.By + " · " + shortTime(r.Page.Updated, d.Now), Truncate: "tail", Lines: rowLines})
 	}
 	return items
 }
@@ -215,7 +216,10 @@ func newItems(d sidebarData) []sdui.TreeItem {
 func hitItems(d sidebarData) []sdui.TreeItem {
 	var pages, notes []sdui.TreeItem
 	for _, h := range d.Hits {
-		it := sdui.TreeItem{ID: pageID(h.Project, h.Hit.Page), Activity: pageActivityID(pageID(h.Project, h.Hit.Page)), Label: h.Hit.Title, Icon: pageIcon(h.Hit.Page), Detail: snippetAround(h.Hit.Snippet, d.Query), Truncate: "tail"}
+		it := sdui.TreeItem{ID: pageID(h.Project, h.Hit.Page), Activity: pageActivityID(pageID(h.Project, h.Hit.Page)), Label: h.Hit.Title, Icon: pageIcon(h.Hit.Page), Detail: snippetAround(h.Hit.Snippet, d.Query), Truncate: "tail", Lines: rowLines}
+		if slices.ContainsFunc(projectPages(d.Projects, h.Project), func(p Page) bool { return p.Report && p.Path == h.Hit.Page }) {
+			it.MenuOff = []string{deleteNode}
+		}
 		if isShadow(h.Hit.Page) {
 			notes = append(notes, it)
 			continue
@@ -255,11 +259,11 @@ func shortTime(at, now time.Time) string {
 	return at.Format(dayLayout)
 }
 
-func folderItems(project, dir string, pages []Page, collapsed map[string]bool, notesOpen, labels bool) []sdui.TreeItem {
+func folderItems(project, dir string, pages []Page, collapsed map[string]bool, notesOpen, labels bool, now time.Time) []sdui.TreeItem {
 	files, byDir := group(dir, pages)
 	leaves := make([]sdui.TreeItem, 0, len(files))
 	for _, pg := range files {
-		leaves = append(leaves, pageItem(project, pg))
+		leaves = append(leaves, pageItem(project, pg, now))
 	}
 	dirs := slices.Sorted(maps.Keys(byDir))
 	items := make([]sdui.TreeItem, 0, len(dirs)+len(leaves))
@@ -268,7 +272,7 @@ func folderItems(project, dir string, pages []Page, collapsed map[string]bool, n
 		full := dir + name
 		inside, idx, ok := withoutIndex(full, byDir[name])
 		if ok && len(inside) == 0 {
-			leaves = append(leaves, indexItem(project, idx))
+			leaves = append(leaves, indexItem(project, idx, now))
 			continue
 		}
 		id := dirPrefix + pageID(project, full)
@@ -279,13 +283,13 @@ func folderItems(project, dir string, pages []Page, collapsed map[string]bool, n
 		var first []sdui.TreeItem
 		switch {
 		case ok && labels && dir == "":
-			first = []sdui.TreeItem{indexItem(project, idx)}
+			first = []sdui.TreeItem{indexItem(project, idx, now)}
 		case ok:
-			page := indexItem(project, idx)
+			page := indexItem(project, idx, now)
 			g.Label, g.Icon, g.MirrorOf, g.Truncate, g.Badges, g.Action = page.Label, page.Icon, page.ID, page.Truncate, page.Badges, false
 		}
 		if g.Expanded {
-			g.Children = append(first, folderItems(project, full+"/", inside, collapsed, notesOpen, labels)...)
+			g.Children = append(first, folderItems(project, full+"/", inside, collapsed, notesOpen, labels, now)...)
 		} else {
 			g.Detail = strconv.Itoa(len(first) + len(inside))
 		}
@@ -301,8 +305,8 @@ func folderItems(project, dir string, pages []Page, collapsed map[string]bool, n
 	return append(append(items, leaves...), notes...)
 }
 
-func indexItem(project string, pg Page) sdui.TreeItem {
-	it := pageItem(project, pg)
+func indexItem(project string, pg Page, now time.Time) sdui.TreeItem {
+	it := pageItem(project, pg, now)
 	it.Icon = folderPageIcon
 	return it
 }
@@ -340,8 +344,14 @@ func indexPage(folder string, pages []Page) (Page, bool) {
 	return Page{}, false
 }
 
-func pageItem(project string, pg Page) sdui.TreeItem {
-	it := sdui.TreeItem{ID: pageID(project, pg.Path), Label: pg.Title, Icon: pageIcon(pg.Path), Truncate: "tail", Activity: pageActivityID(pageID(project, pg.Path))}
+func pageItem(project string, pg Page, now time.Time) sdui.TreeItem {
+	it := sdui.TreeItem{ID: pageID(project, pg.Path), Label: pg.Title, Icon: pageIcon(pg.Path), Truncate: "tail", Activity: pageActivityID(pageID(project, pg.Path)), Lines: rowLines}
+	if !pg.Updated.IsZero() {
+		it.Second = shortTime(pg.Updated, now)
+	}
+	if pg.Report {
+		it.MenuOff = []string{deleteNode}
+	}
 	if pg.Stale {
 		it.Badges = []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}
 	}
@@ -383,18 +393,21 @@ func mainView(d mainData) sdui.Node {
 		sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(historyNode, "History", "clock.arrow.circlepath"), "history"), sdui.VariantSecondary), "cmd+y"),
 		sdui.WithOverflow(sdui.WithCopy(sdui.Button(copyNode, "Copy path", "doc.on.doc"), d.Path)),
 		sdui.WithOverflow(sdui.WithAction(sdui.Button(revealNode, "Reveal in Finder", "folder"), "reveal")),
-		sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(deleteNode, "Delete", "trash"), "delete"), sdui.VariantDanger), "Delete "+p.Path+"? It stays in the wiki's git history.")),
+		sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(deleteNode, "Delete", "trash"), "delete"), sdui.VariantDanger), deleteAsk(p.Path))),
 	}
-	props := sdui.HeaderProps{Icon: pageIcon(p.Path), Meta: meta(p.Updated, p.By, d.Now)}
+	props := sdui.HeaderProps{Icon: pageIcon(p.Path), Meta: updatedLine(p, d.Now)}
 	if p.Report {
 		actions = actions[:len(actions)-1]
-		props.Meta = "Updated daily by " + appName + " · " + stamp(p.Updated, d.Now)
 	}
 	if d.Index {
 		props.Icon = folderPageIcon
 	}
 	if p.Stale {
 		props.Badges = []sdui.HeaderBadge{{Text: staleBadge, Tone: "warning"}}
+	}
+	if d.Mac {
+		actions = actions[:1]
+		props.Icon, props.Meta, props.Menu = "", d.Project, menuFor(p)
 	}
 	if d.ShowHistory {
 		back := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(historyNode, "Back to page", "chevron.left"), "history"), sdui.VariantSecondary), "cmd+y")
@@ -426,7 +439,14 @@ func mainView(d mainData) sdui.Node {
 		actions = slices.Insert(actions, 1, cards)
 	}
 	header := sdui.WithID(sdui.Header(p.Title, props, append(editButton(d, sdui.VariantPrimary), actions...)...), headerNode)
-	return sdui.VStack(header, sdui.Document(docNode, sdui.DocumentProps{HTML: d.HTML, Path: d.Path, Rev: d.Rev, Anchor: d.Anchor, Size: sdui.SizeFill, Kind: d.Kind}))
+	return sdui.VStack(header, sdui.Document(docNode, sdui.DocumentProps{HTML: d.HTML, Path: d.Path, Rev: d.Rev, Anchor: d.Anchor, Size: sdui.SizeFill, Kind: d.Kind, Column: d.column()}))
+}
+
+func (d mainData) column() int {
+	if d.Mac && d.Kind == sdui.DocumentMarkdown {
+		return pageColumn
+	}
+	return 0
 }
 
 func cardList(page, path string, cards []factoryapi.CardRef) sdui.Node {

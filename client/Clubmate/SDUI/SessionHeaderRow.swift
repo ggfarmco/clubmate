@@ -7,139 +7,56 @@ struct SessionHeaderRow: View {
 
     @State private var detailsShown = false
     @Environment(\.theme) private var theme
-    @Environment(\.sduiHeaderPlace) private var place
-    @Environment(\.sduiHeaderExtra) private var extra
 
     private struct Fold: Hashable {
         var titleWidth: CGFloat?
         var allBadges = true
-        var badges = true
+        var words = true
+        var below = false
         var inline: Int
         var percent = true
-        var compactStop = false
+        var iconsOnly = false
     }
 
     static let titleMin: CGFloat = 160
     static let titleMinNarrow: CGFloat = 120
-    static let titleMinTag: CGFloat = 56
-    static let titleMaxTag: CGFloat = 240
+    static let titleMinColumn: CGFloat = 64
 
     var body: some View {
-        switch place {
-        case .resting(let keyed):
-            resting(keyed: keyed)
-        case .tag:
-            ViewThatFits(in: .horizontal) {
-                ForEach(tagFolds, id: \.self) { tag($0) }
-            }
-            .frame(height: theme.control)
-        case .inline, .hoisted:
-            ViewThatFits(in: .horizontal) {
-                ForEach(folds, id: \.self) { row($0) }
-            }
-            .frame(height: theme.control)
+        ViewThatFits(in: .horizontal) {
+            ForEach(folds, id: \.self) { row($0) }
         }
+        .frame(minHeight: theme.control)
     }
 
-    private var actions: [SDUIChild] { node.headerBar }
-
-    private func resting(keyed: Bool) -> some View {
-        HStack(spacing: 5) {
-            if let context = node.headerContext {
-                MiniRing(context: context)
-                if keyed {
-                    Text("\(context.fill)%")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.tone(context.tone) ?? theme.muted)
-                        .monospacedDigit()
-                        .fixedSize()
-                }
-            }
-            ForEach(Array(node.headerBadges().filter(\.waits).enumerated()), id: \.offset) { _, badge in
-                HeaderBadge(badge: badge)
-            }
-            rest
-        }
-        .frame(height: NameTag.restHeight)
-    }
-
-    private var rest: some View {
-        ForEach(node.headerRest) { child in
-            SDUINodeView(node: child.node)
-                .equatable()
-                .fixedSize()
-        }
-        .environment(\.tagButtonHeight, place == .tag ? 20 : 18)
-    }
-
-    private var tagActions: [SDUIChild] {
-        actions.filter { $0.node.bool("rest") != true }
-    }
-
-    private var tagFolds: [Fold] {
-        let n = tagActions.count
-        var out = [Fold(titleWidth: Self.titleMaxTag, inline: n)]
-        for k in stride(from: n, through: 0, by: -1) {
-            out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: k))
-        }
-        out.append(Fold(titleWidth: Self.titleMinTag, allBadges: false, inline: 0, percent: false, compactStop: true))
-        out.append(Fold(titleWidth: Self.titleMinTag, badges: false, inline: 0, percent: false, compactStop: true))
-        return out
-    }
-
-    private func tag(_ fold: Fold) -> some View {
-        HStack(spacing: 6) {
-            HeaderTagTitle(node: node, width: fold.titleWidth ?? Self.titleMaxTag)
-            if let pill = node.headerPill {
-                HeaderPillView(node: pill.node)
-            }
-            if fold.badges { badges(all: fold.allBadges) }
-            ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
-            let shown = Array(tagActions.prefix(fold.inline))
-            let more = Array(tagActions.dropFirst(fold.inline)) + forcedMore
-            let docs = node.headerDocs.flatMap { $0.items.isEmpty ? nil : $0 }
-            if node.headerStop != nil || docs != nil || !shown.isEmpty || !more.isEmpty || extra != nil || node.headerCorner != nil {
-                rule
-            }
-            HStack(spacing: 2) {
-                if let stop = node.headerStop {
-                    SDUINodeView(node: fold.compactStop ? Self.iconOnly(stop.node) : stop.node)
-                        .equatable()
-                        .fixedSize()
-                }
-                if let docs { LaterDocsChip(docs: docs) }
-                ForEach(shown) { child in
-                    SDUINodeView(node: Self.compact(child.node))
-                        .equatable()
-                        .fixedSize()
-                }
-                if !more.isEmpty {
-                    HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: more.map(\.node))
-                }
-                if let extra { TagButton(extra: extra) }
-                if let corner = node.headerCorner {
-                    SDUINodeView(node: corner.node)
-                        .equatable()
-                        .fixedSize()
-                }
-                rest
-            }
-        }
+    private var actions: [SDUIChild] {
+        node.headerBar.filter { $0.node.bool("rest") != true }
     }
 
     private var forcedMore: [SDUIChild] {
         node.headerButtons.filter { $0.node.bool("overflow") == true }
     }
 
+    private var named: Bool { !node.titleMenu.isEmpty }
+
     private var folds: [Fold] {
         let n = actions.count
         var out = [Fold(inline: n), Fold(titleWidth: Self.titleMin, inline: n)]
+        if named {
+            out.append(Fold(titleWidth: Self.titleMin, words: false, inline: n))
+            out.append(Fold(titleWidth: Self.titleMin, allBadges: false, words: false, inline: n))
+            out.append(Fold(titleWidth: Self.titleMin, allBadges: false, words: false, below: true, inline: n))
+            out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, words: false, below: true, inline: n, iconsOnly: true))
+            out.append(Fold(titleWidth: Self.titleMinColumn, allBadges: false, words: false, below: true, inline: n, iconsOnly: true))
+            return out
+        }
         for k in stride(from: n, through: 0, by: -1) {
             out.append(Fold(titleWidth: Self.titleMin, allBadges: false, inline: k))
         }
         out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0))
-        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false))
-        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, inline: 0, percent: false, compactStop: true))
+        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, words: false, inline: 0, percent: false))
+        out.append(Fold(titleWidth: Self.titleMinNarrow, allBadges: false, words: false, inline: 0, percent: false, iconsOnly: true))
+        out.append(Fold(titleWidth: Self.titleMinColumn, allBadges: false, words: false, inline: 0, percent: false, iconsOnly: true))
         return out
     }
 
@@ -149,7 +66,17 @@ struct SessionHeaderRow: View {
                 Image(systemName: SymbolName.resolve(icon))
                     .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
             }
-            title(fold.titleWidth)
+            if fold.below, !segments.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    HeaderTitleMenu(node: node) { title(fold.titleWidth) }
+                    status
+                }
+                .layoutPriority(1)
+            } else {
+                HeaderTitleMenu(node: node) { title(fold.titleWidth) }
+                    .layoutPriority(1)
+                if !segments.isEmpty { status.fixedSize() }
+            }
             if let pill = node.headerPill {
                 HeaderPillView(node: pill.node)
             }
@@ -161,8 +88,8 @@ struct SessionHeaderRow: View {
 
     @ViewBuilder
     private func trailing(_ fold: Fold) -> some View {
-        if let docs = node.headerDocs, !docs.items.isEmpty {
-            LaterDocsChip(docs: docs)
+        if let materials = node.headerMaterials {
+            MaterialsButton(materials: materials, compact: !fold.words)
         }
         ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
         let shown = Array(actions.prefix(fold.inline))
@@ -171,16 +98,15 @@ struct SessionHeaderRow: View {
             rule
         }
         ForEach(shown) { child in
-            SDUINodeView(node: Self.compact(child.node))
+            SDUINodeView(node: named && !fold.iconsOnly ? child.node : Self.compact(child.node))
                 .equatable()
                 .fixedSize()
         }
         if !more.isEmpty {
             HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: more.map(\.node))
         }
-        if let stop = node.headerStop {
-            rule
-            SDUINodeView(node: fold.compactStop ? Self.iconOnly(stop.node) : stop.node)
+        ForEach(node.headerRest) { child in
+            SDUINodeView(node: fold.iconsOnly && child.node.string("icon") != nil ? Self.iconOnly(child.node) : child.node)
                 .equatable()
                 .fixedSize()
         }
@@ -191,37 +117,30 @@ struct SessionHeaderRow: View {
         }
     }
 
-    @ViewBuilder
     private func title(_ width: CGFloat?) -> some View {
         let text = node.string("title") ?? ""
-        let segments = self.segments
-        let help = segments.isEmpty ? text : ([text] + segments).joined(separator: " · ")
-        if let width {
-            ViewThatFits(in: .horizontal) {
-                ForEach(Array(stride(from: segments.count, to: 1, by: -1)), id: \.self) { shown in
-                    titleText(text, segments: segments.prefix(shown)).fixedSize()
-                }
-                titleText(text, segments: segments.prefix(1))
-                    .truncationMode(segments.isEmpty ? .label : .tail)
-            }
-            .help(help)
-            .frame(minWidth: width, idealWidth: width, maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-        } else {
-            titleText(text, segments: segments[...])
-                .fixedSize()
-                .help(help)
+        return NameLayout(least: width) {
+            Text(text)
+                .font(theme.title)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.label)
         }
+        .help(text)
+    }
+
+    private var status: some View {
+        let tone = node.headerStatusTone.flatMap { ["warning", "danger"].contains($0) ? theme.tone($0) : nil }
+        return (Text(segments[0]).foregroundStyle(tone ?? theme.text2) + Text(segments.dropFirst().map { " · " + $0 }.joined()).foregroundStyle(theme.text2))
+            .font(theme.uiSmall)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(segments.joined(separator: " · "))
+            .testNode("header.status", role: "text", label: segments.joined(separator: " · "))
     }
 
     private var segments: [String] {
         node.props["segments"]?.arrayValue?.compactMap(\.stringValue) ?? []
-    }
-
-    private func titleText(_ text: String, segments: ArraySlice<String>) -> some View {
-        (Text(text).font(theme.title).foregroundStyle(theme.foreground)
-            + (segments.isEmpty ? Text("") : Text("  " + segments.joined(separator: " · ")).font(theme.uiSmall).foregroundStyle(theme.text2)))
-            .lineLimit(1)
     }
 
     @ViewBuilder
@@ -255,106 +174,19 @@ struct SessionHeaderRow: View {
     }
 }
 
-private struct HeaderTagTitle: View {
-    let node: SDUINode
-    let width: CGFloat
+private struct NameLayout: Layout {
+    let least: CGFloat?
 
-    @State private var hovering = false
-    @Environment(\.theme) private var theme
-    @Environment(\.sduiDispatch) private var dispatch
-
-    var body: some View {
-        let sessions = node.headerSessions()
-        if let action = node.string("sessionsAction"), !sessions.isEmpty {
-            Menu {
-                ForEach(sessions) { session in
-                    Button { send(action, .string(session.id)) } label: {
-                        Label(session.label, systemImage: SymbolName.resolve(session.icon ?? ""))
-                    }
-                }
-                if let new = node.string("sessionsNew") {
-                    Divider()
-                    Button("New session") { send(new, .null) }
-                }
-            } label: {
-                HStack(spacing: theme.spacing.s) {
-                    text
-                    Image(systemName: SymbolName.resolve("chevron.down"))
-                        .font(theme.glyph)
-                        .foregroundStyle(theme.muted)
-                }
-                .padding(.horizontal, theme.spacing.s)
-                .frame(height: 20)
-                .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(hovering ? theme.hover : .clear))
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .focusable(false)
-            .onHover { hovering = $0 }
-            .testMenu("tag.sessions", sessions.map { LayoutMenuItem(title: $0.label) } + (node.string("sessionsNew") == nil ? [] : [LayoutMenuItem(title: "New session")]))
-        } else {
-            text
-        }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let name = subviews.first else { return .zero }
+        let whole = name.sizeThatFits(.unspecified)
+        guard let least else { return whole }
+        let floor = min(whole.width, least)
+        return CGSize(width: min(whole.width, max(proposal.width ?? floor, floor)), height: whole.height)
     }
 
-    private var text: some View {
-        Text(node.string("title") ?? "")
-            .font(theme.uiSmall)
-            .fontWeight(.semibold)
-            .foregroundStyle(theme.foreground)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: width, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private func send(_ action: String, _ value: JSONValue) {
-        dispatch(SDUINode(type: "header", id: node.id, props: ["action": .string(action)]), .named(action, value))
-    }
-}
-
-private struct LaterDocsChip: View {
-    let docs: SDUIHeaderDocs
-
-    @Environment(\.theme) private var theme
-    @Environment(\.sduiDispatch) private var dispatch
-
-    var body: some View {
-        Menu {
-            ForEach(Array(docs.items.enumerated()), id: \.offset) { _, item in
-                Button(item.label) { open(item) }
-                    .help(item.help ?? item.label)
-            }
-        } label: {
-            HStack(spacing: theme.spacing.s) {
-                Text("▤").foregroundStyle(theme.muted)
-                Text(docs.label).foregroundStyle(theme.text2)
-                Image(systemName: SymbolName.resolve("chevron.down"))
-                    .foregroundStyle(theme.muted)
-            }
-            .font(theme.uiSmall)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, theme.spacing.m)
-            .frame(height: theme.rowHeight)
-            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.surface1))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.borderStrong, lineWidth: 1))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .focusable(false)
-        .help(([docs.help].compactMap { $0 } + docs.items.map { $0.help ?? $0.label }).joined(separator: "\n"))
-        .accessibilityLabel(docs.help ?? docs.label)
-        .testMenu(docs.id, docs.items.map { LayoutMenuItem(title: $0.label) })
-    }
-
-    private func open(_ item: SDUIHeaderDocs.Item) {
-        dispatch(SDUINode(type: "button", id: docs.id, props: ["action": .string(docs.action)]), .named(docs.action, .string(item.value)))
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -365,7 +197,6 @@ private struct ContextRing: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
-    @Environment(\.tagHold) private var tagHold
 
     var body: some View {
         let details = node.headerDetails()
@@ -398,7 +229,6 @@ private struct ContextRing: View {
             .help("Session details")
             .accessibilityLabel(node.string("meta") ?? "Session details")
             .testNode("header.details", role: "button", label: "Session details")
-            .onChange(of: shown) { _, now in tagHold?(now) }
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 SessionDetailsPopover(details: details, context: context, buttons: ["context", "times"].compactMap(popoverButton))
                     .environment(\.theme, theme)
@@ -407,6 +237,9 @@ private struct ContextRing: View {
     }
 
     private func popoverButton(_ action: String) -> SDUINode? {
+        if let entry = node.titleMenu.first(where: { $0.action == action }), let session = node.id {
+            return SDUINode(type: "button", id: "\(session)/\(action)/popover", props: ["label": .string(entry.label), "action": .string(action), "hint": entry.key.map { .string($0) } ?? .null, "variant": .string("secondary")])
+        }
         guard let button = node.headerButtons.first(where: { $0.node.string("action") == action })?.node else { return nil }
         var props = button.props
         if let key = props.removeValue(forKey: "shortcut") {

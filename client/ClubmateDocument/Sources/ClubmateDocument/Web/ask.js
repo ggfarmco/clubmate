@@ -1337,6 +1337,28 @@
     renderSoon();
   };
 
+  const typed = () => {
+    const el = document.activeElement;
+    if (el?.tagName !== 'TEXTAREA' || el.readOnly) return null;
+    return { el, key: [...fields].find(([, f]) => f.ta === el)?.[0] ?? 'reason' };
+  };
+
+  C.askFields = () => {
+    const tell = () => C.post({ type: 'field', key: typed()?.key ?? null });
+    document.addEventListener('focusin', tell);
+    document.addEventListener('focusout', () => queueMicrotask(tell));
+  };
+
+  C.askSpot = () => {
+    const at = typed();
+    if (!at) return null;
+    const { left, top, width, height } = at.el.getBoundingClientRect();
+    const { value, selectionStart: from, selectionEnd: to } = at.el;
+    return { key: at.key, before: value.slice(0, from), after: value.slice(to), selected: to > from, rect: [left, top, width, height] };
+  };
+
+  C.askInsert = (key, text) => typed()?.key === key && document.execCommand('insertText', false, text);
+
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
   C.askMenu = (op) => {
     if (!S || ro() || !(S.menu ?? []).some((item) => item.op === op)) return false;

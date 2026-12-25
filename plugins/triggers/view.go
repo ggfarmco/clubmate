@@ -141,20 +141,6 @@ func mainView(t *Trigger, triggers []*Trigger, titles map[string]string, shape *
 	return sdui.VStack(header, sdui.Scroll(sdui.VStack(body...)))
 }
 
-func runSession(t *Trigger, r Run) string {
-	var result struct {
-		Session string `json:"session"`
-	}
-	if t.Command == agentNewCommand {
-		_ = json.Unmarshal([]byte(r.Result), &result)
-	}
-	session := cmp.Or(r.Target, result.Session)
-	if session == "" && r.Chain != nil {
-		session = r.Chain.Session
-	}
-	return session
-}
-
 func whenLine(t *Trigger, titles map[string]string) string {
 	parts := []string{topicPhrase(t.On)}
 	var match map[string]any

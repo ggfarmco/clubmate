@@ -72,7 +72,7 @@ public final class PaletteModel {
         self.names = names
         self.context = context
         self.now = now
-        commands = context.commands.map(PaletteCommand.init)
+        commands = context.commands.compactMap(Self.placed).map(PaletteCommand.init)
         names.changed = { [weak self] in self?.reload() }
         names.refresh(context.kinds)
         gather()
@@ -85,6 +85,11 @@ public final class PaletteModel {
             self.missing = missing
             self.reload()
         }
+    }
+
+    private static func placed(_ entry: PaletteEntry) -> PaletteEntry? {
+        guard case .section(let section)? = PaletteAction(entryID: entry.id), let place = MovedPlaces.place(of: section) else { return entry }
+        return place == .agents ? nil : PaletteEntry(id: entry.id, title: entry.title, detail: "Settings")
     }
 
     @concurrent private static func missing(_ paths: [String], _ exists: @Sendable (String) -> Bool) async -> Set<String> {

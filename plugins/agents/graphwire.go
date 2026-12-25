@@ -85,16 +85,9 @@ func graphCommand(id string) bool {
 	return strings.HasPrefix(id, graphCommandPrefix) && id != graphStartCommand
 }
 
-func openDockCommand(dock string) func(*app, context.Context, pluginsdk.CommandRun, struct{}) (any, error) {
+func openPageCommand(page string) func(*app, context.Context, pluginsdk.CommandRun, struct{}) (any, error) {
 	return func(a *app, ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
-		p := a.workspaceState(cmd.WorkspaceID)
-		a.uiMu.Lock()
-		p.dock = dock
-		a.uiMu.Unlock()
-		if err := a.render(ctx, cmd.WorkspaceID); err != nil {
-			return nil, err
-		}
-		return nil, a.host.Focus(ctx, cmd.WorkspaceID, sectionID, sidebarSlot)
+		return nil, a.host.Focus(ctx, cmd.WorkspaceID, sectionID, pageViewSlot(page))
 	}
 }
 
@@ -108,6 +101,7 @@ type graphState struct {
 	defs   []graphs.Definition
 	gates  []gateRow
 	queues []queueRow
+	counts gateCount
 	now    time.Time
 }
 
@@ -131,7 +125,8 @@ func (a *app) graphState(ctx context.Context, workspace string, l listRows, runs
 	sortGateRows(rows)
 	defs := a.graphs.Definitions(ctx, workspace)
 	queues := a.queueTrees(workspace, l.recs)
-	return graphState{runs: runRows(runs, stepInfos(runs, l)), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}
+	counts := gateCounts(rows, queues, asking)
+	return graphState{runs: runRows(runs, stepInfos(runs, l)), dock: dockRows(service, counts, defs), defs: defs, gates: rows, queues: queues, counts: counts, now: time.Now()}
 }
 
 func stepInfos(runs []graphs.RunSnapshot, l listRows) map[string]sessionInfo {
@@ -172,20 +167,8 @@ func infoIndex(infos []sessionInfo) map[string]int {
 	return out
 }
 
-func (st graphState) plus(open string, collapsed map[string]bool) sidebarPlus {
-	plus := sidebarPlus{runs: st.runs, dock: st.dock, open: open, gates: gateDock(st.gates, st.queues, st.now, gatesMoreUnfolded(collapsed))}
-	plus.graphs = append(plus.graphs, sdui.TreeItem{ID: dockGraphHelp, Label: "How graphs work", Icon: "info.circle", Open: openGraph})
-	for _, d := range st.defs {
-		item := sdui.TreeItem{ID: graphPrefix + d.Name, Label: cmp.Or(d.Title, d.Name), Icon: "doc", Detail: strconv.Itoa(d.Nodes) + " nodes", Open: openGraph}
-		switch {
-		case d.Untrusted:
-			item.Detail, item.DetailTone = gateToTrust, statusTones[statusWaiting]
-		case d.Builtin:
-			item.Detail = "built in"
-		}
-		plus.graphs = append(plus.graphs, item)
-	}
-	return plus
+func (st graphState) plus(collapsed map[string]bool) sidebarPlus {
+	return sidebarPlus{runs: st.runs, dock: st.dock, counts: st.counts, gates: gateDock(st.gates, st.queues, st.now, gatesMoreUnfolded(collapsed))}
 }
 
 func (a *app) shownPage(workspace string) (string, bool) {

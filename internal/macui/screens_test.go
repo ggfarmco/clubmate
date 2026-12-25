@@ -45,23 +45,12 @@ func (in *instance) nvimHasKeys(root string) func() bool {
 	}
 }
 
-func (in *instance) openTag(tag, shows string) {
-	in.t.Helper()
-	in.eventually(tag+" opens under the pointer", func() bool {
-		if in.snapshot().main().has(shows) {
-			return true
-		}
-		in.pointer("hover", tag)
-		return in.snapshot().main().has(shows)
-	})
-}
-
 func TestNvimListStartsAndSwitchesNvims(t *testing.T) {
 	in := start(t, "macui-screens-two-nvims", "")
 	one := in.worktree(in.repo, "one", "2026-11-03T10:00:00")
 	two := in.worktree(in.repo, "two", "2026-11-03T11:00:00")
 
-	in.pointer("click", "dock#editor-nvim")
+	in.key("cmd+6")
 	in.eventually("the list has both worktrees and no nvim starts", func() bool {
 		w := in.snapshot().main()
 		return w.has("worktrees#"+one) && w.has("worktrees#"+two) && w.screen() == "empty"

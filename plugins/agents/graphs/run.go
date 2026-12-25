@@ -31,7 +31,7 @@ const (
 	EndStopped         = "stopped"
 	outcomeFail        = "fail"
 	outcomeError       = "error"
-	errTriggersLeft    = "run %s is stopped and its steps are cancelled, but edge triggers are left (stop it again to retry, or delete them in Triggers): %w"
+	errTriggersLeft    = "run %s is stopped and its steps are cancelled, but edge triggers are left (stop it again to retry, or ask an agent to delete them): %w"
 	errStoppedStarting = "run %s was stopped while its nodes started"
 )
 
@@ -117,6 +117,7 @@ type newArgs struct {
 	RunTitle string               `json:"runTitle"`
 	RunAfter []agentsapi.RunAfter `json:"runAfter,omitempty"`
 	RunNext  []string             `json:"runNext,omitempty"`
+	RunCron  string               `json:"runCron,omitempty"`
 }
 
 type newResult struct {
@@ -212,7 +213,7 @@ func (x *runner) start(ctx context.Context, g *Graph) error {
 		if x.stopped != nil && x.stopped() {
 			return fmt.Errorf(errStoppedStarting, x.run.ID)
 		}
-		args := newArgs{Agent: n.Agent, Title: x.run.Title + " · " + n.label(), Branch: x.render(n.Branch), Afk: n.Afk, Model: n.Model, Effort: n.Effort, Run: x.run.ID, RunTitle: cmp.Or(x.run.Title, x.run.Graph), RunAfter: g.after(n.ID), RunNext: g.next(n.ID)}
+		args := newArgs{Agent: n.Agent, Title: x.run.Title + " · " + n.label(), Branch: x.render(n.Branch), Afk: n.Afk, Model: n.Model, Effort: n.Effort, Run: x.run.ID, RunTitle: cmp.Or(x.run.Title, x.run.Graph), RunAfter: g.after(n.ID), RunNext: g.next(n.ID), RunCron: x.run.CronJob}
 		var out newResult
 		var err error
 		if x.newNode != nil {

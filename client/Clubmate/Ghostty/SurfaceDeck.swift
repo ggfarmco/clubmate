@@ -13,7 +13,7 @@ final class SurfaceDeck {
     private var slots: [String: String] = [:]
     private var mountedAt: [String: Date] = [:]
     private var placements = 0
-    private var wanted: String?
+    private(set) var wanted: String?
     private var closed = false
 
     private struct Host {

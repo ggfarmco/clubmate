@@ -106,7 +106,7 @@ func wayButtons(t *Task, d detail, top topView) []sdui.Node {
 }
 
 func wayButton(t *Task, w backlogapi.Way, d detail, variant string) sdui.Node {
-	b := sdui.WithVariant(sdui.WithAction(sdui.Button(w.ID, w.Label, w.Icon), wayAction(w.ID, t.ID, "")), variant)
+	b := sdui.WithVariant(sdui.WithAction(sdui.Button(w.ID, shortLabel(w), w.Icon), wayAction(w.ID, t.ID, "")), variant)
 	if w.Key != "" {
 		b = sdui.WithShortcut(b, w.Key)
 	}
@@ -177,6 +177,13 @@ func discussForm(t *Task, d detail) sdui.Node {
 	), wayAction(backlogapi.WayDiscuss, t.ID, ""))
 }
 
+func shortLabel(w backlogapi.Way) string {
+	if w.ID == backlogapi.WayDiscuss {
+		return "Discuss"
+	}
+	return strings.TrimSuffix(w.Label, "…")
+}
+
 func taskMenu(t Task, cur owner, boards bool) []sdui.MenuEntry {
 	var menu []sdui.MenuEntry
 	group := func(entries ...sdui.MenuEntry) {
@@ -186,54 +193,63 @@ func taskMenu(t Task, cur owner, boards bool) []sdui.MenuEntry {
 		menu = append(menu, entries...)
 	}
 	for _, w := range ways(&t, cur, boards) {
-		menu = append(menu, wayEntry(w, w.Label))
+		menu = append(menu, wayEntry(w))
 	}
-	var moves, order []sdui.MenuEntry
-	for _, s := range moveTargets {
-		if s != t.Status && t.Board == nil {
-			moves = append(moves, sdui.MenuEntry{Action: actionFor("status", s), Label: "Move to " + statusLabels[s]})
-		}
-	}
-	remove := sdui.MenuEntry{Action: backlogapi.WayDelete, Label: "Delete", Confirm: deleteConfirm(t.ID)}
+	var ends []sdui.MenuEntry
+	remove := sdui.MenuEntry{Action: backlogapi.WayDelete, Label: "Delete"}
 	for _, w := range moreWays(&t) {
 		switch {
-		case w.ID == backlogapi.WayDone:
-			moves = append(moves, wayEntry(w, dotted("Mark Done", w)))
-		case w.ID == backlogapi.WayWontDo:
-			moves = append(moves, wayEntry(w, dotted("Won't Do", w)))
+		case w.ID != backlogapi.WayDelete:
+			ends = append(ends, wayEntry(w))
 		case w.Confirm.Message != "":
-			remove = wayEntry(w, dotted("Delete", w))
+			remove = wayEntry(w)
 			remove.Destructive = true
+		default:
+			remove.Key, remove.Confirm = w.Key, deleteConfirm(t.ID)
 		}
 	}
-	for _, p := range priorities {
-		if p != t.Priority {
-			order = append(order, sdui.MenuEntry{Action: actionFor("priority", p), Label: "Priority " + automation.Capitalize(p)})
-		}
+	sets := submenus(t.Status, t.Priority)
+	if t.Board != nil {
+		sets = sets[1:]
 	}
-	group(moves...)
-	group(order...)
+	group(sets...)
+	group(ends...)
 	group(remove)
 	return menu
 }
 
-func wayEntry(w backlogapi.Way, label string) sdui.MenuEntry {
-	entry := sdui.MenuEntry{Action: w.ID, Label: label}
+func submenus(status, priority string) []sdui.MenuEntry {
+	var moves, order []sdui.MenuEntry
+	for _, s := range moveTargets {
+		moves = append(moves, sdui.MenuEntry{Action: actionFor("status", s), Label: statusLabels[s], Disabled: s == status})
+	}
+	for _, p := range priorities {
+		order = append(order, sdui.MenuEntry{Action: actionFor("priority", p), Label: automation.Capitalize(p), Disabled: p == priority})
+	}
+	return []sdui.MenuEntry{{Action: "status", Label: "Status", Children: moves}, {Action: "priority", Label: "Priority", Children: order}}
+}
+
+func wayEntry(w backlogapi.Way) sdui.MenuEntry {
+	entry := sdui.MenuEntry{Action: w.ID, Label: shortLabel(w), Key: w.Key}
 	if hasForm(w) || w.ID == backlogapi.WaySend {
 		entry.Action = actOpenWay + "." + w.ID
 	}
-	if slices.Contains([]string{backlogapi.WayDone, backlogapi.WayWontDo, backlogapi.WayDelete}, w.ID) {
-		return entry
-	}
-	entry.Key = w.Key
 	return entry
 }
 
-func dotted(label string, w backlogapi.Way) string {
-	if w.Confirm != nil {
-		return label + "…"
+func rowMenu(menu []sdui.MenuEntry) []sdui.MenuEntry {
+	for i, e := range menu {
+		for _, child := range e.Children {
+			if child.Disabled {
+				menu[i].Now = child.Action
+			}
+		}
+		menu[i].Children = nil
+		if way := strings.TrimPrefix(e.Action, actOpenWay+"."); slices.Contains([]string{backlogapi.WayDone, backlogapi.WayWontDo, backlogapi.WayDelete}, way) {
+			menu[i].Key = ""
+		}
 	}
-	return label
+	return menu
 }
 
 func (b *backlog) openWay(ctx context.Context, workspaceID string, w *workspaceUI, id int, way string) error {

@@ -90,6 +90,21 @@ public enum ScreenRules {
         }
     }
 
+    public static func moved(_ screens: Screens, home: String) -> (screens: Screens, address: String?) {
+        let gone = { (address: String) in MovedPlaces.place(of: address) != nil }
+        let address = screens.activity ?? screens.front
+        let next = screens.map { screens in
+            var next = screens
+            next.shown = screens.shown.filter { !gone($0.key) && !gone($0.value) }
+            next.places = screens.places.filter { !gone($0.key) }
+            if gone(next.front) { next.front = home }
+            if gone(next.tree) { next.tree = home }
+            if next.back.map(gone) == true { next.back = nil }
+            return next
+        }
+        return (next, gone(address) ? address : nil)
+    }
+
     public static func successor(_ screens: Screens, old: String, new: String) -> Screens {
         screens.map { screens in
             guard screens.shown[AgentsSection.id] == ActivityID.session(old) else { return screens }

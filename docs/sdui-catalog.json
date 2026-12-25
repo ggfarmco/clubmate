@@ -114,6 +114,7 @@
         "disabled",
         "fill",
         "help",
+        "hidden",
         "hint",
         "icon",
         "iconOnly",
@@ -159,6 +160,7 @@
       "version": 1,
       "props": [
         "icon",
+        "quiet",
         "rows",
         "tone"
       ],
@@ -262,6 +264,7 @@
         "running",
         "sendLabel",
         "steers",
+        "stops",
         "suggestion"
       ],
       "children": {
@@ -368,6 +371,7 @@
         "anchor",
         "anchorRev",
         "ask",
+        "column",
         "html",
         "kind",
         "offline",
@@ -495,7 +499,6 @@
         "compact",
         "context",
         "details",
-        "docs",
         "error",
         "field",
         "icon",
@@ -504,6 +507,8 @@
         "keysIn",
         "keysShort",
         "large",
+        "materials",
+        "menu",
         "meta",
         "number",
         "pick",
@@ -1113,6 +1118,7 @@
         "labelled",
         "lead",
         "notes",
+        "phoneOnly",
         "section",
         "summary",
         "title",
@@ -1420,8 +1426,11 @@
         "more",
         "pageKeys",
         "pickLocal",
+        "roots",
+        "rowMenu",
         "selected",
         "selectedIn",
+        "submenus",
         "total",
         "windowed"
       ],

@@ -18,6 +18,7 @@ type Registry[P Entry[P]] struct {
 	Mu             *sync.Mutex
 	Items          map[string]P
 	Noun           string
+	Address        func(id string) string
 	Sessions       func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	Workspaces     func(ctx context.Context) ([]pluginsdk.Workspace, error)
 	Commands       func(ctx context.Context) (map[string]string, error)
@@ -321,7 +322,7 @@ func (r *Registry[P]) Flush(ctx context.Context) {
 }
 
 func (r *Registry[P]) NotifyPaused(ctx context.Context, title string, act Action, lastError string) {
-	req := contract.Notification{WorkspaceID: act.Workspace, Title: title, Message: act.Name + ": " + ErrorWords(lastError), Kind: "stuck"}
+	req := contract.Notification{WorkspaceID: act.Workspace, Title: title, Message: act.Name + ": " + ErrorWords(lastError), Kind: "stuck", Source: r.Address(act.ID)}
 	if err := r.Notify(ctx, req); err != nil {
 		r.Log(fmt.Errorf("notify paused %s %s: %w", r.Noun, act.ID, err))
 	}
@@ -332,6 +333,7 @@ func (r *Registry[P]) NotifyRun(ctx context.Context, what string, act Action, ru
 	if !ok {
 		return
 	}
+	req.Source = r.Address(act.ID)
 	if err := r.Notify(ctx, req); err != nil {
 		r.Log(fmt.Errorf("notify %s run %s: %w", r.Noun, act.ID, err))
 	}

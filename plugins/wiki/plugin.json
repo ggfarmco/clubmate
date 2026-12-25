@@ -5,7 +5,7 @@
   "protocol": 1,
   "command": ["wiki"],
   "contributes": {
-    "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "views": true}],
+    "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "views": true, "home": "page/{pages}"}],
     "commands": [
       {
         "id": "wiki.search",
@@ -228,7 +228,7 @@
         "id": "wiki.reveal",
         "title": "Reveal a wiki page",
         "hidden": true,
-        "description": "Show a page in the Wiki section and focus its screen. Only the user and the Factory plugin (a press on its card page) can call it. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
+        "description": "Show a page in the Wiki section and focus its screen. Only the user can call it, also through a link on a card page of the Factory or on a task of the Backlog. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
         "args": {
           "properties": {
             "page": {"type": "string", "description": "Page id: <project>/<page>."}

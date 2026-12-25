@@ -260,13 +260,20 @@ func (a *app) push(ws, from, target string) {
 	h.push(target)
 }
 
+func (p *pagesUI) come(id string) {
+	if p.front == pageIdea && id != pageIdea {
+		delete(p.forms, pageIdea)
+	}
+	p.front = id
+}
+
 func (a *app) arrive(ws, id string) {
 	pages := a.entry(ws, id)
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
 	p := a.ui.pages(ws)
 	p.hist.pages = pages
-	p.front = id
+	p.come(id)
 }
 
 func (a *app) arriveFront(ws, id string) {
@@ -275,7 +282,7 @@ func (a *app) arriveFront(ws, id string) {
 		a.ui.mu.Lock()
 		last := a.ui.pages(ws).hist.last()
 		a.ui.mu.Unlock()
-		a.presetIdea(ws, last)
+		a.openIdea(ws, last)
 	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
@@ -283,7 +290,7 @@ func (a *app) arriveFront(ws, id string) {
 	if p.front == id {
 		return
 	}
-	p.front = id
+	p.come(id)
 	if id == pageIdea {
 		p.hist.push(id)
 		return

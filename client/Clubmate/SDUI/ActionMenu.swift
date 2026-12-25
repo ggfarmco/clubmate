@@ -60,15 +60,22 @@ enum ActionMenu {
         item.subtitle = entry.detail
         item.image = entry.icon.flatMap { NSImage(systemSymbolName: SymbolName.resolve($0), accessibilityDescription: nil) }
         item.state = entry.checked == true ? .on : .off
-        if let key = entry.combo.flatMap(shortcut) {
-            item.keyEquivalent = String(key.key.character)
-            item.keyEquivalentModifierMask = NSEvent.ModifierFlags(key.modifiers)
-        }
+        entry.combo.map(item.show)
         return item
     }
+}
 
-    private static func shortcut(_ combo: KeyCombo) -> KeyboardShortcut? {
-        KeyCombo.name(keyCode: combo.keyCode, command: combo.command, control: combo.control, option: combo.option, shift: combo.shift).map { KeyboardShortcut($0) }
+extension NSMenuItem {
+    func show(_ combo: KeyCombo) {
+        guard let key = combo.shortcut else { return }
+        keyEquivalent = String(key.key.character)
+        keyEquivalentModifierMask = NSEvent.ModifierFlags(key.modifiers)
+    }
+}
+
+extension KeyCombo {
+    var shortcut: KeyboardShortcut? {
+        KeyCombo.name(keyCode: keyCode, command: command, control: control, option: option, shift: shift).map { KeyboardShortcut($0) }
     }
 }
 
@@ -82,8 +89,9 @@ private extension NSEvent.ModifierFlags {
     }
 }
 
-struct ActionMenuButton: View {
-    let entries: [ActionMenuEntry]
+struct MenuButton<Label: View>: View {
+    let open: (NSView?) -> Void
+    @ViewBuilder let label: (_ hovering: Bool) -> Label
 
     @State private var anchor = RowMenuAnchor()
     @State private var hovering = false
@@ -92,12 +100,8 @@ struct ActionMenuButton: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button(action: open) {
-            Image(systemName: "ellipsis")
-                .font(theme.ui)
-                .foregroundStyle(hovering ? theme.foreground : theme.text2)
-                .frame(width: theme.control, height: theme.control)
-                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.hover : .clear))
+        Button(action: show) {
+            label(hovering)
                 .overlay {
                     if keyboardFocus && focused {
                         RoundedRectangle(cornerRadius: theme.radius.m + ButtonNodeView.ringGap)
@@ -116,18 +120,33 @@ struct ActionMenuButton: View {
             keyboardFocus = now && !ButtonNodeView.mouseEvents.contains(NSApp.currentEvent?.type ?? .keyDown)
         }
         .onKeyPress(keys: [.space, .return, .downArrow]) { _ in
-            open()
+            show()
             return .handled
         }
         .onHover { hovering = $0 }
-        .help("More actions")
-        .accessibilityLabel("More actions")
     }
 
-    private func open() {
-        let entries = entries
+    private func show() {
+        let open = open
         let anchor = anchor
-        let dark = theme.isDark
-        DispatchQueue.main.async { ActionMenu.popUp(entries, at: anchor.view, dark: dark) }
+        DispatchQueue.main.async { open(anchor.view) }
+    }
+}
+
+struct ActionMenuButton: View {
+    let entries: [ActionMenuEntry]
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        MenuButton { ActionMenu.popUp(entries, at: $0, dark: theme.isDark) } label: { hovering in
+            Image(systemName: "ellipsis")
+                .font(theme.ui)
+                .foregroundStyle(hovering ? theme.foreground : theme.text2)
+                .frame(width: theme.control, height: theme.control)
+                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.hover : .clear))
+        }
+        .help("More actions")
+        .accessibilityLabel("More actions")
     }
 }

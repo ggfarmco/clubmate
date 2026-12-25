@@ -27,7 +27,6 @@ final class WorkspaceSession {
     var overlay: WorkspaceOverlay? {
         didSet {
             if overlay == .palette, oldValue != .palette { Speed.begin(.palette) { .bare } }
-            if overlay == .capture, oldValue != .capture { capture.opened() }
             if overlay != .capture, oldValue == .capture { capture.closed() }
         }
     }
@@ -35,6 +34,8 @@ final class WorkspaceSession {
     private(set) var filePicker: FilePickerModel?
     var thumbnail: NSImage?
     @ObservationIgnored private var waitingTerminal: JSONValue?
+    @ObservationIgnored var focusSettled: (@MainActor () -> Bool)?
+    @ObservationIgnored private var fieldReturn: Task<Void, Never>?
     var popupPoppedOut = false
     var popupHidden = false
     private(set) var popupFocusRequest = 0
@@ -63,21 +64,75 @@ final class WorkspaceSession {
         sound: VoiceSounds.play,
         soundsOn: { [weak self] in self?.voiceSounds() ?? true },
         appActive: { NSApplication.shared.isActive },
-        focusedComposer: { [weak self] in self?.overlay == .capture ? CaptureField.id : self?.store?.drafts.focused },
-        insert: { [weak self] composer, text, send in
-            if composer == CaptureField.id { self?.capture.insert(text) } else { self?.store?.drafts.dictate(composer, text, send: send) }
-        },
+        fields: DictationDesk(session: self),
         pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "") }
     )
 
     @ObservationIgnored private(set) lazy var capture: CaptureField = CaptureField(
-        model: CaptureCaller(
-            run: storeRun,
-            connected: { [weak self] in self?.store?.connected == true },
-            worktree: { [weak self] in self?.store.flatMap { store in store.activity.flatMap(store.root(of:)) } }
-        ).model(CaptureDraftStore(defaults: TestMode.defaults, workspace: workspaceID)),
+        prompt: QuickPrompt(
+            store: CaptureDraftStore(defaults: TestMode.defaults, workspace: workspaceID),
+            caller: CaptureCaller(
+                run: storeRun,
+                connected: { [weak self] in self?.store?.connected == true },
+                worktree: { [weak self] in self?.store.flatMap { store in store.activity.flatMap(store.root(of:)) } }
+            ),
+            screen: QuickPromptScreen(
+                open: { [weak self] in self?.openQuick($0) },
+                shows: { [weak self] in self?.store?.activity == ActivityID.session($0) },
+                fieldShown: { [weak self] in self.map { $0.overlay == .capture || $0.fieldReturn != nil || $0.store?.showsStart == true } ?? false },
+                returned: { [weak self] in self?.returnField(here: $0, reason: $1) },
+                reveal: { [weak self] in self?.revealQuick($0) }
+            )
+        ),
         voice: voice
     )
+
+    private static let focusPoll = Duration.milliseconds(50)
+    private static let focusPolls = 10
+
+    func quickField() {
+        if let store, store.showsStart { return store.focus(.main) }
+        overlay = .capture
+    }
+
+    private func openQuick(_ session: String) -> OpeningSession? {
+        endFieldReturn()
+        close(.capture)
+        store?.markUser()
+        return store?.openNewSession(id: session)
+    }
+
+    private func returnField(here: Bool, reason: String) {
+        guard here else {
+            if overlay != .capture { banner.show(reason) }
+            return
+        }
+        guard store?.showsStart != true else { return }
+        endFieldReturn()
+        fieldReturn = Task { [weak self] in
+            for _ in 0..<Self.focusPolls {
+                try? await Task.sleep(for: Self.focusPoll)
+                guard !Task.isCancelled else { return }
+                if let self, focusSettled?() != false, deck.wanted == nil { break }
+            }
+            guard let self else { return }
+            fieldReturn = nil
+            if overlay == nil { quickField() }
+        }
+    }
+
+    private func revealQuick(_ session: String) {
+        endFieldReturn()
+        close(.capture)
+        store?.markUser()
+        store?.showSession(session)
+        openSession(session)
+    }
+
+    private func endFieldReturn() {
+        fieldReturn?.cancel()
+        fieldReturn = nil
+    }
 
     static let revealCommand = "agents.reveal"
 
@@ -206,6 +261,7 @@ final class WorkspaceSession {
     }
 
     func toggle(_ overlay: WorkspaceOverlay) {
+        if overlay == .capture, self.overlay != .capture { return quickField() }
         self.overlay = self.overlay == overlay ? nil : overlay
     }
 
@@ -302,15 +358,6 @@ final class WorkspaceSession {
         panes.flash(text)
     }
 
-    func open(_ open: CaptureOpen) {
-        close(.capture)
-        guard let invocation = CaptureCommand.open(open) else {
-            _ = store?.select(CaptureCommand.backlog)
-            return
-        }
-        show(invocation)
-    }
-
     func closePopup(_ slot: String) {
         guard let store else { return }
         Task {
@@ -366,6 +413,26 @@ final class WorkspaceSession {
         }
         Task {
             if let failure = await store.newTerminal(args) { banner.show(failure.message) }
+        }
+    }
+
+    func new(_ target: ShellNew, commands: [Command]) {
+        guard let store else { return }
+        switch target {
+        case .plugin(FactorySection.id): return store.show(FactorySection.newCardActivity)
+        case .plugin("wiki"): return send("new", to: "wiki.sidebar")
+        case .plugin: return run(.new(target, commands: commands))
+        case .session: break
+        }
+        let args: JSONValue = store.activity.flatMap(store.root(of:)).map { .object(["worktree": .string($0)]) } ?? .null
+        runNew(.new(section: AgentsSection.id, commands: commands, args: args))
+    }
+
+    func send(_ action: String, to slot: String, value: JSONValue = .null) {
+        guard let store else { return }
+        Task {
+            let event = UIEvent(workspaceId: store.workspaceID, slot: slot, nodeId: action, action: action, value: value)
+            if case .failure(let error) = await store.send(event) { banner.show(error.commandText) }
         }
     }
 

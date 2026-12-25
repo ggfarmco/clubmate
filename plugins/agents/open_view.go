@@ -30,9 +30,8 @@ const (
 	openBadgeNode = "badge"
 
 	openTitle      = "Open after this turn"
-	openNote       = "answer any time; nothing waits"
+	openNote       = "Answer any time. Nothing is waiting."
 	openSendNote   = "Send starts a turn with your answers"
-	openSendShort  = "starts a turn"
 	openNightNote  = "Undo happens at once, with no turn"
 	openBacklogKey = "b"
 	openAsideKey   = "a"
@@ -68,6 +67,7 @@ type openCardData struct {
 	Overflow []int
 	Later    bool
 	Entry    string
+	Entries  []string
 	Turn     int
 	Night    bool
 	Agent    string
@@ -99,6 +99,7 @@ func (s *session) openCard() openCardData {
 			continue
 		}
 		data.Entry, data.Turn, data.Later = en.ID, en.Turn, en.Later
+		data.Entries = append(data.Entries, en.ID)
 		data.Overflow = append(data.Overflow, en.Overflow...)
 		for i, it := range en.Items {
 			data.Numbers[it.ID] = held[i]
@@ -118,7 +119,8 @@ func openEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	rec := sc.View.Session
 	switch {
 	case en.ID == sc.Open.Entry && rec.Status == statusWaiting:
-		return sdui.Node{}, false
+		line := resolvedLine(sc.Open.Resolved, sc.Open.Agent)
+		return sdui.MutedText(line), line != ""
 	case en.ID == sc.Open.Entry && sc.Open.Later && !sc.Expanded[en.ID]:
 		return openFolded(rec, sc.Open), true
 	case en.ID == sc.Open.Entry:
@@ -180,8 +182,8 @@ func counted(n int, word string) string {
 
 func openCard(sid string, count int, data openCardData, d openDraft) sdui.Node {
 	cursor := d.current(data.Items)
-	head := sdui.WithGap(sdui.HStack(openGlyph(), sdui.StrongText(openTitle), openCountNode(count), sdui.WithShort(sdui.MutedText(openSplit(data.Items)+" · "+openNote), openSplit(data.Items))), openGap)
-	rows := append([]sdui.Node{head}, openRows(sid, data, d, cursor)...)
+	head := sdui.WithGap(sdui.HStack(openGlyph(), sdui.StrongText(openTitle), openCountNode(count), sdui.Spacer(), sdui.MutedText(openSplit(data.Items))), openGap)
+	rows := openRows(sid, data, d, cursor)
 	if line := resolvedLine(data.Resolved, data.Agent); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
@@ -189,7 +191,7 @@ func openCard(sid string, count int, data openCardData, d openDraft) sdui.Node {
 		rows = append(rows, sdui.MutedText(line))
 	}
 	rows = append(rows, openFooter(sid, d.args(sid, data.Items).picked() > 0, data.Night))
-	form := sdui.WithAction(sdui.WithAutosave(sdui.Form(openFormNode(sid), sdui.WithRows(sdui.Card("", "", rows...)))), actOpenDraft)
+	form := sdui.WithAction(sdui.WithAutosave(sdui.Form(openFormNode(sid), sdui.MutedText(openNote), sdui.WithRows(askingCard("", "", head, rows...)))), actOpenDraft)
 	keys := openSessionKeys
 	if data.Night {
 		keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == openBacklogKey })
@@ -259,7 +261,7 @@ func offersChoice(sid string, offers []openItem, number int, d openDraft, cursor
 
 func openFooter(sid string, canSend, night bool) sdui.Node {
 	id := openFormNode(sid)
-	send := sdui.WithHint(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(id+"/send", "Send answers", ""), actOpenSend)), "primary"), "cmd+return")
+	send := sdui.WithHelp(sdui.WithHint(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(id+"/send", "Send answers", ""), actOpenSend)), "primary"), "cmd+return"), openSendNote)
 	if !canSend {
 		send = sdui.WithDisabled(send)
 	}
@@ -269,7 +271,7 @@ func openFooter(sid string, canSend, night bool) sdui.Node {
 	if night {
 		return sdui.WithGap(sdui.HStack(send, later, no, sdui.Spacer(), sdui.MutedText(openNightNote)), openGap)
 	}
-	return sdui.WithGap(sdui.HStack(send, later, backlog, no, sdui.Spacer(), sdui.WithShort(sdui.MutedText(openSendNote), openSendShort)), openGap)
+	return sdui.WithGap(sdui.HStack(send, later, backlog, no), openGap)
 }
 
 func overflowLine(tasks []int) string {
@@ -364,7 +366,7 @@ func queueCard(c openQueueCard, now time.Time) sdui.Node {
 		head = append(head, openCountNode(c.Rec.OpenCount))
 	}
 	head = append(head, sdui.WithShort(sdui.MutedText(where), ago(c.Rec.UpdatedAt, now)), sdui.Spacer(), link)
-	rows := append([]sdui.Node{sdui.WithGap(sdui.HStack(head...), openGap)}, openRows(sid, c.Data, c.Draft, c.Cursor)...)
+	rows := openRows(sid, c.Data, c.Draft, c.Cursor)
 	if line := overflowLine(c.Data.Overflow); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
@@ -372,5 +374,5 @@ func queueCard(c openQueueCard, now time.Time) sdui.Node {
 		convert := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openNode+"/convert", convertLabel, ""), actOpenConvert), "ghost")
 		rows = append(rows, sdui.WithGap(sdui.HStack(sdui.Icon(mayAskIcon), sdui.MutedText(mayAskNote), sdui.Spacer(), convert), openGap))
 	}
-	return sdui.WithAccordion(sdui.WithAction(sdui.WithAutosave(sdui.Form(openFormNode(sid), sdui.WithRows(sdui.Card("", "", rows...)))), actOpenDraft))
+	return sdui.WithAccordion(sdui.WithAction(sdui.WithAutosave(sdui.Form(openFormNode(sid), sdui.WithRows(askingCard("", "", sdui.WithGap(sdui.HStack(head...), openGap), rows...)))), actOpenDraft))
 }

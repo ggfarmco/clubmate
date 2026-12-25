@@ -92,12 +92,13 @@ type Confirm struct {
 }
 
 type startArgs struct {
-	Pointer Pointer `json:"pointer"`
-	Lang    string  `json:"lang"`
-	Mode    string  `json:"mode"`
-	Format  string  `json:"format"`
-	Gate    string  `json:"gate"`
-	phone   bool
+	Pointer    Pointer `json:"pointer"`
+	Lang       string  `json:"lang"`
+	Mode       string  `json:"mode"`
+	Format     string  `json:"format"`
+	Gate       string  `json:"gate"`
+	InsertOnly bool    `json:"insertOnly"`
+	phone      bool
 }
 
 type audioArgs struct {
@@ -194,7 +195,7 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 	}
 	if mode == modeDictation {
 		u.clean = v.cleaner(v.loadDictionary(ctx))
-		u.state.Send = v.dictationSends(ctx)
+		u.state.Send = !args.InsertOnly && v.dictationSends(ctx)
 	}
 	v.mu.Lock()
 	v.prune()

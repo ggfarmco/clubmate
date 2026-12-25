@@ -34,6 +34,7 @@ const (
 	skippedChanged = "the script changed on disk since it was saved on the Hooks screen; allow it there"
 	skippedBusy    = "the previous run of this script in this folder still runs"
 	notifyKind     = "info"
+	hooksPlugin    = "hooks"
 	changedTitle   = "Hook script skipped"
 	deniedText     = "denied by user"
 )
@@ -262,7 +263,7 @@ func (a *app) skipChanged(ctx context.Context, workspace, event string, st local
 		return
 	}
 	req := contract.Notification{
-		WorkspaceID: workspace, Title: changedTitle, Kind: notifyKind, Quiet: true,
+		WorkspaceID: workspace, Title: changedTitle, Kind: notifyKind, Quiet: true, Source: hooksPlugin,
 		Message: fmt.Sprintf("The %s script of this Mac did not run: it changed on disk and needs trust. Allow it on the Hooks screen.", event),
 	}
 	if err := a.h.Call(ctx, "notify.post", req, nil); err != nil {

@@ -10,8 +10,9 @@ public struct TreeRow: Equatable, Sendable {
     public let heading: Bool
     public let fixed: Bool
     public let runs: Bool
+    public let list: Bool
 
-    public init(id: String, depth: Int, parent: String?, hasChildren: Bool, expanded: Bool, opens: Bool = false, docked: Bool = false, selects: Bool = false, heading: Bool = false, fixed: Bool = false, runs: Bool = false) {
+    public init(id: String, depth: Int, parent: String?, hasChildren: Bool, expanded: Bool, opens: Bool = false, docked: Bool = false, selects: Bool = false, heading: Bool = false, fixed: Bool = false, runs: Bool = false, list: Bool = false) {
         self.id = id
         self.depth = depth
         self.parent = parent
@@ -23,6 +24,7 @@ public struct TreeRow: Equatable, Sendable {
         self.heading = heading
         self.fixed = fixed
         self.runs = runs
+        self.list = list
     }
 
     var skipped: Bool { heading && expanded }
@@ -30,12 +32,21 @@ public struct TreeRow: Equatable, Sendable {
 
 public enum TreeCursor {
     public static func rows(_ items: [SDUITreeItem], dock: [SDUITreeDock] = []) -> [TreeRow] {
-        rows(items, depth: 0, parent: nil, top: true) + dock.flatMap { section in
+        listed(items) + dock.flatMap { section in
             section.open != nil
                 ? [TreeRow(id: section.id, depth: 0, parent: nil, hasChildren: false, expanded: false, opens: true, docked: true)]
                 : [TreeRow(id: section.id, depth: 0, parent: nil, hasChildren: true, expanded: section.expanded, docked: true)]
                 + (section.expanded ? rows(section.rows, depth: 1, parent: section.id) : [])
         }
+    }
+
+    public static func openList(_ items: [SDUITreeItem]) -> SDUITreeItem? {
+        items.first { $0.opensList && $0.expanded }
+    }
+
+    private static func listed(_ items: [SDUITreeItem]) -> [TreeRow] {
+        guard let list = openList(items) else { return rows(items, depth: 0, parent: nil, top: true) }
+        return [TreeRow(id: list.id, depth: 0, parent: nil, hasChildren: true, expanded: true, list: true)] + rows(list.shownChildren, depth: 1, parent: list.id, top: true)
     }
 
     public static func move(_ id: String?, by delta: Int, in rows: [TreeRow]) -> String? {
@@ -82,11 +93,12 @@ public enum TreeCursor {
         case .remove:
             return index.map { .remove(rows[$0].id) }
         case .escape:
-            guard let index else { return .focusMain }
+            let out = rows.first(where: \.list).map { TreeCommand.collapse($0.id) } ?? .focusMain
+            guard let index else { return out }
             let row = rows[index]
-            if row.docked { return row.expanded ? .collapse(row.id) : .focusMain }
+            if row.docked { return row.expanded ? .collapse(row.id) : out }
             if let parent = row.parent, rows.contains(where: { $0.id == parent && $0.docked }) { return .collapse(parent) }
-            return .focusMain
+            return out
         case .expand:
             guard let index, rows[index].hasChildren else { return nil }
             let row = rows[index]
@@ -101,14 +113,33 @@ public enum TreeCursor {
     }
 
     public static func sticky(_ rows: [TreeRow], top: Int, limit: Int) -> [String] {
+        sticky(rows, limit: limit) { top + $0.count }
+    }
+
+    public static func sticky(_ rows: [TreeRow], offset: Double, heights: [Double], pinned: [Double], limit: Int) -> [String] {
+        var bottoms: [Double] = []
+        for height in heights { bottoms.append((bottoms.last ?? 0) + height) }
+        return sticky(rows, limit: limit) { headers in
+            let edge = offset + headers.reduce(0) { $0 + pinned[$1] }
+            return bottoms.firstIndex { $0 > edge } ?? rows.count
+        }
+    }
+
+    public static func passed(_ group: String, in rows: [TreeRow], offset: Double, heights: [Double]) -> Bool {
+        guard rows.count == heights.count, let start = rows.firstIndex(where: { $0.id == group }) else { return false }
+        let end = rows[(start + 1)...].firstIndex { $0.depth <= rows[start].depth } ?? rows.count
+        return offset >= heights[..<end].reduce(0, +)
+    }
+
+    private static func sticky(_ rows: [TreeRow], limit: Int, under: ([Int]) -> Int) -> [String] {
         var headers: [Int] = []
-        while rows.indices.contains(top + headers.count) {
-            let chain = Array(ancestors(of: top + headers.count, in: rows).prefix(limit))
+        while rows.indices.contains(under(headers)) {
+            let chain = Array(ancestors(of: under(headers), in: rows).prefix(limit))
             guard chain.count > headers.count else { break }
             headers = chain
         }
         return headers.enumerated()
-            .prefix { contains($0.element, top + $0.offset, in: rows) }
+            .prefix { contains($0.element, under(Array(headers.prefix($0.offset))), in: rows) }
             .map { rows[$0.element].id }
     }
 
@@ -266,25 +297,6 @@ public enum TreeKeys {
         case 53: return .escape
         case 33: return control ? .escape : nil
         default: return nil
-        }
-    }
-}
-
-public enum MenuEntryKey: Equatable, Sendable {
-    case plain(Character)
-    case commandDelete
-    case commandReturn
-
-    public init?(_ key: String?) {
-        guard let key else { return nil }
-        if key == "cmd+delete" {
-            self = .commandDelete
-        } else if key == "cmd+return" {
-            self = .commandReturn
-        } else if key.count == 1, let first = key.first {
-            self = .plain(first)
-        } else {
-            return nil
         }
     }
 }

@@ -12,81 +12,109 @@ struct Dock: View {
     var folders: FolderButton?
     let pick: (String) -> Void
     let update: (DockState) -> Void
-    let switcher: () -> Void
+    let act: (DockWorkspace.Action) -> Void
 
     @Environment(\.theme) private var theme
 
+    private struct Slots {
+        var shown: [String]
+        var overflow: [String]
+    }
+
     var body: some View {
         let order = plugins.map(\.id)
-        let name = Double(DockSwitcher.text(workspace.name, theme: theme))
-        let fixed = fixed
-        let shown = DockModel.visible(order: order, more: dock.more, width: Double(width), name: name, fixed: fixed)
-        let overflow = DockModel.overflow(order: order, more: dock.more, width: Double(width), name: name, fixed: fixed)
-        let room = CGFloat(DockModel.room(width: Double(width), slots: shown.count, more: !overflow.isEmpty, fixed: fixed))
+        let slots = slots(order)
         HStack(spacing: 2) {
-            DockSwitcher(workspace: workspace, room: room, action: switcher)
+            DockSwitcher(workspace: workspace, waiting: slots.overflow.contains { attention.contains($0) && !slots.shown.contains($0) }, room: name) { menu(slots.overflow, keys: DockModel.keys(order)) }
+                .testMenu("dock.switcher", layout(slots.overflow, keys: DockModel.keys(order)))
             folders
-            Spacer(minLength: 0)
-            ForEach(shown, id: \.self) { id in
+            ForEach(slots.shown, id: \.self) { id in
                 if let plugin = plugin(id) {
                     DockSlot(plugin: plugin, picked: id == picked, attention: attention.contains(id), key: order.firstIndex(of: id).flatMap { $0 < 9 ? $0 + 1 : nil }) { pick(id) }
                         .environment(\.sduiParent, "dock")
                         .contextMenu {
-                            Button("Move to More") { update(DockModel.moveToMore(id, in: dock)) }
+                            if !dock.more.contains(id) {
+                                Button("Move to More") { update(DockModel.moveToMore(id, in: dock)) }
+                            }
                         }
                 }
             }
-            if !overflow.isEmpty { more(overflow, keys: DockModel.keys(order)) }
         }
         .padding(.horizontal, 6)
-        .frame(width: width, height: DockModel.height)
+        .fixedSize()
+        .frame(height: DockModel.height)
         .background(WindowDragArea())
         .testNode("dock", role: "dock")
     }
 
     private var fixed: Double {
-        Double(DockSwitcher.fixed(workspace, theme: theme)) + (folders == nil ? 0 : DockModel.folders)
+        Double(DockText.fixed(workspace, theme: theme)) + (folders == nil ? 0 : DockModel.folders)
     }
 
-    private func more(_ overflow: [String], keys: [String: String]) -> some View {
-        Menu {
-            ForEach(overflow, id: \.self) { id in
-                if let plugin = plugin(id) {
-                    Button { pick(id) } label: {
-                        Label(plugin.title, systemImage: id == picked ? "checkmark" : SymbolName.resolve(plugin.icon, fallback: "square.grid.2x2"))
-                    }
-                    .keyboardShortcut(keys[id].map { KeyboardShortcut($0) })
-                }
-            }
-            let hidden = overflow.filter(dock.more.contains)
-            if !hidden.isEmpty {
-                Divider()
-                Menu("Show in dock") {
-                    ForEach(hidden, id: \.self) { id in
-                        Button(plugin(id)?.title ?? id) { update(DockModel.showInDock(id, in: dock, width: Double(width), name: Double(DockSwitcher.text(workspace.name, theme: theme)), fixed: fixed)) }
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13))
-                .foregroundStyle(theme.muted)
-                .frame(width: 26, height: 28)
-                .overlay(alignment: .topTrailing) {
-                    if overflow.contains(where: attention.contains) { AttentionDot().offset(x: -4, y: 6) }
-                }
-                .overlay(alignment: .bottom) {
-                    if let picked, overflow.contains(picked) { theme.accent.frame(height: 2) }
-                }
-                .contentShape(Rectangle())
+    private var name: CGFloat {
+        min(DockText.width(workspace.name, theme: theme), DockText.longest(theme))
+    }
+
+    private func slots(_ order: [String]) -> Slots {
+        let split = { (width: Double) in
+            Slots(
+                shown: DockModel.visible(order: order, more: dock.more, width: width, name: Double(name), fixed: fixed),
+                overflow: DockModel.overflow(order: order, more: dock.more, width: width, name: Double(name), fixed: fixed)
+            )
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More")
-        .accessibilityLabel(overflow.contains(where: attention.contains) ? "More, needs you" : "More")
-        .testNode("dock.more", role: "menu", label: overflow.compactMap { plugin($0)?.title }.joined(separator: ", "))
+        let slots = split(Double(width))
+        guard let picked, slots.overflow.contains(picked) else { return slots }
+        let narrow = split(Double(width) - DockModel.slot)
+        return Slots(shown: narrow.shown + [picked], overflow: narrow.overflow)
+    }
+
+    @ViewBuilder private func menu(_ overflow: [String], keys: [String: String]) -> some View {
+        Button { act(.home) } label: { Label("Home", systemImage: "house") }
+        Button { act(.start) } label: { Label("Start", systemImage: "sparkles") }
+        Divider()
+        ForEach(workspace.open) { open in
+            Toggle(isOn: Binding { open.current } set: { _ in if !open.current { act(.open(open.id)) } }) {
+                Text(open.name)
+                if let detail = open.detail { Text(detail) }
+            }
+        }
+        Button("All workspaces…") { act(.all) }
+        Divider()
+        Button("New workspace…") { act(.new) }
+        Button("Workspace settings") { act(.settings) }
+        if !overflow.isEmpty {
+            Divider()
+            Menu("More") { more(overflow, keys: keys) }
+        }
+    }
+
+    @ViewBuilder private func more(_ overflow: [String], keys: [String: String]) -> some View {
+        ForEach(overflow, id: \.self) { id in
+            if let plugin = plugin(id) {
+                Button { pick(id) } label: {
+                    Label(plugin.title, systemImage: id == picked ? "checkmark" : SymbolName.resolve(plugin.icon, fallback: "square.grid.2x2"))
+                    if attention.contains(id) { Text("needs you") }
+                }
+                .keyboardShortcut(keys[id].map { KeyboardShortcut($0) })
+            }
+        }
+        let hidden = overflow.filter(dock.more.contains)
+        if !hidden.isEmpty {
+            Divider()
+            Menu("Show in dock") {
+                ForEach(hidden, id: \.self) { id in
+                    Button(plugin(id)?.title ?? id) { update(DockModel.showInDock(id, in: dock, width: Double(width), name: Double(name), fixed: fixed)) }
+                }
+            }
+        }
+    }
+
+    private func layout(_ overflow: [String], keys: [String: String]) -> [LayoutMenuItem] {
+        [LayoutMenuItem(title: "Home"), LayoutMenuItem(title: "Start")]
+            + workspace.open.map { LayoutMenuItem(title: [$0.name, $0.detail].compactMap(\.self).joined(separator: " · "), checked: $0.current) }
+            + [LayoutMenuItem(title: "All workspaces…"), LayoutMenuItem(title: "New workspace…"), LayoutMenuItem(title: "Workspace settings")]
+            + overflow.map { LayoutMenuItem(title: "More › \(plugin($0)?.title ?? $0)", checked: $0 == picked, key: keys[$0]) }
+            + overflow.filter(dock.more.contains).map { LayoutMenuItem(title: "More › Show in dock › \(plugin($0)?.title ?? $0)") }
     }
 
     private func plugin(_ id: String) -> SectionInfo? {
@@ -95,43 +123,52 @@ struct Dock: View {
 }
 
 struct DockWorkspace: Equatable {
+    enum Action {
+        case home, start, all, new, settings
+        case open(String)
+    }
+
+    struct Open: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let needYou: Int
+        let running: Int
+        let current: Bool
+
+        var detail: String? {
+            if needYou > 0 { return StatusLine.needsLabel(needYou) }
+            return running > 0 ? "\(running) run" : nil
+        }
+    }
+
     var name: String
     var unread = 0
     var dot: String?
+    var open: [Open] = []
 }
 
 extension DockModel {
     static let height: CGFloat = 28
 }
 
-struct DockSwitcher: View {
+struct DockSwitcher<Items: View>: View {
     let workspace: DockWorkspace
+    let waiting: Bool
     let room: CGFloat
-    let action: () -> Void
+    @ViewBuilder let items: Items
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
-    private static let chevron: CGFloat = 10
-
-    static func text(_ s: String, theme: Theme) -> CGFloat {
-        (s as NSString).size(withAttributes: [.font: theme.nsFont(size: theme.uiSize - 1, bold: false)]).width.rounded(.up)
-    }
-
-    static func fixed(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {
-        var fixed = 2 * theme.spacing.m + theme.spacing.s + chevron
-        if workspace.dot != nil { fixed += 8 + theme.spacing.s }
-        return fixed
-    }
-
     private var label: String {
-        DockModel.cut(workspace.name) { Self.text($0, theme: theme) <= room }
+        DockModel.cut(workspace.name) { DockText.width($0, theme: theme) <= room }
     }
 
     private var help: String {
         var lines = [workspace.name]
+        if waiting { lines.append("A section in More needs you") }
         if workspace.unread > 0 { lines.append("\(workspace.unread) unread in other workspaces") }
-        lines.append("Switch workspace \(ShortcutOverrides.shared.label(AppShortcuts.workspaceSwitcher) ?? "⌃⌘W")")
+        lines.append("All workspaces \(ShortcutOverrides.shared.label(AppShortcuts.workspaceSwitcher) ?? "⌃⌘W")")
         return lines.joined(separator: "\n")
     }
 
@@ -148,18 +185,21 @@ struct DockSwitcher: View {
 
     var body: some View {
         let label = label
-        Button(action: action) {
+        Menu { items } label: {
             HStack(spacing: theme.spacing.s) {
                 if let dot = workspace.dot { MacDot(colour: dot) }
                 Text(label)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
                     .fixedSize()
+                    .overlay(alignment: .topTrailing) {
+                        if waiting { AttentionDot().offset(x: 5, y: -2) }
+                    }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(theme.muted)
                     .opacity(workspace.unread > 0 ? 0 : 1)
-                    .frame(width: Self.chevron)
+                    .frame(width: DockText.chevron)
                     .overlay { if workspace.unread > 0 { badge.offset(x: 1) } }
             }
             .font(theme.uiSmall)
@@ -169,11 +209,33 @@ struct DockSwitcher: View {
             .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(hovering ? theme.hover : .clear))
             .contentShape(Rectangle())
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
         .onHover { hovering = $0 }
         .help(help)
-        .accessibilityLabel(workspace.unread > 0 ? "Workspaces, \(workspace.name), \(workspace.unread) unread" : "Workspaces, \(workspace.name)")
-        .testNode("dock.switcher", role: "button", label: workspace.name)
+        .accessibilityLabel((["Workspace", workspace.name] + (waiting ? ["a section in More needs you"] : []) + (workspace.unread > 0 ? ["\(workspace.unread) unread"] : [])).joined(separator: ", "))
+    }
+}
+
+@MainActor
+enum DockText {
+    static let chevron: CGFloat = 10
+    private static let cells = 12
+
+    static func width(_ s: String, theme: Theme) -> CGFloat {
+        TextLines.width(s, font: theme.nsFont(size: theme.uiSize - 1, bold: false))
+    }
+
+    static func longest(_ theme: Theme) -> CGFloat {
+        width(String(repeating: "n", count: cells), theme: theme)
+    }
+
+    static func fixed(_ workspace: DockWorkspace, theme: Theme) -> CGFloat {
+        var fixed = 2 * theme.spacing.m + theme.spacing.s + chevron
+        if workspace.dot != nil { fixed += 8 + theme.spacing.s }
+        return fixed
     }
 }
 

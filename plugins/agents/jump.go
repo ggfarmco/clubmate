@@ -249,7 +249,7 @@ func (a *app) jump(workspaceID string, n int) navTarget {
 	if !ok || n < 1 || n > maxNumbered {
 		return navTarget{}
 	}
-	return targetOf(numberedRow(sent.items, n))
+	return targetOf(numberedRow(onScreen(sent.items), n))
 }
 
 func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
@@ -369,7 +369,7 @@ func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
 
 func listShows(sidebar []byte, id string) bool {
 	sent, ok := sentTree(sidebar)
-	return ok && sent.tree == sessionsTree && showsRow(sent.items, id)
+	return ok && sent.tree == sessionsTree && showsRow(onScreen(sent.items), id)
 }
 
 func (a *app) openSession(ctx context.Context, workspaceID, id string) error {
@@ -391,11 +391,25 @@ func (a *app) unfoldOver(ctx context.Context, workspaceID, id string) error {
 	recs := a.refs(workspaceID)
 	index := a.closedIndex(workspaceID, recs, runs)
 	l := a.infosOf(workspaceID, recs, index.skipQuiet())
-	facts := foldFactsOf(l, runRows(runs, stepInfos(runs, l)), index)
+	facts := foldFactsOf(l, runRows(runs, stepInfos(runs, l)), macIndexOf(recs, index, runs))
 	a.uiMu.Lock()
 	open := unfolds(facts.over(askOwner(id)), p.collapsed)
 	a.uiMu.Unlock()
 	return a.setCollapsed(ctx, workspaceID, open)
+}
+
+func (a *app) showNew(ctx context.Context, workspaceID, id string) error {
+	if err := a.selectSession(ctx, workspaceID, id); err != nil {
+		return err
+	}
+	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
+		return err
+	}
+	p := a.workspaceState(workspaceID)
+	a.uiMu.Lock()
+	lists := closedLists(p.collapsed, "")
+	a.uiMu.Unlock()
+	return a.setCollapsed(ctx, workspaceID, lists)
 }
 
 func (a *app) open(ctx context.Context, workspaceID, id string) error {

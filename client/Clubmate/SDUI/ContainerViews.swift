@@ -36,7 +36,7 @@ struct StackNodeView: View {
     }
 
     private var propertyKey: SDUINode? {
-        guard keyWidth != nil, node.string("direction") == "horizontal", node.children.count > 1, let first = node.children.first, first.type == "text", first.string("style") == "muted" else { return nil }
+        guard keyWidth != nil, node.string("direction") == "horizontal", node.children.count > 1, let first = node.children.first, first.type == "text", first.string("style") == "muted", node.children[1].type != "spacer" else { return nil }
         return first
     }
 
@@ -68,7 +68,9 @@ struct StackNodeView: View {
     }
 
     var body: some View {
-        if let key = node.string("footer"), popover?.footer != key {
+        if node.bool("phoneOnly") == true {
+            EmptyView()
+        } else if let key = node.string("footer"), popover?.footer != key {
             EmptyView()
         } else if node.flushStack {
             FlushStack(node: node, gap: gap)
@@ -98,6 +100,14 @@ struct StackNodeView: View {
                 .font(theme.ui)
                 .frame(maxWidth: CGFloat(FactorySection.readingMax), alignment: .leading)
                 .padding(.horizontal, theme.spacing.section)
+                .frame(maxWidth: .infinity)
+        case "column":
+            stack
+                .environment(\.sduiGutter, false)
+                .environment(\.theme, theme.withoutGutter())
+                .frame(maxWidth: theme.pageColumn, alignment: .leading)
+                .padding(.horizontal, theme.spacing.section)
+                .padding(.vertical, theme.spacing.l)
                 .frame(maxWidth: .infinity)
         case "foot":
             stack
@@ -186,8 +196,9 @@ struct StackNodeView: View {
             }
         } else {
             let docked = underTranscript
+            let answers = node.children.contains { AskingCard.foldedAnswer(in: $0) != nil }
             VStack(alignment: alignment, spacing: gap) {
-                ForEach(node.identifiedChildren) { child in
+                ForEach(node.identifiedChildren.filter { !answers || $0.node.type != "composer" }) { child in
                     SDUINodeView(node: child.node)
                         .equatable()
                         .modifier(ChatSheetDock(on: docked.contains(child.id)))

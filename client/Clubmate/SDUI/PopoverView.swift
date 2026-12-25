@@ -15,6 +15,7 @@ final class SDUIPopover {
     @ObservationIgnored var submit: (() -> Void)?
     @ObservationIgnored var keys: ((String) -> Bool)?
     @ObservationIgnored var held = false
+    @ObservationIgnored var listFocused = false
     var cursor: String?
     var query = ""
     var footer: String?
@@ -51,6 +52,7 @@ final class SDUIPopover {
             dismiss()
             return true
         case 36, 76:
+            if flags.isEmpty, listFocused { return false }
             if (responder as? NSTextInputClient)?.hasMarkedText() == true { return false }
             guard flags == .command || flags.isEmpty && !(responder is NSTextView), let submit else { return false }
             submit()

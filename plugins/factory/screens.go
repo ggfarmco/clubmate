@@ -144,6 +144,7 @@ type pageForm struct {
 	MoreModels bool
 
 	Board string
+	Open  string
 	About string
 	Code  string
 	Next  string
@@ -772,6 +773,9 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	for _, slot := range gone {
 		logUI("drop "+slot, a.uiHost.DropSlot(ctx, s.Workspace, slot))
 	}
+	if len(front) > 0 {
+		logUI("keep the last board", a.store.noteBoard(ctx, s.Workspace, liveBoard(viewBoard(front[0])), func() bool { return a.frontPage(s.Workspace) == front[0] }))
+	}
 }
 
 func (a *app) uiBusEvent(ctx context.Context, ev pluginsdk.Event) bool {
@@ -1063,7 +1067,7 @@ func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error
 	from, _ := ctx.Value(originKey{}).(string)
 	a.openAnew(ws, target)
 	if target == pageIdea {
-		a.presetIdea(ws, from)
+		a.openIdea(ws, from)
 	}
 	if !mac {
 		return openPage(target), nil

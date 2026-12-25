@@ -19,7 +19,7 @@ struct InboxView: View {
     var body: some View {
         let notifications = app.notifications
         let split = notifications.hub.split
-        let days = InboxDay.list(split.past, kind: kind, now: Date())
+        let days = InboxDay.list(split.past, kind: kind, eachError: true, now: Date())
         let needs = needs(notifications, split)
         VStack(alignment: .leading, spacing: 0) {
             header

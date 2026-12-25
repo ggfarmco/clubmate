@@ -42,7 +42,7 @@ struct SlotPane: View {
     }
 
     private func tree(_ view: SlotView) -> some View {
-        SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store] in store.openNewSession() }) { [store, hold, sent] event in
+        SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store, slot] in store.openNewSession(from: slot) }) { [store, hold, sent] event in
             await hold?.act()
             let result = await store.send(event)
             sent?(event)
@@ -74,7 +74,6 @@ struct SidebarPane: View {
     var lights = false
     var sent: ((UIEvent) -> Void)?
     var hide: (() -> Void)?
-    var dragged: (CGFloat?) -> Void = { _ in }
 
     @State private var hold = TreeHold()
     @Environment(AppModel.self) private var app
@@ -89,16 +88,16 @@ struct SidebarPane: View {
     }
 
     var body: some View {
-        ResizablePane(id: slot + "/resize", side: side, saved: SidebarWidth.of(store.sidebarWidth), range: SidebarWidth.range, dragged: dragged) { [store] width in
+        ResizablePane(id: slot + "/resize", side: side, saved: SidebarWidth.of(store.sidebarWidth), range: SidebarWidth.range) { [store] width in
             store.sidebarWidth = width
         } content: {
             VStack(spacing: 0) {
-                SidebarHeader(title: title, lights: lights, side: side, hide: hide)
+                SidebarHeader(store: store, title: title, lights: lights, side: side, hide: hide)
                 SlotPane(store: store, slot: slot, hold: hold, sent: sent)
                     .id(slot)
                     .environment(\.sidebarSlot, slot)
+                    .environment(\.needsPassed, plugin == AgentsSection.id ? NeedsPassed(store: store) : nil)
                     .environment(\.sidebarRowPicked, SidebarRowPick(store: store, plugin: plugin))
-                    .environment(\.sidebarTerminals, app.sessions.existing(store.workspaceID).map { SidebarTerminals(store: store, session: $0) })
                     .environment(\.sidebarField, store.textFieldID(slot))
                     .environment(\.sidebarTabs, store.firstTabs(slot))
                     .environment(\.treeHold, hold)
@@ -149,7 +148,6 @@ private struct ResizablePane<Content: View>: View {
     let side: SidebarSide
     let saved: CGFloat
     let range: ClosedRange<Double>
-    let dragged: (CGFloat?) -> Void
     let commit: (Double) -> Void
     @ViewBuilder let content: Content
 
@@ -195,13 +193,11 @@ private struct ResizablePane<Content: View>: View {
                 dragStart = start
                 let delta = side == .left ? drag.translation.width : -drag.translation.width
                 dragWidth = min(max(start + delta, range.lowerBound), range.upperBound)
-                dragged(dragWidth)
             }
             .onEnded { _ in
                 if let dragWidth { commit(Double(dragWidth)) }
                 dragStart = nil
                 dragWidth = nil
-                dragged(nil)
             }
     }
 

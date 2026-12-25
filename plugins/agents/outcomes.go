@@ -420,12 +420,8 @@ func (a *app) builderOf(args landGateArgs) (*session, []*session) {
 func (s *session) outcome() sessionOutcome {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cold := !s.loaded
-	s.loadLocked()
-	o := s.outcomeLocked()
-	if cold && s.unloadableLocked(0) {
-		s.unloadLocked()
-	}
+	var o sessionOutcome
+	s.readColdLocked(func() { o = s.outcomeLocked() })
 	return o
 }
 

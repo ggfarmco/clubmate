@@ -14,54 +14,60 @@ import (
 func TestGraphHoverAndTrustSheetKeys(t *testing.T) {
 	in := start(t, "macui-graphs", "")
 	in.focusPlugin("agents", "agents.sidebar")
-	in.cm("command", "run", "agents.graph-start")
-	in.eventually("the built-in graphs are listed in the dock", func() bool {
-		w := in.snapshot().main()
-		return w.has("sessions#graph:pr-walkthrough") && w.has("sessions#graph-help")
+	in.key("cmd+k")
+	in.eventually("the palette opens", func() bool { return in.snapshot().main().has("palette") })
+	for _, key := range []string{"r", "u", "n", "space", "g", "r", "a", "p", "h"} {
+		in.key(key)
+	}
+	in.eventually("the palette has Run graph…", func() bool { return in.snapshot().main().has("palette#command:agents.graph-start") })
+	in.key("return")
+	settings := func() *window { return in.snapshot().kind("settings") }
+	in.eventually("the built-in graphs are listed on the Graphs page of Settings", func() bool {
+		w := settings()
+		return w.has("runs#graph:pr-walkthrough") && w.has("runs#help")
 	})
 	hovered := func(id string) func() bool {
 		return func() bool {
-			e := in.snapshot().main().node(id)
+			e := settings().node(id)
 			return e != nil && strings.Contains(e.Role, "hovered")
 		}
 	}
-	in.pointer("hover", "sessions#graph:pr-walkthrough")
-	in.eventually("the hovered row tints", hovered("sessions#graph:pr-walkthrough"))
-	in.pointer("hover", "sessions#graph-help")
-	in.eventually("the tint follows the pointer", hovered("sessions#graph-help"))
-	assert.False(t, hovered("sessions#graph:pr-walkthrough")())
+	in.pointer("hover", "runs#graph:pr-walkthrough")
+	in.eventually("the hovered row tints", hovered("runs#graph:pr-walkthrough"))
+	in.pointer("hover", "runs#help")
+	in.eventually("the tint follows the pointer", hovered("runs#help"))
+	assert.False(t, hovered("runs#graph:pr-walkthrough")())
 
-	in.eventually("a wheel over the dock brings the untrusted Review gate on screen", func() bool {
-		if in.snapshot().main().has("sessions#graph:review-gate") {
-			return true
-		}
-		in.pointer("scroll", "sessions#graph:pr-walkthrough", "--dy=40")
-		return false
-	})
-	in.pointer("click", "sessions#graph:review-gate")
-	in.eventually("the graph is selected", func() bool { return in.snapshot().main().has("graph:review-gate/trust") })
+	in.pointer("click", "runs#graph:review-gate")
+	in.eventually("the graph is selected", func() bool { return settings().has("graph:review-gate/trust") })
 
 	sheet := func() bool { s := in.snapshot(); return s.kind("sheet") != nil && s.kind("sheet").Key }
 	gone := func() bool { return in.snapshot().kind("sheet") == nil }
-	untrusted := func() { assert.True(t, in.snapshot().main().has("graph:review-gate/trust")) }
+	back := func() {
+		in.pointer("click", "graph:review-gate/run/header")
+		in.eventually("Settings has the keys again", func() bool { return settings().Key })
+	}
+	untrusted := func() { assert.True(t, settings().has("graph:review-gate/trust")) }
 
 	in.key("cmd+return")
 	in.eventually("the Trust sheet is the key window", sheet)
 	in.key("esc")
 	in.eventually("esc closes the sheet", gone)
 	untrusted()
+	back()
 
 	in.key("cmd+return")
 	in.eventually("the Trust sheet opens again", sheet)
 	in.key("return")
 	in.eventually("return presses the sheet's default Cancel", gone)
 	untrusted()
+	back()
 
 	in.key("cmd+return")
 	in.eventually("the Trust sheet opens a third time", sheet)
 	in.key("cmd+return")
 	in.eventually("cmd+return trusts the graph and Run shows", func() bool {
-		w := in.snapshot().main()
+		w := settings()
 		return !w.has("graph:review-gate/trust") && w.has("graph:review-gate/submit")
 	})
 }
@@ -122,7 +128,7 @@ func TestGraphRunPageInAgents(t *testing.T) {
 	})
 	in.key("opt+1")
 	in.eventually("opt+1 answers the step card", func() bool { return !waiting() })
-	in.eventually("the run leaves Needs you", func() bool { return !in.snapshot().main().has("sessions#mirror:run:" + run.ID) })
+	in.eventually("the run leaves Needs you", func() bool { return !in.snapshot().main().has("sessions#wt:inbox:needs") })
 	in.pointer("click", "sessions#"+session.Session)
 	in.eventually("a click on the session row shows the session", func() bool { return in.shows("agents:session/" + session.Session) })
 }

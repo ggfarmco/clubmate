@@ -5,6 +5,7 @@ import ClubmateKit
 
 struct ScreenView: View {
     let store: WorkspaceUIStore
+    let bar: PageBar?
 
     @Environment(\.paneGap) private var gap
     @Environment(\.theme) private var theme
@@ -26,7 +27,7 @@ struct ScreenView: View {
             ZStack(alignment: .trailing) {
                 layout {
                     if fit != .alone {
-                        MainPane(store: store, width: main(width, fit))
+                        MainPane(store: store, bar: bar, width: main(width, fit))
                     }
                     if voiceColumn, let voice, let conversation = voice.conversation {
                         VoiceColumnPane(voice: voice, conversation: conversation, need: need(conversation), openNeed: { [store] row in store.showNeedsRow(row.id) }, openSettings: showVoiceSettings)
@@ -149,10 +150,12 @@ private struct PaneEdge: ViewModifier {
 
 private struct MainPane: View {
     let store: WorkspaceUIStore
+    let bar: PageBar?
     let width: CGFloat
 
-    @State private var tagWidth: CGFloat = 0
+    @Environment(AppModel.self) private var app
     @Environment(\.paneGap) private var gap
+    @Environment(\.theme) private var theme
 
     private var asideColumn: CGFloat? {
         guard !store.chatShown, let side = FactorySection.asideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
@@ -163,21 +166,37 @@ private struct MainPane: View {
         let activity = store.activity
         let session = activity.map { ActivityID.kind(of: $0) == .session } == true
         let keyed = store.place == .main
-        content(activity, keyed: keyed)
-            .environment(\.headerTrailingInset, session ? tagWidth + NameTag.inset : 0)
-            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
-            .modifier(PaneEdge(keyed: keyed))
-            .overlay(alignment: .topTrailing) {
-                if session, let activity {
-                    NameTag(store: store, kind: .session(activity), slot: store.mainFocus, keyed: keyed, width: width) { tagWidth = $0 }
-                        .id(activity)
-                }
+        let page = store.slot(store.mainFocus)
+        let pinned = page?.tree.barHeader != nil
+        let scrolled = pinned ? nil : page?.tree.leadingHeader
+        VStack(spacing: 0) {
+            if let bar, let page, let scrolled {
+                SDUIView(node: scrolled, slot: store.mainFocus, workspaceID: store.workspaceID, rev: page.rev, drafts: store.drafts) { [store] in await store.send($0) }
+                    .environment(\.pageBar, bar.of(.top))
+                    .frame(height: theme.pageHeader)
+            } else if let bar, !pinned {
+                PageHeader(bar: bar, title: title(activity)) { PageTitle(text: title(activity)) }
             }
-            .environment(\.chatColumnShown, store.chatShown)
-            .environment(\.chatKeys, ChatKeys(store: store))
-            .environment(\.asideColumn, asideColumn)
-            .onChange(of: store.mainFocus) { old, slot in GraphViews.shared.moved(from: old, to: slot, in: store.workspaceID) }
-            .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
+            content(activity, keyed: keyed)
+                .environment(\.pageBar, scrolled == nil ? bar : bar?.of(.below))
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
+        }
+        .modifier(PaneEdge(keyed: keyed))
+        .environment(\.chatColumnShown, store.chatShown)
+        .environment(\.chatKeys, ChatKeys(store: store))
+        .environment(\.asideColumn, asideColumn)
+        .onChange(of: store.mainFocus) { old, slot in GraphViews.shared.moved(from: old, to: slot, in: store.workspaceID) }
+        .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
+    }
+
+    private func start(_ activity: String?) -> Bool {
+        activity == AgentsSection.startActivity || activity == ActivityID.main(AgentsSection.id)
+    }
+
+    private func title(_ activity: String?) -> String {
+        if start(activity) { return app.workspace(store.workspaceID)?.name ?? "" }
+        if let activity, ActivityID.kind(of: activity) == .session { return store.title(of: activity) }
+        return store.sections.first { $0.id == store.front }?.title ?? ""
     }
 
     @ViewBuilder private func content(_ activity: String?, keyed: Bool) -> some View {
@@ -192,17 +211,18 @@ private struct MainPane: View {
             TerminalPane(store: store, id: id, slot: slot)
                 .id(id)
         case .session:
-            view(slot, hoisted: TagHeader(slot: slot, in: store) != nil)
+            view(slot)
+        case .page where start(activity):
+            StartScreen(store: store, slot: slot) { view(slot) }
         case .page:
-            view(slot, hoisted: false)
+            view(slot)
         case nil:
             EmptyScreen(store: store, slot: slot)
         }
     }
 
-    private func view(_ slot: String, hoisted: Bool) -> some View {
+    private func view(_ slot: String) -> some View {
         SlotPane(store: store, slot: slot)
-            .environment(\.sduiHeaderPlace, hoisted ? .hoisted : .inline)
             .environment(\.composerFocusSlot, slot)
             .environment(\.sduiInsetButtons, ShortcutCatalog.plugin(ofSlot: slot) == "factory")
             .background(PaneMarker(slot: slot))
@@ -237,7 +257,6 @@ private struct ColumnPane: View {
     let fit: ColumnFit
     let width: CGFloat
 
-    @State private var tagWidth: CGFloat = 0
     @State private var dragStart: CGFloat?
     @State private var dragWidth: CGFloat?
     @State private var hovering = false
@@ -259,26 +278,23 @@ private struct ColumnPane: View {
 
     var body: some View {
         let keyed = store.place == .column
-        let header = TagHeader(slot: slot, in: store)
         HStack(spacing: 0) {
             if side != nil { handle }
-            pane(hoisted: header != nil)
-                .environment(\.headerTrailingInset, header == nil ? 0 : tagWidth + NameTag.inset)
+            pane
+                .environment(\.pageBar, headed ? PageBar(store: store) : nil)
                 .frame(width: side)
                 .frame(maxWidth: side == nil ? .infinity : nil, maxHeight: .infinity)
                 .modifier(PaneEdge(keyed: keyed))
-                .overlay(alignment: .topTrailing) {
-                    if header != nil {
-                        NameTag(store: store, kind: aside ? .aside : .chat, slot: slot, keyed: keyed, width: side ?? width) { tagWidth = $0 }
-                    }
-                }
                 .testNode("screen.column", role: keyed ? "pane focused" : "pane", label: slot)
         }
     }
 
-    private func pane(hoisted: Bool) -> some View {
+    private var headed: Bool {
+        store.slot(slot)?.tree.barHeader?.bool("compact") == true
+    }
+
+    private var pane: some View {
         SlotPane(store: store, slot: slot)
-            .environment(\.sduiHeaderPlace, hoisted ? .hoisted : .inline)
             .environment(\.composerFocusSlot, slot)
             .environment(\.sduiInsetButtons, !aside)
             .environment(\.barNote, hint)

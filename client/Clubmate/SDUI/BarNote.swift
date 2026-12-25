@@ -17,6 +17,7 @@ enum SDUIClientAction {
     static let switchBranch = "switchBranch"
     static let newWorktree = "newWorktree"
     static let addFolder = "addFolder"
+    static let manageFolders = "manageFolders"
     static let quitNvim = "quitNvim"
     static let closeDecision = "closeDecision"
 }
@@ -35,11 +36,22 @@ struct ClientAction: Equatable {
     }
 }
 
+struct NeedsPassed: Equatable {
+    let store: WorkspaceUIStore
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.store === rhs.store }
+
+    @MainActor
+    func callAsFunction(_ passed: Bool) {
+        if store.needsPassed != passed { store.needsPassed = passed }
+    }
+}
+
 extension EnvironmentValues {
     @Entry var barNote: BarNote?
+    @Entry var needsPassed: NeedsPassed?
     @Entry var railKeys: [String: String] = [:]
     @Entry var sduiClientAction: ClientAction?
-    @Entry var tagButtonHeight: CGFloat?
     @Entry var sduiMenuClientAction: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
 }
 

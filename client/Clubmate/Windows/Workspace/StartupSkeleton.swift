@@ -59,9 +59,8 @@ struct StartupSkeleton: View {
             .frame(maxHeight: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             HStack(spacing: 0) {
-                if app.settings.sidebarSide == .left { dock }
+                dock
                 SkeletonStatusBar(note: note, showsLog: showsLog, failed: failure != nil)
-                if app.settings.sidebarSide == .right { dock }
             }
             .frame(height: DockModel.height)
         }
@@ -123,7 +122,7 @@ struct StartupSkeleton: View {
     private var sidebarPane: some View {
         let slot = "\(section ?? "").sidebar"
         return VStack(spacing: 0) {
-            Color.clear.frame(height: theme.header)
+            Color.clear.frame(height: theme.pageHeader)
             PaneSkeleton(kind: failure != nil ? .terminal : kind(slot) == .unknown ? .list : kind(slot), slot: slot)
         }
         .frame(width: sidebarWidth)
@@ -132,7 +131,7 @@ struct StartupSkeleton: View {
     }
 
     private var dock: some View {
-        SkeletonDock(record: record, selected: front, width: DockModel.width(sidebar: record?.sidebarWidth, gap: PaneGlass.gap), select: select)
+        SkeletonDock(record: record, selected: front, width: CGFloat(FooterFit.dock(footer: Double(width))), select: select)
     }
 
     private func kind(_ slot: String) -> PaneKind {
@@ -150,20 +149,19 @@ private struct SkeletonDock: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let name = DockSwitcher.text(record?.name ?? "", theme: theme)
-        let switcher = DockSwitcher.fixed(DockWorkspace(name: ""), theme: theme)
+        let name = min(DockText.width(record?.name ?? "", theme: theme), DockText.longest(theme))
+        let switcher = DockText.fixed(DockWorkspace(name: ""), theme: theme)
         let fixed = switcher + DockModel.folders
         let dock = record?.launchDock(from: app.settings.ordered(record?.sections ?? []), width: width, name: name, fixed: fixed)
         let slots = dock?.slots ?? []
         HStack(spacing: 2) {
-            SkeletonBar(width: min(name > 0 ? name : DockModel.switcher - 14, DockModel.room(width: width, slots: slots.count, more: dock?.more == true, fixed: fixed)))
+            SkeletonBar(width: name > 0 ? name : DockModel.switcher - 14)
                 .padding(.leading, theme.spacing.m)
                 .padding(.trailing, switcher - theme.spacing.m)
-            RoundedRectangle(cornerRadius: theme.radius.s)
-                .strokeBorder(theme.pressed, lineWidth: 1)
-                .frame(width: 22, height: 22)
+            Image(systemName: "folder")
+                .font(.system(size: 13))
+                .foregroundStyle(theme.faint)
                 .frame(width: DockModel.folders - 2)
-            Spacer(minLength: 0)
             if !slots.isEmpty {
                 ForEach(slots, id: \.id) { section in
                     Button { select(section.id) } label: {
@@ -180,15 +178,10 @@ private struct SkeletonDock: View {
                     .help(section.title)
                 }
             }
-            if dock?.more == true {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.faint)
-                    .frame(width: 26, height: DockModel.height)
-            }
         }
         .padding(.horizontal, 6)
-        .frame(width: width, height: DockModel.height)
+        .fixedSize()
+        .frame(height: DockModel.height)
     }
 }
 

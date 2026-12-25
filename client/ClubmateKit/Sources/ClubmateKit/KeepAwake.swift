@@ -84,7 +84,6 @@ public struct KeepAwake: Sendable, Equatable {
         }
     }
 
-    public static let textMinWidth: CGFloat = 800
 
     public var on: Bool
     public var armed = false
@@ -129,10 +128,6 @@ public struct KeepAwake: Sendable, Equatable {
 
     public var headline: String {
         on && !text.isEmpty ? text : detail
-    }
-
-    public func showsText(barWidth: CGFloat) -> Bool {
-        on && !text.isEmpty && barWidth >= Self.textMinWidth
     }
 }
 

@@ -76,13 +76,18 @@ struct TranscriptNodeView: View {
         let store = store
         let asideQuote = asideQuote
         let reached = reachedFromPrompt
-        TranscriptList(host: host, store: store, shared: shared, echoes: echoes, center: node.bool("center") == true, top: node.bool("top") == true)
-            .equatable()
-            .overlay {
-                if !store.ready {
-                    LoadingGate(key: store.id, ready: false, probe: (node.id ?? "transcript") + ".loading") { EmptyView() }
+        VStack(spacing: 0) {
+            TranscriptList(host: host, store: store, shared: shared, echoes: echoes, center: node.bool("center") == true, top: node.bool("top") == true)
+                .equatable()
+                .overlay {
+                    if !store.ready {
+                        LoadingGate(key: store.id, ready: false, probe: (node.id ?? "transcript") + ".loading") { EmptyView() }
+                    }
                 }
+            if shared.away == store.id {
+                ToTheLatest { list?.bottom() }
             }
+        }
             .onChange(of: TranscriptInput(node: node, theme: TranscriptRowPreparer(theme: theme).key, tools: ToolExpansion.shared.state), initial: true) {
                 submit()
             }
@@ -303,6 +308,68 @@ struct TranscriptNodeView: View {
         }
         guard list.reveal(anchor.id, .top) else { return }
         store.anchorSeen = key
+        if TranscriptJump.shared.land(in: ComposerDrafts.session(of: node.id ?? ""), on: list.row(of: anchor.id)) { shared.away = store.id }
+    }
+}
+
+@MainActor @Observable
+final class TranscriptJump {
+    static let shared = TranscriptJump()
+    static let shown = Duration.milliseconds(1500)
+    static let patience: TimeInterval = 10
+
+    private(set) var lit: String?
+    @ObservationIgnored private var wanted: (session: String, since: Date)?
+    @ObservationIgnored private var fade: Task<Void, Never>?
+
+    func expect(_ session: String) {
+        wanted = (session, Date())
+    }
+
+    func forget() {
+        wanted = nil
+    }
+
+    func land(in session: String, on row: String?) -> Bool {
+        guard let row, let wanted, wanted.session == session, Date().timeIntervalSince(wanted.since) < Self.patience else { return false }
+        self.wanted = nil
+        lit = row
+        fade?.cancel()
+        fade = Task {
+            try? await Task.sleep(for: Self.shown)
+            guard !Task.isCancelled else { return }
+            Motion.disclose { self.lit = nil }
+        }
+        return true
+    }
+}
+
+private struct ToTheLatest: View {
+    let action: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.spacing.s) {
+                Image(systemName: "arrow.down")
+                Text("To the latest")
+            }
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.foreground)
+            .padding(.horizontal, theme.gutter)
+            .frame(height: theme.control)
+            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.hover : theme.surface1))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.borderStrong, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .testNode("transcript.latest", role: "button", label: "To the latest")
+        .padding(.vertical, theme.spacing.m)
+        .frame(maxWidth: .infinity)
     }
 }
 

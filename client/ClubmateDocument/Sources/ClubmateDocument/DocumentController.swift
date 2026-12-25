@@ -26,6 +26,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         didSet { finder?.target = self }
     }
 
+    private(set) var field: String?
+    var path: String { wanted?.content.path ?? "" }
+
     private var wanted: Request?
     private var shown: Request?
     private var work: Task<Void, Never>?
@@ -84,6 +87,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         webView.allowsLinkPreview = false
         webView.allowsBackForwardNavigationGestures = false
         #if os(macOS)
+        webView.page = self
         if ["setDrawsBackground:", "_setDrawsBackground:"].contains(where: { webView.responds(to: NSSelectorFromString($0)) }) {
             webView.setValue(false, forKey: "drawsBackground")
         } else {
@@ -276,6 +280,10 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         if kind != .artifact {
             await call("return await window.clubmate.ready", [:])
             await applyAsk(request.content)
+            #if os(macOS)
+            field = nil
+            if kind == .ask { await call("window.clubmate.askFields()", [:]) }
+            #endif
         }
         if refills {
             refills = false
@@ -334,6 +342,18 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         await call("return window.clubmate.askMenu(op)", ["op": op])
     }
 
+    #if os(macOS)
+    func spot() async -> DocumentSpot? {
+        let reply = try? await webView.callAsyncJavaScript("return window.clubmate.askSpot()", contentWorld: .page)
+        return DocumentSpot(reply, zoom: webView.pageZoom * webView.magnification)
+    }
+
+    func insert(_ text: String, into key: String) async -> Bool {
+        let reply = try? await webView.callAsyncJavaScript("return window.clubmate.askInsert(key, text)", arguments: ["key": key, "text": text], contentWorld: .page)
+        return reply as? Bool == true
+    }
+    #endif
+
     func takeFocus() async {
         await settled()
         #if os(macOS)
@@ -375,6 +395,8 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             if let event = message["event"], JSONSerialization.isValidJSONObject(event), let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]), let json = String(data: data, encoding: .utf8) {
                 onAsk?(json)
             }
+        case "field":
+            field = message["key"] as? String
         case "lightbox":
             let open = message["open"] as? Bool == true
             if open, let figure = message["figure"] as? [String: Any] {

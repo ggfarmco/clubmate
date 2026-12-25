@@ -44,6 +44,7 @@ struct DocumentNodeView: View {
         document.inset = theme.gutter
         document.chat = chatShown
         document.dock = asks
+        document.column = node.props["column"]?.numberValue
         return document
     }
 

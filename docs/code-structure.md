@@ -67,6 +67,8 @@ func (m *Module) Check(ctx context.Context) error {
 | Change and store | none | `pkg/pluginsdk/state`: `Update(ctx, key, func(*T) error)`, one lock per key |
 | Fake Host in tests | none | `internal/testutil/fakehost` |
 | Command ids in Swift | none | `CommandID.swift`, generated from the manifests |
+| Work per key: one run and at most one more queued | `plugins/internal/coalesce` `Keyed` | |
+| A list another plugin holds, read in the background and kept per key: one read at a time, an answer older than the last change is dropped, a redraw only when it differs | `plugins/internal/coalesce` `Lists` | |
 | Files, texts, lists | `pkg/files`, `pkg/texts`, `pkg/lists` | |
 
 A new tool replaces old copies: its landing converts at least two users, the rest become backlog tasks. A mechanism whose tool is only planned may be written by hand until the tool lands.

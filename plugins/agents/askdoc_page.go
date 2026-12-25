@@ -325,7 +325,7 @@ func docOnCardNode(sid string, e askDocEntry) (sdui.Node, bool) {
 	if e.Card == nil {
 		return sdui.Node{}, false
 	}
-	return sdui.Card(askToneWarning, askAskingIcon, sdui.StrongText(e.Card.Title), sdui.Text(docOnCard)), true
+	return askingCard(askToneWarning, askAskingIcon, sdui.StrongText(e.Card.Title), sdui.Text(docOnCard)), true
 }
 
 func askBars(id string, bars []string) sdui.Node {
@@ -340,9 +340,9 @@ func askBars(id string, bars []string) sdui.Node {
 
 func askCardNode(sid, request string, c askCardView) sdui.Node {
 	open := sdui.WithVariant(sdui.WithAction(sdui.Button(askOpenNode(sid, request, askOpenCard), c.Open, askDocIcon), actAskOpen), sdui.VariantGhost)
-	head := sdui.HStack(sdui.StrongText(c.Head), sdui.Spacer(), open)
-	row := sdui.HStack(sdui.Icon(askDocIcon), sdui.VStack(sdui.WithLines(sdui.StrongText(c.Title), 1), sdui.WithLines(sdui.MutedText(c.Line), 2)), sdui.Spacer(), sdui.MutedText(c.Count))
-	n := sdui.Card(askToneWarning, askAskingIcon, head, row, askBars(askOpenNode(sid, request, askOpenCard)+"/bars", c.Bars))
+	head := sdui.HStack(askingTitle(c.Head), sdui.Spacer(), open)
+	row := sdui.WithGap(sdui.HStack(sdui.Icon(askDocIcon), sdui.VStack(sdui.WithLines(sdui.StrongText(c.Title), 1), sdui.WithLines(sdui.MutedText(c.Line), 2)), sdui.Spacer(), sdui.MutedText(c.Count)), askIconGap)
+	n := askingCard(askToneWarning, askAskingIcon, head, row, askBars(askOpenNode(sid, request, askOpenCard)+"/bars", c.Bars))
 	n.ID = askOpenNode(sid, request, "entry")
 	return n
 }
@@ -352,7 +352,7 @@ func askBarNode(sid string, b askBarView, keyed bool) sdui.Node {
 	if keyed {
 		open = sdui.WithShortcut(open, askToggleKey)
 	}
-	n := sdui.Card(askToneWarning, askAskingIcon, sdui.WithTwoRows(sdui.HStack(sdui.StrongText(b.Title), sdui.HStack(sdui.Spacer(), sdui.MutedText(b.Line), open))))
+	n := askingCard(askToneWarning, askAskingIcon, sdui.WithTwoRows(sdui.HStack(sdui.StrongText(b.Title), sdui.WithGap(sdui.HStack(sdui.Spacer(), sdui.MutedText(b.Line), open), askIconGap))))
 	n.ID = askOpenNode(sid, b.Request, "dock")
 	return n
 }

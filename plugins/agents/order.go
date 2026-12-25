@@ -175,11 +175,6 @@ func setListRows(l listRows) listTree {
 	return listTree{roots: roots, kids: kids}
 }
 
-func (a *app) home(ctx context.Context, workspaceID string) (string, error) {
-	_, home, err := a.workspaceHome(ctx, workspaceID)
-	return home, err
-}
-
 func (a *app) workspaceHome(ctx context.Context, workspaceID string) (pluginsdk.Workspace, string, error) {
 	workspace, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {

@@ -86,6 +86,18 @@ public struct RecentThings: Equatable, Sendable {
         }
     }
 
+    static let continued: [PaletteKind] = [.session, .task, .wiki]
+
+    func continueRows(_ known: [PaletteKind: [PaletteThing]]) -> [PaletteThing] {
+        Self.continued.compactMap { kind in
+            let mine = items.lazy.filter { PaletteKind(activity: $0.activity) == kind }
+            guard let things = known[kind] else {
+                return mine.first { !$0.title.isEmpty }.map { PaletteThing(id: $0.activity, kind: kind, number: $0.number, title: $0.title) }
+            }
+            return mine.compactMap { item in things.first { $0.id == item.activity } }.first
+        }
+    }
+
     private static let gatePrefix = "factory:page/gate:"
     static let cardPrefix = FactorySection.id + ":" + CardVisit.page
 }

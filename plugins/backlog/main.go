@@ -15,6 +15,7 @@ import (
 	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/slots"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 var quietChanges = []string{agentsapi.ChangeUsage, agentsapi.ChangeLinks, agentsapi.ChangeTalk}
@@ -41,6 +42,7 @@ type backlog struct {
 	boards  map[string]*boardState
 	owed    map[string]bool
 	cards   cardcall.Cards
+	wiki    coalesce.Lists[string, wikiPage]
 }
 
 type changedEvent struct {
@@ -66,7 +68,7 @@ func (b *backlog) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	for _, topic := range []string{"workspace.*", "agents.*", "ui.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged} {
+	for _, topic := range []string{"workspace.*", "agents.*", "ui.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged, wikiapi.TopicChanged, wikiapi.TopicReady} {
 		if _, err = h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -85,6 +87,7 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 		return
 	}
 	b.cardsEvent(ctx, ev)
+	b.wikiEvent(ctx, ev)
 	if ev.Topic == pluginChangedTopic {
 		b.pluginEvent(ctx, ev)
 		return
@@ -100,6 +103,7 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 	b.live.drop(p.Workspace)
 	b.dropUI(p.Workspace)
 	b.cards.Forget(p.Workspace)
+	b.wiki.Forget(func(id string) bool { return id == p.Workspace })
 	b.mu.Lock()
 	delete(b.boards, p.Workspace)
 	b.mu.Unlock()

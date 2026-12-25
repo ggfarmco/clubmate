@@ -17,11 +17,10 @@ struct FolderButton: View {
         let open = panes?.foldersShown == true
         Button { panes?.foldersShown.toggle() } label: {
             Image(systemName: "folder")
-                .font(.system(size: 11))
+                .font(.system(size: 13))
                 .foregroundStyle(open || hovering ? theme.foreground : theme.text2)
                 .frame(width: Self.chip, height: Self.chip)
                 .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(open ? theme.pressed : hovering ? theme.hover : .clear))
-                .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.borderStrong, lineWidth: 1))
                 .overlay(alignment: .topTrailing) { mark.offset(x: 3, y: -1) }
                 .frame(width: DockModel.folders - 2, height: DockModel.height)
                 .contentShape(Rectangle())
@@ -32,6 +31,7 @@ struct FolderButton: View {
         .accessibilityLabel(help)
         .testNode("dock.folders", role: "button", label: help)
         .modifier(FolderListPopover(list: list, store: store))
+        .background { TerminalListAnchor(store: store) }
     }
 
     private var help: String {
@@ -51,6 +51,28 @@ struct FolderButton: View {
                 .overlay(Circle().strokeBorder(theme.text2, lineWidth: 1.5))
         case nil:
             EmptyView()
+        }
+    }
+}
+
+private struct TerminalListAnchor: View {
+    let store: WorkspaceUIStore
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Color.clear.popover(isPresented: shown, arrowEdge: .top) {
+            if let root = store.terminalList, let session = app.sessions.existing(store.workspaceID) {
+                TerminalList(store: store, session: session, root: root)
+                    .environment(\.theme, theme)
+            }
+        }
+    }
+
+    private var shown: Binding<Bool> {
+        Binding { store.terminalList != nil } set: { open in
+            if !open { store.terminalList = nil }
         }
     }
 }
@@ -84,7 +106,7 @@ private struct FolderListPopover: ViewModifier {
 
     private func show(_ row: String) {
         panes?.foldersShown = false
-        store.showRow(row, in: AgentsSection.id)
+        store.showAgentsRow(row)
     }
 
     private func choose(_ entry: SDUIMenuEntry, _ row: FolderList.Row) {
@@ -97,7 +119,7 @@ private struct FolderListPopover: ViewModifier {
     }
 }
 
-private struct FolderListView: View {
+struct FolderListView: View {
     let list: FolderList
     let show: (String) -> Void
     let choose: (SDUIMenuEntry, FolderList.Row) -> Void
@@ -106,9 +128,22 @@ private struct FolderListView: View {
     @State private var cursor: String?
     @State private var anchor = RowMenuAnchor()
     @Environment(\.theme) private var theme
+    @Environment(\.paneFocus) private var panes
 
     private static let width: CGFloat = 320
     private static let most = 12
+
+    private var rows: [FolderList.Row] {
+        panes == nil ? list.rows.filter { !$0.item.action || !$0.item.item.menu.contains(where: managing) } : list.rows
+    }
+
+    private func menu(_ row: FolderList.Row) -> [SDUIMenuEntry] {
+        panes == nil ? row.item.item.menu.filter { !managing($0) } : row.item.item.menu
+    }
+
+    private func managing(_ entry: SDUIMenuEntry) -> Bool {
+        entry.clientAction == SDUIClientAction.manageFolders
+    }
 
     var body: some View {
         let at = index
@@ -125,27 +160,22 @@ private struct FolderListView: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(list.rows.enumerated()), id: \.element.id) { index, row in
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             FolderRowView(row: row, cursor: index == at, anchor: index == at ? anchor : nil) { act(row) }
-                                .itemMenu(row.item.item.menu) { choose($0, row) }
+                                .itemMenu(menu(row)) { choose($0, row) }
                                 .id(row.id)
                                 .testRow(row.id, label: label(row), selected: false, focused: index == at)
                         }
                     }
                 }
-                .frame(height: theme.rowHeight * CGFloat(min(list.rows.count, Self.most)))
+                .frame(height: theme.rowHeight * CGFloat(min(rows.count, Self.most)))
                 .clipped()
                 .onChange(of: cursor) { _, id in
                     if let id { scroll.scrollTo(id) }
                 }
             }
-            theme.border.frame(height: 1)
-            Text("j k move · ↩ show · m menu · ⎋ close")
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.faint)
-                .padding(.horizontal, theme.gutter)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         }
+        .padding(.bottom, theme.spacing.s)
         .frame(width: Self.width)
         .glassPopover(theme.surface3)
         .environment(\.sduiParent, "folders.list")
@@ -155,7 +185,7 @@ private struct FolderListView: View {
     }
 
     private var index: Int {
-        cursor.flatMap { id in list.rows.firstIndex { $0.id == id } } ?? 0
+        cursor.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
     }
 
     private func label(_ row: FolderList.Row) -> String {
@@ -173,17 +203,17 @@ private struct FolderListView: View {
     }
 
     private func openMenu(_ row: FolderList.Row) {
-        RowMenu.popUp(row.item.item.menu, at: anchor.view, danger: theme.dangerInk) { choose($0, row) }
+        RowMenu.popUp(menu(row), at: anchor.view, theme: theme, slot: AgentsSection.foldersSlot) { choose($0, row) }
     }
 
     private func move(_ by: Int) {
-        let next = min(max(index + by, 0), list.rows.count - 1)
-        if list.rows.indices.contains(next) { cursor = list.rows[next].id }
+        let next = min(max(index + by, 0), rows.count - 1)
+        if rows.indices.contains(next) { cursor = rows[next].id }
     }
 
     private func handle(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
-        let row = list.rows.indices.contains(index) ? list.rows[index] : nil
+        let row = rows.indices.contains(index) ? rows[index] : nil
         switch event.keyCode {
         case 53: close()
         case 36, 76: row.map(act)
@@ -220,14 +250,10 @@ private struct FolderRowView: View {
                     .foregroundStyle(row.item.action ? theme.text2 : theme.foreground)
                     .lineLimit(1)
                     .truncationMode(.label)
-                ForEach(row.item.badges, id: \.text) { badge in
-                    if badge.tone == nil {
-                        Text("· \(badge.text)").foregroundStyle(theme.muted).fixedSize()
-                    } else {
-                        BadgeLabel(text: badge.text, tone: theme.tone(badge.tone)).fixedSize()
-                    }
-                }
                 Spacer(minLength: 0)
+                ForEach(row.item.badges, id: \.text) { badge in
+                    Text(badge.text).foregroundStyle(theme.tone(badge.tone) ?? theme.muted).fixedSize()
+                }
                 if let count = row.item.item.detail {
                     Text(count)
                         .foregroundStyle(theme.muted)

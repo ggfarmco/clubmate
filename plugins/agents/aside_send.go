@@ -103,6 +103,8 @@ func (a *app) answerQuestion(rec record) (int, bool) {
 	switch {
 	case an.AskDoc != "":
 		return a.askAnswerNumber(parent, an)
+	case an.Option == "":
+		return 0, false
 	case an.Elicitation != "":
 		if _, _, ok := parent.pendingChoice(an.Elicitation, an.Field); !ok {
 			return 0, false

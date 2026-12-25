@@ -46,7 +46,7 @@ func (w *wiki) renderViews(ctx context.Context, u *workspaceUI, f viewsFrame) er
 			if id == f.selected {
 				over, query = f.over, f.find
 			}
-			m := w.pageData(ctx, f.ws, f.projects, f.stores[row.Project], row, projectPages(f.listed, row.Project), over, query)
+			m := w.pageData(ctx, f.ws, f.projects, f.stores[row.Project], row, f.listed, over, query, true)
 			if over.history {
 				w.historyData(ctx, f.stores[row.Project], &m, f.change, f.collapse)
 			}

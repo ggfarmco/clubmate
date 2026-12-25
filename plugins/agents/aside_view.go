@@ -22,7 +22,6 @@ const (
 	actAsideKeep   = "asideKeep"
 	actAsideClose  = "asideClose"
 	actAsideHide   = "asideHide"
-	actAsideForked = "asideForked"
 
 	asideFullKey   = "cmd+shift+\\"
 	asideParentKey = "cmd+["
@@ -33,7 +32,6 @@ const (
 	asideFullNode   = "asideFull"
 	asideKeepNode   = "asideKeep"
 	asideCloseNode  = "asideClose"
-	asideNextNode   = "asideNext"
 	asideForkedNode = "forked"
 
 	readOnlyBadge     = "read-only"
@@ -47,13 +45,11 @@ const (
 	forkedQuestion    = "Forked from the question · Claude read everything the session knew"
 	forkedAskDoc      = "Forked from the ask doc · Claude read everything the session knew"
 	forkedPassage     = "Forked from a passage · Claude read everything the session knew"
-	forkedFromLabel   = "forked from "
 	asideFullIcon     = "arrow.up.left.and.arrow.down.right"
 	asideBesideIcon   = "arrow.down.right.and.arrow.up.left"
 	asideKeepIcon     = "tray.and.arrow.down"
 	asideCloseIcon    = "xmark"
 	asideParentIcon   = "arrow.turn.up.left"
-	asideForkedIcon   = "arrow.branch"
 	asideOptionPrefix = "Option · "
 	pinnedAsks        = " asks"
 	otherOption       = "Other"
@@ -200,14 +196,8 @@ func (a *app) askArmed(ctx context.Context, workspaceID string, s *session, item
 
 func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
 	rec := s.snapshot()
-	switch ev.Action {
-	case actAsideNext:
+	if ev.Action == actAsideNext {
 		return a.nextAside(ctx, ev.WorkspaceID, rec.ID)
-	case actAsideForked:
-		if a.session(rec.ForkedFrom) == nil {
-			return nil
-		}
-		return a.openSession(ctx, ev.WorkspaceID, rec.ForkedFrom)
 	}
 	if !rec.isAside() {
 		return nil
@@ -319,16 +309,6 @@ func (a *app) keepAside(ctx context.Context, s *session) error {
 	return err
 }
 
-func (a *app) liveAsides(parent string) int {
-	n := 0
-	for _, c := range a.asides(parent) {
-		if !c.snapshot().closed() {
-			n++
-		}
-	}
-	return n
-}
-
 func asideHeader(sc screen) sdui.Node {
 	rec := sc.View.Session
 	sid := rec.ID
@@ -338,9 +318,6 @@ func asideHeader(sc screen) sdui.Node {
 		badges = append([]sdui.HeaderBadge{{Text: needsYouBadge, Tone: statusTones[statusWaiting], Waits: true}}, badges...)
 	}
 	var buttons []sdui.Node
-	if turnActive(rec) {
-		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/stop", "Stop", "stop.fill"), actStop), sdui.VariantGhost), stopKey))
-	}
 	buttons = append(buttons, sdui.WithRest(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+sendBackButtonNode, sendBackLabel, sendBackIcon), actSendBackOpen), sdui.VariantPrimary), sendBackKey)))
 	if sc.Beside {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideFullNode, asideFullLabel, asideFullIcon), actAsideFull), sdui.VariantGhost), asideFullKey))
@@ -386,16 +363,4 @@ func forkedBlock(rec record) sdui.Node {
 	}
 	rows = append(rows, sdui.MutedText(asideOptionPrefix+an.Option))
 	return sdui.WithID(sdui.Card("", asideIcon, rows...), id)
-}
-
-func asideNextButton(sid string, n int) sdui.Node {
-	label := asideNextLabel
-	if n > 1 {
-		label = fmt.Sprintf(asidesNextLabel, n)
-	}
-	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideNextNode, label, asideIcon), actAsideNext), sdui.VariantGhost), asideNextKey)
-}
-
-func forkedFromButton(sid, title string) sdui.Node {
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideForkedNode, forkedFromLabel+title, asideForkedIcon), actAsideForked), sdui.VariantGhost)
 }

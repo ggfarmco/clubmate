@@ -57,7 +57,7 @@ var helpFacts = [][2]string{
 	{"Trust", "a graph with steps runs once you trust its steps in this repo; changing a step or the wiring untrusts it"},
 	{"Budget", "a run stops after maxTurns agent turns (default 20; turns you start by writing to a node don't count) or maxSteps steps (default 50)"},
 	{"Needs you", "a step's command outside the allow list, or an edge past its round cap, waits for you"},
-	{"Runs", "edges between agents are triggers and show in Triggers; stopping a run deletes them"},
+	{"Runs", "edges between agents are triggers; stopping a run deletes them"},
 }
 
 func edgeOn(kinds ...string) func(*Graph) bool {

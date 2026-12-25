@@ -202,7 +202,7 @@ func askTool(ag agent.Agent) string {
 	return ""
 }
 
-func (a *app) liveAgentsWithout(sessions []*session, has func(agentsapi.Can) bool) []string {
+func liveAgentsWithout(sessions []*session, has func(agentsapi.Can) bool) []string {
 	var out []string
 	for _, s := range sessions {
 		rec := s.snapshot()

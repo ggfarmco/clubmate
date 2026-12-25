@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
@@ -150,7 +151,7 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 		}
 		return w.locateCmd(ctx, cmd, args)
 	case cmdid.WikiReveal:
-		if !cmd.ByUser(factoryapi.PluginID) {
+		if !cmd.ByUser(factoryapi.PluginID, backlogapi.PluginID) {
 			return nil, errRevealUser
 		}
 		var args pageArgs
@@ -365,7 +366,7 @@ func homePage(pages []Page) (Page, bool) {
 			return pages[i], true
 		}
 	}
-	id, ok := firstPage(folderItems("", "", pages, nil, false, true))
+	id, ok := firstPage(folderItems("", "", pages, nil, false, true, time.Time{}))
 	if !ok {
 		return Page{}, false
 	}

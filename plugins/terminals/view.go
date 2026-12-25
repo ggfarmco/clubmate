@@ -32,7 +32,7 @@ func sidebarView(terminals []terminal, selected string, now time.Time) sdui.Node
 	} else {
 		body = sdui.List("terminals", items, selected)
 	}
-	return sdui.VStack(sdui.Button("new", "New terminal", "plus"), body)
+	return body
 }
 
 func mainView(terminals []terminal, selected string) sdui.Node {

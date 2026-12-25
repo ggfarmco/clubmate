@@ -41,6 +41,46 @@ struct SettingsPageRowsKey: PreferenceKey {
     }
 }
 
+enum WorkspaceSettingsLevel: Equatable {
+    case overview
+    case folders
+    case list(WorkspacePage)
+    case object(WorkspacePage)
+
+    init(_ place: WorkspaceSettingsPlace) {
+        self = switch (place.page, place.row) {
+        case (nil, WorkspaceSettingsPlace.folders): .folders
+        case (nil, _): .overview
+        case (.processes, _): .object(.processes)
+        case (let page?, nil): .list(page)
+        case (let page?, _): .object(page)
+        }
+    }
+
+    var page: WorkspacePage? {
+        switch self {
+        case .overview, .folders: nil
+        case .list(let page), .object(let page): page
+        }
+    }
+
+    var slot: String? {
+        switch self {
+        case .overview, .folders: nil
+        case .list(let page): "\(page.section).sidebar"
+        case .object(let page): "\(page.section).main"
+        }
+    }
+
+    var back: WorkspaceSettingsLevel? {
+        switch self {
+        case .overview: nil
+        case .folders, .list, .object(.processes): .overview
+        case .object(let page): .list(page)
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class SettingsNavigator {
@@ -56,6 +96,14 @@ final class SettingsNavigator {
     private(set) var finds = 0
     private(set) var arrivals = 0
     private(set) var shortcutsQuery: String?
+    private(set) var workspace: String?
+    private(set) var level = WorkspaceSettingsLevel.overview
+    private(set) var row: String?
+    private(set) var wanted: String?
+    private(set) var sheets: String?
+    var sidebarHidden = TestMode.defaults.bool(forKey: SettingsNavigator.sidebarKey) {
+        didSet { TestMode.defaults.set(sidebarHidden, forKey: Self.sidebarKey) }
+    }
     var insidePlugin = false
     var addedFonts: [String] = []
     var query = "" {
@@ -68,6 +116,13 @@ final class SettingsNavigator {
     @ObservationIgnored let router = FocusRouter()
     @ObservationIgnored private var lastQuery = ""
     @ObservationIgnored private var shown = SettingsPageRows()
+    @ObservationIgnored private var requested = false
+    @ObservationIgnored var finding = false
+    @ObservationIgnored weak var watched: WorkspaceUIStore?
+    @ObservationIgnored private var actedAt: ContinuousClock.Instant?
+
+    private static let sidebarKey = "settingsSidebarHidden"
+    private static let actWindow = Duration.seconds(5)
 
     static let sidebarSlot = "settings.sidebar"
 
@@ -77,7 +132,12 @@ final class SettingsNavigator {
         router.main = Self.sidebarSlot
     }
 
-    var showsPluginPage: Bool { page.drawnByPlugin && shown.controls.isEmpty }
+    var showsPluginPage: Bool { drawnSlot != nil && (page == .workspace || shown.controls.isEmpty) }
+
+    var drawnSlot: String? {
+        if page == .workspace { return level.slot }
+        return page.drawnByPlugin ? page.plugins.first.map(SettingsPage.slot(plugin:)) : nil
+    }
 
     var searching: Bool { !SettingsSearch.words(query).isEmpty }
 
@@ -89,6 +149,11 @@ final class SettingsNavigator {
         leaveSearch()
         if page != request.page { shown = SettingsPageRows() }
         page = request.page
+        if let place = request.workspace {
+            workspace = place.workspace
+            requested = true
+        }
+        if page == .workspace { enter(request.workspace.map(WorkspaceSettingsLevel.init) ?? .overview, wanted: request.workspace?.page == nil ? nil : request.workspace?.row) }
         focus = nil
         landing = request.anchor
         reveal = nil
@@ -97,6 +162,62 @@ final class SettingsNavigator {
             open.insert(Self.fold(request.page, group))
         }
         register(shown)
+    }
+
+    func opened(in active: String?) {
+        if !requested || workspace == nil { workspace = active }
+    }
+
+    func closed() {
+        requested = false
+        sheets = nil
+    }
+
+    func watchAgain() async {
+        guard let store = watched, !store.watchedPages.isEmpty else { return }
+        let pages = store.watchedPages
+        store.watchedPages = []
+        await store.screenSent()
+        if watched === store, store.watchedPages.isEmpty { store.watchedPages = pages }
+    }
+
+    func enter(_ level: WorkspaceSettingsLevel, row: String? = nil, wanted: String? = nil) {
+        if self.level != level { shown = SettingsPageRows() }
+        self.level = level
+        self.row = row
+        self.wanted = wanted
+        focus = nil
+        insidePlugin = false
+    }
+
+    func found(_ row: String?) {
+        wanted = nil
+        guard let page = level.page else { return }
+        enter(row == nil ? .list(page) : .object(page), row: row)
+    }
+
+    @discardableResult
+    func back() -> Bool {
+        guard page == .workspace, let back = level.back else { return false }
+        enter(back)
+        leavePlugin()
+        return true
+    }
+
+    func acted(in workspace: String, holding: @escaping @MainActor () -> Bool) {
+        let now = ContinuousClock.now
+        actedAt = now
+        sheets = workspace
+        Task {
+            try? await Task.sleep(for: Self.actWindow)
+            if actedAt == now, !holding() { sheets = nil }
+        }
+    }
+
+    var actedNow: Bool { actedAt.map { ContinuousClock.now - $0 < Self.actWindow } ?? false }
+
+    func sheetClosed() {
+        sheets = nil
     }
 
     func show(_ page: SettingsPage) {
@@ -108,6 +229,7 @@ final class SettingsNavigator {
     }
 
     func land(_ entry: SettingsSearchEntry) {
+        if let place = entry.workspace { return show(SettingsRequest(workspace: place)) }
         if entry.anchor == entry.page.pageAnchor { return show(entry.page) }
         if let group = entry.group { open.insert(Self.fold(entry.page, group)) }
         show(SettingsRequest(entry.page, anchor: entry.anchor))
@@ -132,7 +254,14 @@ final class SettingsNavigator {
 
     func find() {
         if query.isEmpty { query = lastQuery }
+        finding = sidebarHidden
+        sidebarHidden = false
         finds += 1
+    }
+
+    func toggleSidebar() {
+        if !sidebarHidden { leaveSearch() }
+        sidebarHidden.toggle()
     }
 
     func leaveSearch() {
@@ -181,8 +310,8 @@ final class SettingsNavigator {
     }
 
     func enterPlugin(otherwise next: @escaping @MainActor () -> Void) {
-        guard let plugin = page.plugins.first else { return }
-        let slot = SettingsPage.slot(plugin: plugin)
+        guard let slot = drawnSlot else { return }
+        blur()
         router.request(slot)
         Task {
             try? await Task.sleep(for: .milliseconds(50))
@@ -195,7 +324,7 @@ final class SettingsNavigator {
     }
 
     func stepPage(_ step: Int) {
-        let order = [SettingsPage.thisMac] + topics + [.plugins]
+        let order = [SettingsPage.thisMac] + (workspace == nil ? [] : [.workspace]) + topics + [.plugins]
         guard let index = order.firstIndex(of: page), order.indices.contains(index + step) else { return }
         show(order[index + step])
     }
@@ -211,7 +340,10 @@ final class SettingsNavigator {
         guard let focus else { return move(to: step > 0 ? controls[0] : controls[controls.count - 1]) }
         if focus.control != nil {
             guard let index = controls.firstIndex(where: { $0.row == focus.row && $0.name == focus.control }) else { return }
-            guard controls.indices.contains(index + step) else { return }
+            guard controls.indices.contains(index + step) else {
+                if page == .workspace, level == .folders { blur() }
+                return
+            }
             return move(to: controls[index + step])
         }
         let rows = shown.rows
@@ -219,6 +351,11 @@ final class SettingsNavigator {
         let place = { (ref: SettingsControlRef) in rows.firstIndex(of: ref.row) ?? 0 }
         guard let next = step > 0 ? controls.first(where: { place($0) >= at }) : controls.last(where: { place($0) < at }) else { return }
         move(to: next)
+    }
+
+    func stepIn(otherwise next: @escaping @MainActor () -> Void) {
+        let last = shown.controls.last.map { SettingsFocus(row: $0.row, control: $0.name) }
+        if last == nil || focus == last { enterPlugin(otherwise: next) } else { stepControl(1) }
     }
 
     func adjust(_ step: Int) -> Bool {

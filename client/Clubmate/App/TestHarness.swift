@@ -559,7 +559,7 @@ final class TestHarness {
         let name = String(describing: type(of: window))
         if window.sheetParent != nil { return "sheet" }
         if name.contains("Popover") { return "popover" }
-        if window.identifier?.rawValue.hasPrefix("com_apple_SwiftUI_Settings") == true { return "settings" }
+        if window.isSettings { return "settings" }
         if window is NSPanel { return "panel" }
         return "window"
     }
@@ -657,7 +657,6 @@ struct TestProbe: NSViewRepresentable {
         view.idealWidth = idealWidth
         view.lineHeight = lineHeight
         view.menuItems = menu
-        view.isHidden = context.environment.testProbesHidden
     }
 }
 
@@ -715,7 +714,7 @@ struct SDUIProbe: ViewModifier {
         var seen = Set<String>()
         let items = node.type == "tree" ? node.treeItems().flatMap(\.visibleItems) : node.items()
         let entries = items.flatMap(\.menu).filter { seen.insert($0.action).inserted }
-        return entries.isEmpty ? nil : entries.map { LayoutMenuItem(title: $0.label, destructive: $0.confirm != nil) }
+        return entries.isEmpty ? nil : entries.map(\.layout)
     }
 }
 

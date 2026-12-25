@@ -39,6 +39,7 @@ struct VoiceButton: View {
             .buttonStyle(VoicePressStyle(
                 press: {
                     if voice.muted, !voice.active { return voice.setMuted(false) }
+                    if case .swallow = app.voicePress() { return }
                     voice.press(at: ProcessInfo.processInfo.systemUptime)
                 },
                 release: { voice.release(at: ProcessInfo.processInfo.systemUptime) }
@@ -76,7 +77,7 @@ struct VoiceButton: View {
             return "Voice mode for \(modeTitle) is asleep: \(why). Click or ⌥Space to wake it; × or ⌥⇧Space turns it off"
         }
         if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off\n\(app.voiceSettings.privacy)" }
-        return "Talk to Clubmate: click, or hold ⌥Space; in a message field it dictates; ⌥⇧Space turns voice mode on for the agent session in view"
+        return "Talk to Clubmate: click, or hold ⌥Space; in a text field it dictates; ⌥⇧Space turns voice mode on for the agent session in view"
     }
 
     @ViewBuilder
@@ -117,37 +118,72 @@ struct VoicePressStyle: ButtonStyle {
 
 @MainActor
 final class VoiceHotkeys {
+    enum Press {
+        case pass
+        case swallow
+        case talk(VoiceController)
+    }
+
     static let spaceKeyCode: UInt16 = 49
     static let escapeKeyCode: UInt16 = 53
     static let muteKeyCode: UInt16 = 46
     static let meetMuteKeyCode: UInt16 = 2
     static let quietKeyCode: UInt16 = 12
 
-    private let target: @MainActor () -> VoiceController?
+    private let press: @MainActor () -> Press
+    private let dictation: @MainActor () -> VoiceController?
     private let conversation: @MainActor () -> VoiceController?
     private let toggle: @MainActor () -> Bool
     private var monitor: Any?
     private var held: VoiceController?
-    private var toggleHeld = false
+    private var swallowed: Set<UInt16> = []
 
     init(
-        target: @escaping @MainActor () -> VoiceController?,
+        press: @escaping @MainActor () -> Press,
+        dictation: @escaping @MainActor () -> VoiceController?,
         conversation: @escaping @MainActor () -> VoiceController? = { nil },
         toggle: @escaping @MainActor () -> Bool = { false }
     ) {
-        self.target = target
+        self.press = press
+        self.dictation = dictation
         self.conversation = conversation
         self.toggle = toggle
     }
 
     func install() {
         guard monitor == nil else { return }
+        LocalEvents.first = { [weak self] event in self?.cancelsDictation(event) == true }
         monitor = LocalEvents.monitor([.keyDown, .keyUp]) { [weak self] event in self?.handle(event) == true }
         if TestMode.current { TestHarness.shared.voiceKeys = { [weak self] in self?.handle($0) == true } }
     }
 
+    private func cancelsDictation(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.keyCode == Self.escapeKeyCode else { return false }
+        if event.isARepeat, swallowed.contains(event.keyCode) { return true }
+        let modifiers = Self.modifiers(event)
+        guard modifiers.isEmpty || held != nil && modifiers == .option, let voice = dictation() else { return false }
+        swallowed.insert(event.keyCode)
+        voice.cancel()
+        if let held {
+            self.held = nil
+            swallowed.insert(Self.spaceKeyCode)
+            held.release(at: event.timestamp)
+        }
+        return true
+    }
+
+    private static func modifiers(_ event: NSEvent) -> NSEvent.ModifierFlags {
+        event.modifierFlags.intersection([.command, .control, .option, .shift])
+    }
+
     func handle(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if cancelsDictation(event) { return true }
+        let modifiers = Self.modifiers(event)
+        if swallowed.contains(event.keyCode) {
+            if event.type == .keyDown, event.isARepeat { return true }
+            swallowed.remove(event.keyCode)
+            if event.type == .keyUp { return true }
+        }
         if event.keyCode == Self.escapeKeyCode {
             guard event.type == .keyDown, modifiers.isEmpty, let voice = conversation() else { return false }
             return voice.escape()
@@ -162,25 +198,31 @@ final class VoiceHotkeys {
         }
         guard event.keyCode == Self.spaceKeyCode else { return false }
         if event.type == .keyUp {
-            if toggleHeld {
-                toggleHeld = false
-                return true
-            }
             guard let voice = held else { return false }
             held = nil
             voice.release(at: event.timestamp)
             return true
         }
-        if held != nil || toggleHeld { return true }
-        guard event.type == .keyDown, !event.isARepeat else { return false }
+        if event.isARepeat { return held != nil }
+        if let voice = held {
+            held = nil
+            voice.release(at: event.timestamp)
+        }
         if modifiers == [.option, .shift] {
             guard toggle() else { return false }
-            toggleHeld = true
+            swallowed.insert(event.keyCode)
             return true
         }
-        guard modifiers == .option, let voice = target() else { return false }
-        held = voice
-        voice.press(at: event.timestamp)
+        guard modifiers == .option else { return false }
+        switch press() {
+        case .pass:
+            return false
+        case .swallow:
+            swallowed.insert(event.keyCode)
+        case .talk(let voice):
+            held = voice
+            voice.press(at: event.timestamp)
+        }
         return true
     }
 }

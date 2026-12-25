@@ -6,7 +6,15 @@ public enum ShellRules {
     }
 
     public static func newTarget(place: Place, picked: String) -> ShellNew {
-        guard place == .sidebar, !picked.isEmpty, picked != AgentsSection.id else { return .session }
-        return .plugin(picked)
+        guard !picked.isEmpty, picked != AgentsSection.id else { return .session }
+        return place == .sidebar || place == .main && ownNew.contains(picked) ? .plugin(picked) : .session
+    }
+
+    private static let ownNew: Set<String> = [FactorySection.id, "wiki", "backlog"]
+}
+
+extension WorkspaceUIStore {
+    public var newTarget: ShellNew {
+        ShellRules.newTarget(place: place, picked: place == .sidebar ? screens.tree : front)
     }
 }

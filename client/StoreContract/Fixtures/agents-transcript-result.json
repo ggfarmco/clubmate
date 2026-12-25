@@ -219,7 +219,7 @@
     {
       "text": "Claude",
       "title": "Agent",
-      "help": "Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)"
+      "help": "Chosen when the session started. Another agent: right-click + › New session in… (⌃⌘N)"
     },
     {
       "text": "Ask when done",

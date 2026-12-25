@@ -188,13 +188,13 @@ func repoOwner(id string) (string, bool) {
 	return owner, true
 }
 
-func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, children []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) sdui.TreeItem {
+func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, children []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool) sdui.TreeItem {
 	rec := *row.Rec
 	folded, ok := collapsed[expandPrefix+rec.ID]
 	item.HasChildren = true
 	item.Expanded = ok && !folded || !ok && !rec.closed()
 	if item.Expanded {
-		item.Children = repoItems(rec, entries, children, kids, collapsed, now, path, oldest)
+		item.Children = repoItems(rec, entries, children, kids, collapsed, now, path)
 	}
 	if rec.closed() {
 		return item
@@ -221,7 +221,7 @@ func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, childre
 	return item
 }
 
-func repoItems(rec record, entries []repoEntry, children []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) []sdui.TreeItem {
+func repoItems(rec record, entries []repoEntry, children []sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool) []sdui.TreeItem {
 	byID := make(map[string]sessionRow, len(children))
 	for _, kid := range children {
 		byID[kid.Rec.ID] = kid
@@ -232,7 +232,7 @@ func repoItems(rec record, entries []repoEntry, children []sessionRow, kids map[
 		item := sdui.TreeItem{ID: repoPrefix + rec.ID + ":" + e.repo.Path, Action: true}
 		if found, ok := byID[e.repo.Session]; ok {
 			kid = &found
-			item = nestedItem(found, kids, collapsed, now, path, oldest)
+			item = nestedItem(found, kids, collapsed, now, path)
 			delete(byID, found.Rec.ID)
 		}
 		look := lookOf(e, kid, now)
@@ -244,7 +244,7 @@ func repoItems(rec record, entries []repoEntry, children []sessionRow, kids map[
 		_, ok := byID[kid.Rec.ID]
 		return !ok
 	})
-	return append(items, runItems(rest, rec.ID, kids, collapsed, now, path, oldest)...)
+	return append(items, runItems(rest, rec.ID, kids, collapsed, now, path)...)
 }
 
 func (a *app) repoCrumb(s *session) *repoCrumb {

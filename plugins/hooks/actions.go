@@ -138,7 +138,7 @@ func (a *app) ownTrigger(ctx context.Context, workspace, id string) (trigger, er
 	for _, t := range all {
 		if t.ID == id {
 			if !t.ours() {
-				return trigger{}, fmt.Errorf("trigger %s was not made on the Hooks screen; change it in Triggers", id)
+				return trigger{}, fmt.Errorf("trigger %s was not made on the Hooks screen; ask an agent to change it", id)
 			}
 			return t, nil
 		}

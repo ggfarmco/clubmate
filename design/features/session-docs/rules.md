@@ -85,6 +85,8 @@ Boards (a PNG next to each `.dc.html`; all on one page in `boards.html`, built f
 
 ## Handoff
 
+Changed by card #60 (Dec 2026): on the Mac, Materials took the place of the header chip and of the ▤ Docs button. `laterDocsChip`, `laterDocsNode` and `sdui.HeaderDocs` are gone; the header has `sdui.HeaderMaterials`, and the list is `plugins/agents/rules_materials.go` (`docs/agents.md` § Materials of a session). The column Today below is the state of 1 Dec 2026.
+
 The plugin decides every state and word above and sends them as fields; the Mac, the iPhone and the iPad only draw them, with one behaviour (CLAUDE.md). The Shown earlier list is new plugin state: it must survive a plugin and a core restart (stored with the session record, like `openOnSelect` and `docsLater` today).
 
 | Part | Today | Change |

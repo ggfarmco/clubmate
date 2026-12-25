@@ -13,13 +13,6 @@ public struct UsageWindow: Sendable, Equatable {
             }
         }
 
-        public var spaced: String {
-            switch self {
-            case .fiveHour: "5 h"
-            case .sevenDay: "7 d"
-            }
-        }
-
         public var title: String {
             switch self {
             case .fiveHour: "5-hour limit"
@@ -50,38 +43,23 @@ public struct UsageWindow: Sendable, Equatable {
         "\(kind.short) \(used)%"
     }
 
-    public var barLabel: String {
-        "\(kind.spaced) \(used)%"
-    }
-
     public static let shownFrom = 75
 
     public var shown: Bool {
         used >= Self.shownFrom || status != .allowed
     }
 
-    public func resetLabel(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
-        reset(now: now, calendar: calendar, style: .short)
-    }
-
     public func detail(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
-        "\(kind.title): \(used)% used, resets \(reset(now: now, calendar: calendar, style: .long))"
+        "\(kind.title): \(used)% used, resets \(reset(now: now, calendar: calendar))"
     }
 
-    private enum ResetStyle { case short, long }
-
-    private func reset(now: Date, calendar: Calendar, style: ResetStyle) -> String {
+    private func reset(now: Date, calendar: Calendar) -> String {
         let locale = calendar.locale ?? .autoupdatingCurrent
         let time = resetsAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
         let weekday = resetsAt.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated))
-        switch style {
-        case .short:
-            return resetsAt.timeIntervalSince(now) < 24 * 3600 ? time : weekday
-        case .long:
-            if calendar.isDate(resetsAt, inSameDayAs: now) { return "today at \(time)" }
-            if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(resetsAt, inSameDayAs: tomorrow) { return "tomorrow at \(time)" }
-            return "\(weekday) at \(time)"
-        }
+        if calendar.isDate(resetsAt, inSameDayAs: now) { return "today at \(time)" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(resetsAt, inSameDayAs: tomorrow) { return "tomorrow at \(time)" }
+        return "\(weekday) at \(time)"
     }
 }
 

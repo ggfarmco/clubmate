@@ -88,13 +88,24 @@ func (a *app) activitiesOf(ctx context.Context, workspaceID string) []contract.A
 		page(runPrefix+r.ID, cmp.Or(r.Title, r.Graph+" #"+strconv.Itoa(r.Number)), graphsIcon, state)
 	}
 	for _, d := range a.graphs.Pages(ctx, workspaceID) {
-		page(graphPrefix+d.Name, cmp.Or(d.Title, d.Name), graphsIcon, contract.StateRunning)
+		page(graphPrefix+d.Name, cmp.Or(d.Title, d.Name), graphsIcon, contract.StateDone)
 	}
 	gates, _ := a.knownGates(ctx)
 	for _, g := range gates {
-		page(gatePrefix+g.ID, cmp.Or(g.Point, g.ID), gatesIcon, contract.StateRunning)
+		page(gatePrefix+g.ID, cmp.Or(g.Point, g.ID), gatesIcon, a.gateActivityState(workspaceID, g.ID))
 	}
 	return out
+}
+
+func (a *app) gateActivityState(workspaceID, gate string) string {
+	landings := a.gateLandings(workspaceID, gate)
+	switch {
+	case a.trustNeeds.waiting(workspaceID, gate), slices.ContainsFunc(landings, func(l gateLanding) bool { return l.State == gateStateNeedsMe }):
+		return contract.StateNeedsYou
+	case len(landings) > 0:
+		return contract.StateRunning
+	}
+	return contract.StateDone
 }
 
 func (a *app) publishActivities(workspaceID string) {

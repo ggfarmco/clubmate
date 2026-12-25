@@ -87,7 +87,7 @@ func graphItem(g graphFile, untrusted bool) sdui.TreeItem {
 	case g.Error != "":
 		item.Icon, item.Tone, item.Detail = "xmark.circle", "danger", "invalid"
 	case untrusted:
-		item.Tone, item.Detail = "warning", "untrusted"
+		item.Tone, item.Detail, item.PhoneTone = "warning", "untrusted", g.Builtin
 	case g.Builtin:
 		item.Detail = "built in"
 	case g.User:

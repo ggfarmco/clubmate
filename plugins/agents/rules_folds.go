@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -147,18 +149,19 @@ type foldStep struct {
 }
 
 type foldFacts struct {
-	Closed closedIndex
-	rows   map[string]sessionRow
-	up     map[string]string
-	kids   map[string][]sessionRow
-	runs   map[string]string
-	under  map[string]string
+	index macIndex
+	asks  map[string]bool
+	rows  map[string]sessionRow
+	up    map[string]string
+	kids  map[string][]sessionRow
+	runs  map[string]string
+	under map[string]string
 }
 
-func foldFactsOf(l listRows, runs []agentsapi.RunRow, closed closedIndex) foldFacts {
+func foldFactsOf(l listRows, runs []agentsapi.RunRow, mac macIndex) foldFacts {
 	byRun := runsByID(runs)
 	index := infoIndex(l.infos)
-	f := foldFacts{Closed: closed, rows: make(map[string]sessionRow, len(l.recs)), up: map[string]string{}, runs: map[string]string{}, under: map[string]string{}}
+	f := foldFacts{index: mac, asks: asksOf(inboxOf(l.infos)), rows: make(map[string]sessionRow, len(l.recs)), up: map[string]string{}, runs: map[string]string{}, under: map[string]string{}}
 	for _, info := range l.infos {
 		if info.Kind == kindRun && info.RowUnder != "" {
 			f.under[info.ID] = info.RowUnder
@@ -215,24 +218,47 @@ func (row sessionRow) listGroup() (key, fold string) {
 }
 
 func (f foldFacts) over(id string) []foldStep {
+	steps, sources := f.path(id), f.index.sourceRows(f.asks)
+	for i, step := range steps {
+		steps[i].Key = cmp.Or(sources[step.Row], step.Key)
+	}
+	return steps
+}
+
+func (f foldFacts) path(id string) []foldStep {
 	page := strings.HasPrefix(id, runPrefix)
 	if lander, ok := f.under[runOf(id)]; page && ok {
-		return append(f.over(lander), f.parent(lander))
+		return append(f.path(lander), f.parent(lander))
 	}
+	needs := foldStep{Row: groupPrefix + inboxNeedsKey, Key: inboxFoldKey, Open: true}
+	entry := runPrefix + runOf(id)
 	if page {
+		if f.asks[entry] {
+			return []foldStep{needs}
+		}
 		id = f.runs[runOf(id)]
 	}
 	row, ok := f.rows[id]
 	if !ok {
-		return nil
+		return f.index.stepsToRun(entry, f.asks)
 	}
 	var steps []foldStep
+	home := func(first ...foldStep) []foldStep {
+		slices.Reverse(steps)
+		return append(first, steps...)
+	}
 	seen := map[string]bool{}
 	for {
 		rec := row.Rec
 		seen[rec.ID] = true
-		if rec.Run != nil && !page {
-			steps = append(steps, foldStep{Row: runPrefix + rec.Run.ID, Key: expandPrefix + runPrefix + rec.Run.ID})
+		if f.asks[rec.ID] && !page {
+			return home(needs)
+		}
+		if run := runPrefix + runID(*rec); rec.Run != nil && !page {
+			steps = append(steps, foldStep{Row: run, Key: expandPrefix + run})
+			if f.asks[run] {
+				return home(needs)
+			}
 		}
 		page = false
 		parent, nested := f.up[rec.ID]
@@ -245,8 +271,11 @@ func (f foldFacts) over(id string) []foldStep {
 		row = f.rows[parent]
 		steps = append(steps, f.parent(parent))
 	}
-	slices.Reverse(steps)
-	return append(f.group(row), steps...)
+	u := f.index.byRoot[row.Rec.ID]
+	if u == nil {
+		u = macUnitOf(row.Rec, nil, nil, closedIndex{})
+	}
+	return home(f.index.stepsTo(u, f.asks)...)
 }
 
 func (f foldFacts) parent(id string) foldStep {
@@ -262,30 +291,25 @@ func (f foldFacts) asides(parent string) int {
 	return n
 }
 
-func (f foldFacts) group(row sessionRow) []foldStep {
-	rec := row.Rec
-	switch {
-	case rec.closed():
-		var out []foldStep
-		for _, key := range f.Closed.opens(rec.ID) {
-			if !strings.HasPrefix(key, expandPrefix) {
-				out = append(out, foldStep{Row: groupPrefix + key, Key: key})
-			}
-		}
-		return out
-	case rec.restricted():
-		return nil
-	}
-	key, fold := row.listGroup()
-	return []foldStep{{Row: groupPrefix + key, Key: fold, Open: true}}
-}
-
 func unfolds(steps []foldStep, collapsed map[string]bool) map[string]bool {
 	out := map[string]bool{}
 	for _, step := range steps {
 		folded, stored := collapsed[step.Key]
 		if folded || !stored && !step.Open {
 			out[step.Key] = false
+		}
+	}
+	if len(steps) > 0 {
+		maps.Copy(out, closedLists(collapsed, steps[0].Key))
+	}
+	return out
+}
+
+func closedLists(collapsed map[string]bool, but string) map[string]bool {
+	out := map[string]bool{}
+	for _, key := range macLists {
+		if folded, ok := collapsed[string(key)]; string(key) != but && ok && !folded {
+			out[string(key)] = true
 		}
 	}
 	return out

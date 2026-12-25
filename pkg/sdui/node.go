@@ -42,6 +42,7 @@ type Item struct {
 	Footer      string      `json:"footer,omitempty"`
 	Activity    string      `json:"activity,omitempty"`
 	HiddenOn    string      `json:"hiddenOn,omitempty"`
+	PhoneOnly   bool        `json:"phoneOnly,omitempty"`
 	Dot         string      `json:"dot,omitempty"`
 	Lead        string      `json:"lead,omitempty"`
 	Excerpt     string      `json:"excerpt,omitempty"`
@@ -115,14 +116,18 @@ type ListFilter struct {
 }
 
 type MenuEntry struct {
-	Action       string `json:"action"`
-	Label        string `json:"label"`
-	Confirm      string `json:"confirm,omitempty"`
-	Key          string `json:"key,omitempty"`
-	Disabled     bool   `json:"disabled,omitempty"`
-	Divider      bool   `json:"divider,omitempty"`
-	Destructive  bool   `json:"destructive,omitempty"`
-	ClientAction string `json:"clientAction,omitempty"`
+	Action       string      `json:"action"`
+	Label        string      `json:"label"`
+	Confirm      string      `json:"confirm,omitempty"`
+	Key          string      `json:"key,omitempty"`
+	Disabled     bool        `json:"disabled,omitempty"`
+	Divider      bool        `json:"divider,omitempty"`
+	Destructive  bool        `json:"destructive,omitempty"`
+	ClientAction string      `json:"clientAction,omitempty"`
+	Item         string      `json:"item,omitempty"`
+	Plain        bool        `json:"plain,omitempty"`
+	Children     []MenuEntry `json:"children,omitempty"`
+	Now          string      `json:"now,omitempty"`
 }
 
 type Changes struct {
@@ -163,11 +168,22 @@ type TreeItem struct {
 	Add         *TreeAdd      `json:"add,omitempty"`
 	Caption     string        `json:"caption,omitempty"`
 	Block       *TreeBlock    `json:"block,omitempty"`
-	Marks       []RowMark     `json:"marks,omitempty"`
 	Offer       string        `json:"offer,omitempty"`
 	Thin        bool          `json:"thin,omitempty"`
 	Activity    string        `json:"activity,omitempty"`
 	Waits       *TreeWaits    `json:"waits,omitempty"`
+	Second      string        `json:"second,omitempty"`
+	Count       int           `json:"count,omitempty"`
+	OpensList   bool          `json:"opensList,omitempty"`
+	Lines       int           `json:"lines,omitempty"`
+	MenuOff     []string      `json:"menuOff,omitempty"`
+	PhoneTone   bool          `json:"phoneTone,omitempty"`
+}
+
+type TreeRoot struct {
+	Path   string   `json:"path"`
+	Name   string   `json:"name"`
+	Asides []string `json:"asides,omitempty"`
 }
 
 type TreeWaits struct {
@@ -179,23 +195,6 @@ type TreeBlock struct {
 	Tone string `json:"tone"`
 	Fill bool   `json:"fill,omitempty"`
 }
-
-type RowMark struct {
-	ID     string `json:"id"`
-	Icon   string `json:"icon"`
-	Text   string `json:"text,omitempty"`
-	State  string `json:"state,omitempty"`
-	Action string `json:"action"`
-	Label  string `json:"label"`
-}
-
-const (
-	MarkQuiet = "quiet"
-	MarkFull  = "full"
-	MarkFront = "front"
-	MarkKeys  = "keys"
-	MarkStart = "start"
-)
 
 type TreeDock struct {
 	ID        string     `json:"id"`
@@ -456,6 +455,7 @@ type ComposerProps struct {
 	Attach      []string
 	Attachments []Attachment
 	Running     bool
+	Stops       bool
 	Steers      bool
 	Docked      bool
 	Disabled    bool
@@ -508,6 +508,7 @@ const (
 	InsetPage    = "page"
 	InsetHang    = "hang"
 	InsetReading = "reading"
+	InsetColumn  = "column"
 	InsetEvent   = "event"
 )
 
@@ -652,6 +653,16 @@ func WithSelectedIn(n Node, row string) Node {
 	return n
 }
 
+func WithRowMenu(n Node, entries ...MenuEntry) Node {
+	n.Props["rowMenu"] = entries
+	return n
+}
+
+func WithSubmenus(n Node, entries ...MenuEntry) Node {
+	n.Props["submenus"] = entries
+	return n
+}
+
 func WithPickLocal(n Node) Node {
 	n.Props["pickLocal"] = true
 	return n
@@ -675,6 +686,13 @@ func WithInboxCap(n Node, cap int) Node {
 func WithTreeDock(n Node, dock []TreeDock) Node {
 	if len(dock) > 0 {
 		n.Props["dock"] = dock
+	}
+	return n
+}
+
+func WithTreeRoots(n Node, roots []TreeRoot) Node {
+	if len(roots) > 0 {
+		n.Props["roots"] = roots
 	}
 	return n
 }
@@ -809,6 +827,7 @@ type DocumentProps struct {
 	Ask       string
 	Action    string
 	Offline   bool
+	Column    int
 }
 
 func Document(id string, p DocumentProps) Node {
@@ -822,6 +841,9 @@ func Document(id string, p DocumentProps) Node {
 	}
 	if p.Offline {
 		props["offline"] = true
+	}
+	if p.Column != 0 {
+		props["column"] = p.Column
 	}
 	return Node{Type: "document", ID: id, Props: props}
 }
@@ -1491,20 +1513,6 @@ type HeaderContext struct {
 	Tone string `json:"tone,omitempty"`
 }
 
-type HeaderDocs struct {
-	ID     string      `json:"id"`
-	Action string      `json:"action"`
-	Label  string      `json:"label"`
-	Help   string      `json:"help,omitempty"`
-	Items  []HeaderDoc `json:"items"`
-}
-
-type HeaderDoc struct {
-	Label string `json:"label"`
-	Value string `json:"value"`
-	Help  string `json:"help,omitempty"`
-}
-
 type HeaderBack struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
@@ -1522,7 +1530,6 @@ type HeaderProps struct {
 	Error          string
 	Details        []HeaderDetail
 	Context        *HeaderContext
-	Docs           *HeaderDocs
 	Compact        bool
 	Sessions       []HeaderSession
 	SessionsAction string
@@ -1536,6 +1543,13 @@ type HeaderProps struct {
 	TitleLines     int
 	KeysIn         *HeaderKeysIn
 	Number         string
+	Menu           []MenuEntry
+	Materials      *HeaderMaterials
+}
+
+type HeaderMaterials struct {
+	Session string `json:"session"`
+	Waiting int    `json:"waiting,omitempty"`
 }
 
 type HeaderKeysIn struct {
@@ -1566,9 +1580,6 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	if p.Context != nil {
 		props["context"] = *p.Context
 	}
-	if p.Docs != nil {
-		props["docs"] = *p.Docs
-	}
 	if p.Compact {
 		props["compact"] = true
 	}
@@ -1592,6 +1603,12 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if p.KeysIn != nil {
 		props["keysIn"] = *p.KeysIn
+	}
+	if len(p.Menu) > 0 {
+		props["menu"] = p.Menu
+	}
+	if p.Materials != nil {
+		props["materials"] = *p.Materials
 	}
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
@@ -1683,6 +1700,10 @@ func ToolCard(id string, p ToolCardProps) Node {
 func Card(tone, icon string, children ...Node) Node {
 	props := withOptional(map[string]any{}, "tone", tone)
 	return Node{Type: "card", Props: withOptional(props, "icon", icon), Children: children}
+}
+
+func WithQuiet(n Node) Node {
+	return withProp(n, "quiet", true)
 }
 
 const (
@@ -1840,6 +1861,9 @@ func Composer(id string, p ComposerProps) Node {
 	}
 	if p.Running {
 		props["running"] = true
+	}
+	if p.Stops {
+		props["stops"] = true
 	}
 	if p.Steers {
 		props["steers"] = true
@@ -2014,6 +2038,10 @@ func WithIconOnly(n Node) Node {
 	return withProp(n, "iconOnly", true)
 }
 
+func WithHiddenButton(n Node) Node {
+	return withProp(n, "hidden", true)
+}
+
 func WithRest(n Node) Node {
 	return withProp(n, "rest", true)
 }
@@ -2103,6 +2131,10 @@ func WithError(n Node, caption string) Node {
 
 func WithAutosave(n Node) Node {
 	return withProp(n, "autosave", true)
+}
+
+func WithPhoneOnly(n Node) Node {
+	return withProp(n, "phoneOnly", true)
 }
 
 func WithLive(n Node) Node {

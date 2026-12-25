@@ -87,15 +87,7 @@ public struct PaletteWorktree: Hashable, Sendable {
     }
 
     public static func rows(in tree: SDUINode?) -> [PaletteWorktree] {
-        func visit(_ items: [SDUITreeItem]) -> [PaletteWorktree] {
-            items.flatMap { item in
-                var rows: [PaletteWorktree] = []
-                if let root = RowSplit.worktree(item.id), root.hasPrefix("/") { rows.append(PaletteWorktree(path: root, name: item.item.label)) }
-                return rows + visit(item.children)
-            }
-        }
-        var seen = Set<String>()
-        return visit(tree?.treeItems() ?? []).filter { seen.insert($0.path).inserted }
+        AgentsSection.roots(tree).map { PaletteWorktree(path: $0.path, name: $0.name) }
     }
 }
 
@@ -121,17 +113,19 @@ public enum PaletteAction: Hashable, Sendable {
     case openDoc
     case pairDevice
     case capture
+    case materials
     case editor(String)
     case folder(FolderAction, String)
     case quitNvim(String)
     case closeTerminal(String)
+    case session(String)
 
     public static let pairCommand = "remote.pair"
 
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture,
+        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture, .materials,
     ]
 
     public init?(entryID: String) {
@@ -145,6 +139,8 @@ public enum PaletteAction: Hashable, Sendable {
             self = .quitNvim(root)
         } else if let id = entryID.dropPrefix("close-terminal:") {
             self = .closeTerminal(id)
+        } else if let id = entryID.dropPrefix("session:") {
+            self = .session(id)
         } else if let id = entryID.dropPrefix("editor:") {
             self = .editor(id)
         } else if let rest = entryID.dropPrefix("folder:"), let colon = rest.firstIndex(of: ":"), let action = FolderAction(rawValue: String(rest[..<colon])) {
@@ -165,6 +161,7 @@ public enum PaletteAction: Hashable, Sendable {
         case .folder(let action, let path): "folder:\(action.rawValue):\(path)"
         case .quitNvim(let root): "quit-nvim:\(root)"
         case .closeTerminal(let id): "close-terminal:\(id)"
+        case .session(let id): "session:\(id)"
         case .toggleSidebar: "toggle-sidebar"
         case .toggleChat: "toggle-chat"
         case .hideChat: "hide-chat"
@@ -183,12 +180,13 @@ public enum PaletteAction: Hashable, Sendable {
         case .openDoc: "open-doc"
         case .pairDevice: "pair-device"
         case .capture: "capture"
+        case .materials: "materials"
         }
     }
 }
 
 extension CommandPalette {
-    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], running: PaletteRunning = PaletteRunning(), pluginKeys: [String: String] = [:], label: (Shortcut) -> String? = { $0.labels.first }) -> [PaletteEntry] {
+    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, materials: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], running: PaletteRunning = PaletteRunning(), session: SDUINode? = nil, pluginKeys: [String: String] = [:], label: (Shortcut) -> String? = { $0.labels.first }) -> [PaletteEntry] {
         let commandEntries = commands.filter { !$0.hidden && $0.running }.map {
             PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginKeys[$0.id] ?? pluginName($0, sections: sections))
         }
@@ -199,10 +197,24 @@ extension CommandPalette {
         let chatEntries = (chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: label(AppShortcuts.toggleChat) ?? "")] : []) + (hideChat ? [PaletteEntry(id: PaletteAction.hideChat.entryID, title: "Hide chat column", detail: "")] : [])
         let sidebarEntries = sidebar ? [PaletteEntry(id: PaletteAction.toggleSidebar.entryID, title: "Toggle sidebar", detail: label(AppShortcuts.toggleSidebar) ?? "")] : []
         let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: label(AppShortcuts.openDoc) ?? "")] : []
-        let captureEntries = commands.contains { $0.id == CaptureAsk.look } ? [PaletteEntry(id: PaletteAction.capture.entryID, title: "Capture a thought", detail: label(AppShortcuts.capture) ?? "")] : []
+        let captureEntries = [PaletteEntry(id: PaletteAction.capture.entryID, title: "Quick session", detail: label(AppShortcuts.capture) ?? "")]
+        let materialsEntries = materials ? [PaletteEntry(id: PaletteAction.materials.entryID, title: "Materials", detail: "Answers and documents of this session")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+    }
+
+    public static func sessionMenu(_ header: SDUINode?) -> [(title: String, entry: SDUIMenuEntry)] {
+        guard let header, header.headerMaterials != nil else { return [] }
+        return header.titleMenu.flatMap { entry in
+            entry.children.isEmpty ? [(entry.label, entry)] : entry.children.filter { !$0.action.hasPrefix(folderActions) }.map { ("\(entry.label) › \($0.label)", $0) }
+        }.filter { !$0.1.disabled }
+    }
+
+    private static let folderActions = "folder."
+
+    private static func sessionEntries(_ header: SDUINode?) -> [PaletteEntry] {
+        sessionMenu(header).map { PaletteEntry(id: PaletteAction.session($0.entry.id).entryID, title: $0.title, detail: header?.string("title") ?? "") }
     }
 
     private static func runningEntries(_ running: PaletteRunning) -> [PaletteEntry] {

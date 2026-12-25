@@ -11,35 +11,6 @@
       },
       "children": [
         {
-          "type": "stack",
-          "props": {
-            "direction": "horizontal"
-          },
-          "children": [
-            {
-              "type": "text",
-              "props": {
-                "style": "muted",
-                "text": "6 open"
-              }
-            },
-            {
-              "type": "spacer"
-            },
-            {
-              "type": "button",
-              "id": "newTask",
-              "props": {
-                "action": "newOpen",
-                "icon": "plus",
-                "iconOnly": true,
-                "label": "New task",
-                "variant": "ghost"
-              }
-            }
-          ]
-        },
-        {
           "type": "textField",
           "id": "search",
           "props": {
@@ -84,6 +55,7 @@
                         "detail": "#3",
                         "id": "3",
                         "label": "Fix the crash",
+                        "lines": 2,
                         "menu": [
                           {
                             "action": "open-session",
@@ -96,34 +68,23 @@
                             "label": "Take back"
                           },
                           {
-                            "action": "status.todo",
+                            "action": "status",
                             "divider": true,
-                            "label": "Move to Todo"
+                            "label": "Status"
                           },
                           {
-                            "action": "status.idea",
-                            "label": "Move to Idea"
-                          },
-                          {
-                            "action": "status.not-now",
-                            "label": "Move to Not now"
+                            "action": "priority",
+                            "label": "Priority",
+                            "now": "priority.normal"
                           },
                           {
                             "action": "done",
-                            "label": "Mark Done"
+                            "divider": true,
+                            "label": "Done"
                           },
                           {
                             "action": "openWay.wont-do",
-                            "label": "Won't Do…"
-                          },
-                          {
-                            "action": "priority.high",
-                            "divider": true,
-                            "label": "Priority High"
-                          },
-                          {
-                            "action": "priority.low",
-                            "label": "Priority Low"
+                            "label": "Won't do"
                           },
                           {
                             "action": "delete",
@@ -135,10 +96,11 @@
                       },
                       {
                         "activity": "backlog:task/8",
-                        "detail": "board #8",
+                        "detail": "#8 · board",
                         "help": "On a board · On a board",
                         "id": "8",
                         "label": "On a board",
+                        "lines": 2,
                         "menu": [
                           {
                             "action": "open-card",
@@ -148,31 +110,28 @@
                           {
                             "action": "openWay.return",
                             "key": "x",
-                            "label": "Return to backlog…"
+                            "label": "Return to backlog"
+                          },
+                          {
+                            "action": "priority",
+                            "divider": true,
+                            "label": "Priority",
+                            "now": "priority.normal"
                           },
                           {
                             "action": "openWay.done",
                             "divider": true,
-                            "label": "Mark Done…"
+                            "label": "Done"
                           },
                           {
                             "action": "openWay.wont-do",
-                            "label": "Won't Do…"
-                          },
-                          {
-                            "action": "priority.high",
-                            "divider": true,
-                            "label": "Priority High"
-                          },
-                          {
-                            "action": "priority.low",
-                            "label": "Priority Low"
+                            "label": "Won't do"
                           },
                           {
                             "action": "openWay.delete",
                             "destructive": true,
                             "divider": true,
-                            "label": "Delete…"
+                            "label": "Delete"
                           }
                         ]
                       }
@@ -188,10 +147,10 @@
                     "children": [
                       {
                         "activity": "backlog:task/1",
-                        "detail": "#1",
-                        "icon": "exclamationmark.2",
+                        "detail": "#1 · High · release",
                         "id": "1",
                         "label": "Plan the release",
+                        "lines": 2,
                         "menu": [
                           {
                             "action": "openWay.start",
@@ -201,38 +160,32 @@
                           {
                             "action": "openWay.discuss",
                             "key": "t",
-                            "label": "Discuss first…"
+                            "label": "Discuss"
                           },
                           {
                             "action": "openWay.send",
                             "key": "f",
-                            "label": "Send to board…"
+                            "label": "Send to board"
                           },
                           {
-                            "action": "status.idea",
+                            "action": "status",
                             "divider": true,
-                            "label": "Move to Idea"
+                            "label": "Status",
+                            "now": "status.todo"
                           },
                           {
-                            "action": "status.not-now",
-                            "label": "Move to Not now"
+                            "action": "priority",
+                            "label": "Priority",
+                            "now": "priority.high"
                           },
                           {
                             "action": "done",
-                            "label": "Mark Done"
+                            "divider": true,
+                            "label": "Done"
                           },
                           {
                             "action": "openWay.wont-do",
-                            "label": "Won't Do…"
-                          },
-                          {
-                            "action": "priority.normal",
-                            "divider": true,
-                            "label": "Priority Normal"
-                          },
-                          {
-                            "action": "priority.low",
-                            "label": "Priority Low"
+                            "label": "Won't do"
                           },
                           {
                             "action": "delete",
@@ -254,6 +207,7 @@
                         "detail": "#7",
                         "id": "7",
                         "label": "Discussed",
+                        "lines": 2,
                         "menu": [
                           {
                             "action": "open-discussion",
@@ -263,39 +217,33 @@
                           {
                             "action": "openWay.end-discussion",
                             "key": "x",
-                            "label": "End discussion…"
+                            "label": "End discussion"
                           },
                           {
-                            "action": "status.idea",
+                            "action": "status",
                             "divider": true,
-                            "label": "Move to Idea"
+                            "label": "Status",
+                            "now": "status.todo"
                           },
                           {
-                            "action": "status.not-now",
-                            "label": "Move to Not now"
+                            "action": "priority",
+                            "label": "Priority",
+                            "now": "priority.normal"
                           },
                           {
                             "action": "done",
-                            "label": "Mark Done"
+                            "divider": true,
+                            "label": "Done"
                           },
                           {
                             "action": "openWay.wont-do",
-                            "label": "Won't Do…"
-                          },
-                          {
-                            "action": "priority.high",
-                            "divider": true,
-                            "label": "Priority High"
-                          },
-                          {
-                            "action": "priority.low",
-                            "label": "Priority Low"
+                            "label": "Won't do"
                           },
                           {
                             "action": "openWay.delete",
                             "destructive": true,
                             "divider": true,
-                            "label": "Delete…"
+                            "label": "Delete"
                           }
                         ]
                       }
@@ -311,10 +259,10 @@
                     "children": [
                       {
                         "activity": "backlog:task/2",
-                        "detail": "#2",
-                        "icon": "arrow.down",
+                        "detail": "#2 · Low",
                         "id": "2",
                         "label": "Write the docs",
+                        "lines": 2,
                         "menu": [
                           {
                             "action": "openWay.start",
@@ -324,38 +272,32 @@
                           {
                             "action": "openWay.discuss",
                             "key": "t",
-                            "label": "Discuss first…"
+                            "label": "Discuss"
                           },
                           {
                             "action": "openWay.send",
                             "key": "f",
-                            "label": "Send to board…"
+                            "label": "Send to board"
                           },
                           {
-                            "action": "status.todo",
+                            "action": "status",
                             "divider": true,
-                            "label": "Move to Todo"
+                            "label": "Status",
+                            "now": "status.idea"
                           },
                           {
-                            "action": "status.not-now",
-                            "label": "Move to Not now"
+                            "action": "priority",
+                            "label": "Priority",
+                            "now": "priority.low"
                           },
                           {
                             "action": "done",
-                            "label": "Mark Done"
+                            "divider": true,
+                            "label": "Done"
                           },
                           {
                             "action": "openWay.wont-do",
-                            "label": "Won't Do…"
-                          },
-                          {
-                            "action": "priority.high",
-                            "divider": true,
-                            "label": "Priority High"
-                          },
-                          {
-                            "action": "priority.normal",
-                            "label": "Priority Normal"
+                            "label": "Won't do"
                           },
                           {
                             "action": "delete",
@@ -380,37 +322,32 @@
                         "detail": "#5",
                         "id": "5",
                         "label": "Closed as not_now",
+                        "lines": 2,
                         "menu": [
                           {
                             "action": "openWay.send",
                             "key": "f",
-                            "label": "Send to board…"
+                            "label": "Send to board"
                           },
                           {
-                            "action": "status.todo",
+                            "action": "status",
                             "divider": true,
-                            "label": "Move to Todo"
+                            "label": "Status",
+                            "now": "status.not-now"
                           },
                           {
-                            "action": "status.idea",
-                            "label": "Move to Idea"
+                            "action": "priority",
+                            "label": "Priority",
+                            "now": "priority.normal"
                           },
                           {
                             "action": "done",
-                            "label": "Mark Done"
+                            "divider": true,
+                            "label": "Done"
                           },
                           {
                             "action": "openWay.wont-do",
-                            "label": "Won't Do…"
-                          },
-                          {
-                            "action": "priority.high",
-                            "divider": true,
-                            "label": "Priority High"
-                          },
-                          {
-                            "action": "priority.low",
-                            "label": "Priority Low"
+                            "label": "Won't do"
                           },
                           {
                             "action": "delete",
@@ -440,6 +377,44 @@
                     "hasChildren": true,
                     "id": "group:wont_do",
                     "label": "Won't do"
+                  }
+                ],
+                "submenus": [
+                  {
+                    "action": "status",
+                    "children": [
+                      {
+                        "action": "status.todo",
+                        "label": "Todo"
+                      },
+                      {
+                        "action": "status.idea",
+                        "label": "Idea"
+                      },
+                      {
+                        "action": "status.not-now",
+                        "label": "Not now"
+                      }
+                    ],
+                    "label": "Status"
+                  },
+                  {
+                    "action": "priority",
+                    "children": [
+                      {
+                        "action": "priority.high",
+                        "label": "High"
+                      },
+                      {
+                        "action": "priority.normal",
+                        "label": "Normal"
+                      },
+                      {
+                        "action": "priority.low",
+                        "label": "Low"
+                      }
+                    ],
+                    "label": "Priority"
                   }
                 ]
               }

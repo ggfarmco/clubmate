@@ -73,6 +73,7 @@ func newApp() *app {
 		Mu:             &a.mu,
 		Items:          a.triggers,
 		Noun:           "trigger",
+		Address:        func(id string) string { return triggerActivityID(sectionID, id) },
 		Sessions:       func(ctx context.Context, ws string) ([]agentsapi.Session, error) { return a.sessions(ctx, ws) },
 		Workspaces:     func(ctx context.Context) ([]pluginsdk.Workspace, error) { return a.workspaces(ctx) },
 		Commands:       func(ctx context.Context) (map[string]string, error) { return agentcall.CommandTitles(ctx, a.host) },

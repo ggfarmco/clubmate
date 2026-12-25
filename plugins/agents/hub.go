@@ -500,7 +500,7 @@ func (a *app) markHubSeen(ctx context.Context, s *session, told hubTold) {
 func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 	a.hubFeedMu.Lock()
 	defer a.hubFeedMu.Unlock()
-	home, err := a.home(ctx, workspaceID)
+	_, home, err := a.workspaceHome(ctx, workspaceID)
 	if errors.Is(err, errNoFolder) {
 		return
 	}

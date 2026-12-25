@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -31,7 +32,14 @@ const (
 	elicitSendKey     = "cmd+return"
 	onCardText        = "%s asks you: answer on the card"
 	docOnCard         = "Open the doc on the card"
+	askingHead        = "%s is asking"
+	signInHead        = "%s needs you to sign in"
+	ownAnswer         = "Your own answer"
 )
+
+func askingCard(tone, icon string, head sdui.Node, rows ...sdui.Node) sdui.Node {
+	return sdui.WithQuiet(sdui.Card(tone, icon, append([]sdui.Node{head}, rows...)...))
+}
 
 func elicitationCard(sc screen, en *entry) sdui.Node {
 	el := en.Elicitation
@@ -44,27 +52,34 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if en.Response != nil || !sc.Pending[en.ID] {
 		return sdui.MutedText(elicitationOutcome(en) + " · " + texts.FirstLine(el.Message))
 	}
-	id := elicitationNode(sc.View.Session.ID, en.ID)
+	id, who := elicitationNode(sc.View.Session.ID, en.ID), agentLabel(sc.View.Session.Agent)
 	if el.Mode == acp.ElicitationURL {
 		open := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/open", "Open in browser", "safari"), actElicitOpen), "primary")
 		decline := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", "Decline", ""), actElicitDecline), "ghost")
-		return sdui.Form(id, sdui.Card(cardTone, "person.badge.key.fill", sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
+		return sdui.Form(id, askingCard(cardTone, "person.badge.key.fill", askingTitle(fmt.Sprintf(signInHead, who)), sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
 	}
 	if sc.OnCard == en.ID {
-		return sdui.Card(cardTone, "questionmark.bubble.fill", sdui.Text(fmt.Sprintf(onCardText, agentLabel(sc.View.Session.Agent))))
+		return askingCard(cardTone, askAskingIcon, askingTitle(fmt.Sprintf(onCardText, who)))
 	}
-	children := []sdui.Node{sdui.Text(el.Message)}
+	var children []sdui.Node
+	if lead := questionLead(*el); lead != "" {
+		children = append(children, sdui.Text(lead))
+	}
 	if docs := askDocButtons(id, en.AskDocs); len(docs) > 0 {
 		children = append(children, sdui.WithGap(sdui.VStack(docs...), questionGap/2))
 	}
 	children = append(children, sdui.FitScroll(sdui.WithGap(sdui.VStack(fieldNodes(id, el.Fields, sc.Prefills[en.ID], sc.Asides, en.ID)...), questionGap)))
-	submit := sdui.WithVariant(sdui.Button(id+"/submit", formLabels.Send, ""), "primary")
-	if !answersOnPick(el.Fields) {
-		submit = sdui.WithShortcut(submit, elicitSendKey)
-	}
+	submit := sdui.WithShortcut(sdui.WithVariant(sdui.Button(id+"/submit", formLabels.Send, ""), "primary"), elicitSendKey)
 	skip := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", formLabels.Skip, ""), actElicitDecline), "ghost")
-	children = append(children, sdui.HStack(submit, skip, sdui.WithShort(sdui.MutedText(formLabels.SkipHint), formLabels.SkipHintShort)))
-	form := sdui.WithAction(sdui.Form(id, sdui.Card(cardTone, "questionmark.bubble.fill", children...)), actElicitation)
+	foot := []sdui.Node{sdui.MutedText(formLabels.SkipHintShort), skip}
+	switch own, picks := ownAnswerOf(id, *el); {
+	case !picks || len(sc.Prefills[en.ID]) > 0:
+		foot = append(foot, submit)
+	case own != "":
+		foot = append(foot, sdui.WithShowsWith(submit, own))
+	}
+	children = append(children, sdui.HStack(foot...))
+	form := sdui.WithAction(sdui.Form(id, askingCard(cardTone, askAskingIcon, askingTitle(fmt.Sprintf(askingHead, who)), children...)), actElicitation)
 	if el.NeedsAnswer {
 		form = sdui.WithNeedsAny(form, fieldIDs(id, el.Fields))
 	}
@@ -72,6 +87,30 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
 	}
 	return sdui.WithDock(form)
+}
+
+func askingTitle(text string) sdui.Node {
+	return sdui.WithTone(sdui.StrongText(text), cardTone)
+}
+
+func ownAnswerOf(id string, el elicitation) (field string, picks bool) {
+	i := singleChoice(el.Fields)
+	if i < 0 || len(el.asked()) != 1 {
+		return "", false
+	}
+	if other := otherField(id, el.Fields, el.Fields[i]); other != nil {
+		field = other.ID
+	}
+	return field, true
+}
+
+func questionLead(el elicitation) string {
+	fields := el.asked()
+	lead := agentsapi.AskLead(el.Message, fieldsAsk(fields))
+	if len(fields) == 1 && lead == fields[0].Description {
+		return ""
+	}
+	return lead
 }
 
 func asksWithDocs(en *entry) bool {
@@ -233,6 +272,11 @@ func fieldNodes(id string, fields []elicitField, prefill map[int]elicitPrefill, 
 			asides.apply(&p, func(value string) string { return elicitAsideMark(entry, i, value) })
 			if questions > 1 {
 				p.Number, p.Open = number, number == 1
+			} else if f.Description != "" {
+				p.Title = ""
+			}
+			if p.Other != nil {
+				p.Other.Placeholder = ownAnswer
 			}
 			c := sdui.Choice(fid, p)
 			if i == single {

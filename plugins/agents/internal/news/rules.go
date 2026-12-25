@@ -146,7 +146,7 @@ func SessionRow(s Session) (Row, bool) {
 	}
 	result := ""
 	switch {
-	case s.End == statusError && !s.Stopped && !s.Continues && !s.Service:
+	case Failed(s.End, s.Stopped, s.Continues) && !s.Service:
 		result, r.Group, r.Text = "error", GroupBroken, "stopped with an error"
 		if s.Error != "" {
 			r.Text += ": " + clip(oneLine(s.Error), textMax)
@@ -163,6 +163,10 @@ func SessionRow(s Session) (Row, bool) {
 		r.Rev = s.ID + "/" + result
 	}
 	return r, true
+}
+
+func Failed(end string, stopped, continues bool) bool {
+	return end == statusError && !stopped && !continues
 }
 
 func RunRow(run Run) (Row, bool) {

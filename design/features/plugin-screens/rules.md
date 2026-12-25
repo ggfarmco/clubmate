@@ -115,6 +115,8 @@ After `:qa` or Quit nvim the row is under Not started and the main area shows "n
 
 ## Name tags
 
+Changed by card #60 (Dec 2026): the panes have a page header of 48 pt in place of name tags (`client/Clubmate/Windows/PageHeader.swift`; the session's header is in `docs/agents.md` § Status). The table below is the set of 10 Dec.
+
 | Place | At rest | Open adds |
 |---|---|---|
 | Session on Agents | Mark with state dot, ring (with % when it has the keys), a badge that waits for the user | Title, repos pill, the other badges, Stop, docs, nvim (⌘J) |

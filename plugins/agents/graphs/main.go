@@ -587,7 +587,7 @@ func (a *app) selectTrigger(ctx context.Context, workspace, trigger string) erro
 	if _, err := a.host.UIEvent(ctx, pluginsdk.UIEvent{WorkspaceID: workspace, Slot: triggersSection + ".sidebar", NodeID: triggersSection, Action: "select", Value: value}); err != nil {
 		return fmt.Errorf("select trigger %s: %w", trigger, err)
 	}
-	return a.host.Focus(ctx, workspace, triggersSection, triggersSection+".main")
+	return a.host.FocusNode(ctx, workspace, triggersSection, triggersSection+".main", trigger)
 }
 
 func (a *app) revealSession(ctx context.Context, workspace, session string, turn int) error {

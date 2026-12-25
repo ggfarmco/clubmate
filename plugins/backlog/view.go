@@ -37,7 +37,6 @@ const (
 	newTitleNode     = "title"
 	noteField        = "note"
 	descriptionField = "description"
-	actNewOpen       = "newOpen"
 	actNewClose      = "newClose"
 	actLinkOpen      = "linkOpen"
 	actSearch        = "search"
@@ -84,6 +83,8 @@ const (
 	linkField        = "linkText"
 	attachNode       = "attachments"
 	cardsNode        = "cards/"
+	headingNode      = "heading-"
+	rowLines         = 2
 	attachField      = "attachText"
 	maxOpenName      = 32
 	lifecycleGap     = 12
@@ -101,7 +102,6 @@ var (
 	groupOrder   = []string{statusInProgress, statusTodo, statusIdea, statusNotNow, statusDone, statusWontDo}
 	statusLabels = map[string]string{statusInProgress: "In progress", statusTodo: "Todo", statusIdea: "Idea", statusNotNow: "Not now", statusDone: "Done", statusWontDo: "Won't do"}
 	statusIcons  = map[string]string{statusInProgress: "play.circle", statusTodo: "circle", statusIdea: "lightbulb", statusNotNow: "moon.zzz", statusDone: "checkmark.circle", statusWontDo: "nosign"}
-	priorityIcon = map[string]string{priorityHigh: "exclamationmark.2", priorityLow: "arrow.down"}
 	priorityText = map[string]string{priorityHigh: "!! High", priorityNormal: "Normal", priorityLow: "↓ Low"}
 	moveTargets  = []string{statusTodo, statusIdea, statusNotNow}
 	priorities   = []string{priorityHigh, priorityNormal, priorityLow}
@@ -146,6 +146,7 @@ type detail struct {
 	pick     agentpick.Pick
 	boards   []backlogapi.Board
 	cards    *factoryapi.Refs
+	pages    []wikiPage
 }
 
 func ownerLabel(owner, title string, stale bool) string {
@@ -221,15 +222,6 @@ func tagRow(tasks []Task, counts map[string]int, filter string) sdui.Node {
 	return row
 }
 
-func sidebarHead(tasks []Task) sdui.Node {
-	add := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("newTask", "New task", "plus"), actNewOpen), sdui.VariantGhost))
-	var head []sdui.Node
-	if len(tasks) > 0 {
-		head = append(head, sdui.MutedText(fmt.Sprintf("%d open", openCount(tasks))))
-	}
-	return sdui.HStack(append(head, sdui.Spacer(), add)...)
-}
-
 func newTaskForm(rev int) sdui.Node {
 	closeButton := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("newClose", "Close", "xmark"), actNewClose), sdui.VariantGhost))
 	form := sdui.VStack(sdui.WithAction(sdui.Form("new", sdui.HStack(sdui.TextField(newTitleNode, "", "New task…"), closeButton)), "add"))
@@ -243,14 +235,13 @@ type rowInfo struct {
 }
 
 func sidebarView(tasks []Task, rows rowInfo, selected string, collapsed map[string]bool, pages map[string]int, formRev int, filter, query string, adding bool) sdui.Node {
-	head := sidebarHead(tasks)
 	if len(tasks) == 0 {
 		if adding {
-			return sdui.VStack(head, newTaskForm(formRev), sdui.Empty("No tasks yet"))
+			return sdui.VStack(newTaskForm(formRev), sdui.Empty("No tasks yet"))
 		}
-		return sdui.VStack(head, sdui.Empty("No tasks yet"))
+		return sdui.VStack(sdui.Empty("No tasks yet"))
 	}
-	top := []sdui.Node{head, sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, query, "Search, or a #number")), actSearch)}
+	top := []sdui.Node{sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, query, "Search, or a #number")), actSearch)}
 	if counts := tagCounts(tasks); len(counts) > 0 {
 		top = append(top, tagRow(tasks, counts, filter))
 	}
@@ -291,7 +282,7 @@ func sidebarView(tasks []Task, rows rowInfo, selected string, collapsed map[stri
 	switch {
 	case pinned >= 0:
 		row := taskItem(tasks[pinned], rows)
-		row.Icon = statusIcons[tasks[pinned].Status]
+		row.Detail += " · " + statusLabels[tasks[pinned].Status]
 		pin := sdui.TreeItem{ID: pinGroup, Label: fmt.Sprintf("Task #%d", number), HasChildren: true, Expanded: true, Action: true, Children: []sdui.TreeItem{row}}
 		groups = append([]sdui.TreeItem{pin}, groups...)
 	case isNumber:
@@ -302,7 +293,7 @@ func sidebarView(tasks []Task, rows rowInfo, selected string, collapsed map[stri
 	if len(groups) == 0 {
 		return sdui.VStack(append(top, sdui.Empty("No tasks match"))...)
 	}
-	return sdui.VStack(append(top, sdui.Scroll(sdui.Tree("tasks", groups, selected)))...)
+	return sdui.VStack(append(top, sdui.Scroll(sdui.WithSubmenus(sdui.Tree("tasks", groups, selected), submenus("", "")...)))...)
 }
 
 func pageRows(rows []sdui.TreeItem, status, selected string, limit int, budget *int) []sdui.TreeItem {
@@ -329,14 +320,22 @@ func pageRows(rows []sdui.TreeItem, status, selected string, limit int, budget *
 }
 
 func taskItem(t Task, rows rowInfo) sdui.TreeItem {
-	item := sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Detail: fmt.Sprintf("#%d", t.ID), Icon: priorityIcon[t.Priority], Menu: taskMenu(t, rows.owners[t.ClaimedBy], rows.boards), Activity: taskActivityID(t.ID)}
+	item := sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Lines: rowLines, Menu: rowMenu(taskMenu(t, rows.owners[t.ClaimedBy], rows.boards)), Activity: taskActivityID(t.ID)}
+	words := []string{fmt.Sprintf("#%d", t.ID)}
+	if t.Priority != priorityNormal && t.Priority != "" {
+		words = append(words, automation.Capitalize(t.Priority))
+	}
 	switch place := t.place(); {
+	case place == nil && len(t.Tags) > 0:
+		words = append(words, t.Tags[0])
 	case place == nil:
 	case place.NeedsYou:
 		item.Badges = []sdui.HeaderBadge{{Text: place.Word, Tone: toneWarning, Help: placeHelp[place.Word] + ", and it asks you"}}
 	default:
-		item.Detail, item.Help = place.Word+" "+item.Detail, t.Title+" · "+placeHelp[place.Word]
+		words = append(words, place.Word)
+		item.Help = t.Title + " · " + placeHelp[place.Word]
 	}
+	item.Detail = strings.Join(words, " · ")
 	return item
 }
 
@@ -361,13 +360,17 @@ func mainView(t *Task, d detail) sdui.Node {
 		return emptyView(d.rev, d.home)
 	}
 	errs := d.errs
-	meta := fmt.Sprintf("#%d · saved", t.ID)
-	if len(errs) > 0 {
-		meta = fmt.Sprintf("#%d · not saved", t.ID)
-	}
 	top := topOf(t, d.owners, d.boards, d.linked)
-	header := sdui.Header(t.Title, sdui.HeaderProps{Icon: statusIcons[t.Status], Meta: meta, Field: "title", Error: errs["title"], State: top.State.header()}, wayButtons(t, d, top)...)
-	header.ID = "heading"
+	state := top.State.header()
+	switch {
+	case len(errs) > 0:
+		state = &sdui.HeaderState{Place: statusLabels[t.Status], Text: "not saved", Tone: toneDanger}
+	case state == nil:
+		state = &sdui.HeaderState{Place: statusLabels[t.Status], Text: "saved"}
+	}
+	menu := taskMenu(*t, d.owners[t.ClaimedBy], len(d.boards) > 0)
+	header := sdui.Header(t.Title, sdui.HeaderProps{Number: fmt.Sprintf("#%d", t.ID), Field: "title", Error: errs["title"], State: state, Menu: menu}, wayButtons(t, d, top)...)
+	header.ID = headingNode + strconv.Itoa(t.ID)
 	status := sdui.Text(statusLabels[t.Status])
 	if t.Status != statusInProgress {
 		statuses := editStatuses
@@ -385,7 +388,6 @@ func mainView(t *Task, d detail) sdui.Node {
 		note = sdui.WithPlain(sdui.WithLines(sdui.TextField(noteField, t.Note, "Note — progress or result, from you or an agent"), noteLines))
 	}
 	fields := []sdui.Node{
-		header,
 		sdui.WithGap(sdui.VStack(
 			sdui.HStack(sdui.MutedText("Status"), status),
 			sdui.HStack(sdui.MutedText("Priority"), sdui.WithPlain(sdui.WithShortcut(sdui.Select("priority", options(priorities, priorityText), t.Priority), "p"))),
@@ -400,7 +402,7 @@ func mainView(t *Task, d detail) sdui.Node {
 			label = "Done editing"
 		}
 		edit := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(actDescribe, label, "pencil"), actDescribe), sdui.VariantGhost), "e")
-		fields = append(fields, sdui.HStack(sdui.Spacer(), edit))
+		fields = append(fields, sdui.HStack(sdui.MutedText("Description"), sdui.Spacer(), edit))
 	}
 	if t.Description != "" && !d.editing {
 		html := describe(t.Description, d.linked, d.cards)
@@ -408,6 +410,7 @@ func mainView(t *Task, d detail) sdui.Node {
 	} else {
 		fields = append(fields, sdui.HStack(sdui.MutedText("Description"), sdui.WithLines(sdui.TextField(descriptionField, t.Description, "Description — markdown"), formLines)))
 	}
+	body := sdui.WithGap(sdui.VStack(fields...), sectionGap)
 	save := "save." + strconv.Itoa(t.ID)
 	if d.noteVer > 0 {
 		save += "." + strconv.Itoa(d.noteVer)
@@ -415,7 +418,7 @@ func mainView(t *Task, d detail) sdui.Node {
 	if d.agreed {
 		save += ".agreed"
 	}
-	children := []sdui.Node{sdui.WithAutosave(sdui.WithAction(sdui.Form("edit", fields...), save)), linksView(t, d)}
+	children := []sdui.Node{sdui.WithAutosave(sdui.WithAction(sdui.Form("edit", header, body), save)), linksView(t, d)}
 	if cards := d.cards.OnTask(t.ID); len(cards) > 0 {
 		children = append(children, cardsView(t.ID, cards))
 	}
@@ -423,7 +426,7 @@ func mainView(t *Task, d detail) sdui.Node {
 	if len(ownerHistory(*t)) >= minLaneMoves {
 		children = append(children, ownerLanes(t, d.owners))
 	}
-	form := sdui.WithInset(sdui.WithGap(sdui.VStack(children...), sectionGap), sdui.InsetHang)
+	form := sdui.WithInset(sdui.WithGap(sdui.VStack(children...), sectionGap), sdui.InsetColumn)
 	form.ID = fmt.Sprintf("task-%d", t.ID)
 	return sdui.Scroll(form)
 }
@@ -585,14 +588,18 @@ func linksView(t *Task, d detail) sdui.Node {
 			Menu:   []sdui.MenuEntry{{Action: actUnlink, Label: "Remove link"}},
 		})
 	}
+	places := placeItems(t, d)
 	title := "Links"
-	if len(items) > 0 {
-		title = fmt.Sprintf("Links · %d", len(items))
+	if n := len(items) + len(places); n > 0 {
+		title = fmt.Sprintf("Links · %d", n)
 	}
 	add := sdui.WithVariant(sdui.WithAction(sdui.Button("linkOpen", "Link", "plus"), actLinkOpen), sdui.VariantGhost)
 	children := []sdui.Node{sdui.HStack(sdui.MutedText(title), sdui.Spacer(), add)}
 	if len(items) > 0 {
 		children = append(children, sdui.List(linksNode, items, ""))
+	}
+	if len(places) > 0 {
+		children = append(children, sdui.List(placesNode, places, ""))
 	}
 	if err := d.errs[linkField]; d.linking || err != "" {
 		field := sdui.WithAction(sdui.TextField(linkField, "", "Link a task — blocks #3, blocked by #5, relates #7"), actLink)

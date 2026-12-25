@@ -165,8 +165,6 @@ EOF
   cm command run cron.add name="Poll CI for main" command=backlog.list every=2h owner=none >/dev/null
   id="$(cm --json command run cron.add name="Weekly release notes" command=agents.new cron="0 9 * * 1" owner=none args='{"title":"Release notes","prompt":"Draft release notes"}' | id_of .id)"
   [[ -n "$id" ]] && cm command run cron.pause id="$id" >/dev/null
-  cm command run triggers.add name="Review finished sessions" on=agents.turn match='{"status":"done"}' command=notify.post args='{"message":"A session finished its turn"}' owner=none >/dev/null
-  cm command run triggers.add name="Tidy done → release" on=event.tidy.done command=agents.new args='{"title":"Release","prompt":"Cut a release"}' owner=none >/dev/null
   cm command run wiki.write page=notify/limits.md summary="Notification limits" \
     content=$'# Notification limits\n\nEach workspace can post **10 notifications a minute**. Posts over the limit fold into one "N more" notification at the end of the window. Questions and permission requests never count.\n\n| Limit | Value |\n|---|---|\n| Per workspace | 10 a minute |\n| All workspaces | 60 a minute |\n\nThe limiter lives in `internal/notify/notify.go` (`Limiter.Allow`).\n' >/dev/null
   cm command run wiki.write page=release/checklist.md summary="Release checklist" \
@@ -297,9 +295,6 @@ step_mac() {
   focus cron
   select_in cron.sidebar jobs "$BRIEF_JOB"
   snap cron "$ROW"
-
-  focus triggers
-  snap triggers "$ROW"
 
   focus wiki
   select_in wiki.sidebar pages clubmate/release/checklist.md

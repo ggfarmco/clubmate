@@ -38,7 +38,7 @@ func TestBacklogWontDo(t *testing.T) {
 		return s.kind("popover") == nil && !s.main().has("wont-do")
 	})
 
-	in.pointer("menu", "tasks#2", "Won't Do…", "--context")
+	in.pointer("menu", "tasks#2", "Won't do", "--context")
 	in.eventually("the row menu opens the field on that task", func() bool { return keyFocus() == "reasonText" })
 	in.pointer("click", "wont-do-2-cancel")
 	in.eventually("cancel closes the popover", func() bool { return in.snapshot().kind("popover") == nil })

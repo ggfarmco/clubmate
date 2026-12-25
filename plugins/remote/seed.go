@@ -13,6 +13,7 @@ import (
 
 const (
 	pushTriggerKey        = "pushTrigger/"
+	pushTriggerName       = "Push to phone"
 	triggersAddCommand    = cmdid.TriggersAdd
 	workspaceCreatedTopic = "workspace.created"
 	workspaceDeletedTopic = "workspace.deleted"
@@ -69,15 +70,19 @@ func (a *app) seedPushTrigger(ctx context.Context, workspace string) error {
 	if seeded, err := a.store.StorageGet(ctx, key, &id); err != nil || seeded {
 		return err
 	}
-	out, err := a.srv.backend.Run(ctx, triggersAddCommand, workspace, pushTriggerArgs())
+	return a.addPushTrigger(ctx, workspace)
+}
+
+func (a *app) addPushTrigger(ctx context.Context, workspace string) error {
+	out, err := a.runTriggers(ctx, triggersAddCommand, workspace, pushTriggerArgs())
 	if err != nil {
-		return fmt.Errorf("%s in %s: %w", triggersAddCommand, workspace, err)
+		return err
 	}
 	var t addedTrigger
 	if err := json.Unmarshal(out, &t); err != nil || t.ID == "" {
 		return fmt.Errorf("%s in %s returned no trigger: %s", triggersAddCommand, workspace, out)
 	}
-	return a.store.StorageSet(ctx, key, t.ID)
+	return a.store.StorageSet(ctx, pushTriggerKey+workspace, t.ID)
 }
 
 func (a *app) retrySeed(ctx context.Context, seed func() error) {
@@ -113,10 +118,10 @@ func (a *app) workspaceEvent(ctx context.Context, ev pluginsdk.Event) {
 	go a.retrySeed(a.ctx, func() error { return a.seedPushTrigger(a.ctx, w.Workspace) })
 }
 
-func pushTriggerArgs() json.RawMessage {
+func pushTriggerArgs() triggerAdd {
 	match, _ := json.Marshal(kindMatch{Kind: pushTriggerKinds})
-	raw, _ := json.Marshal(triggerAdd{
-		Name:     "Push to phone",
+	return triggerAdd{
+		Name:     pushTriggerName,
 		On:       notifyTopic,
 		Match:    string(match),
 		Command:  "remote.push",
@@ -124,6 +129,5 @@ func pushTriggerArgs() json.RawMessage {
 		Owner:    "none",
 		Limit:    pushTriggerLimit,
 		Parallel: true,
-	})
-	return raw
+	}
 }

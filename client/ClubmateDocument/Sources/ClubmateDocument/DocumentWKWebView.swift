@@ -5,6 +5,8 @@ final class DocumentWKWebView: WKWebView {
     private var passing = false
 
     #if os(macOS)
+    weak var page: DocumentController?
+
     override func scrollWheel(with event: NSEvent) {
         guard passesVerticalScroll, !event.modifierFlags.contains(.command) else { return super.scrollWheel(with: event) }
         if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {

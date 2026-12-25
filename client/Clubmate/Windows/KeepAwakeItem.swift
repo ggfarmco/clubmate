@@ -6,7 +6,6 @@ import ClubmateShared
 
 struct KeepAwakeItem: View {
     let model: KeepAwakeModel
-    let barWidth: CGFloat
     let settings: () -> Void
     let openSession: (_ session: String, _ workspace: String) -> Void
 
@@ -22,17 +21,8 @@ struct KeepAwakeItem: View {
     }
 
     private func item(_ state: KeepAwake) -> some View {
-        Group {
-            if state.showsText(barWidth: barWidth) {
-                ViewThatFits(in: .horizontal) {
-                    label(state, text: true)
-                    label(state, text: false)
-                }
-            } else {
-                label(state, text: false)
-            }
-        }
-        .font(theme.uiSmall)
+        GourdGlyph(awake: state.look == .awake, size: 14)
+            .foregroundStyle(glyphColor(state.look))
         .padding(.horizontal, theme.spacing.xs)
         .frame(height: 18)
         .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(open ? theme.pressed : hovering ? theme.hover : .clear))
@@ -55,18 +45,6 @@ struct KeepAwakeItem: View {
         .testMenu("awake", KeepAwakeMenu(state).layout)
     }
 
-    private func label(_ state: KeepAwake, text: Bool) -> some View {
-        HStack(spacing: theme.spacing.xs) {
-            GourdGlyph(awake: state.look == .awake, size: 14)
-                .foregroundStyle(glyphColor(state.look))
-            if text {
-                Text(state.text)
-                    .foregroundStyle(theme.muted)
-                    .fixedSize()
-            }
-        }
-    }
-
     private func glyphColor(_ look: KeepAwake.Look) -> Color {
         switch look {
         case .off: theme.faint
@@ -76,7 +54,7 @@ struct KeepAwakeItem: View {
     }
 
     private func help(_ state: KeepAwake) -> String {
-        [state.detail, model.error].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        [state.on ? state.text : nil, state.detail, model.error].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     private func menu(_ state: KeepAwake) -> NSMenu {

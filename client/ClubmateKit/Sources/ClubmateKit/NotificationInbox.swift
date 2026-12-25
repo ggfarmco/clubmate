@@ -23,7 +23,8 @@ extension InboxEntry {
             date: date,
             since: note.closed ? note.date : nil,
             read: handled,
-            listed: InboxNote.listed(note.listed, session: note.session, viaAgent: note.viaAgent)
+            listed: InboxNote.listed(note.listed, session: note.session, viaAgent: note.viaAgent),
+            workspace: note.workspace
         )
     }
 }

@@ -63,6 +63,7 @@ var (
 		"remote.set-name":             true,
 		"remote.set-colour":           true,
 		"remote.set-title-bar-colour": true,
+		"remote.push-rule":            true,
 	}
 )
 
@@ -301,6 +302,15 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 			return nil, err
 		}
 		return a.status(), nil
+	case "remote.push-rule":
+		if !cmd.ByUser() {
+			return nil, fmt.Errorf("%w: %s", errUnknownCommand, cmd.ID)
+		}
+		var args pushRuleArgs
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return a.pushRule(ctx, cmd.WorkspaceID, args)
 	case "remote.set-port":
 		var args portArgs
 		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {

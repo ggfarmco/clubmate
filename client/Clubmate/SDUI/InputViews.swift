@@ -22,7 +22,6 @@ struct ButtonNodeView: View {
     @Environment(\.paneFocus) private var panes
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysFocused) private var keysFocused
-    @Environment(\.tagButtonHeight) private var tagHeight
     @Environment(\.sduiFlush) private var flush
     @Environment(\.sduiUnderRow) private var underRow
     @Environment(\.sduiWholeLabel) private var wholeLabel
@@ -32,6 +31,12 @@ struct ButtonNodeView: View {
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.formSheet) private var formSheet
+
+    private static func answers(_ shortcut: String?) -> Bool {
+        guard let shortcut, shortcut.hasPrefix("opt+") else { return false }
+        return Int(shortcut.dropFirst(4)) != nil
+    }
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -40,6 +45,8 @@ struct ButtonNodeView: View {
         return KeysScope.owns(combo, inside: keysHandle != nil, focused: keysFocused)
     }
 
+    private var silent: Bool { quietKeys || popover == nil && !formSheet && desk == nil && !Self.answers(node.string("shortcut")) }
+    private var unseen: Bool { node.bool("hidden") == true }
     private var leads: Bool { node.bool("next") == true }
     private var typing: Bool { form?.focusedField != nil }
     private var quiet: Bool { reading && (chatKeys?.held == true || leads && !keysFocused) || (form.map { drafts?.formTyping.elsewhere(than: $0.key) == true || $0.folds && $0.focusedField == nil } ?? false) }
@@ -69,10 +76,12 @@ struct ButtonNodeView: View {
     }
 
     private var button: some View {
-        Button(action: press.click) { chrome }
+        Button(action: press.click) {
+            if unseen { Color.clear.frame(width: 0, height: theme.control) } else { chrome }
+        }
             .buttonStyle(.plain)
             .disabled(disabled && loading == nil)
-            .focusable(!disabled, interactions: .activate)
+            .focusable(!disabled && !unseen, interactions: .activate)
             .focusEffectDisabled()
             .focused($focused)
             .onChange(of: focused) { _, now in
@@ -86,8 +95,9 @@ struct ButtonNodeView: View {
             .onHover { hovering = $0 }
             .keyMonitor(active: combo != nil && (!disabled || press.unanswered) && !popoverShown && ownsKey && !quiet, overTerminals: combo?.passesTerminals == true && !docked, claims: docked || typing ? claim : nil, handle: press.handle)
             .keyMonitor(active: popoverShown, handle: popoverLink.handle)
-            .help(quietKeys ? tooltip : node.string("help") ?? (iconOnly || tagHeight != nil ? tooltip : ""))
+            .help(tooltip)
             .accessibilityLabel(node.string("label") ?? "")
+            .accessibilityHidden(unseen)
             .popover(isPresented: $popoverShown, arrowEdge: .bottom) {
                 if let popoverForm {
                     SDUIPopoverView(form: popoverForm, popover: popoverLink)
@@ -133,10 +143,10 @@ struct ButtonNodeView: View {
     private var flat: Bool { flush && variant == "ghost" }
     private var square: Bool { iconOnly && !(keyCap && keyLabel != nil) }
 
-    private var height: CGFloat { tagHeight ?? (variant == nil ? theme.rowHeight : theme.control) }
+    private var height: CGFloat { variant == nil ? theme.rowHeight : theme.control }
 
     private var tooltip: String {
-        guard quietKeys else { return [node.string("label") ?? "", keyLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " ") }
+        guard silent else { return node.string("help") ?? (iconOnly ? KeyEntryLabel.tooltip(node.string("label") ?? "", key: keyLabel) : "") }
         return KeyEntryLabel.tooltip(node.string("help") ?? title, key: combo?.label ?? hintLabel)
     }
 
@@ -150,9 +160,9 @@ struct ButtonNodeView: View {
                     .lineLimit(1)
             }
         }
-        .font(tagHeight == nil ? theme.ui : theme.uiSmall)
+        .font(theme.ui)
         .foregroundStyle(foreground)
-        .padding(.horizontal, square || flat ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? (variant == nil ? theme : theme.withGutter()).gutter : 7)
+        .padding(.horizontal, square || flat ? 0 : iconOnly ? theme.spacing.s : (variant == nil ? theme : theme.withGutter()).gutter)
         .frame(width: square ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
@@ -177,7 +187,7 @@ struct ButtonNodeView: View {
 
     private var label: some View {
         HStack(spacing: iconOnly ? theme.spacing.s : theme.spacing.m) {
-            if let icon = node.string("icon"), tagHeight == nil || iconOnly {
+            if let icon = node.string("icon") {
                 Image(systemName: SymbolName.resolve(icon))
             }
             if !iconOnly {
@@ -198,7 +208,7 @@ struct ButtonNodeView: View {
             }
             if let keyLabel, keyCap {
                 KeyCapLabel(label: keyLabel, onAccent: variant == "primary")
-            } else if let keyLabel, !iconOnly, tagHeight == nil {
+            } else if let keyLabel, !iconOnly {
                 Text(keyLabel)
                     .font(theme.uiSmall)
                     .foregroundStyle(disabled ? theme.faint : variant == "primary" ? theme.onAccent : theme.muted)
@@ -210,7 +220,7 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { quietKeys || quiet && form?.folds != true ? nil : keyWord }
+    private var keyLabel: String? { silent || quiet && form?.folds != true ? nil : keyWord }
 
     private var hintLabel: String? {
         ShortcutOverrides.shared.label(node.string("hint"), slot: dispatch.slot) ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint
@@ -301,7 +311,7 @@ struct ButtonPress {
         if let open = dispatch.openPage, let target = PageTarget(node.props["openPage"]) { return open(target) }
         if let action = node.string("clientAction"), client?(action) == true { return }
         if let open { return open() }
-        if node.string("opens") == "session", let action = node.string("action"), !HeldKeys.option, let opening = dispatch.opens?() {
+        if node.string("opens") == "session", let action = node.string("action"), !HeldKeys.option || action != AgentsSection.newAction, let opening = dispatch.opens?() {
             return dispatch(node, .named(action, .object(["session": .string(opening.session)])), done: opening.done)
         }
         if let dismiss, node.string("action") == SDUIPopover.dismissAction { return dismiss() }
@@ -610,7 +620,7 @@ struct TextFieldNodeView: View {
                 if now, node.id == sidebarField { treeHold?.land() }
                 if now, caretAtEnd {
                     caretAtEnd = false
-                    DispatchQueue.main.async { moveCaretToEnd() }
+                    DispatchQueue.main.async { FieldCaret.toEnd(of: text) }
                 }
                 if let id = node.id { form?.focus(id, now) }
                 guard !now else { return }
@@ -635,13 +645,6 @@ struct TextFieldNodeView: View {
             .onDisappear {
                 if let id = node.id { form?.focus(id, false) }
             }
-    }
-
-    private func moveCaretToEnd() {
-        for window in NSApp.windows {
-            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor, editor.string == text else { continue }
-            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
-        }
     }
 
     @ViewBuilder
@@ -902,7 +905,8 @@ struct SelectNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysPane) private var keysPane
-    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.sduiPopover) private var popover
+    @Environment(\.formSheet) private var formSheet
 
     private var plain: Bool { node.bool("plain") == true }
 
@@ -925,7 +929,7 @@ struct SelectNodeView: View {
                     .fixedSize()
                 menu
             }
-            if let key, !quietKeys {
+            if let key, popover != nil || formSheet {
                 Text(key)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
@@ -1204,5 +1208,29 @@ struct DecisionField: ViewModifier {
                 handed()
                 focused.wrappedValue = true
             })
+    }
+}
+
+@MainActor
+enum FieldCaret {
+    private static let tries = 25
+    private static let pause = Duration.milliseconds(10)
+
+    @discardableResult
+    static func toEnd(of text: String) -> Bool {
+        var found = false
+        for window in NSApp.windows {
+            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor, editor.string == text else { continue }
+            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+            found = true
+        }
+        return found
+    }
+
+    static func toEndWhenFocused(of text: @MainActor () -> String) async {
+        for _ in 0..<tries {
+            if toEnd(of: text()) { return }
+            try? await Task.sleep(for: pause)
+        }
     }
 }

@@ -183,9 +183,13 @@ func pickedAgent(entries []catalogEntry, id string) catalogEntry {
 	return catalogEntry{}
 }
 
+func newWithButton() sdui.Node {
+	return sdui.WithShortcut(sdui.WithHiddenButton(sdui.WithAction(sdui.Button(newWithNode, pickerLabel, "chevron.down"), actNewWith)), newWithKey)
+}
+
 func (a *app) pickerButton(ctx context.Context, workspaceID string) sdui.Node {
 	st := a.pickerState(workspaceID)
-	button := sdui.WithOpen(sdui.WithShortcut(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(newWithNode, pickerLabel, "chevron.down"), actNewWith), sdui.VariantGhost)), newWithKey), st.open)
+	button := sdui.WithOpen(newWithButton(), st.open)
 	if !st.open {
 		return sdui.WithPopover(button, sdui.Form(newWithForm))
 	}
@@ -467,7 +471,7 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 		}
 		return errStartKept
 	}
-	if err := a.selectSession(ctx, ws, res.Session); err != nil {
+	if err := a.showNew(ctx, ws, res.Session); err != nil {
 		return err
 	}
 	a.focusNext(ws, focusComposer, res.Session)

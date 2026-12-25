@@ -169,7 +169,8 @@ func (a *app) renderSessionView(ctx context.Context, workspaceID, sid string) er
 	if err != nil {
 		return err
 	}
-	f := &listFrame{children: map[string]string{}}
+	menus := menuSourcesOf(a.refs(workspaceID), a.rowTools(workspace), a.spaceFolders(ctx, workspace))
+	f := &listFrame{children: map[string]string{}, menus: menus}
 	slot := sessionViewSlot(sid)
 	if p.pushed == nil {
 		p.pushed = map[string]time.Time{}

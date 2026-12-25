@@ -14,7 +14,7 @@ struct CornerLights: View {
 
     static let height: CGFloat = 28
     private static let shape = RoundedRectangle(cornerRadius: height / 2, style: .circular)
-    private static let zone = CGSize(width: 120, height: 48)
+    private static let zone = CGSize(width: 120, height: 52)
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -35,7 +35,7 @@ struct CornerLights: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .testNode(lights ? "corner.lights" : "corner.button", role: "tag", label: lights ? "Window buttons" : "Sidebar button")
                 .padding(.leading, gap)
-                .padding(.top, gap + theme.header / 2 - Self.height / 2)
+                .padding(.top, gap + theme.pageHeader / 2 - Self.height / 2)
                 .transition(.opacity)
             }
         }

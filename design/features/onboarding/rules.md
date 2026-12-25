@@ -77,7 +77,7 @@ firstRun   nvimImport unasked | imported | declined
 | Setup git_missing | title · action | git is needed for worktrees and checkpoints · Install… |
 | | text · hint | Agents still run, but turns aren't checkpointed and the wiki stays off. · Installs the Xcode Command Line Tools (xcode-select --install). |
 | Setup checking / ok | empty | Getting Claude ready… · Claude Code · Node 22.11 · git 2.47 (first run) |
-| Agents empty, first run | title · text · action | Start your first agent · Each agent can work in its own worktree, and every turn saves a git checkpoint you can go back to. · New session ⌘N |
+| Agents empty, first run (phone; the Mac shows the Start field) | title · text · action | Start your first agent · Each agent can work in its own worktree, and every turn saves a git checkpoint you can go back to. · New session ⌘N |
 | Composer, first session | suggestion | Try "Find one small bug, fix it and run the tests" · ⇥ to use |
 | Permission, first | note | The agent waits until you answer. Anything waiting also shows under Needs you and in notifications. |
 | Transcript | turn end | Turn 1 · checkpoint saved · 1 file changed |

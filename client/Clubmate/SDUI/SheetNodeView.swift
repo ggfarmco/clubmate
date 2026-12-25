@@ -143,15 +143,9 @@ final class FocusAnchor {
 
     @MainActor
     func holdsFocus(in window: NSWindow?) -> Bool {
-        guard let view, let window, view.window === window, let focused = Self.view(of: window.firstResponder) else { return false }
+        guard let view, let window, view.window === window, let focused = FocusedField.owner(of: window.firstResponder) else { return false }
         let frame = focused.convert(focused.bounds, to: view)
         return view.bounds.contains(NSPoint(x: frame.midX, y: frame.midY))
-    }
-
-    @MainActor
-    private static func view(of responder: NSResponder?) -> NSView? {
-        if let text = responder as? NSTextView, text.isFieldEditor, let owner = text.delegate as? NSView { return owner }
-        return responder as? NSView
     }
 }
 

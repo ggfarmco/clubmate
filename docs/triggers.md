@@ -1,6 +1,6 @@
 # Triggers
 
-The `triggers` plugin calls an agent-visible command when a bus event arrives: a trigger is "on event X (with payload Y), call command Z" in one workspace. It is the event-driven sibling of [cron](cron.md); the two compose through `triggers.emit`, which cron can schedule. [Agent graphs](agent-graphs.md) are built from triggers: each edge of a run is one. Agents manage triggers through MCP (`triggers_*` tools); you can do the same from the CLI. The Triggers section shows the workspace's triggers and their runs; it is for watching and managing, and its How triggers work page asks an agent to add one.
+The `triggers` plugin calls an agent-visible command when a bus event arrives: a trigger is "on event X (with payload Y), call command Z" in one workspace. It is the event-driven sibling of [cron](cron.md); the two compose through `triggers.emit`, which cron can schedule. [Agent graphs](agent-graphs.md) are built from triggers: each edge of a run is one. Agents manage triggers through MCP (`triggers_*` tools); you can do the same from the CLI. The Mac has no screen for triggers: ask an agent about them, and a link to a trigger opens [the place it belongs to](#where-a-trigger-opens). The Triggers section still exists for the iPhone and iPad.
 
 ## Trigger
 
@@ -100,7 +100,7 @@ Each run keeps what led to its event as `chain`: `session` (and its `title`) for
 
 A trigger added by an agent belongs to that agent session by default (`owner: "self"`) and is deleted when the session is closed or deleted. `owner: "none"` makes it outlive the session. Triggers added by the user, the CLI or a plugin have no owner. As with cron, a session a trigger with `owner: "none"` starts gets your AFK default only when you or a plugin made the trigger (`jobBy`).
 
-An agent may update, pause, resume and delete only triggers owned or created by itself or by its child sessions, and any trigger a plugin added (`createdBy: plugin:<id>`), so you can change such a rule by asking any session; an agent call without an agent session may not change any. The Triggers section acts for you, so it can change any trigger.
+An agent may update, pause, resume and delete only triggers owned or created by itself or by its child sessions, and any trigger a plugin added (`createdBy: plugin:<id>`), so you can change such a rule by asking any session; an agent call without an agent session may not change any. The Triggers section of the phone acts for you, so it can change any trigger.
 
 ## Commands
 
@@ -110,7 +110,7 @@ All but `triggers.new` are agent-visible and none is destructive (the fired comm
 |---|---|
 | `triggers.add {name, on, match?, command, args?, limit?, parallel?, owner?}` | Adds a trigger and returns it. `limit` outside 0–60 is refused with `limit: 1–60 runs a minute`. |
 | `triggers.list` | The workspace's triggers, without history. |
-| `triggers.show {id}` | One trigger with its history. |
+| `triggers.show {id}` | One trigger with its history, `place` and, for the place `session`, `session` (see [Where a trigger opens](#where-a-trigger-opens)). |
 | `triggers.update {id, name?, on?, match?, command?, args?, limit?, parallel?}` | Changes the given fields; `match: ""` drops the filter, `limit: 0` goes back to 10. |
 | `triggers.pause {id}`, `triggers.resume {id}` | Stops and restarts firing. |
 | `triggers.delete {id}` | Deletes it. |
@@ -154,7 +154,23 @@ cm command run triggers.emit --args '{"name":"ping","payload":"{\"why\":\"test\"
 cm command run triggers.show id=tr_1a2b3c4d
 ```
 
+## Where a trigger opens
+
+The Mac has no Triggers screen. A link to a trigger (an edge of a graph, a notification, a saved window) asks `triggers.show` and goes by its `place`, which the plugin decides (`placeOf` in `rules_place.go`):
+
+| `place` | When | The Mac opens |
+|---|---|---|
+| `devices` | the remote plugin made it (Push to phone) | Settings › iPhone and iPad |
+| `hooks` | the hooks plugin made it (an action) | the Hooks page of the workspace in Settings |
+| `session` | a run started or prompted a session that still exists (open or closed) | that `session`, the one of the newest such run, in Agents |
+| `background` | none of these | Agents, and says that the trigger "runs in the background", with Ask an agent (a new session with a draft that names the trigger; nothing is sent) |
+
+A trigger that no longer exists opens Agents and says "This trigger is gone". The section itself (`triggers`) opens Agents.
+
 ## Triggers section
+
+The iPhone and iPad show this section under More; the Mac does not.
+
 
 The sidebar starts with How triggers work, then lists the triggers by name with what they wait for in words (`an agent turn finishes · status done · session Review loop · Coder`), or `paused · <last error>`; a trigger whose last run failed has a danger ✕ icon. Triggers a graph run created (`run`, `runTitle` set by `agents.graph-run`) are grouped under `from graph <title> · N`, labelled without the `<title>: ` prefix; groups start folded, except the one holding the selected trigger, and selecting one (also through an edge in a flow or in Graphs) unfolds its group. A row's context menu has Run now (Run once while paused), Pause or Resume and Delete; for a graph's trigger Delete warns that the run stops at that step. The main view shows the selected trigger: a header with `paused` (no badge while the trigger is on) and `failed`, Run now (⌘R, fires it at once with an empty event, so its `{{…}}` placeholders are left empty) and Pause (P), Run now primary while active and Resume (P, first) primary with Run once while paused, neither for a graph's trigger, then Delete (⌘⌫) for the user's and agents' triggers, or `created by graph <title>` and Open graph (G, selects the run in Graphs) for a graph's, whose Delete (⌘⌫) is in the header's ••• menu with the warning that the run stops at that step; then When in words, Limits (`up to 60 runs a minute · runs overlap`, each part only when `limit` or `parallel` is set; no row without either), Paused (the error, only when an error switched the trigger off), Owner (`graph <title>` for a graph's, `added by <plugin>` for a plugin's), Agent for an `agents.new` trigger (the [agent control](agents.md#agent-control); a pick saves the trigger's `agent`, `model` and `effort` at once; a graph's trigger shows the words only), Does in words (`Start an agent · Codex · 6 Astra · High · new session`) with the prompt in a card clamped to 3 lines (Show all) and Show as JSON, and Runs as in a [cron job](cron.md#cron-section) (folded under `Runs · N` with the lanes until you open it) (counts, results in words, identical runs folded, nothing marked and Show the latest run as JSON until you pick a run), with Open session on a failed run's Result (the session it prompted or started, else the one whose event fired it; only while that session is listed), and with an Event column that names the event and its chain in words (`Coder's turn 2 ended · done`, `“tidy.done” emitted by Nightly tidy · from cron Nightly tidy`, `Coder · done notification`, `run now by you`). An `agents.prompt` run reads `prompted <session> · its turn N started` (or `prompted <session>` when queued), naming the session its `{{payload.session}}` resolved to: each run keeps the target it prompted as `target`. Session and graph run ids, and a cron job in When, are shown as their names.
 

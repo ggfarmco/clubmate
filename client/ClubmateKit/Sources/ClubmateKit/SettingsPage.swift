@@ -12,6 +12,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case privacy
     case shortcuts
     case plugins
+    case workspace
 
     public static let topics: [SettingsPage] = [.agents, .voice, .code, .text, .awake, .phone, .secrets, .privacy, .shortcuts]
 
@@ -32,6 +33,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .privacy: "Privacy"
         case .shortcuts: "Shortcuts"
         case .plugins: "Plugins"
+        case .workspace: "Workspace"
         }
     }
 
@@ -48,6 +50,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .privacy: "hand.raised"
         case .shortcuts: "command"
         case .plugins: "puzzlepiece.extension"
+        case .workspace: "folder"
         }
     }
 
@@ -68,7 +71,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .phone: ["remote"]
         case .secrets: ["secrets"]
         case .privacy: ["metrics"]
-        case .thisMac, .text, .shortcuts, .plugins: []
+        case .thisMac, .text, .shortcuts, .plugins, .workspace: []
         }
     }
 
@@ -97,13 +100,66 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+public enum WorkspacePage: String, CaseIterable, Hashable, Sendable {
+    case cron
+    case graphs
+    case hooks
+    case gates
+    case processes
+
+    public init?(section: String) {
+        guard let page = Self.allCases.first(where: { $0.section == section }) else { return nil }
+        self = page
+    }
+
+    public var section: String {
+        switch self {
+        case .cron: "cron"
+        case .graphs: "agents.graphs"
+        case .hooks: "hooks"
+        case .gates: "agents.gates"
+        case .processes: "processes"
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .cron: "Cron"
+        case .graphs: "Graphs"
+        case .hooks: "Hooks"
+        case .gates: "Land gates"
+        case .processes: "Processes"
+        }
+    }
+}
+
+public struct WorkspaceSettingsPlace: Hashable, Sendable {
+    public let workspace: String
+    public let page: WorkspacePage?
+    public let row: String?
+
+    public init(_ workspace: String, page: WorkspacePage? = nil, row: String? = nil) {
+        self.workspace = workspace
+        self.page = page
+        self.row = row
+    }
+}
+
 public struct SettingsRequest: Hashable, Sendable {
     public let page: SettingsPage
     public let anchor: String?
+    public let workspace: WorkspaceSettingsPlace?
 
     public init(_ page: SettingsPage, anchor: String? = nil) {
         self.page = page
         self.anchor = anchor
+        workspace = nil
+    }
+
+    public init(workspace: WorkspaceSettingsPlace) {
+        page = .workspace
+        anchor = nil
+        self.workspace = workspace
     }
 
     public init(argument: String) {

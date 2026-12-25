@@ -95,6 +95,7 @@ type workspaceUI struct {
 	more        map[string]int
 	restored    bool
 	collapsed   map[string]bool
+	sourceRows  map[string]string
 	folds       bool
 	picker      pickerState
 	refused     refusedNew
@@ -111,7 +112,6 @@ type workspaceUI struct {
 	gate        string
 	gatePick    string
 	gateSheet   *gateDraft
-	dock        string
 	inboxMore   map[string]bool
 	inboxLoaded bool
 	back        string
@@ -317,7 +317,7 @@ func (a *app) renderAll(ctx context.Context) {
 }
 
 func (a *app) renderLogged(workspaceID string) {
-	a.renderFailed(a.workspaceState(workspaceID), a.render(context.Background(), workspaceID))
+	renderFailed(a.workspaceState(workspaceID), a.render(context.Background(), workspaceID))
 }
 
 func (u *uiState) renderBudget() time.Duration {
@@ -336,7 +336,7 @@ func joinErrs(errs []error) error {
 	return errors.Join(out...)
 }
 
-func (a *app) renderFailed(p *workspaceUI, err error) {
+func renderFailed(p *workspaceUI, err error) {
 	if err == nil {
 		return
 	}
@@ -359,17 +359,18 @@ type listFrame struct {
 	children map[string]string
 	rows     []sessionRow
 	infos    []sessionInfo
+	menus    menuSources
 }
 
 func (a *app) renderDue(workspaceID string, p *workspaceUI) {
 	if p.viewsDue.Swap(false) {
-		a.renderFailed(p, a.renderNewViews(context.Background(), workspaceID, p))
+		renderFailed(p, a.renderNewViews(context.Background(), workspaceID, p))
 	}
 	if p.listDue.Swap(false) {
-		a.renderFailed(p, a.render(context.Background(), workspaceID))
+		renderFailed(p, a.render(context.Background(), workspaceID))
 		return
 	}
-	a.renderFailed(p, a.renderStream(context.Background(), workspaceID, p))
+	renderFailed(p, a.renderStream(context.Background(), workspaceID, p))
 }
 
 func (a *app) renderStream(ctx context.Context, workspaceID string, p *workspaceUI) error {
@@ -430,30 +431,33 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	a.uiMu.Lock()
 	folded, more := maps.Clone(p.collapsed), maps.Clone(p.more)
 	a.uiMu.Unlock()
+	mac := macIndexOf(all, index, runs)
+	hide := macSide(mac, macFolds{collapsed: folded, more: more, picked: mac.unit(askOwner(treeSel))})
 	skip := index.skipQuiet()
-	for id, hidden := range sideOf(index, folded, more, askOwner(treeSel)).hide {
+	for id, hidden := range hide {
 		if !hidden {
 			skip.keep(id)
 		}
 	}
 	l := a.infosOf(workspaceID, all, skip)
 	graphs := a.graphState(ctx, workspaceID, l, runs)
-	index.Groups = withEmptied(index.Groups, graphs.runs)
-	side := sideOf(index, folded, more, askOwner(treeSel))
-	recs := sidebarWindow(shownRecords(all, side.hide), side.hide)
+	recs := sidebarWindow(shownRecords(all, hide), hide)
 	rows := make([]sessionRow, 0, len(recs))
 	infoAt := infoIndex(l.infos)
 	byRun := runsByID(graphs.runs)
 	nest := nestsOf(recs)
+	tools := a.rowTools(workspace)
+	folders := a.spaceFolders(ctx, workspace)
+	menus := menuSourcesOf(all, tools, folders)
 	for _, shared := range recs {
 		rec := *shared
 		row := a.sessionRow(ctx, rec, l.children[rec.ID])
-		row.CloseAsk = a.closeAsk(rec, l.kids).Message
 		if i, ok := infoAt[rec.ID]; ok {
 			info := &l.infos[i]
 			row.pausedAs(*info)
 			row.Owner = info.QueueOwner
 		}
+		row.Menu = a.objectFacts(menus, row)
 		row.attachNeeds(l.needs, nest)
 		if rec.Run != nil {
 			row.RunRow = byRun[rec.Run.ID]
@@ -479,30 +483,27 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	a.uiMu.Lock()
 	collapsed := maps.Clone(p.collapsed)
 	queue := p.queue
+	p.sourceRows = mac.sourceRows(asksOf(inboxOf(l.infos)))
 	search := sidebarSearch{query: p.query}
-	dock := p.dock
 	a.uiMu.Unlock()
 	if search.query != "" {
 		search.results = a.search(workspaceID, search.query)
 	}
-	plus := graphs.plus(dock, collapsed)
-	plus.closed = side
-	plus.over = func(id string) []foldStep { return foldFactsOf(l, graphs.runs, index).over(id) }
+	plus := graphs.plus(collapsed)
+	plus.index, plus.more = mac, more
+	plus.over = func(id string) []foldStep { return foldFactsOf(l, graphs.runs, mac).over(id) }
 	plus.away = awayEntryOf(a.news.View(workspaceID))
-	tools := a.rowTools(workspace)
-	plus.tools = &tools
-	folders := a.spaceFolders(ctx, workspace)
 	plus.label = folders.label
 	errs = append(errs, a.push(ctx, p, workspaceID, foldersSlot, foldersView(workspace, folders, folders.uses(rows, groups), tools)))
 	if plus.inboxMore, err = a.inboxMore(ctx, workspaceID); err != nil {
 		return joinErrs(append(errs, err))
 	}
 	plus.picker = a.pickerButton(ctx, workspaceID)
-	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(l.infos))))
+	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, macSidebar(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(l.infos))))
 	if ctx.Err() != nil {
 		return joinErrs(errs)
 	}
-	f := &listFrame{selected: selected, queue: queue, recs: all, children: l.children, rows: rows, infos: l.infos}
+	f := &listFrame{selected: selected, queue: queue, recs: all, children: l.children, rows: rows, infos: l.infos, menus: menus}
 	logError("render gates", a.renderGates(ctx, p, workspace, slots))
 	logError("render times", a.renderTimes(ctx, p, workspace, slots))
 	errs = append(errs, a.renderPanes(ctx, p, workspace, slots, f))
@@ -621,6 +622,7 @@ func (a *app) sessionScreen(ctx context.Context, workspace pluginsdk.Workspace, 
 	sc.Workspace, sc.Folders = workspace.Name, workspace
 	sc.Fold = true
 	sc.Crumb = a.repoCrumb(s)
+	sc.Row.Menu = a.objectFacts(f.menus, sc.Row)
 	sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch)
 	return sc
 }
@@ -899,14 +901,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	if v.Session.isAside() {
 		closeAsk = a.closeAsk(v.Session, nil).Message
 	}
-	asideCount := 0
-	if a.canAside(v.Session) {
-		asideCount = a.liveAsides(sid)
-	}
-	forked := ""
-	if f := a.session(v.Session.ForkedFrom); f != nil {
-		forked = cmp.Or(f.snapshot().Title, "New session")
-	}
 	share := a.usage.SessionShare(a.spendTree().Of(sid))
 	work := a.setupChecks.work.Facts(agentOf(v.Session).ID())
 	weekResets := a.usage.Snapshot().Windows[limits.SevenDay].ResetsAt
@@ -948,7 +942,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		SignInFailed: work.SignInFailed,
 		Continue:     cannotResume,
 		Continued:    continued,
-		Chain:        a.handoffChain(v.Session),
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
 		Installing:   work.Installing && detached && !v.Session.closed(),
@@ -979,8 +972,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Slot:         slotOnly(a.resources.View(v.Session.ID)),
 		SendBack:     sendBack,
 		CloseAsk:     closeAsk,
-		AsideCount:   asideCount,
-		ForkedFrom:   forked,
 		Suggestion:   a.firstSteps.suggestionFor(v.Session),
 		NeedsYou:     a.firstSteps.firstRun.get().NeedsYou,
 		OfferTurn:    a.firstSteps.offerTurn(sid),
@@ -1110,15 +1101,6 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 	if s == nil {
 		return nil
 	}
-	top := s.snapshot()
-	for rec := range a.ancestry(top) {
-		top = rec
-	}
-	if top.restricted() && !top.closed() {
-		a.uiMu.Lock()
-		p.dock = dockService
-		a.uiMu.Unlock()
-	}
 	if !s.snapshot().taskFinished() {
 		return nil
 	}
@@ -1161,16 +1143,29 @@ func (a *app) anchorTurn(workspaceID string, s *session, turn int) error {
 	if i < 0 {
 		return fmt.Errorf("%w: %d", errNoTurn, turn)
 	}
-	sid := v.Session.ID
+	a.anchorEntry(workspaceID, s, v.Entries[i])
+	return nil
+}
+
+func (a *app) anchorEntry(workspaceID string, s *session, en *entry) {
+	rec := s.snapshot()
+	sid := rec.ID
 	s.showTranscript(true, true)
 	st := a.sessionState(workspaceID, sid)
 	current := s.currentTurn()
+	open := s.openCard()
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	st.anchor, st.anchorTurn, st.anchorBy = sid+"/msg/"+entryUser+"/"+v.Entries[i].ID, current, anchoredByJump
+	if en.Kind == entryOpenItems && slices.Contains(open.Entries, en.ID) {
+		if rec.Status != statusWaiting {
+			st.jumpToOpen(sid, open.Entry, current)
+			return
+		}
+		en = &entry{Kind: entryOpenItems, ID: open.Entry}
+	}
+	st.anchor, st.anchorTurn, st.anchorBy = entryNodeID(sid, en), current, anchoredByJump
 	st.anchorRev++
-	st.window.reveal = entryKey(v.Entries[i])
-	return nil
+	st.window.reveal = entryKey(en)
 }
 
 func (a *app) restoreCollapsed(ctx context.Context, workspaceID string) error {

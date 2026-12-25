@@ -2,19 +2,10 @@ import Foundation
 
 import ClubmateProtocol
 
-public enum CaptureCommand {
-    public static let backlog = "backlog"
-    public static let off = "Capture is off. Turn it on in Settings"
-
-    public static func open(_ open: CaptureOpen) -> CommandInvocation? {
-        switch (open.kind, open.place) {
-        case (.card, true): CommandInvocation(id: "factory.reveal", args: .object(["page": .string("board:" + open.id)]))
-        case (.card, false): CommandInvocation(id: "factory.reveal", args: .object(["card": .string(open.id)]))
-        case (.task, true): nil
-        case (.task, false): CommandInvocation(id: "backlog.reveal", args: .object(["id": .number(Double(open.id) ?? 0)]))
-        case (.session, _): CommandInvocation(id: "agents.reveal", args: .object(["session": .string(open.id)]))
-        }
-    }
+public struct QuickPlace: Decodable, Equatable, Sendable {
+    public let worktree: String
+    public let label: String
+    public let agentLabel: String
 }
 
 @MainActor
@@ -23,7 +14,7 @@ public struct CaptureCaller {
 
     public static let limit: Duration = .seconds(12)
     static let placeLimit: Duration = .seconds(3)
-    static let pluginUnavailable = -32012
+    static let command = "agents.new"
 
     let run: Run
     let connected: @MainActor () -> Bool
@@ -37,45 +28,30 @@ public struct CaptureCaller {
         self.limit = limit
     }
 
-    public func model(_ store: CaptureDraftStore) -> CaptureModel {
-        CaptureModel(draft: store.load(), save: { store.save($0) }, propose: propose, look: look, worktree: worktree, deliver: deliver)
+    func start(_ thought: CaptureThought) async -> Result<JSONValue, ClubmateError> {
+        var args: [String: JSONValue] = ["prompt": .string(CaptureText.trimmed(thought.text)), "session": .string(thought.session)]
+        var worktree = thought.worktree
+        if worktree == nil { worktree = await place(nil)?.worktree }
+        if let worktree, !worktree.isEmpty { args["worktree"] = .string(worktree) }
+        return await run(CommandInvocation(id: Self.command, args: .object(args)))
     }
 
-    func propose(_ text: String, _ kinds: [CaptureKind]) async -> CaptureKind? {
-        guard case .success(let reply) = await run(CommandInvocation(id: CaptureAsk.propose, args: CaptureAsk.args(text, kinds))) else { return nil }
-        return CaptureAsk.kind(reply)
+    func find(_ session: String) async -> Bool? {
+        let reply = await within(min(limit, Self.placeLimit)) { await run(CommandInvocation(id: "agents.sessions", args: .object(["session": .string(session)]))) }
+        guard case .success(let rows) = reply, let rows = rows.arrayValue else { return nil }
+        return rows.contains { $0["id"]?.stringValue == session }
     }
 
-    func look(_ board: String?) async -> CaptureLook? {
+    func place(_ worktree: String?) async -> QuickPlace? {
         var args: [String: JSONValue] = ["selected": .bool(true)]
-        args["board"] = board.map(JSONValue.string)
-        args["worktree"] = worktree().map(JSONValue.string)
-        guard case .success(let reply) = await run(CommandInvocation(id: CaptureAsk.look, args: .object(args))) else { return nil }
-        return try? reply.decode(CaptureLook.self)
+        args["worktree"] = worktree.map(JSONValue.string)
+        guard case .success(let reply) = await within(min(limit, Self.placeLimit), { await run(CommandInvocation(id: "agents.place", args: .object(args))) }) else { return nil }
+        return try? reply.decode(QuickPlace.self)
     }
 
-    func deliver(_ thought: CaptureThought) async -> CaptureOutcome {
-        guard connected() else { return .refused(ClubmateError.notRunning.message) }
-        var args = thought.args
-        if thought.kind == .session {
-            args["session"] = .string(thought.session)
-            if thought.worktree == nil { args["worktree"] = await place() }
-        }
-        switch await within(limit, CommandInvocation(id: thought.command, args: .object(args))) {
-        case .success(let reply): return .sent(reply)
-        case .failure(.rpc(Self.pluginUnavailable, _)): return .refused("\(thought.kind.plugin) is not running")
-        case .failure(let error): if case .rpc = error { return .refused(error.commandText) } else { return .unknown }
-        }
-    }
-
-    private func place() async -> JSONValue? {
-        guard case .success(let reply) = await within(min(limit, Self.placeLimit), CommandInvocation(id: "agents.place", args: .object(["selected": .bool(true)]))), let worktree = reply["worktree"]?.stringValue, !worktree.isEmpty else { return nil }
-        return .string(worktree)
-    }
-
-    private func within(_ limit: Duration, _ invocation: CommandInvocation) async -> Result<JSONValue, ClubmateError> {
+    func within(_ limit: Duration, _ work: @escaping @MainActor () async -> Result<JSONValue, ClubmateError>) async -> Result<JSONValue, ClubmateError> {
         let (replies, reply) = AsyncStream.makeStream(of: Result<JSONValue, ClubmateError>.self)
-        Task { reply.yield(await run(invocation)) }
+        Task { reply.yield(await work()) }
         let timer = Task {
             try? await Task.sleep(for: limit)
             reply.yield(.failure(.timeout))

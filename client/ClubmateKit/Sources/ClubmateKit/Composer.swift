@@ -155,10 +155,6 @@ public final class ComposerModel {
         text = "/\(command.name) "
     }
 
-    public func insert(_ dictated: String) {
-        (text, caret) = Dictation.insert(dictated, into: text, at: caret)
-    }
-
     public func requestSubmit() {
         submitRequest += 1
     }
@@ -286,6 +282,18 @@ public final class ComposerDrafts {
         return true
     }
 
+    func seed(_ text: String, session: String) {
+        let id = "\(session)/0"
+        shown(id)
+        model(for: id).text = text
+    }
+
+    func take(session: String) -> String {
+        guard let model = echoes.composer(of: session).flatMap({ models[$0] }) else { return "" }
+        defer { model.text = "" }
+        return model.text
+    }
+
     public func form(for id: String) -> FormState {
         if let form = forms[id] { return form }
         let form = leftForms.removeValue(forKey: id)?.form ?? FormState()
@@ -299,12 +307,6 @@ public final class ComposerDrafts {
         leftForms = leftForms.filter { $0.value.form != nil }
         leftForms[id] = LeftForm(form: form)
         forms[id] = nil
-    }
-
-    public func dictate(_ id: String, _ text: String, send: Bool = false) {
-        let model = model(for: id)
-        model.insert(text)
-        if send { model.requestSubmit() }
     }
 
     public let echoes = ComposerEchoes()

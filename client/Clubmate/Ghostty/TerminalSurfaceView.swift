@@ -211,7 +211,7 @@ final class TerminalSurfaceView: NSView {
 
     private func retryFocus() {
         guard !destroyed, visible, let window, focusSerial?() == focusedFor else { return }
-        if window.firstResponder !== self { window.makeFirstResponder(self) }
+        if window.firstResponder !== self, !OverlayFocus.isShown(in: window) { window.makeFirstResponder(self) }
         updateFocus()
         focusHeld = window.firstResponder === self ? focusHeld + 1 : 0
         focusAttempts += 1

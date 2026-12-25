@@ -13,7 +13,7 @@ public enum DockModel {
     public static let nameCells = 10
     public static let cellWidth: Double = 6.6
 
-    public static let defaultOrder = [AgentsSection.id, FactorySection.id, "editor-nvim", TerminalsSection.id, "backlog"]
+    public static let defaultOrder = [AgentsSection.id, FactorySection.id, "wiki", "backlog", TerminalsSection.id, CodeSection.id]
 
     public static func plugins(_ sections: [SectionInfo]) -> [SectionInfo] {
         let shown = sections.filter(\.sidebar)
@@ -21,11 +21,8 @@ public enum DockModel {
     }
 
     static func order(_ ids: [String]) -> [String] {
-        defaultOrder.filter(ids.contains) + ids.filter { !defaultOrder.contains($0) }
-    }
-
-    public static func width(sidebar: Double?, gap: Double) -> Double {
-        max(fewestWidth, SidebarWidth.of(sidebar) + 2 * gap)
+        let ids = ids.filter { MovedPlaces.place(of: $0) == nil }
+        return defaultOrder.filter(ids.contains) + ids.filter { !defaultOrder.contains($0) }
     }
 
     public static func keys(_ plugins: [String]) -> [String: String] {

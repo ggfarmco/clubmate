@@ -94,7 +94,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		rec.GateFor, rec.DisallowedTools = args.gate, gateReviewerDenied
 	}
 	if args.Run != "" {
-		rec.Run = &agentsapi.Run{ID: args.Run, Title: args.RunTitle, After: args.RunAfter, Next: args.RunNext}
+		rec.Run = &agentsapi.Run{ID: args.Run, Title: args.RunTitle, After: args.RunAfter, Next: args.RunNext, CronJob: args.RunCron}
 	}
 	if args.Card != nil {
 		card := *args.Card

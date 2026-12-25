@@ -460,3 +460,12 @@ pre.diff .add { background: var(--tone-bg-success); }
 pre.diff .del { background: var(--tone-bg-danger); }
 pre.diff .add .sign { color: var(--success); }
 pre.diff .del .sign { color: var(--danger); }
+
+#doc > .wiki-title { margin: 0 0 6px; }
+#doc > .wiki-by { color: var(--muted); font-size: 0.92em; margin: 0 0 20px; }
+.wiki-linked { max-width: var(--measure); margin-top: 32px; }
+.wl-cap { color: var(--muted); font-size: 0.92em; padding-bottom: 6px; }
+.wl-row { display: flex; flex-direction: column; padding: 8px 10px; border-top: 1px solid var(--border); color: var(--text); overflow-wrap: anywhere; }
+.wl-row:hover { background: var(--hover); text-decoration: none; }
+.wl-row:last-child { border-bottom: 1px solid var(--border); }
+.wl-detail { color: var(--muted); font-size: 0.92em; }

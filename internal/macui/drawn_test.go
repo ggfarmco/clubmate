@@ -50,61 +50,6 @@ func TestDrawnGraphRun(t *testing.T) {
 	})
 	require.Equal(t, "running", run.Status)
 
-	t.Run("flow edge: hover, collapsed group, click", func(t *testing.T) {
-		in := app.at(t)
-		var list struct {
-			Triggers []struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
-			} `json:"triggers"`
-		}
-		in.json(&list, "command", "run", "triggers.list")
-		named := func(name string) string {
-			i := slices.IndexFunc(list.Triggers, func(t struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
-			}) bool {
-				return t.Name == "Review loop: "+name
-			})
-			require.GreaterOrEqual(t, i, 0, name)
-			return list.Triggers[i].ID
-		}
-		done, changes := named("Coder done → Reviewer"), named("Reviewer says changes → Coder")
-		in.focusPlugin("triggers", "triggers.sidebar")
-		in.pointer("click", "triggers#help")
-		in.eventually("the graph run group starts folded", func() bool {
-			w := in.snapshot().main()
-			return w.has("triggers#graph:"+run.ID) && !w.has("triggers#"+done)
-		})
-		in.pointer("click", "triggers#graph:"+run.ID, "--at", "14,10")
-		in.eventually("the graph run group unfolds", func() bool { return in.snapshot().main().has("triggers#" + done) })
-		in.pointer("click", "triggers#"+done)
-		var edge string
-		in.eventually("the flow draws the edge to the changes trigger", func() bool {
-			e := in.snapshot().main().find(func(e element) bool {
-				return strings.HasPrefix(e.ID, done+"/flow#edge/") && e.Label == "Reviewer says changes → Coder"
-			})
-			if e != nil {
-				edge = e.ID
-			}
-			return e != nil
-		})
-
-		in.pointer("hover", edge)
-		in.eventually("a tooltip box shows the edge's text", func() bool {
-			w := in.snapshot().main()
-			tip := w.node(done + "/flow/tooltip")
-			return tip != nil && tip.Label == "Reviewer says changes → Coder" && hasRole(w.node(edge), "hovered")
-		})
-
-		in.pointer("click", "triggers#graph:"+run.ID, "--at", "14,10")
-		in.eventually("the graph run group folds", func() bool { return !in.snapshot().main().has("triggers#" + changes) })
-		in.pointer("click", edge)
-		in.eventually("the edge's trigger opens, its group unfolded and the trigger selected", func() bool {
-			return hasRole(in.snapshot().main().node("triggers#"+changes), "selected")
-		})
-	})
-
 	diagram := run.ID + "/graph"
 	coder := run.Nodes[slices.IndexFunc(run.Nodes, func(n struct {
 		ID      string `json:"id"`
@@ -114,6 +59,10 @@ func TestDrawnGraphRun(t *testing.T) {
 	})].Session
 	openRun := func(in *instance) {
 		in.focusPlugin("agents", "agents.sidebar")
+		if !in.snapshot().main().has("sessions#run:" + run.ID) {
+			in.pointer("click", "sessions#wt:mac:runs")
+			in.eventually("the list of runs opens", func() bool { return in.snapshot().main().has("sessions#run:" + run.ID) })
+		}
 		in.pointer("click", "sessions#run:"+run.ID)
 		in.eventually("the run's diagram shows", func() bool { return in.snapshot().main().has(diagram + "#card/coder") })
 	}

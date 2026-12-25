@@ -7,16 +7,20 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
 const (
-	cronPlugin     = "cron"
-	errNotReporter = "invalid_params: emit %s: only the session of agent node %q of graph run %q reports its outcome"
+	cronPlugin         = "cron"
+	showSessionsWithin = 5 * time.Second
+	errNotReporter     = "invalid_params: emit %s: only the session of agent node %q of graph run %q reports its outcome"
 )
 
 var (
@@ -77,7 +81,23 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "triggers.list":
 		return a.list(cmd), nil
 	case "triggers.show":
-		return a.registry.Show(cmd)
+		t, err := a.registry.Show(cmd)
+		if err != nil {
+			return nil, err
+		}
+		sessions := sync.OnceValues(func() ([]agentsapi.Session, error) {
+			ctx, cancel := context.WithTimeout(ctx, showSessionsWithin)
+			defer cancel()
+			list, err := a.sessions(ctx, t.Workspace)
+			logError(err)
+			return list, err
+		})
+		place, session := placeOf(t, func(id string) bool {
+			list, err := sessions()
+			_, listed := agentcall.Find(list, id)
+			return listed || err != nil
+		})
+		return placedTrigger{Trigger: t, Place: place, Session: session}, nil
 	case "triggers.emit":
 		return a.emit(ctx, cmd)
 	case "triggers.new":

@@ -190,8 +190,7 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 		divider := in.snapshot().main().node("agents.aside/resize")
 		return divider != nil && 1280-divider.Frame.X <= 400
 	})
-	in.openTag("screen.column/tag", option.ID+"/asideClose")
-	in.eventually("the open tag of a narrow aside shows the whole ×", func() bool {
+	in.eventually("the header of a narrow aside shows the whole ×", func() bool {
 		x := in.snapshot().main().node(option.ID + "/asideClose")
 		return x != nil && len(x.Flags) == 0 && (x.Visible == nil || x.Visible.Width == x.Frame.Width && x.Visible.Height == x.Frame.Height)
 	})
@@ -235,7 +234,6 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.key("a", "1")
 	other := in.added(before)
 	in.eventually("a then 1 opens another aside beside", func() bool { return in.snapshot().main().has(other.ID + "/sendBackButton") })
-	in.openTag("screen.column/tag", other.ID+"/asideClose")
 	in.pointer("click", other.ID+"/asideClose")
 	in.eventually("a click on the × closes it", func() bool {
 		for _, s := range in.sessions() {

@@ -32,6 +32,7 @@ struct SDUIDispatch: Sendable, Equatable {
 
     @MainActor
     func choose(_ entry: SDUIMenuEntry, item: String, in node: SDUINode) {
+        let item = entry.item ?? item
         if let action = entry.clientAction, menuClient?(action, item) == true { return }
         guard let message = entry.confirm else { return self(node, .named(entry.action, .string(item))) }
         Task {
@@ -283,19 +284,7 @@ extension EnvironmentValues {
     @Entry var sidebarRowPicked: SidebarRowPick?
     @Entry var openPage: (@MainActor @Sendable (PageTarget) -> Void)?
     @Entry var openActivity: (@MainActor (String) -> Void)?
-    @Entry var sidebarTerminals: SidebarTerminals?
-    @Entry var headerDragsWindow = false
-    @Entry var sduiHeaderPlace = SDUIHeaderPlace.inline
-    @Entry var tagHold: ((Bool) -> Void)?
-    @Entry var testProbesHidden = false
-    @Entry var sduiHeaderExtra: HeaderExtra?
-}
-
-enum SDUIHeaderPlace: Equatable {
-    case inline
-    case hoisted
-    case resting(keyed: Bool)
-    case tag
+    @Entry var pageBar: PageBar?
 }
 
 struct SDUIView: View, Equatable {
@@ -314,12 +303,15 @@ struct SDUIView: View, Equatable {
     @Environment(EventBanner.self) private var banner: EventBanner?
     @Environment(\.sduiMenuClientAction) private var menuClient
     @Environment(\.openPage) private var openPage
+    @Environment(\.pageBar) private var pageBar
     @Environment(\.theme) private var theme
 
     @State private var height: CGFloat = 0
 
     private var topInset: CGFloat {
-        slot.hasSuffix(".main") && node.type != "surface" && node.leadingHeader?.bool("compact") != true ? theme.gutter : 0
+        guard slot.hasSuffix(".main"), node.type != "surface" else { return 0 }
+        if pageBar != nil, node.barHeader != nil { return 0 }
+        return node.leadingHeader?.bool("compact") == true ? 0 : theme.gutter
     }
 
     var body: some View {

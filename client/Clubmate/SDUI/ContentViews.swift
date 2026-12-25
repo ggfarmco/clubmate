@@ -555,8 +555,9 @@ struct HeaderNodeView: View {
     @State private var metaWidth: CGFloat = .infinity
     @Environment(\.theme) private var theme
     @Environment(\.headerTrailingInset) private var trailingInset
-    @Environment(\.headerDragsWindow) private var dragsWindow
-    @Environment(\.sduiHeaderPlace) private var place
+    @Environment(\.pageBar) private var pageBar
+    @Environment(\.sduiPageHeader) private var pageHeader
+    @Environment(\.scrollProxy) private var scroll
     @Environment(\.sduiHang) private var hang
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -568,14 +569,109 @@ struct HeaderNodeView: View {
     private static let waysCaptionWidth: CGFloat = 480
 
     @ViewBuilder var body: some View {
-        if node.bool("compact") != true {
-            full
-        } else {
-            switch place {
-            case .inline: full
-            case .hoisted: EmptyView()
-            case .resting, .tag: SessionHeaderRow(node: node)
+        if let pageBar, pageBar.part != .whole || scroll == nil, pageHeader == SDUIPageHeader(node) {
+            VStack(alignment: .leading, spacing: 0) {
+                if pageBar.part != .below { PageHeader(bar: pageBar, title: node.string("title") ?? "") { barContent } }
+                if pageBar.part != .top { belowBar }
             }
+        } else {
+            full
+        }
+    }
+
+    private struct BarFold: Hashable {
+        var meta = false
+        var icons = true
+        var title: CGFloat?
+        let inline: Int
+    }
+
+    private var editsTitle: Bool { node.string("field") != nil && (form != nil || pageBar?.part == .top) }
+
+    private var barName: String? { node.string("number").flatMap { $0.isEmpty ? nil : $0 } ?? (editsTitle ? node.string("meta") : nil) }
+
+    private var barActions: [SDUIChild] { editsTitle ? node.headerEnd : node.headerBar }
+
+    private var barFolds: [BarFold] {
+        let count = barActions.count
+        return [BarFold(meta: true, icons: false, inline: count), BarFold(icons: false, inline: count), BarFold(icons: false, title: 160, inline: count)]
+            + stride(from: count, through: 0, by: -1).map { BarFold(title: 120, inline: $0) }
+    }
+
+    @ViewBuilder private var barContent: some View {
+        if node.bool("compact") == true {
+            SessionHeaderRow(node: node)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach(barFolds, id: \.self) { barRow($0) }
+            }
+        }
+    }
+
+    private func barRow(_ fold: BarFold) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            back
+            HeaderTitleMenu(node: node) { barTitle(fold.title) }
+            if let state = node.headerState {
+                Text([state.place, state.text].compactMap(\.self).joined(separator: " · "))
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.tone(state.tone) ?? theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(fold.title == nil ? 0 : 0.5)
+            }
+            if let tabs = node.headerTabs {
+                SDUINodeView(node: tabs.node).equatable()
+                    .environment(\.sduiGutter, false)
+                    .fixedSize()
+            }
+            badges
+            if fold.meta, !editsTitle { lineMeta }
+            Spacer(minLength: theme.spacing.m)
+            if let field = node.headerField {
+                SDUINodeView(node: field.node)
+                    .equatable()
+                    .environment(\.sduiGutter, false)
+                    .frame(minWidth: 80, idealWidth: fold.title == nil ? Self.filterWidth : 80, maxWidth: Self.filterWidth)
+            }
+            ForEach(barActions.prefix(fold.inline)) { child in
+                SDUINodeView(node: fold.icons && child.node.string("icon") != nil ? Self.iconOnly(child.node) : child.node)
+                    .equatable()
+                    .fixedSize()
+            }
+            more(Array(barActions.dropFirst(fold.inline)) + node.headerButtons.filter { $0.node.bool("overflow") == true }, unseen: fold.inline >= barActions.count && !node.titleMenu.isEmpty)
+            corner
+        }
+    }
+
+    private func barTitle(_ width: CGFloat?) -> some View {
+        let title = node.string("title") ?? ""
+        let shown = barName ?? title
+        return Text(shown)
+            .font(theme.title)
+            .foregroundStyle(theme.foreground)
+            .lineLimit(1)
+            .truncationMode(.label)
+            .frame(minWidth: shown == title ? width : nil, idealWidth: shown == title ? width : nil, alignment: .leading)
+            .fixedSize(horizontal: width == nil || shown != title, vertical: false)
+            .help(title)
+    }
+
+    @ViewBuilder private var belowBar: some View {
+        if editsTitle || keyWords != nil {
+            VStack(alignment: .leading, spacing: theme.spacing.l) {
+                if editsTitle {
+                    HeaderTitleField(title: node.string("title") ?? "", field: node.string("field") ?? "", error: node.string("error").flatMap { $0.isEmpty ? nil : $0 })
+                    if !node.headerWays.isEmpty {
+                        FlowLayout(spacing: theme.spacing.m) { buttons(node.headerWays) }
+                    }
+                }
+                keyLine
+            }
+            .padding(.horizontal, theme.gutter)
+            .padding(.vertical, theme.spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { theme.border.frame(height: 1).padding(.leading, -hang).padding(.trailing, hang > 0 ? -theme.gutter : 0) }
         }
     }
 
@@ -605,19 +701,17 @@ struct HeaderNodeView: View {
             keyLine
         }
         .padding(.horizontal, theme.gutter)
-        .padding(.vertical, compact ? dragsWindow ? 0 : theme.spacing.xs : theme.spacing.l)
-        .frame(maxWidth: .infinity, minHeight: compact && dragsWindow ? theme.header : nil, alignment: .leading)
+        .padding(.vertical, compact ? theme.spacing.xs : theme.spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(alignment: .topLeading) { metaProbe }
-        .background { if dragsWindow { WindowDragArea() } }
         .overlay(alignment: .bottom) { theme.border.frame(height: 1).padding(.leading, -hang).padding(.trailing, hang > 0 ? -theme.gutter : 0) }
     }
 
     @ViewBuilder
     private var keyLine: some View {
-        let pick = GraphViews.shared.pick(SDUIPageHeader(node), dispatch)
-        if let keys = keysIn ?? pick?.keys ?? node.string("keys") {
-            let short = keysIn ?? (pick == nil ? node.string("keysShort") : pick?.keysShort) ?? keys
+        if let words = keyWords {
+            let keys = words.long, short = words.short
             ViewThatFits(in: .horizontal) {
                 Text(keys).fixedSize()
                 Text(short).fixedSize()
@@ -629,6 +723,12 @@ struct HeaderNodeView: View {
             .foregroundStyle(theme.muted)
             .help(keys)
         }
+    }
+
+    private var keyWords: (long: String, short: String)? {
+        let pick = GraphViews.shared.pick(SDUIPageHeader(node), dispatch)
+        guard let keys = keysIn ?? pick?.keys ?? node.string("keys") else { return nil }
+        return (keys, keysIn ?? (pick == nil ? node.string("keysShort") : pick?.keysShort) ?? keys)
     }
 
     private var keysIn: String? {
@@ -997,9 +1097,9 @@ struct HeaderNodeView: View {
     }
 
     @ViewBuilder
-    private func more(_ children: [SDUIChild]) -> some View {
+    private func more(_ children: [SDUIChild], unseen: Bool = false) -> some View {
         if !children.isEmpty {
-            HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: children.map(\.node))
+            HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: children.map(\.node), unseen: unseen)
         }
     }
 
@@ -1202,8 +1302,7 @@ private struct HeaderTitleField: View {
         Text(shown.isEmpty ? Self.placeholder : shown)
             .font(theme.heading)
             .foregroundStyle(shown.isEmpty ? theme.muted : theme.foreground)
-            .lineLimit(2)
-            .truncationMode(.label)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .help(shown)
             .background {
@@ -1254,6 +1353,7 @@ private struct HeaderTitleField: View {
 struct HeaderMoreMenu: View {
     let id: String
     let actions: [SDUINode]
+    var unseen = false
 
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -1284,7 +1384,9 @@ struct HeaderMoreMenu: View {
             ButtonPress(node: node, dispatch: dispatch, form: form, open: form(of: node) == nil ? nil : { shown = node.id })
         }
         Group {
-            if quietKeys {
+            if unseen {
+                Color.clear.frame(width: 0, height: theme.control)
+            } else if quietKeys {
                 ActionMenuButton(entries: presses.map(ActionMenuEntry.init))
             } else {
                 menu(presses)

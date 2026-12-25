@@ -68,6 +68,8 @@ func (s *store) mayWriteCard(ctx context.Context, ws, card string) error {
 	return s.guard(ctx, ws, c.Board)
 }
 
+const noteBoardTimeout = 3 * time.Second
+
 type workspaceState struct {
 	boards   map[string]Board
 	cards    map[string]Card
@@ -86,6 +88,7 @@ type workspaceState struct {
 	stood    map[string]stood
 	shares   map[string]boardShare
 	seq      int
+	last     string
 }
 
 func newStore(h storage, now func() time.Time) *store {
@@ -134,6 +137,37 @@ func (s *store) boards(ws string) []Board {
 	}
 	sortBoards(out)
 	return out
+}
+
+func (s *store) lastBoard(ws string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if st := s.state[ws]; st != nil {
+		return st.last
+	}
+	return ""
+}
+
+func (s *store) noteBoard(ctx context.Context, ws, id string, still func() bool) error {
+	if err := s.ensure(ctx, ws); err != nil {
+		return err
+	}
+	if _, ok := s.storedBoard(ws, id); !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, noteBoardTimeout)
+	defer cancel()
+	defer s.lock(ws)()
+	if s.lastBoard(ws) == id || !still() {
+		return nil
+	}
+	if err := s.h.StorageSet(ctx, lastBoardKey(ws), id); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state[ws].last = id
+	return nil
 }
 
 func (s *store) card(ws, id string) (Card, bool) {
@@ -422,6 +456,9 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		return nil, fmt.Errorf("read seq: %w", err)
 	}
 	st.seq = max(st.seq, seq)
+	if _, err := s.h.StorageGet(ctx, lastBoardKey(ws), &st.last); err != nil {
+		return nil, fmt.Errorf("read the last board: %w", err)
+	}
 	return st, nil
 }
 
@@ -499,6 +536,10 @@ func reqKey(ws, id string) string {
 
 func seqKey(ws string) string {
 	return "seq/" + ws
+}
+
+func lastBoardKey(ws string) string {
+	return "lastboard/" + ws
 }
 
 func tlKey(ws, card string, p piece) string {

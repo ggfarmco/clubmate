@@ -44,6 +44,7 @@ struct DevicesSettings: View {
                     .padding(.horizontal, SettingsMetrics.inset)
             }
             devices
+            PushToPhone()
             if let status = model.status, status.enabled, let tunnel = status.tunnel {
                 RelayFold(relay: status.relay, tunnel: tunnel, model: model)
             }
@@ -105,6 +106,54 @@ struct DevicesSettings: View {
         case .starting: theme.warningInk
         case .failed: theme.dangerInk
         case .off: theme.faint
+        }
+    }
+}
+
+private struct PushToPhone: View {
+    @State private var rules = PushRules()
+    @Environment(AppModel.self) private var app
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.theme) private var theme
+
+    private struct Load: Equatable {
+        let workspaces: [String]
+        let active: Bool
+    }
+
+    var body: some View {
+        let workspaces = (app.workspaceStore?.workspaces ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if !workspaces.isEmpty {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                SettingsSectionTitle("Push to phone")
+                SettingsSurface {
+                    ForEach(workspaces, id: \.id) { workspace in
+                        row(workspace, first: workspace.id == workspaces.first?.id)
+                    }
+                }
+            }
+            .task(id: Load(workspaces: workspaces.map(\.id), active: appearsActive)) {
+                guard appearsActive || workspaces.contains(where: { rules.rule($0.id).on == nil }) else { return }
+                await rules.load(workspaces.map(\.id), run: app.run(_:in:))
+            }
+        }
+    }
+
+    private func row(_ workspace: Workspace, first: Bool) -> some View {
+        let rule = rules.rule(workspace.id)
+        return SettingsLabelRow(anchor: "push/\(workspace.id)", title: workspace.name, caption: [SettingsText(first ? "Questions, finished turns and stopped runs" : "")], cut: true) {
+            EmptyView()
+        } control: {
+            if let on = rule.on {
+                SettingsSwitch(title: "Push to phone from \(workspace.name)", isOn: on, safe: false) { on in
+                    Task { await rules.set(workspace.id, on, run: app.run(_:in:)) }
+                }
+                .disabled(rule.busy)
+            } else if rule.error == nil {
+                ProgressView().controlSize(.mini)
+            }
+        } below: {
+            if let error = rule.error { SettingsCaption(error, tone: theme.dangerInk) }
         }
     }
 }

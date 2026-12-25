@@ -73,8 +73,9 @@ type openItem struct {
 	At          time.Time    `json:"at,omitzero"`
 	Changes     []string     `json:"changes,omitempty"`
 
-	told  bool
-	heard bool
+	told     bool
+	heard    bool
+	answered time.Time
 }
 
 type openOption struct {

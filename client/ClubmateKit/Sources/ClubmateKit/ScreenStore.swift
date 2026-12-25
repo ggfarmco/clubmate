@@ -17,6 +17,9 @@ extension WorkspaceUIStore {
             let selected = AgentsSection.selected(sidebar: slot(AgentsSection.sidebarSlot)?.tree)
             (screens, retired) = ScreenMigration.from(shell: saved, selected: selected, first: first, hasTree: hasTree)
         }
+        let settled = ScreenRules.moved(screens, home: first)
+        screens = settled.screens
+        restoredAddress = settled.address
         if !allSections.contains(where: { $0.id == screens.front }) { screens.front = first }
         if !sections.contains(where: { $0.id == screens.tree }) { screens.tree = hasTree(screens.front) ? screens.front : first }
         guard !screens.front.isEmpty else { return }

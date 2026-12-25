@@ -42,7 +42,6 @@ const (
 	actSend            = "send"
 	actStop            = "stop"
 	stopKey            = "cmd+."
-	actSelectParent    = "selectParent"
 	actSibling         = "sibling"
 	actFolderRemove    = "folderRemove"
 	actPermission      = "permission"
@@ -78,10 +77,7 @@ const (
 	actStarter         = "starter"
 	actStopSubagent    = "stopSubagent"
 
-	handoffFromNode = "handoffFrom"
-	handoffToNode   = "handoffTo"
-	laterDocsNode   = "laterDocs"
-	laterDocsHelp   = "Docs this session kept for you"
+	handoffToNode = "handoffTo"
 
 	selectionCmd = cmdid.EditorsSelection
 	openCmd      = cmdid.EditorOpen
@@ -100,7 +96,7 @@ var (
 	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
-var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actFirst, actRefused, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes, actCloseReviews}
+var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actPhoneNotNow, actSetupFix, actFirst, actRefused, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes, actCloseReviews, actShowSession}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -151,6 +147,7 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 			return a.pageEvent(ctx, ev, selected)
 		}
 	}
+	ev, picked := menuEvent(ev)
 	switch ev.Slot {
 	case timesSidebarSlot:
 		return a.timesSidebarEvent(ev)
@@ -178,6 +175,11 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		return reply, err
 	}
 	err := a.act(ctx, ev)
+	if picked && err == nil && ev.Slot == sidebarSlot && (ev.Action == actContext || ev.Action == actAsideNext) {
+		sid, _, _ := strings.Cut(ev.NodeID, "/")
+		a.takeFocusNode(ev.WorkspaceID)
+		err = a.showSession(ctx, ev.WorkspaceID, sid)
+	}
 	if errors.Is(err, errStartKept) {
 		return keptReply{Kept: true}, nil
 	}
@@ -353,6 +355,12 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		a.leaveQueue(ev.WorkspaceID, id)
 		return a.openSession(ctx, ev.WorkspaceID, id)
+	case actShowSession:
+		s, err := a.rowSession(ev)
+		if err != nil {
+			return err
+		}
+		return a.showSession(ctx, ev.WorkspaceID, s.snapshot().ID)
 	case actSearch:
 		var query string
 		if err := json.Unmarshal(ev.Value, &query); err != nil {
@@ -411,30 +419,21 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return err
 		}
 		return a.deleteGate(ctx, ev.WorkspaceID, strings.TrimPrefix(id, gatePrefix))
-	case actNewGate:
-		return a.openGateSheet(ctx, ev.WorkspaceID, "")
-	case actNewGraph:
-		_, err := a.graphs.Command(ctx, pluginsdk.CommandRun{ID: graphCommandPrefix + "new", WorkspaceID: ev.WorkspaceID})
-		return err
 	case actExpand, actCollapse:
+		if ev.NodeID == searchTree {
+			return nil
+		}
 		id, err := treeItemID(ev)
 		if err != nil {
 			return err
 		}
-		if slices.Contains([]string{dockService, dockGates, dockGraphs}, id) {
-			p := a.workspaceState(ev.WorkspaceID)
-			a.uiMu.Lock()
-			p.dock = openDock(p.dock, id, ev.Action == actExpand)
-			a.uiMu.Unlock()
-			return nil
-		}
-		key := foldKey(id)
+		p := a.workspaceState(ev.WorkspaceID)
+		a.uiMu.Lock()
+		key := cmp.Or(p.sourceRows[id], foldKey(id))
 		if ev.Action == actCollapse {
-			p := a.workspaceState(ev.WorkspaceID)
-			a.uiMu.Lock()
 			delete(p.more, key)
-			a.uiMu.Unlock()
 		}
+		a.uiMu.Unlock()
 		return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{key: ev.Action == actCollapse})
 	case actQueuePlace, actQueueUp, actQueueDown, actQueueSkip, actQueueOpen, actQueueRemove:
 		return a.queueAct(ctx, ev)
@@ -632,12 +631,6 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			return nil
 		}
 		return a.openReviewer(ctx, ev.WorkspaceID, l.Reviewer, sid)
-	case actSelectParent:
-		parent := s.snapshot().ParentSession
-		if a.session(parent) == nil {
-			return nil
-		}
-		return a.show(ctx, ev, parent)
 	case actSibling:
 		c := a.repoCrumb(s)
 		if c == nil {
@@ -687,7 +680,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		return a.landAct(ctx, ev.WorkspaceID, editorcall.From(ev), v)
 	case actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitDoc, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere:
 		return a.elicitAct(ctx, ev, s, node)
-	case actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actAsideForked:
+	case actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide:
 		return a.asideAct(ctx, ev, s)
 	case actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey:
 		return a.sendBackAct(ctx, ev, s)
@@ -826,14 +819,11 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	case actContinue:
 		return a.handoffAndSelect(ctx, ev, s)
 	case actOpenHandoff:
-		target, err := a.handoffTarget(ev, s.snapshot(), node)
-		if err != nil {
-			return err
-		}
-		if a.session(target) == nil {
+		next := a.continuedOf(s.snapshot())
+		if next == nil || a.session(next.Session) == nil {
 			return nil
 		}
-		return a.show(ctx, ev, target)
+		return a.show(ctx, ev, next.Session)
 	case actOpenLaterDoc:
 		value, err := itemID(ev)
 		if err != nil {
@@ -886,7 +876,16 @@ func (a *app) show(ctx context.Context, ev pluginsdk.UIEvent, sid string) error 
 	if chatSlot(ev.Slot) {
 		return a.bindChat(ctx, ev.WorkspaceID, ev.Slot, sid)
 	}
-	return a.openSession(ctx, ev.WorkspaceID, sid)
+	return a.showSession(ctx, ev.WorkspaceID, sid)
+}
+
+func (a *app) showSession(ctx context.Context, workspaceID, sid string) error {
+	a.leaveQueue(workspaceID, sid)
+	if err := a.openSession(ctx, workspaceID, sid); err != nil {
+		return err
+	}
+	a.focusNext(workspaceID, focusSession, sid)
+	return nil
 }
 
 func (a *app) handoffAndSelect(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {

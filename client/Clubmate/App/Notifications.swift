@@ -14,6 +14,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     nonisolated private static let ownerKey = "owner"
     nonisolated private static let openSectionKey = "openSection"
     nonisolated private static let openPageKey = "openPage"
+    nonisolated private static let addressKey = "address"
     private static let saveDelay = Duration.milliseconds(500)
     private static let noCommand = -32004
 
@@ -36,7 +37,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private let workspaces: @MainActor () -> Set<String>
     @ObservationIgnored private let known: @MainActor () -> Set<String>
     @ObservationIgnored private let workspaceName: @MainActor (String) -> String?
-    @ObservationIgnored private let reveal: @MainActor (String, String?, String?, NotifyOpen?) -> Void
+    @ObservationIgnored private let reveal: @MainActor (String, String?, String?, NotifyOpen?, String?) -> Void
 
     init(
         store: URL,
@@ -45,7 +46,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         workspaces: @escaping @MainActor () -> Set<String>,
         known: @escaping @MainActor () -> Set<String>,
         workspaceName: @escaping @MainActor (String) -> String?,
-        reveal: @escaping @MainActor (String, String?, String?, NotifyOpen?) -> Void
+        reveal: @escaping @MainActor (String, String?, String?, NotifyOpen?, String?) -> Void
     ) {
         var inbox = NotificationInbox.load(from: store)
         inbox.prune(now: Date())
@@ -174,12 +175,12 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     func open(_ entry: InboxEntry) {
         handle(entry.id)
-        reveal(entry.note.workspace, entry.note.session, entry.note.owner, entry.note.open)
+        reveal(entry.note.workspace, entry.note.session, entry.note.owner, entry.note.open, entry.note.address)
     }
 
     func open(_ item: HubRow) {
-        if let talk = item.row.session.talk, !talk.session.isEmpty { return reveal(item.workspace, talk.session, AgentNotifier.section, nil) }
-        reveal(item.workspace, item.row.session.id, nil, item.row.target)
+        if let talk = item.row.session.talk, !talk.session.isEmpty { return reveal(item.workspace, talk.session, AgentNotifier.section, nil, nil) }
+        reveal(item.workspace, item.row.session.id, nil, item.row.target, nil)
     }
 
     func keep(_ workspaces: Set<String>) {
@@ -318,6 +319,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         info[Self.ownerKey] = note.owner
         info[Self.openSectionKey] = note.open?.section
         info[Self.openPageKey] = note.open?.page
+        info[Self.addressKey] = note.address
         content.userInfo = info
         try? await center.add(UNNotificationRequest(identifier: note.id, content: content, trigger: nil))
     }
@@ -390,8 +392,9 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         let session = info[Self.sessionKey] as? String
         let owner = info[Self.ownerKey] as? String
         let open = (info[Self.openSectionKey] as? String).flatMap { section in (info[Self.openPageKey] as? String).map { NotifyOpen(section: section, page: $0) } }
+        let address = info[Self.addressKey] as? String
         await handle(response.notification.request.identifier)
-        await reveal(workspace, session, owner, open)
+        await reveal(workspace, session, owner, open, address)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

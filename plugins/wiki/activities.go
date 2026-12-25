@@ -6,10 +6,11 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
-	pageLocal = "page/"
+	pageLocal = wikiapi.PageLocal
 	pageGlyph = "doc.text"
 	pageWord  = "page"
 )

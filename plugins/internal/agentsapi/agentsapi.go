@@ -525,6 +525,8 @@ type Run struct {
 	Number int        `json:"number,omitempty"`
 	After  []RunAfter `json:"after,omitempty"`
 	Next   []string   `json:"next,omitempty"`
+
+	CronJob string `json:"cronJob,omitempty"`
 }
 
 type RunNeed struct {

@@ -208,13 +208,7 @@ func boardGroups(units []*closedUnit, order map[string]string, now time.Time) []
 		if card.BoardTitle != "" && !u.Newest.Before(b.at) {
 			b.title, b.at = card.BoardTitle, u.Newest
 		}
-		u.Label = cmp.Or(card.StepTitle, card.Step, u.Label)
-		if card.Expert && card.Role != "" {
-			u.Label += " · " + card.Role
-		}
-		if u.mark.cardTalk() != nil {
-			u.Label += " · " + discussTitle
-		}
+		u.Label = cardStepLabel(u.mark, u.Label)
 		key := cardRowPrefix + card.Board + "/" + card.ID
 		b.rows[key] = append(b.rows[key], u)
 	}
@@ -254,6 +248,18 @@ func boardGroups(units []*closedUnit, order map[string]string, now time.Time) []
 		return cmp.Or(strings.Compare(order[strings.TrimPrefix(x.Key, closedKey)], order[strings.TrimPrefix(y.Key, closedKey)]), strings.Compare(x.Key, y.Key))
 	})
 	return out
+}
+
+func cardStepLabel(mark *record, fallback string) string {
+	card := mark.aboutCard()
+	label := cmp.Or(card.StepTitle, card.Step, fallback)
+	if card.Expert && card.Role != "" {
+		label += " · " + card.Role
+	}
+	if mark.cardTalk() != nil {
+		label += " · " + discussTitle
+	}
+	return label
 }
 
 func cardRowLabel(card *agentsapi.Card) string {
@@ -416,19 +422,6 @@ func (x closedIndex) row(key string) closedRow {
 
 func (x closedIndex) unitOf(sid string) *closedUnit {
 	return x.units[x.roots[sid]]
-}
-
-func (x closedIndex) opens(sid string) []string {
-	u := x.unitOf(sid)
-	switch {
-	case u == nil:
-		return nil
-	case u.Row == u.Group:
-		return []string{u.Group}
-	case u.kind == closedJobs && runID(*u.mark) != "":
-		return []string{u.Group, u.Row, expandPrefix + runPrefix + u.mark.Run.ID}
-	}
-	return []string{u.Group, u.Row}
 }
 
 func timeTwins(twins [][]*closedUnit, clockOnly func(at time.Time) bool) {

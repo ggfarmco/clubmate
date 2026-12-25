@@ -120,7 +120,7 @@ func (a *app) archiveSheetAct(ev pluginsdk.UIEvent) error {
 	var blockers []folderSession
 	var holds []string
 	if ev.Action == actArchiveConfirm || ev.Action == actArchiveClose {
-		blockers, holds = a.archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session))
+		blockers, holds = archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session))
 	}
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
@@ -233,7 +233,7 @@ func (a *app) archiveSheetTree(workspaceID string, p *workspaceUI) (sdui.Node, b
 	if sheet == nil {
 		return sdui.Node{}, false
 	}
-	blockers, holds := a.archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session))
+	blockers, holds := archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session))
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	stale := holdKey(blockers, holds) != sheet.held && !sheet.busy && len(sheet.kept) == 0
@@ -250,7 +250,7 @@ func (a *app) replanArchive(workspaceID string, p *workspaceUI, sheet *archiveSh
 	fresh, err := a.archivePlan(ctx, workspaceID, sheet.session)
 	var now string
 	if err != nil {
-		now = holdKey(a.archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session)))
+		now = holdKey(archiveHolds(sheet.session.snapshot(), a.subtree(sheet.session)))
 	}
 	a.uiMu.Lock()
 	sheet.replanning = false

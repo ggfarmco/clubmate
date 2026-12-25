@@ -9,7 +9,6 @@ struct WorkspaceLayout: View {
     let section: String
     @Binding var rowWidth: CGFloat
 
-    @State private var sidebarDrag: CGFloat?
     @State private var lightsShown = false
 
     @Environment(AppModel.self) private var app
@@ -26,9 +25,11 @@ struct WorkspaceLayout: View {
         let drawer = store.sidebarDrawer
         let gap = PaneGlass.gap
         let open = store.drawerOpen && sidebar != nil
-        let corner = !sidebarLeads && !(open && side == .left) && (!fullScreen || showSidebar != nil)
+        let covered = open && side == .left
+        let bar = PageBar.sections.contains(store.front) ? PageBar(store: store, lights: !sidebarLeads && !fullScreen, sidebar: showSidebar != nil, plus: showSidebar != nil && !open) : nil
+        let corner = bar == nil && !sidebarLeads && !covered && (!fullScreen || showSidebar != nil)
         VStack(spacing: 0) {
-            panes(sidebar: drawer ? nil : sidebar, side: side)
+            panes(sidebar: drawer ? nil : sidebar, side: side, bar: bar)
                 .padding(gap)
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [store] width in
@@ -50,7 +51,7 @@ struct WorkspaceLayout: View {
                             .frame(width: 0, height: 0)
                             .clipped()
                     }
-                    if store.isOpen(AgentsSection.sheetSlot) {
+                    if store.isOpen(AgentsSection.sheetSlot), app.settingsNavigator.sheets != store.workspaceID {
                         SlotPane(store: store, slot: AgentsSection.sheetSlot)
                             .frame(width: 0, height: 0)
                             .clipped()
@@ -58,14 +59,14 @@ struct WorkspaceLayout: View {
                 }
                 .frame(maxHeight: .infinity)
                 .clipped()
-                .overlay(alignment: voice?.dictating == true ? .top : .bottom) {
-                    if let voice, voice.target != CaptureField.id {
+                .overlay(alignment: .bottom) {
+                    if let voice {
                         VoicePanel(voice: voice, inColumn: store.voiceColumnShown) { [app, store] session in app.revealSession(session, in: store.workspaceID) }
                             .frame(width: VoicePanel.width(row: rowWidth))
-                            .padding(voice.dictating ? .top : .bottom, theme.spacing.xl)
+                            .padding(.bottom, theme.spacing.xl)
                     }
                 }
-            BottomBand(store: store, dockWidth: DockModel.width(sidebar: sidebarDrag.map(Double.init) ?? store.sidebarWidth, gap: gap), voice: voice, showSidebar: showSidebar)
+            BottomBand(store: store, voice: voice, showSidebar: showSidebar)
         }
         .overlay(alignment: .topLeading) {
             if corner { CornerLights(shown: $lightsShown, lights: !fullScreen, showSidebar: showSidebar) }
@@ -77,7 +78,7 @@ struct WorkspaceLayout: View {
                 if drawer, let sidebar {
                     SidebarPane(store: store, slot: sidebar, side: side, lights: side == .left && !fullScreen, sent: { [store] event in
                         if SidebarDrawer.closes(event) { store.closeDrawer() }
-                    }, hide: { [store] in Motion.disclose { store.toggleSidebar() } }, dragged: { sidebarDrag = $0 })
+                    }, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
                     .fixedSize(horizontal: true, vertical: false)
                     .compositingGroup()
@@ -113,19 +114,18 @@ struct WorkspaceLayout: View {
             }
         }
         .onChange(of: section) { mainFind?.hide() }
-        .onChange(of: store.sidebarSlot) { sidebarDrag = nil }
         .onChange(of: app.voiceSettings.isOn) { _, on in
             if !on { app.sessions.existing(store.workspaceID)?.voice.cancel() }
         }
     }
 
-    private func panes(sidebar: String?, side: SidebarSide) -> some View {
+    private func panes(sidebar: String?, side: SidebarSide, bar: PageBar?) -> some View {
         HStack(spacing: 0) {
             if let sidebar, side == .left {
-                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in Motion.disclose { store.toggleSidebar() } }, dragged: { sidebarDrag = $0 })
+                SidebarPane(store: store, slot: sidebar, side: .left, lights: !fullScreen, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            ScreenView(store: store)
+            ScreenView(store: store, bar: bar)
                 .environment(\.documentFind, mainFind)
                 .modifier(PageFindKeys(store: store))
                 .overlay(alignment: .top) {
@@ -133,7 +133,7 @@ struct WorkspaceLayout: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let sidebar, side == .right {
-                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in Motion.disclose { store.toggleSidebar() } }, dragged: { sidebarDrag = $0 })
+                SidebarPane(store: store, slot: sidebar, side: .right, hide: { [store] in Motion.disclose { store.toggleSidebar() } })
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
@@ -150,9 +150,9 @@ struct WorkspaceLayout: View {
     }
 
     private func lightsAlign(inDrawer: Bool, corner: Bool, gap: CGFloat) -> LightsAlign {
-        if corner { return LightsAlign(center: gap + theme.header / 2, lead: gap, hidden: !lightsShown) }
-        if inDrawer { return LightsAlign(center: theme.header / 2, lead: 0) }
-        return LightsAlign(center: gap + theme.header / 2, lead: gap)
+        if corner { return LightsAlign(center: gap + theme.pageHeader / 2, lead: gap, hidden: !lightsShown) }
+        if inDrawer { return LightsAlign(center: theme.pageHeader / 2, lead: 0) }
+        return LightsAlign(center: gap + theme.pageHeader / 2, lead: gap)
     }
 
     private var sidebarLeads: Bool {
@@ -180,65 +180,62 @@ struct WorkspaceLayout: View {
 
 private struct BottomBand: View {
     let store: WorkspaceUIStore
-    let dockWidth: CGFloat
     let voice: VoiceController?
     let showSidebar: (() -> Void)?
 
     @Environment(AppModel.self) private var app
-    @Environment(WindowRouter.self) private var windows
     @Environment(\.theme) private var theme
     @Environment(\.paneFocus) private var panes
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let side = app.settings.sidebarSide
-        HStack(spacing: 0) {
-            if side == .left { DockBand(store: store, width: dockWidth) }
-            StatusBar(
-                voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
-                whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
-                name: showSidebar == nil || store.sidebarSlot != nil ? nil : name,
-                bell: store.sidebarSlot == nil,
-                needsCount: needsShown ? needYou : 0,
-                newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
-                showFolders: { [panes] in panes?.foldersShown = true },
-                seenFolders: { [app, store] in app.markFoldersSeen(store.workspaceID) },
-                pairPhone: pairPhone,
-                slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
-            ) { [app] in
-                app.retry()
-            } awakeSettings: { [app, openSettings] in
-                app.settingsNavigator.show(.awake)
-                openSettings()
-            } openSession: { [app, store] session, workspace in
-                app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
-            } decide: { [store] in
-                store.decide()
-            } keys: { [panes] in
-                panes?.keysShown.toggle()
-            } slot: {
-                SlotPane(store: store, slot: statusSlot, paneTheme: theme.scaled(theme.uiSize - 1))
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                DockBand(store: store, width: CGFloat(FooterFit.dock(footer: Double(geo.size.width))))
+                status
             }
-            .frame(maxWidth: .infinity)
-            if side == .right { DockBand(store: store, width: dockWidth) }
         }
         .frame(height: DockModel.height)
         .transaction(value: store.sidebarSlot) { $0.animation = nil }
     }
 
-    private var name: StatusName? {
-        guard let activity = store.activity else { return nil }
-        switch ActivityID.kind(of: activity) {
-        case .session: return StatusName(icon: "bubble.left", text: store.title(of: activity))
-        case .nvim: return ActivityID.nvimRoot(of: activity).map { StatusName(icon: "arrow.triangle.branch", text: store.worktreeName($0)) }
-        case .terminal: return StatusName(icon: "apple.terminal", text: store.title(of: activity))
-        case .page: return nil
+    private var status: some View {
+        let listHidden = showSidebar != nil && store.sidebarSlot == nil
+        return StatusBar(
+            store: store, voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
+            whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
+            label: store.sections.first { $0.id == store.front }?.title ?? "",
+            plus: listHidden && !PageBar.sections.contains(store.front),
+            name: listHidden ? name : nil,
+            bell: store.sidebarSlot == nil,
+            needsCount: needsShown ? needYou : 0,
+            newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
+            slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
+        ) { [app] in
+            app.retry()
+        } showFolders: { [panes] in
+            panes?.foldersShown = true
+        } seenFolders: { [app, store] in
+            app.markFoldersSeen(store.workspaceID)
+        } awakeSettings: { [app, openSettings] in
+            app.settingsNavigator.show(.awake)
+            openSettings()
+        } openSession: { [app, store] session, workspace in
+            app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
+        } decide: { [store] in
+            store.decide()
+        } slot: {
+            SlotPane(store: store, slot: statusSlot, paneTheme: theme.scaled(theme.uiSize - 1))
         }
     }
 
-    private var pairPhone: (() -> Void)? {
-        guard app.remoteDevices.status?.companion?.state == .dismissed, let window = windows.window(holding: store.workspaceID) else { return nil }
-        return { [app] in Task { await app.remoteDevices.pair(in: window) } }
+    private var name: StatusName? {
+        guard let activity = store.activity else { return nil }
+        switch ActivityID.kind(of: activity) {
+        case .session, .page: return nil
+        case .nvim: return ActivityID.nvimRoot(of: activity).map { StatusName(icon: "arrow.triangle.branch", text: store.worktreeName($0)) }
+        case .terminal: return StatusName(icon: "apple.terminal", text: store.title(of: activity))
+        }
     }
 
     private var statusSlot: String {
@@ -250,7 +247,7 @@ private struct BottomBand: View {
     }
 
     private var needsShown: Bool {
-        StatusLine.needsShown(front: store.front, sidebarOnScreen: store.sidebarSlot != nil, count: needYou)
+        StatusLine.needsShown(sidebar: store.sidebarSlot.flatMap(store.slot)?.tree, count: needYou, passed: store.needsPassed)
     }
 
     private var connection: ConnectionStatus {
@@ -269,6 +266,7 @@ private struct DockBand: View {
 
     @Environment(AppModel.self) private var app
     @Environment(WindowRouter.self) private var windows
+    @Environment(WorkspaceActions.self) private var actions
 
     var body: some View {
         Dock(
@@ -281,18 +279,34 @@ private struct DockBand: View {
             folders: FolderList(store.slot(AgentsSection.foldersSlot)?.tree).map { FolderButton(list: $0, store: store) },
             pick: { [store] id in store.pickDock(id) },
             update: { [store] in store.dock = $0 },
-            switcher: { [windows, store] in windows.window(holding: store.workspaceID).map(windows.toggleSwitcher) }
+            act: act
         )
     }
 
+    private func act(_ action: DockWorkspace.Action) {
+        guard let window = windows.window(holding: store.workspaceID) else { return }
+        switch action {
+        case .home: actions.openHome(in: window)
+        case .start: store.show(AgentsSection.startActivity)
+        case .open(let id): windows.activate(id, in: window)
+        case .all: windows.toggleSwitcher(in: window)
+        case .new: actions.openFolder(in: window)
+        case .settings: app.showSettings(ofWorkspace: store.workspaceID)
+        }
+    }
+
     private var dockWorkspace: DockWorkspace {
-        let window = windows.window(holding: store.workspaceID)
-        let others = (window.flatMap { windows.window($0)?.workspaces } ?? []).filter { $0 != store.workspaceID }
+        let open = windows.window(holding: store.workspaceID).flatMap { windows.window($0)?.workspaces } ?? []
+        let others = open.filter { $0 != store.workspaceID }
         let remote = app.remoteDevices.status
         return DockWorkspace(
             name: app.workspace(store.workspaceID)?.name ?? "",
             unread: others.reduce(0) { $0 + app.notifications.count($1) },
-            dot: remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil
+            dot: remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
+            open: open.filter { app.workspace($0)?.home != true }.map { id in
+                let tally = app.notifications.agents[id]
+                return DockWorkspace.Open(id: id, name: app.workspace(id)?.name ?? id, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
+            }
         )
     }
 

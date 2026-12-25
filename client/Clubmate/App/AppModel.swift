@@ -39,13 +39,21 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, openMoved: { [weak self] workspace, place, restored in self?.focus.open(place, in: workspace, restored: restored) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
         self?.workspace(id)
     }
 
     private func showSettings(of plugin: String) {
-        settingsNavigator.show(SettingsRequest(argument: plugin))
+        showSettings(SettingsRequest(argument: plugin))
+    }
+
+    private func showSettings(_ request: SettingsRequest) {
+        settingsNavigator.show(request)
         settingsOpens += 1
+    }
+
+    func showSettings(ofWorkspace id: String) {
+        showSettings(SettingsRequest(workspace: WorkspaceSettingsPlace(id)))
     }
 
     private func takeOverBrowser(_ owner: String) -> Bool {
@@ -59,15 +67,16 @@ final class AppModel {
         focused: { [weak self] in self?.notifications.focusChanged() }
     )
 
-    @ObservationIgnored private lazy var focus: NotificationFocus = NotificationFocus(windows: windows, sessions: sessions)
+    @ObservationIgnored private lazy var focus: NotificationFocus = NotificationFocus(
+        windows: windows,
+        sessions: sessions,
+        openSettings: { [weak self] request in self?.showSettings(request) },
+        ask: { [weak self] workspace, text in self?.actions.ask(text, in: workspace) }
+    )
 
     @ObservationIgnored private lazy var voiceHotkeys = VoiceHotkeys(
-        target: { [weak self] in
-            guard let self, voiceSettings.isOn else { return nil }
-            let active = windows.activeWorkspace.flatMap { self.sessions.existing($0)?.voice }
-            if let owner = conversationVoice, active?.composerFocused != true, active?.active != true { return owner }
-            return active
-        },
+        press: { [weak self] in self?.voicePress() ?? .pass },
+        dictation: { [weak self] in self?.sessions.all.lazy.map(\.voice).first { $0.takesDictationCancel } },
         conversation: { [weak self] in
             guard let self, voiceSettings.isOn else { return nil }
             return conversationVoice
@@ -86,19 +95,19 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var remoteDevices = makeRemoteDevices()
 
     @ObservationIgnored private(set) lazy var voiceSettings = VoiceSettingsModel { [weak self] invocation in
-        await self?.runCommand(invocation, in: "") ?? .failure(.notRunning)
+        await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
 
     @ObservationIgnored private(set) lazy var usage = SubscriptionUsageModel { [weak self] invocation in
-        await self?.runCommand(invocation, in: "") ?? .failure(.notRunning)
+        await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
 
     @ObservationIgnored private(set) lazy var awake = KeepAwakeModel { [weak self] invocation in
-        await self?.runCommand(invocation, in: "") ?? .failure(.notRunning)
+        await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
 
     @ObservationIgnored private(set) lazy var setup = AgentSetupModel { [weak self] invocation in
-        await self?.runCommand(invocation, in: "") ?? .failure(.notRunning)
+        await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
 
     @ObservationIgnored private lazy var spelling = SpellingGuard(settings: settings)
@@ -106,13 +115,13 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var notifications = Notifications(
         store: ClubmatePaths.resolve().state.appending(path: "notifications.json"),
         run: { [weak self] workspace, invocation in
-            await self?.runCommand(invocation, in: workspace) ?? .failure(.notRunning)
+            await self?.run(invocation, in: workspace) ?? .failure(.notRunning)
         },
         focus: { [weak self] in self?.focus.current ?? HubFocus(appActive: false, workspace: nil) },
         workspaces: { [weak self] in self?.windows.openWorkspaces ?? [] },
         known: { [weak self] in Set(self?.workspaceStore?.workspaces.map(\.id) ?? []) },
         workspaceName: { [weak self] workspace in self?.workspace(workspace)?.name },
-        reveal: { [weak self] workspace, session, owner, open in self?.focus.reveal(workspace, session: session, owner: owner, open: open, beside: true) }
+        reveal: { [weak self] workspace, session, owner, open, address in self?.focus.reveal(workspace, session: session, owner: owner, open: open, address: address, beside: true) }
     )
 
     @ObservationIgnored private lazy var browserHost = BrowserWindowHost(
@@ -156,6 +165,7 @@ final class AppModel {
         windows.syncSessions()
         _ = notifications
         _ = spelling
+        DictationBubble.shared.settings = settings
         voiceHotkeys.install()
         Task { try? await AgentBrowser.removeSharedStore(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor)) }
         AppDelegate.willQuit = { [weak self] in self?.terminating() }
@@ -248,6 +258,22 @@ final class AppModel {
         sessions.all.lazy.map(\.voice).first { $0.ownsConversation }
     }
 
+    func voicePress() -> VoiceHotkeys.Press {
+        let session = windows.activeWorkspace.flatMap(sessions.existing)
+        if let running = sessions.all.lazy.map(\.voice).first(where: { $0.active && $0.dictating }) { return .talk(running) }
+        if let voice = session?.voice, voice.active, !voice.inConversation { return .talk(voice) }
+        let field = FocusedField(in: NSApp.keyWindow)
+        let target = field.target(in: session)
+        let voice = target.isField || session?.voice.active == true ? session?.voice : conversationVoice ?? session?.voice
+        switch target.press(voiceOn: voiceSettings.isOn, workspace: voice != nil) {
+        case .pass: return .pass
+        case .talk: return voice.map(VoiceHotkeys.Press.talk) ?? .pass
+        case .swallow(let note):
+            if let note { DictationBubble.shared.show(.note(note), over: field.window) { field.frame } }
+            return .swallow
+        }
+    }
+
     func toggleVoiceMode() {
         guard let workspace = windows.activeWorkspace, let session = sessions.existing(workspace) else { return }
         let viewed = session.agentSessionInView
@@ -265,7 +291,7 @@ final class AppModel {
             guard let workspace = await Observed.first(within: Self.linkTimeout, { [weak self] in self?.workspace(for: link) }) else { return }
             guard await focus.open(workspace) else { return }
             sessions.existing(workspace)?.store?.markUser()
-            if case .failure(let error) = await runCommand(link, in: workspace) { sessions.existing(workspace)?.banner.show(error.message) }
+            if case .failure(let error) = await run(link, in: workspace) { sessions.existing(workspace)?.banner.show(error.message) }
         }
     }
 
@@ -312,11 +338,10 @@ final class AppModel {
         return PaneFont.key(slot: slot, composer: store.hasComposer(slot))
     }
 
-    private func runCommand(_ invocation: CommandInvocation, in workspace: String?) async -> Result<JSONValue, ClubmateError> {
+    func run(_ invocation: CommandInvocation, in workspace: String) async -> Result<JSONValue, ClubmateError> {
         guard let client = supervisor.client else { return .failure(.notRunning) }
-        guard let workspaceID = workspace ?? defaultWorkspace else { return .failure(.noWorkspace) }
         do {
-            return .success(try await client.commandRun(id: invocation.id, workspaceID: workspaceID, args: invocation.args))
+            return .success(try await client.commandRun(id: invocation.id, workspaceID: workspace, args: invocation.args))
         } catch let error as ClubmateError {
             return .failure(error)
         } catch {
@@ -550,7 +575,7 @@ final class AppModel {
 
     private func sessionTitle(_ owner: String) async -> String? {
         for workspace in windows.openWorkspaces {
-            guard case .success(let sessions) = await runCommand(CommandInvocation(id: "agents.sessions"), in: workspace) else { continue }
+            guard case .success(let sessions) = await run(CommandInvocation(id: "agents.sessions"), in: workspace) else { continue }
             if let title = sessions.arrayValue?.first(where: { $0["id"]?.stringValue == owner })?["title"]?.stringValue { return title }
         }
         return nil
@@ -562,14 +587,10 @@ final class AppModel {
         #endif
         return RemoteDevicesModel(
             run: { [weak self] invocation in
-                await self?.runCommand(invocation, in: self?.defaultWorkspace ?? "") ?? .failure(.notRunning)
+                await self?.run(invocation, in: self?.defaultWorkspace ?? "") ?? .failure(.notRunning)
             },
             confirm: { ask in await Confirmation.ask(ask.message, action: ask.action, destructive: ask.destructive) }
         )
-    }
-
-    var canCapture: Bool {
-        commands.contains { $0.id == CaptureAsk.look }
     }
 
     private func reloadCommands(_ client: CoreClient) async {

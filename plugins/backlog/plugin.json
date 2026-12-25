@@ -39,7 +39,7 @@
         "id": "backlog.reveal",
         "title": "Reveal backlog task",
         "hidden": true,
-        "description": "Show a task in the Backlog section: select it, clear the tag filter and the search if they hide it, unfold its status group and focus the task's screen. Only the user can call it, also through a link in the Agents or the Factory section. An unknown number fails with task not found.",
+        "description": "Show a task in the Backlog section: select it, clear the tag filter and the search if they hide it, unfold its status group and focus the task's screen. Only the user can call it, also through a link in the Agents, the Factory or the Wiki section. An unknown number fails with task not found.",
         "args": {
           "properties": {
             "id": {

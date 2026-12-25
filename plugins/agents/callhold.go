@@ -1693,7 +1693,7 @@ func (s *session) callTree(call, worktree string) string {
 	return worktree
 }
 
-func (a *app) callKeyNow(ctx context.Context, r holdRef, g gateConfig) (string, string, string, bool) {
+func callKeyNow(ctx context.Context, r holdRef, g gateConfig) (string, string, string, bool) {
 	rec := r.s.snapshot()
 	c := rec.call(r.gate)
 	if c == nil || c.Call == "" {

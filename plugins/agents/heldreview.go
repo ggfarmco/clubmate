@@ -176,7 +176,7 @@ func (a *app) holdVerdict(ctx context.Context, r holdRef, gate, key string) (lan
 	return v, err == nil && found
 }
 
-func (a *app) holdBase(ctx context.Context, r holdRef, h *heldTurn) string {
+func holdBase(ctx context.Context, r holdRef, h *heldTurn) string {
 	if r.point() == gatePointTool {
 		return h.Head
 	}
@@ -244,7 +244,7 @@ func (a *app) reviewHeld(r holdRef) {
 			n.TreeKey = id.New(gateTreeKeyPrefix)
 		}
 		var err error
-		if dir, err = a.heldGateTree(ctx, rec, *g, a.holdBase(ctx, r, h), n.TreeKey, h.Tree); err != nil {
+		if dir, err = a.heldGateTree(ctx, rec, *g, holdBase(ctx, r, h), n.TreeKey, h.Tree); err != nil {
 			logError(heldReviewStartLog, err)
 			a.dropHeldTree(ctx, rec.Workspace, *g, h.TreeKey, n.TreeKey)
 			a.heldEnded(r, h)
@@ -804,7 +804,7 @@ func (a *app) turnVerdict(ctx context.Context, gate, key string) (landgate.Verdi
 
 func (a *app) heldKeyNow(ctx context.Context, r holdRef, g gateConfig) (string, string, string, bool) {
 	if r.point() == gatePointTool {
-		return a.callKeyNow(ctx, r, g)
+		return callKeyNow(ctx, r, g)
 	}
 	s := r.s
 	rec := s.snapshot()

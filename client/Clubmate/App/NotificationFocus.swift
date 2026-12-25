@@ -7,6 +7,8 @@ import ClubmateKit
 struct NotificationFocus {
     let windows: WindowRouter
     let sessions: SessionRegistry
+    let openSettings: @MainActor (SettingsRequest) -> Void
+    let ask: @MainActor (String, String) -> Void
 
     private static let revealTimeout: Duration = .seconds(10)
 
@@ -25,10 +27,53 @@ struct NotificationFocus {
         )
     }
 
-    func reveal(_ workspace: String, session: String?, owner: String?, open: NotifyOpen? = nil, beside: Bool = false) {
+    func open(_ place: MovedPlace, in workspace: String, restored: Bool) {
+        if restored, windows.activeWorkspace != workspace { return }
+        switch place {
+        case .settings(let page, let row):
+            openSettings(SettingsRequest(workspace: WorkspaceSettingsPlace(workspace, page: page, row: row)))
+        case .trigger(let id):
+            Task { await openTrigger(id, in: workspace) }
+        case .agents:
+            sessions.existing(workspace)?.store?.show(section: AgentsSection.id)
+        }
+    }
+
+    private func openTrigger(_ id: String, in workspace: String) async {
+        guard let session = sessions.existing(workspace), let store = session.store else { return }
+        let reply: JSONValue
+        switch await store.run(CommandInvocation(id: TriggerPlace.command, args: .object(["id": .string(id)]))) {
+        case .success(let shown): reply = shown
+        case .failure(let error):
+            store.show(section: AgentsSection.id)
+            return session.banner.show(TriggerPlace.gone(error) ? "This trigger is gone" : error.commandText)
+        }
+        switch TriggerPlace(reply) {
+        case .devices:
+            openSettings(SettingsRequest(.phone))
+        case .hooks:
+            open(.settings(.hooks, row: nil), in: workspace, restored: false)
+        case .session(let started):
+            reveal(workspace, session: started, owner: AgentNotifier.section)
+        case .background(let name):
+            store.show(section: AgentsSection.id)
+            guard await Confirmation.ask("“\(name)” runs in the background", detail: "This trigger has no session to show. An agent can change it, pause it or delete it.", action: "Ask an agent") else { return }
+            ask(workspace, "Change the trigger “\(name)” (\(id)): ")
+        }
+    }
+
+    func reveal(_ workspace: String, session: String?, owner: String?, open: NotifyOpen? = nil, address: String? = nil, beside: Bool = false) {
         windows.open(workspace)
         if let open {
             Task { [sessions] in await Self.connected(workspace, in: sessions)?.showPage(open) }
+            return
+        }
+        if let address {
+            Task { [sessions] in
+                guard let store = await Self.connected(workspace, in: sessions) else { return }
+                store.markUser()
+                store.show(address)
+            }
             return
         }
         guard let session, let target = NotificationHub.reveal(workspace: workspace, session: session, owner: owner) else { return }

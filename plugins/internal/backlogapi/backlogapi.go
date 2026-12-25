@@ -3,6 +3,7 @@ package backlogapi
 import "time"
 
 const (
+	PluginID     = "backlog"
 	TopicReady   = "backlog.ready"
 	TopicChanged = "backlog.changed"
 
