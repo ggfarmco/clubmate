@@ -642,11 +642,7 @@ func (a *app) gateEnv(ctx context.Context, rec record) map[string]string {
 func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParams, string) {
 	ag := agentOf(rec)
 	can := agent.Can(ag)
-	advisor := ""
-	if can.Advisor {
-		advisor = a.sessionAdvisor(ctx, rec)
-	}
-	in := sessionInput(a.stateDir, ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && !rec.quiet() && a.userStarted(rec), a.plainEnabled(ctx))
+	in := sessionInput(a.stateDir, ag, rec, a.selfFor(ctx, rec), !rec.isAside() && !rec.quiet() && a.userStarted(rec), a.plainEnabled(ctx))
 	maps.Copy(in.Env, a.gateEnv(ctx, rec))
 	maps.Copy(in.Env, a.secretsEnv(ctx, rec))
 	in.NoAutoMemory = a.memory.memoryOn(rec.Workspace)

@@ -129,7 +129,7 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	if len(model) > 0 {
 		out = append(out, sdui.ComposerChipPart{Text: strings.Join(model, " · "), Title: modelTitle, Menu: sdui.ChipMenuModel, Help: fmt.Sprintf(modelHelp, label), NonDefault: modelOff})
 	}
-	if (others || advisorIn(rec) == sdui.ChipMenuOptions) && optionsMenu(sc) == sdui.ChipMenuOptions {
+	if others && optionsMenu(sc) == sdui.ChipMenuOptions {
 		part := sdui.ComposerChipPart{Text: moreWord, Title: label + optionsTitle, Menu: sdui.ChipMenuOptions, Help: label + optionsTitle}
 		if len(words) > 0 {
 			part.Text, part.NonDefault = strings.Join(words, " · "), true
@@ -160,16 +160,6 @@ func optionsMenu(sc screen) string {
 		}
 	}
 	return sdui.ChipMenuFinish
-}
-
-func advisorIn(rec record) string {
-	switch {
-	case !agent.Can(agentOf(rec)).Advisor:
-		return ""
-	case finishes(rec):
-		return sdui.ChipMenuFinish
-	}
-	return sdui.ChipMenuOptions
 }
 
 func choiceWord(o acp.SessionConfigOption, value string) string {

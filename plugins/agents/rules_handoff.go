@@ -96,7 +96,7 @@ func heirOf(old record, chain, model, effort string) record {
 
 	next.HandoffFrom, next.Chain = old.ID, chain
 	next.ParentSession, next.StartedBy = old.ParentSession, old.StartedBy
-	next.Root, next.Advisor, next.Fork = cmp.Or(old.Root, old.ID), old.Advisor, old.Fork
+	next.Root, next.Fork = cmp.Or(old.Root, old.ID), old.Fork
 	next.Run, next.CronJob, next.Trigger, next.Job = old.Run, old.CronJob, old.Trigger, old.Job
 	next.Card, next.CardLand = old.Card, old.CardLand
 	next.Exp, next.Prompts, next.PromptArms = old.Exp, old.Prompts, old.PromptArms

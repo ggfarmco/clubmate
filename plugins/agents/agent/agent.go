@@ -69,7 +69,6 @@ type SessionInput struct {
 	RecordID        string
 	Worktree        string
 	SystemText      string
-	Advisor         string
 	HookDir         string
 	GitCommonDir    string
 	Env             map[string]string
@@ -99,8 +98,6 @@ type ToolNames struct {
 type CallGates interface{ CallGates() }
 
 type Slots interface{ Slots() }
-
-type Advisor interface{ Advisor() }
 
 type ContextReader interface{ ContextReader() }
 
@@ -201,12 +198,11 @@ func shortName(label string) string {
 func Can(a Agent) agentsapi.Can {
 	_, gates := a.(CallGates)
 	_, slots := a.(Slots)
-	_, advisor := a.(Advisor)
 	_, context := a.(ContextReader)
 	_, usage := a.(Usage)
 	_, aside := a.(Asides)
 	_, discuss := a.(Discusser)
-	return agentsapi.Can{CallGates: gates, Slots: slots, Advisor: advisor, Context: context, Usage: usage, Aside: aside, Discuss: discuss, Finish: true}
+	return agentsapi.Can{CallGates: gates, Slots: slots, Context: context, Usage: usage, Aside: aside, Discuss: discuss, Finish: true}
 }
 
 func CommandEnv(id string) string {

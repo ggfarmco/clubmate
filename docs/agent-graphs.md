@@ -226,7 +226,7 @@ A failure in step 1 or 2 deletes the triggers made so far, closes the sessions a
 
 | Caller | Node sessions | Edge triggers | Cleanup |
 |---|---|---|---|
-| An agent session | The caller's children, in its worktree (or `branch`), with its mode, model and advisor | Owned by the caller, fire as the caller | The triggers go when the caller's session closes; the run is then marked stopped |
+| An agent session | The caller's children, in its worktree (or `branch`), with its mode and model | Owned by the caller, fire as the caller | The triggers go when the caller's session closes; the run is then marked stopped |
 | User, CLI, cron job without owner | Top-level sessions | Ownerless, fire with no caller | Stay until `agents.graph-stop`, the turn budget or Remove |
 
 The calls carry the caller (`agent`, `caller`) like a trigger does, so a graph can't do more than its caller could by hand. An agent may stop or remove only runs started by itself or its child sessions.

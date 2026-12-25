@@ -44,7 +44,7 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(transcript.usage?.costLabel, "$0.84")
         XCTAssertEqual(transcript.configOptions.filter(\.isToggle).map(\.currentValue), ["true"])
         XCTAssertEqual(transcript.chip.map(\.text), ["Claude", "Ask before edits", "Default · High", "Fast mode", "Ask when done"])
-        XCTAssertEqual(transcript.chip.map { $0.pickers(in: transcript.pickers).map(\.id) }, [[], [], ["model", "effort"], ["fast"], ["advisor", "finish", "handoff", "afk"]])
+        XCTAssertEqual(transcript.chip.map { $0.pickers(in: transcript.pickers).map(\.id) }, [[], [], ["model", "effort"], ["fast"], ["finish", "handoff", "afk"]])
         XCTAssertEqual(prompt, "Refactor the cart total into its own function")
         XCTAssertEqual(Markdown.blocks(markdown).first, .heading(level: 2, text: "Plan"))
         XCTAssertEqual(plan.map(\.status), [.completed, .inProgress, .pending])

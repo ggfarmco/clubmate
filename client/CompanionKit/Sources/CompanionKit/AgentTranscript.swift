@@ -6,7 +6,6 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
     public let session: AgentSession
     public let modes: [AgentMode]
     public let configOptions: [AgentConfigOption]
-    public let advisor: String
     public let usage: AgentUsage?
     public let turns: [AgentTurn]
     public let entries: [TranscriptEntry]
@@ -21,7 +20,7 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
     let header: [String: JSONValue]
 
     enum CodingKeys: String, CodingKey {
-        case session, modes, configOptions, advisor, usage, turns, entries, cursor, delta, request, repos, prefills, optionAsides, pinned, asidePanel
+        case session, modes, configOptions, usage, turns, entries, cursor, delta, request, repos, prefills, optionAsides, pinned, asidePanel
     }
 
     static let headerRevKey = "headerRev"
@@ -41,13 +40,12 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
     }
 
     init(
-        session: AgentSession, modes: [AgentMode], configOptions: [AgentConfigOption], advisor: String, usage: AgentUsage?, turns: [AgentTurn], entries: [TranscriptEntry], cursor: String? = nil, request: RequestCard? = nil, repos: ReposCard? = nil,
+        session: AgentSession, modes: [AgentMode], configOptions: [AgentConfigOption], usage: AgentUsage?, turns: [AgentTurn], entries: [TranscriptEntry], cursor: String? = nil, request: RequestCard? = nil, repos: ReposCard? = nil,
         prefills: [AsidePrefill] = [], optionAsides: [OptionAside] = [], pinned: PinnedQuestion? = nil, asidePanel: AsidePanel? = nil, header: [String: JSONValue] = [:]
     ) {
         self.session = session
         self.modes = modes
         self.configOptions = configOptions
-        self.advisor = advisor
         self.usage = usage
         self.turns = turns
         self.entries = entries
@@ -68,7 +66,7 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
 
     public func merging(_ newer: AgentTranscript, fromTurn: Int) -> AgentTranscript {
         AgentTranscript(
-            session: newer.session, modes: newer.modes, configOptions: newer.configOptions, advisor: newer.advisor, usage: newer.usage, turns: newer.turns,
+            session: newer.session, modes: newer.modes, configOptions: newer.configOptions, usage: newer.usage, turns: newer.turns,
             entries: entries.filter { $0.turn < fromTurn } + newer.entries, cursor: newer.cursor, request: newer.request, repos: newer.repos,
             prefills: newer.prefills, optionAsides: newer.optionAsides, pinned: newer.pinned, asidePanel: newer.asidePanel, header: newer.header
         )
@@ -121,7 +119,7 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         }
         return AgentTranscript(
             session: newer.session, modes: kept.contains(CodingKeys.modes.rawValue) ? modes : newer.modes,
-            configOptions: kept.contains(CodingKeys.configOptions.rawValue) ? configOptions : newer.configOptions, advisor: newer.advisor, usage: newer.usage,
+            configOptions: kept.contains(CodingKeys.configOptions.rawValue) ? configOptions : newer.configOptions, usage: newer.usage,
             turns: kept.contains(CodingKeys.turns.rawValue) ? turns : newer.turns,
             entries: newer.entries.isEmpty ? entries : entries.map { changed[$0.id] ?? $0 } + newer.entries.filter { !known.contains($0.id) }, cursor: newer.cursor, request: newer.request, repos: newer.repos,
             prefills: newer.prefills, optionAsides: newer.optionAsides, pinned: newer.pinned, asidePanel: newer.asidePanel, header: header
@@ -133,7 +131,6 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         session = try c.decode(AgentSession.self, forKey: .session)
         modes = (try? c.decodeIfPresent([AgentMode].self, forKey: .modes)) ?? []
         configOptions = (try? c.decodeIfPresent([AgentConfigOption].self, forKey: .configOptions)) ?? []
-        advisor = (try? c.decodeIfPresent(String.self, forKey: .advisor)) ?? ""
         usage = try? c.decodeIfPresent(AgentUsage.self, forKey: .usage)
         turns = (try? c.decodeIfPresent([AgentTurn].self, forKey: .turns)) ?? []
         entries = (try c.decodeIfPresent([TranscriptEntry].self, forKey: .entries)) ?? []
@@ -154,7 +151,7 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
     }
 
     public static func == (lhs: AgentTranscript, rhs: AgentTranscript) -> Bool {
-        lhs.session == rhs.session && lhs.modes == rhs.modes && lhs.configOptions == rhs.configOptions && lhs.advisor == rhs.advisor && lhs.usage == rhs.usage && lhs.turns == rhs.turns && lhs.cursor == rhs.cursor && lhs.delta == rhs.delta && lhs.request == rhs.request && lhs.repos == rhs.repos && lhs.prefills == rhs.prefills && lhs.optionAsides == rhs.optionAsides && lhs.pinned == rhs.pinned && lhs.asidePanel == rhs.asidePanel && lhs.headerRev == rhs.headerRev && lhs.chip == rhs.chip && lhs.pickers == rhs.pickers && lhs.header["result"] == rhs.header["result"] && lhs.entries == rhs.entries
+        lhs.session == rhs.session && lhs.modes == rhs.modes && lhs.configOptions == rhs.configOptions && lhs.usage == rhs.usage && lhs.turns == rhs.turns && lhs.cursor == rhs.cursor && lhs.delta == rhs.delta && lhs.request == rhs.request && lhs.repos == rhs.repos && lhs.prefills == rhs.prefills && lhs.optionAsides == rhs.optionAsides && lhs.pinned == rhs.pinned && lhs.asidePanel == rhs.asidePanel && lhs.headerRev == rhs.headerRev && lhs.chip == rhs.chip && lhs.pickers == rhs.pickers && lhs.header["result"] == rhs.header["result"] && lhs.entries == rhs.entries
     }
 
     public func encode(to encoder: any Encoder) throws {

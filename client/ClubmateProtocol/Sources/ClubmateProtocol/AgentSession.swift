@@ -7,7 +7,6 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public let agent: String
     public let agentSessionId: String
     public let parentSession: String?
-    public let advisor: String?
     public let fork: String?
     public let handoffFrom: String?
     public let handoffTo: String?
@@ -118,7 +117,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
 
     public init(
         id: String, workspace: String = "", worktree: String = "", agent: String = "", agentSessionId: String = "",
-        parentSession: String? = nil, advisor: String? = nil, fork: String? = nil, handoffFrom: String? = nil, handoffTo: String? = nil, importedFrom: String? = nil,
+        parentSession: String? = nil, fork: String? = nil, handoffFrom: String? = nil, handoffTo: String? = nil, importedFrom: String? = nil,
         title: String = "", titleSet: Bool = false, status: AgentSessionStatus = .other, mode: String = "", finish: AgentFinish = .ask, afk: Bool = false,
         createdAt: Date = .distantPast, updatedAt: Date? = nil, asks: Bool = false,
         notify: NotificationPolicy? = nil, error: String? = nil, pending: [String] = [], cardRequests: [String] = [], notifyEffective: NotificationPolicy = .all,
@@ -138,7 +137,6 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         self.agent = agent
         self.agentSessionId = agentSessionId
         self.parentSession = parentSession
-        self.advisor = advisor
         self.fork = fork
         self.handoffFrom = handoffFrom
         self.handoffTo = handoffTo
@@ -222,7 +220,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var isClosed: Bool { status == .closed }
 
     enum CodingKeys: String, CodingKey {
-        case id, workspace, worktree, agent, agentSessionId, parentSession, advisor, fork, handoffFrom, handoffTo, importedFrom
+        case id, workspace, worktree, agent, agentSessionId, parentSession, fork, handoffFrom, handoffTo, importedFrom
         case title, titleSet, status, mode, finish, afk, createdAt, updatedAt, asks, notify, error, pending, cardRequests, notifyEffective, childStatus
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
@@ -246,7 +244,6 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
             agent: try text(.agent),
             agentSessionId: try text(.agentSessionId),
             parentSession: try optional(.parentSession),
-            advisor: try optional(.advisor),
             fork: try optional(.fork),
             handoffFrom: try optional(.handoffFrom),
             handoffTo: try optional(.handoffTo),
@@ -367,7 +364,6 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encode(agent, forKey: .agent)
         try c.encode(agentSessionId, forKey: .agentSessionId)
         try c.encodeIfPresent(parentSession, forKey: .parentSession)
-        try c.encodeIfPresent(advisor, forKey: .advisor)
         try c.encodeIfPresent(fork, forKey: .fork)
         try c.encodeIfPresent(handoffFrom, forKey: .handoffFrom)
         try c.encodeIfPresent(handoffTo, forKey: .handoffTo)

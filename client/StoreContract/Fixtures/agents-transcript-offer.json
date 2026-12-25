@@ -78,31 +78,6 @@
   ],
   "pickers": [
     {
-      "id": "advisor",
-      "title": "Advisor",
-      "help": "Advisor model for new sessions in this worktree",
-      "value": "",
-      "options": [
-        {
-          "value": "",
-          "label": "Default"
-        },
-        {
-          "value": "fable",
-          "label": "Fable"
-        },
-        {
-          "value": "opus",
-          "label": "Opus"
-        },
-        {
-          "value": "sonnet",
-          "label": "Sonnet"
-        }
-      ],
-      "section": "finish"
-    },
-    {
       "id": "finish",
       "title": "Finish",
       "help": "What the agent does once the task is done",

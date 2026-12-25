@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	advisorID   = "advisor"
 	finishID    = "finish"
 	finishAsk   = "ask"
 	finishMerge = "merge"
@@ -106,8 +105,6 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 		return errNightConfig
 	}
 	switch args.ID {
-	case advisorID:
-		return a.setAdvisor(ctx, s, args.Value)
 	case finishID:
 		return a.setFinish(s, args.Value)
 	case handoffID:
@@ -156,53 +153,6 @@ func (a *app) sendConfig(ctx context.Context, s *session, option acp.SessionConf
 
 func pickable(o acp.SessionConfigOption) bool {
 	return (o.Type == acp.ConfigSelect || o.Type == acp.ConfigBoolean) && o.Category != acp.CategoryMode
-}
-
-func (a *app) setAdvisor(ctx context.Context, s *session, value string) error {
-	if !slices.ContainsFunc(advisorChoices, func(c advisorChoice) bool { return c.value == value }) {
-		return fmt.Errorf("%w: %s=%s", errUnknownValue, advisorID, value)
-	}
-	s.mu.Lock()
-	own, worktree := s.rec.ownAdvisor(), s.rec.Worktree
-	if own {
-		s.rec.Advisor = value
-	}
-	s.mu.Unlock()
-	if own {
-		s.changed(changeUpdate, true)
-		return nil
-	}
-	if err := a.host.StorageSet(ctx, advisorStorageKey(worktree), value); err != nil {
-		return err
-	}
-	a.uiMu.Lock()
-	a.advisors[worktree] = value
-	a.uiMu.Unlock()
-	s.changed(changeUpdate, false)
-	return nil
-}
-
-func (a *app) sessionAdvisor(ctx context.Context, rec record) string {
-	if rec.ownAdvisor() {
-		return rec.Advisor
-	}
-	return a.advisor(ctx, rec.Worktree)
-}
-
-func (a *app) advisor(ctx context.Context, worktree string) string {
-	a.uiMu.Lock()
-	value, ok := a.advisors[worktree]
-	a.uiMu.Unlock()
-	if ok {
-		return value
-	}
-	if _, err := a.host.StorageGet(ctx, advisorStorageKey(worktree), &value); err != nil {
-		return ""
-	}
-	a.uiMu.Lock()
-	a.advisors[worktree] = value
-	a.uiMu.Unlock()
-	return value
 }
 
 func (a *app) finishDefault(ctx context.Context) string {
@@ -353,7 +303,7 @@ func (a *app) settingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 }
 
 func validFinish(value string) bool {
-	return slices.ContainsFunc(finishChoices, func(c advisorChoice) bool { return c.value == value })
+	return slices.ContainsFunc(finishChoices, func(c settingChoice) bool { return c.value == value })
 }
 
 func (a *app) setFinish(s *session, value string) error {

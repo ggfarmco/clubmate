@@ -39,7 +39,7 @@ func (sc *setupChecks) classify(ctx context.Context, prompt string) (string, err
 
 func routable(rec record, text string) bool {
 	return text != "" && rec.Agent == agentClaude && (rec.Exp == nil || rec.Exp.Kind == "") &&
-		rec.ParentSession == "" && rec.Advisor == "" && rec.HandoffFrom == "" &&
+		rec.ParentSession == "" && rec.HandoffFrom == "" &&
 		rec.CronJob == "" && rec.Trigger == "" && rec.Run == nil && rec.GateFor == nil && rec.Aside == nil && !rec.restricted()
 }
 

@@ -15,7 +15,6 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/agentsapi"
@@ -873,11 +872,8 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	if args.Last {
 		v = v.lastTurn()
 	} else {
-		if agent.Can(agentOf(v.Session)).Advisor {
-			v.Advisor = a.sessionAdvisor(ctx, v.Session)
-		}
 		if !cmd.Agent {
-			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), Advisor: v.Advisor, HandoffLimit: a.contextLimit()}
+			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), HandoffLimit: a.contextLimit()}
 			v.Chip, v.Pickers = composerChip(sc), pickers(sc)
 			a.withResultContent(&v, s)
 		}

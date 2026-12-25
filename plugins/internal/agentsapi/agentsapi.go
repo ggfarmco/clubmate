@@ -511,7 +511,6 @@ type Option struct {
 type Can struct {
 	CallGates bool `json:"callGates"`
 	Slots     bool `json:"slots"`
-	Advisor   bool `json:"advisor"`
 	Context   bool `json:"context"`
 	Usage     bool `json:"usage"`
 	Aside     bool `json:"aside"`

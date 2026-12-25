@@ -1216,9 +1216,6 @@ actor FixtureServer {
             update(session) { $0["afk"] = .bool(value == "on" || value == "true") }
         case "finish":
             update(session) { $0["finish"] = .string(value) }
-        case "advisor":
-            transcripts[session]?["advisor"] = .string(value)
-            update(session) { _ in }
         default:
             guard case .array(var options) = transcripts[session]?["configOptions"] else { return }
             for index in options.indices where options[index]["id"]?.stringValue == id {

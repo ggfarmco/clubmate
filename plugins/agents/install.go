@@ -149,8 +149,8 @@ func coreDirs() []acp.EnvVariable {
 	return out
 }
 
-func sessionInput(stateDir string, ag agent.Agent, rec record, advisor string, self selfParts, chrome, plain bool) agent.SessionInput {
-	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Advisor: advisor, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
+func sessionInput(stateDir string, ag agent.Agent, rec record, self selfParts, chrome, plain bool) agent.SessionInput {
+	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
 	in.Night = rec.confined()
 	if rec.SystemPrompt != "" {
 		in.SystemText = rec.SystemPrompt

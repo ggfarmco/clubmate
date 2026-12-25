@@ -39,7 +39,7 @@ const (
 	handoffWhyLanded  = "landed into %s"
 )
 
-var handoffChoices = []advisorChoice{
+var handoffChoices = []settingChoice{
 	{value: handoffOff, label: "Off"},
 	{value: handoffLanded, label: "After landing"},
 	{value: handoffContext, label: "Over 250k"},
@@ -47,7 +47,7 @@ var handoffChoices = []advisorChoice{
 }
 
 func (a *app) setHandoff(s *session, value string) error {
-	if !slices.ContainsFunc(handoffChoices, func(c advisorChoice) bool { return c.value == value }) {
+	if !slices.ContainsFunc(handoffChoices, func(c settingChoice) bool { return c.value == value }) {
 		return fmt.Errorf("%w: %s=%s", errUnknownValue, handoffID, value)
 	}
 	if value == handoffOff {

@@ -267,7 +267,6 @@ type ClaudeCodePlugin struct {
 }
 
 type ClaudeCodeSettings struct {
-	AdvisorModel              string                 `json:"advisorModel,omitempty"`
 	Permissions               *ClaudeCodePermissions `json:"permissions,omitempty"`
 	DisableAllHooks           *bool                  `json:"disableAllHooks,omitempty"`
 	EnabledPlugins            map[string]bool        `json:"enabledPlugins,omitempty"`

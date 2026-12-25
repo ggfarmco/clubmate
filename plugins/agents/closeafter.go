@@ -16,7 +16,7 @@ const (
 	closeAfterHint = "Child sessions close as soon as their branch is merged."
 )
 
-var closeAfterChoices = []advisorChoice{
+var closeAfterChoices = []settingChoice{
 	{value: "15m", label: "15 minutes"},
 	{value: "30m", label: "30 minutes"},
 	{value: "1h", label: "1 hour"},
@@ -31,7 +31,7 @@ func envCloseAfter() time.Duration {
 }
 
 func closeAfterDuration(value string) (time.Duration, bool) {
-	if !slices.ContainsFunc(closeAfterChoices, func(c advisorChoice) bool { return c.value == value }) && value != envCloseAfter().String() {
+	if !slices.ContainsFunc(closeAfterChoices, func(c settingChoice) bool { return c.value == value }) && value != envCloseAfter().String() {
 		return 0, false
 	}
 	if value == closeNever {

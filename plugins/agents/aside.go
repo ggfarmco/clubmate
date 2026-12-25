@@ -258,7 +258,7 @@ func (a *app) newAside(ctx context.Context, parent *session, an asideAnchor, fro
 		}
 	}
 	rec := record{Workspace: prec.Workspace, Worktree: prec.Worktree, Agent: prec.Agent, Title: asideLabel(an), TitleSet: true, DisallowedTools: asideDenied, Aside: &asideInfo{Anchor: an}, StartedBy: from}
-	rec.ParentSession, rec.Advisor = prec.ID, a.sessionAdvisor(ctx, prec)
+	rec.ParentSession = prec.ID
 	return a.createSession(rec, promptArgs{}, nil), false, nil
 }
 

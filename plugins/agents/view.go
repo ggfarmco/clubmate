@@ -59,21 +59,14 @@ const (
 	afterToolNote   = "After the tool call"
 	queuePrefix     = "queue/"
 
-	advisorHelp = "Advisor model for new sessions in this worktree"
-	finishHelp  = "What the agent does once the task is done"
-	afkLabel    = "AFK"
-	afkHelp     = "Away mode: the agent works without asking you and reports when done; child sessions follow it"
+	finishHelp = "What the agent does once the task is done"
+	afkLabel   = "AFK"
+	afkHelp    = "Away mode: the agent works without asking you and reports when done; child sessions follow it"
 )
 
 var (
-	advisorChoices = []advisorChoice{
-		{label: "Default"},
-		{value: "fable", label: "Fable"},
-		{value: "opus", label: "Opus"},
-		{value: "sonnet", label: "Sonnet"},
-	}
 	toggleOptions = []sdui.Option{{Value: "true", Label: "On"}, {Value: "false", Label: "Off"}}
-	finishChoices = []advisorChoice{
+	finishChoices = []settingChoice{
 		{value: finishAsk, label: "Ask"},
 		{value: finishMerge, label: "Merge to main"},
 	}
@@ -108,7 +101,6 @@ type screen struct {
 	NodeProblem  string
 	Installing   bool
 	Editors      editorapi.State
-	Advisor      string
 	Branch       string
 	Parent       string
 	Below        []record
@@ -176,7 +168,7 @@ type pendingAttachment struct {
 	attachment
 }
 
-type advisorChoice struct {
+type settingChoice struct {
 	value string
 	label string
 }
@@ -912,13 +904,6 @@ func pickers(sc screen) []sdui.Picker {
 			continue
 		}
 		out = append(out, p)
-	}
-	if menu := advisorIn(sc.View.Session); menu != "" {
-		options := make([]sdui.Option, 0, len(advisorChoices))
-		for _, c := range advisorChoices {
-			options = append(options, sdui.Option{Value: c.value, Label: c.label})
-		}
-		out = append(out, sdui.Picker{ID: advisorID, Title: "Advisor", Help: advisorHelp, Value: sc.Advisor, Options: options, Section: menu})
 	}
 	if !finishes(sc.View.Session) {
 		return out

@@ -23,7 +23,6 @@
   "notify": "Notify",
   "parentSession": "ParentSession",
   "root": "Root",
-  "advisor": "Advisor",
   "fork": "Fork",
   "forkBranch": "ForkBranch",
   "handoffFrom": "HandoffFrom",

@@ -51,7 +51,6 @@ type record struct {
 	Chain          string        `json:"chainId"`
 	ImportedFrom   string        `json:"importedFrom"`
 	Notify         string        `json:"notify"`
-	Advisor        string        `json:"advisor"`
 	Status         string        `json:"status"`
 	UpdatedAt      time.Time     `json:"updatedAt"`
 	Turns          int           `json:"turns"`
@@ -222,7 +221,6 @@ type entry struct {
 
 type transcript struct {
 	Session record `json:"session"`
-	Advisor string `json:"advisor"`
 	Modes   []struct {
 		ID string `json:"id"`
 	} `json:"modes"`

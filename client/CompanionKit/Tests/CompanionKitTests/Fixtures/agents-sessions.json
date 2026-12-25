@@ -25,7 +25,6 @@
     "can": {
       "callGates": true,
       "slots": true,
-      "advisor": true,
       "context": true,
       "usage": true,
       "aside": true,
@@ -83,7 +82,6 @@
     "can": {
       "callGates": true,
       "slots": true,
-      "advisor": true,
       "context": true,
       "usage": true,
       "aside": true,
@@ -134,7 +132,6 @@
     "can": {
       "callGates": true,
       "slots": true,
-      "advisor": true,
       "context": true,
       "usage": true,
       "aside": true,

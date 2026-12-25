@@ -74,7 +74,6 @@ func (Agent) EnvFile()                      {}
 func (Agent) KeepEnv() []string {
 	return []string{"AWS_*", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
 }
-func (Agent) Advisor()         {}
 func (Agent) ContextReader()   {}
 func (Agent) Usage()           {}
 func (Agent) BackgroundTasks() {}
@@ -153,10 +152,7 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	if in.Chrome && !in.Restricted && chromeByDefault() {
 		opts.ExtraArgs = map[string]*string{chromeFlag: nil}
 	}
-	switch {
-	case in.Advisor != "":
-		opts.Settings = &acp.ClaudeCodeSettings{AdvisorModel: in.Advisor}
-	case in.NoAdvisor:
+	if in.NoAdvisor {
 		opts.Env[advisorOffEnv] = "1"
 	}
 	if in.Restricted || in.NoAutoMemory {

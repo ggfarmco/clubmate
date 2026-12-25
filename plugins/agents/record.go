@@ -33,7 +33,6 @@ const (
 	sessionKey = "session/"
 	modeKey    = "mode/"
 	configKey  = "config/"
-	advisorKey = "advisor/"
 	finishKey  = "finish/default"
 	afkKey     = "afk/default"
 
@@ -454,10 +453,6 @@ func (r record) lean() bool {
 	return r.Aside == nil && !r.restricted() && (r.ParentSession != "" || r.Run != nil || r.GateFor != nil || r.Card != nil)
 }
 
-func (r record) ownAdvisor() bool {
-	return r.ParentSession != "" || r.lean()
-}
-
 func (r record) pinnedModel() string {
 	if !r.restricted() {
 		return ""
@@ -493,10 +488,6 @@ func agentKeyPart(agentID string) string {
 		return ""
 	}
 	return agentID + "/"
-}
-
-func advisorStorageKey(worktree string) string {
-	return advisorKey + worktreeHash(worktree)
 }
 
 func worktreeHash(worktree string) string {

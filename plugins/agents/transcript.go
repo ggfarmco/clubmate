@@ -91,7 +91,6 @@ type transcriptView struct {
 	Session   record                    `json:"session"`
 	Modes     []acp.SessionMode         `json:"modes"`
 	Configs   []acp.SessionConfigOption `json:"configOptions"`
-	Advisor   string                    `json:"advisor,omitempty"`
 	Usage     *acp.UsageUpdate          `json:"usage,omitempty"`
 	Commands  []acp.AvailableCommand    `json:"commands"`
 	Turns     []turnInfo                `json:"turns"`

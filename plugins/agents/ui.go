@@ -66,7 +66,6 @@ type uiState struct {
 	forks          map[string]bool
 	steers         map[string]bool
 	noResume       map[string]bool
-	advisors       map[string]string
 	defaults       defaultCache
 	present        map[string]bool
 	sections       map[string]string
@@ -168,7 +167,7 @@ type sessionUI struct {
 func newUIState() uiState {
 	return uiState{
 		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{},
-		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{}, advisors: map[string]string{},
+		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{},
 		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, screens: map[string]contract.UIScreen{}, editorFiles: map[string]map[string]editorapi.File{},
 		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiapi.Page{},
 	}
@@ -879,7 +878,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	sid := v.Session.ID
 	st := a.sessionState(workspaceID, sid)
 	parent, fromTitles := a.relatives(v)
-	advisor := a.sessionAdvisor(ctx, v.Session)
 	row := a.sessionRow(ctx, v.Session, children)
 	if d := displayStatus(v.Session, children); d == statusDone || d == statusIdle {
 		row.Owner = a.sessionQueueOwner(v.Session.Workspace, v.Session.ID)
@@ -946,7 +944,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		NodeProblem:  a.nodeProblem,
 		Installing:   work.Installing && detached && !v.Session.closed(),
 		Editors:      a.editors.State(),
-		Advisor:      advisor,
 		Branch:       row.Branch,
 		Parent:       parent,
 		Below:        below,
