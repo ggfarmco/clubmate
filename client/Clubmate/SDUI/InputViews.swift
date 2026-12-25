@@ -607,6 +607,7 @@ struct TextFieldNodeView: View {
                         .padding(.trailing, theme.spacing.s)
                 }
             }
+            .padding(.bottom, searches ? theme.spacing.m : 0)
             .modifier(FileDrop(active: drops, targeted: $targeted, drop: drop))
             .onSubmit(submit)
             .modifier(ExitToKeys(refocus: keysRefocus, focused: focused))
