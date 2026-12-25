@@ -59,6 +59,22 @@ if(needs('coverage')){
   const pictures=thumbs(sources,480)
   pack('coverage',Object.fromEntries(shots.map(({id,device,look,screen,state})=>[id,{device,look,screen,state,src:pictures[id]}])))
 }
+if(needs('companion')){
+  const refs=['C-Workspace','P-Question-Card','P-Ask-Doc-Page','Pad-Agents','Pad-Ask-Doc']
+  const pictures=thumbs(sources.filter(s=>refs.includes(s.id)),1150)
+  // Keep the approved mobile frames next to the interactive board, when available.
+  const source='../../../build/factory-design/card-59/final.html'
+  if(existsSync(path(source))){
+    const keys=new Map([['Макет · первая колонка','boardPhone'],['После прокрутки','boardScroll'],
+      ['iPad · альбомная ориентация, только макет','boardPad'],['Список досок в Factory','boardRoot']])
+    for(const [tag] of read(source).matchAll(/<img\b[^>]+>/g)){
+      const key=keys.get(tag.match(/\balt="([^"]+)"/)?.[1])
+      const data=tag.match(/\bsrc="(data:image\/webp;base64,[a-zA-Z0-9+/=]+)"/)?.[1]
+      if(key&&data&&!pictures[key])pictures[key]=data
+    }
+  }
+  pack('companion',pictures)
+}
 if(needs('connections')){
   const refs=['P-Pair','C-MacInfo','P-Connection','C-Offline','P-More','P-Report','Pad-Agents','Mac-Settings-Remote']
   pack('connections',thumbs(sources.filter(s=>refs.includes(s.id)),1100))

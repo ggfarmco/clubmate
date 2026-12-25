@@ -1,0 +1,102 @@
+#poses{border:none;border-radius:12px;background:#dfe4dc;color:#202b23;font:inherit;font-weight:550;padding:7px;min-height:35px}
+#pad .panelButton{color:var(--green);box-shadow:inset 0 0 0 1px var(--rim)}
+#pad .heading .panelButton+button{margin-left:-7px}
+#stage[data-pose] #phone .screen{border-radius:33px;width:calc(var(--dw) + 14px);height:calc(var(--dh) + 14px)}
+[data-pose=outer]{--dw:466px;--dh:678px}
+[data-pose=book]{--dw:951px;--dh:669px}
+[data-pose=laptop]{--dw:669px;--dh:951px}
+[data-pose] .status{display:none}
+[data-pose] .split{position:relative;overflow:hidden}
+[data-pose] .split:before{content:'';position:absolute;inset:0;pointer-events:none}
+[data-pose=book] .split{background:linear-gradient(90deg,transparent 47%,var(--hair) 50%,transparent 53%);gap:40px}
+.duoHalf{display:flex;flex:1;align-items:stretch;min-width:0;min-height:0;overflow:hidden;position:relative}
+[data-pose] .duoInbox{padding:0 12px}
+[data-pose=laptop] .split{flex-direction:column;gap:40px;background:linear-gradient(transparent 48%,var(--hair) 50%,transparent 52%)}
+[data-pose=laptop] .duoHalf:first-child{padding-top:6px}
+[data-pose=laptop] .lower{justify-content:flex-end}
+[data-pose=laptop] .actionArea{max-height:100%;overflow:auto}
+[data-pose=laptop] .lower:has(.composer) .actionArea{flex:1;display:flex;flex-direction:column;justify-content:center}
+[data-pose=laptop] .composer{align-items:flex-end}
+[data-pose=laptop] .composer .entry{border-radius:20px;align-items:flex-end}
+[data-pose=laptop] .composer textarea{height:clamp(72px,19vh,200px);padding-top:9px}
+[data-pose=laptop] .reader section{padding-top:10px;margin-top:8px}
+[data-pose=laptop] .reader article{padding-block:5px}
+[data-pose=laptop] .lower .reader section:first-child{border:0}
+[data-pose=laptop] .decision{max-height:none}
+[data-pose=laptop] .duoHalf:first-child .list{padding-bottom:12px}
+[data-pose=laptop] .duoHalf:first-child aside:after,[data-pose=book] aside:after,[data-pose=outer] aside:after{display:none}
+[data-pose] .duoRail{display:flex;flex-direction:column;gap:6px;flex:none;width:62px;padding:12px 7px 12px 5px;align-items:center;overflow:auto;scrollbar-width:none}
+.duoRail:before{content:'';display:block;flex:none;background:black;width:31px;height:82px;box-shadow:0 0 0 1px var(--hair);border-radius:22px;margin-bottom:6px}
+.duoRail>button{flex:none;width:44px;background:var(--glass);border-radius:24px;box-shadow:inset 0 0 0 1px var(--rim)}
+.duoRail .bar{position:static;flex-direction:column;flex:none;width:50px;height:auto;margin-top:auto;padding:3px;gap:2px}
+.duoRail .bar button{height:44px;min-width:44px}
+.duoRail .bar button span{display:none}
+[data-pose]:not([data-pose=laptop]) .list{padding-bottom:16px}
+[data-pose]:not([data-pose=laptop]) .heading{height:55px;gap:0;margin-inline:16px}
+[data-pose]:not([data-pose=laptop]) .headingText{text-align:left}
+[data-pose]:not([data-pose=laptop]) .headingText strong{font-size:19px}
+[data-pose]:not([data-pose=laptop]) .boardTop{height:46px}
+[data-pose]:not([data-pose=laptop]) .tracks .track:not(.folded){flex-basis:calc(100% - 52px)}
+[data-pose=book] .duoDialog{left:calc(50% + 20px)}
+[data-pose=laptop] .duoDialog{top:calc(50% + 20px)}
+.duoDialog .sheet{max-height:100%}
+[data-pose] .duoHalf:first-child .track .scroll{padding-bottom:8px}
+[data-pose] .duoHalf:first-child .boardTop,.duoHalf .boardSection{padding-inline:10px}
+.duoHalf .boardSection>.paneHeader{margin-inline:-10px}
+[data-pose] .duoHalf .boardSection article{padding-top:5px}
+@media (max-width:739px),(pointer:coarse) and (max-width:1440px){
+ #mobileTools label{padding:0;flex:0 1 124px}
+ #mobileTools select{width:100%;letter-spacing:-.3px}
+ #mobileTools #mobilePose{width:auto;min-width:0;max-width:158px;margin-right:auto}
+ #mobileTools button{flex:none}
+ #stage[data-pose] #phone .screen{border-radius:0}
+ .duoRail:before{display:none}
+ [data-pose=book] .split{overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+ [data-pose=book] .duoHalf{scroll-snap-align:start}
+ [data-pose=laptop] .lower .actionArea{max-height:100%}
+}
+@media(max-width:739px){
+ [data-pose=book] .duoHalf{flex-basis:100%;flex-shrink:0}
+ [data-pose=book] .duoDialog{left:0}
+ [data-pose=book] .split{background:none}
+ [data-pose] .duoRail{width:53px;padding:6px 3px}
+ [data-pose] .duoRail .bar{width:46px}
+ [data-pose] .boardTile span{flex-wrap:wrap}
+ [data-pose] .boardTile span>.space{min-width:5px}
+ [data-pose] .docFoot{padding-left:8px}
+ [data-pose] .docFoot .primary{padding:9px;font-size:13px}
+ [data-pose] .heading{margin-inline:8px}
+ [data-pose] .segments{margin-inline:4px}
+ [data-pose] .segments button{font-size:12px}
+ [data-pose] .boardFoot .primary{padding-inline:11px}
+ [data-pose] .boardFoot{padding-inline:8px}
+ [data-pose] .soft{margin-right:0}
+}
+@media(max-width:380px){
+
+
+ [data-pose] .docFoot>svg{display:none}
+ [data-pose] .boardFoot button{font-size:13px}
+}
+
+.duoSwitch{display:none}
+#pad .factoryBoard:not(.minimal)>.bar{left:50%;right:auto;width:min(440px,95%);transform:translateX(-50%)}
+#pad .factoryBoard.minimal>.bar{left:16px;right:auto;transform:none;width:60px}
+@media(max-width:739px){
+ .duoSwitch{display:inline-flex}
+ [data-pose=book] .duoHalf .scroll:not(.track .scroll){overscroll-behavior-x:auto}
+ [data-pose=book] .duoHalf .spaceName{max-width:40%}
+ #mobileTools label{flex:0 1 89px}
+ #mobileTools #mobilePose{width:149px;max-width:149px}
+ #mobileTools #mobileRefs{display:none}
+ #mobileTools button{min-width:44px}
+ #mobileTools select{font-size:16px}
+}
+@media(max-width:380px){
+ #mobileTools label{flex-basis:78px}
+ #mobileTools #mobilePose{max-width:136px}
+ [data-pose] .decision .primary{position:static}
+ [data-pose] .boardTile{padding-inline:7px}
+ [data-pose] .boardTile span{display:block}
+ [data-pose] .boardTile span>.space{display:block;height:4px}
+}
