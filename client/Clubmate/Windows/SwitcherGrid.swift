@@ -253,9 +253,9 @@ struct UnreadBadge: View {
         if count > 0 {
             Text("\(count)")
                 .font(theme.uiSmall.monospacedDigit())
-                .foregroundStyle(theme.dangerInk)
+                .foregroundStyle(theme.text2)
                 .padding(.horizontal, theme.spacing.m)
-                .background(Capsule().fill(theme.toneBg(theme.dangerInk)))
+                .background(Capsule().fill(theme.pressed))
                 .accessibilityLabel(count == 1 ? "1 needs you" : "\(count) need you")
         }
     }
