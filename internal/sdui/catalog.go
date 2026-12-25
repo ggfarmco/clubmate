@@ -446,7 +446,7 @@ var (
 		},
 		"form":     {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "needsEdit": isBool, "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
 		"decision": decisionSpec,
-		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString, "entries": arrayOf(keyEntry), "quiet": isBool}, children: childRule{min: 1, max: 1}, interactive: true},
+		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString, "entries": arrayOf(keyEntry), "quiet": isBool, "dock": isBool}, children: childRule{min: 1, max: 1}, interactive: true},
 		"ask":      {props: map[string]propCheck{"action": actionCheck, "needsAny": arrayOf(isString)}, children: anyChildren, interactive: true, check: askCheck},
 		"surface":  {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
 		"header": {

@@ -333,13 +333,13 @@ func sendBackPanel(sid string, v sendBackView) sdui.Node {
 		sdui.MutedText(line),
 		sdui.WithAction(sdui.Choice(form+"/from", sdui.ChoiceProps{Style: "radio", Options: fromOptions}), actSendBackFrom),
 		text,
-		sdui.WithGap(sdui.HStack(send, cancel, sdui.Spacer(), sdui.Checkbox(form+"/close", sendBackCloseText, d.close)), openGap),
+		sdui.WithGap(sdui.WithTwoRows(sdui.HStack(sdui.WithGap(sdui.HStack(send, cancel), openGap), sdui.HStack(sdui.Spacer(), sdui.Checkbox(form+"/close", sendBackCloseText, d.close)))), openGap),
 	}
 	if v.Note != "" {
 		rows = slices.Insert(rows, len(rows)-1, sdui.WithTone(sdui.MutedText(v.Note), "warning"))
 	}
 	card := sdui.WithAction(sdui.WithAutosave(sdui.Form(form, sdui.WithRows(sdui.Card("", sendBackIcon, rows...)))), actSendBackDraft)
-	return sdui.WithHints(sdui.WithAction(sdui.Keys(sendBackID(sid), sendBackKeys, card), actSendBackKey), sendBackHints)
+	return sdui.WithDock(sdui.WithHints(sdui.WithAction(sdui.Keys(sendBackID(sid), sendBackKeys, card), actSendBackKey), sendBackHints))
 }
 
 func (d *sendBackDraft) fill(sid string, values map[string]any) (fromChanged bool) {

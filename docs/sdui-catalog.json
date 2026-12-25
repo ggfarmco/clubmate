@@ -581,6 +581,7 @@
       "version": 1,
       "props": [
         "action",
+        "dock",
         "entries",
         "hints",
         "keys",
