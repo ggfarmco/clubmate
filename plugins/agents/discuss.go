@@ -24,7 +24,7 @@ const (
 	discussRefused   = "Refused · discussion only"
 	discussTools     = "mcp__" + mcpName + "__"
 
-	discussPolicy = "[Clubmate discussion] This session only discusses backlog task #%d with the user: read, ask, propose. Clubmate refuses file edits, git_land and agents_new until the user starts the work, so don't try to change files another way. Write the agreed result with backlog_update agreed."
+	discussPolicy = "[Clubmate discussion] This session only discusses backlog task #%d with the user: read, ask, propose. Clubmate refuses file edits, git_land and agents_new until the user starts the work, so don't try to change files another way. " + talkReadsPolicy + " Write the agreed result with backlog_update agreed."
 	discussNote   = "[Clubmate] Clubmate refused this call, not the user: this session only discusses backlog task #%d. Go on with the talk without the change and say what you would change. This message is no permission to start the work."
 )
 
@@ -374,7 +374,7 @@ func allowOnce(options []acp.PermissionOption) (acp.PermissionOutcome, bool) {
 func (c discussCall) passes(d discussInfo) bool {
 	name, ok := strings.CutPrefix(c.tool, discussTools)
 	if !ok {
-		return false
+		return talkReads(c.tool, c.input)
 	}
 	if d.allows(name) {
 		return true

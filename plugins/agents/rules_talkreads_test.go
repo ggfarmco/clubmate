@@ -1,0 +1,45 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDiscussionReadsWithoutAskingAndAsksForTheRest(t *testing.T) {
+	t.Parallel()
+	bash := func(line string) bool {
+		raw, err := json.Marshal(map[string]string{"command": line})
+		require.NoError(t, err)
+		return talkReads("Bash", raw)
+	}
+	for _, line := range []string{
+		`F=/w/tool-results/b.txt; tail -c +2000 $F | cut -c1-420 | head -c 22000`,
+		`ls a b; wc -l a/*.go; cat $(ls a/*.go | grep -v _test | head -4) | head -260; grep -n "bus\.\|Notify(" -r a --include=*.go | head -40`,
+		`cd /w/specs && sed -n 80,136p a.md; sed -n '/^## A/,/^## B/p' a.md; cd /w && grep -n -i "push" docs/a.md 2>/dev/null | cut -c1-450`,
+		`for f in a.go b.go; do echo "== $f"; sed -n '1,20p' "$f"; done 2>&1`,
+		`git -C /w log --oneline -5 -- a.go && git diff main...HEAD --stat; git branch -a`,
+		`find . -name '*.go' -not -path './x/*' | xargs -n 1 grep -l foo | sort -u | uniq -c`,
+		`awk -F'|' '{print $2}' a.md; sed 's/a/b/g' a; rg -n 'foo$' pkg`,
+		`if [ -f a ]; then cat a; fi`, `D=/w; find $D/x -name '*.go'; sort $D`, `sed -E 's/[0-9]+//' a; awk '{print $NF}' a`, `git stash list; uniq a; ls *`,
+	} {
+		assert.True(t, bash(line), line)
+	}
+	for _, line := range []string{
+		``, `rm a`, `cat a > b`, `cat a >> b`, `cat a >& b`, `cat a &> b`, `> b`, `cat a >| b`, `cat <> b`, `cat $(rm a)`, "cat `rm a`", `cat <(rm a)`, "cat <<E\n$(rm a)\nE", "cat <<E\n$(ls > b)\nE",
+		`find . -delete`, `find . -exec rm {} +`, `X=-delete; find . $X`, `find . ${X:--delete}`, `find . {-delete,-print}`, `find . $'\x2ddelete'`, `find . $(echo -delete)`,
+		`sort -o b a`, `sort -uo b a`, `uniq a b`, `sed -i s/a/b/ a`, `sed -n 'w b' a`, `sed 's/a/b/w c' a`, `sed 's/a/b/e' a`, `p=wb; sed -n "$p" a`, `sed -n '1p;w b' a`,
+		`awk '{print > "b"}' a`, `awk 'BEGIN{system("rm a")}'`, `awk -f x a`, `ls | xargs rm`, `ls | xargs sort`, `ls | xargs -I{} sh -c '{}'`,
+		`PATH=/x ls`, `path=/x; ls`, `GIT_EXTERNAL_DIFF=x git diff`, `git diff --output=b`, `git -c a=b log`, `git grep -Ovim a`, `git branch -D a`, `git branch a`, `git stash`, `git commit -m a`, `git fetch`,
+		`git stash list -p --output=b`, `git worktree list --x`, `uniq *.txt`, `uniq x{a,b}`, `uniq $F`, `find . $Y-delete`, `sort $Y-o b a`, `Y=; find . $Y-delete`, `Y=a; find . $Y-delete`, `find .$IFS-delete`, `find . $@-delete`, `sort $Y`, `sed -n 1p $Y-i a`, `awk "$Y-f" x`, `awk -F $Y p 'BEGIN{system("rm a")}'`, `git -C $Y log commit`,
+		"cat a\r#; rm b", `sed 's/[/]a/b/;w b/' a`, `sed -n '/[/]/w b/p' a`, `cat .e*`, `cat .en{v,x}`, `cat ~/.s*/id_r*`,
+		`python3 -c 1`, `curl x`, `rg --pre x a`, `cat ~/.ssh/id_rsa`, `cat .env`, `ls; make`, `ls & rm a`, `[ 'a[$(rm x)]' -eq 1 ]`, `ls() { rm a; }; ls`, `cat 'a`,
+	} {
+		assert.False(t, bash(line), line)
+	}
+	assert.True(t, talkReads("Read", json.RawMessage(`{"file_path":"/other/a.md"}`)))
+	assert.False(t, talkReads("Read", json.RawMessage(`{"file_path":"/w/.env"}`)))
+	assert.False(t, talkReads("WebFetch", json.RawMessage(`{"url":"x"}`)))
+}
