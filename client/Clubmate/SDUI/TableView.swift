@@ -143,7 +143,7 @@ private struct TableGroupRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, theme.gutter)
         .frame(height: theme.rowHeight)
-        .background(hovering ? theme.hover : .clear, ignoresSafeAreaEdges: [])
+        .rowHighlight(hovering ? theme.hover : .clear, text: theme.gutter)
         .contentShape(Rectangle())
         .onTapGesture { if row.hasChildren { toggle(row.expanded) } }
         .onHover { hovering = $0 }
@@ -236,10 +236,7 @@ private struct TableRowView: View {
         .font(theme.ui.monospacedDigit())
         .padding(.horizontal, theme.gutter)
         .frame(height: theme.rowHeight)
-        .background(background, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .leading) {
-            if selected && active { theme.accent.frame(width: 2) }
-        }
+        .rowHighlight(background, bar: selected && active ? theme.accent : nil, text: theme.gutter)
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 && !still }

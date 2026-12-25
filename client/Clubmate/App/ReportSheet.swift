@@ -297,7 +297,7 @@ private struct ReportFileRow: View {
         }
         .padding(.horizontal, theme.spacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(hovering ? theme.hover : .clear)
+        .rowHighlight(hovering ? theme.hover : .clear, text: theme.spacing.m)
         .onHover { hovering = $0 }
     }
 

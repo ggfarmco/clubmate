@@ -299,8 +299,7 @@ struct ChoiceNodeView: View {
                 }
             }
             .modifier(ChoiceBox(shown: boxed && otherOn, on: true))
-            .background { if otherOn, paged, !boxed { theme.selected.padding(.horizontal, reading ? -theme.spacing.l : 0) } }
-            .overlay(alignment: .leading) { if otherOn, paged, !boxed { theme.accent.frame(width: Self.accentBar).offset(x: reading ? -theme.spacing.l : 0) } }
+            .background { if otherOn, paged, !boxed { RowHighlight(fill: theme.selected, bar: theme.accent).padding(.horizontal, reading ? -theme.spacing.l : 0) } }
         }
     }
 
@@ -598,7 +597,7 @@ private struct ChoiceRow: View {
     private var showsAsk: Bool { ask != nil && aside == nil && (hovering || cursor) }
 
     var body: some View {
-        ChoicePressable(radius: boxed ? theme.radius.m : reading ? 0 : theme.radius.s, fill: on && fills && desk == nil && !boxed ? theme.selected : nil, bleed: reading && !boxed ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
+        ChoicePressable(radius: boxed || reading ? theme.radius.m : theme.radius.s, fill: on && fills && desk == nil && !boxed ? theme.selected : nil, bleed: reading && !boxed ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 ChoiceMark(radio: radio, on: on)
                     .opacity(more || leadHint != nil ? 0 : 1)
@@ -629,7 +628,7 @@ private struct ChoiceRow: View {
         .modifier(ChoiceBox(shown: boxed && fills, on: on))
         .help(quietKeys ? KeyEntryLabel.tooltip(label, key: combo?.label ?? hint) : "")
         .overlay(alignment: .leading) {
-            if on, fills, reading, !boxed { theme.accent.frame(width: ChoiceNodeView.accentBar).offset(x: -theme.spacing.l) }
+            if on, fills, reading, !boxed { Capsule().fill(theme.accent).frame(width: RowHighlight.barWidth).padding(.vertical, theme.spacing.s).offset(x: -theme.spacing.l) }
         }
         .overlay(alignment: .trailing) {
             if aside != nil || showsAsk {

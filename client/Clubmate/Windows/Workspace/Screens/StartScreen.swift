@@ -134,7 +134,7 @@ private struct ContinueRow: View {
                     .foregroundStyle(theme.muted)
             }
             .padding(.vertical, theme.spacing.m)
-            .background(hovering ? theme.hover : .clear)
+            .rowHighlight(hovering ? theme.hover : .clear, text: 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

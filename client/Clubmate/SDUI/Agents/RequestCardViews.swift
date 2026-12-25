@@ -638,9 +638,7 @@ private struct ConnectRepoRow: View {
         .padding(theme.gutter)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { theme.border.frame(height: 1) }
-        .overlay(alignment: .leading) {
-            if cursor { theme.accent.frame(width: 2) }
-        }
+        .rowHighlight(.clear, bar: cursor ? theme.accent : nil, text: theme.gutter)
         .testRow(repo.key, label: repo.name, selected: ticked, focused: cursor)
     }
 

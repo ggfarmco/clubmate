@@ -264,7 +264,7 @@ private struct WorkspaceRow: View {
             .padding(.horizontal, SettingsMetrics.inset)
             .padding(.vertical, theme.spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? theme.hover : .clear)
+            .rowHighlight(hovering ? theme.hover : .clear, text: SettingsMetrics.inset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

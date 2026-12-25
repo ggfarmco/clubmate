@@ -267,18 +267,7 @@ private struct PartsRowChrome<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: theme.radius.m)
-                        .fill(selected ? focused ? theme.selected : theme.selectedIdle : hovering ? theme.hover : .clear)
-                    if selected, focused {
-                        UnevenRoundedRectangle(topLeadingRadius: theme.radius.m, bottomLeadingRadius: theme.radius.m)
-                            .fill(theme.accent)
-                            .frame(width: 2)
-                    }
-                }
-                .padding(.horizontal, -theme.spacing.l)
-            }
+            .rowHighlight(selected ? focused ? theme.selected : theme.selectedIdle : hovering ? theme.hover : .clear, bar: selected && focused ? theme.accent : nil, text: 0)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .onTapGesture(perform: press)

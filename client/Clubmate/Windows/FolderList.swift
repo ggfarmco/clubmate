@@ -265,15 +265,8 @@ private struct FolderRowView: View {
             .padding(.leading, CGFloat(row.depth) * theme.indent)
             .padding(.horizontal, theme.gutter)
             .frame(height: theme.rowHeight)
-            .background(hovering ? theme.hover : .clear)
+            .rowHighlight(hovering ? theme.hover : .clear, ring: cursor ? theme.accent : nil, text: theme.gutter)
             .background { if let anchor { RowMenuAnchorView(anchor: anchor) } }
-            .overlay {
-                if cursor {
-                    RoundedRectangle(cornerRadius: theme.radius.s)
-                        .strokeBorder(theme.accent, lineWidth: theme.focusRing)
-                        .padding(.horizontal, 2)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

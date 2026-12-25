@@ -378,10 +378,7 @@ struct ComposerNodeView: View {
         .foregroundStyle(theme.foreground)
         .padding(.horizontal, theme.gutter)
         .frame(maxHeight: .infinity)
-        .background(highlighted ? theme.selected : .clear, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .leading) {
-            if highlighted { theme.accent.frame(width: 2) }
-        }
+        .rowHighlight(highlighted ? theme.selected : .clear, bar: highlighted ? theme.accent : nil, text: theme.gutter)
         .contentShape(Rectangle())
         .onTapGesture {
             model.choose(command)

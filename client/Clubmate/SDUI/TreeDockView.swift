@@ -79,7 +79,7 @@ struct TreeDockView: View {
         }
         .frame(height: theme.rowHeight * CGFloat(min(section.rows.count, section.cap)))
         .clipped()
-        .overlay(alignment: .leading) { theme.border.frame(width: 1).padding(.leading, theme.indent + theme.spacing.s) }
+        .overlay(alignment: .leading) { theme.border.frame(width: 1).padding(.leading, theme.indent + theme.spacing.s + theme.spacing.m) }
     }
 
     private var addColumn: CGFloat {

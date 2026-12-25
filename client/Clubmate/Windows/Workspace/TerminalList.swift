@@ -125,14 +125,7 @@ struct TerminalList: View {
         .font(theme.uiSmall)
         .padding(.horizontal, theme.gutter)
         .frame(height: Self.rowHeight)
-        .background(shown ? theme.selectedIdle : .clear)
-        .overlay {
-            if cursor {
-                RoundedRectangle(cornerRadius: theme.radius.s)
-                    .strokeBorder(theme.accent, lineWidth: theme.focusRing)
-                    .padding(2)
-            }
-        }
+        .rowHighlight(shown ? theme.selectedIdle : .clear, ring: cursor ? theme.accent : nil, text: theme.gutter)
         .help(item.root)
     }
 
@@ -164,10 +157,7 @@ struct TerminalList: View {
                     .foregroundStyle(theme.foreground)
                     .padding(.horizontal, theme.gutter)
                     .frame(height: theme.rowHeight)
-                    .background(index == menuCursor ? theme.selected : .clear)
-                    .overlay(alignment: .leading) {
-                        if index == menuCursor { theme.accent.frame(width: 2) }
-                    }
+                    .rowHighlight(index == menuCursor ? theme.selected : .clear, bar: index == menuCursor ? theme.accent : nil, text: theme.gutter)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

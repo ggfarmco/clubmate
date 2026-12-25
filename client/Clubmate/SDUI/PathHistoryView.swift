@@ -234,7 +234,7 @@ struct PathLines: View {
                     }
                 }
                 .font(theme.ui)
-                .background(alignment: .leading) { wash(line) }
+                .rowHighlight(picked == line.id ? theme.selected : hovered == line.id ? theme.hover : .clear, bar: picked == line.id ? theme.accent : nil, text: 0)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -255,17 +255,6 @@ struct PathLines: View {
     @ViewBuilder
     private func bar(_ line: SDUIPathLine) -> some View {
         if let share = line.bar { ShareBar(share: share) } else { Color.clear.frame(height: 1) }
-    }
-
-    @ViewBuilder
-    private func wash(_ line: SDUIPathLine) -> some View {
-        if picked == line.id {
-            theme.selected
-                .overlay(alignment: .leading) { theme.accent.frame(width: 2) }
-                .padding(.horizontal, -theme.spacing.m)
-        } else if hovered == line.id {
-            theme.hover.padding(.horizontal, -theme.spacing.m)
-        }
     }
 
     private func narrow(_ line: SDUIPathLine) -> some View {

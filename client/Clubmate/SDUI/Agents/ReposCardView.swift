@@ -145,12 +145,7 @@ struct ReposCardView: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .background(rowFill(row))
-        .overlay(alignment: .leading) {
-            if let bar = rowBar(row) {
-                bar.frame(width: 2)
-            }
-        }
+        .rowHighlight(rowFill(row), bar: rowBar(row), text: theme.gutter)
     }
 
     private func rowFill(_ row: SDUIReposRow) -> Color {

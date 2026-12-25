@@ -51,10 +51,7 @@ private struct PickerRowChrome: ViewModifier {
             .lineLimit(1)
             .padding(.horizontal, theme.gutter * 1.5)
             .frame(height: theme.rowHeight + 2)
-            .background(selected ? theme.selected : .clear, ignoresSafeAreaEdges: [])
-            .overlay(alignment: .leading) {
-                if selected { theme.accent.frame(width: 2) }
-            }
+            .rowHighlight(selected ? theme.selected : .clear, bar: selected ? theme.accent : nil, text: theme.gutter * 1.5)
             .contentShape(Rectangle())
     }
 }

@@ -98,10 +98,7 @@ struct CommandPaletteView: View {
         .lineLimit(1)
         .padding(.horizontal, inset)
         .frame(height: theme.rowHeight + 2)
-        .background(selected ? theme.selected : .clear, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .leading) {
-            if selected { theme.accent.frame(width: 2) }
-        }
+        .rowHighlight(selected ? theme.selected : .clear, bar: selected ? theme.accent : nil, text: inset)
         .contentShape(Rectangle())
     }
 

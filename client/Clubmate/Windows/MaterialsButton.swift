@@ -382,7 +382,7 @@ private struct MaterialRow: View {
         }
         .padding(.horizontal, theme.gutter)
         .padding(.vertical, theme.spacing.s)
-        .background(selected ? theme.selected : hovering ? theme.hover : .clear)
+        .rowHighlight(selected ? theme.selected : hovering ? theme.hover : .clear, bar: selected ? theme.accent : nil, text: theme.gutter)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: open)
@@ -414,7 +414,7 @@ private struct MoreRow: View {
                 .foregroundStyle(theme.text2)
                 .padding(.leading, theme.gutter + 16 + theme.spacing.m)
                 .frame(maxWidth: .infinity, minHeight: theme.control, alignment: .leading)
-                .background(selected ? theme.selected : hovering ? theme.hover : .clear)
+                .rowHighlight(selected ? theme.selected : hovering ? theme.hover : .clear, bar: selected ? theme.accent : nil, text: theme.gutter)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

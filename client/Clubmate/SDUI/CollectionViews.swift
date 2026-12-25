@@ -178,6 +178,7 @@ struct ListNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.rowText) private var inset
     @Environment(\.sduiFocusSlot) private var focusSlot
     @Environment(\.sidebarRowPicked) private var rowPicked
     @Environment(\.sduiPopover) private var popover
@@ -280,7 +281,6 @@ struct ListNodeView: View {
 
     private var pagedRows: some View {
         rowStack
-            .environment(\.rowOutset, theme.spacing.l)
             .onChange(of: node.string("focus"), initial: true) { _, value in
                 cursor = value
                 if let value { scroll?.scrollTo(value) }
@@ -311,7 +311,7 @@ struct ListNodeView: View {
                 Text("No match for “\(query)”")
                     .font(theme.ui)
                     .foregroundStyle(theme.muted)
-                    .padding(.horizontal, theme.gutter)
+                    .padding(.horizontal, inset)
                     .padding(.vertical, theme.spacing.s)
             }
             capped(rowStack)
@@ -525,6 +525,7 @@ struct SectionRow: View {
     let first: Bool
 
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     @ViewBuilder var body: some View {
         if !item.cells.isEmpty {
@@ -535,9 +536,9 @@ struct SectionRow: View {
             }
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
-            .padding(.horizontal, theme.gutter)
+            .padding(.horizontal, inset)
             .padding(.vertical, theme.spacing.m)
-            .overlay(alignment: .bottom) { theme.border.frame(height: 1).padding(.horizontal, theme.gutter) }
+            .overlay(alignment: .bottom) { theme.border.frame(height: 1).padding(.horizontal, inset) }
             .accessibilityAddTraits(.isHeader)
         } else if item.strong {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
@@ -553,7 +554,7 @@ struct SectionRow: View {
                         .layoutPriority(1)
                 }
             }
-            .padding(.horizontal, theme.gutter)
+            .padding(.horizontal, inset)
             .padding(.top, first ? 0 : theme.spacing.xl)
             .padding(.bottom, theme.spacing.s)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -575,7 +576,7 @@ struct SectionRow: View {
         }
         .font(theme.uiSmall)
         .foregroundStyle(theme.tone(item.tone) ?? theme.muted)
-        .padding(.horizontal, theme.gutter)
+        .padding(.horizontal, inset)
         .padding(.top, first ? 0 : theme.spacing.m)
         .frame(height: theme.rowHeight + (first ? 0 : theme.spacing.m), alignment: .bottomLeading)
         .accessibilityAddTraits(.isHeader)
@@ -600,6 +601,7 @@ struct TreeNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.rowText) private var inset
     @Environment(\.sidebarRowPicked) private var rowPicked
     @Environment(\.sidebarHasField) private var sidebarHasField
     @Environment(\.sidebarTabs) private var sidebarTabs
@@ -746,7 +748,7 @@ struct TreeNodeView: View {
     private func labelLines(_ row: Row) -> Int {
         guard row.item.lines > 1, width > 0 else { return 1 }
         let badges = row.item.badges.reduce(CGFloat.zero) { $0 + TextLines.width($1.text, font: theme.nsFont(size: theme.typeSize - 1, bold: false)) + theme.spacing.xl }
-        let taken = theme.gutter * 2 + CGFloat(row.depth) * theme.indent + (row.depth > 0 || row.item.hasChildren ? theme.indent + theme.spacing.m : 0) + (badges > 0 ? badges + theme.gutter + theme.spacing.m * 2 : 0)
+        let taken = inset * 2 + CGFloat(row.depth) * theme.indent + (row.depth > 0 || row.item.hasChildren ? theme.indent + theme.spacing.m : 0) + (badges > 0 ? badges + theme.gutter + theme.spacing.m * 2 : 0)
         return TextLines.count(row.item.item.label, font: theme.nsFont(size: theme.typeSize, bold: false), width: width - taken, limit: row.item.lines)
     }
 
@@ -992,6 +994,7 @@ private struct RowAdd: ViewModifier {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     func body(content: Content) -> some View {
         if let add {
@@ -1010,7 +1013,7 @@ private struct RowAdd: ViewModifier {
                         .buttonStyle(.plain)
                         .help(add.help ?? add.label)
                         .accessibilityLabel(add.label)
-                        .padding(.trailing, theme.spacing.s)
+                        .padding(.trailing, inset - theme.spacing.s)
                     }
                 }
         } else {
@@ -1045,6 +1048,7 @@ private struct ListBack: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1059,7 +1063,7 @@ private struct ListBack: View {
                 Spacer(minLength: 0)
             }
             .font(theme.ui)
-            .padding(.horizontal, theme.gutter)
+            .padding(.horizontal, inset)
             .frame(height: theme.rowHeight)
             .modifier(RowChrome(selected: false, active: false, cursor: cursor, hovering: $hovering, action: action))
             .help("Back to all sessions (Esc)")
@@ -1076,7 +1080,7 @@ private struct ListBack: View {
                 }
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
-                .padding(.horizontal, theme.gutter)
+                .padding(.horizontal, inset)
                 .padding(.top, theme.spacing.m)
                 .frame(height: theme.rowHeight + theme.spacing.m)
                 .accessibilityElement(children: .combine)
@@ -1096,6 +1100,7 @@ private struct SectionLabel: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     private var tap: () -> Void { item.runs ? open : fold }
 
@@ -1123,12 +1128,10 @@ private struct SectionLabel: View {
         }
         .font(theme.uiSmall)
         .foregroundStyle(hovering ? theme.text2 : theme.muted)
-        .padding(.leading, leads ? theme.gutter - theme.spacing.s : theme.gutter)
-        .padding(.trailing, theme.gutter)
+        .padding(.leading, leads ? inset - theme.spacing.s : inset)
+        .padding(.trailing, inset)
         .frame(height: theme.rowHeight)
-        .overlay {
-            if cursor { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
-        }
+        .rowHighlight(.clear, ring: cursor ? theme.accent : nil)
         .padding(.top, spaced ? theme.spacing.m : 0)
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
@@ -1257,6 +1260,7 @@ struct ItemRow<Leading: View>: View {
     @State private var detailWidth = CGFloat.infinity
     @State private var detailIdeal = CGFloat.zero
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     var body: some View {
         row
@@ -1409,8 +1413,8 @@ struct ItemRow<Leading: View>: View {
             }
         }
         .font(theme.ui)
-        .padding(.leading, theme.gutter + CGFloat(depth) * theme.indent)
-        .padding(.trailing, theme.gutter + reserveTrailing)
+        .padding(.leading, inset + CGFloat(depth) * theme.indent)
+        .padding(.trailing, inset + reserveTrailing)
         .frame(height: thin ? theme.rowHeightThin : theme.rowHeight(lines: lines ?? 1, under: under != nil || item.caption != nil))
         .background(alignment: .leading) { if !plain { guides } }
         .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
@@ -1435,7 +1439,7 @@ struct ItemRow<Leading: View>: View {
         ForEach(0..<depth, id: \.self) { level in
             theme.border
                 .frame(width: 1)
-                .offset(x: theme.gutter + CGFloat(level) * theme.indent + theme.indent / 2)
+                .offset(x: inset + CGFloat(level) * theme.indent + theme.indent / 2)
         }
     }
 }

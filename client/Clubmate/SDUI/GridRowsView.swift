@@ -167,7 +167,7 @@ private struct GridCell<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, theme.spacing.s)
             .contentShape(Rectangle())
-            .background { chrome.padding(.horizontal, -theme.spacing.m) }
+            .rowHighlight(fill, bar: look == .cursor && !ring ? theme.accent : nil, ring: ring ? ringInk : nil, text: 0)
             .onTapGesture { if !still { press(item.id) } }
             .onHover { hovering = $0 }
             .accessibilityElement(children: .ignore)
@@ -177,19 +177,13 @@ private struct GridCell<Content: View>: View {
             .testRow(item.id, label: item.label, selected: look != .plain, focused: look == .cursor, hovered: hovering)
     }
 
-    @ViewBuilder private var chrome: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.radius.s)
-        if ring {
-            shape.fill(hovering ? theme.hover : .clear)
-                .overlay { if look != .plain { shape.strokeBorder(look == .cursor ? theme.accent : theme.borderStrong, lineWidth: theme.focusRing) } }
-        } else {
-            shape.fill(look == .cursor ? theme.selected : look == .idle ? theme.selectedIdle : hovering && !still ? theme.hover : .clear)
-                .overlay(alignment: .leading) {
-                    if look == .cursor { theme.accent.frame(width: 2) }
-                }
-                .clipShape(shape)
-        }
+    private var fill: Color {
+        if !ring, look == .cursor { return theme.selected }
+        if !ring, look == .idle { return theme.selectedIdle }
+        return hovering && !still ? theme.hover : .clear
     }
+
+    private var ringInk: Color? { look == .plain ? nil : look == .cursor ? theme.accent : theme.borderStrong }
 }
 
 private struct GridRole: View {

@@ -16,6 +16,7 @@ struct EventRow: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
@@ -51,7 +52,7 @@ struct EventRow: View {
         }
         .font(theme.ui)
         .padding(.leading, item.under ? theme.spacing.section : 0)
-        .padding(.horizontal, theme.gutter)
+        .padding(.horizontal, inset)
         .padding(.vertical, theme.spacing.s)
         .modifier(RowChrome(selected: selected, active: active, cursor: cursor, hovering: $hovering, action: action))
         .testRow(item.id, label: item.label, selected: selected, focused: cursor, keyCap: keyCap, hovered: hovering)
@@ -119,6 +120,7 @@ struct CellsRow: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
+    @Environment(\.rowText) private var inset
 
     var body: some View {
         CellColumns {
@@ -141,18 +143,14 @@ struct CellsRow: View {
             }
         }
         .font(theme.ui)
-        .padding(.horizontal, theme.gutter)
+        .padding(.horizontal, inset)
         .padding(.vertical, theme.spacing.l)
         .modifier(RowChrome(selected: selected, active: active, cursor: cursor, hovering: $hovering, action: action))
         .overlay(alignment: .top) {
-            if ruled { theme.border.frame(height: 1).padding(.horizontal, theme.gutter) }
+            if ruled { theme.border.frame(height: 1).padding(.horizontal, inset) }
         }
         .testRow(item.id, label: item.label, selected: selected, focused: cursor, keyCap: keyCap, hovered: hovering)
     }
-}
-
-extension EnvironmentValues {
-    @Entry var rowOutset: CGFloat = 0
 }
 
 struct RowChrome: ViewModifier {
@@ -165,18 +163,11 @@ struct RowChrome: ViewModifier {
     let action: () -> Void
 
     @Environment(\.theme) private var theme
-    @Environment(\.rowOutset) private var outset
     @Environment(\.sidebarSlot) private var sidebarSlot
 
     func body(content: Content) -> some View {
         content
-            .background { background.padding(.horizontal, -outset) }
-            .overlay {
-                if cursor && !selected { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
-            }
-            .overlay(alignment: .leading) {
-                if selected && !soft && (active || sidebarSlot != nil) { theme.accent.frame(width: 2).offset(x: -outset) }
-            }
+            .rowHighlight(background, bar: selected && !soft && (active || sidebarSlot != nil) ? theme.accent : nil, ring: cursor && !selected ? theme.accent : nil)
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
             .onHover { hovering = $0 }
