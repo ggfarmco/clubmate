@@ -224,6 +224,16 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         let top: CGFloat
     }
 
+    private enum WheelGesture {
+        case row
+        case list
+        case undecided(NSScrollView, [NSEvent])
+
+        var waits: Bool {
+            if case .undecided = self { true } else { false }
+        }
+    }
+
     private let scroll = NSScrollView()
     private let table = TranscriptTable()
     private var store: TranscriptStore?
@@ -245,6 +255,8 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private var told: [String: CGFloat] = [:]
     private var target: Target?
     private var probe: TestProbeNSView?
+    private var wheel: Any?
+    private var gesture = WheelGesture.row
 
     private static let column = NSUserInterfaceItemIdentifier("row")
 
@@ -286,6 +298,70 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, wheel == nil else { return }
+        wheel = LocalEvents.monitor(.scrollWheel) { [weak self] event in self?.carry(event) == true }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard newWindow == nil, let wheel else { return }
+        NSEvent.removeMonitor(wheel)
+        self.wheel = nil
+        gesture = .row
+    }
+
+    private func carry(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window else { return false }
+        let phased = !event.phase.isEmpty || !event.momentumPhase.isEmpty
+        let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+        if !phased {
+            gesture = .row
+            guard !sideways, sidewaysScroll(at: event.locationInWindow, in: window) != nil else { return false }
+            scroll.scrollWheel(with: event)
+            return true
+        }
+        if event.phase.contains(.mayBegin) || (event.phase.contains(.began) && !gesture.waits) {
+            gesture = sidewaysScroll(at: event.locationInWindow, in: window).map { .undecided($0, []) } ?? .row
+        }
+        switch gesture {
+        case .row:
+            return false
+        case .list:
+            scroll.scrollWheel(with: event)
+            return true
+        case .undecided(let inner, let held):
+            if !event.phase.isDisjoint(with: [.ended, .cancelled]) {
+                gesture = .row
+                return true
+            }
+            guard event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 else {
+                gesture = .undecided(inner, held + [event])
+                return true
+            }
+            gesture = sideways ? .row : .list
+            for event in held { (sideways ? inner : scroll).scrollWheel(with: event) }
+            guard !sideways else { return false }
+            scroll.scrollWheel(with: event)
+            return true
+        }
+    }
+
+    private func sidewaysScroll(at point: NSPoint, in window: NSWindow) -> NSScrollView? {
+        guard bounds.contains(convert(point, from: nil)), let content = window.contentView else { return nil }
+        var view = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+        var found: NSScrollView?
+        while let current = view, current !== scroll {
+            if let inner = current as? NSScrollView {
+                guard (inner.documentView?.frame.height ?? 0) <= inner.bounds.height + 1 else { return nil }
+                found = found ?? inner
+            }
+            view = current.superview
+        }
+        return view == nil ? nil : found
     }
 
     var liveRows: Int {
