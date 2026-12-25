@@ -171,28 +171,34 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | Save the hook's form; in the Turn off sheet, Turn off | hooks |
 | ⇧⌘R | Reveal the picked hook's file in Finder | hooks |
 | ⇧⌘R | Reveal the selected process's executable in Finder | processes |
-| ⌘N | New card or idea: opens the Factory page `idea` (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there) | factory |
+| ⌘N | New card: opens the sheet New card over the page (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there); ⌘↩ adds the card, Esc closes the sheet | factory |
 | [ / ] | Previous / next board, on a board page | factory |
-| I | Needs you · all boards, on a board page | factory |
+| I | Needs you, on a board page | factory |
 | ⇧B / ⇧W / ⇧T / ⇧J | The board's Board view / Workflow / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board | factory |
 | ⌘[ , Esc | Back on a card, gate or profile page, on the Discussion and on the Memory cleanup of a daily retro: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
-| T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
-| C | Ask the Board writer to change the board (Workflow page) | factory |
-| click, j / k, ↓ ↑ → ← | On the picture of the route (Workflow page, full screen too): pick a step, the next one, the previous one, in the order of the route. The picture shows its moves and the column or the strip beside it names them | factory |
-| Tab / ⇧Tab | With a step picked: mark its next / previous move; with none picked: pick the first / last step (Workflow page) | factory |
-| ↩ | With a step picked (Workflow page): Change who does it, the team page with the form of the step's role; on the final step Change who decides, the merge settings; with a move marked: pick the step at its other end | factory |
-| M | Merge settings: whether a card lands or opens a pull request, who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on the first choice: ↓ ↑ move, ↩ chooses, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
-| B | Branches: the branch that the cards of the board land in, and how their branches are called (Workflow page); the form opens with the keyboard on Cards land in; Esc closes the form | factory |
-| J / K, ↓ / ↑ | Next / previous person, invitation, role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
-| ↩ | Open what the cursor is on (team page): a person, an invitation or a request to join opens its form, a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
+| T | Check the change: run a trial card along the route (any view of a board: on Workflow by key, on the others in •••; only for a draft or a pending change) | factory |
+| C | Ask the Board writer to change the board (Workflow page; also in ••• of each view) | factory |
+| j / k, ↓ / ↑ | Next / previous step of the list, or row of the panel after Tab (Workflow page) | factory |
+| Tab / ⇧Tab | From the list of steps to the rows of the step (its cards, who works here, where it leads, the merge settings), and back (Workflow page) | factory |
+| ↩ | Open the row under the cursor (Workflow page): on a step go to its rows; on a row the card, the role, the step it leads to, the merge settings or the instructions | factory |
+| ⇧Z | Full screen picture of the route, and back to the steps; Esc goes back too (Workflow page) | factory |
+| click, j / k, ↓ ↑ → ← | On the picture of the route: pick a step, the next one, the previous one, in the order of the route. The picture shows its moves and the strip beside it names them | factory |
+| Tab / ⇧Tab | With a step picked: mark its next / previous move; with none picked: pick the first / last step (picture of the route) | factory |
+| ↩ | With a step picked (picture of the route): Change who does it, the page of the step's role; on the final step Change who decides, the merge settings; with a move marked: pick the step at its other end | factory |
+| M | Merge settings: whether a card merges or opens a pull request, who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, or ••• of any view of the board; only when the board has a final step); the form opens with the keyboard on the first choice: ↓ ↑ move, ↩ chooses, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
+| B | Branches: the branch that the cards of the board merge into, and how their branches are called (Workflow page); the form opens with the keyboard on Merge into; Esc closes the form | factory |
+| J / K, ↓ / ↑ | Next / previous row (team page and the page of a role); next / previous choice while the form of a role is open | factory |
+| ↩ | Open what the cursor is on (team page and the page of a role): a role opens its page, an agent its page, a step on Workflow, an invitation or a request to join its form, `Give it to ‹agent›` gives the agent the role; in the form of a role: check or uncheck the choice | factory |
 | J / K, ↓ / ↑ and ↩ | Next / previous board, and pick it (Move a board to a server, from “Move a board here…”) | factory |
-| C | Change who has the role under the cursor, also from its agent (team page) | factory |
-| E | Open the instructions of the board for the role under the cursor, also from the form of the role (team page) | factory |
-| ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page) | factory |
-| N | New agent (team page; for the role whose form is open); add a note (profile page) | factory |
-| E / R | Edit the agent; run a retro now (profile page) | factory |
-| U | Undo the first new or changed retro note (profile page); a lesson of a daily retro goes from each agent that has it | factory |
-| M | Mark all new and changed retro notes read (profile page), with the copies that other agents have of a lesson of a daily retro | factory |
+| C | Change who has the role under the cursor (team page), or the role of the page | factory |
+| E | Open the instructions of the board for the role under the cursor, or the role of the page (team page) | factory |
+| ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page; also in ••• of each view) | factory |
+| R | New role: opens the Board writer (team page) | factory |
+| N | New agent (team page; for the role whose form is open); add a note (page of an agent) | factory |
+| E / R | Edit the agent; run a retro now (page of an agent) | factory |
+| J / K, ↓ / ↑ and ↩ | Next / previous row, and open it (page of an agent): a card, a role, a step, its memory, its instructions, its cards in the Journal, Choose who takes over | factory |
+| U | Undo the first new or changed retro note (page of an agent and its Memory); a lesson of a daily retro goes from each agent that has it | factory |
+| M | Mark all new and changed retro notes read (page of an agent and its Memory), with the copies that other agents have of a lesson of a daily retro | factory |
 | J / K, ↓ / ↑ | Next / previous row on Daily retro (problem, card of the open problem, agent of the cleanup), problem in its Discussion, or lesson on its Memory cleanup | factory |
 | ↩ | On Daily retro: open or fold the agreed problem under the cursor, open the discussion of another problem, the card or the cleanup of the agent; on Memory cleanup: open or fold the lesson or the group, or show more | factory |
 | [ / ] | Older / newer day, on Daily retro | factory |
@@ -201,24 +207,25 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | R | Run the cleanup (Daily retro, only while the nightly cleanup is off) | factory |
 | O | Open the session of the picked agent (Discussion of a daily retro) | factory |
 | B | Bring the lesson under the cursor back to the agents that had it (Memory cleanup) | factory |
-| Esc | On the New agent form of a role: back to the form of that role. On Workflow with a step picked: drop the marked move, then the pick, then leave the full screen. On a card, Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
-| ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
+| Esc | On the New agent form of a role: back to the form of that role. On the picture of the route: drop the marked move, then the pick, then go back to the steps. On a card and its Timeline, Description and All steps, Workflow, the team, the page of a role or an agent, a gate, the Journal and New card: close the open form, else go back (the board from Workflow, the team and the Journal, the cards from History, the team from a role or an agent, the card from its pages, the page under the sheet from New card, the page a gate page was opened from: Needs you or the board) | factory |
+| J / K, ↓ / ↑ and ↩ | Next / previous row of the Journal, and open it: the card; the transcript on a retro row | factory |
 | Esc | Back from a card page with no open form to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
-| H | Open or close History, the picture of how the cards went through the steps (Journal). The state stays until the app quits | factory |
-| P | Next period of History: 7 days, 30 days, all time (Journal without a card filter). The choice is stored | factory |
+| H | Show History, the picture of how the cards went through the steps, or go back to the cards (Journal) | factory |
+| P | Next period of the Journal and of Time and cost: 7 days, 30 days, all time (not with a card filter). The choice is stored | factory |
+| T | Time and cost of the board, or of the card of the filter (Journal, while History shows) | factory |
 | ↑ ↓ or j k / ← → | In History: the visit in the step above or below / the card's visit before or after; the picked card is drawn in accent and the box names the visit, its hours and its time | client (`cardpaths` node) |
-| ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the board) | client (`cardpaths` node) |
+| ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the cards) | client (`cardpaths` node) |
 | ← → / Esc | On the chart of days in Time and tokens (click it first): the day before or after / back to the last day with a stop | client (`timedays` node) |
-| F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
+| F | On a card page: open its Timeline. On the Timeline: moves only, or all entries again (also on the iPad). On the Journal (not in History): show the posts and retros, or hide them again; the other kinds of events stay as they are, and with only posts and retros on F does nothing, since one kind always stays | factory |
 | T | Write to the card's thread: opens the thread form and moves the focus to its field (Esc folds it and keeps the text) | factory |
-| ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card or idea, which has two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
+| ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card, which has two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
 | ⇧@ | Mention a role or an agent in the card's thread: opens the thread form as T does | factory |
 | N | Next question of a card page that asks several, after a check list or in Other (a pick in a radio list moves on by itself) | client (`button` `next`) |
-| ↩ | On a card page at a gate: open the gate page to approve, until J or K picks a row | factory |
-| D | Move the card to the step of the done column | factory |
-| E | Edit the card's title and text, and the branch it lands in while its code has not started | factory |
-| S | Move the card to a step, also past a gate | factory |
-| P | Set the card's priority; on the team page, and on the page of a board that has just moved to a team server: Invite a person, the form with a link for one person | factory |
+| ↩ | On a card page at a gate, or with a gate given back to you: open the gate page to approve, until J or K picks a row | factory |
+| D | Move the card to the step of the done column (card page, only while it can move there) | factory |
+| E | Edit the card's title and text, and the branch it merges into while its code has not started | factory |
+| S | Move the card to a step, also past a gate: j k or ↑ ↓ pick the step, ⌘↩ moves, Esc cancels | factory |
+| P | Set the card's priority (j k or ↑ ↓ pick, ↩ sets, Esc cancels); on the team page, and on the page of a board that has just moved to a team server: Invite a person, the form with a link for one person | factory |
 | W | Mark the card won't do (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field. On the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
 | B | On a card page: Keep and restart when an agent suggests closing the card (with the note), Bring back on a closed card | factory |
 | H | Wait for a card (card page): pick the card to wait for and the step that waits; on a card that waits, change its waits (↑ ↓ choose, / filters, ↩ takes the card, ⌘↩ saves, Esc cancels) | factory |
@@ -227,26 +234,26 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | J / K, ↓ / ↑ | Next / previous part (card page, only while the card has open parts or its parts are being put together); next / previous expert, while the page shows the opinions or the votes of the card's step (card page; gate page, for the votes on the card it shows). On a card page one cursor goes on from them through the rows of Documents, then of Decisions, then of Attached to, also the Show N more rows | factory |
 | ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts); open or fold the whole opinion or vote of the expert under the cursor; open the version of a document, open or fold a decision, open the page, task or card it is attached to, or show more rows (card page) | factory |
 | X | Continue without the expert under the cursor: opens the question, ⌘↩ answers it (card or gate page, only while the experts are awaited); in the form of a role on the team page: the experts of the step under the cursor, else of the step that opened the form | factory |
-| O | Open the card's session in Agents; on a card or gate page with opinions or votes, the session of the expert under the cursor | factory |
-| Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
+| O | Open the card's session in Agents, while it has one; on a card or gate page with opinions or votes, the session of the expert under the cursor | factory |
+| Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page and its All steps, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
 | R | Open the card's review in the review tool the user chose (card or gate page, only while the card's worktree folder exists and a review tool is chosen; the button and the hint name the tool when it is not the editor); on a card with landed parts: show or hide the list of its reviews; on the page of a landed part: the review of that part. New role, which opens the Board writer's session to add a role (team page) | factory |
 | j / k, ↓ / ↑ | While the list of a card's reviews is open: next / previous review (card and gate page) | factory |
 | ↩ | While the list of a card's reviews is open: open the picked review in the review tool; the list stays (card and gate page) | factory |
 | Esc | Close the list of a card's reviews (card and gate page) | factory |
-| A | Approve the card at the gate | factory |
+| A | Press the main button of the gate: Approve, or Start merge at the final gate | factory |
 | Q | Ask an agent about the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | C | On a gate page, and on the page of a card that waits for you at a gate: Discuss (opens the form: the agent and what to talk about; ⌘↩ starts, Esc cancels), or Open discussion while you talk; it works while the list of reviews is open (R) and closes that list | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents); on a card page while the experts vote: open the gate to decide it yourself | factory |
-| ⌘↩ | Ask, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; a question with one list has no ⌘↩, ⌥N answers it); on the team page it applies the form of a role or its instructions, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or land because of its branch, with no form open, press the main button of that block; in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Ask, send back, move or save in the open form of a Factory page (Cancel closes the form); on the page of a stuck card, with no form open, try again; on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; ⌘↩ is the only key that sends an answer); on the team page it applies the form of a role or its instructions, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or merge because of its branch, with no form open, press the main button of that block; in the sheet New card it adds the card | factory |
 | ⇧Q | Ask an agent about your comment: Ask again, or Ask… when no agent got it (card and gate page, only while the page shows the button) | factory |
 | ⌥1–⌥9 | Pick that step in the Send back form of a gate page, or that agent in the list of an Ask form (gate and card page) | factory |
-| G | Take back what a fallback decided for you (`factory.give-back`), on the card's page while its approved merge has not landed yet; in the form of a role on the team page: who decides after the step, chosen as with X | factory |
+| G | Take back what a fallback decided for you (`factory.give-back`), on the card's page while its approved merge has not happened yet; in the form of a role on the team page: who decides after the step, chosen as with X | factory |
 | ⌥D | On a card page that asks you a question with options: Ask in a doc (also while a field of the question has the caret; not while the session beside the card has the keys) | factory |
 | ⌥Q | On a card page or in the preview of Needs you, while a doc of the card waits: Open the doc; on the page of that doc: Back to the card, as ⌘[ | factory |
 | ⌘Z | On a card page or in the preview of Needs you, while the answers of a doc are held for 5 s: Undo (in a text field it stays the field's own undo) | factory |
 | ⌥1, ⌥2 | On a card page or in the preview of Needs you, when no doc came: Ask again, Answer here | factory |
-| ⌥1–⌥9 | On a card page that asks you: one question with one list, answer at once with that option; else pick that option of the open question (the key after the last option opens Other…). A held key does nothing | factory |
+| ⌥1–⌥9 | On a card page that asks you: pick that option of the open question; ⌘↩ sends (the key after the last option opens Other…). Also on the iPad for a question with one pick, while the caret is not in the field of Other…. A held key does nothing | factory |
 | ⇧M | Mark all read on While you were away: the rows that were on the page go, what came later stays | agents |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the blocked card picked on While you were away | agents |
 | V | Open the card's pull request on GitHub or GitLab in the browser (card page, only when the card has one) | factory |
@@ -415,7 +422,7 @@ Keys with ⌘, ⌃ or ⌥ pass through. Defined in `SDUI/GraphNodeView.swift` (`
 
 ## Board columns (a `board` focused)
 
-The Factory's boards are a `board` node: columns side by side, cards in them. The cursor is local (no event per key); the pane header shows `j/k card · h/l column · ↩ open`. A Factory page puts one key line in its header (the page's four most used keys and `⌘/ all keys`); ⌘/ lists every key of the page, also while the board has the cursor (the board node takes the page's `keys` hints).
+The Factory's boards are a `board` node: columns side by side, cards in them. The cursor is local (no event per key). A Factory page prints no keys; ⌘/ lists every key of the page, also while the board has the cursor (the board node takes the page's `keys` hints).
 
 | Keys | Where | Action |
 |---|---|---|
@@ -668,7 +675,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃⌘J, ⌃⇧⌘J | Next, previous session that needs you, in the plugin's `needsRank` order, oldest first (Go menu) |
 | ⌥⌘J | iPad: Answer What Needs You, the [decision flow](#decision-flow-the-page-of-j) of the workspace with the same keys (Go menu); absent with a Mac that has no flow |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
-| ⌘N | The current tab's create action: New Session on Agents, New Card or Idea on Factory, New Task on Backlog; nothing on Wiki and More (File menu) |
+| ⌘N | The current tab's create action: New Session on Agents, New Card on Factory, New Task on Backlog; nothing on Wiki and More (File menu) |
 | ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone (Session menu, Show Transcript / Hide Transcript; `SessionKeys.swift`) |
 | ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`); a docked card hides the bar, so a question card's ⌥Q never meets it |
 | ⌥Q | A session with a question card: fold the card to one line and back (`ElicitationCard` in `QuestionViews.swift`) |

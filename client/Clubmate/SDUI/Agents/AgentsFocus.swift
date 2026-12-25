@@ -200,10 +200,14 @@ struct PaneKeysCard: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(groups) { group in
-                        Text(group.title)
-                            .font(theme.uiSmall)
-                            .foregroundStyle(theme.muted)
-                            .padding(.top, theme.spacing.m)
+                        if group.title.isEmpty {
+                            Color.clear.frame(height: theme.spacing.xs)
+                        } else {
+                            Text(group.title)
+                                .font(theme.uiSmall)
+                                .foregroundStyle(theme.muted)
+                                .padding(.top, theme.spacing.m)
+                        }
                         ForEach(group.shortcuts) { shortcut in
                             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                                 Text(shortcut.labels.joined(separator: " "))

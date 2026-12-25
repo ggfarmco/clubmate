@@ -33,14 +33,9 @@ const (
 	lessonBack  = "/back/"
 	textNoRows  = "The cleanup changed no lesson of these agents."
 	textNoPlan  = "This cleanup changed no lesson."
-	tidyKeyHint = "j/k next or previous lesson · ↩ open or fold · B bring the lesson back · Esc back · ⌘N new card or idea"
-
-	dayTidyKeyLine = "j k lesson · ↩ open · B bring back · Esc back"
 )
 
 var (
-	dayTidyKeys = []string{"j", "k", "down", "up", "return", "b", "esc", "cmd+[", "cmd+n"}
-
 	foldedGroups = []string{dayretro.GroupChanged, dayretro.GroupKept}
 
 	errNoLesson = errors.New("this lesson cannot be brought back")
@@ -148,7 +143,11 @@ func (a *app) dayTidyView(ctx context.Context, ws, id, ref string, mac bool) sdu
 	}
 	logUI("read the cleanup of "+s.day.ID, err)
 	page := func(body ...sdui.Node) sdui.Node {
-		return pageKeys(id, dayTidyKeys, tidyKeyHint, sdui.VStack(dayHeader(nameDayTidy, "", joinRow(strings.Join(s.names, ", "), dayName(s.day))), s.reading(sectionGap, body)))
+		keys := tidyKeyFacts{Rows: len(s.rows) > 0}
+		if key, ok := strings.CutPrefix(s.at, rowLesson); ok && slices.ContainsFunc(s.rows, func(r dayretro.TidyRow) bool { return r.Key == key && s.canBring(r) }) {
+			keys.Back = lessonBack + key
+		}
+		return pageKeys(id, tidyActions(keys), sdui.VStack(dayHeader(nameDayTidy, "", joinRow(strings.Join(s.names, ", "), dayName(s.day))), s.reading(sectionGap, body)))
 	}
 	if len(s.picks) == 0 {
 		return page(sdui.MutedText(textNoPlan))
@@ -258,9 +257,6 @@ func (s tidyScene) lessonRow(r dayretro.TidyRow) foldRow {
 	}
 	if s.canBring(r) {
 		button := sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+lessonBack+r.Key, forAll("Bring back", " to "+names[0], len(names)), ""), actionLessonBack), sdui.VariantGhost)
-		if s.mac {
-			button = sdui.WithHint(button, "b")
-		}
 		nodes := []sdui.Node{sdui.HStack(button)}
 		if line := noRoomLine(s.agentNames(s.ws, s.full(r))); line != "" {
 			nodes = append(nodes, sdui.MutedText(line))

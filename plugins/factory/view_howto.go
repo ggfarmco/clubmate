@@ -25,7 +25,14 @@ const (
 	actionSwitchOff  = "switchOff"
 	actionExport     = "export"
 
-	formChange = "change"
+	actionChangeForm = "changeForm"
+
+	formChange  = "change"
+	formPicture = "picture"
+
+	changeSuffix  = "/change"
+	pictureSuffix = "/picture"
+	stepsSuffix   = "/steps"
 
 	boardNew     = "new"
 	exportSuffix = ".factory.json"
@@ -38,21 +45,20 @@ const (
 )
 
 const (
-	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
 	writerOpenLabel = "Open the Board writer"
+	textWriter      = "The Board writer is an agent. It asks about your work and writes the board as you answer. You can paste pictures and files there."
 	routeHint       = "Click a step to see its moves · hover for its rules"
 	assumedHint     = "A dashed step is my assumption, not from your words"
 	textWaitsOn     = "**This change waits until you switch it on**"
 	checkLabel      = "Check the change"
 	notSwitchedOn   = "Not switched on"
 	lookAgainText   = "Nothing was switched on. This page shows the board as it is now: look at it and switch it on again."
-	switchedOffText = "The board is off: no new step starts, and the steps that run now finish. The Board writer may change it; ⌘↩ switches it on again."
+	switchedOffText = "The board is off: no new step starts, and the steps that run now finish. The Board writer may change it, and Workflow switches it on again."
 )
 
 var (
 	errOldPage = errors.New("this page is old: open Workflow again and switch the board on there")
 
-	howtoKeys    = []string{"t", "c", "m", "b", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
 	changeIcons  = map[string]string{changeAdd: "plus", changeDrop: "minus", changeSet: "pencil"}
 	slugReplacer = regexp.MustCompile(`[^a-z0-9]+`)
 )
@@ -101,159 +107,135 @@ func switchable(b Board) bool {
 	return !b.Live || b.Pending != nil
 }
 
-func howtoKeyLine(b Board, form string) string {
-	switch form {
-	case formChange:
-		return "⌘↩ open the Board writer · Esc cancel"
-	case formResult:
-		return "Esc close"
-	case formMerge:
-		return mergeKeyLine
-	case formRule:
-		return ruleKeyLine
-	case formBranches:
-		return branchesKeyLine
-	}
-	parts := []string{stepKeys}
-	if checkable(b) {
-		parts = append(parts, "T check the change")
-	}
-	parts = append(parts, "C change")
-	if _, ok := finalStep(b); ok {
-		parts = append(parts, "M merge settings")
-	}
-	parts = append(parts, "B branches", "⇧E export")
-	if switchable(b) {
-		parts = append(parts, "⌘↩ switch it on")
-	}
-	return strings.Join(append(parts, "⇧Z full screen", "Esc board"), keySeparator)
-}
-
 func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
-	base, _ := pageQuery(ref)
+	base, q := pageQuery(ref)
 	if base == boardNew {
-		return a.newBoardView(ws, id)
+		return a.newBoardView(ws, id, mac)
 	}
 	b, ok := a.store.board(ws, base)
 	if !ok || len(id) > maxPageIDBytes {
 		return sdui.Empty(textGone)
 	}
-	rules := b
-	if b.Pending != nil {
-		rules = *b.Pending
-	}
 	f := a.branchesFormOf(ref, a.mergeFormOf(ws, id, ref, b, mac), b, mac)
 	open := merging(f) || f.Kind == formBranches
 	if open && !mac {
-		return pageKeys(id, []string{"esc"}, howtoKeyLine(b, f.Kind), a.settingsForm(ws, id, b, f, mac))
+		return pageKeys(id, workflowActions(workflowKeyFacts{Form: f.Kind, Alone: true}), a.settingsForm(ws, id, b, f, mac))
 	}
-	meta := "draft · not switched on"
-	switch {
-	case b.Live && b.Pending != nil:
-		meta = fmt.Sprintf("live · version %d · %s", b.Version, a.voice("a change waits for you", "a change waits for %s"))
-	case b.Live:
-		meta = fmt.Sprintf("live · version %d", b.Version)
-	case b.Version > 0 && b.Pending != nil:
-		meta = fmt.Sprintf("off · version %d · %s", b.Version, a.voice("a change waits for you", "a change waits for %s"))
-	case b.Version > 0:
-		meta = fmt.Sprintf("off · version %d · no new step starts", b.Version)
+	flow := a.flowOf(ws, id, b, mac)
+	if step := q.Get(queryStep); !mac && hasStep(flow.rules, step) {
+		return pageKeys(id, backActions(), a.stepPageView(ws, id, flow, step))
+	}
+	picture := mac && a.form(ws, id).Kind == formPicture
+	_, merges := finalStep(b)
+	switches := switchable(b) && f.Kind != formChange && !open
+	keys := workflowActions(workflowKeyFacts{Board: b.ID, Mac: mac, Form: f.Kind, Picture: picture, Steps: mac && !open, Checks: checkable(b), Merges: merges, Suggested: suggested(b) != nil, Switches: switches})
+	head := a.boardHeader(ws, id, b, sdui.HeaderProps{}, pictureEntry(id, mac && (picture || flowFree(f.Kind)), picture)...)
+	if picture {
+		return pageKeys(id, keys, a.pictureView(ws, id, b, flow.rules, head))
 	}
 	var actions []sdui.Node
-	if checkable(b) {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/trial", checkLabel, "checkmark.circle"), actionTrial))
-	}
-	actions = append(actions,
-		sdui.WithAction(sdui.Button(id+"/change", "Change…", "bubble.left"), actionChange),
-		sdui.WithAction(sdui.Button(id+"/export", "Export", "square.and.arrow.up"), actionExport),
-	)
-	if b.Live {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/off", "Switch it off", "pause.circle"), actionSwitchOff))
-	}
-	var change []sdui.Node
 	if switchable(b) {
 		label := "Switch it on"
 		if b.Live {
 			label = switchOnChange
 		}
 		on := sdui.WithVariant(sdui.WithAction(sdui.Button(id+switchOnSuffix+strconv.Itoa(b.Edit), label, "power"), actionSwitchOn), sdui.VariantPrimary)
-		if f.Kind != formChange && !open {
+		if switches {
 			on = sdui.WithShortcut(on, "cmd+return")
 		}
-		if b.Pending != nil && !mac {
-			change = append(change, sdui.HStack(on))
-		} else {
-			actions = append(actions, on)
-		}
+		actions = append(actions, on)
 	}
-	var above []sdui.Node
-	switch f.Kind {
-	case formChange:
-		above = append(above, a.changeForm(id))
-	case formResult:
-		above = append(above, resultNode(id, f))
+	change := sdui.WithVariant(sdui.WithAction(sdui.Button(id+changeSuffix, "Change", "sparkles"), actionChangeForm), sdui.VariantSecondary)
+	actions = append(actions, dialogButton(change, mac, f.Kind == formChange, func() sdui.Node { return a.changeForm(id) }))
+	body := []sdui.Node{pageHeading(nameHowto, a.flowCounts(b, flow), mac, actions...)}
+	if f.Kind == formResult {
+		body = append(body, resultNode(id, f))
 	}
-	picks := f.Kind == ""
-	route := a.routeOf(ws, id, b, rules, mac, picks)
-	var waits []sdui.Node
-	if b.Pending != nil {
-		waits = append(waits, a.liveChangeNode(ws, b, change...))
-	}
-	if n, ok := a.suggestNode(ws, id, b); ok && !open {
-		waits = append(waits, n)
-	}
-	if mac && picks && route.big {
-		route.node.Children = waits
-	} else {
-		above = append(above, waits...)
-	}
-	hint := routeHint
-	if route.assumed {
-		hint += " · " + assumedHint
-	}
-	notes := []string{a.automationLine(ws, rules) + " · " + wakeCapLine(rules)}
-	if a.watches() {
-		notes = nil
-	}
-	if mac {
-		notes = append([]string{hint}, notes...)
-	}
-	beside := open || len(above) > 0
-	foot := sdui.VStack()
-	switch {
-	case mac && !beside:
-		route.node.Props["foot"] = notes
-	case len(notes) > 0:
-		lines := make([]sdui.Node, 0, len(notes))
-		for _, line := range notes {
-			lines = append(lines, sdui.MutedText(line))
-		}
-		foot = sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(lines...), 4), sdui.InsetPage))
-	}
-	header := boardHeader(b, meta, actions...)
-	if mac && picks {
-		header.Props["pick"] = pickLine(id, !a.watches())
-	}
-	head := []sdui.Node{header, boardViews(b, id)}
-	if block, ok := a.settingsBlock(ws, id, b, f, mac); ok {
-		if mac {
-			head = append(head, block)
-		} else {
-			above = append([]sdui.Node{block}, above...)
-		}
-	}
-	hints := howtoKeyLine(b, f.Kind)
 	if !mac {
-		body := sdui.WithGap(sdui.VStack(append(above, route.node, foot)...), 12)
-		return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, sdui.Scroll(body))...))
+		if f.Kind == formChange {
+			body = append(body, a.changeForm(id))
+		}
+		body = append(append(body, flow.waits...), flow.list(id))
+		return pageKeys(id, keys, sdui.VStack(append(head, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)))...))
 	}
-	shown := route.node
+	var side sdui.Node
 	switch {
 	case open:
-		shown = sdui.WithAside(sdui.Split("horizontal", shown, a.settingsForm(ws, id, b, f, mac)))
-	case beside:
-		shown = sdui.WithAside(sdui.Split("horizontal", shown, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(above...), 12), sdui.InsetPage))))
+		side = a.settingsForm(ws, id, b, f, mac)
+	case flow.at == rowChange:
+		side = asideBody(flow.waits...)
+	default:
+		side = asideBody(a.stepPanel(ws, id, flow, flow.step(), true)...)
 	}
-	return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, shown, foot)...))
+	steps := sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, flow.list(id))...), sectionGap), sdui.InsetPage))
+	return pageKeys(id, keys, sdui.VStack(append(head, sdui.WithAside(sdui.Split("horizontal", steps, side)))...))
+}
+
+func pageHeading(title, counts string, mac bool, actions ...sdui.Node) sdui.Node {
+	words := sdui.MutedText(counts)
+	if !mac {
+		return sdui.WithGap(sdui.VStack(words, spaced(actions...)), buttonGap)
+	}
+	return spaced(append([]sdui.Node{sdui.WithGap(sdui.VStack(sdui.TitleText(title), words), headingGap), sdui.Spacer()}, actions...)...)
+}
+
+func asideBody(nodes ...sdui.Node) sdui.Node {
+	return sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(nodes...), sectionGap), sdui.InsetPage))
+}
+
+func (a *app) flowCounts(b Board, flow flowView) string {
+	steps := countNoun(len(flow.w.Main), "step")
+	if n := len(flow.w.Side); n > 0 {
+		steps += fmt.Sprintf(", %d more beside them", n)
+	}
+	back := 0
+	for _, m := range flow.rules.Moves {
+		if m.Back {
+			back++
+		}
+	}
+	parts := []string{steps}
+	if back > 0 {
+		parts = append(parts, countNoun(back, "way")+" back")
+	}
+	version := fmt.Sprintf("version %d", b.Version)
+	switch {
+	case b.Version == 0:
+		parts = append(parts, "a draft, not switched on")
+	case !b.Live:
+		parts = append(parts, version, "off, no new step starts")
+	default:
+		parts = append(parts, version)
+	}
+	if b.Version > 0 && b.Pending != nil {
+		parts = append(parts, a.voice("a change waits for you", "a change waits for %s"))
+	}
+	return joinRow(parts...)
+}
+
+func pictureEntry(id string, mac, shown bool) []sdui.Node {
+	switch {
+	case !mac:
+		return nil
+	case shown:
+		return []sdui.Node{sdui.WithAction(sdui.Button(id+stepsSuffix, "Show the steps", "list.number"), actionEntry)}
+	}
+	return []sdui.Node{sdui.WithMenu(sdui.WithAction(sdui.Button(id+pictureSuffix, "Full screen picture", "arrow.up.left.and.arrow.down.right"), actionEntry), sdui.MenuWords{Label: "Full screen picture", Group: formPicture})}
+}
+
+func (a *app) pictureView(ws, id string, b, rules Board, head []sdui.Node) sdui.Node {
+	graph, assumed := a.routePicture(ws, id, b, rules)
+	hint := routeHint
+	if assumed {
+		hint += " · " + assumedHint
+	}
+	foot := []string{hint}
+	if !a.watches() {
+		foot = append(foot, a.automationLine(ws, rules)+" · "+wakeCapLine(rules))
+	}
+	graph.Props["foot"] = foot
+	head[0].Props["pick"] = pickLine(id, !a.watches())
+	return sdui.VStack(append(head, graph)...)
 }
 
 func (a *app) settingsForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node {
@@ -261,20 +243,6 @@ func (a *app) settingsForm(ws, id string, b Board, f pageForm, mac bool) sdui.No
 		return a.branchesForm(ws, id, b, f, mac)
 	}
 	return a.mergeForm(ws, id, b, f, mac)
-}
-
-func (a *app) settingsBlock(ws, id string, b Board, f pageForm, mac bool) (sdui.Node, bool) {
-	var rows []stripRow
-	if row, ok := a.mergeRow(ws, b, merging(f)); ok {
-		rows = append(rows, row)
-	}
-	if !a.watches() {
-		rows = append(rows, a.branchesRow(b, f.Kind == formBranches))
-	}
-	if len(rows) == 0 {
-		return sdui.Node{}, false
-	}
-	return settingsStrip(id, rows, mac), true
 }
 
 func wakeCapLine(b Board) string {
@@ -314,18 +282,6 @@ func stepNames(b Board, order []string) map[string]string {
 		}
 	}
 	return names
-}
-
-func (a *app) stepFiller(ws string, b Board, s Step) string {
-	r, ok := roleOf(b, s.Role)
-	if !ok {
-		return "no role"
-	}
-	who, _ := a.fillerNames(ws, b, r)
-	if len(who) == 0 {
-		return textNobody
-	}
-	return strings.Join(who, ", ")
 }
 
 func newStepOf(old, next Board, m Move) string {
@@ -385,7 +341,7 @@ func foldStepMoves(old, next Board, changes []boardChange) []boardChange {
 	return out
 }
 
-func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
+func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 	next := *b.Pending
 	merge, inMerge := a.mergeChange(ws, b)
 	shown := maps.Clone(inMerge)
@@ -419,7 +375,7 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 		nodes = append(nodes, sdui.Text(line))
 	}
 	if len(changes) == 0 {
-		return sdui.Card("warning", "", append(nodes, last...)...)
+		return sdui.Card("warning", "", nodes...)
 	}
 	nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
 	nodes = append(nodes, sdui.MutedText("Each card ends its current step under the old rules; its next move uses the new ones."))
@@ -434,7 +390,7 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	if len(cards) > 0 {
 		nodes = append(nodes, sdui.MutedText("Cards on the board now"), sdui.WithAction(sdui.List(b.ID+"/impact", cards, ""), actionOpenCard))
 	}
-	return sdui.Card("warning", "exclamationmark.triangle", append(nodes, last...)...)
+	return sdui.Card("warning", "exclamationmark.triangle", nodes...)
 }
 
 func changeRow(next Board, c boardChange, i int) ruleRow {
@@ -466,21 +422,28 @@ func impactText(b Board, i Impact) string {
 }
 
 func (a *app) changeForm(id string) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should change? (optional)"), 4)
-	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", writerOpenLabel, "bubble.left"), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
+	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should change? You can leave this empty."), 4)
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
-	return sdui.WithAction(sdui.Form(id+"/form", sdui.StrongText("Change the board"), sdui.MutedText("The Board writer changes the board with you in its session, where you can paste screenshots and pictures. On a live board its change waits for you to switch it on."), field, sdui.HStack(send, cancel)), actionChangeSend)
+	return sdui.WithAction(sdui.Form(id+"/form", sdui.StrongText("Change the board"), sdui.MutedText("The Board writer changes the board with you. On a live board its change waits until you switch it on."), field, spaced(writerButton(id), cancel)), actionChangeSend)
 }
 
-func (a *app) newBoardView(ws, id string) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "How does your work go? (optional)"), 5)
-	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", writerOpenLabel, "bubble.left"), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
-	body := []sdui.Node{sdui.Header("New board · talk it through", sdui.HeaderProps{Icon: "plus.bubble"})}
+func (a *app) newBoardView(ws, id string, mac bool) sdui.Node {
+	var body []sdui.Node
 	if f := a.form(ws, id); f.Kind == formResult {
 		body = append(body, resultNode(id, f))
 	}
-	body = append(body, sdui.WithAction(sdui.Form(id+"/form", sdui.MutedText("The Board writer is an agent session. Talk with it there: paste screenshots, pictures or files. It asks how your work goes and writes the board as you answer. Text here is optional: it goes in as your first message."), field, send), actionChangeSend))
-	return pageKeys(id, []string{"esc"}, newBoardKeyLine, sdui.VStack(body...))
+	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "Tell it in your own words. You can leave this empty."), 5)
+	body = append(body, sdui.WithAction(sdui.Form(id+"/form", sdui.WithGap(sdui.VStack(sdui.TitleText("How does your work go?"), sdui.Text(textWriter), field, sdui.HStack(writerButton(id))), 2*formGap)), actionChangeSend))
+	header := sdui.Header("New board", sdui.HeaderProps{Meta: "Talk it through", Large: true})
+	inset := sdui.InsetReading
+	if !mac {
+		inset = sdui.InsetPage
+	}
+	return pageKeys(id, newBoardActions(), sdui.VStack(header, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), inset))))
+}
+
+func writerButton(id string) sdui.Node {
+	return sdui.WithForm(primary(sdui.WithAction(sdui.Button(id+"/form/send", writerOpenLabel, "bubble.left"), actionChangeSend)))
 }
 
 func exportName(title string) string {
@@ -506,32 +469,27 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		if err != nil {
 			return nil, err
 		}
-		switch combo {
-		case "t":
-			if b, ok := a.store.board(ws, base); !ok || !checkable(b) {
+		if asked := menuCombos[combo]; asked != "" {
+			b, ok := a.store.board(ws, base)
+			f := a.form(ws, id)
+			if !ok || asked == actionTrial && !checkable(b) || asked == actionMergeOpen && merging(f) || asked == actionBranchesOpen && f.Kind == formBranches {
 				return nil, nil
 			}
-			action = actionTrial
-		case "c":
-			action = actionChange
-		case "m":
-			if b, ok := a.store.board(ws, base); ok && !merging(a.form(ws, id)) {
-				return a.openMerge(ctx, ws, id, b, mac)
+			out, _, err := a.boardMenuAct(ctx, ev, id, asked, b, mac)
+			return out, err
+		}
+		if b, ok := a.store.board(ws, base); ok && mac {
+			if out, handled, err := a.flowKey(ctx, ws, id, b, combo); handled {
+				return out, err
 			}
-			return nil, nil
-		case "b":
-			if b, ok := a.store.board(ws, base); ok && a.form(ws, id).Kind != formBranches {
-				return a.openBranches(ctx, ws, id, b, mac)
-			}
-			return nil, nil
-		case "shift+e":
-			action = actionExport
+		}
+		switch combo {
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
 		case "esc":
 			if a.form(ws, id).Kind != "" {
 				a.setForm(ws, id, pageForm{})
-				return nil, nil
+				return nil, a.focusKeys(ctx, ws, id)
 			}
 			if base == boardNew {
 				return a.show(ctx, ws, pageNeeds, mac)
@@ -551,55 +509,45 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	switch action {
 	case sdui.OnSelect:
 		return nil, nil
+	case actionEntry:
+		switch ev.NodeID {
+		case id + pictureSuffix:
+			return nil, a.showPicture(ctx, ws, id)
+		case id + stepsSuffix:
+			a.setForm(ws, id, pageForm{})
+			return nil, a.focusKeys(ctx, ws, id)
+		}
+		row, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		return a.openFlowRow(ctx, ws, id, b, row, mac)
+	case actionChangeForm:
+		if shutsDialog(ev) {
+			return nil, a.endDialog(ctx, ws, id, formChange, mac)
+		}
+		a.setForm(ws, id, pageForm{Kind: formChange})
 	case actionOpen:
 		step, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
 		s, ok := stepOf(b, step)
-		if !ok {
+		switch {
+		case !ok:
 			return nil, nil
-		}
-		if isFinal(s) {
+		case isFinal(s):
 			return a.openMerge(ctx, ws, id, b, mac)
 		}
-		if _, ok := roleOf(b, s.Role); !ok {
-			return nil, nil
-		}
-		team := teamPage(b.ID)
-		out := a.openRole(ws, team, b, s.Role, mac)
-		if !mac {
-			a.editForm(ws, rolePage(b.ID, s.Role), func(f *pageForm) { f.At = s.ID })
-			return out, nil
-		}
-		a.editForm(ws, team, func(f *pageForm) { f.At = s.ID })
-		return a.show(ctx, ws, team, mac)
+		return a.showRole(ctx, ws, b, s.Role, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
-	case actionChange:
-		a.setForm(ws, id, pageForm{Kind: formChange})
 	case actionChangeSend:
 		out, err := a.run(ctx, ev, cmdid.FactoryBoardTalk, boardTalkArgs{Board: b.ID, Text: fields[id+"/form/text"]})
 		if err != nil {
 			return nil, err
 		}
 		return a.openWriter(ctx, ws, id, out, mac)
-	case actionTrial:
-		out, err := a.run(ctx, ev, cmdid.FactoryTrial, boardArgs{Board: b.ID})
-		if err != nil {
-			return nil, err
-		}
-		a.setForm(ws, id, pageForm{Kind: formResult, Step: checkLabel, Lines: trialLines(b, out)})
-	case actionExport:
-		out, err := a.run(ctx, ev, cmdid.FactoryExport, exportArgs{Board: b.ID, Path: exportName(b.Title)})
-		if err != nil {
-			return nil, err
-		}
-		line := "Exported."
-		if w, ok := out.(exportWritten); ok {
-			line = fmt.Sprintf("Exported to %s (%d bytes).", w.Path, w.Bytes)
-		}
-		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Export", Lines: []string{line}})
 	case actionSwitchOn:
 		if ev.Agent || ev.Caller != "" {
 			return nil, errUserOnlyBoardOn
@@ -621,11 +569,6 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 			return nil, fmt.Errorf("switch on the board: unexpected reply %T", out)
 		}
 		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Switched on", Lines: switchOnLines(b, reply)})
-	case actionSwitchOff:
-		if _, err := a.run(ctx, ev, cmdid.FactoryBoardOff, boardArgs{Board: b.ID}); err != nil {
-			return nil, err
-		}
-		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Switched off", Lines: []string{switchedOffText}})
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}

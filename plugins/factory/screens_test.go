@@ -254,26 +254,16 @@ func TestTheLargestBoardIsDrawnWithAllItsMoves(t *testing.T) {
 				want[fmt.Sprint(m.From, m.To, m.Back)] = 1
 			}
 		}
-		for _, mac := range []bool{true, false} {
-			page := e.a.pageTreeFor(t.Context(), testWS, howtoPage(b.ID), mac)
-			assert.NoError(t, internalsdui.Validate(page.ForSlot()))
-			assert.Empty(t, findNodes(page, func(n sdui.Node) bool { return n.Type == "list" }))
-			picks := map[string]*sdui.StepPick{}
-			for _, n := range findNodes(page, func(n sdui.Node) bool { return n.Type == "graph" || n.Type == "route" }) {
-				nodes, _ := n.Props["nodes"].([]sdui.GraphNode)
-				for _, step := range nodes {
-					picks[step.ID] = step.Pick
-				}
-				steps, _ := n.Props["steps"].([]sdui.RouteStep)
-				for _, step := range steps {
-					picks[step.ID] = step.Pick
-				}
-			}
-			got := map[string]int{}
-			for id, pick := range picks {
-				for _, g := range pick.Groups {
+		e.a.setForm(testWS, howtoPage(b.ID), pageForm{Kind: formPicture})
+		page := e.a.pageTreeFor(t.Context(), testWS, howtoPage(b.ID), true)
+		assert.NoError(t, internalsdui.Validate(page.ForSlot()))
+		got := map[string]int{}
+		for _, n := range findNodes(page, func(n sdui.Node) bool { return n.Type == "graph" }) {
+			nodes, _ := n.Props["nodes"].([]sdui.GraphNode)
+			for _, step := range nodes {
+				for _, g := range step.Pick.Groups {
 					for _, ref := range g.Steps {
-						from, to := id, strings.ToLower(cmp.Or(ref.ID, strings.TrimPrefix(ref.Label, "Step ")))
+						from, to := step.ID, strings.ToLower(cmp.Or(ref.ID, strings.TrimPrefix(ref.Label, "Step ")))
 						if g.Kind == sdui.MovesFrom || g.Kind == sdui.MovesReturns {
 							from, to = to, from
 						}
@@ -281,8 +271,8 @@ func TestTheLargestBoardIsDrawnWithAllItsMoves(t *testing.T) {
 					}
 				}
 			}
-			assert.Equal(t, want, got)
 		}
+		assert.Equal(t, want, got)
 	}
 }
 
@@ -292,7 +282,7 @@ func TestThePathLeavesAGateWhereAnApprovalSendsTheCard(t *testing.T) {
 	b.Steps[1].Gate = &Gate{Decider: userLocal}
 	w := workflowOf(b)
 	assert.Equal(t, []string{"s1", "s2"}, w.Main)
-	assert.Equal(t, "goes on to Step done, also to Step s3", w.waysOn("s2", w.alsoNames("s2")))
+	assert.Equal(t, "goes on to Step done, also to Step s3", w.waysOn("s2", w.alsoText(w.More["s2"])))
 }
 
 func TestWorkflowCountsTheMovesOfANewStepInItsRow(t *testing.T) {

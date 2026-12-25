@@ -67,10 +67,10 @@ func TestRouteLine(t *testing.T) {
 		step string
 		want string
 	}{
-		{dev, Card{}, "analyst", "You may decide at Architect, else lands without you"},
+		{dev, Card{}, "analyst", "You may decide at Architect, else merges without you"},
 		{dev, arch, "analyst", "Architect → you decide"},
 		{dev, arch, "architect", "You decide at Architect"},
-		{dev, Card{}, "dev", "Lands without you"},
+		{dev, Card{}, "dev", "Merges without you"},
 		{shop, Card{}, "design", "Design review → you decide"},
 		{shop, Card{}, "api", "Developer: app → QA → you decide at Merge"},
 		{shop, Card{}, "app", "QA → you decide at Merge"},

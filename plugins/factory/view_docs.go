@@ -96,29 +96,12 @@ func hostDocDirs(h *pluginsdk.Host) func(context.Context, string) []string {
 	}
 }
 
-func pageKeyLine(line string, page sdui.Node, id string) string {
-	if kind, _ := pageOf(id); kind == kindJournal && hasNode(page, pageKey(id)+pathsSuffix) {
-		if strings.Contains(line, "⌘N") {
-			return historyKeyLine(line)
-		}
-		return strings.Replace(line, " posts", " posts · H history", 1)
-	}
-	if !opensDoc(page, id+docsSuffix) {
-		return line
-	}
-	return strings.Replace(line, "Esc back", "V open document · Esc back", 1)
-}
-
 func opensDoc(n sdui.Node, id string) bool {
 	if n.ID == id {
 		items, _ := n.Props["items"].([]sdui.Item)
 		return slices.ContainsFunc(items, func(it sdui.Item) bool { return !it.Disabled })
 	}
 	return slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return opensDoc(c, id) })
-}
-
-func hasNode(n sdui.Node, id string) bool {
-	return n.ID == id || slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return hasNode(c, id) })
 }
 
 func findDoc(path string, roots []string) (shownDoc, bool) {

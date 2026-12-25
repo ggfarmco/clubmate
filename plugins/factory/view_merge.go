@@ -32,8 +32,6 @@ const (
 	tagNotOn       = "not on yet"
 	mergeIcon      = "arrow.triangle.merge"
 	mergeLabel     = "Merge settings…"
-	mergeKeyLine   = "↩ choose · ⌘↩ apply · Esc close"
-	ruleKeyLine    = "⌘↩ add · Esc cancel"
 	textChanged    = "These settings changed while the form was open. This is how they are now."
 	textRulePath   = "A folder ends with /. An asterisk stands for any part of a name. Leave it empty if an agent should mark the card."
 	errTextRule    = "Write a path inside the project, without .."
@@ -123,22 +121,6 @@ func (d mergeDraft) ready(m mergeAt) bool {
 	return !d.Changed && (d.Suggested || !d.next(m).equal(d.Base.clean()))
 }
 
-func (a *app) mergeRow(ws string, b Board, open bool) (stripRow, bool) {
-	m, ok := a.mergeAtOf(b)
-	if !ok {
-		return stripRow{}, false
-	}
-	line, more := a.mergeSentence(ws, b, m)
-	if b.Pending != nil {
-		line = "Now: a" + strings.TrimPrefix(line, "A")
-	}
-	words := []sdui.Node{sdui.Text(line)}
-	if more != "" {
-		words = append(words, sdui.MutedText(more))
-	}
-	return stripRow{node: formMerge, icon: mergeIcon, label: mergeLabel, action: actionMergeOpen, key: "m", words: words, open: open}, true
-}
-
 func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 	s := mergeOf(b)
 	if s.Ends == endsPR {
@@ -156,7 +138,7 @@ func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 	at := "At " + m.Name + ", "
 	switch {
 	case m.free():
-		return at + "nobody has to approve. A card lands when its checks pass.", more
+		return at + "nobody has to approve. A card merges when its checks pass.", more
 	case !m.Yours:
 		line = at + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for " + a.whom() + "."
 	case s.To == "":
@@ -164,11 +146,11 @@ func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 	default:
 		line = at + a.shortName(ws, s.To) + " decides if " + a.noAnswer() + " for " + waitText(time.Duration(s.After)*time.Second) + "."
 		if more == "" {
-			more = "Every card at " + m.Name + " can land without " + a.whom() + "."
+			more = "Every card at " + m.Name + " can merge without " + a.whom() + "."
 		}
 	}
 	if when := m.Step.Gate.When; len(when) > 0 {
-		line += " This is only for cards with " + strings.Join(when, " or ") + " changes; the others land when their checks pass."
+		line += " This is only for cards with " + strings.Join(when, " or ") + " changes; the others merge when their checks pass."
 	}
 	return line, more
 }
@@ -222,19 +204,19 @@ func savedNodes(m mergeAt, d mergeDraft) []sdui.Node {
 	case !m.Yours || d.Base.To == "" && n == 0:
 		return nil
 	case n == 0:
-		return []sdui.Node{sdui.MutedText("Who decides for you stays saved for landing.")}
+		return []sdui.Node{sdui.MutedText("Who decides for you stays saved for merging.")}
 	}
-	return []sdui.Node{sdui.MutedText("Who decides for you and your " + countNoun(n, "rule") + " stay saved for landing.")}
+	return []sdui.Node{sdui.MutedText("Who decides for you and your " + countNoun(n, "rule") + " stay saved for merging.")}
 }
 
 func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Node {
 	switch {
 	case m.free():
-		return sdui.MutedText("This board has no merge gate: a card lands by itself when its checks pass.")
+		return sdui.MutedText("This board has no merge gate: a card merges by itself when its checks pass.")
 	case !m.Yours:
 		return sdui.MutedText("At " + m.Name + ", " + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you.")
 	}
-	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d), string(d.Now.To)), actionMergeWho)
+	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d.Base.To, d.Now.To), string(d.Now.To)), actionMergeWho)
 	rows := []sdui.Node{sdui.StrongText(headingAnswer), labeled("Who decides", who)}
 	if d.Now.To == "" {
 		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for you."))...)
@@ -244,9 +226,8 @@ func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Nod
 	return section(append(rows, labeled("After", after), sdui.MutedText(note))...)
 }
 
-func (a *app) whoOptions(ws string, d mergeDraft) []sdui.Option {
+func (a *app) whoOptions(ws string, kept ...Address) []sdui.Option {
 	out := []sdui.Option{{Label: "Nobody"}}
-	kept := []Address{d.Base.To, d.Now.To}
 	for _, addr := range a.modelChoices(ws) {
 		if i := slices.IndexFunc(kept, func(k Address) bool { return sameModel(k, addr) }); i >= 0 {
 			addr = kept[i]
@@ -289,7 +270,7 @@ func afterOptions(d mergeDraft) []sdui.Option {
 func (a *app) mergeRules(id string, m mergeAt, d mergeDraft, adding bool) sdui.Node {
 	nodes := []sdui.Node{sdui.StrongText(headingAlways)}
 	if len(d.Now.Risk) == 0 && !adding {
-		text := "None. Every card at " + m.Name + " can land without you."
+		text := "None. Every card at " + m.Name + " can merge without you."
 		nodes = append(nodes, sdui.MutedText(text))
 	}
 	items := make([]sdui.Item, 0, len(d.Now.Risk)+1)
@@ -345,7 +326,7 @@ func cancelButton(id string, mac bool) sdui.Node {
 	if !mac {
 		return cancel
 	}
-	return sdui.WithDetail(cancel, "Esc")
+	return sdui.WithHint(cancel, sdui.KeyEsc)
 }
 
 func (a *app) mergeFoot(ws, id string, b Board, m mergeAt, d mergeDraft, mac bool) sdui.Node {
@@ -376,14 +357,14 @@ func (a *app) mergeEffect(ws string, b Board, m mergeAt, d mergeDraft) []string 
 		if m.Yours {
 			out = append(out, a.shortName(ws, next.To)+" may then decide on "+rulesText(off)+".")
 		} else {
-			out = append(out, upperFirst(rulesText(off))+" may then land without you.")
+			out = append(out, upperFirst(rulesText(off))+" may then merge without you.")
 		}
 	}
 	if n := len(slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(d.Base.Risk, r) })); n > 0 {
 		out = append(out, countNoun(n, "rule")+oneOrMany(n, " is new.", " are new."))
 	}
 	if m.free() && len(next.Risk) > 0 {
-		out = append(out, "Other cards still land by themselves.")
+		out = append(out, "Other cards still merge by themselves.")
 	}
 	if b.Pending == nil {
 		return out
@@ -514,7 +495,7 @@ func (a *app) mergeChange(ws string, live Board) (nodes []sdui.Node, shown map[m
 		out = append(out, nowThen(headingAlways, x, y))
 	}
 	if live.Ends == endsPR && len(out) > 0 {
-		return append(out, sdui.MutedText("It counts only when cards land in "+baseOf(live)+" again.")), shown
+		return append(out, sdui.MutedText("It counts only when cards merge into "+baseOf(live)+" again.")), shown
 	}
 	if will.Yours {
 		if line := a.waitingSentence(ws, live, was, now, then, ". ", "you switch this on"); line != "" {
@@ -593,9 +574,6 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	ws := ev.WorkspaceID
 	action, value := ev.Action, ""
 	switch action {
-	case actionMergeOpen:
-		out, err = a.openMerge(ctx, ws, id, b, mac)
-		return out, true, err
 	case actionKey:
 		if combo, _ := stringValue(ev.Value); combo != "esc" {
 			return nil, false, nil

@@ -40,7 +40,9 @@ import ClubmateKit
         header?.pick.flatMap { state.picked(GraphKey($0.node, dispatch)) == nil ? nil : $0 }
     }
 
-    func hints(_ header: SDUIPageHeader?, _ dispatch: SDUIDispatch) -> String? { pick(header, dispatch)?.hints }
+    func pane(_ header: SDUIPageHeader?, _ dispatch: SDUIDispatch) -> FocusedPane? {
+        pick(header, dispatch).map { .keys($0.hints, entries: $0.entries) }
+    }
 
     func toggleHistory(_ id: String, default initial: Bool = false) {
         Motion.disclose { state.toggleHistory(id, default: initial) }

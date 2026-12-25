@@ -10,7 +10,6 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/factory/internal/dossier"
-	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -23,11 +22,6 @@ const (
 	paramAt = "at"
 
 	shortWords = 90
-
-	rowsHints    = "J K row · ↩ open the row · "
-	rowsKeyLine  = "j k row · ↩ open it"
-	threadAtLine = "T thread · Esc back"
-	escBack      = "Esc back"
 )
 
 var cardRowKeys = []string{"j", "k", "down", "up", gateKey}
@@ -63,7 +57,7 @@ func (v *cardBlocks) decisionNodes(id string, rows []decidedRow, path func(dossi
 		lists.put(moreRow(id+decidedSuffix+moreSuffix, label, all, mac, v.at, stopMoreDecided))
 		v.stops = append(v.stops, stopMoreDecided)
 	}
-	v.decisions = []sdui.Node{section(sdui.StrongText("Decisions"), sdui.VStack(lists.nodes...))}
+	v.decisions = []sdui.Node{section(sdui.StrongText(counted("Decisions", len(rows))), sdui.VStack(lists.nodes...))}
 }
 
 func widestLead(rows []decidedRow) string {
@@ -171,9 +165,7 @@ func (a *app) blocksAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c 
 		if !ok {
 			return nil, errCardNotFound
 		}
-		page, _ := eventPage(ev)
-		_, session := factoryapi.CardOf(page)
-		return a.show(ctx, ws, factoryapi.WithSession(cardPage(c.ID)+"?"+paramAt+"="+entry, session), mac)
+		return a.show(ctx, ws, timelineAt(c.ID, paramAt, entry, false), mac)
 	}
 	row, err := stringValue(ev.Value)
 	if err != nil {
@@ -319,18 +311,6 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 		err = a.openDoc(ctx, ev, s.view.paths[s.at], true)
 	}
 	return nil, true, err
-}
-
-func withRowKeys(line string, picked, gate bool) string {
-	switch {
-	case gate && picked:
-		return joinRow(rowsKeyLine, escBack)
-	case gate:
-		return strings.Replace(line, escBack, "j k row"+keySeparator+escBack, 1)
-	case strings.HasPrefix(line, "⌥") || strings.HasPrefix(line, "⌘") || strings.HasPrefix(line, "W "):
-		return strings.Replace(line, escBack, joinRow(rowsKeyLine, escBack), 1)
-	}
-	return joinRow(rowsKeyLine, line)
 }
 
 func (a *app) leaveRows(ws, page string) {

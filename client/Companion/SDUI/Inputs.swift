@@ -30,6 +30,8 @@ struct ButtonNode: View {
     @Environment(\.sduiWideButtons) private var wide
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
+    @Environment(SDUISends.self) private var sends: SDUISends?
+    @Environment(\.sduiQuiet) private var quiet
 
     private var hidden: Bool {
         node.string("showsWith").map { form?.values[$0] == nil } == true
@@ -38,21 +40,24 @@ struct ButtonNode: View {
     private var partial: String? { node.string("action") == nil ? form?.sendLabel : nil }
 
     private var key: String? {
-        guard desk != nil, PadLayout.on(sizeClass) else { return nil }
+        guard !quiet, desk != nil, PadLayout.on(sizeClass) else { return nil }
         return (node.string("shortcut") ?? node.string("hint")).map { (KeyCombo($0)?.label ?? $0).textGlyphs }
     }
 
     private var sending: Bool { node.id != nil && desk?.sending == node.id }
 
+    private var submitting: Bool { node.string("action") == nil && form?.id != nil && form?.id == sends?.node }
+
     private var loading: String? {
         if sending { return node.string("sending") }
         if let verb = node.string("loading"), !verb.isEmpty { return verb }
         if form != nil, node.string("action") == nil, form?.saving == true { return UIFormSave.verb }
+        if submitting { return node.string("label") }
         return nil
     }
 
     private var disabled: Bool {
-        desk?.sending != nil || node.bool("disabled") == true || node.string("loading")?.isEmpty == false || form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true)
+        desk?.sending != nil || submitting || node.bool("disabled") == true || node.string("loading")?.isEmpty == false || form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true)
     }
 
     var body: some View {
@@ -66,7 +71,9 @@ struct ButtonNode: View {
     }
 
     private var row: Bool { desk != nil && node.bool("fill") == true }
-    private var plain: Bool { partial != nil || desk != nil && (disabled && !sending || node.string("variant") == "ghost") }
+    private var plain: Bool { partial != nil || desk != nil && node.string("variant") == "ghost" || (desk != nil || quiet) && disabled && !busy }
+    private var busy: Bool { sending || submitting }
+    private var off: Bool { quiet && disabled && !busy && node.string("variant") == "primary" }
 
     private var button: some View {
         let label = partial ?? node.string("label") ?? ""
@@ -76,7 +83,7 @@ struct ButtonNode: View {
             } else if flush, node.string("variant") == "ghost", node.bool("iconOnly") != true {
                 FlushButtonLabel(label: label, icon: node.string("icon"))
             } else {
-                SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key, detail: desk == nil ? nil : node.string("detail"))
+                SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: off ? "off" : plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key, detail: desk == nil ? nil : node.string("detail"))
             }
         }
         .onChange(of: desk?.pressed) { _, press in
@@ -84,9 +91,9 @@ struct ButtonNode: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, panelRows == nil ? 0 : inset)
-        .disabled(disabled && !sending)
-        .allowsHitTesting(!sending)
-        .opacity(disabled && !sending ? 0.5 : 1)
+        .disabled(disabled && !busy)
+        .allowsHitTesting(!busy)
+        .opacity(disabled && !busy && !off ? 0.5 : 1)
         .accessibilityLabel(label)
         .sensoryFeedback(.success, trigger: pressed)
         .alert(node.confirmation() ?? "", isPresented: $confirming) {
@@ -98,6 +105,7 @@ struct ButtonNode: View {
     }
 
     private func tap() {
+        guard !busy else { return }
         if node.confirmation() != nil { confirming = true } else { press() }
     }
 
@@ -122,6 +130,7 @@ struct SDUIButtonLabel: View {
         switch variant {
         case "primary": .onAccent
         case "danger": .dangerInk
+        case "off": .captionInk
         default: .primary
         }
     }
@@ -130,6 +139,7 @@ struct SDUIButtonLabel: View {
         switch variant {
         case "primary": .accentColor
         case "secondary", "danger": .surface2
+        case "off": .chipFill
         default: .clear
         }
     }

@@ -23,8 +23,6 @@ const (
 
 	formDiscuss = "discuss"
 	aboutNode   = "/form/about"
-	discussLine = "⌘↩ discuss · Esc cancel"
-	keyDiscuss  = "C discuss · "
 )
 
 func (a *app) talkGate(ws string, c Card) (Request, bool) {
@@ -74,7 +72,22 @@ func (a *app) talkButton(ws, id string, c Card) (sdui.Node, bool) {
 	if r.discussed() {
 		label, icon, action, variant = agentsapi.LabelTalk, agentsapi.TalkIcon, actionTalkOpen, sdui.VariantPrimary
 	}
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+action+"/"+r.ID, label, icon), action), variant), true
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(id+talkSuffix(r), label, icon), action), variant), true
+}
+
+func talkSuffix(r Request) string {
+	if r.discussed() {
+		return "/" + actionTalkOpen + "/" + r.ID
+	}
+	return "/" + actionDiscussOpen + "/" + r.ID
+}
+
+func (a *app) talkKeyed(ws string, c Card) talkKeyFacts {
+	r, ok := a.talkGate(ws, c)
+	if !ok {
+		return talkKeyFacts{}
+	}
+	return talkKeyFacts{Node: talkSuffix(r), Open: r.discussed()}
 }
 
 func (a *app) approveAndTalk(ws, id string, c Card, approve sdui.Node, keyed func(sdui.Node, string) sdui.Node) []sdui.Node {
@@ -115,16 +128,6 @@ func (r Request) talkNote() string {
 	return r.Discuss.Note
 }
 
-func (a *app) talkKeys(ws string, c Card, line string) string {
-	switch r, ok := a.talkGate(ws, c); {
-	case !ok:
-		return strings.Replace(line, keyDiscuss, "", 1)
-	case r.discussed():
-		return strings.Replace(line, keyDiscuss, talkKeyWord(r)+keySeparator, 1)
-	}
-	return line
-}
-
 func (a *app) dropTalkForm(ws, id string, c Card) {
 	if a.form(ws, id).Kind != formDiscuss {
 		return
@@ -150,8 +153,12 @@ func (a *app) backForm(ws string, b Board, c Card, request string) pageForm {
 	return f
 }
 
-func (a *app) staleNote(ws, id string, rev int) bool {
-	if f := a.form(ws, id); f.Kind != formBack || rev == 0 || f.Rev == rev {
+func (a *app) staleNote(ws, id string, rev, seen int) bool {
+	f := a.form(ws, id)
+	if f.Kind == formBack {
+		seen = f.Rev
+	}
+	if rev == 0 || seen == rev || f.Kind != formBack && seen == 0 {
 		return false
 	}
 	a.editForm(ws, id, func(f *pageForm) { f.Rev = rev })
@@ -247,13 +254,6 @@ func (r Request) talkRun() string {
 		return ""
 	}
 	return r.Discuss.Run
-}
-
-func talkKeyWord(r Request) string {
-	if r.discussed() {
-		return "C open discussion"
-	}
-	return "C discuss"
 }
 
 func (a *app) talkForm(ws, id string, c Card, r Request, mac bool) agentpick.TalkForm {

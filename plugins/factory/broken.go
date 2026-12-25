@@ -18,6 +18,9 @@ const (
 	actToAnalyst  = "toAnalyst"
 	actWontDo     = "wontDo"
 
+	labelByHand    = "Take it by hand"
+	labelToAnalyst = "To the Analyst"
+
 	maxMoreRounds = 10
 
 	markMoreRounds = "more rounds: "

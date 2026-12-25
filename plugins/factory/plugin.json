@@ -49,7 +49,7 @@
       },
       {
         "keys": "cmd+n",
-        "action": "New card or idea",
+        "action": "New card",
         "when": "a Factory page has the keys"
       },
       {
@@ -134,7 +134,7 @@
       },
       {
         "keys": "f",
-        "action": "Show only the moves in the timeline, or all of it again; on the Journal, show or hide the posts",
+        "action": "On a card, open its timeline; on the timeline, show only the moves, or all of it again; on the Journal, show or hide the posts and retros",
         "when": "a card page or the Journal has the keys"
       },
       {
@@ -159,7 +159,7 @@
       },
       {
         "keys": "e",
-        "action": "Edit the card and the branch it lands in; on a profile page, edit the agent",
+        "action": "Edit the card and the branch it merges into; on a profile page, edit the agent",
         "when": "a card or profile page has the keys"
       },
       {
@@ -189,7 +189,7 @@
       },
       {
         "keys": "r",
-        "action": "Open the card's review in Neovim; on a profile page, run a retro now; on a team page, a new role (opens the Board writer)",
+        "action": "Review the card's changes in the review tool that the user chose; on a profile page, run a retro now; on a team page, a new role (opens the Board writer)",
         "when": "a card, gate, profile or team page has the keys"
       },
       {
@@ -204,13 +204,13 @@
       },
       {
         "keys": "b",
-        "action": "Send the card at the gate back to a step; on Workflow, the branches of the board",
-        "when": "a gate page or Workflow has the keys"
+        "action": "Send the card back to a step; on a stopped or closed card, bring it back; on Workflow, the branches of the board; on Memory cleanup, bring the lesson back",
+        "when": "a gate, card, Workflow or Memory cleanup page has the keys"
       },
       {
         "keys": "v",
-        "action": "Open the first document of the card at the gate",
-        "when": "a gate page that lists documents has the keys"
+        "action": "Open the first document of the card at the gate; on a card, decide the vote yourself or open its pull request",
+        "when": "a gate page that lists documents, or a card with a vote or a pull request, has the keys"
       },
       {
         "keys": "cmd+return",
@@ -648,7 +648,7 @@
       {
         "id": "factory.review-open",
         "timeout": 30,
-        "title": "Open review",
+        "title": "Review changes",
         "hidden": true,
         "description": "Open a review of the card's worktree in the review tool that the user chose against the branch the card lands in, or of one landed part, or of what was written after the parts. Only the user.",
         "details": "Opens the review of the card's worktree in the review tool that the user chose (Neovim by default), against the branch that the card lands in (its own base, else the board's, else main), by calling editors.diffview as the user's action. It passes card as a JSON object, the reply of factory.review-card, which is not declared in the args of editors.diffview because a manifest arg cannot be an object. view picks one review of a card with landed parts: the card id of a landed part (its commit against the commit before it, read-only) or assembly (the working tree without the parts and without what came from the base branch); empty is the whole card, and on a landed part that part, opened in the worktree of its card. For a view it passes rev, head and scope {id, title, about, tab, left, right} in place of base. Another view gets \"invalid_params: view must be a landed part of the card or assembly\", and assembly while a part is open or with nothing after the parts gets \"Nothing was written after the parts\". The review's Send then shows the steps the card can go back to, each with its agent and its route, \"Send back with N comments\" and \"Post to thread\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. The agents plugin opens it for the user from its decision flow, with request (the gate request or the capId shown there). An agent session or another plugin gets \"only the user reviews a card\". Returns {}.",
@@ -1904,7 +1904,7 @@
         "title": "Show a card or a page",
         "hidden": true,
         "description": "Show a Factory card or page on the user's Mac. Only the user, or a plugin that acts for the user's own click.",
-        "details": "Moves the Mac's focus to the page's view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>; a query as in the page ids, e.g. gate:<board>:<step>?card=<card>; the older ids morning, morning?group=… and mine open needs). Back on the card is Needs you when the card waits for the user, else its board. Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
+        "details": "Moves the Mac's focus to the page's view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>, spend:<board>, timeline:<card>, text:<card>, steps:<card>; a query as in the page ids, e.g. gate:<board>:<step>?card=<card>; the older ids morning, morning?group=… and mine open needs). Back on the card is Needs you when the card waits for the user, else its board. Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
         "args": {
           "properties": {
             "card": {

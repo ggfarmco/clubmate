@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+import ClubmateProtocol
+
 public enum FocusedPane: Equatable, Sendable {
     case tree(field: Bool)
     case list
@@ -13,12 +15,19 @@ public enum FocusedPane: Equatable, Sendable {
     case transcript
     case openItems
     case connectCard
-    case keys(String)
+    case keys(String, entries: [SDUIKeyEntry] = [])
     case field
     case terminal
 
     public static let readingKeys = "? keys"
     public static let typingKeys = "⌘/ keys"
+
+    public var partOfPage: Bool {
+        switch self {
+        case .tree, .list, .table, .graph, .lanes, .runstrip, .board, .field: true
+        case .composer, .transcript, .openItems, .connectCard, .keys, .terminal: false
+        }
+    }
 
     public var hints: String? {
         switch self {
@@ -33,7 +42,7 @@ public enum FocusedPane: Equatable, Sendable {
         case .transcript: FocusedPane.readingKeys
         case .openItems: "1–4 pick · L later · ⌘↩ send"
         case .connectCard: "⌥1 connect · space un-tick · ⌥3 don't"
-        case .keys(let hints): hints
+        case .keys(let hints, _): hints
         case .field: "↩ submit"
         case .terminal: nil
         }

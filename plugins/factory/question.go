@@ -12,7 +12,6 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/plural"
 )
 
 const (
@@ -32,8 +31,8 @@ const (
 	nextKey      = "n"
 	answerGap    = 10
 	answerLines  = 8
-	headingRunes = 80
 	headingLines = 3
+	longHeading  = 80
 	askGap       = 12
 
 	multiNote = "pick any"
@@ -285,29 +284,52 @@ func answerText(form string) string {
 }
 
 type questionView struct {
-	id     string
-	rows   string
-	ask    string
-	form   *Question
-	linked bool
-	doc    bool
-	mac    bool
-	keys   bool
+	id      string
+	rows    string
+	heading string
+	ask     string
+	form    *Question
+	linked  bool
+	doc     bool
+	mac     bool
+	keys    bool
+	older   bool
 }
 
 func (v questionView) node() sdui.Node {
-	heading, body := v.words()
-	ask := []sdui.Node{sdui.WithLines(sdui.TitleText(heading), headingLines)}
-	if v.doc && !v.mac {
-		ask = append(ask, sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+askDocSuffix, agentsapi.AskInDoc, docIcon), actionAskInDoc), sdui.VariantSecondary)))
+	if v.mac || !v.tapped() {
+		v.keys = v.keys && v.mac
+		return v.draw(v.fields())
 	}
-	ask = append(ask, body...)
-	fields, ids := v.fields()
+	older := v
+	older.older, older.keys = true, false
+	return sdui.Ask(v.draw(v.fields()), older.draw(v.tapRows()))
+}
+
+func (v questionView) draw(fields []sdui.Node, ids []string) sdui.Node {
+	doc := sdui.WithAction(sdui.Button(v.id+askDocSuffix, agentsapi.AskInDoc, docIcon), actionAskInDoc)
+	beside := v.tapped() && !v.older
+	lines := headingLines
+	if len([]rune(v.heading)) > longHeading {
+		lines = messageLines
+	}
+	ask := []sdui.Node{sdui.WithLines(sdui.TitleText(v.heading), lines)}
+	if v.doc && !v.mac && !beside {
+		ask = append(ask, sdui.HStack(sdui.WithVariant(doc, sdui.VariantSecondary)))
+	}
+	ask = append(ask, v.words()...)
 	if len(fields) > 0 {
 		ask = append(ask, sdui.WithGap(sdui.VStack(fields...), v.fieldGap()))
 	}
 	children := []sdui.Node{sdui.WithGap(sdui.VStack(ask...), askGap)}
-	if buttons := v.buttons(ids); len(buttons) > 0 {
+	buttons := v.buttons(ids)
+	if v.doc && !v.mac && beside {
+		buttons = append([]sdui.Node{sdui.WithVariant(doc, sdui.VariantGhost)}, buttons...)
+	}
+	if len(buttons) > 0 {
+		if v.mac {
+			buttons = append([]sdui.Node{sdui.Spacer()}, buttons...)
+		}
 		children = append(children, sdui.WithGap(sdui.HStack(buttons...), buttonGap))
 	}
 	node := sdui.WithAction(sdui.Form(v.id, children...), actionAnswer)
@@ -368,65 +390,37 @@ func (v questionView) questions() []string {
 	return ids
 }
 
-func (v questionView) words() (string, []sdui.Node) {
-	if v.typed() {
-		text := cmp.Or(v.ask, "The step asks you")
+func (v questionView) words() []sdui.Node {
+	switch {
+	case v.typed():
+		text := v.ask
 		if v.form != nil {
 			text = cmp.Or(v.form.Text, text)
 		}
-		heading := shortLine(v.ask)
-		if heading == "" || strings.TrimSpace(text) == heading {
-			heading, text = cmp.Or(shortLine(text), agentsapi.AskHeading), longText(text)
-		}
-		return heading, askText(text)
-	}
-	lead := v.form.lead()
-	if v.several() {
-		body := askText(lead)
-		if v.inFlow() {
-			body = askText(v.form.markdown())
-		}
-		return plural.N(len(v.form.Fields), "question"), body
-	}
-	if v.form.Elsewhere || v.inFlow() {
+		return askText(v.heading, text)
+	case v.form.Elsewhere || v.inFlow():
 		form := *v.form
-		if shortLine(lead) != "" {
-			form.Text = ""
+		if len(form.Fields) == 1 && len(askText(v.heading, form.Fields[0].Text)) == 0 {
+			form.Fields = slices.Clone(form.Fields)
+			form.Fields[0].Text = ""
 		}
-		return cmp.Or(shortLine(lead), agentsapi.AskHeading), askText(form.markdown())
+		return askText(v.heading, form.markdown())
+	case v.several():
+		return askText(v.heading, v.form.lead())
 	}
-	f := v.form.Fields[0]
-	heading := cmp.Or(f.Title, shortLine(f.Text), agentsapi.AskHeading)
-	if lead == heading || lead == f.Text {
+	lead, text := v.form.lead(), v.form.Fields[0].Text
+	if lead == text {
 		lead = ""
 	}
-	body := askText(lead)
-	if f.Text != heading {
-		body = append(body, askText(f.Text)...)
-	}
-	return heading, body
+	return append(askText(v.heading, lead), askText(v.heading, text)...)
 }
 
-func askText(text string) []sdui.Node {
-	if text == "" {
+func askText(heading, text string) []sdui.Node {
+	said := strings.ToLower(strings.Join(strings.Fields(plain(text)), " "))
+	if said == "" || strings.HasSuffix(strings.ToLower(heading), said) {
 		return nil
 	}
 	return []sdui.Node{sdui.WithLines(sdui.Markdown(text), messageLines)}
-}
-
-func shortLine(text string) string {
-	text = strings.TrimSpace(text)
-	if len([]rune(text)) > headingRunes || strings.Contains(text, "\n") {
-		return ""
-	}
-	return text
-}
-
-func longText(text string) string {
-	if shortLine(text) != "" {
-		return ""
-	}
-	return strings.TrimSpace(text)
 }
 
 func (v questionView) tapped() bool {
@@ -451,9 +445,6 @@ func (v questionView) buttons(ids []string) []sdui.Node {
 	if !v.mac {
 		return []sdui.Node{send}
 	}
-	if v.tapped() {
-		return []sdui.Node{sdui.WithShowsWith(send, otherField(v.id, 0))}
-	}
 	if !v.several() {
 		return []sdui.Node{send}
 	}
@@ -464,24 +455,23 @@ func (v questionView) buttons(ids []string) []sdui.Node {
 	return []sdui.Node{next, send}
 }
 
+func answerLine(node, holder string) sdui.Node {
+	return sdui.WithLines(sdui.TextField(node, "", holder), answerLines)
+}
+
 func (v questionView) fields() ([]sdui.Node, []string) {
-	text := func(node, holder string) sdui.Node {
-		return sdui.WithLines(sdui.TextField(node, "", holder), answerLines)
-	}
 	switch {
 	case v.typed():
-		return []sdui.Node{text(answerText(v.id), agentsapi.AskAnswer)}, []string{answerText(v.id)}
+		return []sdui.Node{answerLine(answerText(v.id), agentsapi.AskAnswer)}, []string{answerText(v.id)}
 	case v.form.Elsewhere || v.inFlow():
 		return nil, nil
-	case !v.mac:
-		return v.tapRows(text)
 	}
 	var nodes []sdui.Node
 	var ids []string
 	for i, f := range v.form.Fields {
 		node := answerField(v.id, i)
 		if f.Kind == questionText {
-			field := text(node, agentsapi.AskAnswer)
+			field := answerLine(node, agentsapi.AskAnswer)
 			if v.several() {
 				field = sdui.WithGap(sdui.VStack(sdui.Text(cmp.Or(f.heading(), agentsapi.AskAnswer)), field), answerGap/2)
 			}
@@ -503,18 +493,12 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 		for j, o := range f.Options {
 			p.Options = append(p.Options, sdui.ChoiceOption{Value: o.Value, Label: o.Label, Description: o.Description, Shortcut: v.optionKey(j), On: slices.Contains(f.Picked, o.Value)})
 		}
-		if !v.tapped() {
-			ids = append(ids, node)
-		}
+		ids = append(ids, node)
 		if f.Other != "" {
 			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: agentsapi.AskOther, Placeholder: agentsapi.AskAnswer, Shortcut: v.optionKey(len(f.Options)), On: f.Note != "", Value: f.Note}
 			ids = append(ids, p.Other.ID)
 		}
-		choice := sdui.Choice(node, p)
-		if v.tapped() {
-			choice = sdui.WithAction(choice, actionAnswerPick)
-		}
-		nodes = append(nodes, choice)
+		nodes = append(nodes, sdui.Choice(node, p))
 	}
 	return nodes, ids
 }
@@ -526,7 +510,7 @@ func (v questionView) optionKey(i int) string {
 	return "opt+" + strconv.Itoa(i+1)
 }
 
-func (v questionView) tapRows(text func(node, holder string) sdui.Node) ([]sdui.Node, []string) {
+func (v questionView) tapRows() ([]sdui.Node, []string) {
 	f, _ := v.form.onlyChoice()
 	nodes := make([]sdui.Node, 0, len(f.Options)+1)
 	for i, o := range f.Options {
@@ -544,7 +528,7 @@ func (v questionView) tapRows(text func(node, holder string) sdui.Node) ([]sdui.
 		return nodes, nil
 	}
 	other := otherField(v.id, 0)
-	return append(nodes, text(other, agentsapi.AskOther)), []string{other}
+	return append(nodes, answerLine(other, agentsapi.AskOther)), []string{other}
 }
 
 func (q *Question) formAnswers(form string, raw json.RawMessage) []FieldAnswer {
@@ -578,6 +562,8 @@ func (q *Question) formAnswers(form string, raw json.RawMessage) []FieldAnswer {
 func (r Request) onCard() bool {
 	return r.ExecRequest != "" && r.Form != nil && !r.Form.Elsewhere && len(r.Form.Fields) > 0
 }
+
+func (r Request) takesKeys() bool { return r.ExecRequest == "" || r.onCard() }
 
 func (r Request) asked() string {
 	h := fnv.New32a()

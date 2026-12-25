@@ -31,13 +31,13 @@ struct ButtonNodeView: View {
     @Environment(\.sduiReading) private var reading
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
+    @Environment(\.quietKeys) private var quietKeys
 
     private static let stopCombo = KeyCombo("cmd+.")
 
     private var ownsKey: Bool {
         if node.string("shortcut").flatMap(KeyCombo.init) == Self.stopCombo { return AgentsKeys.stopsHere(button: dispatch.slot, focused: panes?.slot) }
-        guard keysHandle != nil, combo?.bare == true else { return true }
-        return keysFocused
+        return KeysScope.owns(combo, inside: keysHandle != nil, focused: keysFocused)
     }
 
     private var leads: Bool { node.bool("next") == true }
@@ -86,7 +86,7 @@ struct ButtonNodeView: View {
             .onHover { hovering = $0 }
             .keyMonitor(active: combo != nil && (!disabled || press.unanswered) && !popoverShown && ownsKey && !quiet, overTerminals: combo?.passesTerminals == true && !docked, claims: docked || typing ? claim : nil, handle: press.handle)
             .keyMonitor(active: popoverShown, handle: popoverLink.handle)
-            .help(node.string("help") ?? (iconOnly || tagHeight != nil ? tooltip : ""))
+            .help(quietKeys ? tooltip : node.string("help") ?? (iconOnly || tagHeight != nil ? tooltip : ""))
             .accessibilityLabel(node.string("label") ?? "")
             .popover(isPresented: $popoverShown, arrowEdge: .bottom) {
                 if let popoverForm {
@@ -136,7 +136,8 @@ struct ButtonNodeView: View {
     private var height: CGFloat { tagHeight ?? (variant == nil ? theme.rowHeight : theme.control) }
 
     private var tooltip: String {
-        [node.string("label") ?? "", keyLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+        guard quietKeys else { return [node.string("label") ?? "", keyLabel ?? ""].filter { !$0.isEmpty }.joined(separator: " ") }
+        return KeyEntryLabel.tooltip(node.string("help") ?? title, key: combo?.label ?? hintLabel)
     }
 
     private var chrome: some View {
@@ -209,9 +210,13 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { quiet && form?.folds != true ? nil : keyWord }
+    private var keyLabel: String? { quietKeys || quiet && form?.folds != true ? nil : keyWord }
 
-    private var keyWord: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? node.string("hint").flatMap(KeyCombo.init)?.label ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint }
+    private var hintLabel: String? {
+        ShortcutOverrides.shared.label(node.string("hint"), slot: dispatch.slot) ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint
+    }
+
+    private var keyWord: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? hintLabel }
 
     private var foreground: Color {
         if loading != nil { return variant == "primary" ? theme.onAccent : theme.text2 }
@@ -538,6 +543,8 @@ struct TextFieldNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSlot) private var sidebarSlot
     @Environment(\.sidebarField) private var sidebarField
+    @Environment(\.formAnchor) private var formAnchor
+    @Environment(\.scrollProxy) private var scroll
     @Environment(\.filePicker) private var filePicker
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.treeHold) private var treeHold
@@ -568,6 +575,7 @@ struct TextFieldNodeView: View {
             .onFocusPending(router, initial: true) {
                 if let sidebarSlot, node.id == sidebarField, router?.take(sidebarSlot + SidebarField.suffix) == true { focused = true }
                 if let id = node.id, router?.pending?.node != nil, router?.take(sidebarSlot ?? dispatch.slot, node: id) == true {
+                    if let formAnchor { scroll?.scrollTo(formAnchor) }
                     caretAtEnd = lines != nil
                     handed = sidebarSlot == nil && keysRefocus == nil
                     focused = true
@@ -893,7 +901,8 @@ struct SelectNodeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.focusRouter) private var router
     @Environment(\.keysHandle) private var keysHandle
-    @Environment(\.keysHints) private var keysHints
+    @Environment(\.keysPane) private var keysPane
+    @Environment(\.quietKeys) private var quietKeys
 
     private var plain: Bool { node.bool("plain") == true }
 
@@ -907,6 +916,8 @@ struct SelectNodeView: View {
 
     private var combo: KeyCombo? { ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot).first }
 
+    private var key: String? { ShortcutOverrides.shared.label(node.string("shortcut"), slot: dispatch.slot) }
+
     var body: some View {
         HStack(spacing: theme.spacing.m) {
             ViewThatFits(in: .horizontal) {
@@ -914,7 +925,7 @@ struct SelectNodeView: View {
                     .fixedSize()
                 menu
             }
-            if let key = combo?.label {
+            if let key, !quietKeys {
                 Text(key)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
@@ -923,7 +934,7 @@ struct SelectNodeView: View {
         }
         .background(SelectMenuAnchorView(anchor: anchor))
         .keyMonitor(active: combo != nil, handle: openFromKey)
-        .help([label, combo?.label].compactMap { $0 }.joined(separator: " "))
+        .help(KeyEntryLabel.tooltip(label, key: key))
         .testMenu("\(node.id ?? "select").menu", options.map { LayoutMenuItem(title: $0.label) })
         .padding(.horizontal, theme.spacing.m)
         .frame(height: theme.control)
@@ -932,7 +943,7 @@ struct SelectNodeView: View {
         .focusEffectDisabled()
         .focused($focused)
         .keyMonitor(active: focused, handle: handle)
-        .reportsFocus(keysHints.map(FocusedPane.keys) ?? .field, focused)
+        .reportsFocus(keysPane ?? .field, focused)
         .onFocusPending(router, initial: true) {
             guard let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true else { return }
             Task { focused = true }
@@ -940,7 +951,8 @@ struct SelectNodeView: View {
         .onHover { hovering = $0 }
         .padding(.leading, plain ? -theme.spacing.m - theme.spacing.xs : 0)
         .onChange(of: node.string("value"), initial: true) { _, current in
-            value = node.id.flatMap { form?.draft($0)?.stringValue } ?? current ?? options.first?.value ?? ""
+            let draft = node.string("action") == nil ? node.id.flatMap { form?.draft($0)?.stringValue } : nil
+            value = draft ?? current ?? options.first?.value ?? ""
         }
         .onChange(of: value, initial: true) { _, current in
             guard let id = node.id else { return }

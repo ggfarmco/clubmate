@@ -44,6 +44,8 @@ type lineInput struct {
 	Now    time.Time
 
 	Session *CardSession
+	Of      lineOwner
+	Aside   bool
 	Doc     *agentsapi.AskWait
 	PR      *stateWords
 	Parts   *stateWords
@@ -52,6 +54,11 @@ type lineInput struct {
 	Talk    *lineTalk
 	Vote    string
 	Closing bool
+}
+
+type lineOwner struct {
+	Step string
+	Role string
 }
 
 type lineTalk struct {
@@ -69,7 +76,6 @@ type lineWords struct {
 	Primary bool
 	Until   time.Time
 	Total   time.Duration
-	Stacked bool
 }
 
 func firstLine(in lineInput) lineWords {
@@ -81,6 +87,11 @@ func firstLine(in lineInput) lineWords {
 		w.Button = lineShow
 	}
 	return w
+}
+
+func (in lineInput) asks() lineWords {
+	in.Session, in.Council, in.Parts, in.PR, in.Held = nil, nil, nil, nil, nil
+	return in.words()
 }
 
 func (s *CardSession) blocked() bool {
@@ -95,7 +106,7 @@ func (in lineInput) words() lineWords {
 	switch {
 	case in.Doc != nil && in.Mac == "" && !s.blocked():
 		return in.doc(*in.Doc)
-	case in.Talk != nil && !s.blocked():
+	case in.Talk != nil && !s.blocked() && !(s != nil && in.Aside):
 		return in.talk(*in.Talk)
 	case s != nil && s.Needs:
 		return in.needs(*s)
@@ -148,7 +159,7 @@ func (in lineInput) words() lineWords {
 	case stateDone:
 		w := lineWords{Icon: "checkmark", Tone: "success", Text: "Done"}
 		if in.Commit != "" {
-			w.Detail = "Landed " + short(in.Commit)
+			w.Detail = "Merged " + short(in.Commit)
 		}
 		if s == nil && !in.Remote {
 			w.Detail = joinRow(w.Detail, "sessions closed")
@@ -197,12 +208,15 @@ func (in lineInput) parts(w stateWords) lineWords {
 }
 
 func (in lineInput) needs(s CardSession) lineWords {
+	in.Step, in.Role = in.Of.Step, in.Of.Role
 	since := in.since(s.Since)
 	w := lineWords{Tone: "warning", Detail: since, Button: lineReview, Primary: true}
 	switch s.Kind {
 	case pendingQuestion:
-		w.Icon, w.Text, w.Button, w.Primary = "questionmark.bubble", joinRow(in.Role, "asks you"), lineShow, false
-		w.Detail = joinRow(since, in.Wait)
+		w.Icon, w.Text, w.Button, w.Primary = "questionmark.bubble", joinRow(in.Role, "asks you"), lineShow, in.Aside
+		if !in.Aside {
+			w.Detail = joinRow(since, in.Wait)
+		}
 	case needPermission:
 		w.Icon, w.Text = "exclamationmark.circle", joinRow(in.Step, "needs permission")
 	case needAskDoc:
@@ -210,7 +224,7 @@ func (in lineInput) needs(s CardSession) lineWords {
 	case needConnect:
 		w.Icon, w.Text = "book.closed", joinRow(in.Role, "connect a repository?")
 	case needLand, needTaskFailed:
-		w.Icon, w.Text = "arrow.down.to.line", joinRow(landingWord, "landing needs your decision")
+		w.Icon, w.Text = "arrow.down.to.line", joinRow(landingWord, "it needs your decision")
 	default:
 		w.Icon, w.Text = "exclamationmark.circle", joinRow(in.Step, "needs you")
 	}

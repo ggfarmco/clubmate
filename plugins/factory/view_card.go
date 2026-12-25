@@ -31,6 +31,9 @@ const (
 	actionCloseForm = "closeForm"
 	actionMoveOpen  = "moveOpen"
 	actionEditOpen  = "editOpen"
+
+	actionPriorityOpen = "priorityOpen"
+
 	actionGateApply = "gateApply"
 	actionRevert    = "revert"
 	actionBringBack = "bringBack"
@@ -43,10 +46,14 @@ const (
 
 	entryLayout = "Jan 2 15:04"
 
-	cardTextLines = 6
-	repeatedTitle = 80
-	postLabel     = "Write to thread"
-	postLinesMax  = 12
+	postLabel    = "Write to thread"
+	postLinesMax = 12
+	titleLines   = 3
+
+	menuOpen  = "open"
+	menuCard  = "card"
+	menuLink  = "link"
+	menuClose = "close"
 )
 
 var (
@@ -56,15 +63,8 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyWait, keyAttach, agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
-
-var threadAtKeys = []string{"t", "shift+2", "cmd+[", "esc"}
-
 const (
-	cardKeyLine   = "T thread · S move · E edit · Esc back"
-	threadKeyLine = "⌘↩ post to thread · Esc close thread"
-	gateKey       = "return"
-	cardKeyHints  = "T thread · @ mention · ⇧Q ask about your comment · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · H wait for a card · L attach · ⇧L copy link · ⌘N new card or idea · Esc back"
+	gateKey = "return"
 )
 
 type answerArgs struct {
@@ -137,8 +137,9 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 		_, _, _, picked, _ := a.gateOf(ws, ref)
 		base = cmp.Or(q.Get("card"), picked.ID)
 	case pageNeeds:
-		base = a.pickedNeedCard(ws)
-	case kindJournal:
+		base = a.pickedNeedCard(ws, id)
+	case kindTimeline, kindText, kindSteps:
+	case kindJournal, kindSpend:
 		a.prepareJournal(ctx, ws, base)
 		return
 	case kindDoc:
@@ -166,7 +167,7 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	}
 	if c, ok := a.store.card(ws, base); ok {
 		logUI("load the timeline of "+base, a.tl.load(ctx, ws, base))
-		if _, shared := a.store.share(ws, c.Board); shared && kind != kindCard {
+		if _, shared := a.store.share(ws, c.Board); shared && !onCardKind(kind) {
 			a.countPapers(ws, c.Board, false)
 		}
 	}
@@ -189,11 +190,12 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		return sdui.Empty(textGone)
 	}
 	id := cardNodes(ref)
+	if asksTimeline(q) {
+		return a.timelineView(ws, id, ref, mac)
+	}
 	a.dropTalkForm(ws, id, c)
 	a.dropReview(ws, id, c)
 	_, shown := factoryapi.CardOf(cardPage(ref))
-	before, _ := strconv.Atoi(q.Get("before"))
-	moves := q.Get("moves") != ""
 	f := a.waitForm(ws, id, c, q)
 	if !mac && f.Kind == formReview {
 		f = pageForm{}
@@ -204,191 +206,425 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if !mac && f.Kind == formAttach && a.mayAttach(c) {
 		return a.attachFormView(ws, id, c, f.Attach)
 	}
-	closing, suggested := a.closingOf(ws, c.ID)
-	suggested = suggested && c.State == stateAsksYou
-	wait, _, asksInDoc := a.docOnCard(ws, c)
-	if from := q.Get(paramAt); from != "" {
-		return a.threadView(ws, id, shown, b, c, from, mac)
-	}
+	parent, isPart := a.parentOf(ws, c)
 	op := a.opinionsOf(ws, id, b, c, mac)
 	in := a.lineOf(ws, b, c)
 	in.Narrow = !mac
-	line := firstLine(in)
-	body := []sdui.Node{withPhrase(lineNode(id, line, mac, a.showsPast(ws, b, c, shown), op.lineActs(id, c, mac && f.Kind == "")...), a.liveLine(ws, c), mac)}
-	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
-		body = append(body, n)
+	line, asks := firstLine(in), in.asks()
+	for _, w := range []*lineWords{&line, &asks} {
+		if w.Tone == toneWarning {
+			w.Tone = a.alert(w.Tone)
+		}
+	}
+	var body []sdui.Node
+	if mac {
+		body = append(body, sdui.WithLines(sdui.TitleText(c.Title), titleLines))
+	}
+	state := a.stateBlock(ws, id, b, c, line, asks, op, f, mac)
+	if lead := c.leadText(); lead != "" && state.quiet {
+		body = append(body, sdui.WithLines(sdui.MutedText(lead), leadLines))
 	}
 	switch {
 	case isWaitForm(f.Kind):
 		body = append(body, a.waitFormNode(ws, id, b, c, f, mac))
 	case f.Kind == formAttach && a.mayAttach(c):
 		body = append(body, a.attachForm(ws, id, c, f.Attach, mac))
-		fallthrough
-	default:
+	case formOnTop(f.Kind):
+		body = append(body, a.cardForm(ws, id, b, c, f, mac))
+	}
+	body = append(body, state.nodes...)
+	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
+		body = append(body, n)
+	}
+	if !isWaitForm(f.Kind) {
 		body = append(body, a.cardWaits(ws, id, b, c, mac)...)
 	}
 	if n, ok := a.awaitedNode(ws, id, c, q.Get(queryAll) == allWaiters, mac); ok {
 		body = append(body, n)
 	}
-	if n, ok := a.landsLine(b, c); ok {
+	if n, ok := a.landsLine(b, c); ok && !state.landed {
 		body = append(body, n)
-	}
-	stuck, isStuck := stuckOf(c)
-	keys, hints := cardKeysOf(c, suggested), cardHintsOf(c, suggested)
-	parent, isPart := a.parentOf(ws, c)
-
-	if isPart {
-		keys, hints = a.partPageKeys(ws, parent, c), partKeyHints
-	}
-	switch {
-	case isPart && stuckPart(parent, c):
-		body = append(body, a.stuckNode(ws, id, parent, c, mac && f.Kind == ""))
-	case suggested:
-		body = append(body, a.closeNode(id, c, closing, mac && f.Kind == ""))
-	case c.State == stateWontDo && !isPart:
-		body = append(body, a.closedNode(ws, b, c, id+"/bringBack"))
-	case asksInDoc:
-		body = append(body, docBlock(id, wait, mac, mac && f.Kind == ""))
-	case a.asksNow(ws, c):
-		body = append(body, a.questionNode(ws, id, c, mac, f.Kind == ""))
-	case isStuck && !isPart:
-		body = append(body, a.stuckBranchNode(id, b, c, stuck, f.Kind != "", mac))
 	}
 	foot := []sdui.Node{postForm(id, a.postNote(ws, b, c), mac)}
 	switch f.Kind {
-	case "":
 	case formAskRun:
-		keys = gateFormKeys
 		foot = []sdui.Node{a.askRunForm(ws, id, b, c, f.Step, "", mac)}
 	case formDiscuss:
-		keys = gateFormKeys
 		if r, ok := a.talkGate(ws, c); ok {
 			body = append(body, a.discussForm(ws, id, c, r, mac))
 		}
 	case formWithout:
-		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f)}, foot...)
-	case formWait, formWaits, formAttach:
+		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f, mac)}, foot...)
 	case formReview:
 		if list, ok := a.reviewShown(ws, id, c); ok {
 			body = append(body, list.node(id))
 		}
-	default:
-		body = append(body, a.cardForm(ws, id, b, c, f))
 	}
-	if n, ok := a.decidedNode(ws, id, b, c, mac, f); ok && c.State != stateWaitsForCard {
-		body = append(body, n)
-	}
-	body = append(body, a.prNodes(ws, id, b, c)...)
+	body = append(body, state.after...)
 	body = append(body, a.panels(ws, b, c, op)...)
+	side, sums := a.sideColumn(ws, id, shown, b, c, line)
+	if mac {
+		span, cost := sums.sums()
+		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", span, cost))
+	} else {
+		body = append(body, a.pagesRow(ws, id, b, c, sums))
+		body = append(body, a.routeExtras(ws, id, b, c)...)
+	}
 	if n, ok := a.returnNode(ws, id, b, c, mac); ok {
 		body = append(body, n)
 	}
-	own, ownHints := op.keys(f.Kind), seatHints
-	if parts, cut := a.partsNode(ws, id, b, c, q, mac); cut {
+	parts, cut := a.partsNode(ws, id, b, c, q, mac)
+	if cut {
 		body = append(body, parts.node)
-		if len(own) == 0 {
-			own, ownHints = parts.keys(f.Kind), partsHints
-		}
 	}
 	rows := a.blocksOf(ws, id, b, c, q.Get(queryAll) == allPlaces, mac)
-	if len(rows.stops) > 0 && len(own) == 0 {
-		own, ownHints = cardRowKeys, rowsHints
-	} else if len(rows.stops) > 0 && !slices.Contains(own, gateKey) {
-		own = slices.Concat(own, []string{gateKey})
-	}
-	if mac && len(own) > 0 && !holdsRows(f.Kind) {
-		keys, hints = slices.Concat(own, keys), ownHints+hints
-	}
-	if f.Kind != formAskRun {
-		keys, hints = a.keysForReview(ws, id, c, keys, hints, mac)
-	}
 	body = slices.Concat(body, rows.documents, rows.decisions, rows.places)
-	side, sums := a.sideColumn(ws, id, shown, b, c)
-	if mac {
-		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", sums.Time, sums.Spend))
-	} else {
-		body = append(body, side...)
+	body = append(body, a.threadBlock(ws, id, b, c, mac))
+	if n, ok := a.aboutNode(ws, id, parent, c, isPart); ok {
+		body = append(body, n)
 	}
-	body = append(body, a.textRows(ws, c)...)
-	if isPart {
-		body = append(body, a.partFacts(ws, parent, c)...)
-	}
-	body = append(body, a.timelineNode(ws, id, shown, b, c, timelineView{before: before, moves: moves, mac: mac}, op.shown()))
 	if mac && (f.Kind == formAskRun || f.Kind == formWithout) {
 		foot = append([]sdui.Node{sdui.Divider()}, foot...)
 	}
-	header := a.cardHeader(ws, id, b, c, suggested, mac)
+	header := a.cardHeader(ws, id, b, c, line, mac)
 	inset := func(rows []sdui.Node) sdui.Node {
 		return sdui.WithInset(sdui.WithGap(sdui.VStack(rows...), sectionGap), sdui.InsetPage)
 	}
-	hints = a.cardKeyText(ws, c.ID, hints)
-	if r, ok := a.talkGate(ws, c); ok && !f.fills() {
-		keys, hints = append(slices.Clone(keys), agentsapi.DiscussKey), talkKeyWord(r)+keySeparator+hints
-	}
+	keyed := a.cardKeyed(ws, id, b, c, f, mac)
+	keyed.Session = line.Button != ""
+	keyed.Council, keyed.Parts = op.keyed(), parts.keyed()
+	keyed.Rows, keyed.RowAt = len(rows.stops) > 0, slices.Contains(rows.stops, rows.at)
+	keyed.StuckAct = state.act
+	keys := cardActions(keyed)
 	if !mac {
-		return pageKeys(id, keys, hints, sdui.VStack(header, sdui.Scroll(inset(body)), sdui.VStack(append([]sdui.Node{sdui.Divider()}, foot...)...)))
-	}
-	if line.Button != "" {
-		hints = "⌘B show or hide the session" + keySeparator + hints
-	}
-	if _, ok := a.waitingGate(ws, c); ok && c.State == stateWaitsForApproval && f.Kind == "" && !slices.Contains(keys, gateKey) {
-		keys = append(slices.Clone(keys), gateKey)
+		return pageKeys(id, keys, sdui.VStack(header, sdui.Scroll(inset(body)), sdui.VStack(append([]sdui.Node{sdui.Divider()}, foot...)...)))
 	}
 	reading := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetReading)
 	main := sdui.VStack(
 		sdui.Scroll(sdui.WithInset(sdui.VStack(reading), sdui.InsetPage)),
 		sdui.WithInset(sdui.VStack(foot...), sdui.InsetReading),
 	)
-	return pageKeys(id, keys, hints, sdui.VStack(header, sdui.WithAsideColumn(sdui.Split("horizontal", main, sdui.Scroll(inset(side))))))
+	return pageKeys(id, keys, sdui.VStack(header, sdui.WithAsideColumn(sdui.Split("horizontal", main, sdui.Scroll(inset(side))))))
 }
 
-func (a *app) threadView(ws, id, shown string, b Board, c Card, from string, mac bool) sdui.Node {
-	header := a.cardHeader(ws, id, b, c, false, mac)
-	body := sdui.WithGap(sdui.VStack(a.timelineNode(ws, id, shown, b, c, timelineView{from: from, mac: mac}, nil)), sectionGap)
-	foot := postForm(id, a.postNote(ws, b, c), mac)
-	hints := threadAtLine
-	if !mac {
-		return pageKeys(id, threadAtKeys, hints, sdui.VStack(header, sdui.Scroll(sdui.WithInset(body, sdui.InsetPage)), sdui.VStack(sdui.Divider(), foot)))
-	}
-	return pageKeys(id, threadAtKeys, hints, sdui.VStack(header, sdui.VStack(
-		sdui.Scroll(sdui.WithInset(sdui.VStack(sdui.WithInset(body, sdui.InsetReading)), sdui.InsetPage)),
-		sdui.WithInset(sdui.VStack(foot), sdui.InsetReading),
-	)))
+type cardState struct {
+	nodes  []sdui.Node
+	after  []sdui.Node
+	act    string
+	quiet  bool
+	landed bool
 }
 
-func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sdui.Node {
-	var actions []sdui.Node
+func (a *app) stateBlock(ws, id string, b Board, c Card, line, asks lineWords, op opinionsView, f pageForm, mac bool) cardState {
+	free := mac && f.Kind == ""
 	parent, isPart := a.parentOf(ws, c)
-	meta, own := b.Title, ""
-	if isPart {
-		meta = "Part of #" + cardNo(parent)
-		own = meta
+	stuck, isStuck := stuckOf(c)
+	closing, suggested := a.closeAsk(ws, c)
+	doc, _, inDoc := a.docOnCard(ws, c)
+	decided, isDecided := a.decidedNode(ws, id, b, c, mac, f)
+	prs := a.prNodes(ws, id, b, c)
+	acts := op.lineActs(id, c, free)
+	var out cardState
+	var own []sdui.Node
+	need := a.asideNeed(ws, id, b, c)
+	switch {
+	case isPart && stuckPart(parent, c):
+		own = []sdui.Node{a.stuckNode(ws, id, parent, c, free)}
+	case suggested:
+		own = []sdui.Node{askCard(id, asks, mac, a.closeNode(id, c, closing, free))}
+	case c.State == stateWontDo && !isPart:
+		own = []sdui.Node{sdui.Card("", iconClose, a.closedNode(ws, b, c, id+"/bringBack"))}
+	case inDoc:
+		own = []sdui.Node{askCard(id, asks, mac, docBlock(id, doc, mac, free))}
+	case a.asksNow(ws, c):
+		own = []sdui.Node{askCard(id, asks, mac, a.questionNode(ws, id, b, c, mac, f.Kind == ""))}
+	case isStuck && !isPart:
+		card, act := a.stuckBranchNode(id, b, c, stuck, f.Kind != "", mac)
+		own, out.act = []sdui.Node{card}, act
+	case stuckOnPR(c), c.PR != nil && (c.State == statePRClosed || c.State == statePullRequest):
+		own, prs = prs, nil
+	case isDecided && c.State == stateWaitsForApproval:
+		own, isDecided = []sdui.Node{askCard(id, asks, mac, decided)}, false
+	case c.State == stateDone && !isPart:
+		own, out.quiet, out.landed = []sdui.Node{a.doneNode(ws, b, c)}, true, c.PR == nil
+	case a.offersWaysOut(c, isPart):
+		retried := op.retry || line.Primary
+		ways := wayOutButtons(id, b, free, retried)
+		if free && !retried {
+			out.act = labelAgain
+		}
+		if line.Primary {
+			own = []sdui.Node{lineNode(id, asks, "", mac, ways...)}
+		} else {
+			acts = append(acts, ways...)
+		}
+	default:
+		out.quiet = len(need) == 0 && a.atWork(ws, c)
 	}
-	if label, ok := a.reviewLabel(ws, c, "Review", mac); ok {
-		actions = append(actions, reviewButton(id, label, mac && a.form(ws, id).Kind == formReview))
+	if vote := a.councilWords(b, c); len(own) > 0 && !line.Primary && vote != nil {
+		line = *vote
 	}
+	if len(own) == 0 && line.Text != "" || line.Primary || len(acts) > 0 {
+		out.nodes = append(out.nodes, lineNode(id, line, a.liveLine(ws, c), mac, acts...))
+	}
+	out.nodes = slices.Concat(out.nodes, need, own)
+	if isDecided && c.State != stateWaitsForCard {
+		out.after = append(out.after, decided)
+	}
+	out.after = append(out.after, prs...)
+	return out
+}
+
+func (a *app) openForm(ctx context.Context, ws, id, kind string, mac bool) error {
+	a.setForm(ws, id, pageForm{Kind: kind})
+	if !mac {
+		return nil
+	}
+	return a.focusKeys(ctx, ws, id)
+}
+
+func pickItems(b Board, c Card, kind string) []sdui.Item {
+	if kind == formPriority {
+		return []sdui.Item{{ID: "0", Label: "No priority"}, {ID: "1", Label: "Low"}, {ID: "2", Label: "Normal"}, {ID: "3", Label: "High"}}
+	}
+	var items []sdui.Item
+	for _, stepID := range routeOrder(b) {
+		if stepID == c.Step {
+			continue
+		}
+		s, _ := stepOf(b, stepID)
+		items = append(items, sdui.Item{ID: stepID, Label: roleTitle(b, s)})
+	}
+	return items
+}
+
+func pickList(id, action, pick string, items []sdui.Item, mac bool) sdui.Node {
+	list := sdui.List(id, items, "").WithFocus(pick)
+	if mac {
+		list = list.WithKeyCursor()
+	}
+	return sdui.WithAction(list, action)
+}
+
+func (a *app) pickKey(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, c Card, combo string) (bool, error) {
+	ws := ev.WorkspaceID
+	f := a.form(ws, id)
+	if f.Kind != formMove && f.Kind != formPriority {
+		return false, nil
+	}
+	items := pickItems(b, c, f.Kind)
+	start := firstID(items)
+	if f.Kind == formPriority {
+		start = strconv.Itoa(c.Priority)
+	}
+	at := cmp.Or(f.Step, start)
+	switch {
+	case slices.Contains(stepCombos, combo) && len(items) > 0:
+		step := 1
+		if combo == "k" || combo == "up" {
+			step = -1
+		}
+		i := slices.IndexFunc(items, func(it sdui.Item) bool { return it.ID == at }) + step
+		f.Step = items[min(max(i, 0), len(items)-1)].ID
+		a.setForm(ws, id, f)
+		return true, nil
+	case combo == keyReturn && f.Kind == formPriority:
+		return true, a.savePriority(ctx, ev, id, c, at)
+	}
+	return false, nil
+}
+
+func (a *app) savePriority(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, value string) error {
+	p, err := strconv.Atoi(value)
+	if err != nil {
+		return fmt.Errorf("invalid_params: priority %q", value)
+	}
+	_, err = a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, Priority: &p})
+	return a.closeAfter(ev.WorkspaceID, id, err)
+}
+
+func formOnTop(kind string) bool {
+	return kind != "" && !slices.Contains([]string{formAskRun, formDiscuss, formWithout, formWait, formWaits, formAttach, formReview}, kind)
+}
+
+func (a *app) offersWaysOut(c Card, isPart bool) bool {
+	return (c.State == stateBlocked || c.State == stateCapReached) && !isPart && !a.watches()
+}
+
+func wayOutButtons(id string, b Board, keys, retried bool) []sdui.Node {
+	button := func(node, label, icon, action, variant string) sdui.Node {
+		return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/stuck/"+node, label, icon), action), variant)
+	}
+	var out []sdui.Node
+	if !retried {
+		again := button("again", labelAgain, "arrow.clockwise", actionTryAgain, sdui.VariantPrimary)
+		if keys {
+			again = sdui.WithShortcut(again, keySend)
+		}
+		out = append(out, again)
+	}
+	out = append(out, button(actByHand, labelByHand, "", actByHand, sdui.VariantSecondary))
+	if _, ok := backToAnalyst(b); ok {
+		out = append(out, button(actToAnalyst, labelToAnalyst, "", actToAnalyst, sdui.VariantSecondary))
+	}
+	return append(out, button("move", "Move", "", actionMoveOpen, sdui.VariantSecondary))
+}
+
+func (a *app) asideNeed(ws, id string, b Board, c Card) []sdui.Node {
+	n, ok := a.needOf(ws, b, c)
+	_, _, inDoc := a.docOnCard(ws, c)
+	if !ok || n.Held || inDoc || a.holdsAsk(ws, c) {
+		return nil
+	}
+	nodes := []sdui.Node{sdui.WithLines(sdui.TitleText(n.Question), headingLines)}
+	if s, ok := a.exec.CardSession(c.ID); !ok || !s.Needs || s.Kind != pendingQuestion || s.Run != n.Run {
+		nodes = append(nodes, sdui.MutedText("since "+whenText(n.Since, a.now())))
+	}
+	if _, ok := a.givenBackGate(ws, c); ok {
+		decide := sdui.WithAction(sdui.Button(id+"/toGate", labelDecide, "checkmark.seal"), actionToGate)
+		nodes = append(nodes, sdui.HStack(sdui.WithVariant(decide, sdui.VariantPrimary)))
+	}
+	return []sdui.Node{sdui.Card(a.alert(toneWarning), "", nodes...)}
+}
+
+func (a *app) doneNode(ws string, b Board, c Card) sdui.Node {
+	text := "Done"
+	var facts []string
+	if l := c.Landing; l != nil && l.Commit != "" {
+		if c.PR == nil {
+			text = "Merged into " + landsIn(c, b)
+		}
+		facts = append(facts, short(l.Commit), whenText(l.At, a.now()))
+	}
+	if parts := a.store.partsOf(ws, c.ID); wholeParts(parts) > 0 {
+		lines := 0
+		for _, p := range parts {
+			if !p.Part.over() {
+				lines += builtLines(p)
+			}
+		}
+		facts = append(facts, countNoun(wholeParts(parts), "part"))
+		if lines > 0 {
+			facts = append(facts, thousands(lines)+" lines")
+		}
+	}
+	if c.Landing != nil && c.Landing.Reverted {
+		facts = append(facts, "reverted")
+	}
+	nodes := []sdui.Node{sdui.StrongText(text)}
+	if len(facts) > 0 {
+		nodes = append(nodes, sdui.MutedText(joinRow(facts...)))
+	}
+	return sdui.Card("success", "checkmark", nodes...)
+}
+
+func (a *app) cardKeyed(ws, id string, b Board, c Card, f pageForm, mac bool) cardKeyFacts {
+	parent, isPart := a.parentOf(ws, c)
+	_, closing := a.closeAsk(ws, c)
+	_, takeBack := a.finalYes(ws, c)
+	_, gate := a.waitingGate(ws, c)
+	_, back := a.givenBackGate(ws, c)
+	_, opens := a.cardGate(ws, c)
+	_, _, inDoc := a.docOnCard(ws, c)
+	_, skipped := a.skippedGate(ws, b, c)
+	_, finishes := doneStep(b)
+	out := cardKeyFacts{
+		Mac: mac, Form: f.Kind, Placed: f.At != "", State: c.State, Part: isPart, Closing: closing,
+		BringBack: mayBringBack(c), BacksPR: backsPR(c), ShutsPR: c.State == statePRClosed, TakeBack: takeBack, Skipped: skipped,
+		ToGate: opens && (gate && c.State == stateWaitsForApproval || back && !inDoc), MayWait: a.mayWait(c), MayAttach: a.mayAttach(c),
+		StuckPart: isPart && stuckPart(parent, c), LeaveOut: isPart && a.mayLeaveOut(ws, c) == nil,
+		Talk: a.talkKeyed(ws, c), Review: a.reviewKeyed(ws, id, c, mac),
+		Agents: a.hasSession(ws, c), Done: !isPart && !closed(c.State) && finishes, AskPost: !isPart && a.mayAskPost(ws, id, b, c),
+	}
+	if c.PR != nil {
+		out.PRHost = c.PR.words().Host
+	}
+	if w, _, ok := a.docOnCard(ws, c); ok {
+		out.AskDoc = w.State
+	} else if q, ok := a.cardQuestion(ws, c.ID); ok && a.asksNow(ws, c) && !out.Closing {
+		out.Answer = answerKeyed(q)
+	}
+	return out
+}
+
+func (a *app) cardHeader(ws, id string, b Board, c Card, line lineWords, mac bool) sdui.Node {
+	var actions []sdui.Node
+	entry := func(node, label, icon, action, group string) {
+		actions = append(actions, sdui.WithMenu(sdui.WithAction(sdui.Button(id+node, label, icon), action), sdui.MenuWords{Label: label, Group: group}))
+	}
+	parent, isPart := a.parentOf(ws, c)
+	_, suggested := a.closeAsk(ws, c)
+	if label, ok := a.reviewLabel(ws, c, mac); ok {
+		review := reviewButton(id, label, mac && a.form(ws, id).Kind == formReview)
+		if !mac {
+			review = sdui.WithMenu(review, sdui.MenuWords{Label: label, Group: menuOpen})
+		}
+		actions = append(actions, review)
+	}
+	if a.hasSession(ws, c) {
+		entry("/agentsOpen", "Open in Agents", "bubble.left", actionAgents, menuOpen)
+	}
+	entry("/timelineOpen", nameTimeline, "clock.arrow.circlepath", actionTimelineOpen, menuOpen)
 	if !isPart {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/moveOpen", "Move", "arrow.right"), actionMoveOpen))
+		entry("/moveOpen", "Move", "arrow.right", actionMoveOpen, menuCard)
 	}
-	if !isPart && !suggested && !closed(c.State) {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/wontDo", "Won't do", iconClose), actionWontDo))
+	entry("/editOpen", "Edit", "pencil", actionEditOpen, menuCard)
+	if !isPart {
+		entry("/priorityOpen", "Priority", "flag", actionPriorityOpen, menuCard)
 	}
-	actions = append(actions, sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen))
 	if a.mayWait(c) {
-		actions = append(actions, sdui.WithOverflow(sdui.WithHint(sdui.WithAction(sdui.Button(id+"/waitOpen", labelWait, "clock"), actionWaitOpen), keyWait)))
+		entry("/waitOpen", labelWait, "clock", actionWaitOpen, menuCard)
 	}
 	actions = append(actions, a.attachButtons(id, c)...)
 	_, forYou := a.landedForYou(ws, b, c)
 	if !isPart && checkRevertable(c) == nil && !forYou {
-		actions = append(actions, a.revertButton(ws, id, b, c))
+		actions = append(actions, sdui.WithMenu(a.revertButton(ws, id, b, c), sdui.MenuWords{Label: "Revert…", Group: menuClose}))
 	}
-	if mac {
-		return sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: own, Large: true, TitleLines: 2, KeysIn: &sdui.HeaderKeysIn{Form: id + "/post", Keys: threadKeyLine + keysSuffix}}, actions...)
+	if isPart && !stuckPart(parent, c) && a.mayLeaveOut(ws, c) == nil {
+		actions = append(actions, sdui.WithMenu(a.leaveButton(id+"/part/leave", parent, c), sdui.MenuWords{Label: "Leave out…", Group: menuClose}))
 	}
-	for i := range actions {
-		actions[i] = sdui.WithOverflow(actions[i])
+	if !isPart && !suggested && !closed(c.State) {
+		entry("/wontDo", "Won't do", iconClose, actionWontDo, menuClose)
 	}
-	return sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: meta, Large: true}, actions...))
+	props := sdui.HeaderProps{Number: "#" + cardNo(c), State: a.headState(ws, b, c, line), Large: true}
+	switch {
+	case isPart:
+		props.Meta = "Part of #" + cardNo(parent)
+	case !mac:
+		props.Meta = b.Title
+	}
+	return sdui.Header(cardTitle(c), props, actions...)
+}
+
+func (a *app) headState(ws string, b Board, c Card, line lineWords) *sdui.HeaderState {
+	state := func(place, tone string) *sdui.HeaderState { return &sdui.HeaderState{Place: place, Tone: tone} }
+	switch {
+	case c.State == stateDone:
+		return state("Done", "success")
+	case c.State == stateWontDo:
+		return state(cmp.Or(endStates[endedWhy(c)], "Won't do"), "")
+	case c.State == stateDraft:
+		return state("Draft", "")
+	case a.stuckCard(ws, b, c), mergeGroup(c) == groupStuck:
+		return state("Stuck", toneDanger)
+	case a.cardNeedsYou(ws, c), line.Primary:
+		return state(a.voice("Needs you", "Waits for %s"), a.alert(toneWarning))
+	case a.waitsForCard(ws, b, c):
+		return state("Waits for a card", "")
+	case c.State == stateWaitsForLimit:
+		return state("At usage limit", "")
+	case c.State == stateQueued:
+		return state("Queued", "")
+	}
+	return state("In progress", "")
+}
+
+func (a *app) hasSession(ws string, c Card) bool {
+	if s, ok := a.exec.CardSession(c.ID); ok && s.Run != "" {
+		return true
+	}
+	_, ok := a.sessionRun(ws, c)
+	return ok
 }
 
 func (a *app) currentRun(ws string, c Card) (string, bool) {
@@ -420,7 +656,7 @@ func (a *app) hasWorktree(card string) bool {
 	return ok
 }
 
-func (a *app) questionNode(ws, id string, c Card, mac, free bool) sdui.Node {
+func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.Node {
 	q, ok := a.cardQuestion(ws, c.ID)
 	if a.watches() {
 		return a.askedNode(c, q)
@@ -430,7 +666,8 @@ func (a *app) questionNode(ws, id string, c Card, mac, free bool) sdui.Node {
 		return sdui.WithGap(sdui.VStack(sdui.Markdown(cmp.Or(c.Ask, "This step waits for you")), sdui.HStack(move)), answerGap)
 	}
 	_, linked := a.exec.TranscriptLink(q.Run)
-	return questionView{id: answerForm(id, q.asked()), rows: q.rowPrefix(), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, doc: linked && q.asksInDoc(), mac: mac, keys: mac && free && (q.ExecRequest == "" || q.onCard())}.node()
+	n, _ := a.needOf(ws, b, c)
+	return questionView{id: answerForm(id, q.asked()), rows: q.rowPrefix(), heading: cmp.Or(n.Question, agentsapi.AskHeading), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, doc: linked && q.asksInDoc(), mac: mac, keys: free && q.takesKeys()}.node()
 }
 
 func (a *app) askedNode(c Card, q Request) sdui.Node {
@@ -455,49 +692,10 @@ func postForm(id, note string, mac bool) sdui.Node {
 	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", postLabel+"…"), 2)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post to thread", ""), actionPost))
 	if !mac {
-		return sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText(note), field, send), actionPost)
+		return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText(note), field, send), actionPost), sdui.FormFold{Label: postLabel, Note: note})
 	}
 	send = sdui.WithShortcut(sdui.WithVariant(send, sdui.VariantPrimary), sendKey)
 	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", field, sdui.HStack(send)), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
-}
-
-type sideSums struct {
-	Time  string
-	Spend string
-}
-
-func (a *app) sideColumn(ws, id, shown string, b Board, c Card) ([]sdui.Node, sideSums) {
-	tm := a.timesOf(ws, b, c)
-	spend := a.spendOf(ws, b, c, tm)
-	route := []sdui.Node{sdui.WithStepOpen(sdui.WithStepTimes(sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, shown, b, c, tm, spend)), actionStepTimes), actionStepOpen)}
-	if _, ok := a.skippedGate(ws, b, c); ok {
-		route = append(route, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
-	}
-	if note := a.cardNote(ws, c); note != "" {
-		route = append(route, sdui.MutedText(note))
-	}
-	rows, sums := []sdui.Node{section(route...)}, sideSums{}
-	if n, ok := a.waiter().timeBar(id, tm); ok {
-		rows, sums.Time = append(rows, n), totalWords(tm)
-	}
-	if !a.watches() && (len(tm.Visits) > 0 || len(spend.Steps) > 0) {
-		rows = append(rows, spendBar(id, b, c, spend))
-	}
-	if spend.Known {
-		sums.Spend = spend.cost() + atRates
-	}
-	return rows, sums
-}
-
-func (a *app) textRows(ws string, c Card) []sdui.Node {
-	var rows []sdui.Node
-	if text := strings.TrimSpace(c.Text); text != "" && (text != strings.TrimSpace(c.Title) || len([]rune(text)) > repeatedTitle) {
-		rows = append(rows, section(sdui.StrongText("Card"), sdui.WithLines(a.prose(ws, c, c.Text), cardTextLines)))
-	}
-	if c.AcceptWhen != "" {
-		rows = append(rows, section(sdui.StrongText("Accept when"), sdui.WithLines(a.prose(ws, c, c.AcceptWhen), cardTextLines)))
-	}
-	return rows
 }
 
 func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend spendView) []sdui.RouteStep {
@@ -641,146 +839,13 @@ func (a *app) skippedByAnalyst(ws string, c Card) map[string]string {
 	return out
 }
 
-type timelineView struct {
-	before int
-	moves  bool
-	from   string
-	mac    bool
-}
-
-func (a *app) entriesShown(ws string, c Card, v timelineView) (entries []Entry, start int, more bool) {
-	total := a.tl.count(ws, c.ID)
-	if v.from == "" {
-		entries = a.tl.list(ws, c.ID, v.before, timelineChunk)
-		if v.before > 0 {
-			total = min(v.before, total)
-		}
-		return entries, total - len(entries), false
-	}
-	all := a.tl.list(ws, c.ID, 0, total)
-	asked, isQuestion := a.store.request(ws, v.from)
-	isQuestion = isQuestion && asked.Card == c.ID && asked.Kind == requestQuestion
-	start = slices.IndexFunc(all, func(e Entry) bool {
-		return e.ID == v.from || isQuestion && !e.At.Before(asked.Created)
-	})
-	if start < 0 {
-		start = len(all)
-	}
-	for start > 0 && start < len(all) && !isQuestion && quietEntry(all[start]) {
-		start--
-	}
-	entries = all[start:min(start+timelineChunk, len(all))]
-	more = start+len(entries) < len(all)
-	if isQuestion {
-		entries = append([]Entry{{ID: asked.ID, At: asked.Created, By: asked.From, Kind: entryQuestion, Step: asked.Step, Text: asked.Ask}}, entries...)
-	}
-	return entries, start, more
-}
-
-func (a *app) timelineNode(ws, id, shown string, b Board, c Card, v timelineView, councils []string) sdui.Node {
-	entries, start, more := a.entriesShown(ws, c, v)
-	moves := v.moves
-	title := "Timeline"
-	if moves {
-		title = "Timeline · moves only"
-	}
-	nodes := []sdui.Node{sdui.StrongText(title)}
-	var items []sdui.Item
-	lists := 0
-	picked := ""
-	if v.mac && v.from != "" && len(entries) > 0 {
-		picked = entries[0].ID
-	}
-	flush := func() {
-		if len(items) == 0 {
-			return
-		}
-		list := sdui.WithAction(sdui.List(listOf(id+"/timeline", lists), items, ""), actionEntry)
-		if picked != "" {
-			list = list.WithKeyCursor()
-			if slices.ContainsFunc(items, func(it sdui.Item) bool { return it.ID == picked }) {
-				list = list.WithFocus(picked)
-			}
-		}
-		nodes = append(nodes, list)
-		lists++
-		items = nil
-	}
-	if start > 0 {
-		earlier := factoryapi.WithSession(cardPage(c.ID)+"?before="+strconv.Itoa(start), shown)
-		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Icon: "arrow.up", Activity: pageActivity(earlier)})
-	}
-	day, lines := "", a.postLines(ws, id, b, c)
-	for i, e := range entries {
-		if moves && e.Kind != entryMove || quietEntry(e) || !moves && i > 0 && returnPair(entries[i-1], e) {
-			continue
-		}
-		if s := a.daySection(e); s.Label != day {
-			day = s.Label
-			items = append(items, s)
-		}
-		if councilMark(e) {
-			items = append(items, a.councilRows(ws, id, b, c, e, councils)...)
-			continue
-		}
-		row := a.eventRow(ws, b, e)
-		if e.Kind == entryQuestion {
-			row.Tone = ""
-		}
-		if e.Kind != entryPost {
-			items = append(items, row)
-			if chat, ok := a.chatButton(id, e.Run, v.mac); ok && talkEnded(e) {
-				flush()
-				nodes = append(nodes, sdui.WithInset(sdui.HStack(chat), sdui.InsetEvent))
-			}
-			continue
-		}
-		long := false
-		if len([]rune(e.Text)) <= timelinePostLen && !blockMark.MatchString(e.Text) && len(a.numbersIn(ws, c, e.Text)) == 0 {
-			row = wholePost(row, e.Text)
-		} else {
-			long = true
-			row = wholePost(row, "")
-		}
-		line, told := lines.of(e)
-		if told {
-			row = line.under(row)
-		}
-		items = append(items, row)
-		if long {
-			flush()
-			nodes = append(nodes, sdui.WithLines(a.prose(ws, c, e.Text), postLinesMax))
-		}
-		if n, ok := lines.buttons(id, e, line); ok {
-			flush()
-			nodes = append(nodes, n)
-		}
-	}
-	if more {
-		later := factoryapi.WithSession(cardPage(c.ID)+"?"+paramAt+"="+entries[len(entries)-1].ID, shown)
-		items = append(items, sdui.Item{ID: later, Label: "Show later", Icon: "arrow.down", Activity: pageActivity(later)})
-	}
-	flush()
-	if len(nodes) == 1 {
-		nodes = append(nodes, sdui.MutedText("Nothing in the thread yet"))
-	}
-	return section(nodes...)
-}
-
-func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
+func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm, mac bool) sdui.Node {
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
 	switch f.Kind {
 	case formMove:
-		var items []sdui.Item
-		for _, stepID := range routeOrder(b) {
-			if stepID == c.Step {
-				continue
-			}
-			s, _ := stepOf(b, stepID)
-			items = append(items, sdui.Item{ID: stepID, Label: roleTitle(b, s)})
-		}
+		items := pickItems(b, c, f.Kind)
 		pick := cmp.Or(f.Step, firstID(items))
-		list := sdui.WithAction(sdui.List(id+"/form/steps", items, "").WithFocus(pick), actionPickStep)
+		list := pickList(id+"/form/steps", actionPickStep, pick, items, mac)
 		why := sdui.TextField(id+"/form/why", "", "Why (optional)")
 		move := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/move", "Move", ""), actionMove), sdui.VariantPrimary), "cmd+return"))
 		rows := []sdui.Node{sdui.StrongText("Move to a step"), sdui.MutedText("A move past a gate is recorded as skipped by hand."), list}
@@ -806,8 +871,8 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
 	case formWithout:
 		return a.withoutForm(id, b, c, f.Step)
 	case formPriority:
-		items := []sdui.Item{{ID: "0", Label: "No priority"}, {ID: "1", Label: "Low"}, {ID: "2", Label: "Normal"}, {ID: "3", Label: "High"}}
-		list := sdui.WithAction(sdui.List(id+"/form/priority", items, "").WithFocus(strconv.Itoa(c.Priority)), actionPriority)
+		pick := cmp.Or(f.Step, strconv.Itoa(c.Priority))
+		list := pickList(id+"/form/priority", actionPriority, pick, pickItems(b, c, f.Kind), mac)
 		return sdui.Form(id+"/form", sdui.StrongText("Priority"), list, cancel)
 	}
 	return sdui.Empty("")
@@ -836,6 +901,13 @@ func firstID(items []sdui.Item) string {
 }
 
 func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
+	if _, q := pageQuery(ref); asksTimeline(q) {
+		return a.timelineAct(ctx, ev, id, ref, mac)
+	}
+	return a.onCard(ctx, ev, id, ref, mac)
+}
+
+func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
@@ -880,6 +952,8 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return nil, a.withoutNow(ctx, ev, id, c)
 	case actionTryAgain:
 		return nil, a.tryAgain(ctx, ev, c)
+	case actByHand, actToAnalyst:
+		return nil, a.breakOut(ctx, ev, c, ev.Action)
 	case actionLeaveOut:
 		return nil, a.closeAfter(ws, id, a.leaveOut(ctx, ev, c))
 	case actionEntry:
@@ -887,7 +961,7 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if err != nil {
 			return nil, err
 		}
-		if strings.HasPrefix(value, kindCard+":") {
+		if isPageEntry(value) {
 			return a.show(ctx, ws, value, mac)
 		}
 		if council, ok := strings.CutPrefix(value, saidPrefix); ok {
@@ -946,7 +1020,7 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionGiveBack:
 		return a.takeBack(ctx, ev, c)
 	case actionToGate:
-		return a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
+		return a.openCardGate(ctx, ws, c, mac)
 	case actionBringBack:
 		return nil, a.setWontDo(ctx, ev, c.ID, false)
 	case actionWontDo:
@@ -958,8 +1032,11 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionNoteOnly:
 		return nil, nil
 	case actionMoveOpen:
-		a.setForm(ws, id, pageForm{Kind: formMove})
-		return nil, nil
+		return nil, a.openForm(ctx, ws, id, formMove, mac)
+	case actionPriorityOpen:
+		return nil, a.openForm(ctx, ws, id, formPriority, mac)
+	case actionTimelineOpen:
+		return a.show(ctx, ws, timelinePage(c.ID), mac)
 	case actionEditOpen, actionChooseBranch:
 		return nil, a.openEdit(ctx, ws, id, c, ev.Action == actionChooseBranch, mac)
 	case actionBranch:
@@ -995,12 +1072,7 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if err != nil {
 			return nil, err
 		}
-		p, err := strconv.Atoi(value)
-		if err != nil {
-			return nil, fmt.Errorf("invalid_params: priority %q", value)
-		}
-		_, err = a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, Priority: &p})
-		return nil, a.closeAfter(ws, id, err)
+		return nil, a.savePriority(ctx, ev, id, c, value)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }
@@ -1050,11 +1122,25 @@ func (a *app) closeAfter(ws, id string, err error) error {
 	return err
 }
 
+func (a *app) openCardGate(ctx context.Context, ws string, c Card, mac bool) (any, error) {
+	page, ok := a.cardGate(ws, c)
+	if !ok {
+		return nil, nil
+	}
+	return a.show(ctx, ws, page, mac)
+}
+
 func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	page, _ := eventPage(ev)
 	if handled, err := a.reviewListKey(ctx, ev, id, c, combo, mac); handled {
 		return nil, err
+	}
+	if mac {
+		b, _ := a.store.board(ws, c.Board)
+		if handled, err := a.pickKey(ctx, ev, id, b, c, combo); handled {
+			return nil, err
+		}
 	}
 	if mac && slices.Contains(cardRowKeys, combo) {
 		if out, handled, err := a.rowKey(ctx, ev, id, c, q, combo); handled {
@@ -1076,12 +1162,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		}
 		return nil, openPRLink(ctx, ev, c)
 	case "f":
-		target := cardPage(c.ID)
-		if len(q["moves"]) == 0 {
-			target += "?moves=1"
-		}
-		_, shown := factoryapi.CardOf(page)
-		return a.show(ctx, ws, factoryapi.WithSession(target, shown), mac)
+		return a.show(ctx, ws, timelinePage(c.ID), mac)
 	case "t", "shift+2":
 		if mac && a.uiHost != nil {
 			return nil, a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(page), id+"/post/text")
@@ -1089,13 +1170,8 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		return nil, nil
 	case "d":
 		b, _ := a.store.board(ws, c.Board)
-		done := ""
-		for _, s := range b.Steps {
-			if s.Column == columnOf(b, columnDone) {
-				done = s.ID
-			}
-		}
-		if done == "" {
+		done, ok := doneStep(b)
+		if !ok {
 			return nil, errors.New("the board has no done step")
 		}
 		out, err := a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: done})
@@ -1118,11 +1194,11 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		}
 		return nil, nil
 	case "s":
-		a.setForm(ws, id, pageForm{Kind: formMove})
+		return nil, a.openForm(ctx, ws, id, formMove, mac)
 	case "e":
 		return nil, a.openEdit(ctx, ws, id, c, false, mac)
 	case "p":
-		a.setForm(ws, id, pageForm{Kind: formPriority})
+		return nil, a.openForm(ctx, ws, id, formPriority, mac)
 	case keyWait:
 		if mac {
 			return a.openWaitForm(ctx, ws, id, c, mac)
@@ -1134,10 +1210,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	case "o":
 		return a.openCardSession(ctx, ev, c, mac)
 	case gateKey:
-		if c.State != stateWaitsForApproval {
-			return nil, nil
-		}
-		return a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
+		return a.openCardGate(ctx, ws, c, mac)
 	case "y":
 		return a.gateApply(ctx, ev, c)
 	case agentsapi.DiscussKey:
@@ -1169,23 +1242,6 @@ func (a *app) takeBack(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, 
 		return nil, nil
 	}
 	return nil, discard(a.run(ctx, ev, cmdid.FactoryGiveBack, cardArgs{Card: c.ID}))
-}
-
-func (a *app) cardKeyText(ws, card, line string) string {
-	c, ok := a.store.card(ws, card)
-	if !ok {
-		return line
-	}
-	if c.PR != nil && (c.ballot == nil || !c.live(c.ballot)) {
-		line = "V open on " + c.PR.words().Host + keySeparator + line
-	}
-	if backsPR(c) {
-		line = "B send back" + keySeparator + line
-	}
-	if _, ok := a.finalYes(ws, c); ok {
-		line = takeBackKey + keySeparator + line
-	}
-	return line
 }
 
 func (a *app) gateApply(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, error) {

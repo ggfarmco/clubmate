@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"clubmate/pkg/sdui"
 )
 
 const (
@@ -28,8 +30,15 @@ func (p routePlace) short() string { return fmt.Sprintf(tilePlaceShort, p.At, p.
 
 func (p routePlace) long() string { return fmt.Sprintf(tilePlaceLong, p.At, p.Of) }
 
+func countedSteps(b Board) []string {
+	return slices.DeleteFunc(mainRoute(b), func(id string) bool {
+		s, ok := stepOf(b, id)
+		return ok && endStep(b, s)
+	})
+}
+
 func placeOf(b Board, c Card) (routePlace, bool) {
-	route := mainRoute(b)
+	route := countedSteps(b)
 	at := slices.Index(route, c.Step)
 	if at < 0 || len(route) < minRouteDots || closed(c.State) {
 		return routePlace{}, false
@@ -43,7 +52,7 @@ func tilePlace(b Board, c Card) (dots []string, place string) {
 	case !ok:
 		return nil, ""
 	case p.Of <= maxRouteDots:
-		return dotsOf(mainRoute(b), c), ""
+		return dotsOf(countedSteps(b), c), ""
 	}
 	return nil, p.short()
 }
@@ -68,27 +77,6 @@ func dotsOf(order []string, c Card) []string {
 	return dots
 }
 
-func groupNames(b Board, column string) map[string]string {
-	roles := map[string]int{}
-	for _, s := range b.Steps {
-		if s.Column == column {
-			roles[roleTitle(b, s)]++
-		}
-	}
-	steps := stepNames(b, routeOrder(b))
-	names := map[string]string{}
-	for _, s := range b.Steps {
-		if s.Column != column {
-			continue
-		}
-		names[s.ID] = roleTitle(b, s)
-		if roles[names[s.ID]] > 1 {
-			names[s.ID] = steps[s.ID]
-		}
-	}
-	return names
-}
-
 func columnTitle(c Column) string {
 	if c.Kind == columnBlocked && c.Title == wordStuck {
 		return titleBlocked
@@ -98,8 +86,27 @@ func columnTitle(c Column) string {
 
 func stuckWords(why string) string { return wordStuck + keySeparator + why }
 
+var shownWhys = []struct{ stored, shown string }{
+	{whyRefusedTwice, "merge refused twice"},
+	{whyLandFailed, "merge failed"},
+}
+
+func shownWhy(why string) string {
+	for _, w := range shownWhys {
+		if rest, ok := strings.CutPrefix(why, w.stored); ok {
+			return w.shown + ": " + strings.Replace(rest, "without landing", "without merging", 1)
+		}
+	}
+	return why
+}
+
 func tileReason(why string) string {
 	why = strings.Join(strings.Fields(why), " ")
+	for _, w := range shownWhys {
+		if strings.HasPrefix(why, w.shown+": ") {
+			return w.shown
+		}
+	}
 	rest, failed := strings.CutPrefix(why, whyFailed)
 	if failed && utf8.RuneCountInString(stuckWords(rest)) > maxTileReason {
 		rest = strings.TrimPrefix(rest, agentStopped.FindString(rest))
@@ -128,6 +135,32 @@ func stepLine(b Board, c Card) string {
 		return p.long() + keySeparator + name
 	}
 	return name
+}
+
+func placeLine(b Board, c Card, said []string) string {
+	name := stepNames(b, routeOrder(b))[c.Step]
+	if name == "" || !strings.Contains(strings.Join(said, "\n"), name) {
+		return stepLine(b, c)
+	}
+	p, ok := placeOf(b, c)
+	if !ok {
+		return ""
+	}
+	return p.long()
+}
+
+func tileSays(bc sdui.BoardCard, state string) []string {
+	if bc.Ask == "" {
+		return []string{bc.Title, state}
+	}
+	rule := bc.Rule
+	if bc.Fallback != nil {
+		rule = ""
+	}
+	if state == bc.Ask {
+		state = ""
+	}
+	return []string{bc.Ask, bc.Title, joinRow(cmp.Or(bc.By, state), rule)}
 }
 
 func tileHelp(lines ...string) string {

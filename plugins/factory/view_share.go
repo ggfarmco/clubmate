@@ -34,10 +34,6 @@ const (
 	folderStop       = "/stop/"
 	folderField      = "/form/folder/"
 	iconServer       = "server.rack"
-	moveKeyLine      = "⌘↩ move · Esc cancel"
-	movedKeyLine     = "P invite a person · Esc back"
-	backKeyLine      = "Esc back"
-	chooseKeyLine    = "j/k board · ↩ pick · Esc cancel"
 	textSecrets      = "Folder paths and the keys and passwords that Clubmate knows are cut out. It cannot find every secret."
 	textIgnored      = "Git ignores this folder, but agents name these documents when they ask for a decision. Without them, people cannot open what they decide on. You can add them later."
 	textStays        = "Agents and their work: sessions, diffs, code, memory"
@@ -50,8 +46,6 @@ const (
 	textNobodySees   = "Nobody else can see it yet."
 	textCountingDocs = "Clubmate counts the documents…"
 )
-
-var movedKeys = []string{"p", sdui.KeyEsc}
 
 func serverPage(board string) string { return kindServer + ":" + board }
 
@@ -93,12 +87,8 @@ func (a *app) chooseView(ws, id string, mac bool) sdui.Node {
 	}
 	header := sdui.Header(title, sdui.HeaderProps{Icon: iconServer, Large: true})
 	boards := a.boardsHere(ws)
-	combos := []string{sdui.KeyEsc}
-	if mac && len(boards) > 0 {
-		combos = append(combos, "j", "k", "up", "down", "return")
-	}
 	keys := func(child sdui.Node) sdui.Node {
-		return pageKeys(id, combos, chooseKeyLine, sdui.VStack(header, child))
+		return pageKeys(id, chooseBoardActions(mac && len(boards) > 0), sdui.VStack(header, child))
 	}
 	if len(boards) == 0 {
 		return keys(sdui.Empty("Every board of this workspace is on a team server already"))
@@ -122,7 +112,7 @@ func (a *app) moveFormView(ws, id string, b Board) sdui.Node {
 		body := pageBody(sdui.Text("First put "+b.Title+" on your team’s server. "+textServerIs), sdui.Markdown("[How to install it]("+urlServerDoc+")"),
 			sdui.Text("The server prints a link when it starts for the first time. Open that link here."),
 			sdui.HStack(primary(sdui.WithAction(sdui.Button(id+"/link", nameLink+"…", "link"), actionConnect)), cancel))
-		return pageKeys(id, []string{sdui.KeyEsc}, "⌘↩ open a link · Esc cancel", sdui.VStack(header, body))
+		return pageKeys(id, moveBoardActions(false), sdui.VStack(header, body))
 	}
 	header := sdui.Header("Move "+b.Title+" to "+hosts[0].title(), sdui.HeaderProps{Icon: iconServer, Large: true})
 	cards := len(a.store.cards(ws, b.ID))
@@ -158,7 +148,7 @@ func (a *app) moveFormView(ws, id string, b Board) sdui.Node {
 		form = append(form, sdui.WithTone(sdui.Text(f.Error), toneDanger))
 	}
 	form = append(form, sdui.HStack(f.asks(sdui.WithForm(primary(sdui.WithAction(sdui.Button(id+"/form/go", "Move the board", ""), actionMoveBoard)))), cancel), sdui.MutedText(textBackLater))
-	return pageKeys(id, []string{sdui.KeyEsc}, moveKeyLine, sdui.VStack(header, pageBody(pageForms(id, form))))
+	return pageKeys(id, moveBoardActions(true), sdui.VStack(header, pageBody(pageForms(id, form))))
 }
 
 func cardsWords(n int) string {
@@ -206,7 +196,7 @@ func (a *app) movingView(ws, id string, b Board, sh boardShare) sdui.Node {
 	if f.Error != "" {
 		body = append(body, sdui.WithTone(sdui.Text(f.Error), toneDanger))
 	}
-	return pageKeys(id, []string{sdui.KeyEsc}, backKeyLine, sdui.VStack(header, pageBody(append(body, sdui.HStack(acts...))...)))
+	return pageKeys(id, backActions(), sdui.VStack(header, pageBody(append(body, sdui.HStack(acts...))...)))
 }
 
 func (a *app) movedView(ws, id string, b Board, sh boardShare) sdui.Node {
@@ -238,7 +228,7 @@ func (a *app) movedView(ws, id string, b Board, sh boardShare) sdui.Node {
 		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/invite", "Invite a person…", "plus"), actionInvite), sdui.VariantPrimary),
 		sdui.WithAction(sdui.Button(id+"/later", "Later", ""), actionOpenBoard),
 	))
-	return pageKeys(id, movedKeys, movedKeyLine, sdui.VStack(header, pageBody(body...)))
+	return pageKeys(id, movedBoardActions(), sdui.VStack(header, pageBody(body...)))
 }
 
 func othersOn(sh boardShare) []string {
@@ -260,12 +250,12 @@ func (a *app) serverView(ws, id, board string) sdui.Node {
 	open := sdui.WithAction(sdui.Button(id+"/board", "Open the board", ""), actionOpenBoard)
 	if !shared {
 		header := sdui.Header(b.Title, sdui.HeaderProps{Icon: "square.grid.3x2", Large: true})
-		return pageKeys(id, []string{sdui.KeyEsc}, backKeyLine, sdui.VStack(header, pageBody(sdui.Text(b.Title+" is only on this Mac."), sdui.HStack(open))))
+		return pageKeys(id, backActions(), sdui.VStack(header, pageBody(sdui.Text(b.Title+" is only on this Mac."), sdui.HStack(open))))
 	}
 	st, host, f := a.feedStatus(ws, b.ID), serverTitle(sh.Server), a.form(ws, id)
 	header := sdui.Header(b.Title+" on "+host, sdui.HeaderProps{Icon: iconServer, Large: true})
 	if a.stoppedHere(ws, b.ID) {
-		return pageKeys(id, []string{sdui.KeyEsc}, backKeyLine, sdui.VStack(header, pageBody(a.stoppedNode(ws, id, b, sh))))
+		return pageKeys(id, backActions(), sdui.VStack(header, pageBody(a.stoppedNode(ws, id, b, sh))))
 	}
 	sent := "Nothing yet"
 	switch {
@@ -298,7 +288,7 @@ func (a *app) serverView(ws, id, board string) sdui.Node {
 	if f.Error != "" {
 		body = append(body, sdui.WithTone(sdui.Text(f.Error), toneDanger))
 	}
-	return pageKeys(id, []string{sdui.KeyEsc}, backKeyLine, sdui.VStack(header, pageBody(body...)))
+	return pageKeys(id, backActions(), sdui.VStack(header, pageBody(body...)))
 }
 
 func (a *app) serverDocs(ws, id string, b Board, sh boardShare) []sdui.Node {
@@ -383,11 +373,7 @@ func (a *app) shareAct(ctx context.Context, ev pluginsdk.UIEvent, id, board stri
 	case ev.Action == actionOpenTeam:
 		return a.show(ctx, ws, teamPage(board), mac)
 	case ev.Action == actionInvite, combo == "p" && kind == kindMove && shared:
-		if mac {
-			a.setForm(ws, teamPage(board), pageForm{Kind: formInvite, Board: board})
-			return a.show(ctx, ws, teamPage(board), true)
-		}
-		return a.openPeopleForm(ctx, ws, teamPage(board), b, pageForm{Kind: formInvite}, false)
+		return a.openInvite(ctx, ws, id, b, mac)
 	}
 	return nil, a.shareAsk(ev, id, b, sh, shared, mac)
 }
@@ -553,22 +539,6 @@ func (a *app) boardDocs(ws, id, board string, docs []shownDoc) sdui.Node {
 	return n
 }
 
-func (a *app) moveLine(ws, ref string) string {
-	if ref == boardNew {
-		return chooseKeyLine
-	}
-	sh, shared := a.store.share(ws, ref)
-	switch {
-	case shared && sh.Phase == phaseLive && !a.stoppedHere(ws, ref):
-		return movedKeyLine
-	case shared:
-		return backKeyLine
-	case len(a.hostTeams()) == 0:
-		return "⌘↩ open a link · Esc cancel"
-	}
-	return moveKeyLine
-}
-
 func (a *app) serverLink(ws, board string) []sdui.Node {
 	sh, ok := a.store.share(ws, board)
 	if !ok || a.watches() {
@@ -579,11 +549,9 @@ func (a *app) serverLink(ws, board string) []sdui.Node {
 
 func (a *app) boardRows(ws string) []sdui.Item {
 	groups := map[string][]sdui.Item{}
-	cards := a.store.cards(ws, "")
 	rows := []sdui.Item{{ID: "boards", Label: "Boards", Section: true}}
 	for _, b := range a.store.boards(ws) {
-		n := a.boardNeedCount(ws, cards, b.ID)
-		row := sdui.Item{ID: boardPage(b.ID), Label: b.Title, Detail: countText(n), Icon: "square.grid.3x2", Tone: needsTone(n), Activity: pageActivity(boardPage(b.ID))}
+		row := sdui.Item{ID: boardPage(b.ID), Label: b.Title, Icon: "square.grid.3x2", Activity: pageActivity(boardPage(b.ID))}
 		sh, shared := a.store.share(ws, b.ID)
 		switch {
 		case sh.Forgotten:
@@ -592,13 +560,13 @@ func (a *app) boardRows(ws string) []sdui.Item {
 			rows = append(rows, row)
 			continue
 		case a.stoppedHere(ws, b.ID):
-			row.Detail, row.Tone, row.Caption = "", "", "does not run on this Mac"
+			row.Caption = "does not run on this Mac"
 		}
 		groups[sh.Server] = append(groups[sh.Server], row)
 	}
 	rows = append(rows,
-		sdui.Item{ID: newBoardPage, Label: "New board… (talk it through)", Icon: "plus.bubble", Activity: pageActivity(newBoardPage)},
-		sdui.Item{ID: pageLink, Label: nameLink + "…", Icon: "link", Activity: pageActivity(pageLink)},
+		sdui.Item{ID: newBoardPage, Label: nameNewBoard, Icon: "plus", Activity: pageActivity(newBoardPage)},
+		sdui.Item{ID: pageLink, Label: nameLink, Icon: "link", Activity: pageActivity(pageLink)},
 	)
 	free := len(a.boardsHere(ws)) > 0
 	for _, t := range a.hostTeams() {

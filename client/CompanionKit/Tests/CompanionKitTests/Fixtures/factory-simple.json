@@ -1,0 +1,2436 @@
+{
+ "board:fb_1": {
+  "type": "keys",
+  "id": "board:fb_1/keys",
+  "props": {
+   "quiet": true,
+   "pane": true,
+   "action": "key",
+   "keys": [
+    "i",
+    "cmd+n",
+    "shift+t",
+    "shift+w"
+   ],
+   "entries": [
+    {
+     "keys": [
+      "i"
+     ],
+     "label": "Needs you"
+    },
+    {
+     "keys": [
+      "cmd+n"
+     ],
+     "label": "new card or idea"
+    },
+    {
+     "keys": [
+      "shift+t"
+     ],
+     "label": "team"
+    },
+    {
+     "keys": [
+      "shift+w"
+     ],
+     "label": "workflow"
+    }
+   ]
+  },
+  "children": [
+   {
+    "type": "stack",
+    "props": {
+     "direction": "vertical"
+    },
+    "children": [
+     {
+      "type": "header",
+      "id": "header",
+      "props": {
+       "title": "Product board",
+       "large": true
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "b/new",
+        "props": {
+         "label": "New card",
+         "icon": "plus",
+         "iconOnly": true,
+         "action": "newCard"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/stops",
+        "props": {
+         "label": "Stop cards from automation",
+         "overflow": true,
+         "icon": "arrow.clockwise",
+         "menu": {
+          "label": "Cards from automation",
+          "group": "automation",
+          "detail": "4 of 20 today",
+          "checked": true
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/change",
+        "props": {
+         "label": "Change the board",
+         "overflow": true,
+         "icon": "bubble.left",
+         "menu": {
+          "label": "Change the board",
+          "group": "settings"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/merge",
+        "props": {
+         "label": "Merge settings",
+         "overflow": true,
+         "icon": "arrow.triangle.merge",
+         "menu": {
+          "label": "Merge settings",
+          "group": "settings"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/branches",
+        "props": {
+         "label": "Branches",
+         "overflow": true,
+         "icon": "arrow.triangle.branch",
+         "menu": {
+          "label": "Branches",
+          "group": "settings"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/invite",
+        "props": {
+         "label": "Invite a person",
+         "overflow": true,
+         "icon": "person.badge.plus",
+         "menu": {
+          "label": "Invite a person",
+          "group": "board"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/export",
+        "props": {
+         "label": "Export",
+         "overflow": true,
+         "icon": "square.and.arrow.up",
+         "menu": {
+          "label": "Export",
+          "group": "board"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/off",
+        "props": {
+         "label": "Switch it off",
+         "overflow": true,
+         "icon": "power",
+         "menu": {
+          "label": "Switch it off",
+          "group": "board"
+         },
+         "action": "noop"
+        }
+       }
+      ]
+     },
+     {
+      "type": "tabs",
+      "id": "board:fb_1/views",
+      "props": {
+       "segmented": true,
+       "action": "view",
+       "selected": "board:fb_1",
+       "items": [
+        {
+         "id": "board:fb_1",
+         "label": "Board"
+        },
+        {
+         "id": "team:fb_1",
+         "label": "Team"
+        },
+        {
+         "id": "howto:fb_1",
+         "label": "Workflow"
+        },
+        {
+         "id": "journal:fb_1",
+         "label": "Journal"
+        }
+       ]
+      }
+     },
+     {
+      "type": "board",
+      "id": "board",
+      "props": {
+       "action": "open"
+      },
+      "children": [
+       {
+        "type": "boardColumn",
+        "id": "needsYou",
+        "props": {
+         "title": "Needs you",
+         "kind": "needsYou",
+         "count": 8,
+         "cards": [
+          {
+           "id": "fc_00000000000000c1",
+           "number": 12,
+           "title": "Add a login that works with every provider the shop already uses",
+           "activity": "factory:page/card:fc_00000000000000c1",
+           "state": "Code structure asks: Where does the shared code go?",
+           "tone": "warning",
+           "ask": "Where does the shared code go?",
+           "by": "Code structure asks",
+           "act": "Answer"
+          },
+          {
+           "id": "fc_58",
+           "number": 58,
+           "title": "One retro a day, where the agents discuss problems as a team, and a night cleanup of all lessons",
+           "activity": "factory:page/card:fc_58",
+           "state": "You decide: Move to Developer: plan?",
+           "tone": "warning",
+           "ask": "Move to Developer: plan?",
+           "rule": "Only you decide",
+           "act": "Decide"
+          },
+          {
+           "id": "fc_57",
+           "number": 57,
+           "title": "Review of a large card part by part, each part against the one before",
+           "activity": "factory:page/card:fc_57",
+           "state": "Merge into main?",
+           "tone": "warning",
+           "ask": "Merge into main?",
+           "rule": "Opus decides at 13:26",
+           "act": "Decide"
+          },
+          {
+           "id": "fc_w1",
+           "number": 61,
+           "title": "Card number 1 that waits for an answer",
+           "activity": "factory:page/card:fc_w1",
+           "state": "Dev-1 asks",
+           "tone": "warning",
+           "ask": "Which of the two names stays?",
+           "by": "Dev-1 asks",
+           "act": "Answer"
+          },
+          {
+           "id": "fc_w2",
+           "number": 62,
+           "title": "Card number 2 that waits for an answer",
+           "activity": "factory:page/card:fc_w2",
+           "state": "Dev-1 asks",
+           "tone": "warning",
+           "ask": "Which of the two names stays?",
+           "by": "Dev-1 asks",
+           "act": "Answer"
+          },
+          {
+           "id": "fc_w3",
+           "number": 63,
+           "title": "Card number 3 that waits for an answer",
+           "activity": "factory:page/card:fc_w3",
+           "state": "Dev-1 asks",
+           "tone": "warning",
+           "ask": "Which of the two names stays?",
+           "by": "Dev-1 asks",
+           "act": "Answer"
+          },
+          {
+           "id": "fc_w4",
+           "number": 64,
+           "title": "Card number 4 that waits for an answer",
+           "activity": "factory:page/card:fc_w4",
+           "state": "Dev-1 asks",
+           "tone": "warning",
+           "ask": "Which of the two names stays?",
+           "by": "Dev-1 asks",
+           "act": "Answer"
+          },
+          {
+           "id": "fc_w5",
+           "number": 65,
+           "title": "Card number 5 that waits for an answer",
+           "activity": "factory:page/card:fc_w5",
+           "state": "Dev-1 asks",
+           "tone": "warning",
+           "ask": "Which of the two names stays?",
+           "by": "Dev-1 asks",
+           "act": "Answer"
+          }
+         ]
+        }
+       },
+       {
+        "type": "boardColumn",
+        "id": "todo",
+        "props": {
+         "title": "Todo",
+         "kind": "todo",
+         "count": 0,
+         "cards": [],
+         "rail": true
+        }
+       },
+       {
+        "type": "boardColumn",
+        "id": "progress",
+        "props": {
+         "title": "In progress",
+         "kind": "inProgress",
+         "count": 2,
+         "cards": [
+          {
+           "id": "fc_00000000000000c1.9",
+           "number": 59,
+           "title": "A simpler board: the screens lose what nobody needs at first sight",
+           "activity": "factory:page/card:fc_00000000000000c1.9",
+           "state": "Designer",
+           "note": "Reads plugins/factory/view_board.go",
+           "live": true
+          },
+          {
+           "id": "fc_56",
+           "number": 56,
+           "title": "Any editor through a protocol, reviews kept by the app",
+           "activity": "factory:page/card:fc_56",
+           "state": "Developer: code · Dev-1 · 8 of 8 parts",
+           "note": "Runs go test ./plugins/editor-nvim",
+           "live": true
+          }
+         ]
+        }
+       },
+       {
+        "type": "boardColumn",
+        "id": "blocked",
+        "props": {
+         "title": "Blocked",
+         "kind": "blocked",
+         "count": 1,
+         "cards": [
+          {
+           "id": "fc_31",
+           "number": 31,
+           "title": "One board for several branches: the base of a card, the first step sees the right code",
+           "activity": "factory:page/card:fc_31",
+           "state": "Stuck · Merge refused twice",
+           "tone": "danger",
+           "stuck": "Merge refused twice"
+          }
+         ]
+        }
+       },
+       {
+        "type": "boardColumn",
+        "id": "merge",
+        "props": {
+         "title": "Merging",
+         "kind": "waiting",
+         "count": 0,
+         "cards": [],
+         "rail": true
+        }
+       },
+       {
+        "type": "boardColumn",
+        "id": "done",
+        "props": {
+         "title": "Done",
+         "kind": "done",
+         "count": 48,
+         "cards": [
+          {
+           "id": "fc_1",
+           "number": 1,
+           "title": "The first card of the board",
+           "activity": "factory:page/card:fc_1",
+           "state": "Done"
+          }
+         ],
+         "rail": true
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "team:fb_1": {
+  "type": "keys",
+  "id": "team:fb_1/keys",
+  "props": {
+   "quiet": true,
+   "pane": true,
+   "action": "key",
+   "keys": [
+    "shift+b"
+   ],
+   "entries": [
+    {
+     "keys": [
+      "shift+b"
+     ],
+     "label": "board"
+    }
+   ]
+  },
+  "children": [
+   {
+    "type": "stack",
+    "props": {
+     "direction": "vertical"
+    },
+    "children": [
+     {
+      "type": "header",
+      "id": "header",
+      "props": {
+       "title": "Product board",
+       "large": true
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "b/new",
+        "props": {
+         "label": "New card",
+         "icon": "plus",
+         "iconOnly": true,
+         "action": "newCard"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/stops",
+        "props": {
+         "label": "Stop cards from automation",
+         "overflow": true,
+         "icon": "arrow.clockwise",
+         "menu": {
+          "label": "Cards from automation",
+          "group": "automation",
+          "detail": "4 of 20 today",
+          "checked": true
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/change",
+        "props": {
+         "label": "Change the board",
+         "overflow": true,
+         "icon": "bubble.left",
+         "menu": {
+          "label": "Change the board",
+          "group": "settings"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/merge",
+        "props": {
+         "label": "Merge settings",
+         "overflow": true,
+         "icon": "arrow.triangle.merge",
+         "menu": {
+          "label": "Merge settings",
+          "group": "settings"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/branches",
+        "props": {
+         "label": "Branches",
+         "overflow": true,
+         "icon": "arrow.triangle.branch",
+         "menu": {
+          "label": "Branches",
+          "group": "settings"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/invite",
+        "props": {
+         "label": "Invite a person",
+         "overflow": true,
+         "icon": "person.badge.plus",
+         "menu": {
+          "label": "Invite a person",
+          "group": "board"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/export",
+        "props": {
+         "label": "Export",
+         "overflow": true,
+         "icon": "square.and.arrow.up",
+         "menu": {
+          "label": "Export",
+          "group": "board"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "b/menu/off",
+        "props": {
+         "label": "Switch it off",
+         "overflow": true,
+         "icon": "power",
+         "menu": {
+          "label": "Switch it off",
+          "group": "board"
+         },
+         "action": "noop"
+        }
+       }
+      ]
+     },
+     {
+      "type": "tabs",
+      "id": "board:fb_1/views",
+      "props": {
+       "segmented": true,
+       "action": "view",
+       "selected": "team:fb_1",
+       "items": [
+        {
+         "id": "board:fb_1",
+         "label": "Board"
+        },
+        {
+         "id": "team:fb_1",
+         "label": "Team"
+        },
+        {
+         "id": "howto:fb_1",
+         "label": "Workflow"
+        },
+        {
+         "id": "journal:fb_1",
+         "label": "Journal"
+        }
+       ]
+      }
+     },
+     {
+      "type": "scroll",
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "horizontal"
+        },
+        "children": [
+         {
+          "type": "text",
+          "props": {
+           "text": "11 roles · 13 agents and you",
+           "style": "muted"
+          }
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "button",
+          "id": "team/add",
+          "props": {
+           "label": "Add",
+           "icon": "plus",
+           "variant": "secondary",
+           "action": "noop"
+          }
+         }
+        ]
+       },
+       {
+        "type": "list",
+        "id": "roles",
+        "props": {
+         "action": "noop",
+         "items": [
+          {
+           "id": "r1",
+           "label": "Role 1",
+           "detail": "Agent-1"
+          },
+          {
+           "id": "r2",
+           "label": "Role 2",
+           "detail": "Agent-2"
+          },
+          {
+           "id": "r3",
+           "label": "Role 3",
+           "detail": "Agent-3"
+          },
+          {
+           "id": "r4",
+           "label": "Role 4",
+           "detail": "Agent-4"
+          },
+          {
+           "id": "r5",
+           "label": "Role 5",
+           "detail": "Agent-5"
+          },
+          {
+           "id": "r6",
+           "label": "Role 6",
+           "detail": "Agent-6"
+          },
+          {
+           "id": "r7",
+           "label": "Role 7",
+           "detail": "Agent-7"
+          },
+          {
+           "id": "r8",
+           "label": "Role 8",
+           "detail": "Agent-8"
+          },
+          {
+           "id": "r9",
+           "label": "Role 9",
+           "detail": "Agent-9"
+          },
+          {
+           "id": "r10",
+           "label": "Role 10",
+           "detail": "Agent-10"
+          },
+          {
+           "id": "r11",
+           "label": "Role 11",
+           "detail": "Agent-11"
+          },
+          {
+           "id": "r12",
+           "label": "Role 12",
+           "detail": "Agent-12"
+          },
+          {
+           "id": "r13",
+           "label": "Role 13",
+           "detail": "Agent-13"
+          },
+          {
+           "id": "r14",
+           "label": "Role 14",
+           "detail": "Agent-14"
+          },
+          {
+           "id": "r15",
+           "label": "Role 15",
+           "detail": "Agent-15"
+          },
+          {
+           "id": "r16",
+           "label": "Role 16",
+           "detail": "Agent-16"
+          },
+          {
+           "id": "r17",
+           "label": "Role 17",
+           "detail": "Agent-17"
+          },
+          {
+           "id": "r18",
+           "label": "Role 18",
+           "detail": "Agent-18"
+          },
+          {
+           "id": "r19",
+           "label": "Role 19",
+           "detail": "Agent-19"
+          },
+          {
+           "id": "r20",
+           "label": "Role 20",
+           "detail": "Agent-20"
+          },
+          {
+           "id": "r21",
+           "label": "Role 21",
+           "detail": "Agent-21"
+          },
+          {
+           "id": "r22",
+           "label": "Role 22",
+           "detail": "Agent-22"
+          },
+          {
+           "id": "r23",
+           "label": "Role 23",
+           "detail": "Agent-23"
+          },
+          {
+           "id": "r24",
+           "label": "Role 24",
+           "detail": "Agent-24"
+          },
+          {
+           "id": "r25",
+           "label": "Role 25",
+           "detail": "Agent-25"
+          },
+          {
+           "id": "r26",
+           "label": "Role 26",
+           "detail": "Agent-26"
+          },
+          {
+           "id": "r27",
+           "label": "Role 27",
+           "detail": "Agent-27"
+          },
+          {
+           "id": "r28",
+           "label": "Role 28",
+           "detail": "Agent-28"
+          },
+          {
+           "id": "r29",
+           "label": "Role 29",
+           "detail": "Agent-29"
+          },
+          {
+           "id": "r30",
+           "label": "Role 30",
+           "detail": "Agent-30"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "card:fc_00000000000000c1": {
+  "type": "keys",
+  "id": "card:fc_00000000000000c1/keys",
+  "props": {
+   "quiet": true,
+   "pane": true,
+   "action": "key",
+   "keys": [
+    "s",
+    "e",
+    "o",
+    "cmd+n"
+   ],
+   "entries": [
+    {
+     "keys": [
+      "s"
+     ],
+     "label": "move to a step"
+    },
+    {
+     "keys": [
+      "e"
+     ],
+     "label": "edit"
+    },
+    {
+     "keys": [
+      "o"
+     ],
+     "label": "open in Agents"
+    },
+    {
+     "keys": [
+      "cmd+n"
+     ],
+     "label": "new card or idea"
+    }
+   ]
+  },
+  "children": [
+   {
+    "type": "stack",
+    "props": {
+     "direction": "vertical"
+    },
+    "children": [
+     {
+      "type": "header",
+      "id": "header",
+      "props": {
+       "title": "#12 Add a login that works with every provider the shop already uses, also with the old one",
+       "number": "#12",
+       "state": {
+        "place": "Needs you",
+        "tone": "warning"
+       },
+       "meta": "Product board",
+       "large": true
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "c/agents",
+        "props": {
+         "label": "Open in Agents",
+         "overflow": true,
+         "icon": "sparkle",
+         "menu": {
+          "label": "Open in Agents",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/review",
+        "props": {
+         "label": "Review changes",
+         "overflow": true,
+         "icon": "chevron.left.forwardslash.chevron.right",
+         "menu": {
+          "label": "Review changes",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/timeline",
+        "props": {
+         "label": "Timeline",
+         "overflow": true,
+         "icon": "clock",
+         "menu": {
+          "label": "Timeline",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/move",
+        "props": {
+         "label": "Move",
+         "overflow": true,
+         "icon": "arrow.right",
+         "menu": {
+          "label": "Move",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/edit",
+        "props": {
+         "label": "Edit",
+         "overflow": true,
+         "icon": "pencil",
+         "menu": {
+          "label": "Edit",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/prio",
+        "props": {
+         "label": "Priority",
+         "overflow": true,
+         "icon": "flag",
+         "menu": {
+          "label": "Priority",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/attach",
+        "props": {
+         "label": "Attach",
+         "overflow": true,
+         "icon": "link",
+         "menu": {
+          "label": "Attach",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/link",
+        "props": {
+         "label": "Copy link",
+         "overflow": true,
+         "icon": "square.on.square",
+         "menu": {
+          "label": "Copy link",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/wont",
+        "props": {
+         "label": "Won't do",
+         "overflow": true,
+         "icon": "nosign",
+         "menu": {
+          "label": "Won't do",
+          "group": "end"
+         },
+         "variant": "danger",
+         "confirm": "Close this card?",
+         "action": "noop"
+        }
+       }
+      ]
+     },
+     {
+      "type": "scroll",
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 20
+        },
+        "children": [
+         {
+          "type": "card",
+          "props": {
+           "tone": "warning"
+          },
+          "children": [
+           {
+            "type": "form",
+            "id": "card:fc_00000000000000c1/answer/q1",
+            "props": {
+             "action": "answerSend",
+             "newer": {
+              "type": "ask",
+              "props": {
+               "action": "answerSend",
+               "needsAny": [
+                "card:fc_00000000000000c1/answer/q1/f/0",
+                "card:fc_00000000000000c1/answer/q1/o/0"
+               ]
+              },
+              "children": [
+               {
+                "type": "text",
+                "props": {
+                 "text": "Code structure asks · since 12:38",
+                 "tone": "warning"
+                }
+               },
+               {
+                "type": "text",
+                "props": {
+                 "text": "Shared code",
+                 "style": "strong"
+                }
+               },
+               {
+                "type": "markdown",
+                "props": {
+                 "text": "The code is written, the cleanup is left. Four places get the list of providers through new shared code, and a new shared tool needs your yes. Where does it go?"
+                }
+               },
+               {
+                "type": "choice",
+                "id": "card:fc_00000000000000c1/answer/q1/f/0",
+                "props": {
+                 "style": "radio",
+                 "options": [
+                  {
+                   "value": "one",
+                   "label": "One shared package",
+                   "description": "A small new package holds the list of providers, its refresh and the way a login opens, all in one place. The Developer makes it together with the other changes.",
+                   "shortcut": "opt+1"
+                  },
+                  {
+                   "value": "list",
+                   "label": "Share only the list",
+                   "description": "You agree with what is written: only the list is shared, there is no new package. Less rework now, but the next rules about logins change in three places.",
+                   "shortcut": "opt+2"
+                  }
+                 ],
+                 "other": {
+                  "id": "card:fc_00000000000000c1/answer/q1/o/0",
+                  "label": "Other…",
+                  "placeholder": "Your answer",
+                  "shortcut": "opt+3"
+                 }
+                }
+               },
+               {
+                "type": "stack",
+                "props": {
+                 "direction": "horizontal"
+                },
+                "children": [
+                 {
+                  "type": "button",
+                  "id": "card:fc_00000000000000c1/answer/q1/askdoc",
+                  "props": {
+                   "label": "Ask in a doc",
+                   "variant": "ghost",
+                   "action": "askInDoc"
+                  }
+                 },
+                 {
+                  "type": "button",
+                  "id": "card:fc_00000000000000c1/answer/q1/send",
+                  "props": {
+                   "label": "Send",
+                   "variant": "primary",
+                   "shortcut": "cmd+return"
+                  }
+                 }
+                ]
+               }
+              ]
+             }
+            },
+            "children": [
+             {
+              "type": "text",
+              "props": {
+               "text": "Code structure asks · since 12:38",
+               "tone": "warning"
+              }
+             },
+             {
+              "type": "text",
+              "props": {
+               "text": "Shared code",
+               "style": "strong"
+              }
+             },
+             {
+              "type": "markdown",
+              "props": {
+               "text": "The code is written, the cleanup is left. Four places get the list of providers through new shared code, and a new shared tool needs your yes. Where does it go?"
+              }
+             },
+             {
+              "type": "list",
+              "id": "card:fc_00000000000000c1/answer/q1/f/0/0",
+              "props": {
+               "action": "answerPick",
+               "items": [
+                {
+                 "id": "q1/0",
+                 "label": "One shared package",
+                 "icon": "circle"
+                },
+                {
+                 "id": "q1/1",
+                 "label": "Share only the list",
+                 "icon": "circle"
+                }
+               ]
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "list",
+          "id": "docs",
+          "props": {
+           "action": "noop",
+           "items": [
+            {
+             "id": "d1",
+             "label": "Document 1 of the card",
+             "detail": "Dev-2 · 08:41",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d2",
+             "label": "Document 2 of the card",
+             "detail": "Dev-2 · 08:42",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d3",
+             "label": "Document 3 of the card",
+             "detail": "Dev-2 · 08:43",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d4",
+             "label": "Document 4 of the card",
+             "detail": "Dev-2 · 08:44",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d5",
+             "label": "Document 5 of the card",
+             "detail": "Dev-2 · 08:45",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d6",
+             "label": "Document 6 of the card",
+             "detail": "Dev-2 · 08:46",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d7",
+             "label": "Document 7 of the card",
+             "detail": "Dev-2 · 08:47",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d8",
+             "label": "Document 8 of the card",
+             "detail": "Dev-2 · 08:48",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d9",
+             "label": "Document 9 of the card",
+             "detail": "Dev-2 · 08:49",
+             "icon": "doc.text"
+            },
+            {
+             "id": "last",
+             "label": "The last row of the page",
+             "icon": "doc.text"
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "divider"
+       },
+       {
+        "type": "form",
+        "id": "card:fc_00000000000000c1/post",
+        "props": {
+         "action": "post",
+         "folded": {
+          "label": "Write to thread",
+          "key": "t",
+          "title": "Thread",
+          "note": "The next step gets it. Use @ to ask an agent now. This does not answer the question.",
+          "close": "Close"
+         }
+        },
+        "children": [
+         {
+          "type": "textField",
+          "id": "card:fc_00000000000000c1/post/text",
+          "props": {
+           "placeholder": "Write to thread…",
+           "lines": 2
+          }
+         },
+         {
+          "type": "button",
+          "id": "card:fc_00000000000000c1/post/send",
+          "props": {
+           "label": "Post to thread",
+           "withForm": true,
+           "action": "post"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "card:fc_00000000000000c1.9": {
+  "type": "keys",
+  "id": "card:fc_00000000000000c1.9/keys",
+  "props": {
+   "quiet": true,
+   "pane": true,
+   "action": "key",
+   "keys": [
+    "s",
+    "e",
+    "o",
+    "cmd+n"
+   ],
+   "entries": [
+    {
+     "keys": [
+      "s"
+     ],
+     "label": "move to a step"
+    },
+    {
+     "keys": [
+      "e"
+     ],
+     "label": "edit"
+    },
+    {
+     "keys": [
+      "o"
+     ],
+     "label": "open in Agents"
+    },
+    {
+     "keys": [
+      "cmd+n"
+     ],
+     "label": "new card or idea"
+    }
+   ]
+  },
+  "children": [
+   {
+    "type": "stack",
+    "props": {
+     "direction": "vertical"
+    },
+    "children": [
+     {
+      "type": "header",
+      "id": "header",
+      "props": {
+       "title": "#12 Add a login that works with every provider the shop already uses, also with the old one",
+       "number": "#12",
+       "state": {
+        "place": "In progress"
+       },
+       "meta": "Product board",
+       "large": true
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "c/agents",
+        "props": {
+         "label": "Open in Agents",
+         "overflow": true,
+         "icon": "sparkle",
+         "menu": {
+          "label": "Open in Agents",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/review",
+        "props": {
+         "label": "Review changes",
+         "overflow": true,
+         "icon": "chevron.left.forwardslash.chevron.right",
+         "menu": {
+          "label": "Review changes",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/timeline",
+        "props": {
+         "label": "Timeline",
+         "overflow": true,
+         "icon": "clock",
+         "menu": {
+          "label": "Timeline",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/move",
+        "props": {
+         "label": "Move",
+         "overflow": true,
+         "icon": "arrow.right",
+         "menu": {
+          "label": "Move",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/edit",
+        "props": {
+         "label": "Edit",
+         "overflow": true,
+         "icon": "pencil",
+         "menu": {
+          "label": "Edit",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/prio",
+        "props": {
+         "label": "Priority",
+         "overflow": true,
+         "icon": "flag",
+         "menu": {
+          "label": "Priority",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/attach",
+        "props": {
+         "label": "Attach",
+         "overflow": true,
+         "icon": "link",
+         "menu": {
+          "label": "Attach",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/link",
+        "props": {
+         "label": "Copy link",
+         "overflow": true,
+         "icon": "square.on.square",
+         "menu": {
+          "label": "Copy link",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/wont",
+        "props": {
+         "label": "Won't do",
+         "overflow": true,
+         "icon": "nosign",
+         "menu": {
+          "label": "Won't do",
+          "group": "end"
+         },
+         "variant": "danger",
+         "confirm": "Close this card?",
+         "action": "noop"
+        }
+       }
+      ]
+     },
+     {
+      "type": "scroll",
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 20
+        },
+        "children": [
+         {
+          "type": "card",
+          "children": [
+           {
+            "type": "text",
+            "props": {
+             "text": "Dev-1 works on the code"
+            }
+           },
+           {
+            "type": "text",
+            "props": {
+             "text": "Runs go test ./plugins/editor-nvim",
+             "style": "muted"
+            }
+           }
+          ]
+         },
+         {
+          "type": "list",
+          "id": "docs",
+          "props": {
+           "action": "noop",
+           "items": [
+            {
+             "id": "d1",
+             "label": "Document 1 of the card",
+             "detail": "Dev-2 · 08:41",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d2",
+             "label": "Document 2 of the card",
+             "detail": "Dev-2 · 08:42",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d3",
+             "label": "Document 3 of the card",
+             "detail": "Dev-2 · 08:43",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d4",
+             "label": "Document 4 of the card",
+             "detail": "Dev-2 · 08:44",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d5",
+             "label": "Document 5 of the card",
+             "detail": "Dev-2 · 08:45",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d6",
+             "label": "Document 6 of the card",
+             "detail": "Dev-2 · 08:46",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d7",
+             "label": "Document 7 of the card",
+             "detail": "Dev-2 · 08:47",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d8",
+             "label": "Document 8 of the card",
+             "detail": "Dev-2 · 08:48",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d9",
+             "label": "Document 9 of the card",
+             "detail": "Dev-2 · 08:49",
+             "icon": "doc.text"
+            },
+            {
+             "id": "last",
+             "label": "The last row of the page",
+             "icon": "doc.text"
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "divider"
+       },
+       {
+        "type": "form",
+        "id": "card:fc_00000000000000c1/post",
+        "props": {
+         "action": "post",
+         "folded": {
+          "label": "Write to thread",
+          "key": "t",
+          "title": "Thread",
+          "note": "The next step gets it. Use @ to ask an agent now.",
+          "close": "Close"
+         }
+        },
+        "children": [
+         {
+          "type": "textField",
+          "id": "card:fc_00000000000000c1/post/text",
+          "props": {
+           "placeholder": "Write to thread…",
+           "lines": 2
+          }
+         },
+         {
+          "type": "button",
+          "id": "card:fc_00000000000000c1/post/send",
+          "props": {
+           "label": "Post to thread",
+           "withForm": true,
+           "action": "post"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "answered": {
+  "type": "keys",
+  "id": "card:fc_00000000000000c1/keys",
+  "props": {
+   "quiet": true,
+   "pane": true,
+   "action": "key",
+   "keys": [
+    "s",
+    "e",
+    "o",
+    "cmd+n"
+   ],
+   "entries": [
+    {
+     "keys": [
+      "s"
+     ],
+     "label": "move to a step"
+    },
+    {
+     "keys": [
+      "e"
+     ],
+     "label": "edit"
+    },
+    {
+     "keys": [
+      "o"
+     ],
+     "label": "open in Agents"
+    },
+    {
+     "keys": [
+      "cmd+n"
+     ],
+     "label": "new card or idea"
+    }
+   ]
+  },
+  "children": [
+   {
+    "type": "stack",
+    "props": {
+     "direction": "vertical"
+    },
+    "children": [
+     {
+      "type": "header",
+      "id": "header",
+      "props": {
+       "title": "#12 Add a login that works with every provider the shop already uses, also with the old one",
+       "number": "#12",
+       "state": {
+        "place": "In progress"
+       },
+       "meta": "Product board",
+       "large": true
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "c/agents",
+        "props": {
+         "label": "Open in Agents",
+         "overflow": true,
+         "icon": "sparkle",
+         "menu": {
+          "label": "Open in Agents",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/review",
+        "props": {
+         "label": "Review changes",
+         "overflow": true,
+         "icon": "chevron.left.forwardslash.chevron.right",
+         "menu": {
+          "label": "Review changes",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/timeline",
+        "props": {
+         "label": "Timeline",
+         "overflow": true,
+         "icon": "clock",
+         "menu": {
+          "label": "Timeline",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/move",
+        "props": {
+         "label": "Move",
+         "overflow": true,
+         "icon": "arrow.right",
+         "menu": {
+          "label": "Move",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/edit",
+        "props": {
+         "label": "Edit",
+         "overflow": true,
+         "icon": "pencil",
+         "menu": {
+          "label": "Edit",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/prio",
+        "props": {
+         "label": "Priority",
+         "overflow": true,
+         "icon": "flag",
+         "menu": {
+          "label": "Priority",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/attach",
+        "props": {
+         "label": "Attach",
+         "overflow": true,
+         "icon": "link",
+         "menu": {
+          "label": "Attach",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/link",
+        "props": {
+         "label": "Copy link",
+         "overflow": true,
+         "icon": "square.on.square",
+         "menu": {
+          "label": "Copy link",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/wont",
+        "props": {
+         "label": "Won't do",
+         "overflow": true,
+         "icon": "nosign",
+         "menu": {
+          "label": "Won't do",
+          "group": "end"
+         },
+         "variant": "danger",
+         "confirm": "Close this card?",
+         "action": "noop"
+        }
+       }
+      ]
+     },
+     {
+      "type": "scroll",
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 20
+        },
+        "children": [
+         {
+          "type": "card",
+          "children": [
+           {
+            "type": "text",
+            "props": {
+             "text": "Dev-1 works on the code"
+            }
+           },
+           {
+            "type": "text",
+            "props": {
+             "text": "Answers sent: {n}",
+             "style": "muted"
+            }
+           }
+          ]
+         },
+         {
+          "type": "list",
+          "id": "docs",
+          "props": {
+           "action": "noop",
+           "items": [
+            {
+             "id": "d1",
+             "label": "Document 1 of the card",
+             "detail": "Dev-2 · 08:41",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d2",
+             "label": "Document 2 of the card",
+             "detail": "Dev-2 · 08:42",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d3",
+             "label": "Document 3 of the card",
+             "detail": "Dev-2 · 08:43",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d4",
+             "label": "Document 4 of the card",
+             "detail": "Dev-2 · 08:44",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d5",
+             "label": "Document 5 of the card",
+             "detail": "Dev-2 · 08:45",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d6",
+             "label": "Document 6 of the card",
+             "detail": "Dev-2 · 08:46",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d7",
+             "label": "Document 7 of the card",
+             "detail": "Dev-2 · 08:47",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d8",
+             "label": "Document 8 of the card",
+             "detail": "Dev-2 · 08:48",
+             "icon": "doc.text"
+            },
+            {
+             "id": "d9",
+             "label": "Document 9 of the card",
+             "detail": "Dev-2 · 08:49",
+             "icon": "doc.text"
+            },
+            {
+             "id": "last",
+             "label": "The last row of the page",
+             "icon": "doc.text"
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "divider"
+       },
+       {
+        "type": "form",
+        "id": "card:fc_00000000000000c1/post",
+        "props": {
+         "action": "post",
+         "folded": {
+          "label": "Write to thread",
+          "key": "t",
+          "title": "Thread",
+          "note": "The next step gets it. Use @ to ask an agent now.",
+          "close": "Close"
+         }
+        },
+        "children": [
+         {
+          "type": "textField",
+          "id": "card:fc_00000000000000c1/post/text",
+          "props": {
+           "placeholder": "Write to thread…",
+           "lines": 2
+          }
+         },
+         {
+          "type": "button",
+          "id": "card:fc_00000000000000c1/post/send",
+          "props": {
+           "label": "Post to thread",
+           "withForm": true,
+           "action": "post"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "gate:fb_1:dev?card=fc_00000000000000c1": {
+  "type": "keys",
+  "id": "gate:fb_1:dev?card=fc_00000000000000c1/keys",
+  "props": {
+   "action": "key",
+   "entries": [
+    {
+     "keys": [
+      "a"
+     ],
+     "label": "approve"
+    },
+    {
+     "keys": [
+      "c"
+     ],
+     "label": "discuss"
+    },
+    {
+     "keys": [
+      "q"
+     ],
+     "label": "ask in thread"
+    },
+    {
+     "keys": [
+      "b"
+     ],
+     "label": "send back"
+    },
+    {
+     "keys": [
+      "shift+q"
+     ],
+     "label": "ask about your comment"
+    },
+    {
+     "keys": [
+      "cmd+n"
+     ],
+     "label": "new card"
+    }
+   ],
+   "hints": "A approve · C discuss · Q ask in thread · B send back · ⇧Q ask about your comment · ⌘N new card",
+   "keys": [
+    "a",
+    "c",
+    "q",
+    "b",
+    "shift+q",
+    "cmd+n"
+   ],
+   "newer": {
+    "type": "decision",
+    "props": {
+     "count": "Product board",
+     "crumb": "#12 Add a login that works with every provider the shop already uses",
+     "heading": "Open a pull request into main?",
+     "icon": "checkmark.seal",
+     "key": "fr_00000000000000c1",
+     "open": {
+      "id": "gate:fb_1:dev?card=fc_00000000000000c1/card",
+      "label": "Open the card",
+      "action": "gateCard",
+      "key": "cmd+opt+o"
+     },
+     "page": true,
+     "place": "Only you decide",
+     "since": "2026-12-24T18:56:58.834304+01:00",
+     "title": "#12",
+     "tone": "warning"
+    },
+    "children": [
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "text",
+        "props": {
+         "text": "Only you can approve: other people will see the pull request."
+        }
+       },
+       {
+        "type": "text",
+        "props": {
+         "style": "muted",
+         "text": "Approving pushes the branch to GitHub and opens a pull request into main."
+        }
+       },
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 6
+        },
+        "children": [
+         {
+          "type": "text",
+          "props": {
+           "style": "muted",
+           "text": "Thread"
+          }
+         },
+         {
+          "type": "list",
+          "id": "gate:fb_1:dev?card=fc_00000000000000c1/thread",
+          "props": {
+           "action": "entry",
+           "items": [
+            {
+             "id": "day:fe_b415df7ce8ac0d4e",
+             "label": "Today · Dec 24",
+             "section": true
+            },
+            {
+             "id": "fe_b415df7ce8ac0d4e",
+             "label": "a deleted agent · moved it",
+             "detail": "18:56 · Security → Requester",
+             "icon": "arrow.right",
+             "disabled": true,
+             "lead": "18:56"
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "gate:fb_1:dev?card=fc_00000000000000c1/approve/fr_00000000000000c1",
+        "props": {
+         "action": "approve.1e40d400cd7b",
+         "label": "Approve and open PR",
+         "sending": "Approving…",
+         "shortcut": "a",
+         "variant": "primary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "gate:fb_1:dev?card=fc_00000000000000c1/discussOpen/fr_00000000000000c1",
+        "props": {
+         "action": "discussOpen",
+         "label": "Discuss",
+         "shortcut": "c",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "gate:fb_1:dev?card=fc_00000000000000c1/askOpen",
+        "props": {
+         "action": "askOpen",
+         "label": "Ask in thread",
+         "shortcut": "q",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "gate:fb_1:dev?card=fc_00000000000000c1/backOpen",
+        "props": {
+         "action": "backOpen",
+         "label": "Send back",
+         "shortcut": "b",
+         "variant": "secondary"
+        }
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      }
+     }
+    ]
+   },
+   "pane": true,
+   "quiet": true
+  },
+  "children": [
+   {
+    "type": "stack",
+    "props": {
+     "direction": "vertical"
+    },
+    "children": [
+     {
+      "type": "header",
+      "props": {
+       "title": "#12 Add a login that works with every provider the shop already uses, also with the old one",
+       "number": "#12",
+       "state": {
+        "place": "Needs you",
+        "tone": "warning"
+       },
+       "meta": "Product board",
+       "large": true
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "c/agents",
+        "props": {
+         "label": "Open in Agents",
+         "overflow": true,
+         "icon": "sparkle",
+         "menu": {
+          "label": "Open in Agents",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/review",
+        "props": {
+         "label": "Review changes",
+         "overflow": true,
+         "icon": "chevron.left.forwardslash.chevron.right",
+         "menu": {
+          "label": "Review changes",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/timeline",
+        "props": {
+         "label": "Timeline",
+         "overflow": true,
+         "icon": "clock",
+         "menu": {
+          "label": "Timeline",
+          "group": "open"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/move",
+        "props": {
+         "label": "Move",
+         "overflow": true,
+         "icon": "arrow.right",
+         "menu": {
+          "label": "Move",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/edit",
+        "props": {
+         "label": "Edit",
+         "overflow": true,
+         "icon": "pencil",
+         "menu": {
+          "label": "Edit",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/prio",
+        "props": {
+         "label": "Priority",
+         "overflow": true,
+         "icon": "flag",
+         "menu": {
+          "label": "Priority",
+          "group": "change"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/attach",
+        "props": {
+         "label": "Attach",
+         "overflow": true,
+         "icon": "link",
+         "menu": {
+          "label": "Attach",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/link",
+        "props": {
+         "label": "Copy link",
+         "overflow": true,
+         "icon": "square.on.square",
+         "menu": {
+          "label": "Copy link",
+          "group": "share"
+         },
+         "action": "noop"
+        }
+       },
+       {
+        "type": "button",
+        "id": "c/wont",
+        "props": {
+         "label": "Won't do",
+         "overflow": true,
+         "icon": "nosign",
+         "menu": {
+          "label": "Won't do",
+          "group": "end"
+         },
+         "variant": "danger",
+         "confirm": "Close this card?",
+         "action": "noop"
+        }
+       }
+      ]
+     },
+     {
+      "type": "scroll",
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 20,
+         "inset": "page"
+        },
+        "children": [
+         {
+          "type": "stack",
+          "props": {
+           "direction": "vertical",
+           "gap": 6
+          },
+          "children": [
+           {
+            "type": "text",
+            "props": {
+             "lines": 3,
+             "style": "title",
+             "text": "#12 Add a login that works with every provider the shop already uses"
+            }
+           },
+           {
+            "type": "text",
+            "props": {
+             "text": "Only you can approve: other people will see the pull request."
+            }
+           }
+          ]
+         },
+         {
+          "type": "card",
+          "children": [
+           {
+            "type": "text",
+            "props": {
+             "style": "muted",
+             "text": "Diff · no branch yet"
+            }
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "props": {
+           "direction": "vertical",
+           "gap": 6
+          },
+          "children": [
+           {
+            "type": "text",
+            "props": {
+             "style": "strong",
+             "text": "Thread"
+            }
+           },
+           {
+            "type": "list",
+            "id": "gate:fb_1:dev?card=fc_00000000000000c1/thread",
+            "props": {
+             "action": "entry",
+             "items": [
+              {
+               "id": "day:fe_b415df7ce8ac0d4e",
+               "label": "Today · Dec 24",
+               "section": true
+              },
+              {
+               "id": "fe_b415df7ce8ac0d4e",
+               "label": "a deleted agent · moved it",
+               "detail": "18:56 · Security → Requester",
+               "icon": "arrow.right",
+               "disabled": true,
+               "lead": "18:56"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "divider"
+       },
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 8,
+         "inset": "page"
+        },
+        "children": [
+         {
+          "type": "text",
+          "props": {
+           "style": "muted",
+           "text": "Approving pushes the branch to GitHub and opens a pull request into main."
+          }
+         },
+         {
+          "type": "stack",
+          "props": {
+           "direction": "horizontal",
+           "gap": 8,
+           "twoRows": true
+          },
+          "children": [
+           {
+            "type": "stack",
+            "props": {
+             "direction": "horizontal",
+             "gap": 8
+            },
+            "children": [
+             {
+              "type": "button",
+              "id": "gate:fb_1:dev?card=fc_00000000000000c1/approve/fr_00000000000000c1",
+              "props": {
+               "action": "approve.1e40d400cd7b",
+               "hint": "a",
+               "icon": "checkmark",
+               "label": "Approve and open PR",
+               "variant": "primary"
+              }
+             },
+             {
+              "type": "button",
+              "id": "gate:fb_1:dev?card=fc_00000000000000c1/discussOpen/fr_00000000000000c1",
+              "props": {
+               "action": "discussOpen",
+               "hint": "c",
+               "label": "Discuss",
+               "variant": "secondary"
+              }
+             },
+             {
+              "type": "button",
+              "id": "gate:fb_1:dev?card=fc_00000000000000c1/askOpen",
+              "props": {
+               "action": "askOpen",
+               "hint": "q",
+               "label": "Ask in thread",
+               "variant": "secondary"
+              }
+             }
+            ]
+           },
+           {
+            "type": "stack",
+            "props": {
+             "direction": "horizontal",
+             "gap": 8
+            },
+            "children": [
+             {
+              "type": "button",
+              "id": "gate:fb_1:dev?card=fc_00000000000000c1/backOpen",
+              "props": {
+               "action": "backOpen",
+               "hint": "b",
+               "label": "Send back",
+               "variant": "secondary"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

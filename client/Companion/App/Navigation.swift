@@ -95,6 +95,7 @@ final class AppNavigation {
     @ObservationIgnored private var chatOpenPending = false
     var lastWiki: [WorkspaceKey: StackEntry] = [:]
     private var readingEntry: StackEntry?
+    private var answeringEntry: StackEntry?
 
     var voiceDock: CGRect? { voiceDocks.last?.frame }
 
@@ -181,7 +182,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
-        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0.destination.isGatePage || $0.destination.isAskDoc } == true
+        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0 == answeringEntry || $0.destination.isGatePage || $0.destination.isAskDoc } == true
     }
 
     func reading(_ active: Bool, _ entry: StackEntry) {
@@ -189,6 +190,14 @@ final class AppNavigation {
             readingEntry = entry
         } else if readingEntry == entry {
             readingEntry = nil
+        }
+    }
+
+    func answering(_ active: Bool, _ entry: StackEntry) {
+        if active {
+            answeringEntry = entry
+        } else if answeringEntry == entry {
+            answeringEntry = nil
         }
     }
 

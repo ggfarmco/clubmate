@@ -80,13 +80,13 @@ func moveSentence(b Board, next string, cards []Card) string {
 	move, stay := moveCounts(b, cards)
 	var parts []string
 	if move > 0 {
-		parts = append(parts, countNoun(move, "card")+oneOrMany(move, " has", " have")+" no code yet and will land in "+next+".")
+		parts = append(parts, countNoun(move, "card")+oneOrMany(move, " has", " have")+" no code yet and will merge into "+next+".")
 	}
 	if stay > 0 {
-		parts = append(parts, countNoun(stay, "card")+" already "+oneOrMany(stay, "has code and still lands", "have code and still land")+" in "+baseOf(b)+".")
+		parts = append(parts, countNoun(stay, "card")+" already "+oneOrMany(stay, "has code and still merges", "have code and still merge")+" into "+baseOf(b)+".")
 	}
 	if len(parts) == 0 {
-		return "New cards will land in " + next + "."
+		return "New cards will merge into " + next + "."
 	}
 	return strings.Join(parts, " ")
 }
@@ -109,7 +109,7 @@ func exampleCard(cards []Card) Card {
 func (s Stuck) words(c Card) stuckBranch {
 	w := stuckBranch{State: "did not start", Title: "There is no branch " + s.Branch + " on this Mac"}
 	if strings.HasPrefix(s.Why, whyNotLanded) {
-		w.State = "did not land"
+		w.State = "did not merge"
 	}
 	switch {
 	case s.Kind == stuckNotOpened:
@@ -119,7 +119,7 @@ func (s Stuck) words(c Card) stuckBranch {
 	case c.Branch != "":
 		w.Text = "The code of this card started from it. Bring the branch back, then press Try again."
 	case c.Base != "":
-		w.Text = "The card was going to land in it. If you bring the branch back, press Try again."
+		w.Text = "The card was going to merge into it. If you bring the branch back, press Try again."
 	default:
 		w.Text = "It is the board's branch, so other cards can stop too. Choose another one for the board, or bring it back and press Try again."
 	}

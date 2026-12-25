@@ -52,6 +52,18 @@ extension ShortcutOverrides {
         return pluginKeys(plugin: ShortcutCatalog.plugin(ofSlot: slot), key: key).compactMap(KeyCombo.init)
     }
 
+    func label(_ key: String?, slot: String) -> String? {
+        combos(key, slot: slot).first?.label
+    }
+
+    func label(shown key: String?, slot: String) -> String? {
+        label(key.map(KeyEntryLabel.name), slot: slot)
+    }
+
+    func label(_ entry: SDUIKeyEntry, slot: String) -> String? {
+        KeyEntryLabel.text(entry.keys.compactMap { label($0, slot: slot) })
+    }
+
     func label(_ shortcut: Shortcut) -> String? {
         keys(shortcut).first.map(Shortcut.label)
     }

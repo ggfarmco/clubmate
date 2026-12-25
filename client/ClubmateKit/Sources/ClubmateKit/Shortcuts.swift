@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateProtocol
+
 public struct Shortcut: Identifiable, Equatable, Sendable {
     public let id: String
     public let keys: [String]
@@ -210,7 +212,13 @@ public enum AppShortcuts {
 }
 
 public enum PaneKeysHelp {
-    public static func groups(_ pane: FocusedPane?, agents: Bool = true) -> [ShortcutGroup] {
+    public static func groups(_ pane: FocusedPane?, agents: Bool = true, label: (SDUIKeyEntry) -> String? = { KeyEntryLabel.text($0.keys.map(Shortcut.label)) }) -> [ShortcutGroup] {
+        if case .keys(_, let entries) = pane, !entries.isEmpty {
+            let shortcuts = entries.enumerated().compactMap { index, entry in
+                label(entry).map { Shortcut("pane.\(index)", [$0], entry.label) }
+            }
+            return [ShortcutGroup(id: "pane", title: "", shortcuts: shortcuts)]
+        }
         guard agents else { return plain(pane) }
         let ids: [String] = switch pane {
         case .tree, .field: ["trees", "agents-panes"]
@@ -232,5 +240,27 @@ public enum PaneKeysHelp {
             }
             return shortcuts.isEmpty ? [] : [ShortcutGroup(id: "pane", title: "This pane", shortcuts: shortcuts)]
         }
+    }
+}
+
+public enum KeyEntryLabel {
+    public static func tooltip(_ label: String, key: String?) -> String {
+        [label, key ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    public static func name(_ shown: String) -> String {
+        let marks: [Character: String] = [
+            "⌘": "cmd+", "⇧": "shift+", "⌥": "opt+", "⌃": "ctrl+",
+            "↩": "return", "⎋": "esc", "⇥": "tab", "↑": "up", "↓": "down", "←": "left", "→": "right",
+        ]
+        return shown.map { marks[$0] ?? $0.lowercased() }.joined()
+    }
+
+    public static func text(_ labels: [String]) -> String? {
+        guard let first = labels.first, let last = labels.last else { return nil }
+        if labels.count > 2, first.last?.isNumber == true, last.last?.isNumber == true, first.dropLast() == last.dropLast() {
+            return first + "–" + String(last.suffix(1))
+        }
+        return labels.prefix(2).joined(separator: " / ")
     }
 }

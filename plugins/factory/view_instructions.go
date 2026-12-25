@@ -33,7 +33,6 @@ const (
 	changedLines = 12
 	wholeText    = 600
 
-	textsKeyLine   = "⌘↩ apply · Esc cancel"
 	textTextsStale = "The instructions changed after you opened this form. Your text is still here: Apply again puts it in place of the new one."
 	textLastWins   = "When two texts disagree, the one read last wins."
 )
@@ -44,7 +43,6 @@ type textsDraft struct {
 	Bad   map[string]string
 	Open  []string
 	Turn  string
-	Role  bool
 }
 
 func textsPage(board, role string) string {
@@ -101,37 +99,18 @@ func textsLine(b Board, r Role) (first, more string) {
 	return clip(strings.Join(paragraphs(first), " "), maxSourceWords*4), more
 }
 
-func textsRow(b Board, r Role) (sdui.Item, bool) {
-	text, more := textsLine(b, r)
-	item := sdui.Item{ID: textsPrefix + r.ID, Label: wordTexts, Detail: text, Icon: iconTexts, Grid: &sdui.ItemGrid{Label: wordTexts, Detail: text, Wide: true, Apart: true}}
-	if more != "" {
-		item.Caption, item.Grid.Now = more, []sdui.GridNow{{Text: more}}
-	}
-	return item, text != ""
-}
-
-func (a *app) openTexts(ctx context.Context, ws, id string, b Board, role string, from pageForm, mac bool) (any, error) {
+func (a *app) openTexts(ctx context.Context, ws, id string, b Board, role string, mac bool) (any, error) {
 	r, ok := roleOf(b, role)
 	if !ok || a.watches() {
 		return nil, nil
 	}
 	f := a.newTextsForm(b, r)
-	if from.Kind == formFill {
-		f.Base, f.Draft, f.Cursor, f.Texts.Role = from.Base, from.Draft, from.Cursor, true
-	}
 	if !mac {
 		page := textsPage(b.ID, r.ID)
 		a.setForm(ws, page, f)
 		return openPage(page), nil
 	}
-	if !f.Texts.Role {
-		a.moveCursor(ws, id, func(string) string {
-			if _, shown := textsRow(b, r); shown {
-				return textsPrefix + r.ID
-			}
-			return fillPrefix + r.ID
-		})
-	}
+	f.At = a.formOrigin(ws, id)
 	a.setForm(ws, id, f)
 	return nil, a.focusNode(ctx, ws, id, strings.TrimPrefix(f.Texts.field(id, f.Texts.firstKey(b, r)), id+"/"))
 }
@@ -369,24 +348,6 @@ func (a *app) applyTexts(ctx context.Context, ev pluginsdk.UIEvent, id string, b
 	}
 	keep(func(f *pageForm) { f.Texts.Was, f.Error = allTexts(now, role), textTextsStale })
 	return false, nil
-}
-
-func (a *app) boardTextsNode(ws, id string, ag Agent) (sdui.Node, bool) {
-	var items []sdui.Item
-	for _, b := range a.store.boards(ws) {
-		for _, r := range b.Roles {
-			text, more := textsLine(b, r)
-			if text == "" || !fills(ag, r) {
-				continue
-			}
-			target := textsPage(b.ID, r.ID)
-			items = append(items, sdui.Item{ID: target, Label: b.Title + keySeparator + r.Title, Caption: text, Detail: more, Icon: iconTexts})
-		}
-	}
-	if len(items) == 0 || a.watches() {
-		return sdui.Node{}, false
-	}
-	return section(sdui.StrongText("Instructions from its boards"), sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/boardTexts", items, ""), actionOpen))), true
 }
 
 func (a *app) textChanges(next Board, changes []boardChange) []sdui.Node {

@@ -201,8 +201,8 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	assert.Len(t, resolvedOnly(withRequest(withdrawn, "card:"+card)), 1, "a restart withdrew the notification of a waiting gate")
 	assert.Empty(t, fromFactory(posted))
 
-	f.waitPage("card:"+card, "2 visits")
-	f.waitPage("journal:"+b.ID, "sent it back")
+	f.waitPage("steps:"+card, "2 visits")
+	f.waitPage("journal:"+b.ID+"?card="+card, "sent it back")
 }
 
 func withRequest(events []bus.Event, request string) []bus.Event {

@@ -60,7 +60,6 @@ const (
 	textLinkGone    = "Clubmate keeps the text of a link only until it restarts. If you did not send this one, cancel it and make a new link."
 	textLinkEnded   = "This link does not work any more: it was used or cancelled, or its time is over."
 	actsInLine      = 24
-	closeKeyLine    = "Esc close"
 	textCodeMatches = "The code matches the Mac that opened your link."
 	textNoCode      = "This device shows no code, so it cannot join. Refuse, and ask for the link to be opened on a Mac."
 	textWatches     = "Watches: only reads."
@@ -115,16 +114,6 @@ func (f pageForm) row() string {
 
 func isPeopleForm(kind string) bool {
 	return kind == formInvite || kind == formJoin || kind == formPerson
-}
-
-func peopleKeyLine(kind string) string {
-	switch kind {
-	case formInvite:
-		return "⌘↩ go on · Esc close"
-	case formJoin:
-		return "⌘↩ let in · Esc close"
-	}
-	return closeKeyLine
 }
 
 func avatarOf(name, colour string) *sdui.Avatar {
@@ -461,11 +450,7 @@ func (a *app) joinCardForm(ws, id, need string) (Board, pageForm, bool) {
 }
 
 func (a *app) joinCardView(ws, id string, b Board, f pageForm, mac bool) sdui.Node {
-	line := peopleKeyLine(f.Kind)
-	if f.Done != "" {
-		line = closeKeyLine
-	}
-	return pageKeys(id, []string{sdui.KeyEsc}, line, a.peopleFormView(ws, id, b, f, mac))
+	return pageKeys(id, personActions(f.Kind, f.Done != ""), a.peopleFormView(ws, id, b, f, mac))
 }
 
 func (a *app) joinCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (any, error) {
@@ -518,9 +503,6 @@ func (a *app) openPeopleStop(ctx context.Context, ws, id string, b Board, target
 func (a *app) peopleAct(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (out any, handled bool, err error) {
 	ws := ev.WorkspaceID
 	switch ev.Action {
-	case actionInvite:
-		out, err = a.openPeopleForm(ctx, ws, id, b, pageForm{Kind: formInvite}, mac)
-		return out, true, err
 	case actionConnect:
 		out, err = a.show(ctx, ws, movePage(b.ID), mac)
 		return out, true, err

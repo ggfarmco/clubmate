@@ -57,10 +57,11 @@ type GraphPath struct {
 }
 
 type HeaderPick struct {
-	Node      string `json:"node"`
-	Hints     string `json:"hints"`
-	Keys      string `json:"keys"`
-	KeysShort string `json:"keysShort,omitempty"`
+	Node      string     `json:"node"`
+	Hints     string     `json:"hints"`
+	Entries   []KeyEntry `json:"entries,omitempty"`
+	Keys      string     `json:"keys,omitempty"`
+	KeysShort string     `json:"keysShort,omitempty"`
 }
 
 func WithRoutePlan(n Node, summary string, trays []StepTray) Node {

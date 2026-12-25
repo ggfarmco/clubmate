@@ -29,8 +29,6 @@ const (
 	maxLinkText = 2048
 
 	nameLink       = "Open a team link"
-	linkKeyLine    = "⌘↩ go on · Esc cancel"
-	waitKeyLine    = "⌘C copy the code"
 	labelFromList  = "Remove it from my list"
 	textNotALink   = "This is not a link of a team server. Copy the whole link again, with all that stands after the #."
 	textAnyLink    = "An invitation to a board, or the link that your team server printed."
@@ -94,7 +92,7 @@ func (a *app) linkView(ctx context.Context, ws, id string, mac bool) sdui.Node {
 		form = append(form, sdui.HStack(f.asks(sdui.WithForm(primary(sdui.WithAction(sdui.Button(id+"/form/go", press, ""), actionLinkGo)))), shut, cancel))
 		body = append(body, sdui.WithNeedsAny(sdui.WithAction(pageForms(id, form), actionLinkGo), []string{name}))
 	}
-	return pageKeys(id, []string{sdui.KeyEsc}, linkKeyLine, sdui.VStack(header, pageBody(body...)))
+	return pageKeys(id, linkActions(), sdui.VStack(header, pageBody(body...)))
 }
 
 func (a *app) removedBoards(ws, id string, f pageForm) []sdui.Node {
@@ -247,7 +245,7 @@ func (a *app) linkedView(ws, id string, st linkStatus) sdui.Node {
 		body = append(body, sdui.WithTone(sdui.Text(f.Error), toneDanger))
 	}
 	header := sdui.Header(title, sdui.HeaderProps{Icon: icon, Meta: meta, Large: true})
-	return pageKeys(id, nil, "", sdui.VStack(header, pageBody(body...)))
+	return pageKeys(id, linkedActions(st.State == boardwire.MemberWaiting), sdui.VStack(header, pageBody(body...)))
 }
 
 func (a *app) codeNodes(id string, st linkStatus) []sdui.Node {

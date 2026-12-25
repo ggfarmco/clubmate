@@ -1,5 +1,7 @@
 import SwiftUI
 
+import ClubmateKit
+
 struct CardButton: View {
     enum Tone {
         case plain
@@ -17,9 +19,19 @@ struct CardButton: View {
     let action: () -> Void
 
     @State private var hovering = false
+    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if quietKeys {
+            button.help(KeyEntryLabel.tooltip(label, key: ShortcutOverrides.shared.label(shown: shortcut, slot: dispatch.slot)))
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
         Button(action: action) {
             HStack(spacing: theme.spacing.s) {
                 if let icon {
@@ -28,7 +40,7 @@ struct CardButton: View {
                 Text(label)
                     .font(isDefault ? theme.uiSmallStrong : theme.uiSmall)
                     .lineLimit(1)
-                if let shortcut {
+                if let shortcut, !quietKeys {
                     Text(shortcut)
                         .opacity(0.7)
                 }

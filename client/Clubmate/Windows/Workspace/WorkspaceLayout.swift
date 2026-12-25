@@ -98,8 +98,8 @@ struct WorkspaceLayout: View {
         .modifier(AgentsKeysSink(focus: agentsFocus))
         .overlay(alignment: .bottomTrailing) {
             if let panes, panes.keysShown {
-                PaneKeysCard(pane: panes.mode ?? sectionTitle.uppercased(), groups: PaneKeysHelp.groups(panes.pane, agents: section == AgentsSection.id)) { panes.keysShown = false }
-                    .keyMonitor(active: true) { event in
+                PaneKeysCard(pane: panes.mode ?? sectionTitle.uppercased(), groups: PaneKeysHelp.groups(panes.pane, agents: section == AgentsSection.id, label: { ShortcutOverrides.shared.label($0, slot: panes.slot ?? "") })) { panes.keysShown = false }
+                    .keyMonitor(active: true, gate: true) { event in
                         guard event.keyCode == 53 else { return false }
                         panes.keysShown = false
                         return true

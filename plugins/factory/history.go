@@ -20,16 +20,11 @@ const (
 	nameJournal = "Journal"
 	nameBoard   = "Board"
 
+	nameNewBoard = "New board"
+
 	backTitleRunes = 28
 	backSuffix     = "/back"
 )
-
-var viewKeyKinds = map[string]string{
-	"shift+b": kindBoard,
-	"shift+t": kindTeam,
-	"shift+w": kindHowto,
-	"shift+j": kindJournal,
-}
 
 type history struct{ pages []string }
 
@@ -96,9 +91,25 @@ func (h *history) index(id string) int {
 	return slices.IndexFunc(h.pages, func(p string) bool { return pageKey(p) == key })
 }
 
+func (h *history) dropDialog() {
+	h.pages = slices.DeleteFunc(slices.Clone(h.pages), func(p string) bool { return p == pageIdea })
+}
+
+func (h *history) under(page string) string {
+	if page != pageIdea {
+		return page
+	}
+	beneath := *h
+	beneath.dropDialog()
+	return beneath.last()
+}
+
 func (h *history) push(target string) {
+	h.dropDialog()
 	last := h.last()
 	switch {
+	case target == pageIdea:
+		h.pages = append(h.pages, target)
 	case isPlace(target):
 		h.pages = []string{target}
 	case isView(target):
@@ -139,7 +150,10 @@ func (a *app) pageExists(ws, id string) bool {
 			_, _, ok = a.joinByNeed(ws, base)
 		}
 		return ok
-	case kindBoard, kindTeam, kindJournal, kindServer:
+	case kindTimeline, kindText, kindSteps:
+		_, ok := a.store.card(ws, base)
+		return ok
+	case kindBoard, kindTeam, kindJournal, kindSpend, kindServer:
 		_, ok := a.store.board(ws, base)
 		return ok
 	case kindHowto, kindMove:
@@ -177,6 +191,9 @@ func (a *app) pageExists(ws, id string) bool {
 }
 
 func (a *app) defaultBack(ws, id string) string {
+	if home := subpageHome(id); home != "" {
+		return home
+	}
 	if w := a.linkOf(ws, id); w != nil {
 		if kind, _ := pageOf(id); kind == kindBoard {
 			return ""
@@ -254,6 +271,12 @@ func (a *app) arrive(ws, id string) {
 
 func (a *app) arriveFront(ws, id string) {
 	pages := a.entry(ws, id)
+	if id == pageIdea {
+		a.ui.mu.Lock()
+		last := a.ui.pages(ws).hist.last()
+		a.ui.mu.Unlock()
+		a.presetIdea(ws, last)
+	}
 	a.ui.mu.Lock()
 	defer a.ui.mu.Unlock()
 	p := a.ui.pages(ws)
@@ -261,6 +284,11 @@ func (a *app) arriveFront(ws, id string) {
 		return
 	}
 	p.front = id
+	if id == pageIdea {
+		p.hist.push(id)
+		return
+	}
+	p.hist.dropDialog()
 	if i := p.hist.index(id); i >= 0 {
 		p.hist.pages[i] = id
 		return
@@ -323,9 +351,12 @@ func (a *app) pageName(ws, id string) string {
 	base, _ := pageQuery(ref)
 	switch kind {
 	case pageNeeds:
+		if id == pageStuck {
+			return wordStuck
+		}
 		return nameNeeds
 	case pageIdea:
-		return "New card"
+		return nameNewCard
 	case pageLink:
 		return nameLink
 	case kindMove:
@@ -346,7 +377,7 @@ func (a *app) pageName(ws, id string) string {
 		return nameTeam
 	case kindHowto:
 		if base == boardNew {
-			return "New board"
+			return nameNewBoard
 		}
 		return nameHowto
 	case kindJournal:
@@ -361,6 +392,14 @@ func (a *app) pageName(ws, id string) string {
 		}
 	case kindDoc:
 		return docCrumb
+	case kindTimeline:
+		return nameTimeline
+	case kindText:
+		return nameText
+	case kindSteps:
+		return nameSteps
+	case kindSpend:
+		return nameSpend
 	case kindDay:
 		return nameDay
 	case kindDayTalk:
@@ -399,15 +438,17 @@ func (a *app) sidebarMark(ws string) string {
 	a.ui.mu.Unlock()
 	kind, ref := pageOf(root)
 	switch kind {
-	case pageNeeds, pageIdea, pageLink, kindDay:
+	case pageNeeds:
+		if root == pageStuck {
+			return root
+		}
+		return kind
+	case pageIdea, pageLink, kindDay:
 		return kind
 	case kindMove:
 		return root
 	case kindBoard, kindTeam, kindJournal:
-		base, q := pageQuery(ref)
-		if q.Get(atParam) == columnBlocked {
-			return root
-		}
+		base, _ := pageQuery(ref)
 		return boardPage(base)
 	case kindHowto:
 		if base, _ := pageQuery(ref); base != boardNew {
@@ -418,8 +459,10 @@ func (a *app) sidebarMark(ws string) string {
 	return ""
 }
 
-func boardHeader(b Board, meta string, actions ...sdui.Node) sdui.Node {
-	return sdui.WithInline(sdui.Header(b.Title, sdui.HeaderProps{Icon: "square.grid.3x2", Meta: meta, Large: true}, actions...))
+func (a *app) boardHeader(ws, id string, b Board, props sdui.HeaderProps, actions ...sdui.Node) []sdui.Node {
+	props.Icon, props.Large = "square.grid.3x2", true
+	header := sdui.Header(b.Title, props, append(actions, a.boardMenu(ws, id, b)...)...)
+	return []sdui.Node{sdui.WithInline(header), boardViews(b, id)}
 }
 
 func boardViews(b Board, page string) sdui.Node {
@@ -435,8 +478,10 @@ func boardViews(b Board, page string) sdui.Node {
 }
 
 func viewKeyTarget(combo, board string) string {
-	if kind, ok := viewKeyKinds[combo]; ok {
-		return kind + ":" + board
+	for _, x := range viewActions(board) {
+		if x.Combos[0] == combo {
+			return x.Tab
+		}
 	}
 	return ""
 }
@@ -462,6 +507,9 @@ func withHeader(n sdui.Node, edit func(children []sdui.Node, i int) []sdui.Node)
 
 func withBack(n sdui.Node, id, name string) (sdui.Node, bool) {
 	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
+		if _, own := children[i].Props["back"]; own {
+			return children
+		}
 		children[i].Props["back"] = sdui.HeaderBack{ID: id + backSuffix, Label: name, Action: actionBack}
 		return children
 	})

@@ -65,11 +65,6 @@ func (a *app) lookAtPage(ws, page string) {
 	}
 }
 
-func (a *app) prLine(b Board, c Card) (text, tone string, ok bool) {
-	words, ok := a.prWords(b, c)
-	return words.line(), words.Tone, ok
-}
-
 func (a *app) prWords(b Board, c Card) (stateWords, bool) {
 	s, _ := stepOf(b, c.Step)
 	switch {
@@ -86,7 +81,7 @@ func (a *app) prWords(b Board, c Card) (stateWords, bool) {
 	case c.State == statePRClosed:
 		return stateWords{Reason: prName(*c.PR) + " closed, not merged", Tone: a.alert(toneWarning)}, true
 	case stuckOnPR(c):
-		return stateWords{Reason: stuckWords(notOpenWhy(c)), Short: stuckWords(tileReason(notOpenWhy(c))), Tone: toneDanger}, true
+		return stateWords{Reason: stuckWords(notOpenWhy(c)), Short: stuckWords(tileReason(notOpenWhy(c))), Stuck: tileReason(notOpenWhy(c)), Tone: toneDanger}, true
 	case c.Landing.asksPR() && (c.State == stateQueued || c.State == stateWorking):
 		doing := "opening the pull request"
 		if prIsOpen(c.PR) {
@@ -242,7 +237,7 @@ func (a *app) closedPRNode(id string, b Board, c Card) sdui.Node {
 	nodes := []sdui.Node{a.prHead(prName(p)+" was closed without a merge", a.prSince(p))}
 	nodes = append(nodes, a.saidNodes(p)...)
 	if !a.watches() {
-		shut := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/close", labelClosePR, ""), actionPRClose), sdui.VariantSecondary), "w")
+		shut := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/close", labelClosePR, ""), actionPRClose), sdui.VariantSecondary)
 		nodes = append(nodes, sdui.MutedText(a.prText(p, textNewAfter)))
 		nodes = append(nodes, prButtons(backPRButton(id, b, false), shut))
 	}
@@ -264,7 +259,7 @@ func (a *app) notOpenNode(ws, id string, b Board, c Card) sdui.Node {
 	retry := sdui.WithAction(sdui.Button(id+"/pr/retry", tryAgainLabel(len(same)+1), "arrow.clockwise"), actionPRRetry)
 	switch {
 	case fail != nil && fail.Kind == failOtherHost:
-		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. To land the card in "+landsIn(c, b)+" instead, change the merge settings and approve it again."))
+		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. To merge the card into "+landsIn(c, b)+" instead, change the merge settings and approve it again."))
 		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/merge", mergeLabel, mergeIcon), actionPRMerge), sdui.VariantPrimary), retry)
 	case fail != nil && mustAct(fail.Kind):
 		text := "You approved it, and that still counts."
@@ -450,7 +445,7 @@ func backPRButton(id string, b Board, primary bool) sdui.Node {
 	if primary {
 		variant = sdui.VariantPrimary
 	}
-	return sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/back", "Send back to "+roleTitle(b, to), "arrow.uturn.backward"), actionPRBack), variant), keySendBack)
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/back", "Send back to "+roleTitle(b, to), "arrow.uturn.backward"), actionPRBack), variant)
 }
 
 func (a *app) prAct(ctx context.Context, ev pluginsdk.UIEvent, c Card, action string, mac bool) (any, error) {

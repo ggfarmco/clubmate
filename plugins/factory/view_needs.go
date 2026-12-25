@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -19,20 +21,79 @@ const (
 
 	sideList    = ""
 	sidePreview = "preview"
+
+	textNoNeeds = "Nothing waits for you"
 )
 
-func (a *app) needsBody(ctx context.Context, ws string, needs []Need, mac bool) sdui.Node {
-	if !mac {
-		rows := a.needRows(ws, needs)
-		if len(rows) == 0 {
-			return sdui.Empty("Nothing waits for you")
-		}
-		return sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", rows, ""), actionOpen))
+func (a *app) needsView(ctx context.Context, ws, id string, mac bool) sdui.Node {
+	needs := a.needList(ws)
+	title, icon, n := nameNeeds, iconNeeds, len(needs)
+	if id == pageStuck {
+		title, icon, n = wordStuck, iconStuck, len(a.stuckCards(ws))
 	}
+	joins := 0
+	if id != pageStuck {
+		for _, b := range a.store.boards(ws) {
+			joins += len(a.waitingJoins(ws, b.ID))
+		}
+	}
+	header := sdui.Header(title, sdui.HeaderProps{Icon: icon, Meta: a.countLine(ws, n-joins, joins), Large: true})
+	return pageKeys(id, needsActions(a.pickedAskDoc(ws, id, mac)), sdui.VStack(header, a.needsBody(ctx, ws, id, needs, mac)))
+}
 
-	rows := a.listedNeeds(ws, needs)
+func (a *app) countLine(ws string, cards, joins int) string {
+	var parts []string
+	if cards > 0 {
+		parts = append(parts, countNoun(cards, "card"))
+	}
+	if joins > 0 {
+		parts = append(parts, countNoun(joins, "request")+" to join")
+	}
+	line := joinRow(parts...)
+	if line == "" || len(a.store.boards(ws)) < 2 {
+		return line
+	}
+	return line + " on all boards"
+}
+
+func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
+	if isDocAction(ev.Action) {
+		return a.docInNeeds(ctx, ev, mac)
+	}
+	switch ev.Action {
+	case actionPickNeed:
+		return nil, a.needsPick(ev.WorkspaceID, ev)
+	case actionOpenNeed:
+		return a.needsOpen(ctx, ev, mac)
+	case actionClose, actionKeep:
+		return nil, a.answerInNeeds(ctx, ev)
+	case actionBringBack:
+		return nil, a.bringBackInNeeds(ctx, ev)
+	case actionNoteOnly:
+		return nil, nil
+	}
+	if ev.Action == actionKey {
+		switch combo, _ := stringValue(ev.Value); combo {
+		case sdui.KeyTab:
+			return nil, a.needsTab(ctx, ev.WorkspaceID, id)
+		case "cmd+n":
+			return a.show(ctx, ev.WorkspaceID, pageIdea, mac)
+		}
+		return nil, nil
+	}
+	return nil, fmt.Errorf("unknown action %q", ev.Action)
+}
+
+func (a *app) needsBody(ctx context.Context, ws, id string, needs []Need, mac bool) sdui.Node {
+	rows := a.needsPageRows(ws, id, needs, mac)
 	if len(rows) == 0 {
-		return sdui.Empty("Nothing waits for you")
+		if id == pageStuck {
+			return sdui.Empty("No card is stuck")
+		}
+		return sdui.Empty(textNoNeeds)
+	}
+	if !mac {
+		return sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", rows, ""), actionOpen))
 	}
 	pick := slices.Clone(rows)
 	for i := range pick {
@@ -43,25 +104,113 @@ func (a *app) needsBody(ctx context.Context, ws string, needs []Need, mac bool) 
 	return sdui.Split("horizontal", sdui.Scroll(list), sdui.Scroll(a.needPreview(ctx, ws, needs, picked)))
 }
 
+func (a *app) needsPageRows(ws, id string, needs []Need, mac bool) []sdui.Item {
+	var rows []sdui.Item
+	switch {
+	case id == pageStuck:
+	case mac:
+		rows = a.listedNeeds(ws, needs)
+	default:
+		rows = a.needRows(ws, needs, false)
+	}
+	stuck := slices.DeleteFunc(a.stuckRows(ws, mac), func(it sdui.Item) bool {
+		return slices.ContainsFunc(rows, func(row sdui.Item) bool { return row.ID == it.ID })
+	})
+	if len(stuck) > 0 && id != pageStuck {
+		rows = append(rows, sdui.Item{ID: "stuck", Label: wordStuck, Section: true})
+	}
+	return append(rows, stuck...)
+}
+
+func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
+	rows := make([]sdui.Item, 0, len(needs))
+	for _, n := range needs {
+		target := a.cardTarget(ws, n.ID)
+		row := sdui.Item{ID: target, Label: n.Question, Excerpt: n.Title, Strong: true, Tone: toneWarning, Activity: pageActivity(target)}
+		word, asks := "", ""
+		if c, ok := a.store.card(ws, n.ID); ok {
+			word, row.Icon = a.needAction(ws, c)
+			asks = a.whoWaits(ws, c, n)
+		} else if _, j, ok := a.joinByNeed(ws, n.ID); ok {
+			word, row.Icon, asks, row.Avatar = labelCheck, iconJoin, accessWord(j.Level), avatarOf(j.Name, "")
+		} else {
+			continue
+		}
+		row.Detail = joinRow(asks, a.boardLabel(ws, n.Label), a.sinceText(n.Since))
+		if !mac {
+			row.Badge = word
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (a *app) stuckRows(ws string, mac bool) []sdui.Item {
+	var rows []sdui.Item
+	for _, s := range a.stuckCards(ws) {
+		target := a.cardTarget(ws, s.Card.ID)
+		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: pageActivity(target)}
+		row.Detail = joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))
+		if !mac {
+			row.Badge = labelOpen
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (a *app) whoWaits(ws string, c Card, n Need) string {
+	by, rule := a.needWords(ws, c, n)
+	return joinRow(n.Reply, by, rule)
+}
+
+func (a *app) boardLabel(ws, title string) string {
+	if len(a.store.boards(ws)) < 2 {
+		return ""
+	}
+	return title
+}
+
+func (a *app) sinceText(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return "since " + whenText(at, a.now())
+}
+
 func (a *app) pickedNeed(ws string, rows []sdui.Item) string {
 	if f := a.form(ws, pageNeeds); f.Kind == formPick && slices.ContainsFunc(rows, func(r sdui.Item) bool { return r.ID == f.Step }) {
 		return f.Step
 	}
-	return rows[0].ID
+	if i := slices.IndexFunc(rows, func(r sdui.Item) bool { return !r.Section }); i >= 0 {
+		return rows[i].ID
+	}
+	return ""
 }
 
-func (a *app) pickedNeedCard(ws string) string {
+func (a *app) pickedNeedCard(ws, id string) string {
 	needs := a.needList(ws)
-	rows := a.listedNeeds(ws, needs)
-	if len(rows) == 0 {
-		return ""
-	}
-	picked := a.pickedNeed(ws, rows)
+	picked := a.pickedNeed(ws, a.needsPageRows(ws, id, needs, true))
 	i := slices.IndexFunc(needs, func(n Need) bool { return a.cardTarget(ws, n.ID) == picked })
 	if i < 0 {
 		return ""
 	}
 	return needs[i].ID
+}
+
+func (a *app) pickedAskDoc(ws, id string, mac bool) string {
+	if !mac {
+		return ""
+	}
+	c, ok := a.store.card(ws, a.pickedNeedCard(ws, id))
+	if !ok {
+		return ""
+	}
+	if _, closing := a.closeAsk(ws, c); closing {
+		return ""
+	}
+	w, _, _ := a.docOnCard(ws, c)
+	return w.State
 }
 
 func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target string) sdui.Node {
@@ -71,27 +220,21 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		}
 		c, ok := a.store.card(ws, n.ID)
 		if !ok {
-			return needPreviewNode([]sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(n.Label), sdui.Text(n.Text + ".")}, target, labelCheck, iconJoin)
+			return needPreviewNode([]sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(joinRow(n.Label, a.sinceText(n.Since))), sdui.Text(n.Text + ".")}, target, labelCheck, iconJoin)
 		}
 		b, _ := a.store.board(ws, c.Board)
-		if r, ok := a.closingOf(ws, c.ID); ok && c.State == stateAsksYou {
-			return previewNode(n.Title, n.Label+keySeparator+a.waitingText(), a.closeNode(pageNeeds, c, r, false), target)
+		if r, ok := a.closeAsk(ws, c); ok {
+			return previewNode(n.Title, joinRow(a.boardLabel(ws, n.Label), a.sinceText(n.Since)), a.closeNode(pageNeeds, c, r, false), target)
 		}
+		about := joinRow(a.boardLabel(ws, n.Label), a.whoWaits(ws, c, n), a.sinceText(n.Since))
 		if w, _, ok := a.docOnCard(ws, c); ok {
-			state, _ := a.stateLine(ws, b, c)
-			return previewNode(n.Title, joinRow(a.boardLabel(ws, n), state), docBlock(pageNeeds+"/"+c.ID, w, true, true), target)
+			return previewNode(n.Title, about, docBlock(pageNeeds+"/"+c.ID, w, true, true), target)
 		}
-		body, text := []sdui.Node{sdui.StrongText(n.Title)}, ""
-		if board := a.boardLabel(ws, n); board != "" {
-			body = append(body, sdui.MutedText(board))
-		}
+		body, text := []sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(about)}, ""
 		if n.Kind == agentsapi.DecideQuestion || n.Kind == agentsapi.DecideYours {
 			text = strings.TrimPrefix(n.Text, onTheMac)
 		} else {
 			body = append(body, sdui.StrongText(n.Question))
-		}
-		if words, ok := a.cardWords(ws, c); ok {
-			body = append(body, sdui.MutedText(words.Line))
 		}
 		if sub := a.substituteLine(ws, c); sub != "" {
 			body = append(body, sdui.MutedText(sub))
@@ -118,7 +261,25 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 	if n, ok := a.answeredPreview(ws, target); ok {
 		return n
 	}
-	return sdui.Empty("Nothing waits for you")
+	for _, s := range a.stuckCards(ws) {
+		if a.cardTarget(ws, s.Card.ID) == target {
+			return a.stuckPreview(ws, s, target)
+		}
+	}
+	return sdui.Empty(textNoNeeds)
+}
+
+func (a *app) stuckPreview(ws string, s stuckOne, target string) sdui.Node {
+	reason := a.stuckReason(ws, s.Board, s.Card)
+	body := []sdui.Node{
+		sdui.StrongText(cardTitle(s.Card)),
+		sdui.MutedText(joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))),
+		sdui.WithTone(sdui.StrongText(reason), toneDanger),
+	}
+	if why := capital(shownWhy(s.On.Why)); why != "" && !strings.HasSuffix(reason, why) {
+		body = append(body, sdui.Markdown(why))
+	}
+	return needPreviewNode(body, target, labelOpenCard, "chevron.right")
 }
 
 func needPreviewNode(body []sdui.Node, target, word, icon string) sdui.Node {
@@ -157,8 +318,8 @@ func (a *app) needsOpen(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 	return nil, a.focusNode(ctx, ev.WorkspaceID, target, "form/code")
 }
 
-func (a *app) needsTab(ctx context.Context, ws string) error {
-	rows := a.listedNeeds(ws, a.needList(ws))
+func (a *app) needsTab(ctx context.Context, ws, id string) error {
+	rows := a.needsPageRows(ws, id, a.needList(ws), true)
 	if len(rows) == 0 || a.uiHost == nil {
 		return nil
 	}
@@ -169,5 +330,5 @@ func (a *app) needsTab(ctx context.Context, ws string) error {
 		node, side = needsPickList, sideList
 	}
 	a.setForm(ws, pageNeeds, pageForm{Kind: formPick, Step: picked, Side: side})
-	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(pageNeeds), node)
+	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), node)
 }

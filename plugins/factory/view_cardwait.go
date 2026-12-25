@@ -38,14 +38,12 @@ const (
 	labelWait     = "Wait for a card"
 	labelWaits    = "Waits for"
 	labelStart    = "Start now"
-	labelLand     = "Land now"
+	labelLand     = "Merge now"
 	labelChange   = "Change"
 	labelAdd      = "Add a card"
 	goesOnSoon    = "goes on soon"
 	headWaiting   = "Waiting for this card"
 	labelCardWait = "Waited for another card"
-	saveKeyLine   = "⌘↩ save · Esc cancel"
-	pickKeyLine   = "↑ ↓ pick · ↩ take the card · Esc cancel"
 )
 
 func (a *app) spotOf(ws string, b, at Board, on Card) waitSpot {
@@ -130,9 +128,6 @@ func (a *app) spotRow(ws string, s waitSpot, mac bool) sdui.Item {
 		text, icon, tone = "done", "checkmark", ""
 	case s.loud() == spotNeedsYou:
 		act, sign := a.needAction(ws, on)
-		if act == labelApprove {
-			act = labelApproveShort
-		}
 		text, icon, tone = joinRow(spotNeedsYou, act), sign, toneWarning
 		if a.watches() {
 			text, icon, tone = s.Asks, "clock", ""
@@ -237,7 +232,7 @@ func (a *app) goesOnText(ws string, b Board, c Card, held []CardWait) []string {
 	case approved(b, c) && endsOf(b, c) == endsPR:
 		return append(out, a.boardWords(ws, b).in("The pull request opens by itself when ")+done+".")
 	case approved(b, c):
-		return append(out, "Lands by itself when "+done+".")
+		return append(out, "Merges by itself when "+done+".")
 	}
 	return append(out, "Goes on by itself when "+done+".")
 }
@@ -318,7 +313,7 @@ func changeButton(id string, mac bool) sdui.Node {
 	if !mac {
 		return sdui.WithFill(sdui.WithVariant(button, sdui.VariantSecondary))
 	}
-	return sdui.WithHint(sdui.WithVariant(button, sdui.VariantGhost), keyWait)
+	return sdui.WithVariant(button, sdui.VariantGhost)
 }
 
 func (a *app) heldBlock(ws, id string, b Board, c Card, held []CardWait, mac bool) []sdui.Node {
@@ -384,8 +379,8 @@ func (a *app) startButton(ws, id string, b Board, c Card, held []CardWait) sdui.
 	names := numbersOf(held)
 	code := "code of " + orNumbers(held)
 	if endsOf(b, c) != endsPR {
-		return sdui.WithConfirmMessage(start(labelLand, ""), fmt.Sprintf("Land #%s without %s?", cardNo(c), names),
-			fmt.Sprintf("The card lands in %s at once. If its branch holds %s, that code lands too.", landsIn(c, b), code))
+		return sdui.WithConfirmMessage(start(labelLand, ""), fmt.Sprintf("Merge #%s without %s?", cardNo(c), names),
+			fmt.Sprintf("The card merges into %s at once. If its branch holds %s, that code is merged too.", landsIn(c, b), code))
 	}
 	w := a.boardWords(ws, b)
 	return sdui.WithConfirmMessage(start("Open "+w.Short+" now", ""), fmt.Sprintf("Open the %s without %s?", w.Short, names),
@@ -555,7 +550,7 @@ func (a *app) lostWaits(b Board, c Card) []string {
 		if w.End == waitGone {
 			what = "was deleted"
 		}
-		out = append(out, fmt.Sprintf("#%d %s at %s. This card was to land after it.", w.No, what, whenText(w.EndAt, a.now())))
+		out = append(out, fmt.Sprintf("#%d %s at %s. This card was to merge after it.", w.No, what, whenText(w.EndAt, a.now())))
 	}
 	return out
 }
@@ -587,14 +582,14 @@ func (a *app) blockedColumn(ws string, b Board, in []Card) ([]sdui.BoardGroup, [
 			waiting = append(waiting, c)
 		}
 	}
-	if len(broken) == 0 {
-		return nil, waiting
+	in = append(broken, waiting...)
+	if len(broken) == 0 || len(waiting) == 0 {
+		return nil, in
 	}
-	groups := []sdui.BoardGroup{{ID: groupStuck, Title: wordStuck, Count: len(broken)}}
-	if len(waiting) > 0 {
-		groups = append(groups, sdui.BoardGroup{ID: groupWaiting, Title: "Waiting for a card", Count: len(waiting)})
-	}
-	return groups, append(broken, waiting...)
+	return []sdui.BoardGroup{
+		{ID: groupStuck, Title: wordStuck, Count: len(broken)},
+		{ID: groupWaiting, Title: "Waiting for a card", Count: len(waiting)},
+	}, in
 }
 
 func (a *app) waitLinks(ws string, cards map[string]bool) (linked []Card, ended bool) {
@@ -630,7 +625,7 @@ func (a *app) yesGoneNode(ws string, b Board, g YesGone, at time.Time) sdui.Node
 	nodes := []sdui.Node{
 		sdui.Markdown(fmt.Sprintf("**Sent back from %s to %s** · %s", titleOfStep(b, g.From), longStep(b, g.To), whenText(at, a.now()))),
 		sdui.Text(g.Why),
-		sdui.MutedText(fmt.Sprintf("%s was for landing after #%d, so it no longer counts.", approval, g.No)),
+		sdui.MutedText(fmt.Sprintf("%s was for merging after #%d, so it no longer counts.", approval, g.No)),
 	}
 	if route := mainRoute(b); slices.Contains(route, g.To) && slices.Contains(route, g.From) {
 		from, to := slices.Index(route, g.To)+1, slices.Index(route, g.From)

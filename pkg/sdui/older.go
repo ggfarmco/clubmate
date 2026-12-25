@@ -7,7 +7,7 @@ import (
 
 const NewerProp = "newer"
 
-var typesAfterStore = []string{"route", "timebar", "cardpaths", "parts", "shots", "decision", "timedays"}
+var typesAfterStore = []string{"route", "timebar", "cardpaths", "parts", "shots", "decision", "timedays", "ask"}
 
 type NewerNode struct {
 	Type     string         `json:"type"`

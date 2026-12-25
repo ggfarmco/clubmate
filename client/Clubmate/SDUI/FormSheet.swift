@@ -33,6 +33,7 @@ struct FormSheetHost: View {
                     .environment(\.composerDrafts, drafts)
                     .environment(\.theme, theme)
                     .environment(\.formSheet, true)
+                    .environment(\.keysRefocus, nil)
                     .environment(\.formSheetRoom, room)
                     .background(SheetWindowTag(id: Self.windowID) { room = $0 })
             }

@@ -26,21 +26,24 @@ struct KeysNodeView: View {
         SDUIChildren(node: node)
             .environment(\.keysFocused, focused)
             .environment(\.keysRefocus, KeysRefocus { focused = true })
-            .environment(\.keysHints, node.string("hints"))
+            .environment(\.keysPane, pane)
+            .environment(\.quietKeys, node.bool("quiet") == true)
             .environment(\.keysHandle, { handle($0) })
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { focused = true })
             .keyMonitor(active: focused, handle: handle)
-            .reportsFocus((GraphViews.shared.hints(header, dispatch) ?? node.string("hints")).map(FocusedPane.keys) ?? .openItems, focused)
-            .onChange(of: paneFocused, initial: true) { _, value in
-                if value, node.bool("pane") == true, focusOwner == nil || focusOwner == node.id { focused = true }
+            .reportsFocus(GraphViews.shared.pane(header, dispatch) ?? pane ?? .openItems, focused)
+            .onChange(of: PaneClaim(focused: paneFocused, page: node.id), initial: true) { _, claim in
+                if claim.focused, node.bool("pane") == true, focusOwner == nil || focusOwner == node.id { focused = true }
             }
             .onFocusPending(router, initial: true) {
                 if let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true { focused = true }
             }
     }
+
+    private var pane: FocusedPane? { node.string("hints").map { .keys($0, entries: node.keyEntries()) } }
 
     private func handle(_ event: NSEvent) -> Bool {
         guard chatKeys?.held != true else { return false }
@@ -57,6 +60,17 @@ struct KeysNodeView: View {
     }
 }
 
+private struct PaneClaim: Equatable {
+    let focused: Bool
+    let page: String?
+}
+
+enum KeysScope {
+    static func owns(_ combo: KeyCombo?, inside: Bool, focused: Bool) -> Bool {
+        !inside || combo?.bare != true || focused
+    }
+}
+
 struct KeysRefocus {
     let take: @MainActor () -> Void
 }
@@ -64,6 +78,8 @@ struct KeysRefocus {
 extension EnvironmentValues {
     @Entry var keysFocused = false
     @Entry var keysRefocus: KeysRefocus?
-    @Entry var keysHints: String?
+    @Entry var keysPane: FocusedPane?
+    @Entry var quietKeys = false
+    @Entry var formAnchor: String?
     @Entry var keysHandle: (@MainActor (NSEvent) -> Bool)?
 }

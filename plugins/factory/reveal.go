@@ -20,7 +20,7 @@ var (
 	errRevealTarget   = errors.New("invalid_params: give either card or page")
 	errRevealPage     = errors.New("invalid_params: page is not a Factory page id")
 
-	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|link|day|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal|move|server|day|daytalk|daytidy):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
+	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|link|day|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal|move|server|day|daytalk|daytidy|timeline|text|steps|spend):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
 )
 
 type revealArgs struct {

@@ -11,8 +11,9 @@ struct CardPathsNodeView: View {
     @State private var hoveredCard: String?
     @FocusState private var focused: Bool
     @Environment(\.keysFocused) private var keysFocused
-    @Environment(\.keysHints) private var keysHints
+    @Environment(\.keysPane) private var keysPane
     @Environment(\.keysHandle) private var keysHandle
+    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.openActivity) private var openActivity
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
@@ -66,7 +67,7 @@ struct CardPathsNodeView: View {
         .focusEffectDisabled()
         .focused($focused)
         .keyMonitor(active: focused) { handle($0, paths: paths, open: open, pick: pick) }
-        .reportsFocus(keysHints.map(FocusedPane.keys) ?? .list, focused)
+        .reportsFocus(keysPane ?? .list, focused)
         .onChange(of: keysFocused, initial: true) { _, value in
             if value { focused = true }
         }
@@ -126,7 +127,7 @@ struct CardPathsNodeView: View {
     }
 
     private func handle(_ event: NSEvent, paths: SDUICardPaths, open: Bool, pick: SDUIPathPick?) -> Bool {
-        if CardPathsKeys.folds(event, slot: dispatch.slot) {
+        if !quietKeys, CardPathsKeys.folds(event, slot: dispatch.slot) {
             toggle()
             return true
         }

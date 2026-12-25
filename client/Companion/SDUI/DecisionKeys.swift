@@ -92,8 +92,13 @@ private final class KeyCatcherView: UIView {
     private var combos: [String] = []
     private var given: [UIKeyCommand] = []
     private weak var owner: UIViewController?
+    private let noKeyboard = UIView()
+    private var retaking: Task<Void, Never>?
+
+    private static let pause = Duration.milliseconds(300)
 
     override var canBecomeFirstResponder: Bool { listens }
+    override var inputView: UIView? { noKeyboard }
 
     func listen(_ on: Bool, settled: Bool) {
         guard listens != on || self.settled != settled else { return }
@@ -117,6 +122,26 @@ private final class KeyCatcherView: UIView {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let rest = presses.filter { item in item.key.flatMap(DecisionKey.init).map { press?($0) == true } != true }
         if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        if gave, listens { retake() }
+        return gave
+    }
+
+    private func retake() {
+        retaking?.cancel()
+        retaking = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: Self.pause)
+                guard !Task.isCancelled, let self, listens, let window, !isFirstResponder else { return }
+                if !(UIResponder.first is UITextInput), window.rootViewController?.presentedViewController == nil {
+                    becomeFirstResponder()
+                    return
+                }
+            }
+        }
     }
 
     private func take() {

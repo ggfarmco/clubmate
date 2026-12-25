@@ -97,7 +97,7 @@ func (a *app) waitFormNode(ws, id string, b Board, c Card, f pageForm, mac bool)
 		if !mac {
 			return sdui.WithFill(main)
 		}
-		return sdui.WithGap(sdui.HStack(main, sdui.WithHint(sdui.WithVariant(cancel, sdui.VariantGhost), "esc")), buttonGap)
+		return sdui.WithGap(sdui.HStack(main, sdui.WithVariant(cancel, sdui.VariantGhost)), buttonGap)
 	}
 	title := func(text string) []sdui.Node {
 		if !mac {

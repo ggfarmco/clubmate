@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/pkg/boardwire"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -50,7 +49,6 @@ const (
 	textGone = "This page is gone"
 
 	keySeparator = " · "
-	keysSuffix   = " · ⌘/ all keys"
 
 	renderTimeout = 5 * time.Second
 	readTimeout   = 4 * time.Second
@@ -193,21 +191,21 @@ func pageOf(id string) (kind, ref string) {
 	case "morning", "mine":
 		return pageNeeds, ""
 	}
-	if strings.HasPrefix(id, "morning?") {
+	if strings.HasPrefix(id, "morning?") || strings.HasPrefix(id, pageNeeds+"?") {
 		return pageNeeds, ""
 	}
 	kind, ref, ok := strings.Cut(id, ":")
 	if !ok || ref == "" {
 		return "", ""
 	}
-	if base, _, _ := strings.Cut(ref, "?"); kind != kindCard && derivedBoard(base) {
+	if base, _, _ := strings.Cut(ref, "?"); !onCardKind(kind) && derivedBoard(base) {
 		return "", ""
 	}
 	if kind == kindCard && dayretro.IsDay(ref) {
 		return kindDay, ref
 	}
 	switch kind {
-	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindMove, kindServer, kindDay, kindDayTalk, kindDayTidy:
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindMove, kindServer, kindDay, kindDayTalk, kindDayTidy, kindTimeline, kindText, kindSteps, kindSpend:
 		return kind, ref
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")
@@ -304,7 +302,7 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 	kind, ref := pageOf(id)
 	switch kind {
 	case pageNeeds:
-		return a.needsView(ctx, ws, mac)
+		return a.needsView(ctx, ws, id, mac)
 	case kindBoard:
 		return a.boardView(ws, ref, mac)
 	case kindCard:
@@ -314,7 +312,7 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 	case kindJournal:
 		return a.journalView(ws, id, ref, mac)
 	case pageIdea:
-		return a.ideaView(ws, id)
+		return a.ideaView(ctx, ws, id, mac)
 	case kindTeam:
 		return a.teamView(ws, id, ref, mac)
 	case kindAgent:
@@ -335,117 +333,64 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 		return a.dayTalkView(ctx, ws, id, ref, mac)
 	case kindDayTidy:
 		return a.dayTidyView(ctx, ws, id, ref, mac)
+	case kindTimeline:
+		return a.timelineView(ws, id, ref, mac)
+	case kindText:
+		return a.cardTextView(ws, id, ref, mac)
+	case kindSteps:
+		return a.stepsView(ws, id, ref, mac)
+	case kindSpend:
+		return a.boardSpendView(ws, id, ref, mac)
 	}
 	return sdui.Empty(textGone)
 }
 
-func pageKeys(id string, keys []string, hints string, child sdui.Node) sdui.Node {
-	n := sdui.WithPaneFocus(sdui.Keys(id+"/"+keysNode, keys, child))
+func pageKeys(id string, actions []pageAction, child sdui.Node) sdui.Node {
+	hints := map[string]string{}
+	for _, x := range actions {
+		for _, node := range x.Nodes {
+			hints[id+node] = x.Combos[0]
+		}
+		if x.Tab != "" {
+			hints[x.Tab] = x.Combos[0]
+		}
+	}
+	pressed := pressedCombos(actions)
+	n := sdui.Keys(id+"/"+keysNode, pressed, withHints(child, hints))
+	if len(pressed) > 0 {
+		n = sdui.WithPaneFocus(n)
+	}
 	n.Props["action"] = actionKey
-	n.Props["hints"] = hints
+	n.Props["hints"] = actionHints(actions)
+	return sdui.WithKeyEntries(n, keyEntries(actions), true)
+}
+
+func keyEntries(actions []pageAction) []sdui.KeyEntry {
+	out := make([]sdui.KeyEntry, len(actions))
+	for i, x := range actions {
+		out[i] = sdui.KeyEntry{Keys: x.Combos, Label: x.Label}
+	}
+	return out
+}
+
+func withHints(n sdui.Node, hints map[string]string) sdui.Node {
+	if combo, ok := hints[n.ID]; ok && n.Type == "button" && n.Props["shortcut"] == nil {
+		n = sdui.WithHint(n, combo)
+	}
+	if items, ok := n.Props["items"].([]sdui.Item); ok && n.Type == "tabs" {
+		items = slices.Clone(items)
+		for i := range items {
+			items[i].Hint = hints[items[i].ID]
+		}
+		n.Props = maps.Clone(n.Props)
+		n.Props["items"] = items
+	}
+	children := slices.Clone(n.Children)
+	for i, c := range children {
+		children[i] = withHints(c, hints)
+	}
+	n.Children = children
 	return n
-}
-
-func (a *app) keyLine(ws, id string) string {
-	if v := a.viewerOf(ws, id); v != nil {
-		return watchedKeyLine(v.keyLine(ws, id), id)
-	}
-	if board := a.pageBoard(ws, id); board != "" && !a.watches() && a.stoppedHere(ws, board) {
-		return watchedKeyLine(a.boardKeyLine(ws, id), id)
-	}
-	return a.boardKeyLine(ws, id)
-}
-
-func watchedKeyLine(line, id string) string {
-	if kind, _ := pageOf(id); kind == kindTeam {
-		return watchedTeamLine
-	}
-	return watchedLine(line)
-}
-
-func (a *app) boardKeyLine(ws, id string) string {
-	if w := a.linkOf(ws, id); w != nil {
-		if w.status().State == boardwire.MemberWaiting {
-			return waitKeyLine
-		}
-		return ""
-	}
-	kind, ref := pageOf(id)
-	switch kind {
-	case kindCard:
-		card, _ := pageQuery(ref)
-		return a.cardKeyText(ws, card, a.cardLineKeys(ws, id, ref))
-	case kindGate:
-		return a.gateLine(ws, ref)
-	case kindJournal:
-		_, q := pageQuery(ref)
-		return journalKeyLine(journalFilterOf(q))
-	case kindHowto:
-		if b, ok := a.store.board(ws, viewBoard(id)); ok {
-			return howtoKeyLine(b, a.form(ws, id).Kind)
-		}
-	case kindAgent:
-		return a.profileLine(ws, id, ref)
-	case kindMove:
-		return a.moveLine(ws, ref)
-	case kindDay:
-		return a.dayKeyLine(ws, ref)
-	case kindDayTalk:
-		return a.dayTalkLine(ws, ref)
-	case kindTeam:
-		if b, ok := a.store.board(ws, viewBoard(id)); ok {
-			f := a.teamForm(ws, id, ref, b, true)
-			if f.Done != "" {
-				return closeKeyLine
-			}
-			return teamKeyLine(b, f)
-		}
-	}
-	return macKeyLine(id)
-}
-
-func macKeyLine(id string) string {
-	kind, _ := pageOf(id)
-	switch kind {
-	case pageNeeds:
-		return needsKeyHints
-	case kindBoard:
-		return boardKeyLine
-	case kindCard:
-		return cardKeyLine
-	case kindGate:
-		return gateKeyLine
-	case kindAgent:
-		return profileKeyLine
-	case kindHowto:
-		return newBoardKeyLine
-	case pageIdea:
-		return ideaKeyLine
-	case pageLink:
-		return linkKeyLine
-	case kindServer:
-		return backKeyLine
-	case kindDayTidy:
-		return dayTidyKeyLine
-	}
-	return ""
-}
-
-func shortKeyLine(line string) string {
-	parts := strings.Split(line, keySeparator)
-	short := parts[:min(2, len(parts))]
-	if i := slices.IndexFunc(parts, func(p string) bool { return strings.HasPrefix(p, "Esc ") }); i >= 0 {
-		short = []string{parts[0], parts[i]}
-	}
-	return strings.Join(short, keySeparator) + keysSuffix
-}
-
-func withKeyLine(n sdui.Node, line string) (sdui.Node, bool) {
-	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
-		children[i].Props["keys"] = line + keysSuffix
-		children[i].Props["keysShort"] = shortKeyLine(line)
-		return children
-	})
 }
 
 func (a *app) startScreens() {
@@ -618,10 +563,10 @@ func (a *app) showsClock(ws, id string) bool {
 	kind, ref := pageOf(id)
 	base, _ := pageQuery(ref)
 	switch kind {
-	case kindCard:
+	case kindCard, kindTimeline, kindSteps:
 		c, ok := a.store.card(ws, base)
 		return ok && runs(c)
-	case kindJournal:
+	case kindJournal, kindSpend:
 		return slices.ContainsFunc(a.store.cards(ws, base), runs)
 	case kindDay, kindDayTalk:
 		d, ok := a.dayOf(ws, base)
@@ -639,13 +584,13 @@ func (s scope) covers(id string) bool {
 	kind, ref := pageOf(id)
 	base, _ := pageQuery(ref)
 	switch kind {
-	case kindCard:
+	case kindCard, kindTimeline, kindText, kindSteps:
 		return s.cards[base] || s.lines[base] != ""
 	case kindMove:
 		return s.boards[base] || base == boardNew && len(s.boards) > 0
 	case kindBoard:
 		return s.boards[base] || slices.Contains(slices.Collect(maps.Values(s.lines)), base)
-	case kindTeam, kindHowto, kindJournal, kindServer:
+	case kindTeam, kindHowto, kindJournal, kindSpend, kindServer:
 		return s.boards[base]
 	case kindGate:
 		board, _, _ := strings.Cut(base, ":")
@@ -696,15 +641,7 @@ func (a *app) renderView(ctx context.Context, ws, id string) {
 }
 
 func (a *app) drawView(ctx context.Context, ws, id string) {
-	node, _ := withViews(a.readPage(ctx, ws, id))
-	if line := pageKeyLine(a.keyLine(ws, id), node, id); line != "" {
-		node, _ = withKeyLine(node, line)
-	}
-	if isDetail(id) && a.pageExists(ws, id) {
-		if _, name := a.back(ws, id); name != "" {
-			node, _ = withBack(node, id, name)
-		}
-	}
+	node := a.withPlaces(ws, id, a.readPage(ctx, ws, id))
 	raw, err := json.Marshal(node)
 	if err != nil {
 		logUI("encode page "+id, err)
@@ -727,6 +664,16 @@ func (a *app) drawView(ctx context.Context, ws, id string) {
 	a.ui.mu.Lock()
 	a.ui.pages(ws).sent[slot] = sum
 	a.ui.mu.Unlock()
+}
+
+func (a *app) withPlaces(ws, id string, node sdui.Node) sdui.Node {
+	node, _ = withViews(node)
+	if isDetail(id) && a.pageExists(ws, id) {
+		if _, name := a.back(ws, id); name != "" {
+			node, _ = withBack(node, id, name)
+		}
+	}
+	return node
 }
 
 func (a *app) readPage(ctx context.Context, ws, id string) sdui.Node {
@@ -797,10 +744,14 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	a.ui.mu.Lock()
 	p := a.ui.pages(s.Workspace)
 	p.views, p.behind = front, behind
-	if !slices.ContainsFunc(front, isNeeds) {
+	seen := make([]string, 0, len(front))
+	for _, id := range front {
+		seen = append(seen, p.hist.under(id))
+	}
+	if !slices.ContainsFunc(seen, isNeeds) {
 		p.answered = nil
 	}
-	maps.DeleteFunc(p.docs, func(id string, _ askDocSeen) bool { return !keep[viewSlot(id)] })
+	maps.DeleteFunc(p.docs, func(id string, _ askDocSeen) bool { return !keep[viewSlot(id)] && !slices.Contains(seen, id) })
 	var gone []string
 	for slot := range p.sent {
 		if !keep[slot] {
@@ -1007,6 +958,12 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		if combo, _ := stringValue(ev.Value); viewKeyTarget(combo, board) != "" {
 			return a.show(ctx, ev.WorkspaceID, viewKeyTarget(combo, board), mac)
 		}
+	case board != "":
+		if b, ok := a.store.board(ev.WorkspaceID, board); ok {
+			if out, handled, err := a.boardMenuAct(ctx, ev, id, ev.Action, b, mac); handled {
+				return out, err
+			}
+		}
 	}
 	switch kind {
 	case kindBoard:
@@ -1030,7 +987,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 	case pageIdea:
 		return a.ideaAct(ctx, ev, id, mac)
 	case pageNeeds:
-		return a.needsAct(ctx, ev, mac)
+		return a.needsAct(ctx, ev, id, mac)
 	case pageLink:
 		return a.linkAct(ctx, ev, id, mac)
 	case kindMove, kindServer:
@@ -1043,6 +1000,14 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.dayTalkAct(ctx, ev, id, ref, mac)
 	case kindDayTidy:
 		return a.dayTidyAct(ctx, ev, id, ref, mac)
+	case kindTimeline:
+		return a.timelineAct(ctx, ev, id, ref, mac)
+	case kindText:
+		return a.cardTextAct(ctx, ev, id, ref, mac)
+	case kindSteps:
+		return a.stepsAct(ctx, ev, id, ref, mac)
+	case kindSpend:
+		return a.boardSpendAct(ctx, ev, id, ref, mac)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }
@@ -1095,14 +1060,17 @@ func (a *app) openStep(ctx context.Context, ev pluginsdk.UIEvent, page string, m
 
 func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {
 	a = a.root()
+	from, _ := ctx.Value(originKey{}).(string)
 	a.openAnew(ws, target)
+	if target == pageIdea {
+		a.presetIdea(ws, from)
+	}
 	if !mac {
 		return openPage(target), nil
 	}
 	if a.uiHost == nil {
 		return nil, nil
 	}
-	from, _ := ctx.Value(originKey{}).(string)
 	a.push(ws, from, target)
 	return nil, a.display(ctx, ws, target)
 }
@@ -1161,6 +1129,17 @@ func (a *app) setForm(ws, id string, f pageForm) {
 		return
 	}
 	a.ui.pages(ws).forms[id] = f
+}
+
+func (a *app) dropForm(ws, id, kind string) bool {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	forms := a.ui.pages(ws).forms
+	if f, ok := forms[id]; !ok || f.Kind != kind {
+		return false
+	}
+	delete(forms, id)
+	return true
 }
 
 func (a *app) form(ws, id string) pageForm {

@@ -464,12 +464,28 @@ struct KeysNode: View {
     let context: SDUIContext
     @State private var typing = false
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var quiet: Bool { node.bool("quiet") == true }
 
     private var keys: Set<Character> {
         Set((node.props["keys"]?.arrayValue ?? []).compactMap { $0.stringValue?.first })
     }
 
     var body: some View {
+        if quiet {
+            SDUIChildren(node: node, context: context)
+                .environment(\.sduiKeys, node)
+                .environment(\.sduiQuiet, true)
+                .background {
+                    if PadLayout.on(sizeClass) { PageShortcuts(node: node, context: context) }
+                }
+        } else {
+            typed
+        }
+    }
+
+    private var typed: some View {
         SDUIChildren(node: node, context: context)
             .environment(\.sduiKeysTyping, $typing)
             .environment(\.sduiKeys, node)

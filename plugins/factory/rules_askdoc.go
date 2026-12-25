@@ -117,29 +117,6 @@ func (in lineInput) doc(w agentsapi.AskWait) lineWords {
 	return line
 }
 
-func docKeyLine(state string) string {
-	switch keys := docKeys(state); {
-	case keys == "":
-		return cardKeyLine
-	case state == agentsapi.AskWaitNone:
-		return keys + " · Esc back"
-	default:
-		return joinRow(keys, cardKeyLine)
-	}
-}
-
-func docKeys(state string) string {
-	switch state {
-	case agentsapi.AskWaitWaits:
-		return "⌥Q open the doc"
-	case agentsapi.AskWaitHeld:
-		return "⌘Z undo"
-	case agentsapi.AskWaitNone:
-		return "⌥1 ask again · ⌥2 answer here"
-	}
-	return ""
-}
-
 func docCount(w agentsapi.AskWait) string {
 	text := fmt.Sprintf("**%d of %d answered**", w.Answered, w.Questions)
 	if w.Carried > 0 {

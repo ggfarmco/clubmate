@@ -35,11 +35,6 @@ const (
 	saidPrefix     = "said:"
 
 	iconExperts = "person.2"
-
-	seatHints   = "J K expert · ↩ open or fold the opinion · X continue without the expert · O its session · V decide the vote yourself · "
-	withoutLine = "⌘↩ continue · Esc cancel"
-
-	voterHint = "J K voter · ↩ open or fold the vote · "
 )
 
 var errNoSeat = errors.New("this expert is not on the card any more")
@@ -50,7 +45,6 @@ type opinionsView struct {
 	all   []*council
 	at    string
 	asks  string
-	send  string
 	picks []string
 	row   seat
 	retry bool
@@ -64,14 +58,6 @@ func (c Card) shownCouncils() []*council {
 
 func (c Card) noOpinions() bool {
 	return c.council != nil && c.council.Over && c.council.Step == c.Step && c.State == stateBlocked
-}
-
-func (v opinionsView) shown() []string {
-	ids := make([]string, 0, len(v.all))
-	for _, k := range v.all {
-		ids = append(ids, k.ID)
-	}
-	return ids
 }
 
 func (v opinionsView) of(node string) *council {
@@ -105,11 +91,6 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 		}
 		if q, ok := seatQuestion(c, reqs); ok {
 			v.asks = v.k.seatOf(q.Run).Role
-		}
-		if w, _, ok := a.docOnCard(ws, c); ok {
-			v.send = docKeys(w.State)
-		} else if q, ok := a.cardQuestion(ws, c.ID); ok && a.asksNow(ws, c) {
-			v.send = questionKeys(q)
 		}
 		if a.form(ws, id).Kind == formReview {
 			v.picks = nil
@@ -205,9 +186,9 @@ func (k *council) busySeats(words func([]busyAgent) string) map[string]string {
 	return busy
 }
 
-func (a *app) councilWords(ws string, b Board, c Card) *lineWords {
+func (a *app) councilWords(b Board, c Card) *lineWords {
 	shown := c.shownCouncils()
-	if len(shown) == 0 || shown[0].Closed || a.asksNow(ws, c) {
+	if len(shown) == 0 || shown[0].Closed {
 		return nil
 	}
 	w := shown[0].headline(b, c, shown[0].busySeats(waitsWords), a.now())
@@ -223,7 +204,7 @@ func (v opinionsView) lineActs(id string, c Card, keys bool) []sdui.Node {
 		}
 		return []sdui.Node{again}
 	case v.k != nil && v.k.Kind == councilVotes && c.live(v.k):
-		return []sdui.Node{sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decide", "Decide it yourself…", ""), actionVoteDecide), sdui.VariantSecondary), "v")}
+		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decide", "Decide it yourself…", ""), actionVoteDecide), sdui.VariantSecondary)}
 	}
 	return nil
 }
@@ -386,50 +367,11 @@ func (a *app) openSeat(ctx context.Context, ev pluginsdk.UIEvent, s seat, mac bo
 	return a.openSession(ctx, ev, mac)
 }
 
-func (v opinionsView) keys(form string) []string {
+func (v opinionsView) keyed() councilKeyFacts {
 	if len(v.picks) == 0 {
-		return nil
+		return councilKeyFacts{}
 	}
-	keys := []string{"j", "k", "down", "up"}
-	if v.at != "" {
-		keys = append(keys, "return")
-	}
-	if v.row.Run != "" {
-		keys = append(keys, "o")
-	}
-	if form != "" {
-		return keys
-	}
-	if v.live() && v.at != "" && v.row.Open() {
-		keys = append(keys, "x")
-	}
-	if v.live() && v.k.Kind == councilVotes {
-		keys = append(keys, "v")
-	}
-	if v.retry {
-		keys = append(keys, "cmd+return")
-	}
-	return keys
-}
-
-func (v opinionsView) line() string {
-	parts := []string{"j k expert", "↩ open or fold"}
-	if v.retry {
-		parts = append([]string{"⌘↩ try again"}, parts...)
-	}
-	if v.send != "" {
-		parts = append([]string{v.send}, parts...)
-	}
-	if v.live() && v.at != "" && v.row.Open() {
-		parts = append(parts, "X continue without")
-	}
-	switch {
-	case v.live() && v.k.Kind == councilVotes:
-		parts = append(parts, "V decide it yourself")
-	case v.row.Run != "":
-		parts = append(parts, "O session")
-	}
-	return strings.Join(append(parts, "T thread", "Esc back"), keySeparator)
+	return councilKeyFacts{Picks: true, Votes: v.k.Kind == councilVotes, At: v.at != "", Run: v.row.Run != "", Open: v.row.Open(), Live: v.live(), Retry: v.retry}
 }
 
 func (a *app) opinionsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, combo string, mac bool) (out any, handled bool, err error) {
@@ -439,7 +381,7 @@ func (a *app) opinionsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, 
 	ws := ev.WorkspaceID
 	b, _ := a.store.board(ws, c.Board)
 	v := a.opinionsOf(ws, id, b, c, mac)
-	if !slices.Contains(v.keys(a.form(ws, id).Kind), combo) {
+	if !slices.Contains(pressedCombos(councilActions(v.keyed(), a.form(ws, id).Kind == "")), combo) {
 		return nil, false, nil
 	}
 	switch combo {
@@ -477,18 +419,12 @@ func (a *app) withoutForm(id string, b Board, c Card, pick string) sdui.Node {
 	return sdui.Form(id+"/form", sdui.StrongText(title), sdui.MutedText(message), sdui.WithGap(sdui.HStack(yes, cancel), buttonGap))
 }
 
-func (a *app) councilRows(ws, id string, b Board, c Card, mark Entry, shown []string) []sdui.Item {
+func (a *app) councilRows(ws, id string, b Board, c Card, mark Entry) []sdui.Item {
 	row := a.eventRow(ws, b, mark)
 	said := slices.DeleteFunc(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), func(e Entry) bool {
 		return e.Council != mark.Council || !councilSays(e)
 	})
-	if !slices.Contains(shown, mark.Council) {
-		return append([]sdui.Item{row}, a.saidRows(ws, id, b, said, mark.Council)...)
-	}
-	if n := len(said); row.Label == headFinished && n > 0 {
-		row.Detail = stepName(b, mark.Step) + " has " + countNoun(n, "opinion") + "."
-	}
-	return []sdui.Item{row}
+	return append([]sdui.Item{row}, a.saidRows(ws, id, b, said, mark.Council)...)
 }
 
 func quietEntry(e Entry) bool {

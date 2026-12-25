@@ -131,6 +131,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let menu: [SDUIMenuEntry]
     public let truncate: SDUITruncate
     public let shortcut: String?
+    public let hint: String?
     public let caption: String?
     public let section: Bool
     public let disabled: Bool
@@ -178,6 +179,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         menu = fields["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
         truncate = fields["truncate"]?.stringValue.flatMap(SDUITruncate.init) ?? .tail
         shortcut = fields["shortcut"]?.stringValue
+        hint = fields["hint"]?.stringValue
         caption = excerpt == nil ? fields["caption"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } : nil
         section = fields["section"]?.boolValue ?? false
         disabled = fields["disabled"]?.boolValue ?? false
@@ -339,6 +341,46 @@ public struct SDUIHeaderState: Sendable, Equatable {
         self.place = place
         text = fields["text"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         tone = fields["tone"]?.stringValue
+    }
+}
+
+public struct SDUIKeyEntry: Sendable, Equatable {
+    public let keys: [String]
+    public let label: String
+
+    init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let label = fields["label"]?.stringValue, !label.isEmpty,
+              let keys = fields["keys"]?.arrayValue?.compactMap(\.stringValue), !keys.isEmpty else { return nil }
+        self.keys = keys
+        self.label = label
+    }
+}
+
+public struct SDUIMenuWords: Sendable, Equatable {
+    public let label: String
+    public let detail: String?
+    public let checked: Bool?
+    public let group: String?
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let label = fields["label"]?.stringValue, !label.isEmpty else { return nil }
+        self.label = label
+        detail = fields["detail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        checked = fields["checked"]?.boolValue
+        group = fields["group"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
+extension Sequence {
+    public func menuGroups(_ word: (Element) -> String?) -> [[Element]] {
+        var order: [String?] = []
+        var groups: [String?: [Element]] = [:]
+        for entry in self {
+            let group = word(entry)
+            if groups[group] == nil { order.append(group) }
+            groups[group, default: []].append(entry)
+        }
+        return order.compactMap { groups[$0] }
     }
 }
 
@@ -1182,11 +1224,21 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots", "decision", "timedays"]
+    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots", "decision", "timedays", "ask"]
 
     public var newest: SDUINode {
         guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }
         return SDUINode(type: type, id: id, props: newer["props"]?.objectValue ?? [:], children: newer["children"]?.arrayValue?.compactMap(SDUINode.init) ?? [])
+    }
+
+    public var askForm: SDUINode? {
+        type == "ask" ? SDUINode(type: "form", id: id, props: props, children: children) : nil
+    }
+
+    public var menuWords: SDUIMenuWords? { SDUIMenuWords(props["menu"]) }
+
+    public func keyEntries() -> [SDUIKeyEntry] {
+        props["entries"]?.arrayValue?.compactMap(SDUIKeyEntry.init) ?? []
     }
 
     public func routeSteps() -> [SDUIRouteStep] {

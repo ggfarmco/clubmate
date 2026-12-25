@@ -47,6 +47,8 @@ const (
 	rowStages = "stages"
 	rowSeats  = "seats"
 
+	rowProblems = "problems"
+
 	columnAgent  = "agent"
 	columnBefore = "before"
 	columnNow    = "now"
@@ -56,16 +58,14 @@ const (
 	roleParam    = "role"
 
 	phoneForm    = "phone/"
-	shownAgents  = 5
+	shownTopics  = 4
 	dayRowChars  = 160
 	mostDays     = 60
 	keptDays     = 4
 	dayDetailGap = 10
-
-	dayKeyHints = "j/k row · ↩ open or fold · T discussion · [ older day · ] newer day · U undo the cleanup · R run the cleanup · ⌘N new card or idea"
 )
 
-var dayKeys = []string{"j", "k", "down", "up", "return", "t", "r", "[", "]", "cmd+n"}
+var dayFolds = []string{rowMore, rowStages, rowSeats, rowProblems}
 
 type dayDraft struct {
 	Open   string
@@ -259,10 +259,6 @@ func dayHeader(title, icon, meta string) sdui.Node {
 	return sdui.WithInline(sdui.Header(title, sdui.HeaderProps{Icon: icon, Meta: meta, Large: true}))
 }
 
-func dayBody(nodes ...sdui.Node) sdui.Node {
-	return sdui.WithInset(sdui.WithGap(sdui.VStack(nodes...), sectionGap), sdui.InsetPage)
-}
-
 func (s dayScene) reading(gap int, body []sdui.Node) sdui.Node {
 	main := sdui.WithGap(sdui.VStack(body...), gap)
 	if s.mac {
@@ -274,17 +270,16 @@ func (s dayScene) reading(gap int, body []sdui.Node) sdui.Node {
 func (a *app) dayView(ctx context.Context, ws, id, ref string, mac bool) sdui.Node {
 	s, ok := a.dayScene(ws, id, ref, mac)
 	if !ok {
-		return pageKeys(id, dayKeys, dayKeyHints, sdui.VStack(dayHeader(nameDay, iconDay, ""), sdui.Empty(textNoDay)))
+		return pageKeys(id, dayActions(dayKeyFacts{}), sdui.VStack(dayHeader(nameDay, iconDay, ""), sdui.Empty(textNoDay)))
 	}
 	var err error
 	if s.talk, err = a.readTalk(ctx, ws, s.day); err != nil {
 		logUI("read the discussion of "+s.day.ID, err)
 	}
 	lost := err != nil
-	header := dayHeader(nameDay, iconDay, "")
-	if mac {
-		header = dayHeader(nameDay, iconDay, joinRow(s.cardsWord(), s.seatsWord(), dayClock(s.day)))
-	}
+	header := dayHeader(nameDay, iconDay, joinRow(dayName(s.day), s.cardsWord()))
+	talks := talkOver(s.day) && len(s.day.Topics) > 0 && !s.day.Dropped
+	keys := dayKeyFacts{Rows: len(s.stops()) > 0, Talk: talks, TalkNode: "/talk/", Others: len(a.days.Days(ws)) > 1}
 	body := []sdui.Node{s.top()}
 	if lost {
 		body = append(body, sdui.MutedText(textDayLost))
@@ -292,19 +287,28 @@ func (a *app) dayView(ctx context.Context, ws, id, ref string, mac bool) sdui.No
 	if talkOver(s.day) {
 		body = append(body, s.topics()...)
 	}
-	if n, ok := s.tidy(ctx); ok {
-		body = append(body, n)
+	tidied, shown := tidyLines(s.day, s.tidyFacts(ctx))
+	keys.Undo, keys.Run = tidied.Undo && mac, tidied.Run
+	var side []sdui.Node
+	if shown {
+		side = append(side, s.tidy(tidied))
 	}
-	side := []sdui.Node{s.stages()}
+	if talks {
+		show := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/talk/", "Show discussion", "text.bubble"), actionDayTalk), sdui.VariantGhost)
+		side = append(side, sdui.HStack(show))
+	}
+	facts := []sdui.Node{s.stages()}
 	if n, ok := s.seats(); ok {
-		side = append(side, n)
+		facts = append(facts, n)
 	}
+	side = append(side, s.folds(facts)...)
 	if !mac {
-		body = append(body, s.folds(side)...)
-		return pageKeys(id, dayKeys, dayKeyHints, sdui.VStack(header, s.reading(sectionGap, body)))
+		return pageKeys(id, dayActions(keys), sdui.VStack(header, s.reading(sectionGap, append(body, side...))))
 	}
-	body = append(body, sdui.AsideFold(id+"/side", s.foldTitle(), s.totalTime(), s.cost()))
-	return pageKeys(id, dayKeys, dayKeyHints, sdui.VStack(header, sdui.WithAsideColumn(sdui.Split("horizontal", s.reading(sectionGap, body), sdui.Scroll(dayBody(side...))))))
+	if len(s.all) > 1 {
+		side = append(side, section(sdui.StrongText("Other days"), s.pickDay()))
+	}
+	return pageKeys(id, dayActions(keys), sdui.VStack(header, sdui.WithAside(sdui.Split("horizontal", s.reading(sectionGap, body), asideBody(side...)))))
 }
 
 func (s dayScene) cardsWord() string {
@@ -312,13 +316,6 @@ func (s dayScene) cardsWord() string {
 		return "only the cleanup"
 	}
 	return countNoun(len(s.day.Cards), "card")
-}
-
-func (s dayScene) seatsWord() string {
-	if n := len(daySeats(s.day)); n > 0 {
-		return countNoun(n, "agent")
-	}
-	return ""
 }
 
 func (s dayScene) top() sdui.Node {
@@ -337,15 +334,13 @@ func (s dayScene) top() sdui.Node {
 		lines = append(lines, sdui.WithWrap(spaced(row...)))
 	}
 	if !s.day.Open() || talkOver(s.day) && len(s.day.Cards) > 0 {
-		lines = append(lines, sdui.Text(resultLine(s.day, first)))
-	}
-	if line := seenLine(s.day.Tidy); line != "" {
+		line := resultLine(s.day, first)
+		if n := len(daySeats(s.day)); n > 0 {
+			line = countNoun(n, "agent") + " reviewed the day’s work. " + line
+		}
 		lines = append(lines, sdui.Text(line))
 	}
 	facts := missingLines(s.day, s.now)
-	if !s.mac {
-		facts = append([]string{joinRow(s.cardsWord(), dayClock(s.day)) + "."}, facts...)
-	}
 	if s.day.Unmerged() {
 		facts = append(facts, "The problems were not joined into one list, so each stands as its agent wrote it.")
 	}
@@ -359,7 +354,7 @@ func (s dayScene) top() sdui.Node {
 	if !s.mac {
 		return sdui.WithGap(sdui.VStack(sdui.HStack(s.pickDay()), said), dayDetailGap)
 	}
-	return sdui.WithAlign(spaced(said, sdui.Spacer(), s.pickDay()), "top")
+	return said
 }
 
 func (s dayScene) pickDay() sdui.Node {
@@ -396,7 +391,7 @@ func (s dayScene) topics() []sdui.Node {
 	agreed, split, listed := topicGroups(s.day)
 	var out []sdui.Node
 	if len(agreed) > 0 {
-		out = append(out, section(append([]sdui.Node{headingNote("Agreed", strconv.Itoa(len(agreed)))}, s.topicRows("agreed", agreed)...)...))
+		out = append(out, section(append([]sdui.Node{sdui.StrongText("Agreed" + keySeparator + strconv.Itoa(len(agreed)))}, s.topicRows("agreed", agreed)...)...))
 	}
 	if len(split) > 0 {
 		out = append(out, section(append([]sdui.Node{headingNote("Not agreed", strconv.Itoa(len(split))+" · nobody got a lesson")}, s.topicRows("split", split)...)...))
@@ -413,27 +408,35 @@ func (s dayScene) topics() []sdui.Node {
 }
 
 func (s dayScene) topicRows(name string, topics []dayretro.Topic) []sdui.Node {
-	rows := make([]foldRow, 0, len(topics))
-	for _, t := range topics {
+	shown, left := s.topicsShown(topics)
+	rows := make([]foldRow, 0, len(shown)+1)
+	for _, t := range shown {
 		talk := talkTopic(s.day, t.ID)
-		row := foldRow{item: sdui.Item{ID: rowTopic + t.ID, Label: t.Title, Icon: "arrow.triangle.branch", Strong: true}}
+		row := foldRow{item: sdui.Item{ID: rowTopic + t.ID, Label: t.Title, Icon: "arrow.triangle.branch", Strong: true, ExcerptTone: "neutral"}}
 		if talk.State != councils.TopicAgreed {
 			row.detail = s.splitDetail(t, talk)
 			rows = append(rows, row)
 			continue
 		}
 		chosen, _ := proposalOf(talk, talk.Chosen)
-		row.item.Icon, row.item.Detail = "checkmark", s.lessonWords(chosen.Acts)
-		if s.mac && row.item.Detail != "" {
-			row.item.Detail = "· " + row.item.Detail
-		}
-		row.item.Excerpt = texts.OneLine(chosen.Text, dayRowChars)
+		row.item.Icon, row.item.Excerpt = "checkmark", joinRow(countNoun(len(talk.Agreed), "agent")+" agreed", s.lessonWords(chosen.Acts))
 		if s.draft.Open == t.ID {
-			row.item.Excerpt, row.detail = "", s.agreedDetail(t, talk)
+			row.detail = s.agreedDetail(t, talk)
 		}
 		rows = append(rows, row)
 	}
+	if left > 0 {
+		rows = append(rows, foldRow{item: sdui.Item{ID: rowProblems, Label: "Show " + countNoun(left, "more problem"), Icon: iconFold}})
+	}
 	return s.foldRows(s.id+"/"+name, rows)
+}
+
+func (s dayScene) topicsShown(topics []dayretro.Topic) (shown []dayretro.Topic, left int) {
+	whole := s.draft.Folds[rowProblems] || len(topics) <= shownTopics+1 || slices.ContainsFunc(topics[shownTopics:], func(t dayretro.Topic) bool { return t.ID == s.draft.Open })
+	if whole || talkTopic(s.day, topics[0].ID).State != councils.TopicAgreed {
+		return topics, 0
+	}
+	return topics[:shownTopics], len(topics) - shownTopics
 }
 
 func (s dayScene) foldRows(id string, rows []foldRow) []sdui.Node {
@@ -608,9 +611,6 @@ func (s dayScene) detail(t dayretro.Topic, parts []sdui.Node) []sdui.Node {
 	}
 	if !s.day.Dropped {
 		show := sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/talk/"+t.ID, "Show discussion", ""), actionDayTalk), sdui.VariantGhost)
-		if s.mac && s.talkTarget() == t.ID {
-			show = sdui.WithHint(show, "t")
-		}
 		parts = append(parts, sdui.HStack(show))
 	}
 	return parts
@@ -658,11 +658,7 @@ func (s dayScene) tidyFacts(ctx context.Context) tidyFacts {
 	return f
 }
 
-func (s dayScene) tidy(ctx context.Context) (sdui.Node, bool) {
-	w, ok := tidyLines(s.day, s.tidyFacts(ctx))
-	if !ok {
-		return sdui.Node{}, false
-	}
+func (s dayScene) tidy(w tidyWords) sdui.Node {
 	var button *sdui.Node
 	switch {
 	case w.Undo:
@@ -671,24 +667,23 @@ func (s dayScene) tidy(ctx context.Context) (sdui.Node, bool) {
 		n = sdui.WithShortcut(sdui.WithConfirmMessage(n, title, message), "u")
 		button = &n
 	case w.Run:
-		n := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/run", "Run the cleanup", ""), actionDayRun), sdui.VariantSecondary), "r")
+		n := sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/run", "Run the cleanup", ""), actionDayRun), sdui.VariantSecondary)
 		button = &n
 	}
-	heading := headingNote(nameDayTidy, w.Note)
-	if button != nil && s.mac {
-		heading = spaced(sdui.StrongText(nameDayTidy), sdui.MutedText(w.Note), sdui.Spacer(), *button)
+	nodes := []sdui.Node{headingNote(nameDayTidy, w.Note)}
+	if line := seenLine(s.day.Tidy); line != "" {
+		nodes = append(nodes, sdui.Text(line))
 	}
-	nodes := []sdui.Node{heading}
 	for _, line := range w.Lines {
 		nodes = append(nodes, sdui.MutedText(line))
-	}
-	if button != nil && !s.mac {
-		nodes = append(nodes, sdui.HStack(*button))
 	}
 	if w.Table {
 		nodes = append(nodes, s.seenTable()...)
 	}
-	return section(nodes...), true
+	if button != nil {
+		nodes = append(nodes, sdui.HStack(*button))
+	}
+	return section(nodes...)
 }
 
 type seenRow struct {
@@ -728,15 +723,10 @@ func (s dayScene) seenRows() (changed, same []seenRow) {
 }
 
 func (s dayScene) seenShown(changed []seenRow) (shown []seenRow, left int) {
-	most := shownAgents
-	if seenLine(s.day.Tidy) == "" {
-		most = 0
+	if s.draft.Folds[rowMore] {
+		return changed, 0
 	}
-	if s.draft.Folds[rowMore] || len(changed) == most+1 {
-		most = len(changed)
-	}
-	most = min(most, len(changed))
-	return changed[:most], len(changed) - most
+	return nil, len(changed)
 }
 
 func (s dayScene) seenTable() []sdui.Node {
@@ -764,11 +754,7 @@ func (s dayScene) seenTable() []sdui.Node {
 		nodes = append(nodes, sdui.WithColumnLayout(sdui.Table(s.id+"/seen", columns, rows, selected, sort)))
 	}
 	if left > 0 {
-		label := "Show " + strconv.Itoa(left) + " more"
-		if len(shown) == 0 {
-			label = "Show " + countNoun(left, "agent")
-		}
-		nodes = append(nodes, s.rows(s.id+"/more", []sdui.Item{{ID: rowMore, Label: label, Icon: iconFold}}))
+		nodes = append(nodes, s.rows(s.id+"/more", []sdui.Item{{ID: rowMore, Label: "What changed for each agent", Detail: strconv.Itoa(left), Icon: iconFold}}))
 	}
 	if len(same) > 0 && left == 0 {
 		words := make([]string, 0, len(same))
@@ -811,13 +797,6 @@ func (s dayScene) cost() string {
 	return whole.dollars() + atRates
 }
 
-func (s dayScene) totalTime() string {
-	if s.day.Open() {
-		return awayDuration(s.now.Sub(s.day.At))
-	}
-	return awayDuration(dayEnd(s.day).Sub(s.day.At))
-}
-
 func (s dayScene) stages() sdui.Node {
 	whole, by := s.spent()
 	var steps []sdui.RouteStep
@@ -851,11 +830,10 @@ func (s dayScene) stages() sdui.Node {
 }
 
 func (s dayScene) seats() (sdui.Node, bool) {
-	seats := slices.Clone(daySeats(s.day))
+	seats := s.seatOrder()
 	if len(seats) == 0 {
 		return sdui.Node{}, false
 	}
-	slices.SortFunc(seats, func(x, y councils.Seat) int { return cmp.Compare(x.Name(), y.Name()) })
 	items := make([]sdui.Item, 0, len(seats))
 	for _, seat := range seats {
 		row := sdui.Item{ID: rowSeat + seat.Role, Label: seat.Name(), Disabled: !talkOver(s.day) || s.day.Dropped}
@@ -885,16 +863,9 @@ func (s dayScene) answered() string {
 	return fmt.Sprintf("%d of %d answered", n, len(seats))
 }
 
-func (s dayScene) foldTitle() string {
-	if len(daySeats(s.day)) > 0 {
-		return "Stages, spend and agents"
-	}
-	return "Stages, time and spend"
-}
-
 func (s dayScene) folds(side []sdui.Node) []sdui.Node {
 	var out []sdui.Node
-	for i, row := range []sdui.Item{{ID: rowStages, Label: "Stages, time and spend", Detail: s.cost()}, {ID: rowSeats, Label: "Agents", Detail: s.answered()}}[:len(side)] {
+	for i, row := range []sdui.Item{{ID: rowStages, Label: "Stages, time and spend", Detail: joinRow(dayClock(s.day), s.cost())}, {ID: rowSeats, Label: "Agents", Detail: s.answered()}}[:len(side)] {
 		row.Icon = iconFold
 		if s.draft.Folds[row.ID] {
 			row.Icon = iconUnfold
@@ -912,6 +883,10 @@ func (s dayScene) stops() []string {
 	var out []string
 	if talkOver(s.day) {
 		agreed, split, listed := topicGroups(s.day)
+		left := 0
+		if len(agreed) > 0 {
+			agreed, left = s.topicsShown(agreed)
+		}
 		for _, t := range agreed {
 			out = append(out, rowTopic+t.ID)
 			if t.ID == s.draft.Open {
@@ -919,6 +894,9 @@ func (s dayScene) stops() []string {
 					out = append(out, c.ID)
 				}
 			}
+		}
+		if left > 0 {
+			out = append(out, rowProblems)
 		}
 		for _, t := range append(split, listed...) {
 			out = append(out, rowTopic+t.ID)
@@ -934,7 +912,21 @@ func (s dayScene) stops() []string {
 			out = append(out, rowMore)
 		}
 	}
+	out = append(out, rowStages)
+	if len(daySeats(s.day)) == 0 {
+		return out
+	}
+	out = append(out, rowSeats)
+	if s.draft.Folds[rowSeats] && talkOver(s.day) && !s.day.Dropped {
+		for _, seat := range s.seatOrder() {
+			out = append(out, rowSeat+seat.Role)
+		}
+	}
 	return out
+}
+
+func (s dayScene) seatOrder() []councils.Seat {
+	return slices.SortedFunc(slices.Values(daySeats(s.day)), func(x, y councils.Seat) int { return cmp.Compare(x.Name(), y.Name()) })
 }
 
 func nextStop(stops []string, at string, down bool) string {
@@ -958,20 +950,6 @@ func stepsDown(combo string) (down, ok bool) {
 		return false, true
 	}
 	return false, false
-}
-
-func (a *app) dayKeyLine(ws, ref string) string {
-	base, _ := pageQuery(ref)
-	d, ok := a.dayOf(ws, base)
-	switch {
-	case !ok:
-		return "⌘N new idea"
-	case !talkOver(d):
-		return "[ ] day · ⌘N new idea"
-	case len(d.Topics) == 0 || d.Dropped:
-		return "j k row · ↩ open · [ ] day"
-	}
-	return "j k row · ↩ open · T discussion · [ ] day"
 }
 
 func (a *app) neighborDay(ws, day string, newer bool) string {
@@ -1038,7 +1016,7 @@ func (a *app) dayAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 			a.moveCursor(ws, id, func(string) string { return row })
 		}
 		out, err := a.openDayRow(ctx, s, row)
-		if kind, _, _ := strings.Cut(row, "/"); kind+"/" == rowTopic || row == rowMore {
+		if kind, _, _ := strings.Cut(row, "/"); kind+"/" == rowTopic || slices.Contains(dayFolds, row) {
 			a.keepKeys(ctx, ws, id, mac)
 		}
 		return out, err
@@ -1089,7 +1067,7 @@ func (a *app) openDayRow(ctx context.Context, s dayScene, row string) (any, erro
 		}
 		return a.show(ctx, s.ws, tidyPage(s.day.ID, s.pickOf(ctx, ref)), s.mac)
 	}
-	if !slices.Contains([]string{rowMore, rowStages, rowSeats}, row) {
+	if !slices.Contains(dayFolds, row) {
 		return nil, fmt.Errorf("invalid_params: the page has no row %q", row)
 	}
 	s.edit(func(d *dayDraft) { d.toggle(row) })

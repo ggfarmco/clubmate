@@ -480,16 +480,16 @@ func withoutWords(b Board, k *council, s seat) (title, message string) {
 func (k *council) headline(b Board, c Card, busy map[string]string, now time.Time) lineWords {
 	since := "since " + clockOrDate(k.Opened, now)
 	if k.Over && c.State == stateBlocked {
-		return lineWords{Icon: "exclamationmark.triangle", Tone: toneDanger, Text: wordStuck + keySeparator + whyNoOpinion, Detail: "since " + clockOrDate(c.Updated, now), Stacked: true}
+		return lineWords{Icon: "exclamationmark.triangle", Tone: toneDanger, Text: wordStuck + keySeparator + whyNoOpinion, Detail: "since " + clockOrDate(c.Updated, now)}
 	}
 	if k.Kind == councilVotes {
-		return lineWords{Icon: "play.circle", Text: "Experts vote", Detail: since, Stacked: true}
+		return lineWords{Icon: "play.circle", Text: "Experts vote", Detail: since}
 	}
 	if s, why := k.waitsFor(busy, now); s != nil {
-		return lineWords{Icon: "clock", Text: "Waits for " + s.Name(), Detail: joinRow(why, since), Stacked: true}
+		return lineWords{Icon: "clock", Text: "Waits for " + s.Name(), Detail: joinRow(why, since)}
 	}
 	n := len(k.Seats) - k.leftOut()
-	return lineWords{Icon: "play.circle", Text: "Experts at work", Detail: joinRow(stepLead(b, k.Step)+" starts when all "+strconv.Itoa(n)+" are done", since), Stacked: true}
+	return lineWords{Icon: "play.circle", Text: "Experts at work", Detail: joinRow(stepLead(b, k.Step)+" starts when all "+strconv.Itoa(n)+" are done", since)}
 }
 
 func (k *council) waitsFor(busy map[string]string, now time.Time) (*seat, string) {

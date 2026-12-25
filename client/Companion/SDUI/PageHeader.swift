@@ -195,22 +195,14 @@ struct PageHeaderBar: ViewModifier {
                         if let find {
                             Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
                         }
-                        ForEach(more) { child in
-                            Button(child.node.string("label") ?? "", systemImage: child.node.string("icon") ?? "", role: child.node.string("variant") == "danger" ? .destructive : nil) { press(child.node) }
-                                .disabled(child.node.bool("disabled") == true)
-                        }
+                        HeaderMenuItems(buttons: more, press: press)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
                     .accessibilityLabel("More Actions")
                 }
             }
-            .alert(confirming?.confirmation() ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { button in
-                Button(button.confirmActionTitle(), role: button.string("variant") == "danger" ? .destructive : nil) { SDUIPress.run(button, context: context, form: form) }
-                Button("Cancel", role: .cancel) {}
-            } message: { button in
-                if let message = button.confirmMessage() { Text(message) }
-            }
+            .modifier(HeaderConfirm(button: $confirming, context: context, form: form))
     }
 
     @ViewBuilder

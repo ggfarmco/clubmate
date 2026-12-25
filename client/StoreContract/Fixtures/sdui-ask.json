@@ -1,0 +1,163 @@
+{
+  "type": "keys",
+  "id": "page/keys",
+  "props": {
+    "entries": [
+      {
+        "keys": [
+          "t"
+        ],
+        "label": "thread"
+      },
+      {
+        "keys": [
+          "j",
+          "k"
+        ],
+        "label": "card"
+      }
+    ],
+    "keys": [
+      "t"
+    ],
+    "quiet": true
+  },
+  "children": [
+    {
+      "type": "stack",
+      "props": {
+        "direction": "vertical"
+      },
+      "children": [
+        {
+          "type": "header",
+          "props": {
+            "number": "#55",
+            "state": {
+              "place": "Developer: plan"
+            },
+            "title": "Box of the month"
+          },
+          "children": [
+            {
+              "type": "button",
+              "id": "page/automation",
+              "props": {
+                "action": "automation",
+                "icon": "bolt",
+                "label": "Stop cards from automation",
+                "menu": {
+                  "label": "Cards from automation",
+                  "detail": "4 of 20 today",
+                  "checked": true,
+                  "group": "board"
+                },
+                "overflow": true
+              }
+            }
+          ]
+        },
+        {
+          "type": "form",
+          "id": "page/answer/q1",
+          "props": {
+            "action": "answerSend",
+            "newer": {
+              "type": "ask",
+              "props": {
+                "action": "answerSend"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "text": "When does the box go out?"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "id": "page/answer/q1/f/0",
+                  "props": {
+                    "options": [
+                      {
+                        "value": "day",
+                        "label": "On the day of the order",
+                        "shortcut": "opt+1"
+                      }
+                    ],
+                    "style": "radio"
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "page/answer/q1/send",
+                  "props": {
+                    "label": "Send"
+                  }
+                }
+              ]
+            }
+          },
+          "children": [
+            {
+              "type": "text",
+              "props": {
+                "text": "When does the box go out?"
+              }
+            },
+            {
+              "type": "list",
+              "id": "page/answer/q1/f/0/0",
+              "props": {
+                "action": "answerPick",
+                "items": [
+                  {
+                    "id": "q1/0",
+                    "label": "On the day of the order",
+                    "icon": "circle"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "board",
+          "id": "board",
+          "children": [
+            {
+              "type": "boardColumn",
+              "id": "needs",
+              "props": {
+                "cards": [
+                  {
+                    "id": "fc_55",
+                    "number": 55,
+                    "title": "Box of the month",
+                    "state": "Dev-1 asks: When does the box go out?",
+                    "tone": "warning",
+                    "ask": "When does the box go out?",
+                    "by": "Dev-1",
+                    "rule": "you decide",
+                    "act": "Answer"
+                  },
+                  {
+                    "id": "fc_31",
+                    "number": 31,
+                    "title": "Labels",
+                    "state": "Stuck · checks failed twice",
+                    "tone": "danger",
+                    "stuck": "checks failed twice"
+                  }
+                ],
+                "count": 1,
+                "kind": "needsYou",
+                "title": "Needs you"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

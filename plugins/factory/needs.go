@@ -172,13 +172,13 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	if !expert {
 		seated, expert = seatQuestion(c, reqs)
 	}
-	closing, suggested := openClose(reqs)
+	closing, suggested := closeAsked(c, reqs)
 	switch {
 	case expert:
 		_, s := c.liveSeat(seated.Run)
 		what, run, since = s.Name()+" asks: "+cmp.Or(seated.Ask, "a question"), seated.Run, seated.Created
 		kind, waits, doc, request = agentsapi.DecideQuestion, seated.ID, seated.Doc, seated.toOpen()
-	case suggested && c.State == stateAsksYou:
+	case suggested:
 		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:
 		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
@@ -206,9 +206,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		kind, waits = agentsapi.DecideCap, c.CapID
 		what = "the round cap of " + stepTitle + " is reached: pick the next step"
 	default:
-		if r, ok := givenBack(reqs); ok {
+		if r, ok := givenBack(b, reqs); ok {
 			gate, _ := stepOf(b, r.Step)
-			what, since = "the "+cmp.Or(gate.Title, r.Step)+" gate is given back to you", r.Created
+			what, since = "the "+cmp.Or(gate.Title, r.Step)+" gate is given back to "+a.whom(), r.Created
 			kind, waits, wait = agentsapi.DecideGivenBack, r.ID, a.waitWords(ws, b, c, r).onPage()
 			break
 		}
@@ -245,8 +245,11 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Page:     a.cardTarget(ws, c.ID),
 		Question: a.needQuestion(ws, b, c, reqs, kind, what),
 	}
-	if talk != nil {
+	switch {
+	case talk != nil:
 		n.Talk, n.Question = talk, what
+	case suggested && !expert:
+		n.Question = askClose
 	}
 	if doc != nil {
 		n.Doc, n.Held = doc.State, doc.held()
@@ -260,34 +263,32 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 }
 
 func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, what string) string {
-	step := titleOfStep(b, c.Step)
 	switch kind {
 	case agentsapi.DecideGate:
-		if s, _ := stepOf(b, c.Step); isFinal(s) {
-			return cmp.Or(a.endHeading(ws, b, c), gateHeading(b, c))
-		}
-		next, ok := mainNext(b, c.Step)
-		if !ok {
-			return gateHeading(b, c)
-		}
-		return "Move to " + titleOfStep(b, next) + "?"
+		return a.gateQuestion(ws, b, c)
 	case agentsapi.DecideGivenBack:
-		r, _ := givenBack(reqs)
-		return "The " + titleOfStep(b, r.Step) + " gate is given back to you"
+		r, _ := givenBack(b, reqs)
+		return a.givenBackQuestion(b, r)
 	case agentsapi.DecideCap:
-		return "Out of rounds at " + step + ". Pick the next step"
+		return "Out of rounds at " + titleOfStep(b, c.Step) + ". Pick the next step"
 	}
-	q, ok := seatQuestion(c, reqs)
-	if !ok {
-		q, ok = openQuestion(reqs, "")
-	}
-	if ok && q.Form != nil {
-		fields := slices.DeleteFunc(slices.Clone(q.Form.Fields), func(f QuestionField) bool { return f.Text == "" })
-		if len(fields) > 0 {
-			return texts.Headline(fields[0].Text, fields[0].Title, len(fields)-1)
+	if q, ok := a.cardQuestion(ws, c.ID); ok && kind == agentsapi.DecideQuestion && q.Form != nil {
+		if fields := q.Form.Fields; len(fields) > 0 && cmp.Or(fields[0].Text, q.Form.Text, fields[0].Title) != "" {
+			return texts.Headline(cmp.Or(fields[0].Text, q.Form.Text), fields[0].Title, len(fields)-1)
 		}
 	}
-	return texts.Headline(strings.TrimPrefix(what, onTheMac), cardTitle(c), 0)
+	return cmp.Or(texts.Headline(strings.TrimPrefix(what, onTheMac), "", 0), cardTitle(c))
+}
+
+func (a *app) gateQuestion(ws string, b Board, c Card) string {
+	if s, _ := stepOf(b, c.Step); isFinal(s) {
+		return cmp.Or(a.endHeading(ws, b, c), gateHeading(b, c))
+	}
+	next, ok := mainNext(b, c.Step)
+	if !ok {
+		return gateHeading(b, c)
+	}
+	return "Move to " + titleOfStep(b, next) + "?"
 }
 
 func (a *app) waitingJoins(ws, board string) []joinAsk {
@@ -297,9 +298,33 @@ func (a *app) waitingJoins(ws, board string) []joinAsk {
 	return a.people.of(ws, board).Joins
 }
 
-func givenBack(reqs []Request) (Request, bool) {
+func (a *app) givenBackQuestion(b Board, r Request) string {
+	return "The " + titleOfStep(b, r.Step) + " gate is given back to " + a.whom()
+}
+
+func (a *app) holdsAsk(ws string, c Card) bool {
+	return a.asksNow(ws, c) || slices.Contains([]string{stateWaitsForApproval, statePRClosed, stateCapReached}, c.State)
+}
+
+func (a *app) givenBackGate(ws string, c Card) (Request, bool) {
+	if closed(c.State) || a.holdsAsk(ws, c) {
+		return Request{}, false
+	}
+	b, _ := a.store.board(ws, c.Board)
+	return givenBack(b, a.store.requestsOf(ws, c.ID))
+}
+
+func hasGate(b Board, step string) bool {
+	s, _ := stepOf(b, step)
+	return s.Gate != nil
+}
+
+func givenBack(b Board, reqs []Request) (Request, bool) {
 	for _, r := range slices.Backward(reqs) {
-		if r.Kind == requestGate && r.Verdict == nil && r.GivenBack && isHuman(r.To) {
+		if r.Kind != requestGate || r.Verdict != nil || !r.GivenBack || !isHuman(r.To) {
+			continue
+		}
+		if hasGate(b, r.Step) {
 			return r, true
 		}
 	}

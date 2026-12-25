@@ -103,7 +103,7 @@ extension AppNavigation {
         switch tab {
         case .agents: "New Session"
         case .backlog: "New Task"
-        case .factory: "New Card or Idea"
+        case .factory: "New Card"
         default: "New"
         }
     }

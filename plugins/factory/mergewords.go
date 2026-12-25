@@ -14,12 +14,11 @@ import (
 const (
 	actionToGate  = "toGate"
 	labelTakeBack = "Take it back"
-	takeBackKey   = "G take it back"
 	decisionLines = 4
 
 	wordsNobodyApproves = "nobody approves"
 	wordsExpertsVote    = "experts vote"
-	lineLandsItself     = "a card lands when its checks pass"
+	lineLandsItself     = "a card merges when its checks pass"
 
 	dateAhead  = 24 * time.Hour
 	whenLayout = "Jan 2, " + clockLayout
@@ -37,6 +36,7 @@ func (r Request) decided() *PastDecision {
 
 type waitWords struct {
 	Badge   string
+	Who     string
 	Line    string
 	Page    string
 	OnlyYou bool
@@ -45,6 +45,17 @@ type waitWords struct {
 
 func (w waitWords) onPage() string {
 	return cmp.Or(w.Page, w.Badge)
+}
+
+func (w waitWords) who() string {
+	return cmp.Or(w.Who, w.onPage())
+}
+
+func (a *app) whyOnly(w waitWords) string {
+	if !w.OnlyYou || w.Line == w.who() {
+		return ""
+	}
+	return strings.TrimSpace(strings.TrimPrefix(w.Line, a.lineNobody()))
 }
 
 func (w waitWords) stands() string {
@@ -64,8 +75,14 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		past = a.shortName(ws, r.Past.By)
 	}
 	if !isHuman(r.To) {
-		words := a.shortName(ws, r.To) + " is deciding"
-		return waitWords{Badge: words, Line: words + ".", Timed: true}
+		name := a.shortName(ws, r.To)
+		words := name + " is deciding"
+		if isCommittee(r.To) {
+			words = name + " are deciding"
+			s, _ := stepOf(b, r.Step)
+			return waitWords{Badge: words, Who: cmp.Or(voteLine(b, s, c), upperFirst(words)+".") + mergesIf(b, c, r, name+" approve"), Line: words + ".", Timed: true}
+		}
+		return waitWords{Badge: words, Who: words + "." + mergesIf(b, c, r, name+" approves"), Line: words + ".", Timed: true}
 	}
 	var h hold
 	if onFinal(b, c) {
@@ -101,23 +118,27 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		}
 		return words
 	case h.Kind == holdReading:
-		return a.only(a.onlyDecide()+" until Clubmate has read which files the card changes.", "reading files")
+		words := a.only(a.onlyDecide()+" until Clubmate has read which files the card changes.", "reading files")
+		words.Who = words.Line
+		return words
 	}
 	who, you := a.shortName(ws, r.Fallback.To), a.voice("You decide. ", "%s decides. ")
+	tell := func(words waitWords, rest string) waitWords {
+		words.Line, words.Who = you+rest, upperFirst(rest)+mergesIf(b, c, r, who+" approves")
+		return words
+	}
 	if r.Paused {
 		left := waitText(r.PausedLeft)
 		page := "Timer paused · " + left + " left, then " + who + " decides"
 		words := waitWords{Badge: page, Page: page}
 		switch {
 		case r.discussed():
-			words.Line = you + who + a.voice(" waits until the discussion ends, then you have ", " waits until the discussion ends, then %s has ") + left + " left."
+			return tell(words, who+a.voice(" waits until the discussion ends, then you have ", " waits until the discussion ends, then %s has ")+left+" left.")
 		case len(r.WaitsOn) == 0:
-			words.Line = you + "The timer is paused with " + left + " left, then " + who + " decides."
-		default:
-			words.Badge = a.voice("Waits for the agent to answer you", "Waits for the agent to answer %s")
-			words.Line = you + who + a.voice(" waits until your question is answered, then you have ", " waits until a question of %[1]s is answered, then %[1]s has ") + left + " left."
+			return tell(words, "The timer is paused with "+left+" left, then "+who+" decides.")
 		}
-		return words
+		words.Badge = a.voice("Waits for the agent to answer you", "Waits for the agent to answer %s")
+		return tell(words, who+a.voice(" waits until your question is answered, then you have ", " waits until a question of %[1]s is answered, then %[1]s has ")+left+" left.")
 	}
 	at, limit := r.decidesAt()
 	switch {
@@ -125,13 +146,23 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		return a.only(a.lineNobody())
 	case at == nil:
 		words := who + " decides after its usage limit"
-		return waitWords{Badge: words, Line: you + "If " + a.noAnswer() + ", " + words + ".", Timed: true}
+		return tell(waitWords{Badge: words, Timed: true}, "If "+a.noAnswer()+", "+words+".")
 	}
 	by := " by " + whenText(*at, now)
 	if limit {
 		by += ", when its usage limit is back"
 	}
-	return waitWords{Badge: who + " decides " + onTime(*at, now), Line: you + "If " + a.noAnswer() + by + ", " + who + " decides.", Timed: true}
+	return tell(waitWords{Badge: who + " decides " + onTime(*at, now), Timed: true}, "If "+a.noAnswer()+by+", "+who+" decides.")
+}
+
+func mergesIf(b Board, c Card, r Request, yes string) string {
+	if r.Kind != requestGate || r.GivenBack || !onFinal(b, c) || endsOf(b, c) == endsPR {
+		return ""
+	}
+	if once := onceDone(b, c); once != "" {
+		return " If " + yes + ", the card merges" + once + "."
+	}
+	return " If " + yes + ", the merge starts automatically."
 }
 
 func (r Request) decidesAt() (at *time.Time, limit bool) {
@@ -219,7 +250,7 @@ func unreadWhy(code string) string {
 }
 
 func (a *app) gateWords(ws string, b Board, s Step) string {
-	if isFinal(s) && b.Ends == endsPR {
+	if opensPR(b, s) {
 		return "only " + a.whom() + a.boardWords(ws, b).in(", then a pull request")
 	}
 	if s.Gate.Decider == "" {
@@ -307,14 +338,7 @@ func oneOrMany(n int, one, many string) string {
 func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) (sdui.Node, bool) {
 	open := func() sdui.Node {
 		gate := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
-		var keyed func(sdui.Node, string) sdui.Node
-		if f.Kind == "" {
-			gate = sdui.WithHint(gate, gateKey)
-		}
-		if !f.fills() {
-			keyed = sdui.WithHint
-		}
-		if row := a.approveAndTalk(ws, id, c, gate, keyed); len(row) > 1 {
+		if row := a.approveAndTalk(ws, id, c, gate, nil); len(row) > 1 {
 			return sideBySide(mac, row...)
 		}
 		return sdui.HStack(gate)
@@ -327,27 +351,30 @@ func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) 
 		return sdui.Card("", icon, append(nodes, sdui.HStack(button))...)
 	}
 	if r, ok := a.finalYes(ws, c); ok {
-		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card "+a.landsWords(b, c, "is", "lands")+".", takeBackButton(id)), true
+		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card "+a.landsWords(b, c, "is in", "merges")+".", takeBackButton(id)), true
 	}
 	if r, ok := a.landedForYou(ws, b, c); ok {
-		return past(r, "arrow.triangle.merge", "The card "+a.landsWords(b, c, "landed", "landed")+" at "+whenText(c.Landing.At, a.now())+".", a.revertButton(ws, id, b, c)), true
+		return past(r, "arrow.triangle.merge", "The card "+a.landsWords(b, c, "merged into", "merged")+" at "+whenText(c.Landing.At, a.now())+".", a.revertButton(ws, id, b, c)), true
 	}
 	r, ok := a.waitingRequest(ws, c)
 	if !ok || r.Kind != requestGate || c.State != stateWaitsForApproval {
 		return sdui.Node{}, false
 	}
-	nodes := []sdui.Node{sdui.TitleText(gateHeading(b, c))}
-	if a.watches() {
-		nodes = []sdui.Node{sdui.Text(a.waitWords(ws, b, c, r).Line)}
+	var nodes []sdui.Node
+	switch n, _ := a.needOf(ws, b, c); {
+	case a.watches():
+		nodes = append(nodes, sdui.Text(a.waitWords(ws, b, c, r).Line))
+	case !r.discussed():
+		nodes = append(nodes, sdui.WithLines(sdui.TitleText(n.Question), headingLines))
 	}
 	if r.discussed() && !a.watches() && mac {
 		nodes = append(nodes, sdui.WithGap(sdui.HStack(sdui.Icon("clock"), sdui.MutedText(a.waitWords(ws, b, c, r).onPage())), buttonGap))
 	}
 	switch {
 	case r.NoFallback == noFallbackTakenBack:
-		nodes = append(nodes, sdui.Markdown(fmt.Sprintf("**%s took it back at %s.** The landing stopped. %s now.", upperFirst(a.whom()), whenText(r.Created, a.now()), a.onlyDecide())))
+		nodes = append(nodes, sdui.Markdown(fmt.Sprintf("**%s took it back at %s.** The merge stopped. %s now.", upperFirst(a.whom()), whenText(r.Created, a.now()), a.onlyDecide())))
 	case r.stopped():
-		nodes = append(nodes, sdui.Markdown("**The landing stopped.** "+a.stoppedText(ws, b, c, r)))
+		nodes = append(nodes, sdui.Markdown("**The merge stopped.** "+a.stoppedText(ws, b, c, r)))
 	}
 	return sdui.WithGap(sdui.VStack(append(nodes, open())...), answerGap), true
 }
@@ -356,7 +383,7 @@ func (a *app) landsWords(b Board, c Card, verb, alone string) string {
 	if a.watches() {
 		return alone
 	}
-	return verb + " in " + landsIn(c, b)
+	return verb + " " + landsIn(c, b)
 }
 
 func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {
@@ -370,7 +397,7 @@ func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {
 }
 
 func takeBackButton(id string) sdui.Node {
-	return sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/takeBack", labelTakeBack, "arrow.uturn.backward"), actionGiveBack), sdui.VariantSecondary), "g")
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/takeBack", labelTakeBack, "arrow.uturn.backward"), actionGiveBack), sdui.VariantSecondary)
 }
 
 func (a *app) revertButton(ws, id string, b Board, c Card) sdui.Node {

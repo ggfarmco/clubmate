@@ -16,10 +16,13 @@ const (
 	choiceEndsPrefix = "ends:"
 	endsNode         = "form/ends"
 
+	wordApprove = "Approve"
+	wordMerge   = "Start merge"
+
 	headingEnds     = "How a card ends"
 	textDropSuggest = "This drops the suggestion."
-	textEndsChanged = "Merge settings changed: approving no longer lands the card."
-	textEndsLands   = "Merge settings changed: approving lands the card now."
+	textEndsChanged = "Merge settings changed: approving no longer merges the card."
+	textEndsLands   = "Merge settings changed: approving merges the card now."
 )
 
 type gateSeen struct {
@@ -151,19 +154,19 @@ func (a *app) endsEffect(ws string, b Board, m mergeAt, d mergeDraft) []string {
 			if slices.ContainsFunc(passed, func(c Card) bool { return !c.Landing.ByUser }) {
 				who = cardsAnd(passed) + oneOrMany(len(passed), " has", " have") + " its approval already"
 			}
-			out = append(out, who+oneOrMany(len(passed), ", so it still lands.", ", so they still land."))
+			out = append(out, who+oneOrMany(len(passed), ", so it still merges.", ", so they still merge."))
 		}
 		return out
 	}
 	add(open, w.in(" has an open pull request and still ends with it."), w.in(" have an open pull request and still end with it."))
 	add(still, w.in(" is opening its pull request and still ends with it."), w.in(" are opening their pull requests and still end with them."))
-	add(stuck, " needs your approval again to land.", " need your approval again to land.")
+	add(stuck, " needs your approval again to merge.", " need your approval again to merge.")
 	now := d.Base
 	now.To, now.After = "", 0
 	if line := a.waitingSentence(ws, b, m, now, next, "; ", "you apply"); line != "" {
 		return append(out, line)
 	}
-	add(wait, " waits at "+m.Name+": approving it will land it.", " wait at "+m.Name+": approving them will land them.")
+	add(wait, " waits at "+m.Name+": approving it will merge it.", " wait at "+m.Name+": approving them will merge them.")
 	return out
 }
 
@@ -190,7 +193,7 @@ func (a *app) suggestNode(ws, id string, b Board) (sdui.Node, bool) {
 		sdui.MutedText(a.suggestFrom(ws, *p)),
 	}
 	if !a.watches() {
-		look := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/suggest", "Look at it…", ""), actionMergeOpen), sdui.VariantPrimary), "m")
+		look := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/suggest", "Look at it…", ""), actionMergeOpen), sdui.VariantPrimary)
 		nodes = append(nodes, sdui.HStack(look))
 	}
 	return sdui.Card(a.alert(toneWarning), "", nodes...), true
@@ -215,41 +218,86 @@ func (a *app) suggestFrom(ws string, p EndsProposal) string {
 	return "From " + who + ", " + whenText(p.At, a.now())
 }
 
-func (a *app) gateFoot(ws string, b Board, s Step, c Card) (string, []sdui.Node) {
-	if !isFinal(s) {
-		return "Approve #" + strconv.Itoa(c.Number), nil
-	}
-	approve, lines := a.endLines(ws, b, c)
-	nodes := make([]sdui.Node, 0, len(lines))
-	for _, l := range lines {
-		if l.Tone == "" {
-			nodes = append(nodes, sdui.MutedText(l.Text))
-		} else {
-			nodes = append(nodes, sdui.WithTone(sdui.Text(l.Text), a.alert(l.Tone)))
-		}
-	}
-	return approve, nodes
+type gateYes struct {
+	Button string
+	Icon   string
+	Then   string
+	Lines  []agentsapi.DecisionLine
 }
 
-func (a *app) endLines(ws string, b Board, c Card) (approve string, lines []agentsapi.DecisionLine) {
+func (a *app) gateYes(ws string, b Board, s Step, c Card, r Request) gateYes {
+	if r.GivenBack {
+		return gateYes{Button: wordApprove, Icon: "checkmark", Then: "The card stays at " + titleOfStep(b, c.Step)}
+	}
+	if isFinal(s) {
+		out := a.endYes(ws, b, c)
+		if a.watches() {
+			out.Then = ""
+		}
+		return out
+	}
+	out := gateYes{Button: wordApprove, Icon: "arrow.right"}
+	if name := nextName(b, s); name != "" {
+		out.Then = "Next: " + name
+	}
+	if !a.watches() && c.ballot != nil && c.ballot.Step == s.ID {
+		out.Then = strings.TrimSpace("Approving takes the result as it is. " + out.Then)
+	}
+	return out
+}
+
+func (a *app) endYes(ws string, b Board, c Card) gateYes {
+	once := onceDone(b, c)
+	line := func(text string) []agentsapi.DecisionLine {
+		return a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: text}})
+	}
 	if endsOf(b, c) != endsPR {
-		return "Approve #" + strconv.Itoa(c.Number), a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: approveText(b, c)}})
+		out := gateYes{Button: wordMerge, Icon: mergeIcon, Then: "This is the last confirmation before merging into " + mergeTarget(b, c) + ".", Lines: a.waitLines(ws, b, c, nil)}
+		if once != "" {
+			out.Button, out.Then = wordApprove, approveText(b, c)
+		}
+		return out
 	}
 	w := a.boardWords(ws, b)
 	if prIsOpen(c.PR) {
 		name := prName(*c.PR)
-		return "Approve and update " + name, append(a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: "Approving pushes the new commits to " + name + onceDone(b, c) + c.PR.words().in(". No second pull request opens.")}}), a.heldLines(b, c, w)...)
+		out := gateYes{Button: "Approve and update " + name, Icon: iconPR, Then: "This is the last confirmation before the new commits go to " + name + "."}
+		if once != "" {
+			out.Then = "The new commits go to " + name + once + "."
+		}
+		out.Lines = append(line("Approving pushes the new commits to "+name+once+c.PR.words().in(". No second pull request opens.")), a.heldLines(b, c, w)...)
+		return out
 	}
-	text := "Approving pushes " + a.pushText(ws, b, c) + onceDone(b, c) + "."
+	out := gateYes{Button: "Approve and open " + w.Short, Icon: iconPR, Then: w.in("This is the last confirmation before the pull request opens.")}
+	if once != "" {
+		out.Then = w.in("The pull request opens") + once + "."
+	}
+	text := "Approving pushes " + a.pushText(ws, b, c) + once + "."
 	if by := a.landBy(ws, c, b); !isUserAddress(by) {
 		text += " " + upperFirst(a.shortName(ws, by)) + " writes its title and text."
 	}
-	lines = a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: text}})
+	out.Lines = line(text)
 	st, _ := a.prs.repo(boardRef(ws, b.ID))
 	if st.fail != nil && (mustAct(st.fail.Kind) || st.fail.Kind == failOtherHost) {
-		lines = append([]agentsapi.DecisionLine{{Text: upperFirstWord(*st.fail) + ". An approved card gets stuck until you fix it.", Tone: toneWarning}}, lines...)
+		out.Lines = append([]agentsapi.DecisionLine{{Text: upperFirstWord(*st.fail) + ". An approved card gets stuck until you fix it.", Tone: toneWarning}}, out.Lines...)
 	}
-	return "Approve and open " + w.Short, append(lines, a.heldLines(b, c, w)...)
+	out.Lines = append(out.Lines, a.heldLines(b, c, w)...)
+	return out
+}
+
+func (y gateYes) then() []sdui.Node {
+	if y.Then == "" {
+		return nil
+	}
+	return []sdui.Node{spaced(sdui.Icon(y.Icon), sdui.MutedText(y.Then))}
+}
+
+func (a *app) endLines(ws string, b Board, c Card) (approve string, lines []agentsapi.DecisionLine) {
+	yes := a.endYes(ws, b, c)
+	if endsOf(b, c) != endsPR {
+		return yes.Button, append(yes.Lines, agentsapi.DecisionLine{Text: yes.Then})
+	}
+	return yes.Button, yes.Lines
 }
 
 func (a *app) pushText(ws string, b Board, c Card) string {

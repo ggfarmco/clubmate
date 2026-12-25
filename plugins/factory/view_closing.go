@@ -24,17 +24,12 @@ const (
 
 	iconClose   = "nosign"
 	iconRestart = "arrow.uturn.forward"
-	badgeClose  = "Close card?"
+	askClose    = "Close this card?"
 	labelDecide = "Decide"
 
 	wordClosed      = "Closed"
 	wordKept        = "Kept"
 	wordBroughtBack = "Brought back"
-
-	closingKeyLine = "W close · B keep and restart · Esc back"
-	closedKeyLine  = "B bring back · T thread · Esc back"
-	endedKeyLine   = "T thread · S move · Esc back"
-	stopKeyLine    = "Esc cancel"
 )
 
 type answeredNeed struct {
@@ -54,7 +49,7 @@ func (a *app) closeNode(id string, c Card, r Request, keys bool) sdui.Node {
 		shut, keep = sdui.WithShortcut(shut, "w"), sdui.WithShortcut(keep, "b")
 	}
 	note := sdui.WithLines(sdui.TextField(form+"/note", "", "Note for either choice (optional)"), 2)
-	return sdui.WithAction(sdui.Form(form, sdui.StrongText("Close this card?"), sdui.Markdown(r.Ask), sdui.WithGap(sdui.HStack(shut, keep), 10), note), actionNoteOnly)
+	return sdui.WithAction(sdui.Form(form, sdui.StrongText(askClose), sdui.Markdown(r.Ask), sdui.WithGap(sdui.HStack(shut, keep), 10), note), actionNoteOnly)
 }
 
 func (a *app) closedNode(ws string, b Board, c Card, button string) sdui.Node {
@@ -112,8 +107,6 @@ func (a *app) keptNode(b Board, c Card) sdui.Node {
 	}
 	return sdui.WithGap(sdui.VStack(nodes...), 10)
 }
-
-func (a *app) waitingText() string { return a.voice("Needs you", "Waits for %s") }
 
 func (a *app) noteWords(note string) string {
 	return a.voice("Your note", "The note of %s") + keySeparator + note
@@ -227,13 +220,12 @@ func (a *app) listedNeeds(ws string, needs []Need) []sdui.Item {
 		}
 	}
 	slices.SortStableFunc(all, needOrder)
-	rows := a.needRows(ws, all)
+	rows := a.needRows(ws, all, true)
 	for i := range rows {
 		_, card, _ := strings.Cut(rows[i].ID, ":")
 		if word := words[card]; word != "" {
 			b := slices.IndexFunc(all, func(n Need) bool { return n.ID == card })
-			rows[i].Detail, rows[i].Icon, rows[i].Tone, rows[i].Faint = word, iconClose, "", true
-			rows[i].Caption = badgeClose + keySeparator + all[b].Label
+			rows[i].Detail, rows[i].Icon, rows[i].Tone, rows[i].Faint = joinRow(word, a.boardLabel(ws, all[b].Label)), iconClose, "", true
 		}
 	}
 	return rows
@@ -262,13 +254,13 @@ func (a *app) answeredPreview(ws, target string) (sdui.Node, bool) {
 		default:
 			result = sdui.StrongText("You kept this card.")
 		}
-		return previewNode(n.Title, n.Label+keySeparator+state, result, target), true
+		return previewNode(n.Title, joinRow(a.boardLabel(ws, n.Label), state), result, target), true
 	}
 	return sdui.Node{}, false
 }
 
 func previewNode(title, state string, body sdui.Node, target string) sdui.Node {
-	open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, "Open card", "chevron.right"), actionOpenNeed), sdui.VariantGhost)
+	open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, labelOpenCard, "chevron.right"), actionOpenNeed), sdui.VariantGhost)
 	return sdui.WithInset(sdui.WithGap(sdui.VStack(sdui.StrongText(title), sdui.MutedText(state), body, sdui.HStack(open)), 14), sdui.InsetPage)
 }
 
@@ -307,29 +299,4 @@ func markIcon(text string) string {
 		return agentsapi.TalkIcon
 	}
 	return "flag"
-}
-
-func cardKeysOf(c Card, suggested bool) []string {
-	switch {
-	case suggested || closed(c.State) && !mayBringBack(c):
-		return cardKeys
-	case mayBringBack(c):
-		return append(slices.Clone(cardKeys), "b")
-	case backsPR(c):
-		return append(slices.Clone(cardKeys), "w", keySendBack)
-	}
-	return append(slices.Clone(cardKeys), "w")
-}
-
-func cardHintsOf(c Card, suggested bool) string {
-	won := "W won't do"
-	switch {
-	case suggested:
-		return strings.Replace(cardKeyHints, won, "W close · B keep and restart", 1)
-	case mayBringBack(c):
-		return strings.Replace(cardKeyHints, won, "B bring back", 1)
-	case closed(c.State):
-		return strings.Replace(cardKeyHints, won+keySeparator, "", 1)
-	}
-	return cardKeyHints
 }

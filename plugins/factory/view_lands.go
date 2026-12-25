@@ -21,9 +21,10 @@ const (
 	anotherBranch = "/another"
 	typedSuffix   = "/typed"
 
-	labelLandsIn  = "Lands in"
+	labelLandsIn  = "Merge into"
+	labelAgain    = "Try again"
 	labelAnother  = "Another branch…"
-	textEveryStep = "Every step works on the code of this branch, and the card lands in it."
+	textEveryStep = "Every step works on the code of this branch, and the card merges into it."
 	textFixed     = "Fixed: the code of this card already started from "
 )
 
@@ -186,8 +187,11 @@ func (a *app) openEdit(ctx context.Context, ws, id string, c Card, atBranch, mac
 		p.Err = baseError{Kind: baseNotLocal, Branch: p.Value}.words()
 	}
 	a.setForm(ws, id, pageForm{Kind: formEdit, Branch: p, BranchFirst: atBranch})
-	if !atBranch || !mac {
+	switch {
+	case !mac:
 		return nil
+	case !atBranch:
+		return a.focusNode(ctx, ws, id, "form/title")
 	}
 	f, _ := a.cardField(ws, id, b)
 	return a.focusField(ctx, ws, id, f.focus(p))
@@ -224,46 +228,50 @@ func (a *app) landsLine(b Board, c Card) (sdui.Node, bool) {
 		return sdui.Node{}, false
 	}
 	if c.Landing != nil && c.Landing.Commit != "" {
-		return sdui.Markdown("Landed in " + boldBranch(landsIn(c, b))), true
+		return sdui.Markdown("Merged into " + boldBranch(landsIn(c, b))), true
 	}
-	return sdui.Markdown("Lands in " + boldBranch(landsIn(c, b)) + ", not " + branchText.Replace(baseOf(b))), true
+	return sdui.Markdown("Merges into " + boldBranch(landsIn(c, b)) + ", not " + branchText.Replace(baseOf(b))), true
 }
 
 func (a *app) landNote(b Board, c Card) string {
 	if a.watches() || !ownTarget(c, b) || closed(c.State) {
 		return ""
 	}
-	return "lands in " + midCut(landsIn(c, b), maxTileBranch)
+	return "merges into " + midCut(landsIn(c, b), maxTileBranch)
 }
 
 func approveText(b Board, c Card) string {
 	once := onceDone(b, c)
-	text := "Approving lands the card in " + landsIn(c, b)
-	if ownTarget(c, b) {
-		text += ", not " + baseOf(b)
-		if once != "" {
-			text += ","
-		}
+	text := "Approving merges the card into " + mergeTarget(b, c)
+	if once != "" && ownTarget(c, b) {
+		text += ","
 	}
 	return text + once + "."
 }
 
-func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac bool) sdui.Node {
+func mergeTarget(b Board, c Card) string {
+	if ownTarget(c, b) {
+		return landsIn(c, b) + ", not " + baseOf(b)
+	}
+	return landsIn(c, b)
+}
+
+func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac bool) (card sdui.Node, act string) {
 	step, _ := stepOf(b, c.Step)
 	w := s.words(c)
 	button := func(node, label, action string) sdui.Node {
 		return sdui.WithAction(sdui.Button(id+"/stuck/"+node, label, ""), action)
 	}
-	again := button("again", "Try again", actionTryAgain)
+	again := button("again", labelAgain, actionTryAgain)
 	choose := button("choose", labelAnother, actionChooseBranch)
-	buttons := []sdui.Node{again, choose}
+	buttons, first := []sdui.Node{again, choose}, labelAgain
 	switch {
 	case c.Branch != "":
 		buttons = []sdui.Node{again}
 	case s.Kind == stuckNoBranch && c.Base != "":
-		buttons = []sdui.Node{choose, again}
+		buttons, first = []sdui.Node{choose, again}, labelAnother
 	case s.Kind == stuckNoBranch:
-		buttons = []sdui.Node{button("branches", branchesLabel, actionBranchesOpen), again}
+		buttons, first = []sdui.Node{button("branches", branchesLabel, actionBranchesOpen), again}, branchesLabel
 	}
 	for i := range buttons {
 		if i > 0 || formOpen {
@@ -272,14 +280,14 @@ func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac
 		}
 		buttons[i] = sdui.WithVariant(buttons[i], sdui.VariantPrimary)
 		if mac {
-			buttons[i] = sdui.WithShortcut(buttons[i], "cmd+return")
+			buttons[i], act = sdui.WithShortcut(buttons[i], keySend), first
 		}
 	}
 	nodes := []sdui.Node{sdui.MutedText(roleTitle(b, step) + keySeparator + w.State), sdui.Markdown(boldBranch(w.Title))}
 	if w.Text != "" {
 		nodes = append(nodes, sdui.Text(w.Text))
 	}
-	return sdui.Card("danger", "exclamationmark.triangle", append(nodes, sdui.WithGap(sdui.HStack(buttons...), buttonGap))...)
+	return sdui.Card("danger", "exclamationmark.triangle", append(nodes, sdui.WithGap(sdui.HStack(buttons...), buttonGap))...), act
 }
 
 func (a *app) saveEdit(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, fields map[string]string, mac bool) error {

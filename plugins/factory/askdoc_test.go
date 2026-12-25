@@ -132,6 +132,9 @@ func TestAskDocOnTheCardPage(t *testing.T) {
 	}
 	asks := findNodes(check(page), func(n sdui.Node) bool { return n.Props["headerAction"] != nil })
 	require.Len(t, asks, 1)
+	e.a.setForm(testWS, page, pageForm{Kind: formMove})
+	check(page)
+	e.a.setForm(testWS, page, pageForm{})
 	_, err := press(page, viewSlot(page), asks[0].ID, actionAskInDoc, `{"`+answerField(asks[0].ID, 0)+`":"x"}`, true)
 	assert.Error(t, err)
 	_, err = press(page, viewSlot(page), asks[0].ID, actionAskInDoc, `{"`+answerField(asks[0].ID, 0)+`":"x"}`, false)

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"clubmate/pkg/docext"
@@ -107,7 +108,7 @@ func phoneInset(nodes ...sdui.Node) sdui.Node {
 }
 
 func holdsRows(form string) bool {
-	return slices.Contains([]string{formReview, formAskRun, formDiscuss, formAttach}, form) || isWaitForm(form)
+	return slices.Contains([]string{formReview, formAskRun, formDiscuss, formAttach}, form) || isWaitForm(form) || formOnTop(form)
 }
 
 func blockStop(stop string) bool { return strings.HasPrefix(stop, "row:") }
@@ -171,7 +172,7 @@ func (v *cardBlocks) documentNodes(id string, rows documentRows, path func(dossi
 		lists.put(moreRow(id+filesSuffix+moreSuffix, label, open, mac, v.at, stopMoreFiles))
 		v.stops = append(v.stops, stopMoreFiles)
 	}
-	v.documents = []sdui.Node{section(sdui.StrongText("Documents"), sdui.VStack(lists.nodes...))}
+	v.documents = []sdui.Node{section(sdui.StrongText(counted("Documents", len(rows.All))), sdui.VStack(lists.nodes...))}
 }
 
 func (v *cardBlocks) document(lists *rowLists, row documentRow, path func(dossier.Version) string, stop string, mac bool) {
@@ -200,3 +201,5 @@ func noCopyWords(v dossier.Version) string {
 	}
 	return "No copy. The file was gone before Clubmate could copy it."
 }
+
+func counted(name string, n int) string { return name + keySeparator + strconv.Itoa(n) }

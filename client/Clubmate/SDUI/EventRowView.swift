@@ -45,7 +45,7 @@ struct EventRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let badge = item.badge {
-                BadgeLabel(text: badge, tone: theme.tone(item.tone) ?? theme.accentInk)
+                BadgeLabel(text: badge, tone: item.tone == "neutral" ? nil : theme.tone(item.tone) ?? theme.accentInk)
                     .fixedSize()
             }
         }

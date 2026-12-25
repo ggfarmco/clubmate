@@ -64,6 +64,15 @@ func (a *app) closingOf(ws, card string) (Request, bool) {
 	return openClose(a.store.requestsOf(ws, card))
 }
 
+func closeAsked(c Card, reqs []Request) (Request, bool) {
+	r, ok := openClose(reqs)
+	return r, ok && c.State == stateAsksYou
+}
+
+func (a *app) closeAsk(ws string, c Card) (Request, bool) {
+	return closeAsked(c, a.store.requestsOf(ws, c.ID))
+}
+
 func (a *app) suggestClosing(ctx context.Context, ws, cardID, reason string, leave func(*Card) ([]Entry, error)) (Card, []Entry, error) {
 	var entries []Entry
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {

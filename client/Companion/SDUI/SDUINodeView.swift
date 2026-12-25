@@ -52,19 +52,34 @@ enum SDUIKind: String {
     case stack, split, scroll, spacer, divider, tabs, list, tree, table, sparkline, progress, text, badge, icon, markdown, document, diffLines
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
-    case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots
+    case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots, ask
 }
 
 struct SDUINodeView: View {
     let node: SDUINode
     let context: SDUIContext
 
+    private let quiet: SDUINode?
+
     init(node: SDUINode, context: SDUIContext) {
         self.node = node.newest
         self.context = context
+        quiet = node.type == "keys" && node.bool("quiet") == true && self.node.type != node.type ? node : nil
     }
 
     var body: some View {
+        if let quiet {
+            drawn
+                .environment(\.sduiQuiet, true)
+                .environment(\.sduiKeys, quiet)
+                .environment(\.pageParts, quiet.children.lazy.compactMap(PageParts.init).first)
+        } else {
+            drawn
+        }
+    }
+
+    @ViewBuilder
+    private var drawn: some View {
         if let kind = SDUIKind(rawValue: node.type) {
             content(kind)
         } else if MacOnlyCaption.types.contains(node.type), node.children.isEmpty {
@@ -140,6 +155,7 @@ struct SDUINodeView: View {
         case .shots: ShotsNode(node: node)
         case .decision: DecisionNode(node: node, context: context)
         case .choice: ChoiceNode(node: node, context: context)
+        case .ask: AskNode(node: node, context: context)
         }
     }
 }
@@ -178,6 +194,7 @@ final class SDUIFormState {
     @ObservationIgnored private var pending: Task<Void, Never>?
 
     var saving: Bool { save.saving && autosave }
+    var id: String? { node.id }
     var collected: JSONValue { UIForm.collect(values, in: node) }
     var unanswered: Bool { hold.holds(values) || !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) } }
     var sendLabel: String? { counter?.sendLabel(values, others: others) }

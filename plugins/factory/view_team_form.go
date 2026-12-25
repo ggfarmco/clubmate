@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -25,6 +24,8 @@ const (
 
 	agentsShown = 3
 	formGap     = 8
+
+	wordDoes = "Who does it"
 
 	textOwnAgent = "Project agents have their own instructions, memory and wiki pages."
 )
@@ -83,39 +84,24 @@ func withAgent(draft []Address, addr Address) []Address {
 func (a *app) roleFormView(ws, id string, b Board, r Role, f pageForm, mac bool) sdui.Node {
 	d := a.draftOf(ws, b, r, f)
 	agents, others := a.agentChoices(ws, d, f), a.otherChoices(ws, d, f)
-	own := textsChoice(b, r)
 	first, second := choiceList(id+"/form/agents", agents), choiceList(id+"/form/others", others)
-	texts := choiceList(id+"/form/texts", []sdui.Item{own})
-	entries := a.stepChoices(ws, b, r, f.At)
-	steps := choiceList(id+"/form/steps", entries)
 	who := a.roleSentence(ws, b, d.base)
 	foot := sdui.WithGap(sdui.VStack(append([]sdui.Node{sdui.Divider()}, a.applyRows(ws, id, b, d, mac)...)...), formGap)
 	lists := func() sdui.Node {
-		return sdui.WithGap(sdui.VStack(texts, sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second, steps), 2*formGap)
+		return sdui.WithGap(sdui.VStack(sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second), 2*formGap)
 	}
 	if !mac {
-		steps = choiceList(id+"/form/steps", phoneSteps(entries))
 		header := sdui.Header(r.Title, sdui.HeaderProps{Meta: who, Large: true})
 		return sdui.VStack(sdui.Scroll(sdui.VStack(header, lists())), foot)
 	}
-	stops := slices.Concat([]string{own.ID}, gridStops(agents), gridStops(others), gridStops(entries))
-	cursor := stopOr(stops, cmp.Or(f.Cursor, firstChoice(stops)))
-	texts, first, second, steps = texts.WithFocus(cursor), first.WithFocus(cursor), second.WithFocus(cursor), steps.WithFocus(cursor)
-	head := sdui.VStack(sdui.HStack(sdui.StrongText(r.Title), sdui.Spacer(), closeFormButton(id)), sdui.MutedText(who))
+	cursor := stopOr(append(gridStops(agents), gridStops(others)...), f.Cursor)
+	first, second = first.WithFocus(cursor), second.WithFocus(cursor)
+	head := sdui.VStack(sdui.HStack(sdui.StrongText(wordDoes), sdui.Spacer(), closeFormButton(id)), sdui.MutedText(who))
 	return sdui.WithInset(sdui.WithGap(sdui.VStack(head, sdui.FitScroll(lists()), foot), 2*formGap), sdui.InsetPage)
 }
 
 func closeFormButton(id string) sdui.Node {
 	return sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
-}
-
-func textsChoice(b Board, r Role) sdui.Item {
-	item, some := textsRow(b, r)
-	if !some {
-		item.Detail, item.Grid.Detail = "None on this board", "None on this board"
-	}
-	item.Caption, item.Grid.Now = "", nil
-	return item
 }
 
 func choiceList(id string, items []sdui.Item) sdui.Node {
@@ -176,12 +162,9 @@ func (a *app) agentChoice(ws string, d roleDraft, ag Agent) sdui.Item {
 		parts = append(parts, titleCase(ag.Runtime)+" is unavailable on this Mac")
 	}
 	item := choiceRow(string(ag.address()), ag.Name, strings.Join(parts, keySeparator), slices.Contains(d.draft, ag.address()), true)
-	for _, c := range a.cardsOf(ws, ag) {
-		now := sdui.GridNow{Text: a.cardHere(ws, d.board, c).Text}
+	if words := a.agentWords(ws, ag); len(words) > 0 {
+		now := sdui.GridNow{Text: words[0].line(), Tone: words[0].Tone}
 		item.Grid.Now, item.Caption = []sdui.GridNow{now}, now.Text
-		if c.State == stateWorking {
-			break
-		}
 	}
 	return item
 }

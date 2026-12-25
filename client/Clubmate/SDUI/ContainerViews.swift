@@ -580,6 +580,42 @@ extension EnvironmentValues {
     }
 }
 
+private struct FormSetup: Equatable {
+    let state: FormState
+    let autosave: Bool
+    let keeps: Bool
+    let needsAny: [String]
+    let needsEdit: Bool
+    let needsOther: Bool
+    let questions: [String]
+    let counter: FormCounter?
+    let others: [String: String]
+    let multis: Set<String>
+    let actionless: Bool
+    let folds: Bool
+
+    nonisolated static func == (lhs: FormSetup, rhs: FormSetup) -> Bool {
+        lhs.state === rhs.state && lhs.autosave == rhs.autosave && lhs.keeps == rhs.keeps && lhs.needsAny == rhs.needsAny
+            && lhs.needsEdit == rhs.needsEdit && lhs.needsOther == rhs.needsOther && lhs.questions == rhs.questions && lhs.counter == rhs.counter
+            && lhs.others == rhs.others && lhs.multis == rhs.multis && lhs.actionless == rhs.actionless && lhs.folds == rhs.folds
+    }
+
+    @MainActor
+    func apply() {
+        state.autosave = autosave
+        state.keeps = keeps
+        state.needsAny = needsAny
+        state.hold.needsEdit = needsEdit
+        state.needsOther = needsOther
+        state.questions = questions
+        state.counter = counter
+        state.others = others
+        state.multis = multis
+        state.actionless = actionless
+        state.folds = folds
+    }
+}
+
 struct FormNodeView: View {
     let node: SDUINode
 
@@ -595,6 +631,7 @@ struct FormNodeView: View {
 
     @Environment(\.focusRouter) private var router
     @Environment(\.keysRefocus) private var keysRefocus
+    @Environment(\.quietKeys) private var quietKeys
 
     @State private var width: CGFloat = 0
     @State private var mount = UUID()
@@ -642,6 +679,8 @@ struct FormNodeView: View {
             }
         }
         .environment(\.formKeyWidth, theme.uiSize * (width < 480 ? 7.5 : 10) + theme.gutter * 2)
+        .coordinateSpace(.named(PinnedRow.form))
+        .environment(\.formAnchor, node.id)
         .environment(\.formDocked, node.bool("dock") == true)
         .environment(\.formHeader, header)
         .environment(\.formHeaderKeyed, node.bool("dock") == true || node.bool("pinned") == true)
@@ -653,36 +692,7 @@ struct FormNodeView: View {
         .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(state)
-        .onChange(of: node.bool("autosave") == true, initial: true) { _, on in
-            state.autosave = on
-        }
-        .onChange(of: Decision.find(in: node) != nil, initial: true) { _, on in
-            state.keeps = on
-        }
-        .onChange(of: node.props["needsAny"]?.arrayValue?.compactMap(\.stringValue) ?? [], initial: true) { _, ids in
-            state.needsAny = ids
-        }
-        .onChange(of: node.bool("needsEdit") == true, initial: true) { _, on in
-            state.hold.needsEdit = on
-        }
-        .onChange(of: UIForm.questionIDs(in: node), initial: true) { _, ids in
-            state.questions = ids
-        }
-        .onChange(of: FormCounter(node.props["counter"]), initial: true) { _, counter in
-            state.counter = counter
-        }
-        .onChange(of: UIForm.otherIDs(in: node), initial: true) { _, ids in
-            state.others = ids
-        }
-        .onChange(of: UIForm.multiIDs(in: node), initial: true) { _, ids in
-            state.multis = ids
-        }
-        .onChange(of: node.string("action") == nil, initial: true) { _, on in
-            state.actionless = on
-        }
-        .onChange(of: fold != nil, initial: true) { _, folds in
-            state.folds = folds
-        }
+        .onChange(of: setup, initial: true) { _, setup in setup.apply() }
         .onChange(of: state.unfolded) { _, open in
             if fold != nil, !open { keysRefocus?.take() }
         }
@@ -716,6 +726,23 @@ struct FormNodeView: View {
             }
             if !page { state.values = state.values.filter { ids.contains($0.key) } }
         }
+    }
+
+    private var setup: FormSetup {
+        FormSetup(
+            state: state,
+            autosave: node.bool("autosave") == true,
+            keeps: Decision.find(in: node) != nil,
+            needsAny: node.props["needsAny"]?.arrayValue?.compactMap(\.stringValue) ?? [],
+            needsEdit: node.bool("needsEdit") == true,
+            needsOther: quietKeys,
+            questions: UIForm.questionIDs(in: node),
+            counter: FormCounter(node.props["counter"]),
+            others: UIForm.otherIDs(in: node),
+            multis: UIForm.multiIDs(in: node),
+            actionless: node.string("action") == nil,
+            folds: fold != nil
+        )
     }
 
     private var header: FormHeader? { FormHeaderAction(form: node).map { FormHeader(action: $0, form: node) } }
@@ -785,6 +812,8 @@ private struct FormFoldHead: View {
     let unfold: () -> Void
     let close: () -> Void
 
+    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -805,7 +834,7 @@ private struct FormFoldHead: View {
                 }
                 .frame(minHeight: theme.control)
             } else {
-                row(draft ?? fold.label, key: fold.key.flatMap(KeyCombo.init)?.label, icon: "pencil", press: unfold)
+                row(draft ?? fold.label, key: ShortcutOverrides.shared.label(fold.key, slot: dispatch.slot), icon: "pencil", press: unfold)
             }
         }
     }
@@ -817,7 +846,7 @@ private struct FormFoldHead: View {
                 Text(label)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if let key {
+                if let key, !quietKeys {
                     Text(key)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
@@ -829,10 +858,14 @@ private struct FormFoldHead: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
+        .help(quietKeys ? KeyEntryLabel.tooltip(label, key: key) : "")
     }
 }
 
 private struct PinnedRow: ViewModifier {
+    nonisolated static let form = "pinnedForm"
+
+    @Environment(\.cardFill) private var cardFill
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
@@ -840,6 +873,7 @@ private struct PinnedRow: ViewModifier {
             .padding(.top, theme.spacing.xl)
             .padding(.bottom, theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardFill ?? .clear)
             .background(theme.background)
             .overlay {
                 VStack(spacing: 0) {
@@ -855,7 +889,7 @@ private struct PinnedRow: ViewModifier {
 
     nonisolated private static func lift(_ proxy: GeometryProxy) -> CGFloat {
         guard let visible = proxy.bounds(of: .scrollView(axis: .vertical)) else { return 0 }
-        return min(0, visible.maxY - proxy.size.height)
+        return max(min(0, visible.maxY - proxy.size.height), -proxy.frame(in: .named(form)).minY)
     }
 }
 

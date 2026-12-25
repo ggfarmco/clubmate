@@ -229,6 +229,7 @@ actor FixtureServer {
     private var wikiQuery = ""
     private var needs: NeedsFixture?
     private var factoryDrifted = false
+    private var factoryAnswers = 0
     private var factoryWorker = "Dev-1"
     private var gateTrusted: [String: JSONValue] = [:]
     private var streams = 0
@@ -646,6 +647,11 @@ actor FixtureServer {
             }
             if FactoryFixture.on, params["slot"]?.stringValue == FactoryFixture.main, params["action"]?.stringValue == "tryAgain" {
                 replace(FactoryFixture.main, FactoryFixture.partTree(queued: true))
+            }
+            if FactoryFixture.on, params["action"]?.stringValue == "answerSend" {
+                factoryAnswers += 1
+                try? await Task.sleep(for: .seconds(1))
+                if let tree = FactoryFixture.answered(factoryAnswers) { replace(FactoryFixture.main, tree) }
             }
             if FactoryFixture.on, let opens = FactoryFixture.opens(params) {
                 if params["action"]?.stringValue == "apply" { factoryWorker = "Dev-2" }

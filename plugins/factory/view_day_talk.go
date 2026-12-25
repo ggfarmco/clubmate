@@ -26,13 +26,10 @@ const (
 
 	mostSays = 600
 
-	dayTalkKeyHints = "j/k next or previous problem · O open the session of the agent · Esc back · ⌘N new card or idea"
-	textNoSays      = "Nobody wrote about this problem."
+	textNoSays = "Nobody wrote about this problem."
 )
 
 var (
-	dayTalkKeys = []string{"j", "k", "down", "up", "o", "esc", "cmd+[", "cmd+n"}
-
 	errNoTalkSeat = errors.New("this agent took no part in the discussion")
 )
 
@@ -86,14 +83,6 @@ func (s talkScene) seat() (councils.Seat, bool) {
 	return seats[i], true
 }
 
-func (a *app) dayTalkLine(ws, ref string) string {
-	s, _ := a.talkScene(ws, "", ref, true)
-	if seat, ok := s.seat(); ok && seat.Run != "" {
-		return "j k problem · O session · Esc back"
-	}
-	return "j k problem · Esc back"
-}
-
 func (a *app) dayTalkView(ctx context.Context, ws, id, ref string, mac bool) sdui.Node {
 	s, ok := a.talkScene(ws, id, ref, mac)
 	if !ok {
@@ -113,7 +102,8 @@ func (a *app) dayTalkView(ctx context.Context, ws, id, ref string, mac bool) sdu
 	} else {
 		body = append(body, s.body()...)
 	}
-	return pageKeys(id, dayTalkKeys, dayTalkKeyHints, sdui.VStack(dayHeader(nameDayTalk, "", dayName(s.day)), s.reading(dayDetailGap, body)))
+	seat, seated := s.seat()
+	return pageKeys(id, dayTalkActions(seated && seat.Run != ""), sdui.VStack(dayHeader(nameDayTalk, "", dayName(s.day)), s.reading(dayDetailGap, body)))
 }
 
 func (s talkScene) body() []sdui.Node {
@@ -303,7 +293,7 @@ func (s talkScene) byAgent(seat councils.Seat) []sdui.Node {
 	}
 	if seat.Run != "" {
 		open := sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/session", "Open session", ""), actionDaySession), sdui.VariantGhost)
-		out = append(out, sdui.HStack(sdui.WithHint(open, "o")))
+		out = append(out, sdui.HStack(open))
 	}
 	return out
 }

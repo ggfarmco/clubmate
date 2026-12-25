@@ -2,6 +2,10 @@ import SwiftUI
 
 import CompanionKit
 
+extension EnvironmentValues {
+    @Entry var choiceTiles = false
+}
+
 struct ChoiceNode: View {
     let node: SDUINode
     let context: SDUIContext
@@ -12,6 +16,8 @@ struct ChoiceNode: View {
     @Environment(\.sduiForm) private var shared
     @Environment(\.sduiInset) private var inset
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.sduiQuiet) private var quiet
+    @Environment(\.choiceTiles) private var tiles
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
     private static let numberSize = 24.0
@@ -117,13 +123,14 @@ struct ChoiceNode: View {
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
             }
-            VStack(spacing: 0) {
+            VStack(spacing: tiles ? 8 : 0) {
                 ForEach(Array(shownOptions.enumerated()), id: \.element.id) { index, option in
                     if index > 0 { line }
                     if option.more {
                         link(option.label, key: option.shortcut) { form.pick(option.value, in: node) }
                     } else {
                         row(option.label, option.description, key: option.shortcut ?? option.hint, on: form.picks(node).contains(option.value)) { form.pick(option.value, in: node) }
+                            .comboShortcut(tiles ? option.shortcut : nil)
                     }
                 }
                 if let typingFold {
@@ -137,10 +144,11 @@ struct ChoiceNode: View {
                         focusOther = otherText != nil
                         otherFocused = focusOther
                     }
+                    .comboShortcut(tiles ? other.shortcut : nil)
                     if otherText != nil { field(other) }
                 }
             }
-            .background(Color.surface1, in: .rect(cornerRadius: 22))
+            .background(tiles ? .clear : Color.surface1, in: .rect(cornerRadius: 22))
         }
         .padding(.vertical, node.string("change") == nil ? 0 : 16)
     }
@@ -156,8 +164,14 @@ struct ChoiceNode: View {
         }
     }
 
+    @ViewBuilder
     private var line: some View {
-        Divider().padding(.horizontal, 16)
+        if !tiles { Divider().padding(.horizontal, 16) }
+    }
+
+    private func key(_ combo: String?) -> String? {
+        guard !quiet, PadLayout.on(sizeClass), let combo else { return nil }
+        return KeyCombo(combo)?.label ?? combo
     }
 
     private func link(_ label: String, key: String?, press: @escaping () -> Void) -> some View {
@@ -166,8 +180,8 @@ struct ChoiceNode: View {
                 Text(label)
                     .foregroundStyle(Color.accent)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if PadLayout.on(sizeClass), let key {
-                    Text(KeyCombo(key)?.label ?? key)
+                if let key = self.key(key) {
+                    Text(key)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                 }
@@ -186,7 +200,7 @@ struct ChoiceNode: View {
                     .font(.title3)
                     .foregroundStyle(on ? Color.accent : Color.captionInk)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
+                    Text(label).fontWeight(tiles ? .semibold : nil)
                     if let description, !description.isEmpty {
                         Text(description)
                             .font(.footnote)
@@ -195,8 +209,8 @@ struct ChoiceNode: View {
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if PadLayout.on(sizeClass), let key {
-                    Text(KeyCombo(key)?.label ?? key)
+                if let key = self.key(key) {
+                    Text(key)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                 }
@@ -204,6 +218,12 @@ struct ChoiceNode: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(minHeight: 48)
+            .background {
+                if tiles { RoundedRectangle(cornerRadius: 12).fill(on ? Color.accentWash : Color.ground) }
+            }
+            .overlay {
+                if tiles { RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Color.accentLine : Color.border, lineWidth: 1) }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -226,8 +246,8 @@ struct ChoiceNode: View {
             .overlay {
                 if otherFocused { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accent, lineWidth: 1) }
             }
-            .padding(.leading, 48)
-            .padding([.trailing, .bottom], 16)
+            .padding(.leading, tiles ? 0 : 48)
+            .padding([.trailing, .bottom], tiles ? 0 : 16)
             .accessibilityIdentifier("choice.other")
     }
 

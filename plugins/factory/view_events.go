@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -86,7 +85,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		row.Label = who + " · moved it"
 		row.Detail = why(stepName(b, e.From) + " → " + stepName(b, e.To))
 		if e.Back {
-			row.Label, row.Strong, row.Tone = who+" · sent it back", true, "warning"
+			row.Label, row.Strong = who+" · sent it back", true
 		}
 		if e.Back && len(e.Cards) > 0 {
 			row.Label = "Sent back"
@@ -170,14 +169,6 @@ func verdictWord(kind string) string {
 		return "sent it back"
 	}
 	return kind
-}
-
-func cardHeading(e Entry, c Card) sdui.Item {
-	row := sdui.Item{ID: "run:" + e.ID, Label: "#" + strconv.Itoa(c.Number) + " " + c.Title, Section: true, Strong: true}
-	if c.Backlog > 0 {
-		row.Detail = "from backlog #" + strconv.Itoa(c.Backlog)
-	}
-	return row
 }
 
 func entryIcon(e Entry) string {

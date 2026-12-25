@@ -268,9 +268,9 @@ func factOf(w CardWait, a Card, ok bool, at, own waitPlace) waitFact {
 	case a.Landing == nil || a.Landing.Commit == "":
 		return waitFact{Text: no + " is done. It has no commit."}
 	case a.Landing.Reverted:
-		return waitFact{Text: fmt.Sprintf("%s landed in %s as %s, and then the user took it back.", no, at.Into, short(a.Landing.Commit)), Bad: true}
+		return waitFact{Text: fmt.Sprintf("%s was merged into %s as %s, and then the user took it back.", no, at.Into, short(a.Landing.Commit)), Bad: true}
 	case at.Repo == own.Repo && at.Into != own.Into:
-		return waitFact{Text: fmt.Sprintf("%s is in %s as %s, not in %s, where this card lands.", no, at.Into, short(a.Landing.Commit), own.Into), Bad: true}
+		return waitFact{Text: fmt.Sprintf("%s is in %s as %s, not in %s, where this card merges.", no, at.Into, short(a.Landing.Commit), own.Into), Bad: true}
 	}
 	return waitFact{Text: fmt.Sprintf("%s is in %s as %s.", no, at.Into, short(a.Landing.Commit)), No: no, Code: true}
 }
@@ -370,7 +370,7 @@ func (s waitSpot) at(brief bool) string {
 	case s.State == statePullRequest:
 		return "pull request open"
 	case s.Landing:
-		return "landing"
+		return "merging"
 	case brief:
 		return cmp.Or(s.Role, s.Step)
 	}

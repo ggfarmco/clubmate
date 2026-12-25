@@ -32,12 +32,23 @@ enum FactoryFixture {
         return try? JSONDecoder().decode(JSONValue.self, from: data)["tree"]
     }
 
+    static let simple: [String: JSONValue] = {
+        guard FixtureFlags.bool(forKey: "factorySimple"), let folder = FixtureFlags.string(forKey: "fixtures"), let data = try? Data(contentsOf: URL(filePath: folder).appending(path: "factory-simple.json")) else { return [:] }
+        return (try? JSONDecoder().decode([String: JSONValue].self, from: data)) ?? [:]
+    }()
+
+    static func answered(_ count: Int) -> JSONValue? {
+        guard let tree = simple["answered"], let data = try? JSONEncoder().encode(tree) else { return nil }
+        let text = String(decoding: data, as: UTF8.self).replacing("{n}", with: String(count))
+        return try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+    }
+
     static func owns(_ id: String?) -> Bool {
         id == entry || id == asking
     }
 
     static func page(_ id: String?) -> String? {
-        guard let id, [board, card, journal, needs, team, workflow, role, part].contains(id) else { return nil }
+        guard let id, simple[id] != nil || [board, card, journal, needs, team, workflow, role, part].contains(id) else { return nil }
         return id
     }
 
@@ -98,6 +109,7 @@ enum FactoryFixture {
     }
 
     static func mainTree(_ page: String, worker: String = "Dev-1") -> JSONValue {
+        if let tree = simple[page] { return tree }
         switch page {
         case team:
             let working = JSONValue.object(["text": .string("Working on #12"), "detail": .string("Add a login"), "icon": .string("play.circle"), "tone": .string("accent")])

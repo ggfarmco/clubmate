@@ -209,6 +209,19 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(event.value, .string("fc_7"))
     }
 
+    func testAnOldPhoneAnswersAQuestionWithOneTapAndReadsTheWholeTile() throws {
+        let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-ask")).flattened
+        XCTAssertEqual(nodes.first { $0.id == "page/answer/q1" }?.type, "form")
+        let row = try XCTUnwrap(nodes.first { $0.id == "page/answer/q1/f/0/0" })
+        let event = UIAction.event(for: row, trigger: .select("q1/0"), slot: "factory.main", workspaceID: "")
+        XCTAssertEqual(event.action, "answerPick")
+        XCTAssertEqual(event.value, .string("q1/0"))
+        let column = try XCTUnwrap(nodes.first { $0.id == "needs" })
+        let tiles = try XCTUnwrap(column.props["cards"]?.arrayValue)
+        XCTAssertEqual(tiles.map { $0["state"]?.stringValue }, ["Dev-1 asks: When does the box go out?", "Stuck · checks failed twice"])
+        XCTAssertEqual(nodes.first { $0.id == "page/automation" }?.string("label"), "Stop cards from automation")
+    }
+
     func testAnOldPhoneReadsTheAgentTimesAndOpensTheLongestCall() throws {
         let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-agent-times")).flattened
         func rows(_ id: String) throws -> [SDUIItem] { try XCTUnwrap(nodes.first { $0.id == id && $0.type == "list" }).items() }

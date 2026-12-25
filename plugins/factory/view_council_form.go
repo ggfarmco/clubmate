@@ -33,8 +33,6 @@ const (
 	titleExpert = "Experts"
 	titleDecide = "Who decides after this step"
 
-	expertsKeyLine = "j k move · ↩ tick · ⌘↩ apply · Esc back"
-	decidesKeyLine = "j k move · ↩ choose · ⌘↩ apply · Esc back"
 	textCouncilNow = "This changed in the meantime. This is how it is now; choose again."
 )
 
@@ -93,65 +91,39 @@ func (a *app) openCouncilForm(ws, id string, b Board, f pageForm, step, kind str
 
 func (a *app) councilKey(ws, id string, b Board, f pageForm, kind string, mac bool) any {
 	role, ok := roleOf(b, f.Step)
-	if !ok || f.Kind != formFill {
+	if !ok || f.Kind != formRole {
 		return nil
 	}
-	steps := roleSteps(b, role)
-	at := f.At
-	for _, prefix := range []string{choiceExperts, choiceDecides} {
-		if step, on := strings.CutPrefix(f.Cursor, prefix); on {
-			at = step
+	open := func(s Step) bool { return s.Role == role.ID && councilBlocked(s, kind) == "" }
+	_, at, _ := strings.Cut(a.cursor(ws, id+roleCursor), ":")
+	s, ok := stepOf(b, at)
+	if !ok || !open(s) {
+		i := slices.IndexFunc(b.Steps, open)
+		if i < 0 {
+			return nil
 		}
+		s = b.Steps[i]
 	}
-	if s, ok := stepOf(b, at); ok && s.Role == role.ID && councilBlocked(s, kind) == "" {
-		return a.openCouncilForm(ws, id, b, f, at, kind, mac)
-	}
-	if i := slices.IndexFunc(steps, func(s Step) bool { return councilBlocked(s, kind) == "" }); i >= 0 {
-		return a.openCouncilForm(ws, id, b, f, steps[i].ID, kind, mac)
-	}
-	return nil
+	return a.openCouncilForm(ws, id, b, f, s.ID, kind, mac)
 }
 
-func (a *app) stepChoices(ws string, b Board, r Role, at string) []sdui.Item {
+func (a *app) stepChoices(ws string, b Board, r Role) []sdui.Item {
 	var items []sdui.Item
-	steps := roleSteps(b, r)
-	if i := slices.IndexFunc(steps, func(s Step) bool { return s.ID == at }); i > 0 {
-		steps = append([]Step{steps[i]}, slices.Delete(slices.Clone(steps), i, i+1)...)
-	}
-	names := stepNames(b, routeOrder(b))
+	steps, names := roleSteps(b, r), stepNames(b, routeOrder(b))
 	for _, s := range steps {
-		items = append(items, sdui.Item{ID: "step:" + s.ID, Label: cmp.Or(names[s.ID], s.Title), Section: true, Strong: true})
+		if len(steps) > 1 {
+			items = append(items, sdui.Item{ID: "of:" + s.ID, Label: names[s.ID], Section: true})
+		}
 		row := func(id, title, icon, now, kind string) sdui.Item {
-			if why := councilBlocked(s, kind); why != "" {
-				reason := lowerFirst(why)
-				if why == textNotYours {
-					why = now + " " + why
-					reason = why
-				}
-				return sdui.Item{ID: id, Label: title, Detail: why, Icon: icon, Disabled: true, Grid: &sdui.ItemGrid{Label: title + ": " + reason, Still: true}}
-			}
-			return sdui.Item{ID: id, Label: title, Detail: now, Icon: icon, Grid: &sdui.ItemGrid{Label: title, Detail: now, Wide: true}}
+			why := councilBlocked(s, kind)
+			return sdui.Item{ID: id + s.ID, Label: title, Excerpt: joinRow(now, why), ExcerptTone: "neutral", Icon: icon, Strong: why == "", Disabled: why != ""}
 		}
-		experts := rolesOf(b, s.Experts)
-		if len(s.Experts) == 0 && s.Code {
-			experts += ". They would read the branch of the card."
-		}
-		items = append(items, row(choiceExperts+s.ID, titleExpert, iconExperts, experts, formExperts))
+		items = append(items, row(choiceExperts, titleExpert, iconExperts, rolesOf(b, s.Experts), formExperts))
 		if s.Gate != nil && !s.Gate.Final {
-			items = append(items, row(choiceDecides+s.ID, "Who decides after it", iconGate, a.decidesAfter(ws, b, s), formDecides))
+			items = append(items, row(choiceDecides, "Who decides after it", iconGate, a.decidesAfter(ws, b, s), formDecides))
 		}
 	}
 	return items
-}
-
-func phoneSteps(rows []sdui.Item) []sdui.Item {
-	out := slices.Clone(rows)
-	for i, it := range out {
-		if it.Grid != nil && it.Grid.Still {
-			out[i].Grid = &sdui.ItemGrid{Label: it.Label, Detail: it.Detail, Plain: true}
-		}
-	}
-	return out
 }
 
 func (a *app) decidesAfter(ws string, b Board, s Step) string {

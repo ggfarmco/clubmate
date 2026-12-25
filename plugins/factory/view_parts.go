@@ -39,12 +39,7 @@ const (
 	plannedPart  = "plan"
 
 	partsFoot = "Lines of code without tests, docs and generated files."
-
-	partKeyHints = "T thread · @ mention · E edit · W leave the part out · F moves only · R open review · O open in Agents · ⌘N new card or idea · Esc back"
-	partsHints   = "J K part · ↩ open the part or the finished parts · ⌘↩ try the picked stuck part again · "
 )
-
-var partPageKeys = []string{"f", "t", "shift+2", "e", "r", "o", "cmd+n", "cmd+[", "esc"}
 
 type partSpot struct {
 	Card Card
@@ -201,7 +196,7 @@ func overWords(p Card) string {
 	case size.Over != "":
 		return text + " " + size.Over
 	case n > size.Lines:
-		return text + " Fixes during its landing added " + thousands(n-size.Lines) + "."
+		return text + " Fixes during its merge added " + thousands(n-size.Lines) + "."
 	}
 	return text
 }
@@ -243,7 +238,7 @@ func leaveWords(parent, part Card) (title, message string) {
 }
 
 func blockedWhy(p Card) string {
-	why := p.Why
+	why := shownWhy(p.Why)
 	if p.State == stateCapReached {
 		why = cmp.Or(why, markCapReached)
 	}
@@ -519,50 +514,8 @@ func partStop(stops []string, cursor string, finished map[string]bool) string {
 	return ""
 }
 
-func (v partsView) keys(form string) []string {
-	if len(v.picks) == 0 {
-		return nil
-	}
-	keys := []string{"j", "k", "down", "up"}
-	if v.at != "" {
-		keys = append(keys, gateKey)
-	}
-	if v.kinds[v.at] == wordBad && form == "" {
-		keys = append(keys, "cmd+return")
-	}
-	return keys
-}
-
-func (v partsView) line() string {
-	switch {
-	case len(v.picks) == 0:
-		return cardKeyLine
-	case v.plan:
-		return "j k part · ↩ open it · T thread · Esc back"
-	case v.kinds[v.at] == wordBad:
-		return "⌘↩ try again · ↩ open the part · j k part · S move · Esc back"
-	case v.kinds[v.at] == wordAsk:
-		return "↩ answer · j k part · T thread · S move · Esc back"
-	case v.at == finishedRow && v.open:
-		return "j k part · ↩ close the finished parts · T thread · S move · Esc back"
-	case v.at == finishedRow:
-		return "j k part · ↩ open the finished parts · T thread · S move · Esc back"
-	}
-	return "j k part · ↩ open it · T thread · S move · E edit · Esc back"
-}
-
-func (a *app) partKeyLine(ws string, part Card) string {
-	parent, _ := a.parentOf(ws, part)
-	review, ok := a.reviewLabel(ws, part, "review", true)
-	switch {
-	case !stuckPart(parent, part) && ok:
-		return "T thread · R " + lowerFirst(review) + " · Esc back"
-	case !stuckPart(parent, part):
-		return "T thread · Esc back"
-	case a.mayLeaveOut(ws, part) == nil:
-		return "⌘↩ try again · W leave out · Esc back"
-	}
-	return "⌘↩ try again · T thread · Esc back"
+func (v partsView) keyed() partsKeyFacts {
+	return partsKeyFacts{Picks: len(v.picks) > 0, At: v.at != "", Bad: v.kinds[v.at] == wordBad, Asks: v.kinds[v.at] == wordAsk, Finished: v.at == finishedRow, Opened: v.open}
 }
 
 func (a *app) partsWords(ws string, b Board, c Card) *stateWords {
@@ -586,14 +539,6 @@ func (a *app) partsWords(ws string, b Board, c Card) *stateWords {
 
 func stuckPart(parent, part Card) bool {
 	return parent.State == stateParts && (part.State == stateBlocked || part.State == stateCapReached)
-}
-
-func (a *app) partPageKeys(ws string, parent, part Card) []string {
-	keys := slices.Clone(partPageKeys)
-	if !stuckPart(parent, part) && a.mayLeaveOut(ws, part) == nil {
-		keys = append(keys, "w")
-	}
-	return keys
 }
 
 func (a *app) stuckNode(ws, id string, parent, part Card, free bool) sdui.Node {
@@ -793,7 +738,11 @@ func (a *app) goOn(ctx context.Context, ev pluginsdk.UIEvent, b Board, c Card) e
 }
 
 func (a *app) tryAgain(ctx context.Context, ev pluginsdk.UIEvent, p Card) error {
-	return discard(a.run(ctx, ev, cmdid.FactoryBroken, brokenArgs{Card: p.ID, Act: actMoreRounds}))
+	return a.breakOut(ctx, ev, p, actMoreRounds)
+}
+
+func (a *app) breakOut(ctx context.Context, ev pluginsdk.UIEvent, c Card, act string) error {
+	return discard(a.run(ctx, ev, cmdid.FactoryBroken, brokenArgs{Card: c.ID, Act: act}))
 }
 
 func (a *app) leaveOut(ctx context.Context, ev pluginsdk.UIEvent, p Card) error {
@@ -808,7 +757,7 @@ func (a *app) partsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 	ws := ev.WorkspaceID
 	b, _ := a.store.board(ws, c.Board)
 	v, ok := a.partsNode(ws, id, b, c, q, mac)
-	if !ok || !slices.Contains(v.keys(a.form(ws, id).Kind), combo) {
+	if !ok || !slices.Contains(pressedCombos(partsActions(v.keyed(), a.form(ws, id).Kind == "")), combo) {
 		return nil, false, nil
 	}
 	switch combo {

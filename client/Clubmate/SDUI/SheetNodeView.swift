@@ -36,7 +36,7 @@ extension SDUINode {
 extension SDUINode {
     var actionRow: SDUINode? {
         guard let last = children.last, last.type == "stack", last.string("direction") == "horizontal",
-              !last.children.isEmpty, last.children.allSatisfy({ $0.type == "button" }) else { return nil }
+              last.children.contains(where: { $0.type == "button" }), last.children.allSatisfy({ ["button", "spacer"].contains($0.type) }) else { return nil }
         return last
     }
 }

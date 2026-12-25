@@ -82,6 +82,9 @@ func (a *app) newsOf(ws string) News {
 	for _, l := range a.limitStood(ws) {
 		out.Notes = append(out.Notes, limitLine(l))
 	}
+	if stuck := a.stuckCards(ws); len(stuck) > 0 {
+		out.Stuck, out.Page = len(stuck), blockedPage(stuck[0].Board.ID)
+	}
 	boards := map[string]Board{}
 	for _, b := range a.runningBoards(ws) {
 		boards[b.ID] = b
@@ -91,12 +94,6 @@ func (a *app) newsOf(ws string) News {
 		b, ok := boards[c.Board]
 		if !ok {
 			continue
-		}
-		if a.stuckCard(ws, b, c) {
-			out.Stuck++
-			if out.Page == "" {
-				out.Page = blockedPage(b.ID)
-			}
 		}
 		if e, ok := a.newsEntry(ws, b, c, settled[c.ID]); ok {
 			out.Entries = append(out.Entries, e)
@@ -223,11 +220,11 @@ func landingText(c Card) string {
 	case l == nil:
 		return ""
 	case l.Commit != "":
-		return " · landed"
+		return " · merged"
 	case l.Asked:
-		return " · landing now"
+		return " · merging now"
 	case l.Go:
-		return " · waits to land"
+		return " · waits to merge"
 	}
 	return ""
 }
@@ -264,10 +261,10 @@ func brokenActs(b Board, c Card) []agentsapi.NewsAct {
 	}
 	acts := []agentsapi.NewsAct{
 		{ID: actMoreRounds, Label: again, Icon: "arrow.clockwise", Caption: "The agents try this step again", Hint: "the agents try this step again", Key: "opt+1"},
-		{ID: actByHand, Label: "Take it by hand", Icon: "hand.raised", Caption: "The agents stop, you do this step", Hint: "they stop, you do this step", Key: "opt+2"},
+		{ID: actByHand, Label: labelByHand, Icon: "hand.raised", Caption: "The agents stop, you do this step", Hint: "they stop, you do this step", Key: "opt+2"},
 	}
 	if _, ok := backToAnalyst(b); ok {
-		acts = append(acts, agentsapi.NewsAct{ID: actToAnalyst, Label: "To the Analyst", Icon: "arrow.uturn.backward", Caption: "The card goes back to the Analyst step", Hint: "the card goes back to the Analyst step", Key: "opt+3"})
+		acts = append(acts, agentsapi.NewsAct{ID: actToAnalyst, Label: labelToAnalyst, Icon: "arrow.uturn.backward", Caption: "The card goes back to the Analyst step", Hint: "the card goes back to the Analyst step", Key: "opt+3"})
 	}
 	return append(acts, agentsapi.NewsAct{ID: actWontDo, Label: "Won't do", Icon: "xmark", Caption: "The card goes to the archive", Hint: "the card goes to the archive", Key: "w", Confirm: "Archive " + number + " as won't do?"})
 }

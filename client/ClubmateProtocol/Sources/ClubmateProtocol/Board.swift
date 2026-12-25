@@ -92,8 +92,13 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
     public let activity: String?
     public let note: String?
     public let live: Bool
+    public let ask: String?
+    public let by: String?
+    public let rule: String?
+    public let act: String?
+    public let stuck: String?
 
-    public init(id: String, number: Int? = nil, title: String, state: String, who: String? = nil, doing: String? = nil, place: String? = nil, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil, live: Bool = false) {
+    public init(id: String, number: Int? = nil, title: String, state: String, who: String? = nil, doing: String? = nil, place: String? = nil, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil, live: Bool = false, ask: String? = nil, by: String? = nil, rule: String? = nil, act: String? = nil, stuck: String? = nil) {
         self.id = id
         self.number = number
         self.title = title
@@ -110,6 +115,11 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
         self.activity = activity
         self.note = note
         self.live = live
+        self.ask = ask
+        self.by = by
+        self.rule = rule
+        self.act = act
+        self.stuck = stuck
     }
 
     public var parts: (who: String, doing: String)? {
@@ -117,9 +127,12 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
         return (who, doing)
     }
 
+    public var lead: String? { stuck.map { "Stuck · \($0)" } ?? ask }
+
     public func spoken(now: Date = .now) -> String {
-        let words = help.map { [$0] } ?? [title, state] + marks + [note].compactMap(\.self)
-        return ([fallback?.chip(now: now)].compactMap(\.self) + words).joined(separator: "\n")
+        var words = help.map { $0.components(separatedBy: "\n") } ?? [title, state] + marks + [note].compactMap(\.self)
+        if let chip = fallback?.chip(now: now) { words.insert(chip, at: ask == nil ? 0 : 1) }
+        return words.joined(separator: "\n")
     }
 }
 
@@ -210,7 +223,12 @@ extension SDUIBoardCard {
             group: fields["group"]?.stringValue,
             activity: filled("activity"),
             note: filled("note"),
-            live: fields["live"]?.boolValue ?? false
+            live: fields["live"]?.boolValue ?? false,
+            ask: filled("ask"),
+            by: filled("by"),
+            rule: filled("rule"),
+            act: filled("act"),
+            stuck: filled("stuck")
         )
     }
 }

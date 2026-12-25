@@ -38,7 +38,6 @@ const (
 	labelCopyLink = "Copy link"
 	labelDetach   = "Detach"
 	iconAttach    = "paperclip"
-	attachKeyLine = "↑ ↓ pick · ↩ attach · Esc cancel"
 	attachSearch  = "Search wiki pages, cards and tasks"
 )
 
@@ -64,9 +63,9 @@ func (a *app) attachButtons(id string, c Card) []sdui.Node {
 	if !a.mayAttach(c) {
 		return nil
 	}
-	attach := sdui.WithHint(sdui.WithAction(sdui.Button(id+"/attachOpen", labelAttach, iconAttach), actionAttachOpen), keyAttach)
+	attach := sdui.WithAction(sdui.Button(id+"/attachOpen", labelAttach, iconAttach), actionAttachOpen)
 	link := sdui.WithShortcut(sdui.WithCopy(sdui.Button(id+"/copyLink", labelCopyLink, "doc.on.doc"), "card #"+cardNo(c)), keyCopyLink)
-	return []sdui.Node{sdui.WithOverflow(attach), sdui.WithOverflow(link)}
+	return []sdui.Node{sdui.WithMenu(attach, sdui.MenuWords{Label: labelAttach, Group: menuLink}), sdui.WithMenu(link, sdui.MenuWords{Label: labelCopyLink, Group: menuLink})}
 }
 
 func (a *app) warmPlaces(ctx context.Context, ws string) {
@@ -204,7 +203,7 @@ func (a *app) attachForm(ws, id string, c Card, d attachDraft, mac bool) sdui.No
 	}
 	list = list.WithSearch(attachSearch, actionAttachSearch, d.Query).WithFocus(cmp.Or(d.Focus, firstFree(groups)))
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
-	return section(sdui.StrongText(attachTitle(c)), list, sdui.HStack(sdui.WithHint(sdui.WithVariant(cancel, sdui.VariantGhost), "esc")))
+	return section(sdui.StrongText(attachTitle(c)), list, sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost)))
 }
 
 func attachTitle(c Card) string { return "Attach card #" + cardNo(c) + " to" }

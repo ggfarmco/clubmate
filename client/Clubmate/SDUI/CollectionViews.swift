@@ -11,6 +11,8 @@ struct TabsNodeView: View {
 
     @State private var selected = ""
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.keysHandle) private var keysHandle
+    @Environment(\.keysFocused) private var keysFocused
     @Environment(\.sduiGutter) private var gutter
     @Environment(\.theme) private var theme
 
@@ -63,6 +65,10 @@ struct TabsNodeView: View {
 
     private static let segmentGap: CGFloat = 2
 
+    private func combos(_ item: SDUIItem) -> [KeyCombo] {
+        ShortcutOverrides.shared.combos(item.shortcut, slot: dispatch.slot).filter { KeysScope.owns($0, inside: keysHandle != nil, focused: keysFocused) }
+    }
+
     private func chipButtons(_ items: [SDUIItem], compact: Bool) -> some View {
         ForEach(items) { item in
             TabButton(item: item, compact: compact, selected: item.id == selected, segmented: segmented) {
@@ -70,8 +76,8 @@ struct TabsNodeView: View {
                 dispatch(node, .select(item.id))
             }
             .id(item.id)
-            .keyMonitor(active: !ShortcutOverrides.shared.combos(item.shortcut, slot: dispatch.slot).isEmpty) { event in
-                guard ShortcutOverrides.shared.combos(item.shortcut, slot: dispatch.slot).contains(where: { $0.fires(on: event) }) else { return false }
+            .keyMonitor(active: !combos(item).isEmpty) { event in
+                guard combos(item).contains(where: { $0.fires(on: event) }) else { return false }
                 selected = item.id
                 dispatch(node, .select(item.id))
                 return true
@@ -90,6 +96,8 @@ struct TabButton: View {
     @State private var hovering = false
     @State private var keyboardFocus = false
     @FocusState private var focused: Bool
+    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -134,7 +142,7 @@ struct TabButton: View {
             action()
             return .handled
         }
-        .help(item.label)
+        .help(KeyEntryLabel.tooltip(item.label, key: ShortcutOverrides.shared.label(item.hint ?? (quietKeys ? item.shortcut : nil), slot: dispatch.slot)))
         .accessibilityLabel([item.label, item.badge].compactMap { $0 }.joined(separator: " "))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .onHover { hovering = $0 }
@@ -175,6 +183,7 @@ struct ListNodeView: View {
     @Environment(\.sduiPopover) private var popover
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.keysRefocus) private var keysRefocus
+    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
     private var routedSlot: String? {
@@ -184,6 +193,8 @@ struct ListNodeView: View {
     private var picking: Bool { node.string("focus") != nil }
 
     private var searches: Bool { node.listFilter()?.action != nil }
+
+    private var filterAnchor: String { (node.id ?? "") + "/filter" }
 
     private var pageCursor: Bool { node.bool("keyCursor") == true }
 
@@ -255,7 +266,7 @@ struct ListNodeView: View {
     private static let windowMargin: CGFloat = 80
     private static let chromeAllowance: CGFloat = 200
 
-    private var active: Bool { pageCursor ? keysFocused : focused || searches && filterFocused }
+    private var active: Bool { pageCursor ? keysFocused && node.bool("cursorIdle") != true : focused || searches && filterFocused }
 
     @ViewBuilder var body: some View {
         if node.items().contains(where: { $0.grid != nil }) {
@@ -294,6 +305,7 @@ struct ListNodeView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let filter {
                 filterField(filter)
+                    .id(filterAnchor)
             }
             if filter != nil, drawn.isEmpty, !searches {
                 Text("No match for “\(query)”")
@@ -326,6 +338,7 @@ struct ListNodeView: View {
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
             if picking, sidebarSlot == nil, let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true {
+                if filter != nil { scroll?.scrollTo(filterAnchor) }
                 if searches { filterFocused = true } else { focused = true }
                 return
             }
@@ -361,7 +374,7 @@ struct ListNodeView: View {
     private func listRow(_ item: SDUIItem, leadWidth: CGFloat?, ruled: Bool) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected || item.id == marked
         let outlined = starting && focused && item.id == cursor
-        let cap: String? = picking && active && item.id == cursor && !item.disabled ? "↩" : nil
+        let cap: String? = !quietKeys && picking && active && item.id == cursor && !item.disabled ? "↩" : nil
         let press = {
             guard !pageCursor else {
                 keysRefocus?.take()

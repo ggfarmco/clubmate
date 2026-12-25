@@ -24,6 +24,7 @@ struct FormHeaderActionView: View {
     @Environment(\.sduiReading) private var reading
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
+    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
     private var action: FormHeaderAction { header.action }
@@ -42,7 +43,7 @@ struct FormHeaderActionView: View {
                 Image(systemName: SymbolName.resolve(action.glyph))
                 if !narrow {
                     Text(action.label).lineLimit(1)
-                    if let hint = action.combo?.label { KeyCapLabel(label: hint) }
+                    if let hint = action.combo?.label, !quietKeys { KeyCapLabel(label: hint) }
                 }
             }
             .font(theme.ui)

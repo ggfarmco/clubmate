@@ -46,6 +46,7 @@ struct CardNodeView: View {
 
     private var plain: some View {
         let tone = theme.tone(node.string("tone"))
+        let fill = tone.map(theme.toneBg) ?? theme.surface2
         return HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
             if let icon = node.string("icon") {
                 Image(systemName: icon)
@@ -57,6 +58,7 @@ struct CardNodeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.formHeader, nil)
             .environment(\.sduiGutter, gutter && !page)
+            .environment(\.cardFill, fill)
             if let header {
                 FormHeaderActionView(header: header)
             }
@@ -64,13 +66,14 @@ struct CardNodeView: View {
         .font(theme.ui)
         .padding((reading ? theme.withGutter() : theme).gutter + theme.spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(tone.map(theme.toneBg) ?? theme.surface2))
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(tone.map(theme.toneBorder) ?? theme.border, lineWidth: 1))
         .padding(.horizontal, sheetInset || page ? theme.gutter : theme.gutter * 2)
     }
 }
 
 extension EnvironmentValues {
+    @Entry var cardFill: Color?
     @Entry var cardRowInset: CGFloat = 0
     @Entry var inTranscript = false
 }

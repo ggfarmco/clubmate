@@ -47,7 +47,7 @@ private struct FactoryRoot: View {
         }
         .tabRootChrome(context, title: "Factory") {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("New Card or Idea", systemImage: "plus") { context.navigation.openFactoryPage(FactoryPlugin.newCard) }
+                Button("New Card", systemImage: "plus") { context.navigation.openFactoryPage(FactoryPlugin.newCard) }
                     .disabled(workspace == nil || !context.connection.canWrite)
                     .accessibilityIdentifier("factory.new")
             }

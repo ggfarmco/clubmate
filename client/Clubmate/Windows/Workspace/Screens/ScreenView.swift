@@ -155,7 +155,7 @@ private struct MainPane: View {
     @Environment(\.paneGap) private var gap
 
     private var asideColumn: CGFloat? {
-        guard !store.chatShown, let side = FactorySection.sideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
+        guard !store.chatShown, let side = FactorySection.asideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
         return CGFloat(side) + gap
     }
 

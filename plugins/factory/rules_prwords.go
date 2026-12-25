@@ -13,7 +13,7 @@ const (
 	textStillOpen = " is still open. Close it on GitHub if nobody needs it."
 	textOnlyYours = "Only you can approve: other people will see the pull request."
 
-	labelLandIn   = "Land in "
+	labelLandIn   = "Merge into "
 	labelOpenPR   = "Open a pull request"
 	aboutLand     = "Clubmate runs the land gates and merges the card on this Mac."
 	aboutPR       = "Your team merges it on GitHub. Then the card is Done."

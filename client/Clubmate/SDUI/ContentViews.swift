@@ -56,9 +56,10 @@ struct TextNodeView: View {
         } else if node.string("style") == "strong" {
             Text(text)
                 .font(theme.strong)
-                .foregroundStyle(theme.foreground)
-                .lineLimit(1)
+                .foregroundStyle(theme.tone(node.string("tone")) ?? theme.foreground)
+                .lineLimit(lines ?? 1)
                 .truncationMode(.label)
+                .fixedSize(horizontal: false, vertical: (lines ?? 1) > 1)
                 .help(text)
                 .layoutPriority(1)
         } else if let short = node.string("short") {
@@ -136,7 +137,6 @@ private struct ClampedText: View {
     @State private var expanded = false
     @State private var clamped: CGFloat = 0
     @State private var full: CGFloat = 0
-    @State private var hovering = false
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -155,16 +155,56 @@ private struct ClampedText: View {
                         .hidden()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
                 }
-            if expanded || full > clamped + 0.5 {
-                Button { expanded.toggle() } label: {
-                    Text(expanded ? "Show less" : "Show all")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(hovering ? theme.foreground : theme.text2)
-                        .contentShape(Rectangle())
+            if expanded || full > clamped + 0.5 { ShowAllLink(expanded: $expanded) }
+        }
+    }
+}
+
+private struct ShowAllLink: View {
+    @Binding var expanded: Bool
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            Text(expanded ? "Show less" : "Show all")
+                .font(theme.uiSmall)
+                .foregroundStyle(hovering ? theme.foreground : theme.text2)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+private struct ClampedBlocks<Content: View>: View {
+    let content: Content
+    let lines: Int
+
+    @State private var expanded = false
+    @State private var full: CGFloat = 0
+    @Environment(\.theme) private var theme
+
+    private var line: CGFloat { theme.uiSize * 1.6 }
+    private var long: Bool { full > line * CGFloat(lines + 1) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
+                .frame(height: long && !expanded ? line * CGFloat(lines) : nil, alignment: .top)
+                .clipped()
+                .mask(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        Color.black
+                        if long, !expanded {
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: line * 2)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering = $0 }
-            }
+            if long { ShowAllLink(expanded: $expanded) }
         }
     }
 }
@@ -275,6 +315,7 @@ struct BadgeLabel: View {
 struct HeaderBackChip: View {
     let label: String
     let id: String
+    var key: String?
     let action: () -> Void
 
     @State private var hovering = false
@@ -300,7 +341,7 @@ struct HeaderBackChip: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .help("Back to \(label)")
+        .help(KeyEntryLabel.tooltip("Back to \(label)", key: key))
         .accessibilityLabel("Back to \(label)")
         .testNode(id, role: "button", label: label)
     }
@@ -421,9 +462,21 @@ struct MarkdownNodeView: View {
         if quote {
             MarkdownText(text: source, links: links, openDoc: openDoc).equatable()
                 .environment(\.theme, theme.quoted())
-        } else {
+        } else if ProseStore.plain(source) {
             inline(source)
+        } else {
+            let blocks = MarkdownText(text: source, links: links, openDoc: openDoc).equatable()
+                .environment(\.theme, desk == nil ? theme : theme.quoted())
+            if let lines {
+                ClampedBlocks(content: blocks, lines: lines)
+            } else {
+                blocks
+            }
         }
+    }
+
+    private var lines: Int? {
+        node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.map { min(max($0, 1), 50) }
     }
 
     private func openDoc(_ target: String) {
@@ -433,8 +486,8 @@ struct MarkdownNodeView: View {
     private func inline(_ source: String) -> some View {
         let text = Text(theme.inlineMarkdown(source, links: links))
         return Group {
-            if let lines = node.props["lines"]?.numberValue.flatMap({ Int(exactly: $0) }) {
-                ClampedText(text: text, help: source, lines: min(max(lines, 1), 50), color: ink)
+            if let lines {
+                ClampedText(text: text, help: source, lines: lines, color: ink)
             } else {
                 text
                     .font(theme.ui)
@@ -508,6 +561,8 @@ struct HeaderNodeView: View {
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.composerDrafts) private var drafts
+    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.keysPane) private var keysPane
 
     private static let inlineCaptionWidth: CGFloat = 640
     private static let waysCaptionWidth: CGFloat = 480
@@ -532,6 +587,8 @@ struct HeaderNodeView: View {
                 if compact {
                     SessionHeaderRow(node: node)
                         .padding(.trailing, trailingInset)
+                } else if let number = node.string("number"), !number.isEmpty {
+                    numbered(number, title)
                 } else if node.props["titleLines"] != nil {
                     lined(title)
                 } else if let tabs = node.headerTabs {
@@ -592,11 +649,57 @@ struct HeaderNodeView: View {
                 .help(title)
             Spacer(minLength: 0)
             HStack(spacing: theme.spacing.m) {
-                bar
-                more(node.headerButtons.filter { $0.node.bool("overflow") == true })
+                barAndMenu
             }
         }
         .padding(.trailing, trailingInset)
+    }
+
+    private func numbered(_ number: String, _ title: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            numberRow(number, title, short: false)
+            numberRow(number, title, short: true)
+        }
+        .padding(.trailing, trailingInset)
+    }
+
+    private func numberRow(_ number: String, _ title: String, short: Bool) -> some View {
+        HStack(spacing: theme.spacing.l) {
+            back
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                Text(number)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.text2)
+                    .fixedSize()
+                if let state = node.headerState {
+                    Text(state.place)
+                        .foregroundStyle(theme.tone(state.tone) ?? theme.text2)
+                        .fixedSize()
+                    if let text = state.text {
+                        Text(text)
+                            .foregroundStyle(theme.muted)
+                            .truncationMode(.tail)
+                    }
+                }
+            }
+            .font(theme.ui)
+            .lineLimit(1)
+            .help(title)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([number, title, node.headerState?.place, node.headerState?.text].compactMap(\.self).joined(separator: ", "))
+            .testNode("\(node.id ?? "header").number", role: "text", label: [number, node.headerState?.place].compactMap(\.self).joined(separator: " "))
+            badges
+            if !short { lineMeta }
+            Spacer(minLength: theme.spacing.m)
+            HStack(spacing: theme.spacing.m) {
+                ForEach(node.headerBar) { child in
+                    SDUINodeView(node: short && child.node.string("icon") != nil ? Self.iconOnly(child.node) : child.node)
+                        .equatable()
+                        .fixedSize()
+                }
+                more(node.headerButtons.filter { $0.node.bool("overflow") == true })
+            }
+        }
     }
 
     private func tabbed(_ title: String, _ tabs: SDUINode) -> some View {
@@ -608,14 +711,14 @@ struct HeaderNodeView: View {
                 lineMeta
                 badges
                 Spacer(minLength: theme.spacing.m)
-                bar
+                barAndMenu
             }
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 HStack(spacing: theme.spacing.l) {
                     titleLine(title).fixedSize()
                     view.fixedSize()
                     Spacer(minLength: theme.spacing.m)
-                    bar
+                    barAndMenu
                 }
                 metaRow
             }
@@ -623,7 +726,7 @@ struct HeaderNodeView: View {
                 HStack(spacing: theme.spacing.m) {
                     titleLine(title).frame(idealWidth: theme.uiSize * 12, alignment: .leading)
                     Spacer(minLength: theme.spacing.m)
-                    bar
+                    barAndMenu
                 }
                 view
                 metaRow
@@ -632,11 +735,17 @@ struct HeaderNodeView: View {
                 titleLine(title)
                 view
                 metaRow
-                FlowLayout(spacing: theme.spacing.m) { bar }
+                FlowLayout(spacing: theme.spacing.m) { barAndMenu }
                     .padding(.leading, plainStart ? -theme.gutter : 0)
             }
         }
         .padding(.trailing, trailingInset)
+    }
+
+    @ViewBuilder
+    private var barAndMenu: some View {
+        bar
+        more(node.headerButtons.filter { $0.node.bool("overflow") == true })
     }
 
     @ViewBuilder
@@ -712,10 +821,17 @@ struct HeaderNodeView: View {
         }
     }
 
+    private var backKey: String? {
+        guard quietKeys, case .keys(_, let entries) = keysPane, entries.contains(where: { $0.keys.contains(Self.backCombo) }) else { return nil }
+        return ShortcutOverrides.shared.label(Self.backCombo, slot: dispatch.slot)
+    }
+
+    private static let backCombo = "cmd+["
+
     @ViewBuilder
     private var back: some View {
         if let back = node.headerBack {
-            HeaderBackChip(label: back.label, id: back.id) { dispatch(back.node, .click) }
+            HeaderBackChip(label: back.label, id: back.id, key: backKey) { dispatch(back.node, .click) }
                 .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + (large ? theme.uiSize * 0.18 : 0) }
         }
     }
@@ -1143,6 +1259,8 @@ struct HeaderMoreMenu: View {
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
 
+    @Environment(\.quietKeys) private var quietKeys
+
     @State private var shown: String?
     @State private var popover = SDUIPopover()
 
@@ -1165,6 +1283,33 @@ struct HeaderMoreMenu: View {
         let presses = actions.map { node in
             ButtonPress(node: node, dispatch: dispatch, form: form, open: form(of: node) == nil ? nil : { shown = node.id })
         }
+        Group {
+            if quietKeys {
+                ActionMenuButton(entries: presses.map(ActionMenuEntry.init))
+            } else {
+                menu(presses)
+            }
+        }
+        .background {
+            ForEach(Array(presses.enumerated()), id: \.offset) { _, press in
+                Color.clear.keyMonitor(active: press.combo != nil && !press.disabled && shownForm == nil, overTerminals: press.combo?.passesTerminals == true, handle: press.handle)
+            }
+        }
+        .keyMonitor(active: shownForm != nil, handle: popover.handle)
+        .popover(isPresented: Binding(get: { shownForm != nil }, set: { if !$0 { close() } }), arrowEdge: .bottom) {
+            if let shownForm {
+                SDUIPopoverView(form: shownForm, popover: popover)
+            }
+        }
+        .onAppear { popover.dismiss = close }
+        .onChange(of: held, initial: true) { old, now in
+            popover.dismiss = close
+            if let now { shown = now } else if shown == old { shown = nil }
+        }
+        .testMenu(id, quietKeys ? presses.map { ActionMenuEntry($0).layout } : presses.map { LayoutMenuItem(title: title($0), enabled: !$0.disabled, destructive: $0.node.string("variant") == "danger") })
+    }
+
+    private func menu(_ presses: [ButtonPress]) -> some View {
         Menu {
             ForEach(Array(presses.enumerated()), id: \.offset) { _, press in
                 Button(role: press.node.string("variant") == "danger" ? .destructive : nil, action: press.click) {
@@ -1183,29 +1328,12 @@ struct HeaderMoreMenu: View {
         .frame(height: theme.control)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
         .help("More actions")
-        .background {
-            ForEach(Array(presses.enumerated()), id: \.offset) { _, press in
-                Color.clear.keyMonitor(active: press.combo != nil && !press.disabled && shownForm == nil, overTerminals: press.combo?.passesTerminals == true, handle: press.handle)
-            }
-        }
-        .keyMonitor(active: shownForm != nil, handle: popover.handle)
-        .popover(isPresented: Binding(get: { shownForm != nil }, set: { if !$0 { close() } }), arrowEdge: .bottom) {
-            if let shownForm {
-                SDUIPopoverView(form: shownForm, popover: popover)
-            }
-        }
-        .onAppear { popover.dismiss = close }
-        .onChange(of: held, initial: true) { old, now in
-            popover.dismiss = close
-            if let now { shown = now } else if shown == old { shown = nil }
-        }
-        .testMenu(id, presses.map { LayoutMenuItem(title: title($0), enabled: !$0.disabled, destructive: $0.node.string("variant") == "danger") })
     }
 
     private func title(_ press: ButtonPress) -> String {
         let label = press.loading ?? press.node.string("label") ?? ""
-        let key = press.combo ?? press.node.string("hint").flatMap(KeyCombo.init)
-        return key.map { "\(label)    \($0.label)" } ?? label
+        let key = press.combo?.label ?? ShortcutOverrides.shared.label(press.node.string("hint"), slot: dispatch.slot)
+        return key.map { "\(label)    \($0)" } ?? label
     }
 }
 
@@ -1223,8 +1351,10 @@ struct EmptyNodeView: View {
     @Environment(\.theme) private var theme
 
     @Environment(\.railKeys) private var railKeys
+    @Environment(\.quietKeys) private var quietKeys
 
     private var center: Bool { node.bool("center") == true }
+    private var middle: Bool { center && quietKeys }
 
     private var note: String? {
         guard let text = node.string("note") else { return nil }
@@ -1233,7 +1363,7 @@ struct EmptyNodeView: View {
     }
 
     var body: some View {
-        VStack(alignment: center ? .center : .leading, spacing: theme.spacing.m) {
+        VStack(alignment: center ? .center : .leading, spacing: middle ? theme.spacing.xl : theme.spacing.m) {
             if node.bool("loading") == true {
                 ProgressView()
                     .controlSize(.small)
@@ -1244,12 +1374,12 @@ struct EmptyNodeView: View {
             }
             if let title = node.string("title") {
                 Text(title)
-                    .font(theme.strong)
+                    .font(middle ? theme.page : theme.strong)
                     .foregroundStyle(theme.foreground)
             }
             Text(node.string("text") ?? "")
                 .font(theme.ui)
-                .foregroundStyle(theme.muted)
+                .foregroundStyle(middle ? theme.text2 : theme.muted)
                 .multilineTextAlignment(center ? .center : .leading)
                 .fixedSize(horizontal: false, vertical: true)
             if let hint = node.string("hint") {
@@ -1272,8 +1402,8 @@ struct EmptyNodeView: View {
         }
         .frame(maxWidth: center ? Self.centredWidth : nil)
         .padding(theme.gutter * 2)
-        .padding(.top, center ? theme.spacing.section * 2 : 0)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: center ? .top : .topLeading)
+        .padding(.top, center && !middle ? theme.spacing.section * 2 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: middle ? .center : center ? .top : .topLeading)
     }
 
     static let centredWidth: CGFloat = 560

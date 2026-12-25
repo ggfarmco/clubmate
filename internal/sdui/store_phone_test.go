@@ -386,3 +386,32 @@ func TestPartsForAStorePhone(t *testing.T) {
 	assert.Equal(t, "parts", newer["type"])
 	storecontract.Check(t, "./internal/sdui", "sdui-parts.json", storecontract.Indent(t, raw))
 }
+
+func askNodes() sdui.Node {
+	form := func(answer sdui.Node, buttons ...sdui.Node) sdui.Node {
+		n := sdui.Form("page/answer/q1", append([]sdui.Node{sdui.Text("When does the box go out?"), answer}, buttons...)...)
+		n.Props = map[string]any{"action": "answerSend"}
+		return n
+	}
+	rows := sdui.WithAction(sdui.List("page/answer/q1/f/0/0", []sdui.Item{{ID: "q1/0", Label: "On the day of the order", Icon: "circle"}}, ""), "answerPick")
+	pick := sdui.Choice("page/answer/q1/f/0", sdui.ChoiceProps{Style: "radio", Options: []sdui.ChoiceOption{{Value: "day", Label: "On the day of the order", Shortcut: "opt+1"}}})
+	stop := sdui.WithMenu(sdui.WithAction(sdui.Button("page/automation", "Stop cards from automation", "bolt"), "automation"), sdui.MenuWords{Label: "Cards from automation", Detail: "4 of 20 today", Checked: new(true), Group: "board"})
+	keys := sdui.WithKeyEntries(sdui.Keys("page/keys", []string{"t"}, sdui.VStack(
+		sdui.Header("Box of the month", sdui.HeaderProps{Number: "#55", State: &sdui.HeaderState{Place: "Developer: plan"}}, stop),
+		sdui.Ask(form(pick, sdui.Button("page/answer/q1/send", "Send", "")), form(rows)),
+		sdui.Board("board", []sdui.BoardColumn{{ID: "needs", Title: "Needs you", Kind: "needsYou", Count: 1, Cards: []sdui.BoardCard{{
+			ID: "fc_55", Number: 55, Title: "Box of the month", State: "Dev-1 asks: When does the box go out?", Tone: "warning",
+			Ask: "When does the box go out?", By: "Dev-1", Rule: "you decide", Act: "Answer",
+		}, {ID: "fc_31", Number: 31, Title: "Labels", State: "Stuck · checks failed twice", Tone: "danger", Stuck: "checks failed twice"}}}}),
+	)), []sdui.KeyEntry{{Keys: []string{"t"}, Label: "thread"}, {Keys: []string{"j", "k"}, Label: "card"}}, true)
+	return keys
+}
+
+func TestAStorePhoneAnswersWithOneTap(t *testing.T) {
+	slot, raw := slotTree(t, askNodes())
+
+	form := slot.Children[0].Children[1]
+	assert.Equal(t, []any{"form", "page/answer/q1", "answerSend"}, []any{form.Type, form.ID, form.Props["action"]})
+	assert.Equal(t, "answerPick", form.Children[1].Props["action"])
+	storecontract.Check(t, "./internal/sdui", "sdui-ask.json", storecontract.Indent(t, raw))
+}

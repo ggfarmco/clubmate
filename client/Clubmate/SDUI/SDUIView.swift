@@ -204,16 +204,23 @@ private struct PaneFocusReport: ViewModifier {
     @State private var id = UUID().uuidString
     @Environment(\.paneFocus) private var panes
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.keysPane) private var keysPane
+
+    private var shown: FocusedPane {
+        guard quietKeys, slot == nil, pane.partOfPage, let keysPane else { return pane }
+        return keysPane
+    }
 
     func body(content: Content) -> some View {
         content
             .onChange(of: focused, initial: true) { report(focused) }
-            .onChange(of: pane) { report(focused) }
+            .onChange(of: shown) { report(focused) }
             .onDisappear { report(false) }
     }
 
     private func report(_ focused: Bool) {
-        panes?.report(pane, from: id, slot: slot ?? dispatch.slot, focused: focused)
+        panes?.report(shown, from: id, slot: slot ?? dispatch.slot, focused: focused)
     }
 }
 

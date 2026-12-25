@@ -127,14 +127,16 @@ public struct SDUIGraphPath: Sendable, Equatable {
 public struct SDUIHeaderPick: Sendable, Equatable {
     public let node: String
     public let hints: String
-    public let keys: String
+    public let entries: [SDUIKeyEntry]
+    public let keys: String?
     public let keysShort: String?
 
     init?(_ value: JSONValue?) {
-        guard let fields = value?.objectValue, let node = fields.text("node"), let keys = fields.text("keys") else { return nil }
+        guard let fields = value?.objectValue, let node = fields.text("node") else { return nil }
         self.node = node
-        self.keys = keys
-        hints = fields.text("hints") ?? keys
+        keys = fields.text("keys")
+        hints = fields.text("hints") ?? keys ?? ""
+        entries = fields["entries"]?.arrayValue?.compactMap(SDUIKeyEntry.init) ?? []
         keysShort = fields.text("keysShort")
     }
 }

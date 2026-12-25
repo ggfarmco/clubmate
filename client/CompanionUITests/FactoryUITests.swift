@@ -34,6 +34,18 @@ final class FactoryUITests: XCTestCase {
         XCTAssertFalse(apply.exists)
     }
 
+    func testASentAnswerGoesOnce() {
+        let app = launch("more/factory/card:" + Self.entry, ["-factory", "YES", "-factorySimple", "YES"])
+        let send = app.buttons["Send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 30))
+        XCTAssertFalse(send.isEnabled)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'One shared'")).firstMatch.tap()
+        send.doubleTap()
+        if send.exists { send.tap() }
+        XCTAssertTrue(app.staticTexts["Answers sent: 1"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Answers sent: 2"].waitForExistence(timeout: 3))
+    }
+
     private func launch(_ target: String, _ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-fixtures", Self.fixtures, "-autoConfirmPairing", "YES", "-pair", Self.pairLink, "-open", target] + extra

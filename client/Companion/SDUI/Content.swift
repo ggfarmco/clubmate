@@ -442,10 +442,7 @@ struct HeaderNode: View {
                 if !split.more.isEmpty || showIn != nil {
                     Menu {
                         ShowInButton()
-                        ForEach(split.more) { child in
-                            Button(child.node.string("label") ?? "", systemImage: child.node.string("icon") ?? "") { press(child.node) }
-                                .disabled(child.node.bool("disabled") == true)
-                        }
+                        HeaderMenuItems(buttons: split.more, press: press)
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.body.weight(.semibold))
@@ -489,12 +486,7 @@ struct HeaderNode: View {
         .environment(\.sduiInset, 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
-        .alert(confirming?.confirmation() ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { button in
-            Button(button.confirmActionTitle(), role: button.string("variant") == "danger" ? .destructive : nil) { SDUIPress.run(button, context: context, form: form) }
-            Button("Cancel", role: .cancel) {}
-        } message: { button in
-            if let message = button.confirmMessage() { Text(message) }
-        }
+        .modifier(HeaderConfirm(button: $confirming, context: context, form: form))
     }
 
     @ViewBuilder

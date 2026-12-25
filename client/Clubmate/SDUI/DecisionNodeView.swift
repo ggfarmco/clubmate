@@ -63,6 +63,7 @@ private struct DecisionPage: View {
     @Environment(\.paneFocus) private var panes
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.keysRefocus) private var keysRefocus
+    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
     private static let columnWidth: CGFloat = 720
@@ -148,6 +149,8 @@ private struct DecisionPage: View {
             .frame(maxWidth: .infinity)
     }
 
+    private var backKey: String { decision.fill || desk.typing ? "⌘[" : "esc" }
+
     private var header: some View {
         HStack(spacing: theme.spacing.xl) {
             Button(action: back) {
@@ -157,7 +160,7 @@ private struct DecisionPage: View {
                     Text(decision.back)
                         .lineLimit(1)
                         .truncationMode(.label)
-                    KeyCapLabel(label: decision.fill || desk.typing ? "⌘[" : "esc")
+                    if !quietKeys { KeyCapLabel(label: backKey) }
                 }
                 .foregroundStyle(theme.text2)
                 .padding(.horizontal, theme.spacing.l)
@@ -168,7 +171,7 @@ private struct DecisionPage: View {
             .buttonStyle(.plain)
             .focusable(false)
             .onHover { hovering = $0 }
-            .help(decision.back)
+            .help(quietKeys ? KeyEntryLabel.tooltip(decision.back, key: backKey) : decision.back)
             .testNode("decision.back", role: "button", label: decision.back)
             Text(decision.title)
                 .font(theme.title)
@@ -457,9 +460,10 @@ private struct DecisionLinkView: View {
     var underlined = false
 
     @State private var hovering = false
+    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
-    private var key: String? { link?.key.flatMap { ShortcutOverrides.shared.combos($0, slot: dispatch.slot).first?.label } }
+    private var key: String? { ShortcutOverrides.shared.label(link?.key, slot: dispatch.slot) }
 
     var body: some View {
         if let link {
@@ -469,7 +473,7 @@ private struct DecisionLinkView: View {
                         .underline(underlined, color: theme.borderStrong)
                         .foregroundStyle(hovering ? theme.foreground : theme.text2)
                         .lineLimit(1)
-                    if let key {
+                    if let key, !quietKeys {
                         Text(key)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
@@ -480,6 +484,7 @@ private struct DecisionLinkView: View {
             .buttonStyle(.plain)
             .fixedSize()
             .onHover { hovering = $0 }
+            .help(quietKeys ? KeyEntryLabel.tooltip(link.label, key: key) : "")
             .testNode(link.id, role: "button", label: link.label)
         }
     }

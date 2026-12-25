@@ -268,7 +268,7 @@ struct GraphFillNodeView<Bar: View>: View {
     @Environment(\.isFocused) private var paneFocused
     @Environment(\.paneFocusOwner) private var focusOwner
     @Environment(\.keysFocused) private var keysFocused
-    @Environment(\.keysHints) private var keysHints
+    @Environment(\.keysPane) private var keysPane
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.sduiPageHeader) private var header
@@ -349,7 +349,7 @@ struct GraphFillNodeView<Bar: View>: View {
         .focusEffectDisabled()
         .focused($focused)
         .keyMonitor(active: focused) { handle($0, graph: graph, order: picture.order, zoom: zoom) }
-        .reportsFocus((views.hints(header, dispatch) ?? keysHints).map(FocusedPane.keys) ?? .graph(history: false, opens: false, full: full), focused)
+        .reportsFocus(views.pane(header, dispatch) ?? keysPane ?? .graph(history: false, opens: false, full: full), focused)
     }
 
     private func stripHeight(_ graph: SDUIGraph, size: CGSize) -> CGFloat {

@@ -59,6 +59,14 @@ public enum FactorySection {
     public static let id = "factory"
     public static let readingMin: Double = 560
     public static let readingMax: Double = 720
+    public static let asideMin: Double = 212
+    private static let readingInset: Double = 48
+
+    public static func asideWidth(main: Double, gap: Double, saved: Double?) -> Double? {
+        guard main - gap - readingMin >= asideMin else { return nil }
+        let spare = main - gap - readingMax - readingInset
+        return min(max(saved ?? ChatColumn.defaultWidth, ChatColumn.minWidth), max(asideMin, spare))
+    }
 
     public static func sideWidth(main: Double, gap: Double, saved: Double?) -> Double? {
         let room = main - gap - readingMin

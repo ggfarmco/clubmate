@@ -2,73 +2,79 @@ package main
 
 import (
 	"cmp"
-	"slices"
 	"strings"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/factoryapi"
 )
 
-const lineGap = 8
+const (
+	lineGap         = 8
+	lineDetailLines = 6
+)
 
-func lineNode(id string, w lineWords, mac, past bool, acts ...sdui.Node) sdui.Node {
-	if !mac && w.Stacked {
-		words := []sdui.Node{sdui.StrongText(w.Text), sdui.MutedText(w.Detail)}
-		if w.Button != "" {
-			acts = append(slices.Clone(acts), sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/session", lineOpen, ""), actionAgents), sdui.VariantSecondary))
-		}
-		return sdui.Card(w.Tone, w.Icon, append(words, acts...)...)
+func lineNode(id string, w lineWords, live string, mac bool, acts ...sdui.Node) sdui.Node {
+	var nodes []sdui.Node
+	icon := w.Icon
+	if ring, ok := lineRing(id, w, mac); ok {
+		icon = ""
+		nodes = append(nodes, sdui.WithGap(sdui.HStack(ring, sdui.StrongText(w.Text)), lineGap))
+	} else {
+		nodes = append(nodes, sdui.StrongText(w.Text))
 	}
-	icon := sdui.Icon(w.Icon)
-	if w.Tone != "" {
-		icon = sdui.WithTone(icon, w.Tone)
-	}
-	if !mac && (w.Button != "" || w.Detail != "") {
-		row := sdui.List(id+"/session", []sdui.Item{{ID: "session", Label: w.Text, Icon: w.Icon, Tone: w.Tone, Caption: joinRow(w.Detail, strings.Replace(w.Button, lineShow, lineOpen, 1))}}, "")
-		if w.Button == "" {
-			return row
-		}
-		return sdui.WithAction(row, actionAgents)
-	}
-	if w.Total > 0 && mac {
-		icon = sdui.WithCountdown(sdui.Progress(id+"/ring", 0, int(w.Total.Milliseconds()), w.Tone), w.Until, w.Total)
-	}
-	children := []sdui.Node{icon, sdui.StrongText(w.Text)}
 	if w.Detail != "" {
-		children = append(children, sdui.WithLines(sdui.MutedText(strings.TrimPrefix(keySeparator, " ")+w.Detail), 1))
+		nodes = append(nodes, sdui.WithLines(sdui.MutedText(w.Detail), lineDetailLines))
+	}
+	if live != "" {
+		nodes = append(nodes, sdui.MutedText(live))
+	}
+	if w.Primary {
+		button := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/session", strings.Replace(w.Button, lineShow, lineOpen, 1), ""), actionAgents), sdui.VariantPrimary)
+		if mac {
+			button = sdui.WithClientAction(button, sdui.ClientShowChat)
+		}
+		acts = append([]sdui.Node{button}, acts...)
 	}
 	if len(acts) > 0 {
-		children = append(append(children, sdui.Spacer()), acts...)
+		row := sdui.WithGap(sdui.HStack(acts...), buttonGap)
+		if len(acts) > 2 {
+			row = sdui.WithWrap(row)
+		}
+		nodes = append(nodes, row)
 	}
-	if w.Button == "" {
-		return sdui.WithGap(sdui.HStack(children...), lineGap)
-	}
-	if len(acts) == 0 {
-		children = append(children, sdui.Spacer())
-	}
-	button := sdui.WithHint(sdui.WithAction(sdui.Button(id+"/session", w.Button, ""), actionAgents), "cmd+b")
-	if w.Primary {
-		button = sdui.WithVariant(sdui.WithClientAction(button, sdui.ClientShowChat), sdui.VariantPrimary)
-	} else if past {
-		button = sdui.WithClientAction(button, sdui.ClientToggleChat)
-	} else {
-		button = sdui.WithShownLabel(sdui.WithClientAction(button, sdui.ClientToggleChat), lineHide)
-	}
-	return sdui.WithGap(sdui.HStack(append(children, button)...), lineGap)
+	return sdui.Card(w.Tone, icon, nodes...)
 }
 
-func withPhrase(line sdui.Node, phrase string, mac bool) sdui.Node {
-	switch {
-	case phrase == "":
-		return line
-	case mac:
-		return sdui.WithGap(sdui.VStack(line, sdui.Text(phrase)), lineGap)
+func lineRing(id string, w lineWords, mac bool) (sdui.Node, bool) {
+	if w.Total <= 0 || !mac {
+		return sdui.Node{}, false
 	}
-	return sdui.WithGap(sdui.VStack(line, sdui.MutedText(phrase)), lineGap)
+	return sdui.WithCountdown(sdui.Progress(id+"/ring", 0, int(w.Total.Milliseconds()), w.Tone), w.Until, w.Total), true
+}
+
+func askCard(id string, w lineWords, mac bool, node sdui.Node) sdui.Node {
+	since := sdui.MutedText(joinRow(w.Text, w.Detail))
+	if w.Tone != "" {
+		since = sdui.WithTone(sdui.Text(joinRow(w.Text, w.Detail)), w.Tone)
+	}
+	if ring, ok := lineRing(id, w, mac); ok {
+		since = sdui.WithGap(sdui.HStack(ring, since), lineGap)
+	}
+	return sdui.Card(w.Tone, "", since, node)
+}
+
+func sessionToggle(id string, w lineWords, past bool) (sdui.Node, bool) {
+	if w.Button == "" || w.Primary {
+		return sdui.Node{}, false
+	}
+	button := sdui.WithClientAction(sdui.WithAction(sdui.Button(id+"/session", w.Button, "bubble.left.and.text.bubble.right"), actionAgents), sdui.ClientToggleChat)
+	if past {
+		return button, true
+	}
+	return sdui.WithShownLabel(button, lineHide), true
 }
 
 func (a *app) lineOf(ws string, b Board, c Card) lineInput {
-	in := lineInput{State: c.State, Why: c.Why, Waits: c.Waits, Remote: a.watches(), Now: a.now()}
+	in := lineInput{State: c.State, Why: shownWhy(c.Why), Waits: c.Waits, Remote: a.watches(), Now: a.now()}
 	if len(c.WaitsFor) > 0 {
 		in.Waits, in.Listed = pageWaits(c.WaitsFor), true
 	}
@@ -81,42 +87,44 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	if s, ok := stuckOf(c); ok {
 		in.Why = s.words(c).State
 	}
+	asked, isAsked := a.waitingRequest(ws, c)
+	in.Closing = isAsked && asked.Kind == requestClose
+	step := c.Step
+	if isAsked && asked.Kind == requestQuestion {
+		step = a.stepOfRun(ws, c, asked.Run)
+	}
+	in.Step, in.Role = lineStep(b, step)
+	if _, ok := a.expertAsks(ws, c); ok {
+		in.State, in.Role = stateAsksYou, c.expertOf(asked.Run)
+	}
 	cl, claimed := a.store.claim(ws, c.ID)
 	in.Parts = a.partsWords(ws, b, c)
 	if claimed && c.State == stateWorking {
 		in.Since = cl.At
 	}
-	step := c.Step
+	talk, talks := a.openTalkOf(ws, c)
 	if s, ok := a.exec.CardSession(c.ID); ok && c.State != stateParts {
 		in.Session = &s
-		switch past, ok := a.store.pastRun(ws, c.ID, s.Run); {
-		case !s.Needs:
-		case claimed && cl.Run == s.Run:
-			step = cl.Step
-		case ok:
-			step = past.Step
+		in.Of.Step, in.Of.Role = lineStep(b, a.stepOfRun(ws, c, s.Run))
+		if k := c.atWork(); k != nil {
+			if seat := k.seatOf(s.Run); seat != nil {
+				in.Of = lineOwner{Step: seat.Name(), Role: seat.Name()}
+			}
 		}
-	}
-	in.Step, in.Role = lineStep(b, step)
-	if q, ok := a.expertAsks(ws, c); ok {
-		in.State, in.Role = stateAsksYou, c.atWork().seatOf(q.Run).Name()
-	}
-	if k := c.atWork(); k != nil && in.Session != nil && in.Session.Needs {
-		if s := k.seatOf(in.Session.Run); s != nil {
-			in.Step, in.Role = s.Name(), s.Name()
-		}
+		in.Aside = s.Needs && s.Kind == pendingQuestion && !closed(c.State) && (in.State != stateAsksYou || in.Closing) && !(talks && talk.Discuss.Run == s.Run)
 	}
 	if w, run, ok := a.docOnCard(ws, c); ok {
-		in.Doc = &w
-		if !in.Session.blocked() {
-			in.Role = cmp.Or(c.expertOf(run), in.Role)
-		}
+		_, role := lineStep(b, a.stepOfRun(ws, c, run))
+		in.Doc, in.Role = &w, cmp.Or(c.expertOf(run), role)
 	}
-	if r, ok := a.openTalkOf(ws, c); ok {
-		_, words := a.needTalk(r)
-		in.Talk = &lineTalk{Words: words, At: r.Discuss.At, Timer: r.Fallback != nil}
+	if talks {
+		_, words := a.needTalk(talk)
+		in.Talk = &lineTalk{Words: words, At: talk.Discuss.At, Timer: talk.Fallback != nil}
 	}
-	in.Council, in.Vote = a.councilWords(ws, b, c), c.voteReturn()
+	in.Vote = c.voteReturn()
+	if !a.asksNow(ws, c) {
+		in.Council = a.councilWords(b, c)
+	}
 	if c.LimitBack != nil {
 		in.Back = *c.LimitBack
 	}
@@ -132,13 +140,21 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	if in.Parts == nil || in.Parts.Tone == "" {
 		in.Held = a.heldLine(ws, b, c, in.Step)
 	}
-	if r, ok := a.waitingRequest(ws, c); ok {
-		in.Since, in.Closing = r.Created, r.Kind == requestClose
-		if w := a.waitWords(ws, b, c, r); w.Timed || r.Kind == requestGate {
+	if isAsked && !asked.GivenBack {
+		in.Since = asked.Created
+		if w := a.waitWords(ws, b, c, asked); w.Timed || asked.Kind == requestGate {
 			in.Wait = w.onPage()
 		}
 	}
 	return in
+}
+
+func (a *app) stepOfRun(ws string, c Card, run string) string {
+	if cl, ok := a.store.claim(ws, c.ID); ok && cl.Run == run {
+		return cl.Step
+	}
+	past, _ := a.store.pastRun(ws, c.ID, run)
+	return cmp.Or(past.Step, c.Step)
 }
 
 func lineStep(b Board, id string) (step, role string) {
@@ -156,120 +172,19 @@ func lineStep(b Board, id string) (step, role string) {
 	return role, role
 }
 
-func (a *app) cardLineKeys(ws, page, ref string) string {
-	base, q := pageQuery(ref)
-	c, ok := a.store.card(ws, base)
-	if ok && q.Get(paramAt) != "" {
-		return threadAtLine
-	}
-	page = factoryapi.WithSession(page, "")
-	line := a.cardStateKeys(ws, page, ref)
-	if !ok || a.form(ws, page).Kind != "" {
-		return line
-	}
-	b, _ := a.store.board(ws, c.Board)
-	if len(a.opinionsOf(ws, page, b, c, true).picks) > 0 || strings.Contains(line, "j k ") {
-		return line
-	}
-	rows := a.blocksOf(ws, page, b, c, q.Get(queryAll) == allPlaces, true)
-	if len(rows.stops) == 0 {
-		return line
-	}
-	return withRowKeys(line, slices.Contains(rows.stops, rows.at), c.State == stateWaitsForApproval)
-}
-
-func (a *app) cardStateKeys(ws, page, ref string) string {
-	base, q := pageQuery(ref)
-	c, ok := a.store.card(ws, base)
-	page = factoryapi.WithSession(page, "")
-	switch form := a.waitForm(ws, page, c, q).Kind; {
-	case form == formWaits || form == formWait && a.waitForm(ws, page, c, q).At != "":
-		return saveKeyLine
-	case form == formWait:
-		return pickKeyLine
-	case form == formAttach:
-		return attachKeyLine
-	case form == formStop:
-		return stopKeyLine
-	case form == formAskRun:
-		return askRunKeyLine
-	case form == formDiscuss:
-		return discussLine
-	case form == formWithout:
-		return withoutLine
-	case form == formReview:
-		return a.talkKeys(ws, c, reviewKeyLine)
-	case !ok || form != "":
-		return cardKeyLine
-	case c.Part != nil:
-		return a.partKeyLine(ws, c)
-	case mayBringBack(c):
-		return closedKeyLine
-	case closed(c.State):
-		return endedKeyLine
-	}
-	b, _ := a.store.board(ws, c.Board)
-	v := a.opinionsOf(ws, page, b, c, true)
-	w, _, asksInDoc := a.docOnCard(ws, c)
-	switch {
-	case len(v.picks) > 0:
-		return v.line()
-	case asksInDoc:
-		return docKeyLine(w.State)
-	case c.State == stateWaitsForApproval:
-		const approve = "↩ open to approve"
-		switch r, ok := a.talkGate(ws, c); {
-		case !ok:
-			return approve + " · Esc back"
-		case r.discussed():
-			return joinRow(talkKeyWord(r), approve, cardKeyLine)
-		default:
-			return joinRow(approve, talkKeyWord(r), cardKeyLine)
-		}
-	case c.State == stateAsksYou:
-		if _, closing := a.closingOf(ws, c.ID); closing {
-			return closingKeyLine
-		}
-		if q, ok := a.cardQuestion(ws, c.ID); ok {
-			return questionKeyLine(q)
-		}
-	}
-	if v, ok := a.partsNode(ws, cardPage(ref), b, c, q, true); ok {
-		return v.line()
-	}
-	return cardKeyLine
-}
-
-func questionKeyLine(q Request) string {
-	if keys := questionKeys(q); keys != "" {
-		return keys + " · Esc back"
-	}
-	return cardKeyLine
-}
-
-func questionKeys(q Request) string {
-	keys := answerKeys(q)
-	if q.asksInDoc() {
-		keys = joinRow(keys, "⌥D ask in a doc")
-	}
-	return keys
-}
-
-func answerKeys(q Request) string {
+func answerKeyed(q Request) answerKeyFacts {
 	v := questionView{form: q.Form, mac: true}
+	out := answerKeyFacts{Doc: q.asksInDoc()}
 	switch {
 	case v.typed():
-		return "⌘↩ send"
-	case !q.onCard():
-		return ""
+		out.Send = true
+	case q.Form.Elsewhere, !q.takesKeys():
 	case v.typesFirst() != "" && !v.several():
-		return "⌘↩ send"
-	case v.tapped():
-		return "⌥1–9 answer"
-	case v.several():
-		return "⌥1–9 pick · N next · ⌘↩ send"
+		out.Send = true
+	default:
+		out.Pick, out.Next, out.Send = true, v.several(), true
 	}
-	return "⌥1–9 pick · ⌘↩ send"
+	return out
 }
 
 func gateHeading(b Board, c Card) string {

@@ -15,7 +15,6 @@ const (
 	bigMoves = 32
 
 	maxStepNames   = 2
-	maxPathGates   = 3
 	maxBusiestStep = 2
 )
 
@@ -45,12 +44,12 @@ func workflowOf(b Board) workflow {
 	for _, s := range b.Steps {
 		w.ends[s.ID] = endStep(b, s)
 	}
-	path := mainRoute(b)
+	path, counted := mainRoute(b), countedSteps(b)
 	for i, id := range order {
 		switch {
 		case w.ends[id]:
 			w.place[id] = len(order) + i
-		case slices.Contains(path, id):
+		case slices.Contains(counted, id):
 			w.Main = append(w.Main, id)
 			w.place[id] = i
 		default:
@@ -229,21 +228,6 @@ func (w workflow) waysOn(id, also string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), ", ")
 }
 
-func (w workflow) alsoNames(id string) string {
-	names := make([]string, 0, len(w.More[id]))
-	for _, to := range w.More[id] {
-		names = append(names, w.names[to])
-	}
-	if len(names) == 0 {
-		return ""
-	}
-	verb := "also to "
-	if slices.Contains(w.Side, id) && len(names) == len(w.forward(id)) {
-		verb = "goes on to "
-	}
-	return verb + strings.Join(names, ", ")
-}
-
 func countsText(in, out int) string {
 	var parts []string
 	if in > 0 {
@@ -264,8 +248,8 @@ func (w workflow) moveGroups(step string) []sdui.StepGroup {
 		kind, title string
 		back, in    bool
 	}{
-		{sdui.MovesNext, "Goes on to", false, false},
-		{sdui.MovesBack, "Sends back to", true, false},
+		{sdui.MovesNext, "Next", false, false},
+		{sdui.MovesBack, "Can send back to", true, false},
 		{sdui.MovesFrom, "Comes from", false, true},
 		{sdui.MovesReturns, "Comes back from", true, true},
 	} {
@@ -291,12 +275,12 @@ func (w workflow) moveGroups(step string) []sdui.StepGroup {
 		ids = w.sorted(ids)
 		same := !slices.ContainsFunc(ids, func(id string) bool { return caps[id] != caps[ids[0]] })
 		if n := caps[ids[0]]; same && n > 0 {
-			group.Note = "up to " + countNoun(n, "round") + oneOrMany(len(ids), "", " each")
+			group.Note = "up to " + countNoun(n, "time") + oneOrMany(len(ids), "", " each")
 		}
 		for _, id := range ids {
 			ref := w.ref(id)
 			if n := caps[id]; !same && n > 0 {
-				ref.Note = fmt.Sprintf("up to %d", n)
+				ref.Note = "up to " + countNoun(n, "time")
 			}
 			group.Steps = append(group.Steps, ref)
 		}
@@ -356,20 +340,4 @@ func (w workflow) overview(gates map[string]string, onlyYou, onlyTitle string, v
 		out = append(out, sdui.StepGroup{Title: "Where cards go back most", Steps: most})
 	}
 	return out
-}
-
-func (w workflow) summary(gates []string, youDecide string) string {
-	line := countNoun(len(w.Main), "step") + " on the main path"
-	if n := len(w.Side); n > 0 {
-		line += fmt.Sprintf(", %d beside it", n)
-	}
-	line += "."
-	switch {
-	case len(gates) == 0:
-	case len(gates) > maxPathGates:
-		line += " " + youDecide + " at " + countNoun(len(gates), "step") + "."
-	default:
-		line += " " + youDecide + " at " + w.places(gates) + "."
-	}
-	return line
 }

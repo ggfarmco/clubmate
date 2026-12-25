@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
@@ -14,15 +13,11 @@ import (
 const (
 	actionReviewPick = "reviewPick"
 
+	labelChanges   = "Review changes"
 	reviewKey      = "r"
 	reviewSuffix   = "/review"
 	reviewWholeRow = "whole"
-	reviewKeyHint  = "R open review"
-	reviewKeyLead  = "j k move · ↩ open · "
-	reviewKeyLine  = reviewKeyLead + keyDiscuss + "Esc close"
 )
-
-var reviewKeys = []string{"j", "k", "down", "up", "return"}
 
 type reviewShown struct {
 	list *agentsapi.ReviewList
@@ -72,27 +67,42 @@ func reviewButton(id, label string, open bool) sdui.Node {
 	return sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), actionReview)
 }
 
-func (a *app) reviewLabel(ws string, c Card, word string, mac bool) (string, bool) {
-	label, _, ok := a.editors.State().ReviewLabel(word)
+func (a *app) reviewLabel(ws string, c Card, mac bool) (string, bool) {
+	label, _, ok := a.editors.State().ReviewLabel(labelChanges)
 	if !ok || !a.reviewable(ws, c) {
 		return "", false
 	}
 	if mac && a.reviewListOf(ws, c) != nil {
-		return word, true
+		return labelChanges, true
 	}
 	return label, true
 }
 
-func (a *app) keysForReview(ws, id string, c Card, keys []string, hints string, mac bool) ([]string, string) {
-	label, ok := a.reviewLabel(ws, c, "open review", mac)
+func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, mac bool) []sdui.Node {
+	if a.watches() || !a.reviewable(ws, c) && !a.hasWorktree(c.ID) {
+		return nil
+	}
+	diff := a.diffLine(ctx, b, c)
+	label, ok := a.reviewLabel(ws, c, mac)
 	if !ok {
-		keys = slices.DeleteFunc(slices.Clone(keys), func(combo string) bool { return combo == reviewKey })
-		return keys, strings.Replace(hints, reviewKeyHint+keySeparator, "", 1)
+		return []sdui.Node{sdui.MutedText("Changes" + keySeparator + diff)}
 	}
-	if _, ok := a.reviewShown(ws, id, c); ok && mac {
-		return append(slices.Clone(reviewKeys), keys...), reviewKeyLead + strings.Replace(hints, reviewKeyHint, "R "+strings.ToLower(agentsapi.LabelHideReviews), 1)
+	list, open := a.reviewShown(ws, id, c)
+	open = open && mac
+	nodes := []sdui.Node{sdui.WithDetail(sdui.WithFill(reviewButton(id, label, open)), diff)}
+	if open {
+		nodes = append(nodes, list.node(id))
 	}
-	return keys, strings.Replace(hints, reviewKeyHint, "R "+lowerFirst(label), 1)
+	return []sdui.Node{section(nodes...)}
+}
+
+func (a *app) reviewKeyed(ws, id string, c Card, mac bool) reviewKeyFacts {
+	label, ok := a.reviewLabel(ws, c, mac)
+	if !ok {
+		return reviewKeyFacts{}
+	}
+	_, list := a.reviewShown(ws, id, c)
+	return reviewKeyFacts{Label: label, List: list && mac}
 }
 
 func (a *app) toggleReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) error {
@@ -131,7 +141,7 @@ func (a *app) pickReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 }
 
 func (a *app) reviewListKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, combo string, mac bool) (bool, error) {
-	if !mac || !slices.Contains(reviewKeys, combo) {
+	if !mac || !slices.Contains(cardRowKeys, combo) {
 		return false, nil
 	}
 	s, ok := a.reviewShown(ev.WorkspaceID, id, c)

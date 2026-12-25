@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,8 +65,12 @@ func (a *app) askOf(ws string, b Board, c Card, r Request) agentsapi.DecisionAsk
 	return agentsapi.DecisionAsk{Line: "No agent has worked on this card, so nobody gets it." + stays}
 }
 
-func formNotes(id string) sdui.Node {
-	return sdui.WithLines(sdui.TextField(id+notesNode, "", "Notes"), 4)
+func formNotes(id, hint string) sdui.Node {
+	return sdui.WithLines(sdui.TextField(id+notesNode, "", cmp.Or(hint, "Notes")), 4)
+}
+
+func formButtons(id string, send sdui.Node) sdui.Node {
+	return sdui.HStack(formCancel(id), sdui.Spacer(), send)
 }
 
 func noteForm(id, request, action string, rows ...sdui.Node) sdui.Node {
@@ -83,14 +88,15 @@ func formSend(id, label, action string) sdui.Node {
 func (a *app) gateForm(ws, id string, b Board, c Card, r Request, f pageForm, mac bool) sdui.Node {
 	switch f.Kind {
 	case formAsk:
-		return noteForm(id, r.ID, actionAsk, append(a.askOf(ws, b, c, r).Rows(id+runsNode, actionPickRun), formNotes(id), sdui.HStack(formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk), formCancel(id)))...)
+		ask := a.askOf(ws, b, c, r)
+		return noteForm(id, r.ID, actionAsk, append(ask.Rows(id+runsNode, actionPickRun), formNotes(id, ask.Hint), formButtons(id, formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk)))...)
 	case formAskRun:
 		return a.askRunForm(ws, id, b, c, f.Step, "/"+r.ID, mac)
 	case formDiscuss:
 		return a.discussForm(ws, id, c, r, mac)
 	}
-	rows := a.returnRows(ws, id, b, c, r)
-	return noteForm(id, r.ID, actionSendBack, append(rows, append(agentsapi.NoteField(formNotes(id), f.Note), sdui.HStack(formSend(id+"/form/send/"+r.ID, agentsapi.SendBack, actionSendBack), formCancel(id)))...)...)
+	rows, send := a.returnRows(ws, id, b, c, r), actionSendBack+agentsapi.ApproveMark(strconv.Itoa(f.Level), f.Rev)
+	return noteForm(id, r.ID, send, append(rows, append(agentsapi.NoteField(formNotes(id, holderBack), f.Note), formButtons(id, formSend(id+"/form/send/"+r.ID, agentsapi.SendBack, send)))...)...)
 }
 
 func (a *app) returnRows(ws, id string, b Board, c Card, r Request) []sdui.Node {
@@ -115,7 +121,7 @@ func (a *app) askRunForm(ws, id string, b Board, c Card, post, request string, m
 	if len(runs) > most {
 		list = sdui.FitScroll(list)
 	}
-	rows = append(rows, list, sdui.HStack(formSend(id+"/form/askRun"+request, "Ask", actionAskRun), formCancel(id)))
+	rows = append(rows, list, formButtons(id, formSend(id+"/form/askRun"+request, "Ask", actionAskRun)))
 	return sdui.WithAction(sdui.Form(id+"/form"+request, rows...), actionAskRun)
 }
 
@@ -164,6 +170,11 @@ type postLines struct {
 
 func (a *app) postLines(ws, id string, b Board, c Card) postLines {
 	p := postLines{app: a, ws: ws, have: a.store.deliveriesOf(ws, c.ID), opened: a.form(ws, id+entryKey).Step}
+	if kind, _ := pageOf(id); kind == kindGate {
+		if r, ok := a.openGateOf(ws, c); ok {
+			p.gate = "/" + r.ID
+		}
+	}
 	if len(p.have) == 0 {
 		return p
 	}
@@ -185,8 +196,12 @@ func (p postLines) of(e Entry) (deliveryText, bool) {
 	return p.app.deliveryText(p.ws, p.see, d), true
 }
 
+func (p postLines) waits(e Entry, t deliveryText) bool {
+	return t.Ask && (e.ID == p.last || e.ID == p.opened)
+}
+
 func (p postLines) buttons(id string, e Entry, t deliveryText) (sdui.Node, bool) {
-	if !t.Ask || p.app.watches() || e.ID != p.last && e.ID != p.opened {
+	if p.app.watches() || !p.waits(e, t) {
 		return sdui.Node{}, false
 	}
 	return sdui.WithInset(sdui.WithGap(sdui.HStack(askLook(id, e.ID, p.gate).Buttons(t.Again)...), buttonGap), sdui.InsetEvent), true

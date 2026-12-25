@@ -113,6 +113,8 @@ struct DecisionPage: View {
     @State private var bodyHeight = 0.0
     @State private var offset = 0.0
     @State private var position = ScrollPosition()
+    @State private var scroll = PageScroll()
+    @Environment(\.pageParts) private var framed
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
     @Environment(\.sduiForm) private var form
@@ -136,6 +138,7 @@ struct DecisionPage: View {
         return decision.freeKeys + (typing ? ["esc"] + decision.answerKeys.filter { KeyCombo($0)?.keyCode == Self.returnKey } : [])
     }
     private var formShown: Bool { !pad && !decision.page && decision.cancel != nil }
+    private var parts: PageParts? { decision.page && framed?.number != nil ? framed : nil }
     private var failed: String? { decision.page ? sends?.failed : nil }
     private var title: String { formShown ? decision.form?.title ?? decision.title : decision.title }
 
@@ -155,10 +158,9 @@ struct DecisionPage: View {
             .onGeometryChange(for: Double.self) { $0.size.height } action: { room = $0 }
             .environment(\.sduiInset, 0)
             .environment(\.sduiInScroll, true)
+            .environment(\.pageScroll, scroll)
             .modifier(DecisionKeys(on: pad, listens: !typing && decision.askDoc == nil, settled: desk?.takes == true, commands: commands, press: press))
-            .navigationTitle(title)
-            .navigationSubtitle(decision.count ?? "")
-            .toolbarTitleDisplayMode(.inline)
+            .modifier(DecisionTitle(parts: parts, scroll: scroll, context: context, title: title, count: decision.count))
             .navigationBarBackButtonHidden(formShown)
             .toolbar { bar }
             .onChange(of: decision.rows.compactMap(\.id), initial: true) { _, rows in
@@ -262,12 +264,15 @@ struct DecisionPage: View {
     private var asked: some View {
         Group {
             place
+            if parts == nil { crumb }
             if let heading = decision.heading {
                 Text(heading)
                     .font(.title2.bold())
                     .textSelection(.enabled)
                     .accessibilityIdentifier("decision.heading")
+                    .onGeometryChange(for: Double.self) { -$0.frame(in: .scrollView).maxY } action: { scroll.moved($0, past: 0) }
             }
+            if parts != nil { crumb.foregroundStyle(Color.captionInk) }
             if let notice = decision.notice {
                 Label(notice, systemImage: "clock")
                     .fontWeight(.semibold)
@@ -312,7 +317,7 @@ struct DecisionPage: View {
                     }
                     TimelineView(.periodic(from: .now, by: 30)) { timeline in
                         Text(decision.since.map { "\(place) · \(WorkspaceSummary.age($0, now: timeline.date))" } ?? place)
-                            .foregroundStyle(Color.captionInk)
+                            .foregroundStyle(parts == nil ? Color.captionInk : Color.tone(decision.tone) ?? Color.captionInk)
                             .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 8)
@@ -331,6 +336,10 @@ struct DecisionPage: View {
             .accessibilityHint(decision.open?.label ?? "")
             .accessibilityIdentifier("decision.open")
         }
+    }
+
+    @ViewBuilder
+    private var crumb: some View {
         if let crumb = decision.crumb {
             Text(crumb)
                 .textSelection(.enabled)
@@ -446,7 +455,7 @@ struct DecisionPage: View {
         }
         let bare = press.bare
         guard !typing || !bare else { return false }
-        if let keys, let action = keys.string("action"), let combo = combos(keys).first(where: press.fires) {
+        if let keys, decision.button(firing: press.fires) == nil, let action = keys.string("action"), let combo = combos(keys).first(where: press.fires) {
             context.run { await $0.fire(keys, .named(action, .string(combo))) }
             return true
         }
@@ -558,6 +567,33 @@ struct DecisionRow: View {
         .background(marked ? Color.selectedRow : .clear)
         .contentShape(.rect)
     }
+}
+
+private struct DecisionTitle: ViewModifier {
+    let parts: PageParts?
+    let scroll: PageScroll
+    let context: SDUIContext
+    let title: String
+    let count: String?
+
+    @State private var width = 0.0
+
+    func body(content: Content) -> some View {
+        if let parts {
+            content
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                .modifier(PageFrameBar(parts: parts, scroll: scroll, context: context, width: width))
+        } else {
+            content
+                .navigationTitle(title)
+                .navigationSubtitle(count ?? "")
+                .toolbarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private extension [SDUINode] {
+    var wholeRows: Int { count == 4 ? 2 : 1 }
 }
 
 private struct DecisionButtons: View {

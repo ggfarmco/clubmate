@@ -107,7 +107,7 @@ func docBlock(id string, w agentsapi.AskWait, mac, keys bool) sdui.Node {
 		rows = append(rows, sdui.MutedText(docWhyText))
 		why := button(agentsapi.AskDocWhy, "", actionDocWhy, sdui.VariantPrimary, "")
 		if mac && !strings.HasPrefix(id, pageNeeds) {
-			why = sdui.WithHint(sdui.WithClientAction(why, sdui.ClientShowChat), docWhyHint)
+			why = sdui.WithClientAction(why, sdui.ClientShowChat)
 		}
 		stack(why, button(agentsapi.AskDocReopen, "", actionDocReopen, sdui.VariantSecondary, ""))
 	case agentsapi.AskWaitNone:
@@ -140,7 +140,7 @@ func (a *app) docView(ws, id string, mac bool) sdui.Node {
 		return sdui.VStack(head, sdui.Empty(cmp.Or(seen.err, textGone)))
 	}
 	doc := sdui.Document(id, sdui.DocumentProps{HTML: seen.page.HTML, Path: cmp.Or(seen.page.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(seen.page.State), Action: actionAsk})
-	return sdui.VStack(head, doc)
+	return pageKeys(id, docPageActions(), sdui.VStack(head, doc))
 }
 
 func (a *app) prepareDoc(ctx context.Context, ws, id string) {

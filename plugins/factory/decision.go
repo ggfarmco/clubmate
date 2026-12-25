@@ -87,7 +87,7 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 
 func (a *app) decisionEnd(ws string, b Board, c Card) *agentsapi.DecisionEnd {
 	end := a.endOf(ws, b, c)
-	out := &agentsapi.DecisionEnd{Shown: end.mark()}
+	out := &agentsapi.DecisionEnd{Shown: end.mark(), Approve: a.endYes(ws, b, c).Button}
 	if end.Ends != endsPR {
 		if len(c.holding(b))+len(a.lostWaits(b, c))+len(a.awaitedBy(ws, c)) > 0 {
 			out.Approve, out.Lines = a.endLines(ws, b, c)

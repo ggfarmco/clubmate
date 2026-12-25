@@ -17,16 +17,15 @@ const (
 	actionBranchesOpen  = "branchesOpen"
 	actionBranchesDraft = "branchesDraft"
 
-	branchesIcon    = "arrow.triangle.branch"
-	branchesLabel   = "Branches…"
-	branchesTitle   = "Branches"
-	branchesKeyLine = "⌘↩ apply · Esc close"
-	headingLandIn   = "Cards land in"
-	headingName     = "Name of a card's branch"
-	textOneCard     = "One card can land somewhere else. Choose it when you add or edit the card."
-	textFields      = "{number} is the card's number, {slug} its title in Latin letters."
-	textKeepNames   = "Branches that exist keep their names."
-	textOtherWaits  = "The change that waits to be switched on has other branches. Applying sets these there too."
+	branchesIcon   = "arrow.triangle.branch"
+	branchesLabel  = "Branches…"
+	branchesTitle  = "Branches"
+	headingLandIn  = "Merge into"
+	headingName    = "Name of a card's branch"
+	textOneCard    = "One card can merge into another branch. Choose it when you add or edit the card."
+	textFields     = "{number} is the card's number, {slug} its title in Latin letters."
+	textKeepNames  = "Branches that exist keep their names."
+	textOtherWaits = "The change that waits to be switched on has other branches. Applying sets these there too."
 )
 
 type branchesDraft struct {
@@ -34,48 +33,6 @@ type branchesDraft struct {
 	Typed      string
 	NameErr    string
 	Changed    bool
-}
-
-type stripRow struct {
-	node   string
-	icon   string
-	label  string
-	action string
-	key    string
-	words  []sdui.Node
-	open   bool
-}
-
-func (r stripRow) button(id, icon string) sdui.Node {
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+r.node, r.label, icon), r.action), sdui.VariantSecondary)
-}
-
-func settingsStrip(id string, rows []stripRow, mac bool) sdui.Node {
-	lines := make([]sdui.Node, 0, len(rows))
-	for _, r := range rows {
-		if !mac {
-			lines = append(lines, sdui.WithGap(sdui.VStack(append(slices.Clone(r.words), sdui.HStack(r.button(id, r.icon)))...), buttonGap))
-			continue
-		}
-		line := []sdui.Node{sdui.Icon(r.icon), sdui.VStack(r.words...), sdui.Spacer()}
-		if !r.open {
-			line = append(line, sdui.WithHint(r.button(id, ""), r.key))
-		}
-		lines = append(lines, sdui.WithGap(sdui.HStack(line...), 2*formGap))
-	}
-	inset, gap := sdui.InsetFoot, buttonGap
-	if !mac {
-		inset, gap = sdui.InsetPage, sectionGap
-	}
-	return sdui.VStack(sdui.WithInset(sdui.WithGap(sdui.VStack(lines...), gap), inset), sdui.Divider())
-}
-
-func (a *app) branchesRow(b Board, open bool) stripRow {
-	line := headingLandIn + " " + baseOf(b) + "."
-	if b.Pending != nil {
-		line = "Now: cards land in " + baseOf(b) + "."
-	}
-	return stripRow{node: formBranches, icon: branchesIcon, label: branchesLabel, action: actionBranchesOpen, key: "b", words: []sdui.Node{sdui.Text(line)}, open: open}
 }
 
 func branchesFormPage(board string) string {
@@ -271,9 +228,6 @@ func (a *app) branchesAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref str
 	ws := ev.WorkspaceID
 	action := ev.Action
 	switch action {
-	case actionBranchesOpen:
-		out, err = a.openBranches(ctx, ws, id, b, mac)
-		return out, true, err
 	case actionKey:
 		if combo, _ := stringValue(ev.Value); combo != "esc" {
 			return nil, false, nil

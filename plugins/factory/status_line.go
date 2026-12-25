@@ -277,7 +277,9 @@ func (a *app) pageBoard(ws, id string) string {
 	case kindGate:
 		base, _, _ = strings.Cut(base, ":")
 		return base
-	case kindCard:
+	case kindSpend:
+		return base
+	case kindCard, kindTimeline, kindText, kindSteps:
 		board, _ := a.boardOf(ws, base)
 		return board
 	case kindDoc:

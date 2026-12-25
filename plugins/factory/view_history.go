@@ -107,11 +107,18 @@ type pathDraft struct {
 type cardHistory struct {
 	finished []pathDraft
 	others   []pathDraft
-	any      bool
 }
 
 func (h cardHistory) cards() []pathDraft {
 	return append(slices.Clone(h.finished), h.others...)
+}
+
+func (h cardHistory) of(cards map[string]bool) cardHistory {
+	if cards == nil {
+		return h
+	}
+	other := func(d pathDraft) bool { return !cards[d.card.ID] }
+	return cardHistory{finished: slices.DeleteFunc(slices.Clone(h.finished), other), others: slices.DeleteFunc(slices.Clone(h.others), other)}
 }
 
 func (d pathDraft) unused() bool {
@@ -128,10 +135,7 @@ func (h cardHistory) tabled() []pathDraft {
 
 func (a *app) historyOf(ws string, b Board, f journalFilter) cardHistory {
 	var out cardHistory
-	var cut time.Time
-	if p := a.store.period(ws); p.back > 0 && f.Card == "" && !a.watches() {
-		cut = a.now().Add(-p.back)
-	}
+	cut := a.periodCut(a.store.period(ws), f)
 	for _, c := range a.store.cards(ws, b.ID) {
 		if c.Draft || f.Card != "" && c.ID != f.Card {
 			continue
@@ -142,7 +146,6 @@ func (a *app) historyOf(ws string, b Board, f journalFilter) cardHistory {
 		} else if len(a.spendSessions(ws, b, c)) == 0 {
 			continue
 		}
-		out.any = true
 		if closed(c.State) && d.end.Before(cut) {
 			continue
 		}
@@ -184,64 +187,64 @@ func drawnCards(cards []pathDraft, rows []journalRow) []pathDraft {
 	return out
 }
 
-func (a *app) spendProps(ws string, b Board, f journalFilter, h cardHistory, drawn []pathDraft, row func(string) int, p *sdui.CardPathsProps) {
-	all := h.cards()
-	period := a.store.period(ws)
+func (h cardHistory) tail() string {
+	if slices.ContainsFunc(h.cards(), func(d pathDraft) bool { return hasRetro(d.spend) }) {
+		return labelRetro
+	}
+	return ""
+}
+
+func (h cardHistory) sum(b Board) periodSpend {
+	views := make([]spendView, 0, len(h.finished))
+	for _, d := range h.finished {
+		views = append(views, d.spend)
+	}
+	return sumSpend(b, views)
+}
+
+func (a *app) spendTable(ws, id string, b Board, f journalFilter, h cardHistory, sum periodSpend) sdui.Node {
+	period, all := a.store.period(ws), h.cards()
+	steps, row := pathRows(b, h.removed(b))
+	p := sdui.CardPathsProps{Title: "Cards", Count: countNoun(len(all), "card"), Steps: steps, Open: actionOpen, Tail: h.tail()}
 	if f.Card == "" {
 		p.Period = &sdui.PathPeriod{Value: period.id, Action: actionJournalPeriod}
 		for _, o := range historyPeriods {
 			p.Period.Options = append(p.Period.Options, sdui.Option{Value: o.id, Label: o.label})
 		}
 	}
-	if part, used, ok := a.boardWeek(ws, b); ok {
-		p.Week = fmt.Sprintf("This week · %s of Claude’s limit on this board, %s in all.", weekPart(part), strings.TrimPrefix(weekPart(used), "≈"))
-		p.StoreWeek = sdui.TimeLine{Label: "This board · " + weekPart(part) + " of Claude’s weekly limit", Value: "All sessions used " + strings.TrimPrefix(weekPart(used), "≈") + " this week"}
-	}
-	var views []spendView
-	retro := false
-	for _, d := range all {
-		retro = retro || hasRetro(d.spend)
-	}
-	if retro {
-		p.Tail = labelRetro
-	}
-	for _, d := range h.finished {
-		views = append(views, d.spend)
-	}
-	sum := sumSpend(b, views)
-	switch {
-	case len(all) == 0:
-		p.Summary = &sdui.PathSummary{Title: period.empty}
-	case len(all) == 1:
+	if len(all) == 1 {
 		p.Summary = a.oneCard(ws, b, all[0])
-		p.Side = a.cardSide(all[0], row, len(p.Steps))
-	default:
+	} else {
 		p.Table = a.historyTable(ws, b, h, sum)
-		if len(h.finished) > 0 {
-			p.Summary = sum.summary()
-		}
-		p.Side = sum.side(h.finished, b, row, len(p.Steps))
 	}
 	if len(all) > 1 && sum.Shares {
 		if sum.Repeat.USD > 0 || sum.Repeat.Tenths > 0 {
 			p.Repeat = "Repeat visits · " + sum.Repeat.dollars() + keySeparator + sum.share(sum.Repeat) + " of recorded usage"
 		}
 		p.Agents = a.agentLines(ws, sum)
-		if p.Side != nil {
-			if i := slices.IndexFunc(p.Side.Rows, func(r sdui.PathSideRow) bool { return r.Main }); i >= 0 {
-				r := p.Side.Rows[i]
+		if side := sum.side(h.finished, b, row, len(steps)); side != nil {
+			if i := slices.IndexFunc(side.Rows, func(r sdui.PathSideRow) bool { return r.Main }); i >= 0 {
+				r := side.Rows[i]
 				label := p.Tail
-				if r.Row < len(p.Steps) {
-					label = p.Steps[r.Row].Label
+				if r.Row < len(steps) {
+					label = steps[r.Row].Label
 				}
 				p.Largest = joinRow("Largest step", label, r.Count, r.Value)
 			}
 		}
 	}
-	p.Notes = historyNotes(b, h, sum, len(drawn))
+	p.Notes = historyNotes(b, h, sum)
 	if line := a.dayLine(ws, period); f.Card == "" && line != "" {
 		p.Notes = append(p.Notes, line)
 	}
+	return sdui.CardPaths(id+pathsSuffix, p)
+}
+
+func (h cardHistory) removed(b Board) bool {
+	return slices.ContainsFunc(h.cards(), func(d pathDraft) bool {
+		_, spent := d.spend.removed(b)
+		return spent || len(d.tm.removed(b)) > 0
+	})
 }
 
 func (a *app) dayLine(ws string, period historyPeriod) string {
@@ -312,9 +315,6 @@ func (s periodSpend) summary() *sdui.PathSummary {
 		out.Title = capital(s.cost()) + atRates
 	}
 	out.Rows = groupRows(s.Groups, s.share)
-	if s.Repeat.Tenths > 0 {
-		out.Foot = &sdui.TimeLine{Label: "Includes repeat visits", Value: joinRow(s.Repeat.dollars(), s.share(s.Repeat))}
-	}
 	return out
 }
 
@@ -678,7 +678,7 @@ func (d pathDraft) note(b Board) string {
 	return d.tag + keySeparator + strings.Join(words, " ")
 }
 
-func historyNotes(b Board, h cardHistory, sum periodSpend, drawn int) []string {
+func historyNotes(b Board, h cardHistory, sum periodSpend) []string {
 	var out []string
 	var silent []string
 	tags := map[string][]string{}
@@ -728,9 +728,6 @@ func historyNotes(b Board, h cardHistory, sum periodSpend, drawn int) []string {
 	if n := len(h.tabled()); n > otherRows {
 		last = append(last, fmt.Sprintf("%d of %d open cards are in the table.", otherRows, n))
 	}
-	if drawn > 0 && drawn < all {
-		last = append(last, "The chart shows the last "+countNoun(drawn, "card")+".")
-	}
 	if len(last) > 0 {
 		out = append(out, strings.Join(last, " "))
 	}
@@ -743,4 +740,280 @@ func someTags(tags []string) string {
 		return strings.Join(tags[:most], ", ") + " and " + strconv.Itoa(len(tags)-most) + " more"
 	}
 	return texts.And(tags)
+}
+
+func (a *app) cardPaths(ws, page string, b Board, f journalFilter, rows []journalRow) (sdui.Node, int) {
+	h := a.historyOf(ws, b, f).of(f.cardsOf(rows, a.periodCut(a.store.period(ws), f)))
+	all := h.cards()
+	picked := drawnCards(all, rows)
+	if len(picked) == 0 {
+		return sdui.Node{}, 0
+	}
+	var visits []timeVisit
+	open := false
+	for _, d := range picked {
+		visits = append(visits, d.tm.Visits...)
+		open = open || d.tm.Visits[len(d.tm.Visits)-1].Open
+	}
+	window := pathWindow
+	if f.Card != "" {
+		window = 0
+	}
+	steps, row := pathRows(b, h.removed(b))
+	axis := newPathAxis(visits, window)
+	props := sdui.CardPathsProps{Title: "Time on each step", Count: countNoun(len(picked), "card"), Steps: steps, Open: actionOpen, Cuts: pathCutsOf(axis, picked, steps, row), Ticks: pathTicks(axis)}
+	if len(picked) < len(all) {
+		props.Count = "the last " + props.Count + " of " + strconv.Itoa(len(all))
+	}
+	props.Caption = &sdui.TimeLine{Label: daySpan(axis.From, axis.To)}
+	if open {
+		props.Caption.Value = "as of " + axis.To.In(time.Local).Format(clockLayout)
+	}
+	lane, lanes := pathLanes(picked, row)
+	for i, d := range picked {
+		card := a.pathCard(ws, b, d, axis, steps, row)
+		card.Lane, card.Lanes = lane[i], lanes[i]
+		props.Cards = append(props.Cards, card)
+	}
+	props.Legend = a.pathLegend(props.Cards)
+	if !a.watches() {
+		props.Tail = h.tail()
+		if props.Side = h.sum(b).side(h.finished, b, row, len(steps)); len(all) == 1 {
+			props.Side = a.cardSide(all[0], row, len(steps))
+		}
+	}
+	return sdui.CardPaths(page+pathsSuffix, props), len(all)
+}
+
+func (a *app) pathLegend(cards []sdui.PathCard) []sdui.PathKey {
+	type look struct{ shape, kind string }
+	shown := map[look]bool{}
+	for _, card := range cards {
+		for _, v := range card.Visits {
+			back := look{shape: sdui.ShapeBack}
+			shown[back] = shown[back] || v.Back
+			for _, p := range v.Parts {
+				shown[look{shape: p.Shape, kind: p.Kind}] = true
+			}
+		}
+	}
+	return slices.DeleteFunc([]sdui.PathKey{
+		{Shape: sdui.ShapeWaited, Label: a.waiter().waited()},
+		{Shape: sdui.ShapeWork, Label: "Work"},
+		{Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: agentsapi.LimitWaited},
+		{Shape: sdui.ShapePause, Label: "Other pauses"},
+		{Shape: sdui.ShapeUnknown, Label: "No breakdown"},
+		{Shape: sdui.ShapeBack, Label: "Sent back"},
+	}, func(k sdui.PathKey) bool { return !shown[look{shape: k.Shape, kind: k.Kind}] })
+}
+
+func pathRows(b Board, removed bool) ([]sdui.PathStep, func(string) int) {
+	order := routeOrder(b)
+	steps := make([]sdui.PathStep, 0, len(order)+1)
+	for _, id := range order {
+		s, _ := stepOf(b, id)
+		label, _ := stepAndRole(b, s)
+		steps = append(steps, sdui.PathStep{ID: id, Label: label})
+	}
+	if removed {
+		steps = append(steps, sdui.PathStep{ID: removedSteps, Label: removedLabel})
+	}
+	return steps, func(step string) int {
+		if i := slices.Index(order, step); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+}
+
+func pathLanes(picked []pathDraft, row func(string) int) (lane, lanes []int) {
+	n := len(picked)
+	meet := func(x, y pathDraft) bool {
+		return slices.ContainsFunc(x.tm.Visits, func(v timeVisit) bool {
+			return slices.ContainsFunc(y.tm.Visits, func(w timeVisit) bool {
+				return row(v.Step) == row(w.Step) && v.From.Before(w.To) && w.From.Before(v.To)
+			})
+		})
+	}
+	lane, lanes = make([]int, n), make([]int, n)
+	group := make([]int, n)
+	for i := range n {
+		group[i] = i
+		taken := map[int]bool{}
+		for j := range i {
+			if !meet(picked[i], picked[j]) {
+				continue
+			}
+			taken[lane[j]] = true
+			old := group[j]
+			for k := range i {
+				if group[k] == old {
+					group[k] = i
+				}
+			}
+		}
+		for taken[lane[i]] {
+			lane[i]++
+		}
+	}
+	for i := range n {
+		for j := range n {
+			if group[i] == group[j] {
+				lanes[i] = max(lanes[i], lane[j]+1)
+			}
+		}
+	}
+	return lane, lanes
+}
+
+func pathTicks(x pathAxis) []sdui.PathTick {
+	var out []sdui.PathTick
+	add := func(at time.Time, main bool) {
+		tick := sdui.PathTick{At: x.at(at), Label: at.In(time.Local).Format(clockLayout), Main: main}
+		if !slices.ContainsFunc(out, func(t sdui.PathTick) bool { return t.At == tick.At }) {
+			out = append(out, tick)
+		}
+	}
+	add(x.From, true)
+	add(x.To, true)
+	for _, c := range x.Cuts {
+		add(c.From, true)
+		add(c.To, true)
+	}
+	for _, at := range x.hours() {
+		add(at, false)
+	}
+	slices.SortFunc(out, func(a, b sdui.PathTick) int { return cmp.Compare(a.At, b.At) })
+	return out
+}
+
+func pathCutsOf(x pathAxis, picked []pathDraft, steps []sdui.PathStep, row func(string) int) []sdui.PathCut {
+	out := make([]sdui.PathCut, 0, len(x.Cuts))
+	for _, c := range x.Cuts {
+		at := map[int][]string{}
+		for _, d := range picked {
+			for _, v := range d.tm.Visits {
+				if !v.From.After(c.From) && !v.To.Before(c.To) {
+					at[row(v.Step)] = append(at[row(v.Step)], d.tag)
+				}
+			}
+		}
+		var notes []string
+		for i, s := range steps {
+			if tags := at[i]; len(tags) > 0 {
+				notes = append(notes, texts.And(tags)+" at "+s.Label)
+			}
+		}
+		out = append(out, sdui.PathCut{
+			From: x.at(c.From), To: x.at(c.To), Value: awayDuration(minutesBetween(c.From, c.To)),
+			Span: clockSpan(c.From, c.To, c.To.Sub(c.From) > maxDatelessDay), Note: strings.Join(notes, keySeparator),
+		})
+	}
+	return out
+}
+
+func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui.PathStep, row func(string) int) sdui.PathCard {
+	target, w := a.cardTarget(ws, d.card.ID), a.waiter()
+	last := d.tm.Visits[len(d.tm.Visits)-1]
+	var details []string
+	if last.Open {
+		details = append(details, "in "+steps[row(last.Step)].Label)
+	}
+	if waited := d.tm.sums()[partWaited]; waited > 0 {
+		details = append(details, awayDuration(waited)+" waited for "+string(w))
+	}
+	out := sdui.PathCard{ID: target, Tag: d.tag, Title: d.card.Title, Total: totalWords(d.tm), Activity: pageActivity(target), Longest: longestWords(d.tm, steps, row), Limit: d.tm.limitWords(false), Note: d.note(b), Side: a.cardSide(d, row, len(steps))}
+	seen, count, backs := map[int]int{}, map[int]int{}, map[int]int{}
+	total := map[int]time.Duration{}
+	for _, v := range d.tm.Visits {
+		count[row(v.Step)]++
+		total[row(v.Step)] += v.total()
+		if v.Back {
+			backs[row(v.Step)]++
+		}
+	}
+	costs := map[string]spendStep{}
+	for _, s := range d.spend.Steps {
+		costs[s.ID] = s
+	}
+	nth := map[string]int{}
+	from := max(0, len(d.tm.Visits)-pathVisits)
+	for i, v := range d.tm.Visits {
+		at := row(v.Step)
+		seen[at]++
+		nth[v.Step]++
+		if i < from || v.To.Before(x.From) {
+			continue
+		}
+		visit := sdui.PathVisit{Row: at, From: x.at(v.From), To: x.at(v.To), Back: v.Back, Open: v.Open, Span: clockSpan(v.From, v.To, d.tm.dated()), Value: awayDuration(v.total())}
+		visit.Title, visit.Waited = d.tag+" "+steps[at].Label, waitedWords(v, d.tm.dated())
+		if count[at] > 1 {
+			visit.Title += keySeparator + "visit " + strconv.Itoa(seen[at]) + " of " + strconv.Itoa(count[at])
+		}
+		sums := withLandings([]timeVisit{v})
+		visit.Split = cmp.Or(w.splitOf(sums), w.onlyKind(sums).split)
+		if w.onlyKind(v.sums()).kind == partUnknown {
+			visit.Split = "no breakdown"
+		}
+		if spent := costs[v.Step].Visits; nth[v.Step] <= len(spent) && spent[nth[v.Step]-1].USD > 0 {
+			visit.Spend, visit.Share = spent[nth[v.Step]-1].money(), d.spend.shareOf(spent[nth[v.Step]-1])
+		}
+		for _, p := range v.Parts {
+			if p.To.Before(x.From) {
+				continue
+			}
+			visit.Parts = addSegment(visit.Parts, segmentOf(p.Kind, x.at(p.From), x.at(p.To)))
+		}
+		out.Visits = append(out.Visits, visit)
+	}
+	switch {
+	case len(out.Visits) == 0:
+		details = append(details, "before this picture")
+	case from > 0:
+		details = append(details, "last "+strconv.Itoa(pathVisits)+" visits drawn")
+	}
+	out.Detail = strings.Join(details, keySeparator)
+	for i := range steps {
+		if count[i] == 0 {
+			continue
+		}
+		sum := sdui.PathSum{Row: i, Value: awayDuration(total[i]), Detail: countNoun(count[i], "visit")}
+		if n := backs[i]; n > 0 {
+			sum.Detail += keySeparator + "sent back " + countNoun(n, "time")
+		}
+		if spent, ok := costs[steps[i].ID]; ok && spent.USD > 0 {
+			sum.Spend, sum.Share = spent.money(), d.spend.shareOf(spent.amount)
+			sum.Detail += keySeparator + "API rates in $"
+			sum.Tail = d.spend.mergeParts(d.spend.tail(spent, d.tm.of(steps[i].ID)), spent)
+		}
+		out.Sums = append(out.Sums, sum)
+	}
+	if s, ok := stepOf(b, d.card.Step); ok && d.card.State == stateDone && len(out.Visits) > 0 && columnKind(b, s.Column) == columnDone {
+		out.End = &sdui.PathEnd{Row: row(s.ID), At: x.at(last.To)}
+	}
+	return out
+}
+
+func longestWords(tm cardTime, steps []sdui.PathStep, row func(string) int) string {
+	v := slices.MaxFunc(tm.Visits, func(x, y timeVisit) int { return cmp.Compare(x.total(), y.total()) })
+	words := []string{steps[row(v.Step)].Label}
+	if waits := partsIn([]timeVisit{v}, partWaited); len(waits) == 1 {
+		words = append(words, clockSpan(waits[0].From, waits[0].To, tm.dated()))
+		if landing := withLandings([]timeVisit{v})[partLanding]; landing > 0 {
+			words = append(words, awayDuration(landing)+" landing")
+		}
+		return strings.Join(words, keySeparator)
+	}
+	return strings.Join(append(words, clockSpan(v.From, v.To, tm.dated()), awayDuration(v.total())), keySeparator)
+}
+
+func daySpan(from, to time.Time) string {
+	from, to = from.In(time.Local), to.In(time.Local)
+	switch {
+	case from.Format(dateLayout) == to.Format(dateLayout):
+		return to.Format(dateLayout)
+	case from.Month() == to.Month():
+		return strconv.Itoa(from.Day()) + "–" + to.Format(dateLayout)
+	}
+	return from.Format(dateLayout) + " – " + to.Format(dateLayout)
 }

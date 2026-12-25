@@ -34,6 +34,7 @@ type Item struct {
 	Menu        []MenuEntry `json:"menu,omitempty"`
 	Truncate    string      `json:"truncate,omitempty"`
 	Shortcut    string      `json:"shortcut,omitempty"`
+	Hint        string      `json:"hint,omitempty"`
 	Caption     string      `json:"caption,omitempty"`
 	Section     bool        `json:"section,omitempty"`
 	Disabled    bool        `json:"disabled,omitempty"`
@@ -577,6 +578,10 @@ func (n Node) WithKeyCursor() Node {
 	return withProp(n, "keyCursor", true)
 }
 
+func (n Node) WithIdleCursor() Node {
+	return withProp(n, "cursorIdle", true)
+}
+
 func (n Node) WithMarked(id string) Node {
 	if id == "" {
 		return n
@@ -1117,6 +1122,11 @@ type BoardCard struct {
 	Activity string         `json:"activity,omitempty"`
 	Note     string         `json:"note,omitempty"`
 	Live     bool           `json:"live,omitempty"`
+	Ask      string         `json:"ask,omitempty"`
+	By       string         `json:"by,omitempty"`
+	Rule     string         `json:"rule,omitempty"`
+	Act      string         `json:"act,omitempty"`
+	Stuck    string         `json:"stuck,omitempty"`
 }
 
 type BoardGroup struct {
@@ -1416,12 +1426,29 @@ func DecisionPage(id string, p DecisionProps, older, body, actions Node) Node {
 	return n
 }
 
+func Ask(form, older Node) Node {
+	return Node{Type: "ask", ID: form.ID, Props: form.Props, Children: form.Children, Fallback: &older}
+}
+
 func WithSending(button Node, words string) Node {
 	return withProp(button, "sending", words)
 }
 
 func Keys(id string, keys []string, child Node) Node {
 	return Node{Type: "keys", ID: id, Props: map[string]any{"keys": lists.NonNil(keys)}, Children: []Node{child}}
+}
+
+type KeyEntry struct {
+	Keys  []string `json:"keys"`
+	Label string   `json:"label"`
+}
+
+func WithKeyEntries(keys Node, entries []KeyEntry, quiet bool) Node {
+	keys = withProp(keys, "entries", lists.NonNil(entries))
+	if quiet {
+		keys = withProp(keys, "quiet", true)
+	}
+	return keys
 }
 
 func WithPaneFocus(n Node) Node {
@@ -1508,6 +1535,7 @@ type HeaderProps struct {
 	Pick           *HeaderPick
 	TitleLines     int
 	KeysIn         *HeaderKeysIn
+	Number         string
 }
 
 type HeaderKeysIn struct {
@@ -1523,7 +1551,7 @@ type HeaderState struct {
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
 	props := withOptional(withOptional(map[string]any{"title": title}, "icon", p.Icon), "meta", p.Meta)
-	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}} {
+	for _, kv := range [][2]string{{"status", p.Status}, {"statusTone", p.StatusTone}, {"field", p.Field}, {"error", p.Error}, {"number", p.Number}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
 	if len(p.Badges) > 0 {
@@ -1905,6 +1933,17 @@ func WithOverflow(n Node) Node {
 	return withProp(n, "overflow", true)
 }
 
+type MenuWords struct {
+	Label   string `json:"label"`
+	Detail  string `json:"detail,omitempty"`
+	Checked *bool  `json:"checked,omitempty"`
+	Group   string `json:"group,omitempty"`
+}
+
+func WithMenu(button Node, words MenuWords) Node {
+	return withProp(WithOverflow(button), "menu", words)
+}
+
 func WithSideEnd(n Node) Node {
 	return withProp(n, "side", "end")
 }
@@ -1929,7 +1968,7 @@ type HeaderAction struct {
 	ID           string `json:"id"`
 	Label        string `json:"label"`
 	Glyph        string `json:"glyph"`
-	Key          string `json:"key"`
+	Key          string `json:"key,omitempty"`
 	Help         string `json:"help"`
 	HelpAnswered string `json:"helpAnswered,omitempty"`
 	HelpMany     string `json:"helpAnsweredMany,omitempty"`
@@ -1965,6 +2004,9 @@ func WithLimit(n Node, characters int) Node {
 }
 
 func WithTone(n Node, tone string) Node {
+	if tone == "" {
+		return n
+	}
 	return withProp(n, "tone", tone)
 }
 

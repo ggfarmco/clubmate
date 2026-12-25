@@ -19,7 +19,7 @@ const (
 	decidesMay = "may"
 	decidesNo  = "no"
 
-	landsAlone = "lands without you"
+	landsAlone = "merges without you"
 )
 
 type returnPlan struct {

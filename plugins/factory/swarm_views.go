@@ -66,8 +66,12 @@ func (a *app) withParts(ws string, cards []Card, keep func(Card) bool) []Card {
 }
 
 func (a *app) cardNeedsYou(ws string, c Card) bool {
-	_, asks := a.askingPart(ws, c)
-	return needsYou(c.State) || asks || a.asksNow(ws, c)
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return false
+	}
+	_, _, needs := a.tileNeed(ws, b, c)
+	return needs
 }
 
 func (a *app) askingPart(ws string, c Card) (Card, bool) {

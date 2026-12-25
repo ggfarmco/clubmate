@@ -14,6 +14,13 @@ struct StackNode: View {
     @Environment(\.readingView) private var readingView
     @Environment(\.sduiRowHeight) private var panelRows
     @Environment(\.sduiFlush) private var flush
+    @Environment(\.sduiQuiet) private var quiet
+    @Environment(\.sduiPageSource) private var source
+    @Environment(\.pageScroll) private var framed
+
+    private var frame: PageParts? {
+        quiet && framed == nil && source?.item != nil ? PageParts(node) : nil
+    }
 
     static let footInsets = (top: CGFloat(12), sides: CGFloat(20), bottom: CGFloat(20))
 
@@ -30,8 +37,12 @@ struct StackNode: View {
         return first
     }
 
+    private var iconLine: Bool {
+        node.children.map(\.type) == ["icon", "text"]
+    }
+
     private var row: some View {
-        HStack(alignment: .center, spacing: gap ?? 8) {
+        HStack(alignment: iconLine ? .firstTextBaseline : .center, spacing: gap ?? 8) {
             ForEach(node.identifiedChildren) { child in
                 if child.node.type == "spacer" {
                     Spacer(minLength: 0)
@@ -58,7 +69,7 @@ struct StackNode: View {
                             .padding(.leading, Self.buttons(node.children[1]) ? 0 : 16)
                     }
                 }
-            } else if node.children.contains(where: { $0.props["lines"]?.numberValue == 1 }) {
+            } else if iconLine || node.children.contains(where: { $0.props["lines"]?.numberValue == 1 }) {
                 row
             } else {
                 ViewThatFits(in: .horizontal) {
@@ -87,6 +98,8 @@ struct StackNode: View {
     var body: some View {
         if panelRows != nil, Self.chromeBar(node) {
             EmptyView()
+        } else if let frame {
+            PageFrame(parts: frame, context: context)
         } else if flush || node.flushStack {
             FlushStack(node: node, context: context)
                 .scrollsUnlessNested(node)
@@ -126,22 +139,24 @@ struct StackNode: View {
     }
 }
 
+extension SDUINode {
+    private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript", "decision", "board"]
+
+    var scrollsItself: Bool {
+        if Self.scrolling.contains(newest.type) { return true }
+        if type == "document", string("size") != "fit" { return true }
+        if type == "timedays" { return false }
+        return children.contains(where: \.scrollsItself)
+    }
+}
+
 private struct ScrollsUnlessNested: ViewModifier {
     let node: SDUINode
     @Environment(\.sduiInScroll) private var inScroll
     @Environment(\.sduiFramed) private var framed
 
-    private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript", "decision"]
-
-    private static func scrollsItself(_ node: SDUINode) -> Bool {
-        if scrolling.contains(node.newest.type) { return true }
-        if node.type == "document", node.string("size") != "fit" { return true }
-        if node.type == "timedays" { return false }
-        return node.children.contains(where: scrollsItself)
-    }
-
     func body(content: Content) -> some View {
-        if inScroll || framed || Self.scrollsItself(node) {
+        if inScroll || framed || node.scrollsItself {
             content.environment(\.sduiFramed, true)
         } else {
             ScrollView {
@@ -218,10 +233,27 @@ struct CardNode: View {
     let node: SDUINode
     let context: SDUIContext
     @Environment(\.sduiInset) private var inset
+    @Environment(\.sduiQuiet) private var quiet
 
     var body: some View {
+        if quiet, let tone = Color.toneFill(node.string("tone")) { barred(tone) } else { filled }
+    }
+
+    private func barred(_ tone: Color) -> some View {
+        VStack(alignment: .leading, spacing: 10) { SDUIChildren(node: node, context: context) }
+            .environment(\.sduiInset, 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .padding(.leading, 3)
+            .background(Color.surface1)
+            .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 3) }
+            .clipShape(.rect(cornerRadius: 12))
+            .padding(.horizontal, inset)
+    }
+
+    private var filled: some View {
         let tone = Color.toneFill(node.string("tone"))
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
             if let icon = node.string("icon") {
                 Image(systemName: icon)
                     .foregroundStyle(Color.tone(node.string("tone")) ?? Color.captionInk)
@@ -246,11 +278,13 @@ struct CardNode: View {
 struct FormNode: View {
     let node: SDUINode
     let context: SDUIContext
+    var shared: SDUIFormState?
+    @Environment(\.choiceTiles) private var tiles
     @State private var own = SDUIFormState()
     @Environment(\.sduiInset) private var inset
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
-    private var state: SDUIFormState { desk?.form(node.id) ?? own }
+    private var state: SDUIFormState { shared ?? desk?.form(node.id) ?? own }
 
     private struct Chunk: Identifiable {
         let id: String
@@ -261,7 +295,7 @@ struct FormNode: View {
     private var chunks: [Chunk] {
         var chunks: [Chunk] = []
         for child in node.identifiedChildren {
-            let grouped = Self.isRow(child.node)
+            let grouped = Self.isRow(child.node) && !(tiles && child.node.type == "choice")
             if grouped, let last = chunks.last, last.grouped {
                 chunks[chunks.count - 1] = Chunk(id: last.id, rows: last.rows + [child], grouped: true)
             } else {

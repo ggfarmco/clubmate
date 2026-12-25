@@ -35,9 +35,11 @@ struct ChoiceNodeView: View {
     @Environment(\.scrollProxy) private var scroll
     @Environment(\.decisionDesk) private var desk
     @Environment(\.sduiReading) private var reading
+    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.theme) private var theme
 
     private var paged: Bool { desk != nil || reading }
+    private var boxed: Bool { paged && quietKeys }
     private var radio: Bool { node.string("style") == "radio" }
     private var options: [SDUIChoiceOption] { node.choiceOptions() }
     private var other: SDUIChoiceOther? { node.choiceOther() }
@@ -162,7 +164,7 @@ struct ChoiceNodeView: View {
                     .foregroundStyle(theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: reading ? theme.spacing.xs : theme.spacing.l) { rows }
+            VStack(alignment: .leading, spacing: boxed ? theme.spacing.m : reading ? theme.spacing.xs : theme.spacing.l) { rows }
                 .allowsHitTesting(desk?.takes != false)
         }
         .padding(.vertical, change == nil ? 0 : theme.spacing.xxl)
@@ -258,8 +260,9 @@ struct ChoiceNodeView: View {
                     otherField(other)
                 }
             }
-            .background { if otherOn, paged { theme.selected.padding(.horizontal, reading ? -theme.spacing.l : 0) } }
-            .overlay(alignment: .leading) { if otherOn, paged { theme.accent.frame(width: Self.accentBar).offset(x: reading ? -theme.spacing.l : 0) } }
+            .modifier(ChoiceBox(shown: boxed && otherOn, on: true))
+            .background { if otherOn, paged, !boxed { theme.selected.padding(.horizontal, reading ? -theme.spacing.l : 0) } }
+            .overlay(alignment: .leading) { if otherOn, paged, !boxed { theme.accent.frame(width: Self.accentBar).offset(x: reading ? -theme.spacing.l : 0) } }
         }
     }
 
@@ -422,6 +425,19 @@ struct ChoiceNodeView: View {
     }
 }
 
+private struct ChoiceBox: ViewModifier {
+    let shown: Bool
+    let on: Bool
+
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .background { if shown { RoundedRectangle(cornerRadius: theme.radius.m).fill(on ? theme.selected : theme.background) } }
+            .overlay { if shown { RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(on ? theme.accent : theme.border) } }
+    }
+}
+
 private struct ChoiceRow: View {
     let probe: String
     let label: String
@@ -445,20 +461,23 @@ private struct ChoiceRow: View {
     @Environment(\.sduiReading) private var reading
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.chatKeys) private var chatKeys
+    @Environment(\.quietKeys) private var quietKeys
+    @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
 
     private var paged: Bool { desk != nil || reading }
+    private var boxed: Bool { paged && quietKeys }
 
     private static let inlineGap = "   "
 
     private var quiet: Bool { reading && chatKeys?.held == true || drafts?.formTyping.elsewhere(than: form?.key) == true }
-    private var combo: KeyCombo? { quiet ? nil : shortcut.flatMap(KeyCombo.init) }
+    private var combo: KeyCombo? { quiet ? nil : ShortcutOverrides.shared.combos(shortcut, slot: dispatch.slot).first }
 
     private var showsAsk: Bool { ask != nil && aside == nil && (hovering || cursor) }
 
     var body: some View {
-        ChoicePressable(radius: reading ? 0 : theme.radius.s, fill: on && fills && desk == nil ? theme.selected : nil, bleed: reading ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
+        ChoicePressable(radius: boxed ? theme.radius.m : reading ? 0 : theme.radius.s, fill: on && fills && desk == nil && !boxed ? theme.selected : nil, bleed: reading && !boxed ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 ChoiceMark(radio: radio, on: on)
                     .opacity(more ? 0 : 1)
@@ -478,15 +497,17 @@ private struct ChoiceRow: View {
                 }
             }
             .padding(.vertical, paged ? theme.spacing.l : inline ? theme.spacing.xs : theme.spacing.s)
-            .padding(.horizontal, desk != nil ? theme.spacing.xl : reading ? 0 : theme.spacing.m)
+            .padding(.horizontal, boxed || desk != nil ? theme.spacing.xl : reading ? 0 : theme.spacing.m)
             .overlay {
                 if cursor {
                     RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.accent, lineWidth: theme.focusRing)
                 }
             }
         }
+        .modifier(ChoiceBox(shown: boxed && fills, on: on))
+        .help(quietKeys ? KeyEntryLabel.tooltip(label, key: combo?.label ?? hint) : "")
         .overlay(alignment: .leading) {
-            if on, fills, reading { theme.accent.frame(width: ChoiceNodeView.accentBar).offset(x: -theme.spacing.l) }
+            if on, fills, reading, !boxed { theme.accent.frame(width: ChoiceNodeView.accentBar).offset(x: -theme.spacing.l) }
         }
         .overlay(alignment: .trailing) {
             if aside != nil || showsAsk {
@@ -504,7 +525,7 @@ private struct ChoiceRow: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var key: String? { combo?.label ?? hint }
+    private var key: String? { quietKeys ? nil : combo?.label ?? hint }
 
     private var keyWidth: CGFloat {
         guard let key else { return 0 }
@@ -529,14 +550,14 @@ private struct ChoiceRow: View {
                 Text("\(Text(label).foregroundStyle(theme.foreground))\(Self.inlineGap)\(Text(description).font(theme.uiSmall).foregroundStyle(theme.muted))")
             } else {
                 VStack(alignment: .leading, spacing: paged ? theme.spacing.xs : 0) {
-                    Text(label).foregroundStyle(theme.foreground)
+                    Text(label).font(boxed ? theme.strong : nil).foregroundStyle(theme.foreground)
                     Text(description)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
                 }
             }
         } else {
-            Text(label).foregroundStyle(more ? theme.text2 : theme.foreground)
+            Text(label).font(boxed ? theme.strong : nil).foregroundStyle(more ? theme.text2 : theme.foreground)
         }
     }
 }

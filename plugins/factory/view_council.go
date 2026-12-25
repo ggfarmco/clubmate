@@ -96,30 +96,6 @@ func (a *app) councilLineIn(ws string, c Card, words func([]busyAgent) string) s
 	return k.line(k.busySeats(words), a.now())
 }
 
-func (a *app) councilTeam(ws string, cards []Card) []string {
-	var parts []string
-	working := 0
-	for _, c := range cards {
-		k := c.atWork()
-		if k == nil {
-			continue
-		}
-		reqs := a.store.requestsOf(ws, c.ID)
-		for _, s := range k.Seats {
-			switch {
-			case seatAsks(s, reqs):
-				parts = append(parts, s.Name()+a.voice(" asks you", " asks %s"))
-			case s.State == seatWorking && !s.LimitedAt(a.now()):
-				working++
-			}
-		}
-	}
-	if working > 0 {
-		parts = append(parts, countNoun(working, "expert")+" working")
-	}
-	return parts
-}
-
 func (a *app) heldState(ws string, c Card, who Address) (string, *time.Time) {
 	k := c.atWork()
 	if k == nil {

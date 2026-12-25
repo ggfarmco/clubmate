@@ -158,6 +158,13 @@ enum ProseStore {
         return sections
     }
 
+    static func plain(_ text: String) -> Bool {
+        sections(text).allSatisfy { section in
+            guard case .prose(let blocks) = section else { return false }
+            return blocks.allSatisfy { if case .paragraph = $0 { true } else { false } }
+        }
+    }
+
     static func content(_ blocks: [MarkdownBlock], muted: Bool, reading: ProseReading, links: ProseLinks, theme: Theme) -> NSAttributedString {
         let key = Content(blocks: blocks, muted: muted, reading: reading, links: links, theme: theme.proseKey)
         if let content = locked({ $0.contents[key] }) { return content }
@@ -534,6 +541,9 @@ private struct ProseText: NSViewRepresentable {
         if let size = ProseStore.fit(content, width: width, finite: finite) { return size }
         let size = ProseStore.fitted(container, layout, width: width, finite: finite)
         ProseStore.keep(size, for: content, width: width, finite: finite)
+        if view.bounds.width > 0, container.containerSize.width != view.bounds.width {
+            container.containerSize.width = view.bounds.width
+        }
         return size
     }
 }

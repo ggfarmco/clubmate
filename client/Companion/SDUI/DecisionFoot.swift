@@ -56,10 +56,6 @@ struct DecisionOwnPage: View {
     }
 }
 
-extension [SDUINode] {
-    var wholeRows: Int { count == 4 ? 2 : 1 }
-}
-
 struct DecisionFoot: View {
     let decision: Decision
     let buttons: [SDUINode]
@@ -71,7 +67,6 @@ struct DecisionFoot: View {
     private static let askedPart = 0.4
 
     @State private var askedHeight = 0.0
-    @Environment(\.dynamicTypeSize) private var size
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     var body: some View {
@@ -111,15 +106,12 @@ struct DecisionFoot: View {
                     .frame(height: min(askedHeight, room * Self.askedPart))
                 }
                 fields(form.fields.filter(typed))
-                row(form.sends.map(\.button))
-            } else if pad {
-                row(buttons)
+                ActionRow(buttons: form.sends.map(\.button), context: context, spread: pad)
             } else {
-                each(Array(buttons.prefix(buttons.wholeRows)))
-                row(Array(buttons.dropFirst(buttons.wholeRows)))
+                ForEach(decision.foot.identifiedChildren) { SDUINodeView(node: $0.node, context: context) }
+                ActionRow(buttons: buttons, context: context, spread: pad)
             }
         }
-        .environment(\.sduiWideButtons, true)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
@@ -140,24 +132,6 @@ struct DecisionFoot: View {
     private func fields(_ fields: [SDUINode]) -> some View {
         ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
             SDUINodeView(node: field, context: context)
-        }
-    }
-
-    @ViewBuilder
-    private func row(_ buttons: [SDUINode]) -> some View {
-        if size.isAccessibilitySize {
-            VStack(spacing: 10) { each(buttons) }
-        } else if !buttons.isEmpty {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { each(buttons) }
-                VStack(spacing: 10) { each(buttons) }
-            }
-        }
-    }
-
-    private func each(_ buttons: [SDUINode]) -> some View {
-        ForEach(Array(buttons.enumerated()), id: \.offset) { _, node in
-            SDUINodeView(node: node, context: context)
         }
     }
 }

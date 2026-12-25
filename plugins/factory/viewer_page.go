@@ -17,19 +17,19 @@ const (
 	textCannotShow = "This Clubmate cannot show this page of the board"
 	textReading    = "Reading the board…"
 	textReadOnly   = "Read only"
-
-	watchedTeamLine = "⇧W workflow · ⇧J journal · Esc board"
 )
 
 var (
-	watchedKinds   = []string{kindBoard, kindCard, kindGate, kindTeam, kindHowto, kindJournal}
-	watchedActions = []string{actionOpen, actionBack, actionView, actionOpenCard, actionOpenDoc, actionEntry, actionJournalAgent, actionJournalCard, actionJournalKind, actionKey, actionDecided, actionMoreRows, actionShowThread}
-	watchedKeys    = []string{"f", keyOpenDoc, "i", "esc", "cmd+[", "shift+b", "shift+t", "shift+w", "shift+j"}
-	watchedHints   = []string{
-		"j k h l move", "↩ open", "I needs you", "j/k card", "h/l column", "I Needs you", "⇧W workflow", "⇧T team", "⇧J journal",
-		"F moves only", "Esc back", "V open document", "V open the first document", "F show posts", "F hide posts", "H history",
-		"↩ open the card", "Esc board", stepKeys, "⇧Z full screen", "↩ open a card of the queue", "J K row", "↩ open the row", "j k row", "↩ open it",
+	watchedKinds   = []string{kindBoard, kindCard, kindGate, kindTeam, kindHowto, kindJournal, kindTimeline, kindText, kindSteps, kindSpend}
+	watchedActions = []string{actionOpen, actionBack, actionView, actionOpenCard, actionOpenDoc, actionEntry, actionJournalAgent, actionJournalCard, actionJournalKind, actionKey, actionDecided, actionMoreRows, actionShowThread, actionTimelineMoves}
+	watchedMoves   = map[string][]string{
+		kindBoard:   {"j", "k", "h", "l", keyReturn},
+		kindCard:    cardRowKeys,
+		kindGate:    {keyReturn},
+		kindHowto:   {"j", "k", "down", "up", "tab", "shift+tab", "shift+z", keyReturn},
+		kindJournal: {"j", "k", "down", "up", keyReturn, "h", "left", "right"},
 	}
+	watchedKeys = []string{"f", keyOpenDoc, "i", "esc", "cmd+[", "shift+b", "shift+t", "shift+w", "shift+j"}
 
 	plainNodes  = []string{"text", "markdown", "badge", "divider", "spacer", "empty", "icon", "asideFold"}
 	groupNodes  = []string{"stack", "scroll", "split", "card", "header", "keys"}
@@ -52,8 +52,8 @@ func (a *app) linkOf(ws, page string) *watched {
 	switch kind {
 	case kindGate:
 		base, _, _ = strings.Cut(base, ":")
-	case kindBoard, kindTeam, kindHowto, kindJournal:
-	case kindCard:
+	case kindBoard, kindTeam, kindHowto, kindJournal, kindSpend:
+	case kindCard, kindTimeline, kindText, kindSteps:
 		return a.linkOfCard(ws, base)
 	default:
 		return nil
@@ -178,12 +178,17 @@ func (a *app) watchedAct(ctx context.Context, ev pluginsdk.UIEvent, id string, m
 }
 
 func watchedKey(kind, combo string) bool {
-	return slices.Contains(watchedKeys, combo) || kind == kindCard && slices.Contains(cardRowKeys, combo)
+	return slices.Contains(watchedKeys, combo) || slices.Contains(watchedMoves[kind], combo)
 }
 
-func watchedLine(line string) string {
-	parts := slices.DeleteFunc(strings.Split(line, keySeparator), func(p string) bool { return !slices.Contains(watchedHints, p) })
-	return strings.Join(parts, keySeparator)
+func watchedEntries(kind string, entries []sdui.KeyEntry) ([]sdui.KeyEntry, string) {
+	kept := make([]pageAction, 0, len(entries))
+	for _, e := range entries {
+		if combos := slices.DeleteFunc(slices.Clone(e.Keys), func(k string) bool { return !watchedKey(kind, k) }); len(combos) > 0 {
+			kept = append(kept, press(e.Label, combos...))
+		}
+	}
+	return keyEntries(kept), actionHints(kept)
 }
 
 func prune(n sdui.Node) (sdui.Node, bool) {
@@ -290,15 +295,17 @@ func pruneGroup(n sdui.Node, allowed bool) (sdui.Node, bool) {
 	switch n.Type {
 	case "header":
 		if pick, ok := n.Props["pick"].(sdui.HeaderPick); ok {
-			n.Props["pick"] = pickLine(strings.TrimSuffix(pick.Node, routeSuffix), false)
+			looks := slices.DeleteFunc(slices.Clone(pick.Entries), func(e sdui.KeyEntry) bool { return slices.Contains(e.Keys, keyReturn) })
+			pick.Entries, pick.Hints = watchedEntries(kindHowto, looks)
+			n.Props["pick"] = pick
 		}
 		return n, true
 	case "keys":
 		keys, _ := n.Props["keys"].([]string)
 		kind, _ := pageOf(n.ID)
 		n.Props["keys"] = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !watchedKey(kind, k) })
-		hints, _ := n.Props["hints"].(string)
-		n.Props["hints"] = watchedLine(hints)
+		entries, _ := n.Props["entries"].([]sdui.KeyEntry)
+		n.Props["entries"], n.Props["hints"] = watchedEntries(kind, entries)
 		return n, allowed && full
 	case "split":
 		if len(children) == 1 {

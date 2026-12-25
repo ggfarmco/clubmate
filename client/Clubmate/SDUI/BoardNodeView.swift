@@ -39,7 +39,7 @@ struct BoardNodeView: View {
     @Environment(\.paneFocusOwner) private var focusOwner
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.openActivity) private var openActivity
-    @Environment(\.keysHints) private var keysHints
+    @Environment(\.keysPane) private var keysPane
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.theme) private var theme
@@ -92,7 +92,7 @@ struct BoardNodeView: View {
             }
             return true
         }
-        .reportsFocus(keysHints.map(FocusedPane.keys) ?? .board, focused)
+        .reportsFocus(keysPane ?? .board, focused)
         .onChange(of: paneFocused) { _, value in
             if value, focusOwner == nil || focusOwner == node.id { focused = true }
         }
@@ -124,6 +124,16 @@ private struct BoardColumnView: View, Equatable {
     }
 
     private var collapsed: Bool { column.rail && !here }
+    private var ringed: Bool { focused && cursor == nil }
+
+    private var ink: Color? {
+        guard column.count > 0 else { return nil }
+        switch column.kind {
+        case "needsYou": return theme.warningInk
+        case "blocked": return theme.dangerInk
+        default: return nil
+        }
+    }
 
     var body: some View {
         Group {
@@ -138,7 +148,7 @@ private struct BoardColumnView: View, Equatable {
         .onTapGesture { pick(nil) }
         .overlay {
             if here {
-                RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(focused ? theme.accent : theme.border, lineWidth: focused ? theme.focusRing : 1)
+                RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(ringed ? theme.accent : theme.border, lineWidth: ringed ? theme.focusRing : 1)
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -168,19 +178,15 @@ private struct BoardColumnView: View, Equatable {
     private var full: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: theme.spacing.m) {
-                Image(systemName: Self.icon(column.kind))
-                    .font(theme.uiSmall)
-                    .foregroundStyle(column.kind == "needsYou" && column.count > 0 ? theme.warningInk : theme.muted)
-                    .accessibilityHidden(true)
                 Text(column.title)
-                    .font(theme.uiSmallStrong)
-                    .foregroundStyle(theme.text2)
+                    .font(theme.strong)
+                    .foregroundStyle(ink ?? theme.foreground)
                     .lineLimit(1)
-                Spacer(minLength: 0)
                 Text("\(column.count)")
                     .font(theme.count)
                     .monospacedDigit()
-                    .foregroundStyle(column.kind == "needsYou" && column.count > 0 ? theme.warningInk : theme.muted)
+                    .foregroundStyle(ink ?? theme.muted)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, theme.spacing.xl)
             .padding(.vertical, theme.spacing.l)
@@ -213,14 +219,6 @@ private struct BoardColumnView: View, Equatable {
         }
         .frame(width: 264 * k)
         .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private static func icon(_ kind: String) -> String {
-        switch kind {
-        case "needsYou": "exclamationmark.circle"
-        case "inProgress": "play.circle"
-        default: "circle"
-        }
     }
 
     private enum Row: Identifiable {
@@ -281,56 +279,9 @@ private struct BoardCardView: View {
 
     @Environment(\.theme) private var theme
 
-    private var tone: Color? { theme.tone(card.tone == .neutral ? nil : card.tone.rawValue) }
-    private var icon: String { tone == nil ? "circle" : "exclamationmark.circle" }
-    private var indent: CGFloat { 12 * k + theme.spacing.m }
-
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                if let fallback = card.fallback {
-                    BoardChip(fallback: fallback)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                    Image(systemName: icon)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(tone ?? theme.muted)
-                        .frame(width: 12 * k)
-                        .accessibilityHidden(true)
-                    Text(card.title)
-                        .font(theme.ui)
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let number = card.number {
-                        Text("#" + String(number))
-                            .font(theme.uiSmall)
-                            .monospacedDigit()
-                            .foregroundStyle(theme.muted)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
-                VStack(alignment: .leading, spacing: theme.spacing.s) {
-                    BoardStateLine(card: card, ink: tone ?? theme.muted, k: k)
-                    if !card.marks.isEmpty {
-                        Text(card.marks.joined(separator: " · "))
-                            .font(theme.uiSmall)
-                            .foregroundStyle(theme.muted)
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                    }
-                    if let note = card.note {
-                        Text(note)
-                            .font(theme.uiSmall)
-                            .foregroundStyle(card.live ? theme.text2 : theme.muted)
-                            .lineLimit(2, reservesSpace: card.live)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.leading, indent)
-            }
+            BoardTile(card: card, k: k)
             .padding(.horizontal, theme.spacing.xl)
             .padding(.vertical, theme.spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,63 +298,106 @@ private struct BoardCardView: View {
     }
 
     private var border: Color {
-        if cursor && focused { return theme.accent }
-        if let tone { return theme.toneBorder(tone) }
-        return theme.border
+        cursor && focused ? theme.accent : theme.border
     }
 }
 
-private struct BoardStateLine: View {
+private struct BoardTile: View {
     let card: SDUIBoardCard
-    let ink: Color
     let k: CGFloat
 
     @Environment(\.theme) private var theme
 
+    private var tone: Color? { theme.tone(card.tone == .neutral ? nil : card.tone.rawValue) }
+    private var number: String? { card.number.map { "#" + String($0) } }
+
+    private var under: String {
+        let words = card.lead == nil ? [card.state] + card.marks : [card.title]
+        return ([number].compactMap(\.self) + words).filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var asks: [String] { [card.by, card.rule].compactMap(\.self) }
+
     var body: some View {
-        Group {
-            if let parts = card.parts {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                        Text(card.state).lineLimit(1)
-                        Spacer(minLength: 0)
-                        mark
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                            Text(parts.who).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 0)
-                            mark
-                        }
-                        Text(parts.doing).lineLimit(1).minimumScaleFactor(0.9)
-                    }
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                    Text(card.state)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    mark
-                }
+        VStack(alignment: .leading, spacing: theme.spacing.l) {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                Text(card.lead ?? card.title)
+                    .font(theme.strong)
+                    .foregroundStyle(card.lead == nil ? theme.foreground : tone ?? theme.foreground)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(under)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(card.lead == nil ? tone ?? theme.muted : theme.muted)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = card.note { live(note) }
+            if card.rule == nil, let fallback = card.fallback { BoardChip(fallback: fallback) }
+            if !asks.isEmpty || card.act != nil { foot }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func live(_ note: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+            if card.live {
+                Circle()
+                    .fill(theme.success)
+                    .frame(width: 6 * k, height: 6 * k)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 * k }
+                    .accessibilityHidden(true)
+            }
+            Text(note)
+                .font(theme.uiSmall)
+                .foregroundStyle(card.live ? theme.text2 : theme.muted)
+                .lineLimit(card.live ? 1 : 2)
+                .truncationMode(.tail)
+        }
+    }
+
+    private var foot: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                waits.fixedSize()
+                Spacer(minLength: 0)
+                act
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                waits
+                act.frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .font(theme.uiSmall)
-        .foregroundStyle(ink)
     }
 
     @ViewBuilder
-    private var mark: some View {
-        if !card.dots.isEmpty {
-            BoardDots(dots: card.dots, k: k)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 * k }
-                .fixedSize()
-        } else if let place = card.place {
-            Text(place)
-                .monospacedDigit()
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
-                .fixedSize()
+    private var waits: some View {
+        if !asks.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                if card.fallback?.deadline != nil {
+                    Image(systemName: "clock")
+                        .accessibilityHidden(true)
+                }
+                Text(asks.joined(separator: " · "))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(tone ?? theme.muted)
+        }
+    }
+
+    @ViewBuilder
+    private var act: some View {
+        if let act = card.act {
+            HStack(spacing: theme.spacing.s) {
+                Text(act)
+                Image(systemName: "chevron.right")
+                    .font(theme.glyph)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(theme.foreground)
+            .fixedSize()
         }
     }
 }
@@ -423,27 +417,6 @@ private struct BoardChip: View {
                 .padding(.vertical, 1)
                 .background(theme.hover, in: .rect(cornerRadius: theme.radius.m))
         }
-    }
-}
-
-private struct BoardDots: View {
-    let dots: [SDUIBoardCard.Dot]
-    let k: CGFloat
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 3 * k) {
-            ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
-                switch dot {
-                case .done: Circle().fill(theme.muted).frame(width: 6 * k, height: 6 * k)
-                case .here: Circle().fill(theme.accent).frame(width: 7 * k, height: 7 * k)
-                case .ahead: Circle().strokeBorder(theme.faint, lineWidth: 1).frame(width: 6 * k, height: 6 * k)
-                case .skipped: Capsule().fill(theme.faint).frame(width: 6 * k, height: 1.5 * k)
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 

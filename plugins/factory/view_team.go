@@ -26,9 +26,17 @@ const (
 	actionMake        = "make"
 	actionPickRuntime = "pickRuntime"
 
-	agentHelpText = "Instructions are the agent's prompt: who it is and how it works. Its memory grows from retros; add notes on its profile (N). Knowledge lists wiki pages it reads."
+	agentHelpText = "Instructions are the agent's prompt: who it is and how it works. Its memory grows from retros; add notes on its profile. Knowledge lists wiki pages it reads."
 	newRoleText   = "I want to add a role to this board. Ask me what the role does, which steps it works on and who fills it."
 
+	actionTeamBack   = "teamBack"
+	actionRoleChange = "roleChange"
+	actionTeamAdd    = "teamAdd"
+
+	formRole     = "role"
+	formAdd      = "add"
+	fromTable    = "table"
+	roleCursor   = "/role"
 	formFill     = "fill"
 	formNewAgent = "newAgent"
 	formResult   = "result"
@@ -39,42 +47,6 @@ const (
 
 	runtimeTimeout = 3 * time.Second
 )
-
-var (
-	teamKeys    = []string{"p", "n", "r", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
-	teamMacKeys = append([]string{"j", "k", "up", "down", "return", "c", "e", "x", "g"}, teamKeys...)
-)
-
-func roleKeyLine(b Board, r Role) string {
-	line := []string{"j k move", "↩ select", "E instructions"}
-	for _, k := range [][2]string{{formExperts, "X experts"}, {formDecides, "G who decides"}} {
-		if slices.ContainsFunc(roleSteps(b, r), func(s Step) bool { return councilBlocked(s, k[0]) == "" }) {
-			line = append(line, k[1])
-		}
-	}
-	return strings.Join(append(line, "⌘↩ apply", "Esc cancel"), keySeparator)
-}
-
-func teamKeyLine(b Board, f pageForm) string {
-	form := f.Kind
-	switch form {
-	case formFill:
-		r, _ := roleOf(b, f.Step)
-		return roleKeyLine(b, r)
-	case formTexts:
-		return textsKeyLine
-	case formNewAgent:
-		return "⌘↩ make · Esc cancel"
-	case formExperts:
-		return expertsKeyLine
-	case formDecides:
-		return decidesKeyLine
-	}
-	if isPeopleForm(form) {
-		return peopleKeyLine(form)
-	}
-	return "j k move · ↩ open · C change role · E instructions · N new agent · P invite a person"
-}
 
 func (a *app) warmRuntimes(ctx context.Context, ws string) {
 	if a.exec == nil || a.ui == nil {
@@ -192,16 +164,16 @@ func (a *app) teamForm(ws, id, ref string, b Board, mac bool) pageForm {
 	}
 	r, known := roleOf(b, q.Get(queryRole))
 	switch {
+	case !mac && q.Get(queryForm) == formAdd:
+		return pageForm{Kind: formAdd}
 	case q.Get(queryForm) == formTexts && known && !a.watches():
 		f = a.newTextsForm(b, r)
 		a.setForm(ws, id, f)
 		return f
-	case mac:
-		return f
-	case q.Get(queryForm) == formAgent:
+	case !mac && q.Get(queryForm) == formAgent:
 		return pageForm{Kind: formNewAgent, Step: r.ID}
 	case known:
-		return a.roleForm(ws, r)
+		return pageForm{Kind: formRole, Step: r.ID}
 	}
 	return pageForm{}
 }
@@ -214,70 +186,135 @@ func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	f := a.teamForm(ws, id, ref, b, mac)
 	role, known := roleOf(b, f.Step)
-	line := teamKeyLine(b, f)
-	if !mac && f.Kind == formFill && known {
-		return pageKeys(id, teamKeys, line, a.roleFormView(ws, id, b, role, f, mac))
+	allowed := func(kind string) bool {
+		return known && slices.ContainsFunc(roleSteps(b, role), func(s Step) bool { return councilBlocked(s, kind) == "" })
 	}
-	if !mac && f.Kind == formTexts && known {
-		return pageKeys(id, teamKeys, line, a.textsFormView(ws, id, b, role, f, mac))
+	keys := teamActions(teamKeyFacts{Board: b.ID, Mac: mac, Form: f.Kind, Done: f.Done != "", Experts: allowed(formExperts), Decides: allowed(formDecides)})
+	if f.Kind == formAdd && !mac {
+		return pageKeys(id, keys, sdui.VStack(sdui.Header("Add to "+nameTeam, sdui.HeaderProps{Meta: b.Title, Large: true}), asideBody(addForm(id))))
 	}
-	if !mac && isCouncilForm(f.Kind) {
-		return pageKeys(id, teamKeys, line, a.councilFormView(ws, id, b, f, mac))
+	form, open := a.teamFormView(ws, id, b, role, f, mac)
+	if open && !mac {
+		return pageKeys(id, keys, form)
 	}
-	if !mac && f.Kind == formNewAgent {
-		return pageKeys(id, teamKeys, line, sdui.VStack(sdui.Header(newAgentTitle(role), sdui.HeaderProps{Meta: b.Title, Large: true}), sdui.Scroll(a.newAgentForm(ws, id, role, f))))
+	if known {
+		return pageKeys(id, keys, a.roleView(ws, id, b, role, form, open, mac))
 	}
-	if !mac && isPeopleForm(f.Kind) {
-		return pageKeys(id, teamKeys, line, a.peopleFormView(ws, id, b, f, mac))
+	add := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/add", "Add", "plus"), actionAdd), sdui.VariantSecondary)
+	add = dialogButton(add, mac, f.Kind == formAdd, func() sdui.Node { return addForm(id) })
+	head := a.boardHeader(ws, id, b, sdui.HeaderProps{})
+	rows := a.teamRows(ws, b, id)
+	body := []sdui.Node{pageHeading(nameTeam, a.teamCounts(ws, b), mac, add)}
+	if f.Kind == formResult {
+		body = append(body, resultNode(id, f))
 	}
-	invite := sdui.WithAction(sdui.Button(id+"/invite", "Invite…", "plus"), actionInvite)
-	add := sdui.WithAction(sdui.Button(id+"/new", "New agent", "plus"), actionNewAgent)
-	newRole := sdui.WithAction(sdui.Button(id+"/role", "New role…", "plus.bubble"), actionNewRole)
-	head := []sdui.Node{a.teamHeader(ws, b, invite, add, newRole), boardViews(b, id)}
-	rows := a.teamRows(ws, b, id, a.store.agents(ws))
-	list := sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/roles", rows, ""), actionTeamRow))
+	list := sdui.WithAction(sdui.List(id+"/roles", rows, ""), actionTeamRow)
 	if !mac {
-		return pageKeys(id, teamKeys, line, sdui.Scroll(sdui.VStack(append(head, list)...)))
+		return pageKeys(id, keys, sdui.VStack(append(head, asideBody(append(body, list)...))...))
 	}
-	var side sdui.Node
+	at := stopOr(rowStops(rows), a.cursor(ws, id))
+	if row := f.row(); row != "" {
+		at = row
+	}
+	table := asideBody(append(body, list.WithFocus(at).WithKeyCursor())...)
 	switch {
-	case f.Kind == formFill && known:
-		side = sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(list.WithMarked(fillPrefix+f.Step)), a.roleFormView(ws, id, b, role, f, mac)))
-	case f.Kind == formTexts && known:
-		side = sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(list.WithMarked(textsPrefix+f.Step)), a.textsFormView(ws, id, b, role, f, mac)))
-	case isCouncilForm(f.Kind):
-		side = sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(list.WithMarked(fillPrefix+f.Step)), a.councilFormView(ws, id, b, f, mac)))
+	case !open:
 	case f.Kind == formNewAgent:
-		side = sdui.Split("horizontal", sdui.Scroll(list), sdui.Scroll(sdui.VStack(sdui.StrongText(newAgentTitle(role)), a.newAgentForm(ws, id, role, f))))
-	case isPeopleForm(f.Kind):
-		side = sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(list.WithMarked(f.row())), a.peopleFormView(ws, id, b, f, mac)))
+		table = sdui.Split("horizontal", table, form)
 	default:
-		side = sdui.Scroll(list.WithFocus(stopOr(gridStops(rows), a.cursor(ws, id))))
+		table = sdui.WithAside(sdui.Split("horizontal", table, form))
 	}
-	return pageKeys(id, teamMacKeys, line, sdui.VStack(append(head, side)...))
+	return pageKeys(id, keys, sdui.VStack(append(head, table)...))
 }
 
-func (a *app) teamHeader(ws string, b Board, actions ...sdui.Node) sdui.Node {
-	cards := a.store.cards(ws, b.ID)
-	working := 0
-	for _, c := range cards {
-		if c.State == stateWorking || c.State == stateParts || c.State == stateCouncil {
-			working++
+func addForm(id string) sdui.Node {
+	entry := func(node, label, icon, action string) sdui.Node {
+		return sdui.WithVariant(sdui.WithAction(sdui.Button(id+node, label, icon), action), sdui.VariantGhost)
+	}
+	return sdui.Form(id+"/form/add", sdui.WithGap(sdui.VStack(
+		entry("/new", "New agent", "sparkles", actionNewAgent),
+		entry("/role", "New role", "person.2", actionNewRole),
+		entry("/invite", "Invite a person", iconUser, actionInvite),
+	), formGap))
+}
+
+func (a *app) teamFormView(ws, id string, b Board, r Role, f pageForm, mac bool) (sdui.Node, bool) {
+	switch {
+	case r.ID != "" && f.Kind == formFill:
+		return a.roleFormView(ws, id, b, r, f, mac), true
+	case r.ID != "" && f.Kind == formTexts:
+		return a.textsFormView(ws, id, b, r, f, mac), true
+	case isCouncilForm(f.Kind):
+		return a.councilFormView(ws, id, b, f, mac), true
+	case f.Kind == formNewAgent:
+		title := newAgentTitle(r)
+		if !mac {
+			return sdui.VStack(sdui.Header(title, sdui.HeaderProps{Meta: b.Title, Large: true}), asideBody(a.newAgentForm(ws, id, r, f))), true
+		}
+		return asideBody(sdui.HStack(sdui.StrongText(title), sdui.Spacer(), closeFormButton(id)), a.newAgentForm(ws, id, r, f)), true
+	case isPeopleForm(f.Kind):
+		return a.peopleFormView(ws, id, b, f, mac), true
+	}
+	return sdui.Node{}, false
+}
+
+func (a *app) teamCounts(ws string, b Board) string {
+	agents, you := map[Address]bool{}, false
+	vacant := 0
+	for _, r := range b.Roles {
+		who := a.workers(ws, r)
+		for _, addr := range who {
+			if isHuman(addr) {
+				you = true
+			} else {
+				agents[addr] = true
+			}
+		}
+		if len(who) == 0 && len(roleSteps(b, r)) > 0 {
+			vacant++
 		}
 	}
-	meta := "No cards in progress"
-	if working > 0 {
-		meta = countNoun(working, "card") + " in progress"
+	who := countNoun(len(agents), "agent")
+	switch {
+	case you && len(agents) == 0:
+		who = "only " + a.whom()
+	case you:
+		who += " and " + a.whom()
 	}
-	props := sdui.HeaderProps{Icon: "square.grid.3x2", Meta: meta, Large: true}
-	switch n := a.boardNeedCount(ws, cards, b.ID); {
-	case n == 0 || a.watches():
-	case n == 1:
-		props.Badges = []sdui.HeaderBadge{{Text: "1 needs you", Tone: toneWarning}}
-	default:
-		props.Badges = []sdui.HeaderBadge{{Text: strconv.Itoa(n) + " need you", Tone: toneWarning}}
+	parts := []string{countNoun(len(b.Roles), "role"), who}
+	if vacant > 0 {
+		parts = append(parts, countNoun(vacant, "role")+" without anyone")
 	}
-	return sdui.WithInline(sdui.Header(b.Title, props, actions...))
+	return joinRow(parts...)
+}
+
+func (a *app) roleView(ws, id string, b Board, r Role, form sdui.Node, open, mac bool) sdui.Node {
+	props := sdui.HeaderProps{Meta: "Role on " + b.Title, Large: true}
+	var actions []sdui.Node
+	if mac {
+		props.Back = &sdui.HeaderBack{ID: id + backSuffix, Label: nameTeam, Action: actionTeamBack}
+	}
+	if !a.watches() {
+		actions = append(actions, sdui.WithAction(sdui.Button(id+changeSuffix, "Change", "pencil"), actionRoleChange))
+	}
+	header := sdui.WithInline(sdui.Header(r.Title, props, append(actions, a.boardMenu(ws, id, b)...)...))
+	line, tone := a.roleLine(ws, b, r)
+	about := sdui.Text(line)
+	if tone != "" {
+		about = sdui.WithTone(about, tone)
+	}
+	main := sdui.WithAction(sdui.List(id+"/roleBody", a.roleBody(ws, b, r), ""), actionTeamRow)
+	side := sdui.WithAction(sdui.List(id+"/roleSide", a.roleSide(ws, b, r), ""), actionTeamRow)
+	if !mac {
+		return sdui.VStack(header, asideBody(about, main, side))
+	}
+	at := a.cursor(ws, id+roleCursor)
+	body := asideBody(about, main.WithFocus(at).WithKeyCursor())
+	aside := form
+	if !open {
+		aside = asideBody(side.WithFocus(at).WithKeyCursor())
+	}
+	return sdui.VStack(header, sdui.WithAside(sdui.Split("horizontal", body, aside)))
 }
 
 func newAgentTitle(r Role) string {
@@ -432,21 +469,36 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.newRole(ctx, ev, id, b, mac)
 	case actionCloseForm:
 		return a.closeTeamForm(ctx, ws, id, ref, b, mac)
+	case actionAdd:
+		if shutsDialog(ev) {
+			return nil, a.endDialog(ctx, ws, id, formAdd, mac)
+		}
+		if !mac {
+			return openPage(teamPage(b.ID) + "?" + url.Values{queryForm: {formAdd}}.Encode()), nil
+		}
+		a.setForm(ws, id, pageForm{Kind: formAdd})
+		return nil, nil
+	case actionTeamBack:
+		return a.leaveRole(ctx, ws, id, ref, b)
+	case actionRoleChange:
+		a.changeRole(ws, id, b, a.teamForm(ws, id, ref, b, mac).Step)
+		return nil, nil
 	case actionTeamRow:
 		target, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
+		f := a.teamForm(ws, id, ref, b, mac)
 		if mac {
-			a.moveCursor(ws, id, func(string) string { return target })
+			a.moveCursor(ws, teamCursor(id, f), func(string) string { return target })
 		}
-		return a.openTeamStop(ctx, ev, id, b, target, mac)
+		return a.openTeamStop(ctx, ev, id, b, f, target, mac)
 	case actionChoose:
 		choice, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
-		return a.chooseRow(ctx, ws, id, ref, b, choice, mac)
+		return a.chooseWorker(ws, id, ref, b, choice, mac), nil
 	case actionApply:
 		f := a.teamForm(ws, id, ref, b, mac)
 		role, ok := roleOf(b, f.Step)
@@ -478,41 +530,37 @@ func (a *app) teamKey(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	f := a.teamForm(ws, id, ref, b, mac)
 	switch combo {
 	case "j", "down":
-		a.moveTeam(ws, id, b, 1)
+		a.moveTeam(ws, id, ref, b, 1)
 	case "k", "up":
-		a.moveTeam(ws, id, b, -1)
-	case "return":
-		if f.Kind == formNewAgent || f.Kind == formTexts || isPeopleForm(f.Kind) {
+		a.moveTeam(ws, id, ref, b, -1)
+	case keyReturn:
+		stops, cursor := a.teamStops(ws, id, b, f)
+		switch {
+		case !slices.Contains(stops, cursor):
+			a.moveTeam(ws, id, ref, b, 0)
 			return nil, nil
+		case f.Kind == formFill || isCouncilForm(f.Kind):
+			return a.chooseWorker(ws, id, ref, b, cursor, mac), nil
 		}
-		stops, cursor := a.teamStops(ws, id, b, f)
-		if !slices.Contains(stops, cursor) {
-			a.moveTeam(ws, id, b, 0)
-			return nil, nil
+		return a.openTeamStop(ctx, ev, id, b, f, cursor, mac)
+	case "c", "e":
+		role := f.Step
+		if f.Kind == "" {
+			role = stopRole(stopOr(rowStops(a.teamRows(ws, b, id)), a.cursor(ws, id)))
 		}
-		if f.Kind == formFill || isCouncilForm(f.Kind) {
-			return a.chooseRow(ctx, ws, id, ref, b, cursor, mac)
-		}
-		return a.openTeamStop(ctx, ev, id, b, cursor, mac)
-	case "c":
-		stops, cursor := a.teamStops(ws, id, b, f)
-		if role := stopRole(stopOr(stops, cursor)); f.Kind == "" && role != "" {
-			return a.openRole(ws, id, b, role, mac), nil
-		}
-	case "e":
-		if f.Kind == formFill {
-			return a.openTexts(ctx, ws, id, b, f.Step, f, mac)
-		}
-		stops, cursor := a.teamStops(ws, id, b, f)
-		if role := stopRole(stopOr(stops, cursor)); f.Kind == "" && role != "" {
-			return a.openTexts(ctx, ws, id, b, role, f, mac)
+		switch {
+		case role == "" || f.Kind != "" && f.Kind != formRole:
+		case combo == "e":
+			return a.openTexts(ctx, ws, id, b, role, mac)
+		default:
+			a.changeRole(ws, id, b, role)
 		}
 	case "x":
 		return a.councilKey(ws, id, b, f, formExperts, mac), nil
 	case "g":
 		return a.councilKey(ws, id, b, f, formDecides, mac), nil
 	case "p":
-		return a.openPeopleForm(ctx, ws, id, b, pageForm{Kind: formInvite}, mac)
+		return a.openInvite(ctx, ws, id, b, mac)
 	case "n":
 		return a.askNewAgent(ws, id, ref, b, mac), nil
 	case "r":
@@ -528,54 +576,98 @@ func (a *app) teamKey(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	return nil, nil
 }
 
+func teamCursor(id string, f pageForm) string {
+	if f.Kind == formRole {
+		return id + roleCursor
+	}
+	return id
+}
+
+func (a *app) formOrigin(ws, id string) string {
+	if a.form(ws, id).Kind == formRole {
+		return ""
+	}
+	return fromTable
+}
+
+func (a *app) changeRole(ws, id string, b Board, role string) {
+	if r, ok := roleOf(b, role); ok {
+		f := a.roleForm(ws, r)
+		f.At = a.formOrigin(ws, id)
+		a.setForm(ws, id, f)
+	}
+}
+
+func (a *app) leaveRole(ctx context.Context, ws, id, ref string, b Board) (any, error) {
+	a.setForm(ws, id, pageForm{})
+	if _, q := pageQuery(ref); len(q) > 0 {
+		return a.show(ctx, ws, teamPage(b.ID), true)
+	}
+	return nil, a.focusKeys(ctx, ws, id)
+}
+
 func (a *app) teamStops(ws, id string, b Board, f pageForm) (stops []string, cursor string) {
 	if role, ok := roleOf(b, f.Step); ok && f.Kind == formFill {
 		d := a.draftOf(ws, b, role, f)
-		stops = slices.Concat([]string{textsPrefix + role.ID}, gridStops(a.agentChoices(ws, d, f)), gridStops(a.otherChoices(ws, d, f)), gridStops(a.stepChoices(ws, b, role, f.At)))
-		return stops, cmp.Or(f.Cursor, firstChoice(stops))
+		stops = append(gridStops(a.agentChoices(ws, d, f)), gridStops(a.otherChoices(ws, d, f))...)
+		return stops, cmp.Or(f.Cursor, stopOr(stops, ""))
+	} else if ok && f.Kind == formRole {
+		return rowStops(append(a.roleBody(ws, b, role), a.roleSide(ws, b, role)...)), a.cursor(ws, id+roleCursor)
 	}
 	if isCouncilForm(f.Kind) {
 		stops = a.councilStops(ws, b, f)
 		return stops, cmp.Or(f.Cursor, stopOr(stops, ""))
 	}
-	stops = gridStops(a.teamRows(ws, b, id, a.store.agents(ws)))
-	return stops, cmp.Or(a.cursor(ws, id), stopOr(stops, ""))
+	if f.Kind != "" {
+		return nil, ""
+	}
+	stops = rowStops(a.teamRows(ws, b, id))
+	return stops, stopOr(stops, a.cursor(ws, id))
 }
 
-func (a *app) moveTeam(ws, id string, b Board, delta int) {
-	f := a.form(ws, id)
-	stops, _ := a.teamStops(ws, id, b, f)
-	if isCouncilForm(f.Kind) {
-		a.editForm(ws, id, func(f *pageForm) { f.Cursor = stepStop(stops, f.Cursor, delta) })
-		return
-	}
-	if f.Kind == formFill {
-		a.editForm(ws, id, func(f *pageForm) { f.Cursor = stepStop(stops, cmp.Or(f.Cursor, firstChoice(stops)), delta) })
-		return
-	}
-	if f.Kind == "" {
-		a.moveCursor(ws, id, func(at string) string { return stepStop(stops, at, delta) })
+func (a *app) moveTeam(ws, id, ref string, b Board, delta int) {
+	f := a.teamForm(ws, id, ref, b, true)
+	stops, at := a.teamStops(ws, id, b, f)
+	next := stepStop(stops, at, delta)
+	switch {
+	case isCouncilForm(f.Kind) || f.Kind == formFill:
+		a.editForm(ws, id, func(f *pageForm) { f.Cursor = next })
+	case f.Kind == formRole && at == "" && len(stops) > 0:
+		a.moveCursor(ws, id+roleCursor, func(string) string { return stops[0] })
+	case f.Kind == "" || f.Kind == formRole:
+		a.moveCursor(ws, teamCursor(id, f), func(string) string { return next })
 	}
 }
 
-func (a *app) openTeamStop(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, target string, mac bool) (any, error) {
+func (a *app) openTeamStop(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, target string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
+	if step, ok := strings.CutPrefix(target, rowStep); ok {
+		return a.showStep(ctx, ws, b, step, mac)
+	}
+	for prefix, kind := range map[string]string{choiceExperts: formExperts, choiceDecides: formDecides} {
+		if step, ok := strings.CutPrefix(target, prefix); ok {
+			return a.openCouncilForm(ws, id, b, f, step, kind, mac), nil
+		}
+	}
 	switch {
 	case strings.HasPrefix(target, fillPrefix):
 		return a.openRole(ws, id, b, stopRole(target), mac), nil
 	case strings.HasPrefix(target, textsPrefix):
-		return a.openTexts(ctx, ws, id, b, stopRole(target), pageForm{}, mac)
+		return a.openTexts(ctx, ws, id, b, stopRole(target), mac)
 	case strings.HasPrefix(target, assignPrefix):
 		return nil, a.assignShown(ctx, ev, b, target)
+	case target == rowChange:
+		a.changeRole(ws, id, b, f.Step)
+		return nil, nil
 	}
 	if out, handled, err := a.openPeopleStop(ctx, ws, id, b, target, mac); handled {
 		return out, err
 	}
 	if rest, ok := strings.CutPrefix(target, roleRowPrefix); ok {
 		_, agent, _ := strings.Cut(rest, ":")
-		return a.show(ctx, ws, agentPage(agent, b.ID), mac)
+		target = agentPage(agent, b.ID)
 	}
-	if kind, _ := pageOf(target); kind != kindAgent {
+	if kind, _ := pageOf(target); kind != kindAgent && kind != kindCard {
 		return nil, nil
 	}
 	return a.show(ctx, ws, target, mac)
@@ -587,24 +679,20 @@ func (a *app) openRole(ws, id string, b Board, role string, mac bool) any {
 		return nil
 	}
 	if !mac {
-		page := rolePage(b.ID, r.ID)
-		a.setForm(ws, page, a.roleForm(ws, r))
-		return openPage(page)
+		return openPage(rolePage(b.ID, r.ID))
 	}
 	a.moveCursor(ws, id, func(string) string { return fillPrefix + r.ID })
-	a.setForm(ws, id, a.roleForm(ws, r))
+	a.moveCursor(ws, id+roleCursor, func(string) string { return "" })
+	a.setForm(ws, id, pageForm{Kind: formRole, Step: r.ID})
 	return nil
 }
 
-func firstChoice(stops []string) string {
-	return stops[min(1, len(stops)-1)]
-}
-
-func (a *app) chooseRow(ctx context.Context, ws, id, ref string, b Board, choice string, mac bool) (any, error) {
-	if strings.HasPrefix(choice, textsPrefix) {
-		return a.openTexts(ctx, ws, id, b, stopRole(choice), a.teamForm(ws, id, ref, b, mac), mac)
+func (a *app) showRole(ctx context.Context, ws string, b Board, role string, mac bool) (any, error) {
+	team := teamPage(b.ID)
+	if out := a.openRole(ws, team, b, role, mac); !mac {
+		return out, nil
 	}
-	return a.chooseWorker(ws, id, ref, b, choice, mac), nil
+	return a.show(ctx, ws, team, mac)
 }
 
 func (a *app) chooseWorker(ws, id, ref string, b Board, choice string, mac bool) any {
@@ -617,15 +705,10 @@ func (a *app) chooseWorker(ws, id, ref string, b Board, choice string, mac bool)
 	if !ok || f.Kind != formFill {
 		return nil
 	}
-	for prefix, kind := range map[string]string{choiceExperts: formExperts, choiceDecides: formDecides} {
-		if step, on := strings.CutPrefix(choice, prefix); on {
-			return a.openCouncilForm(ws, id, b, f, step, kind, mac)
-		}
-	}
 	now := a.workers(ws, role)
 	if choice == choiceNewAgent {
 		d := a.draftOf(ws, b, role, f)
-		return a.openNewAgent(ws, id, b, pageForm{Kind: formNewAgent, Step: role.ID, Base: d.base, Draft: d.draft}, mac)
+		return a.openNewAgent(ws, id, b, pageForm{Kind: formNewAgent, Step: role.ID, At: f.At, Base: d.base, Draft: d.draft}, mac)
 	}
 	a.editForm(ws, id, func(cur *pageForm) {
 		if cur.Kind != formFill {
@@ -646,6 +729,11 @@ func (a *app) askNewAgent(ws, id, ref string, b Board, mac bool) any {
 		return nil
 	case formFill:
 		return a.chooseWorker(ws, id, ref, b, choiceNewAgent, mac)
+	case formRole:
+		r, _ := roleOf(b, a.teamForm(ws, id, ref, b, mac).Step)
+		f := a.roleForm(ws, r)
+		f.Kind = formNewAgent
+		return a.openNewAgent(ws, id, b, f, mac)
 	}
 	return a.openNewAgent(ws, id, b, pageForm{Kind: formNewAgent}, mac)
 }
@@ -662,20 +750,30 @@ func (a *app) openNewAgent(ws, id string, b Board, f pageForm, mac bool) any {
 
 func (a *app) closeTeamForm(ctx context.Context, ws, id, ref string, b Board, mac bool) (any, error) {
 	f := a.teamForm(ws, id, ref, b, mac)
-	if isCouncilForm(f.Kind) {
-		f.Cursor = map[string]string{formExperts: choiceExperts, formDecides: choiceDecides}[f.Kind] + f.At
-	}
-	if _, ok := roleOf(b, f.Step); ok && (f.Kind == formNewAgent || isCouncilForm(f.Kind) || f.Kind == formTexts && f.Texts.Role) {
+	role, onRole := roleOf(b, f.Step)
+	switch {
+	case onRole && f.Kind == formNewAgent:
 		return a.backToRole(ctx, ws, id, b, f, mac)
+	case onRole && f.At == fromTable && mac:
+		a.setForm(ws, id, pageForm{})
+		return nil, a.focusKeys(ctx, ws, id)
+	case onRole && f.Kind != formRole && mac:
+		a.setForm(ws, id, pageForm{Kind: formRole, Step: role.ID})
+		return nil, a.focusKeys(ctx, ws, id)
+	case onRole && f.Kind != formRole:
+		a.setForm(ws, id, pageForm{})
+		if page := rolePage(b.ID, role.ID); page != id {
+			return replacePage(page), nil
+		}
+		return nil, nil
+	case mac:
+		return a.leaveRole(ctx, ws, id, ref, b)
 	}
 	a.setForm(ws, id, pageForm{})
-	if !mac {
-		return replacePage(teamPage(b.ID)), nil
+	if id == teamPage(b.ID) {
+		return nil, nil
 	}
-	if _, q := pageQuery(ref); len(q) > 0 {
-		return a.show(ctx, ws, teamPage(b.ID), mac)
-	}
-	return nil, a.focusKeys(ctx, ws, id)
+	return replacePage(teamPage(b.ID)), nil
 }
 
 func (a *app) backToRole(ctx context.Context, ws, id string, b Board, f pageForm, mac bool) (any, error) {
