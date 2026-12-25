@@ -12,7 +12,7 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 
 | What happened | What the user sees |
 |---|---|
-| The agent refuses (an RPC error) and the session does not exist | the text comes back into the field with the reason; Manage folders when the reason is about a folder |
+| The agent refuses (an RPC error) and the session does not exist | the text comes back into the field with the reason; Manage folders (the Folders page in Settings) when the reason is about a folder |
 | No answer in 12 s, or the call broke | Clubmate looks the session up in `agents.sessions`. Found: it opens and the draft is empty. Not found: the text comes back with "Agents did not answer…", Send again and Open Agents |
 | The first call succeeds later | the field closes and the session opens; a text edited since then stays in the draft |
 | Send again | the lookup first; while the first call still runs, no second call. The same id goes out again, so a session never starts twice. A text edited meanwhile stays in the draft; an emptied field cancels it |

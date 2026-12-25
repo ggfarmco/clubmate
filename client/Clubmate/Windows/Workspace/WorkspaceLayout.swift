@@ -213,8 +213,8 @@ private struct BottomBand: View {
             slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
         ) { [app] in
             app.retry()
-        } showFolders: { [panes] in
-            panes?.foldersShown = true
+        } showFolders: { [app, store] in
+            app.showSettings(foldersOf: store.workspaceID)
         } seenFolders: { [app, store] in
             app.markFoldersSeen(store.workspaceID)
         } awakeSettings: { [app, openSettings] in
@@ -276,11 +276,13 @@ private struct DockBand: View {
             attention: Set(store.sectionNeeds.keys).union(needYou > 0 ? [AgentNotifier.section] : []),
             width: width,
             workspace: dockWorkspace,
-            folders: FolderList(store.slot(AgentsSection.foldersSlot)?.tree).map { FolderButton(list: $0, store: store) },
             pick: { [store] id in store.pickDock(id) },
             update: { [store] in store.dock = $0 },
             act: act
         )
+        .background(alignment: .leading) {
+            TerminalListAnchor(store: store).frame(width: DockModel.switcher)
+        }
     }
 
     private func act(_ action: DockWorkspace.Action) {

@@ -64,7 +64,6 @@ public final class PaneFocus {
 
     public var whichKey: String?
     public var keysShown = false
-    public var foldersShown = false
     @ObservationIgnored public var onSlot: (@MainActor (String) -> Void)?
 
     public var hints: String? { note ?? whichKey ?? agentsKeys ?? pane?.hints }

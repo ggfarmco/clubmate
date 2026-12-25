@@ -9,7 +9,6 @@ struct Dock: View {
     var attention: Set<String> = []
     let width: CGFloat
     let workspace: DockWorkspace
-    var folders: FolderButton?
     let pick: (String) -> Void
     let update: (DockState) -> Void
     let act: (DockWorkspace.Action) -> Void
@@ -27,7 +26,6 @@ struct Dock: View {
         HStack(spacing: 2) {
             DockSwitcher(workspace: workspace, waiting: slots.overflow.contains { attention.contains($0) && !slots.shown.contains($0) }, room: name) { menu(slots.overflow, keys: DockModel.keys(order)) }
                 .testMenu("dock.switcher", layout(slots.overflow, keys: DockModel.keys(order)))
-            folders
             ForEach(slots.shown, id: \.self) { id in
                 if let plugin = plugin(id) {
                     DockSlot(plugin: plugin, picked: id == picked, attention: attention.contains(id), key: order.firstIndex(of: id).flatMap { $0 < 9 ? $0 + 1 : nil }) { pick(id) }
@@ -48,7 +46,7 @@ struct Dock: View {
     }
 
     private var fixed: Double {
-        Double(DockText.fixed(workspace, theme: theme)) + (folders == nil ? 0 : DockModel.folders)
+        Double(DockText.fixed(workspace, theme: theme))
     }
 
     private var name: CGFloat {

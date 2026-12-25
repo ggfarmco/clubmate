@@ -91,7 +91,7 @@ A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) work
 | ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow companion devices, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in…, an import) prints none and needs ⇥ first |
 | ⎋ | One step back: close the resource limit form, clear the search, or leave the row for the page list. On the workspace page it also goes one level up: an object → its list → the overview |
 | On the workspace page | ⇥ goes through the header (back, New…) and then into the list of Cron, Graphs, Hooks, Land gates or Processes; there ↑ ↓ choose and ↩ opens. ⎋ or ← leaves the list, the next ⎋ goes one level up |
-| In Folders of the workspace page | ↑ ↓ (j k) move, ↩ shows the folder in the window, m opens its menu, ⎋ goes back. ⇥ ⇧⇥ go to the header (back, Add folder) and from its end back to the list; while a header button has the ring, ↩ presses it |
+| In Folders of the workspace page | ↑ ↓ (j k) move, ↩ opens the folder's first session in the window (a folder with no session opens its menu; Add folder: do it), m opens its menu, ⎋ goes back. ⇥ ⇧⇥ go to the header (back, Add folder) and from its end back to the list; while a header button has the ring, ↩ presses it |
 | On Secrets | The plugin draws this page (it is there while the plugin is installed). ⇥ or → goes from the page list into its list: ↑ ↓ (j k) choose, ↩ opens, / filters. ⎋ or ← comes back to the page list. Its buttons take ⇥ only with Keyboard navigation on in System Settings |
 
 A text field keeps its own keys until ⎋ or ⇥. The Shortcuts page has its own list keys, see [Changing keys](#changing-keys-settings--shortcuts). The keys are read by the window, so they work with Keyboard navigation off in System Settings. Defined in `App/SettingsView.swift` and `App/SettingsNavigator.swift`.
@@ -318,17 +318,6 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | ⌘[ | Leave the flow |
 
 A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-agents-main-pane-the-web-view-has-focus); ⌥⌘L, ⌥⌘O and ⌘[ work there too. Defined in `plugins/agents/decide_view.go`, `client/ClubmateProtocol` (`Decision`) and `client/Clubmate/SDUI/DecisionNodeView.swift`; on the iPad in `client/Companion/SDUI/DecisionKeys.swift`.
-
-## Folder list (the folder icon in the dock)
-
-Opens with a click on the icon, with "Folders of ‹workspace›" in ⌘K, or with a click on the new-folder note in the status line.
-
-| Keys | Action |
-|---|---|
-| j k, ↑ ↓ | Move the cursor |
-| ↩ | Open the folder's first session in Agents; a folder with no session opens its menu; on Add folder and Manage folders: do it |
-| m | The folder's menu |
-| Esc | Close |
 
 ## Terminal list (Terminals… in a folder's menu)
 

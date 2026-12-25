@@ -186,7 +186,7 @@ struct QuickFieldView: View {
         case .refused(let reason) where reason.localizedCaseInsensitiveContains("folder"):
             ("Manage folders", {
                 session.close(.capture)
-                session.panes.foldersShown = true
+                app.showSettings(foldersOf: session.workspaceID)
             })
         default: nil
         }

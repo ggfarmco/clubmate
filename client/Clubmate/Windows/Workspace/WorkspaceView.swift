@@ -45,7 +45,7 @@ struct WorkspaceView: View {
                     guard let repo = RowSplit.worktree(item) else { return false }
                     session.newWorktree(repo: repo)
                 case SDUIClientAction.addFolder: actions.addFolder(to: session.workspaceID)
-                case SDUIClientAction.manageFolders: app.showSettings(ofWorkspace: session.workspaceID)
+                case SDUIClientAction.manageFolders: app.showSettings(foldersOf: session.workspaceID)
                 case SDUIClientAction.quitNvim: session.quitNvim(ActivityID.nvim(root: item))
                 default: return false
                 }
@@ -205,7 +205,7 @@ struct WorkspaceView: View {
         case .switchWorkspace(let id): windows.activate(id, in: windowID)
         case .switchBranch: session.chooseBranch(repo: nil)
         case .addFolder: actions.addFolder(to: session.workspaceID)
-        case .showFolders: session.panes.foldersShown = true
+        case .showFolders: app.showSettings(foldersOf: session.workspaceID)
         case .newWorktree: session.newWorktree(chooseFolder: true)
         case .removeWorktree: session.chooseWorktreeToRemove()
         case .openDoc: session.chooseDoc()

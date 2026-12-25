@@ -3,122 +3,6 @@ import SwiftUI
 
 import ClubmateKit
 
-struct FolderButton: View {
-    let list: FolderList
-    let store: WorkspaceUIStore
-
-    @State private var hovering = false
-    @Environment(\.theme) private var theme
-    @Environment(\.paneFocus) private var panes
-
-    private static let chip: CGFloat = 22
-
-    var body: some View {
-        let open = panes?.foldersShown == true
-        Button { panes?.foldersShown.toggle() } label: {
-            Image(systemName: "folder")
-                .font(.system(size: 13))
-                .foregroundStyle(open || hovering ? theme.foreground : theme.text2)
-                .frame(width: Self.chip, height: Self.chip)
-                .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(open ? theme.pressed : hovering ? theme.hover : .clear))
-                .overlay(alignment: .topTrailing) { mark.offset(x: 3, y: -1) }
-                .frame(width: DockModel.folders - 2, height: DockModel.height)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help)
-        .testNode("dock.folders", role: "button", label: help)
-        .modifier(FolderListPopover(list: list, store: store))
-        .background { TerminalListAnchor(store: store) }
-    }
-
-    private var help: String {
-        switch list.mark {
-        case .missing: "\(list.title)\nA folder is missing"
-        case .new: "\(list.title)\nA folder is new"
-        case nil: list.title
-        }
-    }
-
-    @ViewBuilder private var mark: some View {
-        switch list.mark {
-        case .missing:
-            Circle().fill(theme.warning).frame(width: 7, height: 7)
-        case .new:
-            Circle().fill(theme.background).frame(width: 7, height: 7)
-                .overlay(Circle().strokeBorder(theme.text2, lineWidth: 1.5))
-        case nil:
-            EmptyView()
-        }
-    }
-}
-
-private struct TerminalListAnchor: View {
-    let store: WorkspaceUIStore
-
-    @Environment(AppModel.self) private var app
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Color.clear.popover(isPresented: shown, arrowEdge: .top) {
-            if let root = store.terminalList, let session = app.sessions.existing(store.workspaceID) {
-                TerminalList(store: store, session: session, root: root)
-                    .environment(\.theme, theme)
-            }
-        }
-    }
-
-    private var shown: Binding<Bool> {
-        Binding { store.terminalList != nil } set: { open in
-            if !open { store.terminalList = nil }
-        }
-    }
-}
-
-private struct FolderListPopover: ViewModifier {
-    let list: FolderList
-    let store: WorkspaceUIStore
-
-    @Environment(\.theme) private var theme
-    @Environment(\.paneFocus) private var panes
-    @Environment(\.sduiMenuClientAction) private var menuClient
-    @Environment(EventBanner.self) private var banner: EventBanner?
-
-    func body(content: Content) -> some View {
-        content.popover(isPresented: shown, arrowEdge: .top) {
-            FolderListView(list: list, show: show, choose: choose) { panes?.foldersShown = false }
-                .environment(\.theme, theme)
-                .onAppear { dispatch(list.tree, .named(FolderList.checkAction, .null)) }
-        }
-    }
-
-    private var shown: Binding<Bool> {
-        Binding { panes?.foldersShown == true } set: { open in
-            if !open { panes?.foldersShown = false }
-        }
-    }
-
-    private var dispatch: SDUIDispatch {
-        SDUIDispatch(slot: AgentsSection.foldersSlot, workspaceID: store.workspaceID, sink: { [store] in await store.send($0) }, banner: banner, menuClient: menuClient)
-    }
-
-    private func show(_ row: String) {
-        panes?.foldersShown = false
-        store.showAgentsRow(row)
-    }
-
-    private func choose(_ entry: SDUIMenuEntry, _ row: FolderList.Row) {
-        panes?.foldersShown = false
-        if entry.action == FolderAction.newSession.rowAction {
-            store.selectedSection = AgentsSection.id
-            store.revealSidebar(AgentsSection.id)
-        }
-        dispatch.choose(entry, item: row.id, in: list.tree)
-    }
-}
-
 struct FolderListView: View {
     let list: FolderList
     let show: (String) -> Void
@@ -128,21 +12,14 @@ struct FolderListView: View {
     @State private var cursor: String?
     @State private var anchor = RowMenuAnchor()
     @Environment(\.theme) private var theme
-    @Environment(\.paneFocus) private var panes
 
     private static let width: CGFloat = 320
     private static let most = 12
 
-    private var rows: [FolderList.Row] {
-        panes == nil ? list.rows.filter { !$0.item.action || !$0.item.item.menu.contains(where: managing) } : list.rows
-    }
+    private var rows: [FolderList.Row] { list.rows }
 
     private func menu(_ row: FolderList.Row) -> [SDUIMenuEntry] {
-        panes == nil ? row.item.item.menu.filter { !managing($0) } : row.item.item.menu
-    }
-
-    private func managing(_ entry: SDUIMenuEntry) -> Bool {
-        entry.clientAction == SDUIClientAction.manageFolders
+        row.item.item.menu.filter { $0.clientAction != SDUIClientAction.manageFolders }
     }
 
     var body: some View {

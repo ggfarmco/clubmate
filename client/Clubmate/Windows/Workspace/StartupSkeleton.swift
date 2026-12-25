@@ -151,17 +151,12 @@ private struct SkeletonDock: View {
     var body: some View {
         let name = min(DockText.width(record?.name ?? "", theme: theme), DockText.longest(theme))
         let switcher = DockText.fixed(DockWorkspace(name: ""), theme: theme)
-        let fixed = switcher + DockModel.folders
-        let dock = record?.launchDock(from: app.settings.ordered(record?.sections ?? []), width: width, name: name, fixed: fixed)
+        let dock = record?.launchDock(from: app.settings.ordered(record?.sections ?? []), width: width, name: name, fixed: switcher)
         let slots = dock?.slots ?? []
         HStack(spacing: 2) {
             SkeletonBar(width: name > 0 ? name : DockModel.switcher - 14)
                 .padding(.leading, theme.spacing.m)
                 .padding(.trailing, switcher - theme.spacing.m)
-            Image(systemName: "folder")
-                .font(.system(size: 13))
-                .foregroundStyle(theme.faint)
-                .frame(width: DockModel.folders - 2)
             if !slots.isEmpty {
                 ForEach(slots, id: \.id) { section in
                     Button { select(section.id) } label: {

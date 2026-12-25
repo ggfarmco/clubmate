@@ -3,6 +3,28 @@ import SwiftUI
 
 import ClubmateKit
 
+struct TerminalListAnchor: View {
+    let store: WorkspaceUIStore
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Color.clear.popover(isPresented: shown, arrowEdge: .top) {
+            if let root = store.terminalList, let session = app.sessions.existing(store.workspaceID) {
+                TerminalList(store: store, session: session, root: root)
+                    .environment(\.theme, theme)
+            }
+        }
+    }
+
+    private var shown: Binding<Bool> {
+        Binding { store.terminalList != nil } set: { open in
+            if !open { store.terminalList = nil }
+        }
+    }
+}
+
 struct TerminalList: View {
     let store: WorkspaceUIStore
     let session: WorkspaceSession

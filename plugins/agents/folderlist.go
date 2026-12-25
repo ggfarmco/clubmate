@@ -25,13 +25,11 @@ const (
 	foldersTitle    = "foldersTitle"
 	actFoldersCheck = "foldersCheck"
 	addFolderItem   = "add"
-	manageItem      = "manage"
 
 	folderIcon        = "folder"
 	missingFolderIcon = "questionmark.folder"
 	newFolderWord     = "new"
 	missingFolderWord = "missing"
-	newFolderTone     = "neutral"
 	missingFolderTone = "warning"
 	folderAddedBy     = "added by %s"
 	folderLabelJoin   = " · "
@@ -190,16 +188,9 @@ func foldersView(w pluginsdk.Workspace, folders spaceFolders, uses []folderUse, 
 	if w.Home || len(folders.list) == 0 {
 		return sdui.Empty("")
 	}
-	tone := ""
 	inside := map[int][]int{}
 	var tops []int
 	for i, f := range folders.list {
-		switch {
-		case f.missing:
-			tone = missingFolderTone
-		case !f.Seen:
-			tone = cmp.Or(tone, newFolderTone)
-		}
 		if up := folders.holder(f.real); up >= 0 && !folders.list[up].repo {
 			inside[up] = append(inside[up], i)
 			continue
@@ -225,12 +216,8 @@ func foldersView(w pluginsdk.Workspace, folders spaceFolders, uses []folderUse, 
 	}
 	list, _ := items(tops)
 	list = append(list,
-		sdui.TreeItem{ID: addFolderItem, Label: addFolderWord, Icon: "plus", Action: true, Menu: []sdui.MenuEntry{{Action: folderAddFolder, Label: addFolderWord, ClientAction: clientAddFolder}}},
-		sdui.TreeItem{ID: manageItem, Label: manageWord, Icon: "gearshape", Action: true, Menu: []sdui.MenuEntry{manageEntry}})
+		sdui.TreeItem{ID: addFolderItem, Label: addFolderWord, Icon: "plus", Action: true, Menu: []sdui.MenuEntry{{Action: folderAddFolder, Label: addFolderWord, ClientAction: clientAddFolder}}})
 	title := sdui.WithID(sdui.Text(fmt.Sprintf("%s · %d %s", w.Name, len(folders.list), plural(len(folders.list), "folder", "folders"))), foldersTitle)
-	if tone != "" {
-		title = sdui.WithTone(title, tone)
-	}
 	return sdui.VStack(title, sdui.Tree(foldersTree, list, ""))
 }
 

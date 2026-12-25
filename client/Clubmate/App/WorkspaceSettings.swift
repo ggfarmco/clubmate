@@ -110,6 +110,9 @@ struct WorkspaceSettings: View {
             .onChange(of: store.screens) {
                 if navigator.actedNow { app.windows.open(workspace.id) }
             }
+            .onChange(of: store.terminalList) { _, root in
+                if root != nil, navigator.actedNow { app.windows.open(workspace.id) }
+            }
         } else {
             SettingsPageView(title: workspace.name) {
                 SettingsCaption(SettingsPage.workspace.title).padding(.horizontal, SettingsMetrics.inset)

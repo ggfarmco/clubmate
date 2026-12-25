@@ -56,6 +56,10 @@ final class AppModel {
         showSettings(SettingsRequest(workspace: WorkspaceSettingsPlace(id)))
     }
 
+    func showSettings(foldersOf id: String) {
+        showSettings(SettingsRequest(workspace: .folders(of: id)))
+    }
+
     private func takeOverBrowser(_ owner: String) -> Bool {
         agentBrowser?.takeOver(owner: owner) ?? false
     }

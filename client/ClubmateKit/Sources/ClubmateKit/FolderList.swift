@@ -3,11 +3,6 @@ import Foundation
 import ClubmateProtocol
 
 public struct FolderList: Equatable, Sendable {
-    public enum Mark: Equatable, Sendable {
-        case new
-        case missing
-    }
-
     public struct Row: Equatable, Identifiable, Sendable {
         public let item: SDUITreeItem
         public let depth: Int
@@ -24,7 +19,6 @@ public struct FolderList: Equatable, Sendable {
     public static let checkAction = "foldersCheck"
 
     public let title: String
-    public let mark: Mark?
     public let tree: SDUINode
     public let rows: [Row]
 
@@ -32,11 +26,6 @@ public struct FolderList: Equatable, Sendable {
         guard let slot, let title = slot.node(type: "text", id: "foldersTitle"), let tree = slot.node(type: "tree", id: "folders") else { return nil }
         self.title = title.string("text") ?? ""
         self.tree = tree
-        mark = switch title.string("tone") {
-        case "warning": .missing
-        case nil: nil
-        default: .new
-        }
         func visit(_ items: [SDUITreeItem], _ depth: Int) -> [Row] {
             items.flatMap { [Row(item: $0, depth: depth)] + visit($0.shownChildren, depth + 1) }
         }

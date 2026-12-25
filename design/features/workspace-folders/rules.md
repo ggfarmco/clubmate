@@ -4,6 +4,10 @@ The user, 9 Dec 2026: «У нас пропала важная фича что м
 
 Boards: `R2-D-Dock-icon.dc.html`, `R2-Room-States.dc.html`. Rejected: A (a folder level in the tree), B (folders in the workspace grid), C (a docked Folders row) and the comparison of C and D, in `rounds/`.
 
+## Ruling (the user, 25 Dec 2026)
+
+«Я бы убрал эту иконку и сделал все через экран настроек». The dock icon, its marks and its popover are gone. The list is the Folders page of the workspace in Settings; ⌘K "Folders of ‹workspace›", the text of the new-folder note and Manage folders open it. The rules below on Icon, Marks, Room, the popover and its place are history; Menu, Seen, Group label and "Nothing is current" hold.
+
 ## Ruling (the user, 10 Dec 2026)
 
 | Decision | The user's words |
