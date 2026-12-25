@@ -54,13 +54,13 @@
       },
       {
         "keys": "[",
-        "action": "Previous board",
-        "when": "a board page has the keys"
+        "action": "Previous board; on a Daily retro, the older day",
+        "when": "a board or Daily retro page has the keys"
       },
       {
         "keys": "]",
-        "action": "Next board",
-        "when": "a board page has the keys"
+        "action": "Next board; on a Daily retro, the newer day",
+        "when": "a board or Daily retro page has the keys"
       },
       {
         "keys": "i",
@@ -104,23 +104,28 @@
       },
       {
         "keys": "j",
-        "action": "Next role, agent or choice",
-        "when": "a team page has the keys"
+        "action": "Next row, step or choice",
+        "when": "a team, Workflow, Journal, card, profile or Daily retro page has the keys"
       },
       {
         "keys": "k",
-        "action": "Previous role, agent or choice",
-        "when": "a team page has the keys"
+        "action": "Previous row, step or choice",
+        "when": "a team, Workflow, Journal, card, profile or Daily retro page has the keys"
       },
       {
         "keys": "down",
-        "action": "Next role, agent or choice",
-        "when": "a team page has the keys"
+        "action": "Next row, step or choice",
+        "when": "a team, Workflow, Journal, card, profile or Daily retro page has the keys"
       },
       {
         "keys": "up",
-        "action": "Previous role, agent or choice",
-        "when": "a team page has the keys"
+        "action": "Previous row, step or choice",
+        "when": "a team, Workflow, Journal, card, profile or Daily retro page has the keys"
+      },
+      {
+        "keys": "shift+z",
+        "action": "Full screen picture of the route, and back to the steps",
+        "when": "a Workflow page has the keys"
       },
       {
         "keys": "shift+e",
@@ -129,8 +134,8 @@
       },
       {
         "keys": "u",
-        "action": "Undo the first new retro note",
-        "when": "a profile page has the keys"
+        "action": "Undo the first new retro note; on a Daily retro, undo the memory cleanup",
+        "when": "a profile, Memory or Daily retro page has the keys"
       },
       {
         "keys": "f",
@@ -139,13 +144,13 @@
       },
       {
         "keys": "h",
-        "action": "Open or close History, the picture of how the cards went through the steps",
-        "when": "the Journal has the keys"
+        "action": "On the Journal, open or close History, the picture of how the cards went through the steps; on a card, wait for a card",
+        "when": "the Journal or a card page has the keys"
       },
       {
         "keys": "t",
-        "action": "Write to the card's thread; on Workflow, check the change",
-        "when": "a card page or a Workflow page has the keys"
+        "action": "Write to the card's thread; on Workflow, check the change; in History on the Journal, open Time and cost; on a Daily retro, open the discussion",
+        "when": "a card, Workflow, Journal or Daily retro page has the keys"
       },
       {
         "keys": "shift+2",
@@ -169,8 +174,8 @@
       },
       {
         "keys": "p",
-        "action": "Set the card's priority; on the Journal, go to the next period of History: 7 days, 30 days, all time; on the team page and after the move to a server, invite a person",
-        "when": "a card page, the Journal, the team page or the page of a moved board has the keys"
+        "action": "Set the card's priority; on the Journal, go to the next period of History: 7 days, 30 days, all time (also on Time and cost); on the team page and after the move to a server, invite a person",
+        "when": "a card page, the Journal, Time and cost, the team page or the page of a moved board has the keys"
       },
       {
         "keys": "w",
@@ -179,8 +184,8 @@
       },
       {
         "keys": "o",
-        "action": "Open the card's session in Agents, or the session of the expert under the cursor",
-        "when": "a card page has the keys"
+        "action": "Open the card's session in Agents, or the session of the expert under the cursor; in the discussion of a Daily retro, the session of the agent",
+        "when": "a card page or the discussion of a Daily retro has the keys"
       },
       {
         "keys": "y",
@@ -189,8 +194,8 @@
       },
       {
         "keys": "r",
-        "action": "Review the card's changes in the review tool that the user chose; on a profile page, run a retro now; on a team page, a new role (opens the Board writer)",
-        "when": "a card, gate, profile or team page has the keys"
+        "action": "Review the card's changes in the review tool that the user chose; on a profile page, run a retro now; on a team page, a new role (opens the Board writer); on a Daily retro, run the cleanup",
+        "when": "a card, gate, profile, team or Daily retro page has the keys"
       },
       {
         "keys": "a",
@@ -224,8 +229,8 @@
       },
       {
         "keys": "g",
-        "action": "Take back what was decided for you",
-        "when": "the page of a card that a fallback approved has the keys"
+        "action": "Take back what was decided for you; in the form of a role, who decides",
+        "when": "the page of a card that a fallback approved, or the form of a role, has the keys"
       },
       {
         "keys": "l",
@@ -244,8 +249,8 @@
       },
       {
         "keys": "m",
-        "action": "On Workflow, open the merge settings; on a profile page, mark all new and changed retro notes read",
-        "when": "a Workflow page or a profile page has the keys"
+        "action": "On Workflow, open the merge settings; on a profile or Memory page, mark all new and changed retro notes read",
+        "when": "a Workflow, profile or Memory page has the keys"
       }
     ],
     "commands": [

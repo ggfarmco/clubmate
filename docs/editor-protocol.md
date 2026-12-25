@@ -2,7 +2,7 @@
 
 Any editor can connect to Clubmate. The editor starts the program `clubmate editor` and talks to it on stdin and stdout. Clubmate then opens files in the editor, shows lists of places, reads the selection, asks for unsaved files and shows reviews. This document is all that a client needs. Version: **1**.
 
-**An editor that ends does not close its reviews.** When the editor quits, crashes or is killed, it sends nothing about its reviews: no `review/state` with `closed`. `closed` means only that the user closed this one review while the editor goes on. Clubmate keeps the reviews of an editor that ended and can show them again; a `closed` ends the review for good.
+**An editor that ends does not close its reviews.** When the editor quits, crashes or is killed, it sends nothing about its reviews: no `review/state` with `closed`. `closed` means only that the user closed this one review while the editor goes on. Clubmate keeps the reviews of an editor that ended and can show them again, except a review with no opener, no card and nothing sent: it ends at the first sweep 30 s or more after its editor went away. A `closed` ends the review for good.
 
 ## Start the program
 
@@ -164,7 +164,7 @@ Only for an editor that announces `review`. A review is the difference between a
 | Case | The editor sends | The review |
 |---|---|---|
 | The user closes it, the editor goes on | `review/state` with `closed` | ends |
-| The editor quits, crashes or is killed | nothing | stays; the user can open it again |
+| The editor quits, crashes or is killed | nothing | stays; the user can open it again (with no opener, no card and nothing sent it ends 30 s or more later) |
 | The editor starts again | a new `instance`, `reviews` `[]` or none | stays |
 | Only the program `clubmate editor` starts again | the same `instance`, `reviews` with all that are open | stays when it is in `reviews`, else ends |
 

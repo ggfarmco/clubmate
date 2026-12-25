@@ -45,7 +45,7 @@ The transcript follows four rules: a row model with a stable id, made off the ma
 A window holds a large tree (the sidebar, the transcripts), so one wrong dependency makes SwiftUI check tens of thousands of attributes in the pass of a click. Three rules keep an update small:
 
 - **A view high in the tree reads no state that changes with the selection or the focus.** `WorkspaceView` and `WorkspaceLayout` read the screens, the place, the focus request and slot trees only in leaf views: `WorkspaceWatch` (the `onChange` handlers), `WorkspaceBody`, `BottomBand`, `DockBand`, `PageFindKeys`. A view takes a focus request with `onFocusPending(router)`, a leaf that reads `FocusRouter.pending`, not with `onChange(of: router?.pending)` in its own body.
-- **An environment value is `Equatable` and equal from one body evaluation to the next.** A closure is never equal, so each evaluation of the view that sets it makes every view below check again. `ClientAction` (equal by key), `SidebarRowPick` and `SidebarRowDrag` (equal by store), `TranscriptReveal` (equal by owner) and `AsideQuote` (action and dispatch) replace closures.
+- **An environment value is `Equatable` and equal from one body evaluation to the next.** A closure is never equal, so each evaluation of the view that sets it makes every view below check again. `ClientAction` (equal by key), `SidebarRowPick` (equal by store), `TranscriptReveal` (equal by owner) and `AsideQuote` (action and dispatch) replace closures.
 
 ### The plugin's event path (agents)
 
