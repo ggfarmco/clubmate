@@ -1,17 +1,31 @@
 # Design
 
-The repo is the source of truth for design; Claude Design canvases are where boards get drawn.
+The repo is the source of truth for design. § How a design is made is the route for each change that the user sees.
 
-Four areas:
+Five areas:
 
 - `system/`: the design system. `language/` and `companion/` hold the language boards and every screen board drawn up to 13 Nov 2026 (`source/*.dc.html`); `tokens/` the colour roles (`roles.json` is the source, `make colours` writes the rest); `assets/` the fonts, `cm.css`, `c.css` and icons the built pages use; `app-icon/` the icon layers; `check/` the nightly design check's inputs (prompt, fix list, capture notes, fake-agent script).
 - `features/<slug>/`: one folder per decided feature, its source of truth: the chosen boards (`.dc.html`), `rules.md` (what was decided, keys, handoff), the page config (`index.json` or `boards.json`) and rejected directions under `rounds/`. Builders and the nightly check read these. `canvas-2026-11-16/` holds the 70 boards that lived only on the shared canvas before it was cut down to the language (the Agents section is its `AG-A-*` and `AG-Rules`).
+- `screens/`: one passport per screen, what it has today (`screens/README.md`).
 - `registry/catalog.json`: every screen, state and element that has a ready screenshot (§ Registry).
 - `work/<slug>/`: a brief while a round with the designer is open (prompt, screenshots, round configs). It is deleted in the commit that exports the ruling to `features/<slug>/`; older briefs are in git history before the design cleanup of 8 Dec 2026.
 
 Pictures are not kept in git: `design/.gitignore` drops PNG, JPG, WebP, `boards*.html`, `round-*.html` and `features/*/index.html`. `node scripts/design/boards-page/render.mjs <folder> [out.html]` builds one self-contained page of a folder's boards (with its `index.json` or `boards.json` when there is one, else every `.dc.html` in it) into `build/design/`; open it with `docs_open`. A picture that has no board (`features/keep-awake/1-status-bar.png`, `limit-share/A-final.jpg`, the onboarding shots) stays tracked; add a new one with `git add -f`.
 
 The shared Claude Design project "Clubmate design" (the links to the canvases and chats are in the private notes, `design/canvases.md`) holds only the language: `Main`, `Layers`, `Principles`, `Tokens`, `Components`, `AgentNodes`, `Patterns`, `Drawn-Views`, `C-Language`, `C-Components`, `T-Themes`, `T-Nvim-Map`, `T-Nvim-Clubmate`. Never draw a feature on it.
+
+## How a design is made
+
+One route, on a Factory board and outside it:
+
+1. **No yes needed**: a fix, or a pattern that another Clubmate screen already has, when nothing is removed or moved. Build it and name that screen in the commit or the notes.
+2. **Yes needed first**: a new screen, a new pattern, or something removed or moved. The steps:
+   1. A Claude designer writes or updates the passport of each screen the change touches, from the code, and a short brief: the user's words, what must change, where Clubmate already does the same job. It draws nothing.
+   2. Astra (Codex) draws from the passport and the brief, on data as large as the real one.
+   3. A Claude designer checks the page against the passport, the code and the other screens.
+   4. The user approves the page. The yes covers what the page lists; what it does not list may not change in the code.
+3. **The page** starts with at most 5 changes that the user will notice in daily work, each with before and after side by side. Folded under them: the full list (added, gone, moved, new pattern) and the table of the passport with stays, moved or gone for each row. A removed action and a new pattern always stand above the fold; when they do not fit in 5, the design is too large for one approval: split it.
+4. **The developer** builds what the page lists and updates the passports in `screens/` in the same commit. QA compares the built screen with the approved frames; a difference that is not on the page goes back.
 
 ## Registry
 
@@ -26,9 +40,9 @@ A shot is fresh while no file of its row in `paths` (`design/registry/catalog.js
 
 A new screen, state or element gets a row in `shots` (`screen` and `state` say what it shows), its files in `paths`, and a recipe: an iPhone or iPad shot needs only the launch arguments in `args`, a Mac shot a scene in `scripts/design/capture-mac.sh`. `board: true` marks a shot that the nightly check judges against a board of the same name.
 
-## Working with a designer
+## Working with Claude Design
 
-Talk to Claude Design through the Claude in Chrome extension; the canvas and its chat are one page, and every board on it is a live page, so the canvas must stay small.
+Only when the user asks for Claude Design, or for a change of the language boards; every other design goes through § How a design is made. Talk to Claude Design through the Claude in Chrome extension; the canvas and its chat are one page, and every board on it is a live page, so the canvas must stay small.
 
 1. **One canvas per feature.** Create a Design canvas "Clubmate · <feature>" (`Artifact publish type_url=<Design type> title=…`). Seed it with only what the feature touches: the language boards it needs (from `system/language/source/`, `system/companion/source/`) and real screenshots of today's screens from the registry (`scripts/design/registry.py get <id>`; capture only what it does not have), uploaded as assets. Not old screen mockups: the app is the truth for how a screen looks today.
 2. **Rounds.** Each round is at most 6 boards on its own canvas page (`pages` in `canvas.json`); the canvas opens on the latest. Say so in the brief: "put this round on page `r<n>`, at most 6 boards, 1280 Mate dark + 640 Mate light + phone dark/light only where they differ".
