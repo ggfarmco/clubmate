@@ -12,16 +12,30 @@ struct ShotsNode: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        let pictures = SDUIShot.pictures(node.shots)
+        let shots = node.shots
+        let pictures = SDUIShot.pictures(shots)
         let session = node.string("session") ?? ""
         if let store {
             ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(Array(pictures.enumerated()), id: \.offset) { index, picture in
-                        ShotTile(picture: picture, session: session, store: store) {
-                            openViewer?(.shots(pictures, index: index, session: session))
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(Array(shots.enumerated()), id: \.offset) { group, shot in
+                        let first = shots[..<group].reduce(0) { $0 + ($1.before == nil ? 1 : 2) }
+                        let indices = first..<(first + (shot.before == nil ? 1 : 2))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(shot.label.isEmpty ? " " : shot.label)
+                                .font(.footnote)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(width: ShotTile.labelWidth(indices.map { pictures[$0].image }), alignment: .leading)
+                                .accessibilityHidden(true)
+                            HStack(alignment: .top, spacing: ShotTile.gap) {
+                                ForEach(indices, id: \.self) { index in
+                                    ShotTile(picture: pictures[index], session: session, store: store) {
+                                        openViewer?(.shots(pictures, index: index, session: session))
+                                    }
+                                }
+                            }
                         }
-                        .padding(.leading, index > 0 && picture.side != .after ? 8 : 0)
                     }
                 }
             }
@@ -34,6 +48,13 @@ struct ShotsNode: View {
 
 private struct ShotTile: View {
     static let height = 104.0
+    static let gap = 8.0
+
+    static func width(_ aspect: Double) -> Double { height * min(max(aspect, 0.4), 3) }
+
+    static func labelWidth(_ images: [ImageRef]) -> Double {
+        max(images.reduce(-gap) { $0 + width($1.aspect ?? 1.6) + gap }, 160)
+    }
 
     let picture: SDUIShot.Picture
     let session: String
@@ -45,16 +66,20 @@ private struct ShotTile: View {
         let image = LoadedImage(ref: picture.image, entry: "", session: session, store: store, side: Int((Self.height * displayScale).rounded(.up)))
         let decoded = image.decoded
         let aspect = picture.image.aspect ?? decoded.map { Double($0.size.width / max($0.size.height, 1)) } ?? 1.6
-        let width = Self.height * min(max(aspect, 0.4), 3)
+        let width = Self.width(aspect)
         Button(action: open) {
             VStack(alignment: .leading, spacing: 5) {
-                caption
-                    .frame(width: width, alignment: .leading)
                 Color.surface2
                     .overlay(alignment: .top) { thumbnail(image, decoded) }
                     .frame(width: width, height: Self.height)
                     .clipShape(.rect(cornerRadius: 10))
                     .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.border, lineWidth: 1 / displayScale) }
+                if let side = picture.side {
+                    Text(side.rawValue)
+                        .font(.footnote)
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(1)
+                }
             }
             .contentShape(.rect)
         }
@@ -63,22 +88,6 @@ private struct ShotTile: View {
         .accessibilityHint("Opens the screenshot")
         .accessibilityIdentifier("shot")
         .onScrollVisibilityChange(threshold: 0.01) { image.show($0) }
-    }
-
-    private var caption: some View {
-        HStack(spacing: 0) {
-            if picture.side != .after {
-                Text(picture.label)
-                    .truncationMode(.tail)
-            }
-            if let side = picture.side {
-                Text(side == .before && !picture.label.isEmpty ? " · " + side.rawValue : side.rawValue)
-                    .foregroundStyle(Color.captionInk)
-                    .fixedSize()
-            }
-        }
-        .font(.footnote)
-        .lineLimit(1)
     }
 
     @ViewBuilder

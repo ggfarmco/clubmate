@@ -13,13 +13,30 @@ struct ShotsNodeView: View {
     var body: some View {
         let shots = node.shots
         let pictures = SDUIShot.pictures(shots)
-        ShotsLayout(groups: shots.map(Self.aspects), caption: theme.rowHeight, gap: theme.spacing.xl) {
+        let sides = shots.contains { $0.before != nil }
+        ShotsLayout(groups: shots.map(Self.aspects), label: theme.rowHeight, side: sides ? theme.rowHeight : 0, gap: theme.spacing.xl) {
+            ForEach(Array(shots.enumerated()), id: \.offset) { index, shot in
+                Text(shot.label)
+                    .font(theme.ui)
+                    .foregroundStyle(theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .help(shot.label)
+                    .accessibilityHidden(true)
+                    .testNode("\(viewer)/label#\(index)", role: "text", label: shot.label)
+            }
             ForEach(Array(pictures.enumerated()), id: \.offset) { index, picture in
                 ImageButton(image: picture.image, open: { ImageViewer.shared.open(message: viewer, path: picture.image.path) }) { image, _ in
                     VStack(alignment: .leading, spacing: 0) {
-                        ShotCaption(picture: picture)
-                            .frame(height: theme.rowHeight, alignment: .leading)
                         image.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if sides {
+                            Text(picture.side?.rawValue ?? "")
+                                .font(theme.ui)
+                                .foregroundStyle(theme.muted)
+                                .lineLimit(1)
+                                .frame(height: theme.rowHeight, alignment: .leading)
+                        }
                     }
                 }
                 .help(picture.name)
@@ -37,32 +54,10 @@ struct ShotsNodeView: View {
     }
 }
 
-private struct ShotCaption: View {
-    let picture: SDUIShot.Picture
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 0) {
-            if picture.side != .after {
-                Text(picture.label)
-                    .foregroundStyle(theme.text2)
-                    .truncationMode(.tail)
-            }
-            if let side = picture.side {
-                Text(side == .before && !picture.label.isEmpty ? " · " + side.rawValue : side.rawValue)
-                    .foregroundStyle(theme.muted)
-                    .fixedSize()
-            }
-        }
-        .font(theme.ui)
-        .lineLimit(1)
-    }
-}
-
 private struct ShotsLayout: Layout {
     let groups: [[Double]]
-    let caption: CGFloat
+    let label: CGFloat
+    let side: CGFloat
     let gap: CGFloat
 
     private static let ideal: CGFloat = 800
@@ -70,14 +65,17 @@ private struct ShotsLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? Self.ideal
         let rows = ShotRows(groups: groups, width: width)
-        return CGSize(width: width, height: CGFloat(rows.rows) * (caption + rows.height) + CGFloat(max(0, rows.rows - 1)) * gap)
+        return CGSize(width: width, height: CGFloat(rows.rows) * (label + rows.height + side) + CGFloat(max(0, rows.rows - 1)) * gap)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let rows = ShotRows(groups: groups, width: bounds.width)
-        let height = caption + rows.height
-        for (subview, tile) in zip(subviews, rows.tiles) {
-            subview.place(at: CGPoint(x: bounds.minX + tile.x, y: bounds.minY + CGFloat(tile.row) * (height + gap)), proposal: ProposedViewSize(width: tile.width, height: height))
+        let step = label + rows.height + side + gap
+        for (subview, tile) in zip(subviews, rows.labels) {
+            subview.place(at: CGPoint(x: bounds.minX + tile.x, y: bounds.minY + CGFloat(tile.row) * step), proposal: ProposedViewSize(width: tile.width, height: label))
+        }
+        for (subview, tile) in zip(subviews.dropFirst(rows.labels.count), rows.tiles) {
+            subview.place(at: CGPoint(x: bounds.minX + tile.x, y: bounds.minY + CGFloat(tile.row) * step + label), proposal: ProposedViewSize(width: tile.width, height: rows.height + side))
         }
     }
 }

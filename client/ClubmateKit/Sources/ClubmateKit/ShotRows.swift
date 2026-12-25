@@ -9,11 +9,13 @@ public struct ShotRows: Equatable, Sendable {
 
     public let height: CGFloat
     public let tiles: [Tile]
+    public let labels: [Tile]
 
     public static let tallest: CGFloat = 160
     public static let shortest: CGFloat = 104
     public static let inner: CGFloat = 4
     public static let outer: CGFloat = 17
+    public static let label: CGFloat = 176
 
     public var rows: Int { (tiles.last?.row ?? -1) + 1 }
 
@@ -22,6 +24,7 @@ public struct ShotRows: Equatable, Sendable {
         guard width > 0, let widest = groups.map({ Self.height($0, filling: width) }).min() else {
             height = 0
             tiles = []
+            labels = []
             return
         }
         let tallest = min(Self.tallest, widest)
@@ -33,7 +36,7 @@ public struct ShotRows: Equatable, Sendable {
             break
         }
         height = chosen
-        tiles = Self.tiles(groups, width: width, height: chosen)
+        (tiles, labels) = Self.place(groups, width: width, height: chosen)
     }
 
     private static func height(_ group: [CGFloat], filling width: CGFloat) -> CGFloat {
@@ -52,22 +55,29 @@ public struct ShotRows: Equatable, Sendable {
     }
 
     private static func tiles(_ groups: [[CGFloat]], width: CGFloat, height: CGFloat) -> [Tile] {
+        place(groups, width: width, height: height).tiles
+    }
+
+    private static func place(_ groups: [[CGFloat]], width: CGFloat, height: CGFloat) -> (tiles: [Tile], labels: [Tile]) {
         var tiles: [Tile] = []
+        var labels: [Tile] = []
         var x: CGFloat = 0
         var row = 0
         for group in groups {
             let widths = group.map { $0 * height }
-            let total = widths.reduce(0, +) + inner * CGFloat(max(0, group.count - 1))
+            let total = max(widths.reduce(0, +) + inner * CGFloat(max(0, group.count - 1)), min(label, width))
             if x > 0, x + total > width + 0.5 {
                 x = 0
                 row += 1
             }
-            for (index, tile) in widths.enumerated() {
-                tiles.append(Tile(x: x, row: row, width: tile))
-                x += tile + (index < widths.count - 1 ? inner : 0)
+            labels.append(Tile(x: x, row: row, width: total))
+            var left = x
+            for tile in widths {
+                tiles.append(Tile(x: left, row: row, width: tile))
+                left += tile + inner
             }
-            x += outer
+            x += total + outer
         }
-        return tiles
+        return (tiles, labels)
     }
 }
