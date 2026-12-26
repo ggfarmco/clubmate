@@ -103,15 +103,6 @@ func (r Roots) Workspace(workspaceID string) pluginsdk.Workspace {
 	return r.workspaces[workspaceID]
 }
 
-func (r Roots) Tracked() []string {
-	ids := make([]string, 0, len(r.current))
-	for id := range r.current {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	return ids
-}
-
 func (r Roots) Drop(workspaceID string) {
 	delete(r.current, workspaceID)
 	delete(r.workspaces, workspaceID)

@@ -108,7 +108,3 @@ func TestDrawnGraphRun(t *testing.T) {
 		})
 	})
 }
-
-func hasRole(e *element, role string) bool {
-	return e != nil && slices.Contains(strings.Fields(e.Role), role)
-}

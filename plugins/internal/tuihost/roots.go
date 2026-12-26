@@ -70,27 +70,6 @@ func (o *Host[C, X]) CurrentRoot(p pluginsdk.Workspace) string {
 	return root
 }
 
-func (o *Host[C, X]) Target(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) (*Instance[C, X], error) {
-	e, err := o.Active(ctx, h, workspaceID)
-	if e == nil || err != nil {
-		return e, err
-	}
-	p, err := h.GetWorkspace(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	if _, root := editorroot.Locate(ctx, p, path); root != "" {
-		return o.At(workspaceID, root), nil
-	}
-	return e, nil
-}
-
-func (o *Host[C, X]) FocusMain(ctx context.Context, h *pluginsdk.Host, workspaceID, openedFor, root string) {
-	if err := h.FocusRoot(ctx, workspaceID, h.PluginID(), o.spec.MainSlot, openedFor, root); err != nil {
-		logError(h, "focus", err)
-	}
-}
-
 func (o *Host[C, X]) WorkspaceUpdated(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace) {
 	if !o.Tracked(p.ID) {
 		return

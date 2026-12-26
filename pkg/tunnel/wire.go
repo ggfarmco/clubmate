@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 )
 
 const (
@@ -99,18 +98,6 @@ func (pr *PushReader) Next() (PushItem, error) {
 
 func SSEData(frame []byte) string {
 	return ssePrefix + base64.StdEncoding.EncodeToString(frame) + "\n\n"
-}
-
-func ParseSSEData(line string) ([]byte, error) {
-	v, ok := strings.CutPrefix(strings.TrimRight(line, "\r\n"), ssePrefix)
-	if !ok {
-		return nil, fmt.Errorf("%w: not an SSE data line", ErrFrame)
-	}
-	b, err := base64.StdEncoding.DecodeString(v)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrFrame, err)
-	}
-	return b, nil
 }
 
 func unexpected(err error) error {

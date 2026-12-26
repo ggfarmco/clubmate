@@ -165,22 +165,6 @@ type initializeResult struct {
 	Protocol int `json:"protocol"`
 }
 
-func WithBackoff(base time.Duration) SupervisorOption {
-	return func(s *Supervisor) { s.backoffBase = base }
-}
-
-func WithCrashLimit(n int, window time.Duration) SupervisorOption {
-	return func(s *Supervisor) { s.crashLimit, s.crashWindow = n, window }
-}
-
-func WithLiveness(every, timeout time.Duration, misses int) SupervisorOption {
-	return func(s *Supervisor) { s.pingEvery, s.pingTimeout, s.pingMisses = every, timeout, misses }
-}
-
-func WithStuckSilence(d time.Duration) SupervisorOption {
-	return func(s *Supervisor) { s.silence = d }
-}
-
 func WithShutdownTimeout(d time.Duration) SupervisorOption {
 	return func(s *Supervisor) { s.stopAsk, s.stopExit = d, d }
 }

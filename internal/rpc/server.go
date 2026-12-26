@@ -105,16 +105,8 @@ func WithCrashDirs(dirs []string) ServerOption {
 	return func(s *Server) { s.crashDirs = dirs }
 }
 
-func WithTestAppRoot(dir string) ServerOption {
-	return func(s *Server) { s.testAppRoot = dir }
-}
-
 func WithLogger(l *slog.Logger) ServerOption {
 	return func(s *Server) { s.logger = l }
-}
-
-func WithWriteTimeout(d time.Duration) ServerOption {
-	return func(s *Server) { s.writeTimeout = d }
 }
 
 func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {

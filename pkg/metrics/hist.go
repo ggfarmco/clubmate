@@ -18,12 +18,6 @@ func (h *Hist) Add(buckets map[int]int) {
 	}
 }
 
-func (h *Hist) Merge(other Hist) {
-	for i, n := range other {
-		h[i] += n
-	}
-}
-
 func (h *Hist) N() float64 {
 	sum := 0.0
 	for _, n := range h {
