@@ -1102,7 +1102,7 @@ private struct SectionLabel: View {
     @Environment(\.theme) private var theme
     @Environment(\.rowText) private var inset
 
-    private var tap: () -> Void { item.runs ? open : fold }
+    private var tap: () -> Void { item.runs && !item.foldable ? open : fold }
 
     var body: some View {
         HStack(spacing: leads ? theme.spacing.m : theme.spacing.s) {
@@ -1185,6 +1185,8 @@ struct Disclosure: View {
     let toggle: (Bool) -> Void
 
     private static let cell: CGFloat = 20
+
+    static func overhang(_ theme: Theme) -> CGFloat { (cell - theme.indent) / 2 }
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
@@ -1409,7 +1411,7 @@ struct ItemRow<Leading: View>: View {
             }
             if let fold {
                 Disclosure(hasChildren: true, expanded: fold) { _ in foldTap() }
-                    .padding(.trailing, theme.spacing.s - theme.gutter)
+                    .padding(.trailing, Disclosure.overhang(theme) + theme.spacing.s - theme.spacing.m)
             }
         }
         .font(theme.ui)

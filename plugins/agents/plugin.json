@@ -901,7 +901,7 @@
         "id": "agents.decide",
         "title": "Answer what needs you, one by one",
         "hidden": true,
-        "description": "Begin the decision flow of the workspace and reply {page: \"decide\"}; it selects and focuses nothing, the Mac shows the page. Called while the flow is on the screen, it keeps the current step. Only the user can run it: an agent session and a call from another plugin get \"only the user answers here\". The app's ⌥⌘J, a click on the Needs you header of the Agents sidebar and on \"N need you\" in the status line run it.",
+        "description": "Begin the decision flow of the workspace and reply {page: \"decide\"}; it selects and focuses nothing, the Mac shows the page. Called while the flow is on the screen, it keeps the current step. Only the user can run it: an agent session and a call from another plugin get \"only the user answers here\". The app's ⌥⌘J, ↩ on the Needs you header of the Agents sidebar and a click on \"N need you\" in the status line run it.",
         "args": {
           "properties": {
             "from": {"type": "string", "agentHidden": true, "description": "The name of the screen the user comes from; the page shows it on its back button."}
