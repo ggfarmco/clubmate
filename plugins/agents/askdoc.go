@@ -394,6 +394,7 @@ func (a *app) askReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if cmd.Via == factoryPlugin {
 		ui := s.askUIView()
 		st.Toast, _ = ui.notice(args.Request)
+		st.Bar = true
 	}
 	return askDocRead{Title: d.Title, Path: d.Path, HTML: d.Doc.Body, Rev: st.Rev, State: st}, nil
 }

@@ -64,7 +64,12 @@ struct ScreenView: View {
             case SDUIClientAction.toggleChat: store.toggleChat()
             case SDUIClientAction.showChat: store.showChat()
             case SDUIClientAction.closeDecision: store.leaveDecisions()
-            default: return outer?(action) ?? false
+            default:
+                if let op = SDUIClientAction.docOps[action], let ask = AskPages.shared.page(workspace: store.workspaceID, slot: store.mainFocus) {
+                    ask.menu(op)
+                    return true
+                }
+                return outer?(action) ?? false
             }
             return true
         })

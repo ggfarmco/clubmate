@@ -1517,6 +1517,9 @@ type HeaderBack struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Action string `json:"action"`
+
+	Shortcut    string `json:"shortcut,omitempty"`
+	AltShortcut string `json:"altShortcut,omitempty"`
 }
 
 type HeaderProps struct {
@@ -2058,6 +2061,10 @@ const (
 	ClientHideChat   = "hideChat"
 	ClientHideSplit  = "hideSplit"
 	ClientPairDevice = "pairDevice"
+
+	ClientDocReject   = "docReject"
+	ClientDocSkipRest = "docSkipRest"
+	ClientDocAside    = "docAside"
 )
 
 type ToolOfferProps struct {

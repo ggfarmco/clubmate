@@ -64,6 +64,7 @@ struct DocumentNodeView: View {
         }
         .onAppear {
             guard asks else { return }
+            AskPages.shared.show(ask, workspace: dispatch.workspaceID, slot: dispatch.slot)
             takeFocus()
             moveToAnchor(key)
         }
@@ -122,6 +123,28 @@ struct DocumentNodeView: View {
         case .anchor, .ignore:
             break
         }
+    }
+}
+
+@MainActor
+final class AskPages {
+    static let shared = AskPages()
+
+    private final class Shown {
+        weak var ask: DocumentAsk?
+
+        init(_ ask: DocumentAsk) { self.ask = ask }
+    }
+
+    private var pages: [String: Shown] = [:]
+
+    func show(_ ask: DocumentAsk, workspace: String, slot: String) {
+        pages = pages.filter { $0.value.ask != nil }
+        pages["\(workspace)\n\(slot)"] = Shown(ask)
+    }
+
+    func page(workspace: String, slot: String) -> DocumentAsk? {
+        pages["\(workspace)\n\(slot)"]?.ask
     }
 }
 

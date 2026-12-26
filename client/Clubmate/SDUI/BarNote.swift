@@ -20,6 +20,7 @@ enum SDUIClientAction {
     static let manageFolders = "manageFolders"
     static let quitNvim = "quitNvim"
     static let closeDecision = "closeDecision"
+    static let docOps = ["docReject": "reject", "docSkipRest": "skipRest", "docAside": "asideOpen"]
 }
 
 struct ClientAction: Equatable {

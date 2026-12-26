@@ -36,11 +36,8 @@ const (
 	askOpenRecord = "record"
 	askPromptNode = "prompt"
 
-	askBackLabel    = "Back to the session"
 	askSendWord     = "Send answers"
-	askCrumbLeaf    = "Ask doc"
 	askToggleKey    = "opt+q"
-	askBackKey      = "cmd+["
 	askDocIcon      = "doc.text"
 	askAskingIcon   = "questionmark.bubble"
 	askPromptIcon   = "text.quote"
@@ -112,18 +109,21 @@ func (a *app) askPageDead(workspace, id string) bool {
 }
 
 func (a *app) askPage(ctx context.Context, workspace, id string, infos []sessionInfo) sdui.Node {
-	doc, d, err := a.askDocument(ctx, workspace, id, infos)
+	doc, d, err := a.askDocument(ctx, workspace, id, infos, true)
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}
 	s := a.session(askOwner(id))
-	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
-	crumb := strings.Join([]string{"Agents", cmp.Or(texts.FirstLine(s.snapshot().Title), "New session"), leaf}, " / ")
-	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey), askToggleKey)
-	return sdui.VStack(sdui.HStack(back, sdui.MutedText(crumb), sdui.Spacer()), doc)
+	back := sdui.HeaderBack{ID: backNode, Label: cmp.Or(texts.FirstLine(s.snapshot().Title), newSessionLabel), Action: actBack}
+	state, _ := doc.Props["ask"].(string)
+	header, err := agentsapi.AskDocHeader(id, back, []byte(state), askWhich(d, askMany(s.askAll()))...)
+	if err != nil {
+		return sdui.Empty(err.Error())
+	}
+	return sdui.VStack(header, doc)
 }
 
-func (a *app) askDocument(ctx context.Context, workspace, id string, infos []sessionInfo) (sdui.Node, *askDocState, error) {
+func (a *app) askDocument(ctx context.Context, workspace, id string, infos []sessionInfo, bar bool) (sdui.Node, *askDocState, error) {
 	sid, request, ok := parseAskNode(id)
 	s := a.session(sid)
 	if !ok || s == nil {
@@ -136,6 +136,7 @@ func (a *app) askDocument(ctx context.Context, workspace, id string, infos []ses
 	state := a.askStateOf(ctx, s, d, infos)
 	ui := s.askUIView()
 	state.Toast, _ = ui.notice(d.Request)
+	state.Bar = bar
 	raw, err := json.Marshal(state)
 	if err != nil {
 		return sdui.Node{}, nil, err

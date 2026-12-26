@@ -113,7 +113,7 @@ var (
 	insets            = []string{"bar", "foot", "page", "hang", "reading", sdui.InsetColumn, sdui.InsetEvent, sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
 	buttonSides       = []string{"end"}
-	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice"}
+	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice", sdui.ClientDocReject, sdui.ClientDocSkipRest, sdui.ClientDocAside}
 	buttonOpens       = []string{"session"}
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "manageFolders", "quitNvim"}
 	toggleStyles      = []string{"switch", "checkbox"}
@@ -459,7 +459,7 @@ var (
 				"compact":  isBool,
 				"sessions": listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": isString, "icon": isString, "tone": oneOf(badgeTones)})), "sessionsAction": actionCheck, "sessionsNew": actionCheck,
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
-				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
+				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck, "shortcut": shortcutCheck, "altShortcut": shortcutCheck}),
 				"large":   isBool, "keys": isString, "keysShort": isString, "titleLines": positive,
 				"keysIn":    objectCheck([]string{"form", "keys"}, map[string]propCheck{"form": nonEmptyString, "keys": isString}),
 				"pick":      objectCheck([]string{"node", "hints"}, map[string]propCheck{"node": nonEmptyString, "hints": isString, "entries": arrayOf(keyEntry), "keys": isString, "keysShort": isString}),

@@ -931,7 +931,9 @@ struct HeaderNodeView: View {
     @ViewBuilder
     private var back: some View {
         if let back = node.headerBack {
-            HeaderBackChip(label: back.label, id: back.id, key: backKey) { dispatch(back.node, .click) }
+            let press = ButtonPress(node: back.node, dispatch: dispatch, form: nil)
+            HeaderBackChip(label: back.label, id: back.id, key: press.combo?.label ?? backKey, action: press.click)
+                .keyMonitor(active: press.combo != nil, handle: press.handle)
                 .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + (large ? theme.uiSize * 0.18 : 0) }
         }
     }
@@ -1356,6 +1358,7 @@ struct HeaderMoreMenu: View {
     var unseen = false
 
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.sduiClientAction) private var clientAction
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
 
@@ -1381,7 +1384,7 @@ struct HeaderMoreMenu: View {
 
     var body: some View {
         let presses = actions.map { node in
-            ButtonPress(node: node, dispatch: dispatch, form: form, open: form(of: node) == nil ? nil : { shown = node.id })
+            ButtonPress(node: node, dispatch: dispatch, form: form, open: form(of: node) == nil ? nil : { shown = node.id }, client: clientAction)
         }
         Group {
             if unseen {

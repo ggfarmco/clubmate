@@ -275,16 +275,21 @@ public struct SDUIHeaderBack: Sendable, Equatable {
     public let id: String
     public let label: String
     public let action: String
+    public let shortcut: String?
+    public let altShortcut: String?
 
     init?(_ value: JSONValue?) {
         guard let fields = value?.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue, let action = fields["action"]?.stringValue else { return nil }
         self.id = id
         self.label = label
         self.action = action
+        shortcut = fields["shortcut"]?.stringValue
+        altShortcut = fields["altShortcut"]?.stringValue
     }
 
     public var node: SDUINode {
-        SDUINode(type: "button", id: id, props: ["label": .string(label), "action": .string(action)])
+        let keys = ["shortcut": shortcut, "altShortcut": altShortcut].compactMapValues { $0.map(JSONValue.string) }
+        return SDUINode(type: "button", id: id, props: ["label": .string(label), "action": .string(action)].merging(keys) { own, _ in own })
     }
 }
 

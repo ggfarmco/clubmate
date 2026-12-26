@@ -117,6 +117,7 @@ type askState struct {
 	Reject   *askRejectState            `json:"reject,omitempty"`
 	Change   *askChangeState            `json:"change,omitempty"`
 	Toast    string                     `json:"toast,omitempty"`
+	Bar      bool                       `json:"bar,omitempty"`
 }
 
 type askRejectState struct {

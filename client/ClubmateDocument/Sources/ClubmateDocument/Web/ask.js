@@ -565,6 +565,13 @@
       root.style.setProperty('--top-h', topHeight());
       return;
     }
+    if (S.bar) {
+      put(top, S.status ? h('div', 'ask-status', S.status) : null, changeBanner());
+      top.hidden = !S.status && !S.change?.banner;
+      root.style.setProperty('--top-h', topHeight());
+      return;
+    }
+    top.hidden = false;
     const a = S.asides;
     const menuItems = S.menu ?? [];
     const row = h('div', 'ask-row',
@@ -1361,7 +1368,14 @@
 
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
   C.askMenu = (op) => {
-    if (!S || ro() || !(S.menu ?? []).some((item) => item.op === op)) return false;
+    if (!S) return false;
+    [...fields.keys()].forEach((key) => commit(key, false));
+    if (op === 'asideOpen') {
+      if (!S.asides?.next) return false;
+      emit({ op, session: S.asides.next });
+      return true;
+    }
+    if (ro() || !(S.menu ?? []).some((item) => item.op === op)) return false;
     menuAction(op);
     return true;
   };

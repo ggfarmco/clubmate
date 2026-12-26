@@ -236,7 +236,7 @@ func (a *app) flowFacts(ctx context.Context, id asking.FlowID, p asking.Pass, st
 		f.Land, f.Read = value.(landCommitsResult)
 	case st.Kind == flowAskDoc && !f.Session.rejected(st.Request):
 		var d *askDocState
-		if f.Doc, d, f.DocErr = a.askDocument(ctx, workspace, askNodeID(st.Session, st.Request), infos); d != nil {
+		if f.Doc, d, f.DocErr = a.askDocument(ctx, workspace, askNodeID(st.Session, st.Request), infos, false); d != nil {
 			f.DocTitle = d.Title
 		}
 	case st.Kind == flowOpenItems:

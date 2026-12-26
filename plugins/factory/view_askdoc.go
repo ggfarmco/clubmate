@@ -38,8 +38,7 @@ const (
 	docIcon     = "doc.text"
 	docLines    = 3
 
-	docBackLabel = "Back to the card"
-	docCrumb     = "Ask doc"
+	docCrumb = "Ask doc"
 )
 
 type askDocSeen struct {
@@ -129,15 +128,14 @@ func (a *app) docView(ws, id string, mac bool) sdui.Node {
 	if !ok || !found || !mac {
 		return sdui.Empty(textGone)
 	}
-	b, _ := a.store.board(ws, c.Board)
-	crumb := strings.Join([]string{b.Title, cardTitle(c), docCrumb}, " / ")
-	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(id+backSuffix, docBackLabel, "chevron.left"), actionBack), docBackKey), docOpenKey)
-	head := sdui.HStack(back, sdui.WithLines(sdui.MutedText(crumb), 1), sdui.Spacer())
+	back := sdui.HeaderBack{ID: id + backSuffix, Label: cardTitle(c), Action: actionBack}
 	a.ui.mu.Lock()
 	seen := a.ui.pages(ws).docs[id]
 	a.ui.mu.Unlock()
-	if seen.page.HTML == "" {
-		return sdui.VStack(head, sdui.Empty(cmp.Or(seen.err, textGone)))
+	head, err := agentsapi.AskDocHeader(id, back, seen.page.State)
+	if seen.page.HTML == "" || err != nil {
+		back.Shortcut, back.AltShortcut = docBackKey, docOpenKey
+		return sdui.VStack(sdui.Header(docCrumb, sdui.HeaderProps{Back: &back}), sdui.Empty(cmp.Or(seen.err, textGone)))
 	}
 	doc := sdui.Document(id, sdui.DocumentProps{HTML: seen.page.HTML, Path: cmp.Or(seen.page.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(seen.page.State), Action: actionAsk})
 	return pageKeys(id, docPageActions(), sdui.VStack(head, doc))
