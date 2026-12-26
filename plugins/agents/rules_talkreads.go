@@ -16,6 +16,7 @@ const (
 	sedAddress      = `(?:\d+|\$|/(?:[^/\[\\\n]|` + sedPart + `)*/)`
 	sedPart         = `\\[^\n]|\[\^?[\w .,-]+\]`
 	globChars       = "*?["
+	maxBraces       = 512
 )
 
 var (
@@ -31,21 +32,44 @@ var (
 	branchReads = []string{"-a", "-r", "-v", "-vv", "--all", "--remotes", "--list", "--show-current"}
 	findWrites  = []string{"-exec", "-ok", "-delete", "-fprint", "-fls"}
 	sedFlags    = []string{"-n", "-E", "-r", "-nE", "-En", "-nr", "-rn"}
-	awkWrites   = []string{">", "|", "system", "getline", "@"}
-	shellVars   = []string{"path", "fpath", "home", "ifs", "pager", "cdpath", "env", "shell", "zdotdir"}
-	shellVarsOf = []string{"git_", "dyld_", "ld_", "bash", "zsh", "xdg_", "ripgrep_", "less"}
+	shellVars   = []string{"path", "fpath", "home", "ifs", "pager", "cdpath", "env", "shell", "zdotdir", "argv", "nullcmd", "readnullcmd", "keyboard_hack", "stty", "tmpprefix"}
+	shellVarsOf = []string{"git_", "dyld_", "ld_", "bash", "zsh", "xdg_", "ripgrep_", "less", "hist", "module", "perl"}
 	secretFiles = []string{".env", ".env.*", "*.pem", "*.key", "*.p12", "*.p8", ".npmrc", ".netrc", ".pgpass", ".git-credentials", "credentials", "credentials.json", "id_rsa*", "id_ed25519*", "id_ecdsa*", ".ssh", ".gnupg", ".aws", ".kube", "keychains"}
 
 	secretNames = []string{".env", ".env.local", ".npmrc", ".netrc", ".pgpass", ".git-credentials", ".ssh", ".gnupg", ".aws", ".kube", "credentials", "credentials.json", "id_rsa", "id_ed25519", "id_ecdsa", "keychains"}
 
 	assignment = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 	variableOf = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?`)
+	plainEnv   = regexp.MustCompile(`^(LC_[A-Z]+|LANG|TZ|COLUMNS|NO_COLOR)$`)
+	zshOnly    = regexp.MustCompile(`\$\{?_|\$~|\(#`)
+	sliced     = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)(?:\[|:[A-Za-z&])`)
+	sedEscape  = regexp.MustCompile(`\\\$[A-Za-z0-9_{@*]`)
+	innerBrace = regexp.MustCompile(`\{([^{}]*)\}`)
+	awkWrites  = regexp.MustCompile(`[>|@]|` + aroundVars("system") + `|` + aroundVars("getline"))
+	secretName = regexp.MustCompile(`(?s)^(?:` + aroundVars(secretFiles...) + `)$`)
 	leadingVar = regexp.MustCompile(`^\$\{?[A-Za-z0-9_]+\}?`)
-	awkOption  = regexp.MustCompile(`^(\$[^A-Za-z0-9_{]|(\$\{?[A-Za-z0-9_]+\}?)+-)`)
+	awkOption  = regexp.MustCompile(`^(\$[^A-Za-z0-9_{]|(\$\{?[A-Za-z0-9_]+\}?)+(-|$))`)
 	plainParam = regexp.MustCompile(`\$\{[A-Za-z0-9_]+\}`)
 	xargsCount = regexp.MustCompile(`^(-0|-r|-n ?\d+|-I ?\{\})$`)
 	sedScript  = regexp.MustCompile(`^(?:\s*(?:` + sedAddress + `(?:,` + sedAddress + `)?)?\s*(?:!?[pdq=]|` + sedReplace("/") + `|` + sedReplace("|") + `|` + sedReplace("#") + `)\s*(?:;|$))+$`)
 )
+
+func aroundVars(names ...string) string {
+	const gap = `(?:\$(?:\{?\w+?\}?|[@*])?)*`
+	var out []string
+	for _, name := range names {
+		var b strings.Builder
+		for _, c := range name {
+			if c == '*' {
+				b.WriteString(`.*`)
+				continue
+			}
+			b.WriteString(gap + regexp.QuoteMeta(string(c)))
+		}
+		out = append(out, b.String()+gap)
+	}
+	return strings.Join(out, "|")
+}
 
 func sedReplace(mark string) string {
 	part := `(?:[^\[\\\n` + regexp.QuoteMeta(mark) + `]|` + sedPart + `)*`
@@ -81,12 +105,17 @@ func readsOnly(line string) bool {
 	if strings.ContainsFunc(line, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\t' }) {
 		return false
 	}
+	joined := strings.ReplaceAll(line, "\\\n", "")
 	commands, ok := bashcmd.Parse(line)
-	if !ok || len(commands) == 0 || strings.Contains(line, `$'\`) || strings.Contains(plainParam.ReplaceAllString(line, ""), "${") {
+	if !ok || len(commands) == 0 || zshOnly.MatchString(joined) || strings.Contains(plainParam.ReplaceAllString(joined, ""), "${") {
 		return false
 	}
 	writes, ok := bashcmd.Writes(line)
 	if !ok || slices.ContainsFunc(writes, func(to string) bool { return to != "/dev/null" && to != "&1" && to != "&2" }) {
+		return false
+	}
+	inputs, ansi, ok := bashcmd.Inputs(line)
+	if !ok || ansi || slices.ContainsFunc(inputs, secretWord) || closesInside(commands) {
 		return false
 	}
 	r := readCheck{set: map[string]bool{}}
@@ -95,7 +124,22 @@ func readsOnly(line string) bool {
 			return false
 		}
 	}
+	for _, m := range sliced.FindAllStringSubmatch(joined, -1) {
+		if r.set[m[1]] {
+			return false
+		}
+	}
 	return !slices.ContainsFunc(commands, func(c bashcmd.Command) bool { return !r.reads(c.Words) })
+}
+
+func closesInside(commands []bashcmd.Command) bool {
+	opens, closes := false, false
+	for _, c := range commands {
+		rest := bare(c.Words)
+		opens = opens || slices.Contains(c.Words[:len(c.Words)-len(rest)], "{")
+		closes = closes || len(rest) > 1 && slices.ContainsFunc(rest[1:], func(w string) bool { return strings.Count(w, "}") > strings.Count(w, "{") })
+	}
+	return opens && closes
 }
 
 type readCheck struct {
@@ -113,19 +157,16 @@ func bare(words []string) []string {
 // changes how other commands run or that could hide an option.
 func (r readCheck) assigns(words []string) bool {
 	words = bare(words)
-	if len(words) > 1 && words[0] == "for" {
-		values := words[2:]
-		if len(values) > 0 && values[0] == "in" {
-			values = values[1:]
-		}
-		return r.assign(words[1], values...)
+	if len(words) > 0 && words[0] == "for" {
+		return len(words) > 2 && words[2] == "in" && r.assign(words[1], words[3:]...)
 	}
+	command := slices.ContainsFunc(words, func(w string) bool { return !assignment.MatchString(w) })
 	for _, w := range words {
 		m := assignment.FindStringSubmatch(w)
 		if m == nil {
 			return true
 		}
-		if !r.assign(m[1], m[2]) {
+		if command && !plainEnv.MatchString(m[1]) || !r.assign(m[1], m[2]) {
 			return false
 		}
 	}
@@ -137,10 +178,11 @@ func (r readCheck) assign(name string, values ...string) bool {
 	if slices.Contains(shellVars, low) || slices.ContainsFunc(shellVarsOf, func(p string) bool { return strings.HasPrefix(low, p) }) {
 		return false
 	}
-	r.set[name] = true
-	return !slices.ContainsFunc(values, func(v string) bool {
-		return v == "" || strings.HasPrefix(v, "-") || strings.HasPrefix(v, "{") || strings.ContainsAny(v, " \t\n`\\") || strings.Contains(v, "$(")
+	hides := slices.ContainsFunc(values, func(v string) bool {
+		return v == "" || r.unclear(v) || strings.HasSuffix(v, "$") || strings.HasPrefix(v, "-") || strings.HasPrefix(v, "{") || strings.ContainsAny(v, " \t\n`\\") || strings.Contains(v, "$(")
 	})
+	r.set[name] = true
+	return !hides
 }
 
 func (r readCheck) reads(words []string) bool {
@@ -157,8 +199,10 @@ func (r readCheck) reads(words []string) bool {
 		return len(args) == 0
 	case slices.Contains(plainReads, name):
 		return true
+	case name == "printf" && len(args) > 0 && strings.ContainsAny(args[0][:min(1, len(args[0]))], "-${"):
+		return false
 	case name == "[" || name == "test" || name == "printf":
-		return !slices.ContainsFunc(args, func(a string) bool { return a == "-v" || expands(a) })
+		return !slices.ContainsFunc(args, func(a string) bool { return a == "-v" || expands(a) || strings.Contains(a, "$$") })
 	case name == "awk":
 		return r.awk(args)
 	case name == "sed":
@@ -184,8 +228,8 @@ func (r readCheck) reads(words []string) bool {
 	case "file":
 		return !slices.ContainsFunc(args, func(a string) bool { return short(a, "C") || strings.HasPrefix(a, "--c") })
 	case "uniq":
-		files := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return strings.HasPrefix(a, "-") && a != "-" })
-		return len(files) == 0 || len(files) == 1 && !strings.ContainsAny(files[0], globChars+"{$~")
+		file := slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") || a == "-" || a == "--" })
+		return file < 0 || file == len(args)-1 && !strings.ContainsAny(args[file], globChars+"{$~")
 	case "git":
 		return gitOnlyReads(args)
 	}
@@ -231,33 +275,49 @@ func short(word, letter string) bool {
 }
 
 func (r readCheck) usesSet(script string) bool {
-	return slices.ContainsFunc(variableOf.FindAllStringSubmatch(script, -1), func(m []string) bool { return r.set[m[1]] })
+	return slices.ContainsFunc(variableOf.FindAllStringSubmatch(script, -1), func(m []string) bool {
+		for name := range r.set {
+			if strings.HasPrefix(m[1], name) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func (r readCheck) awkProgram(word string) bool {
+	programs := spread(word)
+	if len(programs) == 0 || programs[0] == "" || strings.HasPrefix(programs[0], "-") || awkOption.MatchString(programs[0]) {
+		return false
+	}
+	return !expands(word) && !r.usesSet(word) && !slices.ContainsFunc(programs, awkWrites.MatchString)
 }
 
 func (r readCheck) awk(args []string) bool {
-	program := false
+	moves := func(a string) bool { return strings.ContainsAny(a, "$`*?") || len(spread(a)) != 1 }
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case program:
-			continue
 		case a == "-F" || a == "-v":
 			i++
-			if i >= len(args) || strings.Contains(args[i], "$") {
+			if i >= len(args) || moves(args[i]) {
 				return false
 			}
 		case strings.HasPrefix(a, "-F"):
-		case strings.HasPrefix(a, "-") || awkOption.MatchString(a) || expands(a) || r.usesSet(a) || slices.ContainsFunc(awkWrites, func(w string) bool { return strings.Contains(a, w) }):
-			return false
+			if moves(a) {
+				return false
+			}
 		default:
-			program = true
+			return !strings.HasPrefix(a, "-") && r.awkProgram(a)
 		}
 	}
-	return program
+	return false
 }
 
 func (r readCheck) sed(args []string) bool {
-	reads := func(script string) bool { return !r.usesSet(script) && sedScript.MatchString(script) }
+	reads := func(script string) bool {
+		return !expands(script) && slices.Equal(spread(script), []string{script}) && !r.usesSet(script) && !sedEscape.MatchString(script) && sedScript.MatchString(script)
+	}
 	script := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -300,7 +360,7 @@ func xargs(args []string) bool {
 func gitOnlyReads(args []string) bool {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		switch {
-		case args[0] == "-C" && len(args) > 1 && !strings.Contains(args[1], "$"):
+		case args[0] == "-C" && len(args) > 1 && !strings.ContainsAny(args[1], "${"+globChars):
 			args = args[2:]
 		case args[0] == "--no-pager" || args[0] == "-P":
 			args = args[1:]
@@ -331,17 +391,48 @@ func gitOnlyReads(args []string) bool {
 	})
 }
 
+func spread(word string) []string {
+	var out []string
+	todo := []string{word}
+	for range maxBraces {
+		if len(todo) == 0 {
+			return out
+		}
+		w := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		m := innerBrace.FindStringSubmatchIndex(w)
+		if m == nil {
+			out = append(out, w)
+			continue
+		}
+		list := strings.Split(w[m[2]:m[3]], ",")
+		if len(list) == 1 && strings.Contains(list[0], "..") {
+			list[0] = "*"
+		}
+		for _, one := range slices.Backward(list) {
+			todo = append(todo, w[:m[0]]+one+w[m[1]:])
+		}
+	}
+	return nil
+}
+
 func secretWord(word string) bool {
-	return slices.ContainsFunc(strings.FieldsFunc(strings.ToLower(word), func(r rune) bool { return strings.ContainsRune("/=: \n'\"", r) }), func(part string) bool {
+	word = strings.ToLower(word)
+	words := spread(word)
+	return len(words) == 0 || slices.ContainsFunc(append(words, word), secretPath)
+}
+
+func secretPath(word string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(word, func(r rune) bool { return strings.ContainsRune("/=: \n'\"", r) }), func(part string) bool {
 		if strings.HasPrefix(part, ".") && strings.ContainsAny(part[1:], "{$") {
 			return true
 		}
+		if secretName.MatchString(part) || len(part) > 2 && part[0] == '-' && secretName.MatchString(part[2:]) {
+			return true
+		}
 		// The shell expands a pattern later, so it is held against the names too.
-		glob := strings.ContainsAny(part, globChars) && strings.Trim(part, "*") != ""
-		return slices.ContainsFunc(secretFiles, func(name string) bool {
-			ok, _ := path.Match(name, part)
-			return ok
-		}) || glob && slices.ContainsFunc(secretNames, func(name string) bool {
+		part = variableOf.ReplaceAllString(part, "")
+		return strings.ContainsAny(part, globChars) && strings.Trim(part, "*") != "" && slices.ContainsFunc(secretNames, func(name string) bool {
 			ok, _ := path.Match(part, name)
 			return ok && (name[0] != '.' || part[0] == '.')
 		})

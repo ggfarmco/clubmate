@@ -56,6 +56,8 @@ type parser struct {
 	unread  bool
 	shell   error
 	writes  []string
+	inputs  []string
+	ansiAt  bool
 }
 
 type commandState struct {
@@ -94,6 +96,15 @@ func Writes(line string) ([]string, bool) {
 	return p.writes, !p.bad && !p.unread
 }
 
+func Inputs(line string) (targets []string, ansi, ok bool) {
+	if len(line) > maxLen {
+		return nil, false, false
+	}
+	p := &parser{src: line}
+	p.commands(0, 0)
+	return p.inputs, p.ansiAt, !p.bad && !p.unread
+}
+
 func (c *commandState) begin(i int) {
 	if !c.inWord {
 		c.inWord, c.wordAt = true, i
@@ -109,6 +120,8 @@ func (c *commandState) endWord() {
 		c.docs = append(c.docs, Heredoc{Op: hereString, Body: c.word.String(), At: c.wordAt})
 	case sinkWrite:
 		c.p.writes = append(c.p.writes, c.word.String())
+	case sinkDrop:
+		c.p.inputs = append(c.p.inputs, c.word.String())
 	case sinkWords:
 		w := c.word.String()
 		c.words = append(c.words, w)
@@ -463,6 +476,7 @@ func (p *parser) param(i int) int {
 }
 
 func (p *parser) ansi(i int, word *strings.Builder) int {
+	p.ansiAt = true
 	src := p.src
 	for i < len(src) {
 		switch src[i] {
@@ -558,6 +572,8 @@ func (p *parser) expandBody(i, end int) {
 	sub.expand(i, end)
 	p.out = append(p.out, sub.out...)
 	p.writes = append(p.writes, sub.writes...)
+	p.inputs = append(p.inputs, sub.inputs...)
+	p.ansiAt = p.ansiAt || sub.ansiAt
 	p.unread = p.unread || sub.bad || sub.unread
 }
 
