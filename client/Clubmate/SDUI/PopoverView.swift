@@ -105,6 +105,7 @@ struct SDUIPopoverView: View {
             .onChange(of: form) { installKeys() }
             .environment(\.sduiPopover, popover)
             .environment(\.sduiHang, 0)
+            .environment(\.sduiFlush, false)
             .padding(.horizontal, theme.gutter * 2)
             .frame(width: SDUIPopover.width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)

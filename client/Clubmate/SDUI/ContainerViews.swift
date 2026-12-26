@@ -105,6 +105,7 @@ struct StackNodeView: View {
             stack
                 .environment(\.sduiGutter, false)
                 .environment(\.theme, theme.withoutGutter())
+                .environment(\.sduiFlush, true)
                 .frame(maxWidth: theme.pageColumn, alignment: .leading)
                 .padding(.horizontal, theme.spacing.section)
                 .padding(.vertical, theme.spacing.l)
@@ -641,6 +642,7 @@ struct FormNodeView: View {
     @Environment(\.sduiGutter) private var gutter
     @Environment(\.sduiReading) private var reading
     @Environment(\.sduiInsetButtons) private var insetButtons
+    @Environment(\.sduiFlush) private var flush
     @Environment(\.formSheet) private var formSheet
 
     @Environment(\.focusRouter) private var router
@@ -654,7 +656,7 @@ struct FormNodeView: View {
 
     private var fold: FormFold? { FormFold(node.props["folded"]) }
 
-    private var gap: CGFloat { reading && fold == nil && node.bool("pinned") != true ? theme.spacing.l : theme.gutter }
+    private var gap: CGFloat { reading && fold == nil && node.bool("pinned") != true ? theme.spacing.l : (flush && !reading ? theme.withGutter() : theme).gutter }
 
     private var key: String? { node.id.map { CardVisit.without(dispatch.slot) + "|" + $0 } }
 
