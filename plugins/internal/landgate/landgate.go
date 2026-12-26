@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -136,20 +137,26 @@ func Match(pattern, name string) bool {
 }
 
 func matchParts(pattern, name []string) bool {
-	if len(pattern) == 0 {
-		return len(name) == 0
-	}
-	if pattern[0] == anyDepth {
-		for i := range len(name) + 1 {
-			if matchParts(pattern[1:], name[i:]) {
-				return true
-			}
+	p, n, deep, taken := 0, 0, -1, 0
+	for n < len(name) {
+		switch {
+		case p < len(pattern) && pattern[p] == anyDepth:
+			deep, taken = p, n
+			p++
+		case p < len(pattern) && matchPart(pattern[p], name[n]):
+			p++
+			n++
+		case deep >= 0:
+			taken++
+			p, n = deep+1, taken
+		default:
+			return false
 		}
-		return false
 	}
-	if len(name) == 0 {
-		return false
-	}
-	ok, _ := path.Match(pattern[0], name[0])
-	return ok && matchParts(pattern[1:], name[1:])
+	return !slices.ContainsFunc(pattern[p:], func(part string) bool { return part != anyDepth })
+}
+
+func matchPart(pattern, name string) bool {
+	ok, err := path.Match(pattern, name)
+	return err == nil && ok
 }

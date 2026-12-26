@@ -56,7 +56,7 @@ func (a *app) readPushRule(ctx context.Context, workspace string) (pushRuleReply
 	if err != nil {
 		return pushRuleReply{}, err
 	}
-	i := slices.IndexFunc(list, func(t pushTrigger) bool { return t.ID == id })
+	i := findPushTrigger(list, id)
 	if i < 0 {
 		return pushRuleReply{Missing: true}, nil
 	}
@@ -68,15 +68,14 @@ func (a *app) setPushRule(ctx context.Context, workspace string, on bool) (pushR
 	if err != nil {
 		return pushRuleReply{}, err
 	}
-	i := slices.IndexFunc(list, func(t pushTrigger) bool { return t.ID == id })
-	if i < 0 && !on {
-		return pushRuleReply{Missing: true}, nil
-	}
+	i := findPushTrigger(list, id)
 	if i < 0 {
-		i = slices.IndexFunc(list, func(t pushTrigger) bool { return t.CreatedBy == pushTriggerOwner && t.Name == pushTriggerName })
-		if i < 0 {
-			return pushRuleReply{On: true}, a.addPushTrigger(ctx, workspace)
+		if !on {
+			return pushRuleReply{Missing: true}, nil
 		}
+		return pushRuleReply{On: true}, a.addPushTrigger(ctx, workspace)
+	}
+	if list[i].ID != id {
 		if err := a.store.StorageSet(ctx, pushTriggerKey+workspace, list[i].ID); err != nil {
 			return pushRuleReply{}, err
 		}
@@ -90,6 +89,13 @@ func (a *app) setPushRule(ctx context.Context, workspace string, on bool) (pushR
 	}
 	_, err = a.runTriggers(ctx, command, workspace, triggerID{ID: list[i].ID})
 	return pushRuleReply{On: on}, err
+}
+
+func findPushTrigger(list []pushTrigger, marked string) int {
+	if i := slices.IndexFunc(list, func(t pushTrigger) bool { return t.ID == marked }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(list, func(t pushTrigger) bool { return t.CreatedBy == pushTriggerOwner && t.Name == pushTriggerName })
 }
 
 func (a *app) pushTriggers(ctx context.Context, workspace string) ([]pushTrigger, string, error) {

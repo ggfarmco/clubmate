@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -496,16 +497,52 @@ func (s *Store) loadMeta() (map[string]Meta, error) {
 	if err != nil {
 		return nil, err
 	}
-	metas := map[string]Meta{}
-	if err := json.Unmarshal(data, &metas); err != nil {
+	metas, ok := parseMeta(data)
+	if !ok {
 		return map[string]Meta{}, nil
 	}
 	return metas, nil
 }
 
+func parseMeta(data []byte) (map[string]Meta, bool) {
+	var metas map[string]Meta
+	err := json.Unmarshal(data, &metas)
+	return metas, err == nil && metas != nil
+}
+
+func (s *Store) keepBadMeta() error {
+	file := filepath.Join(s.p.Dir, metaFile)
+	data, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, ok := parseMeta(data); ok {
+		return nil
+	}
+	aside := file + ".corrupt"
+	for n := 2; ; n++ {
+		kept, err := os.ReadFile(aside)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && bytes.Equal(kept, data) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		aside = fmt.Sprintf("%s.corrupt.%d", file, n)
+	}
+	fmt.Fprintf(os.Stderr, "wiki: %s does not parse, kept as %s\n", file, aside)
+	return os.Rename(file, aside)
+}
+
 func (s *Store) saveMeta(metas map[string]Meta) error {
 	data, err := json.MarshalIndent(metas, "", "  ")
 	if err != nil {
+		return err
+	}
+	if err := s.keepBadMeta(); err != nil {
 		return err
 	}
 	return files.Replace(filepath.Join(s.p.Dir, metaFile), append(data, '\n'), 0o600)

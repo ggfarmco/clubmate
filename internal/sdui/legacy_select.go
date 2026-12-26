@@ -156,7 +156,7 @@ func (a *Adapter) rowChoiceLocked(u *legacyUnit, slot, nodeID, action string, va
 }
 
 func (a *Adapter) selectedLocked(ctx context.Context, u *legacyUnit, from string, detail ScreenRoute, list screenContent) string {
-	chosen := a.choiceLocked(ctx, u, from)
+	chosen, _ := a.choiceLocked(ctx, u, from)
 	if chosen != "" && (detail.Legacy.AnyRow || hasRow(list.tree, detail.ID, chosen)) {
 		return chosen
 	}
@@ -174,12 +174,13 @@ func (a *Adapter) paramsLocked(ctx context.Context, u *legacyUnit, def ScreenRou
 	if def.Legacy.From == "" {
 		return nil
 	}
-	return def.legacyParams(a.choiceLocked(ctx, u, def.Legacy.From))
+	chosen, _ := a.choiceLocked(ctx, u, def.Legacy.From)
+	return def.legacyParams(chosen)
 }
 
-func (a *Adapter) choiceLocked(ctx context.Context, u *legacyUnit, from string) string {
+func (a *Adapter) choiceLocked(ctx context.Context, u *legacyUnit, from string) (string, bool) {
 	if chosen, ok := u.chosen[from]; ok {
-		return chosen
+		return chosen, true
 	}
 	if a.kv == nil {
 		return a.inheritLocked(ctx, u, from)
@@ -187,7 +188,7 @@ func (a *Adapter) choiceLocked(ctx context.Context, u *legacyUnit, from string) 
 	raw, found, err := a.kv.Get(ctx, coreStorage, choiceKey(u.unitKey, from))
 	if err != nil {
 		a.logger.Warn("read legacy selection", "slot", from, "err", err)
-		return ""
+		return "", false
 	}
 	if !found {
 		return a.inheritLocked(ctx, u, from)
@@ -197,19 +198,21 @@ func (a *Adapter) choiceLocked(ctx context.Context, u *legacyUnit, from string) 
 		a.logger.Warn("legacy selection is not a string", "slot", from)
 	}
 	u.chosen[from] = chosen
-	return chosen
+	return chosen, true
 }
 
-func (a *Adapter) inheritLocked(ctx context.Context, u *legacyUnit, from string) string {
-	chosen := ""
+func (a *Adapter) inheritLocked(ctx context.Context, u *legacyUnit, from string) (string, bool) {
+	chosen, read := "", true
 	if u.viewer != "" {
 		shared := a.unit(u.workspace, "")
 		shared.mu.Lock()
-		chosen = a.choiceLocked(ctx, shared, from)
+		chosen, read = a.choiceLocked(ctx, shared, from)
 		shared.mu.Unlock()
 	}
-	u.chosen[from] = chosen
-	return chosen
+	if read {
+		u.chosen[from] = chosen
+	}
+	return chosen, read
 }
 
 func (a *Adapter) chooseLocked(ctx context.Context, u *legacyUnit, pairing int64, from, row string) error {

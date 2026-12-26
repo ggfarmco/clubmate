@@ -94,7 +94,7 @@ func (h *Host) Screen(route string, fn ScreenFunc) {
 	refs := s.matchLocked(func(ref screenRef) bool { return ref.route == route })
 	s.mu.Unlock()
 	for _, ref := range refs {
-		go h.renderScreen(s.ctx, ref)
+		go h.renderDetached(s.ctx, ref)
 	}
 }
 
@@ -171,7 +171,7 @@ func (rt *runtime) screenOpened(ctx context.Context, h *Host, req *jsonrpc2.Requ
 	}
 	s.open[ref] = &openScreen{req: ScreenRequest{WorkspaceID: ev.WorkspaceID, Route: ev.Route, Params: ev.Params, Viewer: ev.Viewer, Gen: ev.Gen}}
 	s.mu.Unlock()
-	go h.renderScreen(ctx, ref)
+	go h.renderDetached(ctx, ref)
 }
 
 func (rt *runtime) screenClosed(ctx context.Context, req *jsonrpc2.Request) {
@@ -192,6 +192,12 @@ func (rt *runtime) screenClosed(ctx context.Context, req *jsonrpc2.Request) {
 	s.mu.Unlock()
 	if fn != nil {
 		go fn(ctx, cur.req)
+	}
+}
+
+func (h *Host) renderDetached(ctx context.Context, ref screenRef) {
+	if err := h.renderScreen(ctx, ref); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, "plugin:", err)
 	}
 }
 
