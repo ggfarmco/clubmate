@@ -378,7 +378,8 @@
     const y = window.scrollY;
     hooks.beforeBody?.();
     doc.replaceChildren(...next.childNodes);
-    window.scrollTo(0, y);
+    place ??= Math.max(y, 0);
+    settle();
     errors.forEach((error) => (hooks.mermaidError ? hooks.mermaidError(error) : post({ type: 'mermaidError', index: error.index, message: error.message })));
     hooks.afterBody?.();
     height();
@@ -400,6 +401,7 @@
       decoded = decodeURIComponent(anchor);
     } catch {}
     const target = document.getElementById(anchor) ?? document.getElementById(decoded);
+    if (target) place = null;
     target?.scrollIntoView({ block: 'start' });
     return target != null;
   };

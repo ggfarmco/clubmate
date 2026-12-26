@@ -312,6 +312,7 @@ func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path st
 	defer s.mu.Unlock()
 	s.read(abs)
 	st := s.track(abs)
+	st.seen(src)
 	if err := d.ensureWatch(ctx, h, ws.ID, s); err != nil {
 		return nil, err
 	}

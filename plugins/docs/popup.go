@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"hash/crc32"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -36,6 +37,8 @@ type docState struct {
 	rev   int
 	shown int
 	sum   uint32
+	known bool
+	src   uint32
 }
 
 type entry struct {
@@ -236,9 +239,15 @@ func (d *docs) flush(workspaceID string) {
 	s.stop = nil
 	paths := slices.Sorted(maps.Keys(s.pending))
 	clear(s.pending)
+	s.mu.Unlock()
+	now := make(map[string]docState, len(paths))
+	for _, path := range paths {
+		now[path] = onDisk(path)
+	}
+	s.mu.Lock()
 	var bumped []bump
 	for _, path := range paths {
-		if st, ok := s.docs[path]; ok {
+		if st, ok := s.docs[path]; ok && st.changed(now[path]) {
 			st.rev++
 			bumped = append(bumped, bump{path: path, rev: st.rev, shown: len(s.stack) > 0 && s.top() == path})
 		}
@@ -307,6 +316,26 @@ func (s *space) track(path string) *docState {
 	return st
 }
 
+func onDisk(path string) docState {
+	var st docState
+	if _, src, err := load(path, func(string) bool { return true }); err == nil {
+		st.seen(src)
+	}
+	return st
+}
+
+func (st *docState) seen(src []byte) {
+	if !st.known {
+		st.known, st.src = true, crc32.ChecksumIEEE(src)
+	}
+}
+
+func (st *docState) changed(now docState) bool {
+	same := st.known && now.known && st.src == now.src
+	st.known, st.src = now.known, now.src
+	return !same
+}
+
 func (s *space) read(path string) {
 	s.reads = append(slices.DeleteFunc(s.reads, func(p string) bool { return p == path }), path)
 	if len(s.reads) > maxReads {
@@ -337,6 +366,7 @@ func (s *space) viewOf(src []byte, loadErr error, allow func(string) bool, refs 
 	st := s.track(path)
 	v := popupState{path: path, anchor: top.anchor, back: len(s.stack) > 1, gone: loadErr != nil, from: s.from}
 	if !v.gone {
+		st.seen(src)
 		doc, kind := render(src, path, allow, refs)
 		v.html = doc.HTML
 		st.drawn(v.html)

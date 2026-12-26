@@ -10,6 +10,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         var size: DocumentSize
     }
 
+    private struct Spot {
+        let path: String
+        let anchor: String?
+        let y: Double
+    }
+
     let webView: DocumentWKWebView
     let kind: DocumentKind
     var onLink: (DocumentLink) -> Void = { _ in }
@@ -42,6 +48,8 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     private var refills = false
     private var place: Double?
     private var placed = false
+    private var spot: Spot?
+    private static let placeScript = (try? String(contentsOf: DocumentPage.web.appendingPathComponent("place.js"), encoding: .utf8)) ?? ""
     private static let tapScript = "let start = null; addEventListener('touchstart', e => { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null }, { passive: true, capture: true }); addEventListener('touchend', e => { const s = start; start = null; const p = e.changedTouches[0]; if (!s || !p || Date.now() - s.t > 400 || Math.hypot(p.clientX - s.x, p.clientY - s.y) > 10) return; if (e.target.closest && e.target.closest('a, button, input, textarea, select, summary, label, img, svg, [onclick], [contenteditable]')) return; if (getSelection().toString()) return; window.webkit.messageHandlers.clubmateTap.postMessage(1) }, { passive: true, capture: true })"
     #if os(iOS)
     private var headerHost: UIHostingController<AnyView>?
@@ -75,6 +83,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             configuration.userContentController.add(MessageProxy(self), name: "clubmate")
         case .artifact:
             webView.uiDelegate = self
+            configuration.userContentController.add(MessageProxy(self), contentWorld: .defaultClient, name: "clubmatePlace")
         }
         installFind()
         #if os(iOS)
@@ -206,6 +215,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
 
     private func installFind() {
         webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.findScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        if kind == .artifact {
+            webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.placeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        }
         #if os(iOS)
         webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.tapScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         #endif
@@ -216,7 +228,9 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     }
 
     func close() {
-        if kind != .artifact {
+        if kind == .artifact {
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "clubmatePlace", contentWorld: .defaultClient)
+        } else {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "clubmate")
         }
         #if os(iOS)
@@ -290,12 +304,27 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             Self.prepare()
         }
         await scroll(to: request.content.anchor)
-        let start = placed ? nil : place
+        let start = place(in: request.content)
         placed = true
         place = nil
-        if kind != .artifact, onPlace != nil {
-            await call("window.clubmate.track(y)", ["y": start ?? NSNull()])
+        guard request.size == .fill else { return }
+        let y: Any = start ?? NSNull()
+        if kind == .artifact {
+            await call("clubmateTrack(y)", ["y": y], in: .defaultClient)
+        } else {
+            await call("window.clubmate.track(y)", ["y": y])
         }
+    }
+
+    private func place(in content: DocumentContent) -> Double? {
+        if let spot, spot.path == content.path, spot.anchor == content.anchor { return spot.y > 0 || spot.anchor != nil ? max(spot.y, 0) : nil }
+        return placed ? nil : place
+    }
+
+    private func moved(to y: Double) {
+        guard loading == nil, let content = shown?.content else { return }
+        spot = Spot(path: content.path, anchor: content.anchor, y: y)
+        onPlace?(y)
     }
 
     private func installTheme(_ theme: DocumentTheme) {
@@ -385,12 +414,16 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             onTextTap?()
             return
         }
+        if name == "clubmatePlace" {
+            if let y = body as? Double { moved(to: y) }
+            return
+        }
         guard let message = body as? [String: Any] else { return }
         switch message["type"] as? String {
         case "height":
             if let value = message["value"] as? Double { onHeight(CGFloat(value)) }
         case "scroll":
-            if let value = message["value"] as? Double { onPlace?(value) }
+            if let value = message["value"] as? Double { moved(to: value) }
         case "ask":
             if let event = message["event"], JSONSerialization.isValidJSONObject(event), let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]), let json = String(data: data, encoding: .utf8) {
                 onAsk?(json)

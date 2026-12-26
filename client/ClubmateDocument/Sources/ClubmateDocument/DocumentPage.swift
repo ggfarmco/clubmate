@@ -44,7 +44,7 @@ enum DocumentPage {
 
     static func update(old: DocumentContent?, new: DocumentContent) -> Update {
         guard let old, old.path == new.path, old.kind == new.kind else { return .load }
-        if old.rev != new.rev { return new.kind == .artifact ? .load : .replaceBody }
+        if old.rev != new.rev, old.html != new.html { return new.kind == .artifact ? .load : .replaceBody }
         if new.kind == .ask, old.ask != new.ask { return .setAsk }
         return new.anchor != nil && new.anchor != old.anchor ? .scroll : .none
     }
