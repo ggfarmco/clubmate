@@ -1288,7 +1288,7 @@ A UI event answers before the list is redrawn: the plugin runs the action, kicks
 
 ### Cards of the factory plugin
 
-An agent that wants a new board, or a change of a live board switched on, does not do it: the factory plugin runs `agents.plugin-ask` and the agents plugin opens a permission card on that session (`plugins/agents/pluginask.go`, the rules in `rules_pluginask.go`). It differs from an agent's own request in these points:
+An agent that wants a new board, a change of a live board switched on, or other fallbacks for the agents of the Factory team, does not do it: the factory plugin runs `agents.plugin-ask` and the agents plugin opens a permission card on that session (`plugins/agents/pluginask.go`, the rules in `rules_pluginask.go`). It differs from an agent's own request in these points:
 
 - **It holds no turn and is stored with the session** (`pluginAsks` of the record). The agent ends its turn; the card has no deadline and outlives a stopped turn, a closed agent process, an unloaded transcript and a restart of the plugin. The session needs you while the card is open, also while a turn runs, never closes on its own, and its end gives no second notification.
 - **Only you answer it**, on the Mac or the phone. `agents.permission` takes the answer only from the phone (`via` `remote`, no caller): a session, also a parent, voice and a call with no origin are refused, for "no" too. Bypass mode and AFK do not touch it, and `agents.wait` does not list it.

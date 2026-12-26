@@ -147,6 +147,7 @@ const (
 	FactoryDocShare         = "factory.doc-share"
 	FactoryEngineTake       = "factory.engine-take"
 	FactoryExport           = "factory.export"
+	FactoryFallbacksSet     = "factory.fallbacks-set"
 	FactoryFill             = "factory.fill"
 	FactoryGateAnswer       = "factory.gate-answer"
 	FactoryGiveBack         = "factory.give-back"
