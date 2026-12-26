@@ -182,6 +182,9 @@ func (a *app) openLongest(ctx context.Context, workspace string, place timesPlac
 		}
 		return openEntry{Open: openEntryTarget{Session: longest.Session, Entry: en.ID}}, nil
 	}
+	if pluginsdk.ViewerFrom(ctx) != "" {
+		return nil, nil
+	}
 	if err := a.anchorCall(workspace, s, longest.Call); err != nil {
 		return nil, err
 	}

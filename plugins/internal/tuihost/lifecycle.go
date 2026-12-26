@@ -123,7 +123,7 @@ func (o *Host[C, X]) Start(ctx context.Context, h *pluginsdk.Host, workspaceID, 
 }
 
 func (o *Host[C, X]) restore(ctx context.Context, h *pluginsdk.Host, workspaceID string, sessions []pluginsdk.Session) error {
-	if _, err := h.GetWorkspace(ctx, workspaceID); workspaceGone(err) {
+	if _, err := h.GetWorkspace(ctx, workspaceID); WorkspaceGone(err) {
 		return h.StorageDelete(ctx, instancesPrefix+workspaceID)
 	} else if err != nil {
 		return err

@@ -113,6 +113,7 @@ type rowTools struct {
 	nvim      map[string]string
 	terminals []contract.TerminalInstance
 	folders   []string
+	byReal    map[string]string
 	workspace string
 	built     map[string][]sdui.MenuEntry
 }

@@ -502,7 +502,7 @@ func (o *Host[C, X]) Quiet(err error) bool {
 	return errors.Is(err, ErrMissing) || errors.Is(err, ErrDeleted) || errors.Is(err, ErrStopping) || workspaceDeleting(err)
 }
 
-func workspaceGone(err error) bool {
+func WorkspaceGone(err error) bool {
 	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
 	return ok && rpcErr.Code == contract.CodeNotFound && contract.ReasonIn(rpcErr.Data) == contract.ReasonStale
 }

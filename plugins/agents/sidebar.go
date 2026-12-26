@@ -20,7 +20,6 @@ const (
 	groupPrefix  = "wt:"
 	expandPrefix = "s:"
 	closedKey    = "closed:"
-	serviceKey   = "service:"
 	pausedKey    = "paused:"
 	pausedTitle  = "paused until %s"
 	pausedWord   = "paused"
