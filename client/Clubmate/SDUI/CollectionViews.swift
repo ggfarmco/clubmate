@@ -589,6 +589,7 @@ struct TreeNodeView: View {
     @State private var selected: String?
     @State private var cursor: String?
     @State private var activated: String?
+    @State private var awaited: String?
     @State private var origin: String?
     @State private var leader = false
     @State private var ownScroll: ScrollViewProxy?
@@ -812,6 +813,7 @@ struct TreeNodeView: View {
         .onChange(of: current, initial: true) { _, value in
             guard value != selected else { return }
             selected = value
+            awaited = value.flatMap { id in rows.contains { $0.item.target == id } ? nil : id }
             if let value { scroller?.scrollTo(rowID(value), anchor: .center) }
         }
         .onFocusPending(router, initial: true) {
@@ -824,6 +826,11 @@ struct TreeNodeView: View {
         }
         .onChange(of: TreeCursor.rows(node.treeItems(), dock: dock).map(\.id)) { old, new in
             defer { activated = nil }
+            if let awaited, rows.contains(where: { $0.item.target == awaited }) {
+                self.awaited = nil
+                scroller?.scrollTo(rowID(awaited), anchor: .center)
+                return
+            }
             if let list = rows.first(where: { $0.item.opensList && $0.id == cursor }), old.contains(list.id), new.contains(list.id) {
                 scroller?.scrollTo(list.id, anchor: list.item.expanded ? .top : nil)
                 return

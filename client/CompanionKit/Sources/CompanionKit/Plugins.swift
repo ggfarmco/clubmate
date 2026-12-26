@@ -44,7 +44,7 @@ public enum BacklogPluginInfo {
 
 public enum DocsPluginInfo {
     public static let id = "docs"
-    public static let requiredCommands = [DocsCommand.list, DocsCommand.read]
+    public static let requiredCommands = [DocsCommand.list]
 }
 
 public enum MorePluginInfo {

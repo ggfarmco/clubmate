@@ -55,6 +55,9 @@ func (a *app) materialOpenCommand(ctx context.Context, cmd pluginsdk.CommandRun,
 	if i < 0 || items[i].entry == nil {
 		return nil, errMaterialGone
 	}
+	if cmd.Viewer != "" {
+		return nil, nil
+	}
 	a.anchorEntry(cmd.WorkspaceID, s, items[i].entry)
 	return nil, a.reveal(ctx, cmd.WorkspaceID, args.Session, a.openSession)
 }

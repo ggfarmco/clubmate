@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/sourcegraph/jsonrpc2"
 
@@ -70,6 +72,9 @@ func (s *Server) busMethods() map[string]handlerFunc {
 			return headResult{Seq: b.Head(), Oldest: oldest}, err
 		}),
 		"bus.subscribe": method(func(ctx context.Context, p contract.SubscribeParams) (contract.Subscription, error) {
+			if fromFar(ctx) && !slices.Contains(farTopics, p.Pattern) {
+				return contract.Subscription{}, fmt.Errorf("%w: topic %q is not open to another device", ErrDenied, p.Pattern)
+			}
 			sub, err := b.Subscribe(p.Pattern, p.After)
 			if err != nil {
 				return contract.Subscription{}, err
@@ -124,7 +129,7 @@ func forwardBus(ctx context.Context, conn *jsonrpc2.Conn, sub *bus.Subscription)
 					notifyDropped(ctx, conn, notifyBusClosed, sid, sub.Err())
 					return
 				}
-				if err := conn.Notify(ctx, notifyBusEvent, busEventParams{Subscription: sid, Event: e}); err != nil {
+				if !queueFrom(ctx).notify(ctx, done, conn, notifyBusEvent, busEventParams{Subscription: sid, Event: e}) {
 					return
 				}
 			}

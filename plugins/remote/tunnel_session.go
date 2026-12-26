@@ -82,6 +82,7 @@ type pushReply struct {
 
 type tunnelSession struct {
 	ch      *tunnel.Channel
+	born    time.Time
 	last    time.Time
 	reqs    map[string]context.CancelFunc
 	pairing bool
@@ -119,14 +120,23 @@ type tunnelWriter struct {
 	over   bool
 }
 
+type sink interface {
+	put(msgs ...[]byte) error
+	end(msgs ...[]byte)
+}
+
+type relaySink struct {
+	q   *pushQueue
+	run context.Context
+	mc  macConn
+	id  [tunnel.IDSize]byte
+}
+
 type streamWriter struct {
 	tunnelWriter
-	s       *sessions
-	run     context.Context
+	to      sink
 	ctx     context.Context
-	mc      macConn
 	ch      *tunnel.Channel
-	id      [tunnel.IDSize]byte
 	re      uint32
 	seq     uint32
 	started bool
@@ -170,7 +180,7 @@ func (s *sessions) add(id string, ch *tunnel.Channel, pairing bool) {
 	if len(s.byCh) >= maxSessions {
 		s.dropOldestLocked()
 	}
-	s.byCh[id] = &tunnelSession{ch: ch, last: s.now(), reqs: map[string]context.CancelFunc{}, streams: map[string]context.CancelFunc{}, pairing: pairing}
+	s.byCh[id] = &tunnelSession{ch: ch, born: s.now(), last: s.now(), reqs: map[string]context.CancelFunc{}, streams: map[string]context.CancelFunc{}, pairing: pairing}
 }
 
 func (s *sessions) dropOldestLocked() {
@@ -278,7 +288,7 @@ func (s *sessions) begin(ctx context.Context, f tunnel.ReqFrame) (*tunnel.Channe
 		return nil, nil, nil
 	}
 	t.last = s.now()
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(withLink(ctx, &link{ch: t.ch, born: t.born}))
 	if t.pairing {
 		mode := pairingOpen
 		if t.spent {
@@ -335,7 +345,7 @@ func (s *sessions) serve(ctx context.Context, mc macConn, f tunnel.ReqFrame) {
 		return
 	}
 	if f.Kind == kindStream {
-		w := &streamWriter{tunnelWriter: tunnelWriter{header: http.Header{}, max: maxBodyBytes}, s: s, run: ctx, ctx: rctx, mc: mc, ch: ch, id: id, re: re}
+		w := newStreamWriter(rctx, relaySink{q: s.pushes, run: ctx, mc: mc, id: id}, ch, re)
 		s.handler.ServeHTTP(w, req)
 		w.finish()
 		return
@@ -351,11 +361,11 @@ func (s *sessions) serve(ctx context.Context, mc macConn, f tunnel.ReqFrame) {
 	}
 	var sealed []byte
 	if !w.over {
-		sealed, err = s.seal(ch, tunnel.TypeReply, re, 0, tunnel.ReplyHead{Status: w.code(), Header: w.head()}, w.body.Bytes())
+		sealed, err = sealReply(ch, tunnel.TypeReply, re, 0, tunnel.ReplyHead{Status: w.code(), Header: w.head()}, w.body.Bytes())
 	}
 	if w.over || errors.Is(err, tunnel.ErrTooLarge) || len(sealed) > tunnelrelay.MaxBody {
 		logEvent("tunnel reply", "ch", logChannel(f.Ch), "err", errReplyLarge.Error())
-		sealed, err = s.seal(ch, tunnel.TypeReply, re, 0, tunnel.ReplyHead{Status: http.StatusRequestEntityTooLarge, Header: map[string]string{"Content-Type": jsonContentType}}, replyTooLargeBody)
+		sealed, err = sealReply(ch, tunnel.TypeReply, re, 0, tunnel.ReplyHead{Status: http.StatusRequestEntityTooLarge, Header: map[string]string{"Content-Type": jsonContentType}}, replyTooLargeBody)
 	}
 	if err != nil {
 		logEvent("tunnel reply", "ch", logChannel(f.Ch), "err", err.Error())
@@ -379,32 +389,40 @@ func (s *sessions) request(ctx context.Context, mc macConn, ch *tunnel.Channel, 
 	if err != nil {
 		return nil, 0, err
 	}
-	if m.Type != tunnel.TypeRequest {
-		return nil, 0, fmt.Errorf("%w: message type %d", errBadRequest, m.Type)
-	}
-	head, body, err := tunnel.Unpack(m, ch.Dict, maxBodyBytes+maxTunnelHead)
+	req, err := innerRequest(ctx, ch, m, relayAddrPrefix+ch.TicketHash)
 	if err != nil {
 		return nil, 0, err
 	}
+	if f.Kind == kindCall && (req.URL.Path == eventsPath || req.URL.Path == tunnel.StreamPath) {
+		return nil, 0, fmt.Errorf("%w: %s as a call", errBadRequest, req.URL.Path)
+	}
+	return req, m.Msg, nil
+}
+
+func innerRequest(ctx context.Context, ch *tunnel.Channel, m tunnel.Message, from string) (*http.Request, error) {
+	if m.Type != tunnel.TypeRequest {
+		return nil, fmt.Errorf("%w: message type %d", errBadRequest, m.Type)
+	}
+	head, body, err := tunnel.Unpack(m, ch.Dict, maxBodyBytes+maxTunnelHead)
+	if err != nil {
+		return nil, err
+	}
 	var rh tunnel.RequestHead
 	if err := json.Unmarshal(head, &rh); err != nil {
-		return nil, 0, fmt.Errorf("%w: head", errBadRequest)
+		return nil, fmt.Errorf("%w: head", errBadRequest)
 	}
 	if !strings.HasPrefix(rh.Path, "/") || strings.HasPrefix(rh.Path, "//") {
-		return nil, 0, fmt.Errorf("%w: path", errBadRequest)
+		return nil, fmt.Errorf("%w: path", errBadRequest)
 	}
 	req, err := http.NewRequestWithContext(ctx, rh.Method, "http://relay"+rh.Path, bytes.NewReader(body))
 	if err != nil {
-		return nil, 0, fmt.Errorf("%w: %w", errBadRequest, err)
-	}
-	if f.Kind == kindCall && req.URL.Path == eventsPath {
-		return nil, 0, fmt.Errorf("%w: %s as a call", errBadRequest, eventsPath)
+		return nil, fmt.Errorf("%w: %w", errBadRequest, err)
 	}
 	for k, v := range rh.Header {
 		req.Header.Set(k, v)
 	}
-	req.RemoteAddr = relayAddrPrefix + ch.TicketHash
-	return req, m.Msg, nil
+	req.RemoteAddr = from
+	return req, nil
 }
 
 func (s *sessions) pull(ctx context.Context, mc macConn, id string) ([]byte, error) {
@@ -426,16 +444,8 @@ func (s *sessions) pull(ctx context.Context, mc macConn, id string) ([]byte, err
 	return io.ReadAll(io.LimitReader(res.Body, tunnelrelay.MaxBody))
 }
 
-func (s *sessions) seal(ch *tunnel.Channel, t tunnel.Type, re, seq uint32, h tunnel.ReplyHead, body []byte) ([]byte, error) {
+func sealReply(ch *tunnel.Channel, t tunnel.Type, re, seq uint32, h tunnel.ReplyHead, body []byte) ([]byte, error) {
 	plain, flags, err := tunnel.PackReply(h, body, ch.Dict, true)
-	if err != nil {
-		return nil, err
-	}
-	return ch.SealAnswer(t, flags, re, seq, plain)
-}
-
-func sealPlain(ch *tunnel.Channel, t tunnel.Type, re, seq uint32, body []byte) ([]byte, error) {
-	plain, flags, err := tunnel.Pack(nil, body, ch.Dict, t == tunnel.TypeChunk)
 	if err != nil {
 		return nil, err
 	}
@@ -638,29 +648,29 @@ func (w *streamWriter) FlushError() error {
 		w.err = errReplyLarge
 		return w.err
 	}
-	var items []tunnel.PushItem
+	var items [][]byte
 	if !w.started {
 		w.started = true
-		head, err := w.s.seal(w.ch, tunnel.TypeReply, w.re, w.next(), tunnel.ReplyHead{Status: w.code(), Header: w.head()}, nil)
+		head, err := sealReply(w.ch, tunnel.TypeReply, w.re, w.next(), tunnel.ReplyHead{Status: w.code(), Header: w.head()}, nil)
 		if err != nil {
 			w.err = err
 			return err
 		}
-		items = append(items, w.item(head))
+		items = append(items, head)
 	}
 	if w.body.Len() > 0 {
-		chunk, err := sealPlain(w.ch, tunnel.TypeChunk, w.re, w.next(), w.body.Bytes())
+		chunk, err := w.ch.SealChunk(tunnel.TypeChunk, w.re, w.next(), w.body.Bytes())
 		w.body.Reset()
 		if err != nil {
 			w.err = err
 			return err
 		}
-		items = append(items, w.item(chunk))
+		items = append(items, chunk)
 	}
 	if len(items) == 0 {
 		return nil
 	}
-	w.err = w.s.pushes.add(w.run, w.mc, false, items...)
+	w.err = w.to.put(items...)
 	return w.err
 }
 
@@ -668,29 +678,29 @@ func (w *streamWriter) finish() {
 	if w.ctx.Err() != nil {
 		return
 	}
-	end := tunnel.PushItem{Kind: tunnel.PushEnd, ID: w.id}
 	if w.err != nil || w.over {
-		w.s.pushes.add(w.run, w.mc, true, end)
+		w.to.end()
 		return
 	}
-	var items []tunnel.PushItem
+	var items [][]byte
 	var last []byte
 	var err error
 	if !w.started {
-		last, err = w.s.seal(w.ch, tunnel.TypeReply, w.re, w.next(), tunnel.ReplyHead{Status: w.code(), Header: w.head()}, w.body.Bytes())
+		last, err = sealReply(w.ch, tunnel.TypeReply, w.re, w.next(), tunnel.ReplyHead{Status: w.code(), Header: w.head()}, w.body.Bytes())
 	} else if w.body.Len() > 0 {
-		last, err = sealPlain(w.ch, tunnel.TypeChunk, w.re, w.next(), w.body.Bytes())
+		last, err = w.ch.SealChunk(tunnel.TypeChunk, w.re, w.next(), w.body.Bytes())
 	}
 	if err == nil && last != nil {
-		items = append(items, w.item(last))
+		items = append(items, last)
 	}
+	var end []byte
 	if err == nil {
-		end.Data, err = sealPlain(w.ch, tunnel.TypeEnd, w.re, w.next(), nil)
+		end, err = w.ch.SealChunk(tunnel.TypeEnd, w.re, w.next(), nil)
 	}
 	if err != nil {
-		end.Data = nil
+		end = nil
 	}
-	w.s.pushes.add(w.run, w.mc, true, append(items, end)...)
+	w.to.end(append(items, end)...)
 }
 
 func (w *streamWriter) next() uint32 {
@@ -699,8 +709,28 @@ func (w *streamWriter) next() uint32 {
 	return n
 }
 
-func (w *streamWriter) item(data []byte) tunnel.PushItem {
-	return tunnel.PushItem{Kind: tunnel.PushData, ID: w.id, Data: data}
+func newStreamWriter(ctx context.Context, to sink, ch *tunnel.Channel, re uint32) *streamWriter {
+	return &streamWriter{tunnelWriter: tunnelWriter{header: http.Header{}, max: maxBodyBytes}, to: to, ctx: ctx, ch: ch, re: re}
+}
+
+func (r relaySink) put(msgs ...[]byte) error {
+	return r.q.add(r.run, r.mc, false, r.items(msgs)...)
+}
+
+func (r relaySink) end(msgs ...[]byte) {
+	end := tunnel.PushItem{Kind: tunnel.PushEnd, ID: r.id}
+	if n := len(msgs); n > 0 {
+		msgs, end.Data = msgs[:n-1], msgs[n-1]
+	}
+	_ = r.q.add(r.run, r.mc, true, append(r.items(msgs), end)...)
+}
+
+func (r relaySink) items(msgs [][]byte) []tunnel.PushItem {
+	out := make([]tunnel.PushItem, 0, len(msgs)+1)
+	for _, msg := range msgs {
+		out = append(out, tunnel.PushItem{Kind: tunnel.PushData, ID: r.id, Data: msg})
+	}
+	return out
 }
 
 func (w *tunnelWriter) Header() http.Header { return w.header }

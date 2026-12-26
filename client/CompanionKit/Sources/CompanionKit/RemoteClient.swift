@@ -1,56 +1,5 @@
 import Foundation
 
-public enum RemoteError: Error, Equatable, Sendable {
-    case unauthorized
-    case pairingFailed(String)
-    case server(code: String, message: String)
-    case http(Int)
-    case unreachable(String)
-    case notSent(String)
-    case badResponse
-    case hostNotAllowed
-    case relayRevoked
-
-    public static let unanswered = "The Mac did not answer. Tap again: it counts once."
-
-    public static func sendFailure(_ error: any Error) -> String {
-        switch error as? RemoteError {
-        case .server(_, let message)? where !message.isEmpty: message
-        case .unauthorized?, .relayRevoked?, .hostNotAllowed?: (error as? RemoteError)?.message ?? unanswered
-        default: unanswered
-        }
-    }
-
-    public static let relayRevokedMessage = "This phone's relay access was revoked: pair again."
-
-    public var message: String {
-        switch self {
-        case .unauthorized: "Access revoked — pair again."
-        case .pairingFailed(let message): message.isEmpty ? "Pairing failed. Ask Clubmate for a new code." : message
-        case .server(_, let message): message
-        case .http(let status): "The Mac answered with HTTP \(status)."
-        case .unreachable(let message), .notSent(let message): message
-        case .badResponse: "The Mac sent a response this app doesn't understand."
-        case .hostNotAllowed: "None of this Mac's addresses is on your Tailscale network."
-        case .relayRevoked: RemoteError.relayRevokedMessage
-        }
-    }
-}
-
-public struct ComputerInfo: Codable, Sendable, Equatable {
-    public let id: String
-    public let name: String
-    public let colour: String?
-    public let model: String?
-
-    public init(id: String, name: String, colour: String? = nil, model: String? = nil) {
-        self.id = id
-        self.name = name
-        self.colour = colour
-        self.model = model
-    }
-}
-
 public struct PhoneApp: Sendable, Equatable {
     public static let features = ["enumFallback", "voiceMode", "opensPages"]
     public static let current = PhoneApp(
@@ -213,6 +162,12 @@ public enum EventStreamItem: Sendable, Equatable {
     case reset(Int)
 }
 
+struct PairFailure: Error {
+    let cause: any Error
+    /// The Mac surely did not replace the token of this device.
+    let isUnchanged: Bool
+}
+
 public struct PairResult: Sendable, Equatable {
     public let token: String
     public let relayTicket: String?
@@ -271,6 +226,15 @@ public actor RemoteClient {
     public static let pairingTicketMessage = "The relay refused this pairing code. Show a new pairing code on the Mac and scan it again."
 
     public static func pair(_ link: PairingLink, device: DeviceIdentity, transport: any HTTPTransport, policy: HostPolicy = .tailnet, now: Date = .now) async throws -> PairResult {
+        var isUnchanged = true
+        do {
+            return try await pair(link, device: device, transport: transport, policy: policy, now: now, isUnchanged: &isUnchanged)
+        } catch {
+            throw PairFailure(cause: error, isUnchanged: isUnchanged)
+        }
+    }
+
+    private static func pair(_ link: PairingLink, device: DeviceIdentity, transport: any HTTPTransport, policy: HostPolicy, now: Date, isUnchanged: inout Bool) async throws -> PairResult {
         let body = try JSONEncoder().encode(PairRequest(code: link.code, device: PairDevice(id: device.id, name: device.name, model: device.model)))
         let relay = link.relay.flatMap { route in
             route.macKey.flatMap { key in link.pairingTicket.map { (route, key, $0) } }
@@ -281,14 +245,19 @@ public actor RemoteClient {
         if !tailnet.isEmpty || relay == nil {
             let client = RemoteClient(hosts: tailnet, port: link.port, token: nil, transport: transport, policy: policy)
             do {
-                let (data, response, host) = try await client.exchange(path: "/v1/pair", method: "POST", body: body, probe: true, quick: relay != nil)
+                let (data, response, host) = try await client.exchange(path: pairPath, method: "POST", body: body, probe: true, quick: relay != nil)
                 answer = (data, response, host)
+                isUnchanged = await !client.isUnanswered
             } catch let error as RemoteError where relay != nil {
+                isUnchanged = await !client.isUnanswered
                 switch error {
                 case .notSent, .hostNotAllowed: break
                 case .unreachable: mayHavePaired = true
                 default: throw error
                 }
+            } catch {
+                isUnchanged = await !client.isUnanswered
+                throw error
             }
         }
         if answer == nil, case let (route, key, ticket)? = relay {
@@ -296,13 +265,17 @@ public actor RemoteClient {
             let tunnel = TunnelTransport(relay: route.url, macKey: key, ticket: ticket, outer: transport)
             let client = RemoteClient(route: .relay(tunnel, computer: link.computerID), token: nil, transport: transport, policy: policy)
             do {
-                let (data, response, _) = try await client.exchange(path: "/v1/pair", method: "POST", body: body, probe: true)
+                let (data, response, _) = try await client.exchange(path: pairPath, method: "POST", body: body, probe: true)
                 answer = (data, response, nil)
-            } catch RemoteError.relayRevoked {
+                if await tunnel.calls > 1 { isUnchanged = false }
+            } catch {
+                if await tunnel.calls > 0 { isUnchanged = false }
+                guard error as? RemoteError == .relayRevoked else { throw error }
                 throw RemoteError.pairingFailed(mayHavePaired ? mayHavePairedMessage : pairingTicketMessage)
             }
         }
         guard case let (data, response, host)? = answer else { throw RemoteError.hostNotAllowed }
+        if ![400, 403].contains(response.statusCode) { isUnchanged = false }
         switch response.statusCode {
         case 200:
             guard let reply = try? JSONDecoder.clubmate.decode(PairReply.self, from: data) else { throw RemoteError.badResponse }
@@ -419,6 +392,7 @@ public actor RemoteClient {
     public func events(after seq: Int?, probe: Bool = false, trace: HostTrace? = nil) async throws -> AsyncThrowingStream<EventStreamItem, any Error> {
         var (response, chunks): (HTTPURLResponse?, AsyncThrowingStream<Data, any Error>?) = (nil, nil)
         var lastError: (any Error)?
+        guard token != nil else { throw Self.noKey }
         for host in orderedHosts() {
             var request = URLRequest(url: try url(host: host, path: "/v1/events", query: probe ? "probe=1" : nil), timeoutInterval: Self.streamIdleTimeout)
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -483,8 +457,16 @@ public actor RemoteClient {
         }
     }
 
+    /// A request can have reached the Mac, and no answer came to it.
+    private(set) var isUnanswered = false
+
+    private static let pairPath = "/v1/pair"
+    /// Without a token the Mac answers as to a revoked one, so it is not asked.
+    private static let noKey = RemoteError.notSent("This device can't use its access key.")
+
     private func exchange(path: String, method: String, body: Data, probe: Bool = false, quick: Bool = false, timeout rpc: TimeInterval = rpcTimeout, trace: HostTrace? = nil) async throws -> (Data, HTTPURLResponse, String) {
         var lastError: (any Error)?
+        guard token != nil || path == Self.pairPath else { throw Self.noKey }
         var reached = false
         let hosts = orderedHosts()
         for (index, host) in hosts.enumerated() {
@@ -503,7 +485,7 @@ public actor RemoteClient {
             } catch {
                 trace?.add(Self.tried(label(host), since: started, error: error))
                 lastError = error
-                if !Self.unsent(error) { reached = true }
+                if !Self.unsent(error) { (reached, isUnanswered) = (true, true) }
                 guard canFallBack(error, probe: probe) else { throw Self.mapped(error, reached: reached) }
             }
         }
@@ -634,4 +616,13 @@ private struct Envelope<Result: Decodable>: Decodable {
 
     let result: Result?
     let error: Failure?
+}
+
+extension RemoteClient.Route {
+    public var path: NetworkPath {
+        switch self {
+        case .tailnet: .tailnet
+        case .relay: .relay
+        }
+    }
 }

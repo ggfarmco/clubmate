@@ -233,65 +233,36 @@ struct QueuedLine: View {
     var sendAgain: (() -> Void)? = nil
     var report: (() -> Void)? = nil
     let remove: () -> Void
+    @Environment(CompanionModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: item.attempted || item.failure != nil ? "exclamationmark.circle" : "clock")
-                .foregroundStyle(Color.captionInk)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(waiting && item.kind == .command ? item.line(queued: item.title) : item.line(queued: queuedLine))
-                    .font(.subheadline.weight(.semibold))
-                Group {
-                    if waiting {
-                        Text("\(item.kind == .command ? queuedLine : item.title) · ") + Text(item.at, format: .relative(presentation: .named))
-                    } else {
-                        Text(item.detail)
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(Color.captionInk)
-                .lineLimit(2)
-                if item.failure != nil, let change = item.change {
-                    Text(change)
-                        .font(.footnote)
-                        .accessibilityIdentifier("queuedChange")
-                }
-                if item.failure != nil, let text = item.text {
-                    Text(text)
-                        .font(.footnote)
-                        .lineLimit(6)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("queuedText")
-                }
-                if resend != nil || (report != nil && item.canDismiss) {
-                    HStack(spacing: 20) {
-                        if let resend {
-                            Button("Send again", action: resend)
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        if let report {
-                            Button("Report…", action: report)
-                                .font(.subheadline)
-                                .accessibilityIdentifier("queued.report")
-                        }
-                        Button("Dismiss", action: remove)
-                            .font(.subheadline)
-                            .tint(Color.captionInk)
-                            .accessibilityIdentifier("queued.dismiss")
-                    }
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: 44)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if resend == nil, !(report != nil && item.canDismiss), item.canUndo || item.canDismiss {
-                Button(item.canUndo ? "Undo" : "Dismiss", action: remove)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-            }
+        TimelineView(.periodic(from: .now, by: 10)) { time in
+            QueueRowLayout(
+                icon: item.attempted || item.failure != nil ? "exclamationmark.circle" : "clock",
+                ink: item.failure == nil ? .captionInk : .warningInk,
+                title: item.line(queued: waiting && item.kind == .command ? item.title : queuedLine),
+                line: waiting ? "\(item.kind == .command ? queuedLine : item.title) · \(OutboxWords.ago(item.at, now: time.date))" : item.detail(on: computer),
+                details: item.failure == nil ? [] : [item.change].compactMap(\.self),
+                text: item.failure == nil ? nil : item.text,
+                buttons: buttons
+            )
         }
-        .accessibilityElement(children: .contain)
+    }
+
+    private var buttons: [QueueButton] {
+        if item.canUndo { return [QueueButton(title: OutboxWords.undo, run: remove)] }
+        guard item.canDismiss || resend != nil else { return [] }
+        let copied = item.failure == nil ? nil : item.text
+        return [
+            copied.map { text in QueueButton(title: OutboxWords.copy) { UIPasteboard.general.string = text } },
+            resend.map { QueueButton(title: OutboxWords.sendAgain, run: $0) },
+            report.map { QueueButton(title: OutboxWords.report, run: $0) },
+            QueueButton(title: OutboxWords.dismiss, isQuiet: true, run: remove),
+        ].compactMap(\.self)
+    }
+
+    private var computer: String {
+        model.connection(item.computer)?.computer.name ?? "the Mac"
     }
 
     private var waiting: Bool {
@@ -834,7 +805,7 @@ struct QueueNoteRow: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(alignment: note.detail == nil ? .top : .center, spacing: 10) {
+        HStack(spacing: 10) {
             Image(systemName: note.done == true ? "checkmark.circle" : "exclamationmark.circle")
                 .foregroundStyle(note.done == true ? Color.successInk : Color.captionInk)
             if let detail = note.detail {
@@ -853,6 +824,7 @@ struct QueueNoteRow: View {
             } else {
                 Text(note.text)
                     .font(.footnote)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button(action: dismiss) {
@@ -948,48 +920,5 @@ struct PendingRepoRow: View {
         .padding(.leading, 24)
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct QueueSection: View {
-    @Environment(CompanionModel.self) private var model
-    @Environment(AppNavigation.self) private var navigation
-    @Binding var failure: String?
-
-    var body: some View {
-        let queue = model.queue
-        if !queue.items.isEmpty || !queue.notes.isEmpty {
-            if !queue.items.isEmpty {
-                Section("Queued") {
-                    ForEach(queue.items) { item in
-                        QueuedLine(item: item, queuedLine: model.connection(item.computer)?.queuedLine ?? "Queued", sendAgain: sendAgain(item), report: report(item)) {
-                            queue.cancel(item)
-                        }
-                        .columnRow()
-                    }
-                }
-            }
-            ForEach(queue.notes) { note in
-                Section {
-                    QueueNoteRow(note: note) { queue.dismiss(note) }
-                        .listRowInsets(EdgeInsets())
-                        .columnRow()
-                }
-            }
-        }
-    }
-
-    private func report(_ item: QueuedAction) -> (() -> Void)? {
-        guard item.kind != .report, item.failure != nil || item.mayHaveRun else { return nil }
-        return { navigation.reportSheet = ReportSheet(computer: item.computer, about: item.line(queued: item.title) + " · " + item.detail) }
-    }
-
-    private func sendAgain(_ item: QueuedAction) -> (() -> Void)? {
-        guard item.canResend else { return nil }
-        if item.kind == .report {
-            return { attempt($failure) { try model.resendReport(item) } }
-        }
-        guard let store = model.backlog(computer: item.computer, workspace: item.workspace) else { return nil }
-        return { attempt($failure) { try await store.sendAgain(item) } }
     }
 }

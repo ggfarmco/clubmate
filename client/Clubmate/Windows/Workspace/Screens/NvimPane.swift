@@ -10,12 +10,17 @@ struct NvimPane: View {
 
     @State private var asked = false
     @FocusState private var focused: Bool
+    @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.focusRouter) private var router
     @Environment(\.surfaceDeck) private var deck
 
     private var instance: NvimInstance? {
         NvimInstances.find(root, in: store.nvims ?? [])
+    }
+
+    private var session: WorkspaceSession? {
+        app.sessions.existing(store.workspaceID)
     }
 
     private var loaded: Bool {
@@ -32,7 +37,7 @@ struct NvimPane: View {
             if let surface {
                 SurfaceHost(sessionID: surface, slot: slot)
             } else if loaded {
-                PaneStateView(icon: "chevron.left.forwardslash.chevron.right", text: text, action: action, running: instance?.state == "starting", failed: instance?.state == "exited", keyed: keyed && store.popup == nil, act: start)
+                PaneStateView(icon: "chevron.left.forwardslash.chevron.right", text: text, action: action, running: instance?.state == "starting", failed: instance?.state == "exited", keyed: keyed && session?.popup == nil, act: start)
                     .focusable()
                     .focusEffectDisabled()
                     .focused($focused)
@@ -46,6 +51,9 @@ struct NvimPane: View {
         .onFocusPending(router, initial: true) { claim() }
         .onChange(of: surface) { claim() }
         .onChange(of: loaded) { claim() }
+        .onChange(of: session?.worktrees.worktree(at: root)?.id, initial: true) {
+            if let session, let tree = session.worktrees.worktree(at: root) { session.showsRoot(tree) }
+        }
         .task {
             if store.nvims == nil { await store.loadNvims() }
             asked = true

@@ -152,6 +152,7 @@ struct SessionListView: View {
     let context: PluginContext
     let store: AgentsStore
     @State private var unfolded: Set<SessionGroup> = []
+    @State private var failure: String?
 
     var body: some View {
         List(selection: selection) {
@@ -169,7 +170,7 @@ struct SessionListView: View {
                 if !store.pendingCreates.isEmpty {
                     Section("Starting") {
                         ForEach(store.pendingCreates) { item in
-                            QueuedLine(item: item, queuedLine: context.connection.queuedLine) { store.queue?.cancel(item) }
+                            QueuedLine(item: item, queuedLine: context.connection.queuedLine) { attempt($failure) { try store.queue?.cancel(item) } }
                                 .selectionDisabled()
                                 .columnRow()
                         }
@@ -190,6 +191,7 @@ struct SessionListView: View {
             }
         }
         .columnList()
+        .actionFailure($failure)
         .tabSearch(.agents, text: Bindable(store).searchQuery, prompt: "Search sessions")
         .overlay {
             if !store.loaded {
@@ -852,30 +854,6 @@ struct Tag: View {
     }
 }
 
-struct ConnectionBanner: View {
-    let connection: ComputerConnection
-
-    var body: some View {
-        Button {
-            connection.reconnectNow()
-        } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(connection.state.label)
-                        .foregroundStyle(connection.state == .connecting ? Color.captionInk : Color.primary)
-                    if let detail = connection.offlineDetail {
-                        Text(detail).font(.footnote).foregroundStyle(Color.captionInk)
-                    }
-                }
-            } icon: {
-                Image(systemName: connection.state == .unauthorized ? "lock.slash" : "wifi.slash")
-                    .foregroundStyle(Color.captionInk)
-            }
-        }
-        .disabled(connection.state == .connecting)
-    }
-}
-
 struct ListAgeSection: View {
     let line: (Date) -> String?
     @State private var now = Date.now
@@ -903,9 +881,9 @@ struct ConnectionUnavailableView: View {
         switch connection.state {
         case .unauthorized:
             ContentUnavailableView {
-                Label("Access Revoked", systemImage: "lock.slash")
+                Label(connection.revokedBy == nil ? "Pairing Lost" : "Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text("\(connection.computer.name) no longer accepts this phone. Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
+                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this phone.") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)

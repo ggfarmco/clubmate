@@ -58,6 +58,7 @@ struct SessionDetailView: View {
     @State private var fold = ResultFold()
     @State private var loadsSeen: Int?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(ClientHost.self) private var host
 
     private static let pairedWidth = 520.0
     private static let entryWait = Duration.seconds(10)
@@ -258,7 +259,7 @@ struct SessionDetailView: View {
                         }
                         .equatable()
                     }
-                    if let session, !session.isClosed, !session.docsWaiting.isEmpty, context.connection.supports(DocsCommand.read) {
+                    if let session, !session.isClosed, !session.docsWaiting.isEmpty {
                         WaitingDocs(cards: session.docsWaiting) { card in openWaiting(card) }
                             .id("docs.waiting")
                     }
@@ -448,7 +449,7 @@ struct SessionDetailView: View {
                     }
                     if let queued, queued.kind != .connect {
                         QueuedLine(item: queued, queuedLine: context.connection.queuedLine) {
-                            store.queue?.cancel(queued)
+                            attempt($failure) { try store.queue?.cancel(queued) }
                         }
                         .padding(12)
                         .background(Color.surface1, in: .rect(cornerRadius: 20))
@@ -514,7 +515,7 @@ struct SessionDetailView: View {
                                         withAnimation { answeredElsewhere += 1 }
                                     }
                                 } undo: {
-                                    if let queued { store.queue?.cancel(queued) }
+                                    if let queued { attempt($failure) { try store.queue?.cancel(queued) } }
                                 }
                                 .id(card.request)
                             case .land(let card) where card.choice:
@@ -1061,7 +1062,7 @@ struct SessionDetailView: View {
     }
 
     private var docsList: DocsListStore? {
-        guard context.connection.supports(DocsCommand.list), context.connection.supports(DocsCommand.read) else { return nil }
+        guard context.connection.supports(DocsCommand.list) else { return nil }
         return context.model.docs(computer: context.connection.computer.id, workspace: store.workspace, session: sessionID)
     }
 
@@ -1070,9 +1071,8 @@ struct SessionDetailView: View {
         return AskDocAct(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/act") { request, action in askAct(request, action) }
     }
 
-    private var docOpener: Opener? {
-        guard context.connection.supports(DocsCommand.read) else { return nil }
-        return Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { path in open(doc: path) }
+    private var docOpener: Opener {
+        Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { path in open(doc: path) }
     }
 
     private var hasFactory: Bool {
@@ -1135,8 +1135,8 @@ struct SessionDetailView: View {
         Group {
             switch card.subject {
             case .task(let task):
-                if let backlog = context.model.backlog(computer: context.connection.computer.id, workspace: store.workspace) {
-                    TaskAgreedCard(discussion: task, space: card.space, folded: folded, context: context, store: backlog) {
+                if let screens = host.screens(WorkspaceKey(computer: context.connection.computer.id, workspace: store.workspace)) {
+                    TaskAgreedCard(discussion: task, space: card.space, folded: folded, context: context, screens: screens) {
                         context.navigation.reach(.task(task.task), from: context.navigation.origin())
                     }
                 }
@@ -1227,7 +1227,7 @@ struct SessionDetailView: View {
 
     private func open(doc path: String) {
         store.dismissOpenedDoc(sessionID)
-        let (file, anchor) = DocsStore.split(path)
+        let (file, anchor) = DocLink.split(path)
         navigation.openLink(file, anchor: anchor, from: navigation.origin())
     }
 

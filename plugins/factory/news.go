@@ -286,7 +286,7 @@ func awayActCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, errAwayDoor
 	}
 	user := cmd
-	user.Via = ""
+	user.Via, user.Through, user.By = "", "", pluginsdk.Subject{}
 	ws := cmd.WorkspaceID
 	c, ok := a.store.card(ws, args.Card)
 	if !ok {

@@ -33,6 +33,7 @@ import (
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/agents/internal/selfrepo"
+	"clubmate/plugins/agents/internal/starts"
 	"clubmate/plugins/agents/internal/textsearch"
 	"clubmate/plugins/agents/internal/uistate"
 	"clubmate/plugins/internal/agentsapi"
@@ -42,7 +43,6 @@ import (
 	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/secretsapi"
-	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
@@ -125,6 +125,7 @@ type app struct {
 	taskLookups taskLookups
 	openWake    chan struct{}
 	inbox       inboxMemo
+	starts      starts.Book
 
 	spawnMu        sync.Mutex
 	hubMu          sync.Mutex
@@ -269,6 +270,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.notes = newNotifier(h, a.stateDir)
 	a.notes.news = a.news
 	a.notes.above = a.ancestors
+	a.notes.saved = func(s *session) {
+		a.makeStartWorktree(s)
+		s.changed(changeStatus, false)
+		logError("send the first prompt", a.submit(s, nil))
+	}
 	a.catalog = newCatalog(a.stateDir)
 	a.sendHold = envDelay(sendHoldEnv, 0)
 	a.attachHold = envDelay(attachHoldEnv, 0)
@@ -307,6 +313,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.wikiPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == wikiSection })
 	a.factoryPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == factorySection })
 	done("settings")
+	if err := a.starts.Load(ctx, h, time.Now()); err != nil {
+		return err
+	}
 	recs, err := loadRecords(ctx, h)
 	if err != nil {
 		return err
@@ -316,7 +325,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	cut := map[*session]string{}
-	var left []*session
+	var left, making []*session
 	for _, rec := range recs {
 		if !busy(rec.Status) {
 			rec.Held = nil
@@ -335,7 +344,14 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		owed := rec.TurnsOwed
 		rec.TurnsOwed = nil
 		gaveUp := rec.Status == statusError && !rec.waitsToContinue() && rec.giveUp()
-		s := a.addSession(rec, false, nil)
+		var ready *setup
+		if rec.Making != nil && !rec.closed() {
+			ready = newSetup(*rec.Making)
+		}
+		s := a.addSession(rec, false, ready)
+		if ready != nil {
+			making = append(making, s)
+		}
 		if gaveUp {
 			a.notes.mark(s, changeUpdate, true)
 		}
@@ -354,6 +370,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			stored := slices.Clone(queue)
 			queue, unsent = restoredQueue(a.stateDir, rec.ID, queue)
 			s.restoreQueue(queue)
+			if rec.BacklogTask != 0 && rec.Turns == 0 && !stale && len(queue) > 0 {
+				cut[s] = ""
+			}
 			if s.settleDelivered(stored, queue) {
 				a.notes.mark(s, changeStatus, true)
 			}
@@ -422,7 +441,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, editorapi.TopicFile+","+editorapi.TopicChanged, ready.Seq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, currentReviewTopic+","+wikiapi.TopicPage, 0); err != nil {
+	if _, err := h.Subscribe(ctx, currentReviewTopic, 0); err != nil {
 		return err
 	}
 	if _, err := h.Subscribe(ctx, nvimInstancesTopic+","+terminalInstancesTopic, 0); err != nil {
@@ -499,6 +518,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.roundResetLoop(a.roundAfter)
 	a.settleAllGatedDocs()
 	go a.openAllOnSelect()
+	for _, s := range making {
+		a.makeStartWorktree(s)
+	}
 	go func() {
 		a.closeGone(context.WithoutCancel(ctx), left)
 		a.continueCutOff(cut)
@@ -610,11 +632,6 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		var c editorapi.CurrentReview
 		if json.Unmarshal(ev.Payload, &c) == nil && a.setCurrentReview(c) {
 			a.kick(c.WorkspaceID)
-		}
-	case wikiapi.TopicPage:
-		var p wikiapi.Page
-		if json.Unmarshal(ev.Payload, &p) == nil && a.setWikiPage(p) {
-			a.kick(p.Workspace)
 		}
 	case editorapi.TopicReview:
 		if ws, people, ok := a.reviews.apply(ev.Payload); ok {

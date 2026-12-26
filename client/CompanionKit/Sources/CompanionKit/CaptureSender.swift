@@ -19,6 +19,15 @@ public final class CaptureSender {
     @ObservationIgnored private let flush: @MainActor () -> Void
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var pushing = false
+    @ObservationIgnored private let drafts: Drafts
+
+    @MainActor
+    private final class Drafts {
+        var store: CaptureDraftStore?
+        var isOpen = true
+
+        init(_ store: CaptureDraftStore?) { self.store = store }
+    }
 
     init(
         computer: String,
@@ -38,10 +47,11 @@ public final class CaptureSender {
         self.queues = queues
         self.flush = flush
         self.sleep = sleep
-        let store = drafts.map { CaptureDraftStore(defaults: $0, workspace: Self.key(computer, workspace)) }
+        let store = Drafts(drafts.map { CaptureDraftStore(defaults: $0, workspace: Self.key(computer, workspace)) })
+        self.drafts = store
         model = CaptureModel(
-            draft: store?.load() ?? CaptureDraft(),
-            save: { store?.save($0) },
+            draft: store.store?.load() ?? CaptureDraft(),
+            save: { store.store?.save($0) },
             propose: { text, kinds in
                 (try? await runner.command(CaptureAsk.propose, workspace: workspace, args: CaptureAsk.args(text, kinds))).flatMap(CaptureAsk.kind)
             },
@@ -50,6 +60,11 @@ public final class CaptureSender {
                 return try? await runner.command(CaptureAsk.look, workspace: workspace, args: args).decode(CaptureLook.self)
             }
         )
+    }
+
+    /// The computer was forgotten: an answer that comes late does not bring the draft back, and nothing goes in the queue.
+    func end() {
+        (drafts.store, drafts.isOpen) = (nil, false)
     }
 
     static func key(_ computer: String, _ workspace: String) -> String {
@@ -82,8 +97,13 @@ public final class CaptureSender {
 
     public func submit() {
         guard let thought = model.submit() else { return }
+        do {
+            guard drafts.isOpen else { throw RemoteError.unauthorized }
+            try queue.enqueue(Self.item(thought, computer: computer, workspace: workspace))
+        } catch {
+            return model.giveBack(CaptureHeld(thought, .refused(thought, (error as? RemoteError)?.message ?? error.localizedDescription)))
+        }
         caret = nil
-        queue.enqueue(Self.item(thought, computer: computer, workspace: workspace))
         push()
     }
 
@@ -107,12 +127,14 @@ public final class CaptureSender {
         caret = next.caret
     }
 
-    public func putBack(_ id: String) {
+    public func putBack(_ id: String) throws {
         guard let item = failed.first(where: { $0.id == id }) else { return model.putBack(id) }
         guard let held = held(item) else { return }
-        model.giveBack(held)
-        model.putBack(held.id)
-        queue.takeBack(id)
+        try queue.takeBack(id) {
+            model.giveBack(held)
+            model.putBack(held.id)
+            drafts.store?.settle()
+        }
     }
 
     func landed(_ landed: Landed) {
@@ -123,6 +145,12 @@ public final class CaptureSender {
     func cancelled(_ item: QueuedAction) {
         guard let held = held(item) else { return }
         model.giveBack(held)
+        drafts.store?.settle()
+    }
+
+    /// The app stopped while it gave this back: the text may be in the field already.
+    func returned(_ item: QueuedAction) {
+        if model.text != item.text, !model.draft.held.contains(where: { $0.id == item.id }) { cancelled(item) }
     }
 
     public func closed() {
@@ -140,7 +168,7 @@ public final class CaptureSender {
 
     public func adopt() {
         guard model.isOpen, model.isBlank, !model.occupied, let oldest = failed.first else { return }
-        putBack(oldest.id)
+        try? putBack(oldest.id)
     }
 
     public func clear(_ text: String) {
@@ -196,6 +224,7 @@ extension CompanionModel {
     func forgetCaptures(computer: String, keeping workspaces: [String] = []) {
         let kept = Set(workspaces.map { CaptureSender.key(computer, $0) })
         let gone = { (key: String) in CaptureSender.belongs(key, to: computer) && !kept.contains(key) }
+        for (key, sender) in captures where gone(key) { sender.end() }
         captures = captures.filter { !gone($0.key) }
         if let cursors { CaptureDraftStore.remove(from: cursors, where: gone) }
     }

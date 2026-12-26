@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Synchronization
 
@@ -81,11 +80,6 @@ final class TestClock: Sendable {
 
 let helloJSON = #"{"computer":{"id":"mac1","name":"Mac Studio"},"version":"0.0.13","commands":["agents.sessions","agents.transcript","agents.prompt"],"topics":["agents.changed","notify.posted"]}"#
 let workspacesJSON = #"[{"id":"prj_00000000000000f1","name":"shop","folders":[{"path":"/Users/me/src/shop"}]}]"#
-
-func relayRoute(_ key: Curve25519.KeyAgreement.PrivateKey = .init(), url: String = "https://relay.example") -> RelayRoute {
-    let pub = key.publicKey.rawRepresentation
-    return RelayRoute(url: URL(string: url)!, key: Tunnel.encodeKey(pub), kid: Tunnel.keyID(pub))
-}
 
 func fixture(_ name: String) throws -> Data {
     try Data(contentsOf: Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures")!)

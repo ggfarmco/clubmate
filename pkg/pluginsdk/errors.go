@@ -12,8 +12,9 @@ import (
 type PluginError = contract.PluginErrorData
 
 type reasonError struct {
-	reason string
-	err    error
+	reason  string
+	current json.RawMessage
+	err     error
 }
 
 func (e *reasonError) Error() string { return e.err.Error() }
@@ -22,6 +23,14 @@ func (e *reasonError) Unwrap() error { return e.err }
 
 func WithReason(reason string, err error) error {
 	return &reasonError{reason: reason, err: err}
+}
+
+func Stale(err error, current any) error {
+	raw, badValue := json.Marshal(current)
+	if badValue != nil {
+		return WithReason(contract.ReasonStale, errors.Join(err, badValue))
+	}
+	return &reasonError{reason: contract.ReasonStale, current: raw, err: err}
 }
 
 func ReasonOf(err error) string {

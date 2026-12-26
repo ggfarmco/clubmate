@@ -45,6 +45,8 @@ type Router interface {
 	Pprof(ctx context.Context, pluginID string, params json.RawMessage, timeout time.Duration) (json.RawMessage, error)
 	ScreenOpened(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error
 	ScreenClosed(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error
+	ScreenCall(ctx context.Context, pluginID, method string, params json.RawMessage) (json.RawMessage, error)
+	ScreenLeft(ctx context.Context, pluginID, view string) error
 }
 
 type CommandDef struct {
@@ -66,6 +68,9 @@ type CommandDef struct {
 	Handles     []string       `json:"handles,omitempty"`
 	Aliases     []string       `json:"aliases,omitempty"`
 	Timeout     int            `json:"timeout,omitempty"`
+	Right       string         `json:"right,omitempty"`
+	Needs       []string       `json:"needs,omitempty"`
+	Repeat      string         `json:"repeat,omitempty"`
 }
 
 type Command struct {
@@ -80,6 +85,7 @@ type uiState struct {
 	sections *sdui.Sections
 	routes   *sdui.Routes
 	screens  *sdui.ScreenStore
+	live     *sdui.LiveStore
 	legacy   *sdui.Adapter
 	exprs    *pubsdui.ParseCache
 	router   Router
@@ -128,6 +134,7 @@ type uiEventParams struct {
 	Via         string          `json:"via,omitempty"`
 	Viewer      string          `json:"viewer,omitempty"`
 	Pairing     int64           `json:"pairing,omitempty"`
+	passedOn
 }
 
 type capabilitiesResult struct {
@@ -143,14 +150,27 @@ type commandRunParams struct {
 	Terminal    string          `json:"terminal,omitempty"`
 	Via         string          `json:"via,omitempty"`
 	Viewer      string          `json:"viewer,omitempty"`
+	RequestID   string          `json:"requestId,omitempty"`
+	passedOn
 }
 
 func (s *Server) SetUI(store *sdui.Store, sections *sdui.Sections, routes *sdui.Routes, screens *sdui.ScreenStore, router Router) {
 	screens.OnLifecycle(s.screenLifecycle(router))
 	legacy := sdui.NewAdapter(store, screens, sections, routes, s.kv, s.logger)
 	store.OnWatch(legacy.Sync)
-	s.ui.Store(&uiState{store: store, sections: sections, routes: routes, screens: screens, legacy: legacy, exprs: pubsdui.NewParseCache(parsedExprs), router: router})
+	s.ui.Store(&uiState{store: store, sections: sections, routes: routes, screens: screens, live: sdui.NewLiveStore(routes, s.viewLeft(router)), legacy: legacy, exprs: pubsdui.NewParseCache(parsedExprs), router: router})
+	s.dropMoved(legacy, routes)
 	s.keepLegacy(legacy)
+}
+
+func (s *Server) viewLeft(router Router) func(plugin, view string) {
+	return func(plugin, view string) {
+		ctx, cancel := context.WithTimeout(context.Background(), lifecycleTimeout)
+		defer cancel()
+		if err := router.ScreenLeft(ctx, plugin, view); err != nil && !errors.Is(err, ErrPluginUnavailable) {
+			s.logger.Warn("close a screen", "plugin", plugin, "err", err)
+		}
+	}
 }
 
 func (s *Server) uiMethods() map[string]handlerFunc {
@@ -359,7 +379,8 @@ func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage,
 		return nil, invalidParams("action is required")
 	}
 	p.Route, p.Params = "", nil
-	p.Via = CallerFrom(ctx).PluginID
+	p.Via = viaOf(ctx)
+	p.passedOn = s.passOn(ctx, asked{By: p.By, Viewer: p.Viewer, Caller: p.Caller, Agent: p.Agent})
 	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
 	if !u.sections.Known(p.Slot) {
 		return nil, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
@@ -405,6 +426,13 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 		if c, ok = u.router.Resolve(p.ID); !ok {
 			return nil, fmt.Errorf("%w: %q", errUnknownCommand, p.ID)
 		}
+	}
+	if fromFar(ctx) {
+		p.Agent, p.Caller, p.Terminal = false, "", ""
+	}
+	p.passedOn = s.passOn(ctx, asked{By: p.By, Viewer: p.Viewer, Caller: p.Caller, Agent: p.Agent})
+	if err := s.mayRun(ctx, *p.By, p.Through, p.ID, c.Right, c.Needs); err != nil {
+		return nil, err
 	}
 	if fromSessionConn(ctx) {
 		switch {
@@ -468,15 +496,23 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 			ctx = withAgentCall(ctx)
 		}
 		ctx = withOrigin(ctx, p.Caller, p.Terminal)
-		return s.runPrimitive(ctx, prim, p.WorkspaceID, p.Args)
+		return s.once(ctx, commandRequest(p, p.ID, c.Repeat), func(ctx context.Context) (json.RawMessage, error) {
+			return s.runPrimitive(ctx, prim, p.WorkspaceID, p.Args)
+		})
 	}
 	p.ID = c.ID
-	p.Via = CallerFrom(ctx).PluginID
+	p.Via = viaOf(ctx)
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	return u.router.Command(ctx, c, raw)
+	return s.once(ctx, commandRequest(p, c.ID, c.Repeat), func(ctx context.Context) (json.RawMessage, error) {
+		return u.router.Command(ctx, c, raw)
+	})
+}
+
+func commandRequest(p commandRunParams, id, repeat string) request {
+	return request{by: *p.By, id: p.RequestID, repeat: repeat, body: commandRunParams{ID: id, WorkspaceID: p.WorkspaceID, Args: p.Args}}
 }
 
 func (s *Server) commandCapabilities(context.Context, empty) (capabilitiesResult, error) {
@@ -562,9 +598,12 @@ func forwardUI(ctx context.Context, conn *jsonrpc2.Conn, sub *sdui.Subscription,
 					if tracker != nil {
 						view = tracker.Frame(view)
 					}
-					if err := conn.Notify(ctx, notifyUIUpdated, uiUpdatedFrame(sid, view)); err != nil {
+					if !queueFrom(ctx).notify(ctx, done, conn, notifyUIUpdated, uiUpdatedFrame(sid, view)) {
 						return
 					}
+				}
+				if !queueFrom(ctx).awaitSent(done) {
+					return
 				}
 			}
 		}

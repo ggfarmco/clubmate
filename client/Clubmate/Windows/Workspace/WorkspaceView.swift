@@ -123,7 +123,7 @@ struct WorkspaceView: View {
 
     private func paletteModel() -> PaletteModel {
         let entries = paletteEntries()
-        return PaletteModel(names: session.store?.paletteNames ?? PaletteNames { _ in [] }, context: session.store?.paletteContext(entries) ?? PaletteContext(commands: entries, kinds: []))
+        return PaletteModel(names: session.store?.paletteNames ?? PaletteNames { _ in [] }, context: session.store?.paletteContext(entries, doc: session.screens?.doc?.params["path"]) ?? PaletteContext(commands: entries, kinds: []))
     }
 
     private func choose(_ choice: PaletteChoice) {
@@ -212,6 +212,8 @@ struct WorkspaceView: View {
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
         case .capture: session.quickField()
         case .materials: MaterialsShown.shared.session = materials
+        case .checkConnection: app.showLinkPanel(.check, in: windowID)
+        case .queued: app.showLinkPanel(.queue, in: windowID)
         case .editor(let id): runEditor(id)
         case .folder(let action, let path): session.folderAction(action, path)
         case .quitNvim(let activity): session.quitNvim(activity)

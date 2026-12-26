@@ -44,7 +44,7 @@ struct SectionLineModifier: ViewModifier {
 
     @ViewBuilder
     private func subtitled(_ content: Content, _ line: String) -> some View {
-        if PadLayout.on(sizeClass) && entry.destination.readsInPlace {
+        if PadLayout.on(sizeClass) && entry.destination.reads {
             content
         } else {
             content.navigationSubtitle(line)

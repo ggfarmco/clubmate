@@ -30,6 +30,7 @@ type Options struct {
 	IsDoc   func(abs string) bool
 	Numbers map[int]Target
 	Loaded  func(abs string)
+	Image   func(abs string, data []byte) string
 }
 
 type Doc struct {

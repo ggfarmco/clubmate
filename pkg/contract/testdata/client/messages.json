@@ -1,0 +1,19 @@
+{
+  "client.sign-in": {"app": {"build": "1.4.0", "protocol": 1, "caps": ["nav"]}, "ticket": "tk_1"},
+  "client.sign-in reply": {"computer": {"id": "cmp_1", "name": "Studio"}, "core": {"version": "1.4.0", "protocol": 1, "minProtocol": 1}, "subject": {"person": "owner", "device": "cmp_1", "local": true, "kind": "app", "rights": ["work.see", "admin", "owner"]}, "plugins": [{"id": "cron", "name": "Cron", "page": true, "version": "0.1.0", "state": "crashed", "lastError": "exit status 2"}], "caps": ["nav"]},
+  "nav": {"workspace": "ws_1", "route": "cron.job", "params": {"id": "cj_1"}, "node": "run"},
+  "ui.open": {"workspace": "ws_1", "route": "wiki.page", "params": {"page": "guide.md"}, "env": {"idiom": "phone", "width": "compact", "input": "touch"}, "caps": {"nodes": {"text": 1}, "expr": 1}, "presence": true, "have": {"parts": {"title": "0f0f0f0f0f0f0f0f"}, "lists": {"rows": {"rows": [{"id": "a", "mark": "0a0a0a0a0a0a0a0a"}], "start": true, "end": false}}}},
+  "ui.open reply": {"sub": "scr_1", "epoch": "e1", "rev": 7, "reset": {"tree": {"type": "transcript", "id": "rows", "children": [{"type": "text", "id": "a"}], "props": {"above": "0"}}}, "marks": {"parts": {"rows": "0f0f0f0f0f0f0f0f"}, "rows": {"rows": {"a": "0a0a0a0a0a0a0a0a"}}}},
+  "ui.frame": {"sub": "scr_1", "epoch": "e1", "base": 7, "rev": 8, "ops": [{"op": "set", "id": "title", "props": {"text": "Guide"}}, {"op": "insert", "parent": "rows", "after": "a", "node": {"type": "text", "id": "b"}}, {"op": "trim", "id": "rows", "first": "b"}, {"op": "changed", "id": "rows", "ids": ["0"]}, {"op": "rows", "id": "side", "prop": "items", "rows": [{"op": "remove", "id": "x"}], "total": 2}], "marks": {"rows": {"rows": {"b": "0b0b0b0b0b0b0b0b"}}}},
+  "ui.rows": {"sub": "scr_1", "list": "rows", "after": "b", "have": {"c": "0c0c0c0c0c0c0c0c"}, "count": 50},
+  "ui.rows reply": {"rev": 8, "rows": [{"type": "text", "id": "c"}], "ids": ["c", "e"], "marks": {"c": "1c1c1c1c1c1c1c1c", "e": "0e0e0e0e0e0e0e0e"}, "gone": ["d"], "end": true},
+  "ui.read": {"workspace": "ws_1", "env": {"idiom": "phone", "width": "compact", "input": "touch"}, "screens": [{"route": "wiki.page", "params": {"page": "guide.md"}}]},
+  "ui.read reply": {"screens": [{"rev": 3, "same": true}, {"rev": 4, "large": true}, {"rev": 5, "gone": true}], "next": 3},
+  "ui.blob": {"sub": "scr_1", "ref": "blob:pic", "offset": 262144},
+  "ui.blob reply": {"data": "cGljdHVyZQ==", "size": 262151, "type": "image/png"},
+  "ui.blob.put": {"id": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "size": 4, "offset": 0, "data": "dGVzdA=="},
+  "ui.blob.put reply": {"next": 4, "ref": "blob:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},
+  "ui.act": {"workspace": "ws_1", "route": "cron.job", "params": {"id": "cj_1"}, "node": "run", "action": "run", "value": true, "seen": "9f9f9f9f9f9f9f9f", "requestId": "rq_1"},
+  "ui.act reply": {"ok": true, "nav": {"push": {"route": "cron.run", "params": {"id": "cj_1", "run": "2"}}}},
+  "ui.act refused": {"ok": false, "code": "stale", "message": "Changed", "current": {"name": "Nightly"}}
+}

@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateProtocol
+
 @MainActor
 public final class CoreClient {
     private let connection: RPCConnection
@@ -39,6 +41,17 @@ public final class CoreClient {
         CoreClient(connection: try await RPCConnection.connect(paths: paths))
     }
 
+    public static func signedIn(paths: ClubmatePaths, build: String) async throws -> CoreClient {
+        let client = try await connect(paths: paths)
+        do {
+            try await client.signIn(build: build)
+            return client
+        } catch {
+            await client.close()
+            throw error
+        }
+    }
+
     public func close() async {
         await connection.close()
     }
@@ -72,6 +85,11 @@ public final class CoreClient {
 
     public func call(method: String, params: JSONValue = .object([:]), timeout: Duration = .seconds(10)) async throws -> JSONValue {
         try await connection.call(method, params, timeout: timeout)
+    }
+
+    @discardableResult
+    public func signIn(build: String) async throws -> ClientSignedIn {
+        try await connection.call("client.sign-in", ClientSignIn(app: ClientApp(build: build)))
     }
 
     public func register(handles: [String]) async throws {

@@ -71,7 +71,7 @@ func (e *localExecutor) AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card
 }
 
 func (e *localExecutor) askCall(ctx context.Context, ev pluginsdk.UIEvent, id, ws string, args, out any) error {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return errUserOnlyAnswerCard
 	}
 	ctx, cancel := context.WithTimeout(ctx, execCallTimeout)

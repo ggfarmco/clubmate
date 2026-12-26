@@ -292,6 +292,7 @@ type Channel struct {
 
 	recvMu sync.Mutex
 	window window
+	strict bool
 }
 
 func newChannel(ch string, dict int, kid string, ks keys, sendKey, recvKey []byte) (*Channel, error) {
@@ -338,9 +339,9 @@ func (c *Channel) Open(rec []byte) (Header, []byte, error) {
 	}
 	n := binary.BigEndian.Uint64(rec)
 	c.recvMu.Lock()
-	seen := c.window.seen(n)
+	refused := c.window.seen(n) || c.strict && n != c.window.top+1
 	c.recvMu.Unlock()
-	if seen {
+	if refused {
 		return Header{}, nil, ErrReplay
 	}
 	plain, err := c.recv.Open(nil, nonce(n), rec[CounterSize:], c.aad)

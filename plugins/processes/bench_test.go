@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
 )
 
 const benchProcesses = 300
@@ -20,42 +19,27 @@ func BenchmarkRecord(b *testing.B) {
 	}
 }
 
-func BenchmarkMainView(b *testing.B) {
-	for _, column := range []string{colCPU, colHistory, colCommand} {
-		b.Run(column, func(b *testing.B) {
-			m := benchModel(column)
-			b.ReportAllocs()
-			for b.Loop() {
-				mainView(m)
-			}
-		})
+func BenchmarkPage(b *testing.B) {
+	m := benchModel()
+	b.ReportAllocs()
+	for b.Loop() {
+		m.page(m.rows())
 	}
 }
 
-func BenchmarkMainViewJSON(b *testing.B) {
-	m := benchModel(colCPU)
+func BenchmarkPageJSON(b *testing.B) {
+	m := benchModel()
 	b.ReportAllocs()
 	for b.Loop() {
-		view, _ := mainView(m)
-		if _, err := json.Marshal(view); err != nil {
+		if _, err := json.Marshal(m.page(m.rows())); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
-func benchModel(column string) viewModel {
+func benchModel() viewModel {
 	_, nodes, hist, now := benchFixture()
-	return viewModel{
-		nodes:     nodes,
-		selected:  nodes[len(nodes)/2].Process.PID,
-		sort:      sdui.Sort{Column: column, Desc: true},
-		collapsed: map[int]bool{},
-		scope:     "All",
-		totalKey:  workspaceKey("p"),
-		hist:      hist,
-		memKiB:    1 << 25,
-		now:       now,
-	}
+	return viewModel{nodes: nodes, scope: allTitle, totalKey: workspaceKey("p"), hist: hist, memKiB: 1 << 25, now: now}
 }
 
 func benchFixture() ([]group, []pluginsdk.ProcessNode, *history, time.Time) {

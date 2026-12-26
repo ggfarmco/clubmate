@@ -41,7 +41,6 @@ const (
 	graphSuffix     = "/graph"
 	actOpenMove     = "openMove"
 	actOpenEdge     = "openEdge"
-	triggersSection = "triggers"
 )
 
 var errNotYours = errors.New("this run was not started by this agent session or its child sessions")
@@ -307,7 +306,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			return nil, automation.AskFromRow(ctx, ev, a.askAgent)
 		}
 		if ev.NodeID == automation.AskID {
-			return nil, a.askAgent(ctx, ev.WorkspaceID, "", ev.ByUser(pluginsdk.ViaRemote))
+			return nil, a.askAgent(ctx, ev.WorkspaceID, "", ev.IsOwner())
 		}
 		if owner, ok := agentpick.Target(ev.NodeID); ok && ev.Action == agentpick.Action {
 			if ev.Agent || a.fromSession(ctx, ev.WorkspaceID, ev.Caller) {
@@ -580,14 +579,7 @@ func (a *app) openShownTurn(ctx context.Context, workspace, runID string) (any, 
 }
 
 func (a *app) selectTrigger(ctx context.Context, workspace, trigger string) error {
-	value, err := json.Marshal(trigger)
-	if err != nil {
-		return err
-	}
-	if _, err := a.host.UIEvent(ctx, pluginsdk.UIEvent{WorkspaceID: workspace, Slot: triggersSection + ".sidebar", NodeID: triggersSection, Action: "select", Value: value}); err != nil {
-		return fmt.Errorf("select trigger %s: %w", trigger, err)
-	}
-	return a.host.FocusNode(ctx, workspace, triggersSection, triggersSection+".main", trigger)
+	return automation.OpenPage(ctx, a.host, workspace, automation.RouteTrigger, trigger)
 }
 
 func (a *app) revealSession(ctx context.Context, workspace, session string, turn int) error {

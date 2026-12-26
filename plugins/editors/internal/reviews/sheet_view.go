@@ -16,6 +16,7 @@ const (
 	sendNoteNode = sendSheetID + "/note"
 	choiceBack   = "back"
 	choicePost   = "post"
+	choiceSend   = "send"
 	plainComment = "note"
 
 	noReview     = "No review open"
@@ -29,11 +30,26 @@ const (
 )
 
 func (sheet sendSheet) id() string {
-	return fmt.Sprintf("%s/%d/", sendSheetID, sheet.Gen)
+	return fmt.Sprintf("%s/%s/%d/", sendSheetID, sheet.Review, sheet.Gen)
+}
+
+func (sheet sendSheet) button(name string) string {
+	return sheet.id() + name + "/" + sheet.Drawn
+}
+
+func (sheet sendSheet) owns(node string) (sheetNode, bool) {
+	rest, ok := strings.CutPrefix(node+"/", sheet.id())
+	name, seen, _ := strings.Cut(strings.TrimSuffix(rest, "/"), "/")
+	return sheetNode{name: name, seen: seen}, ok
 }
 
 func (sheet sendSheet) returns(card editorapi.ReviewCard) agentsapi.ReturnList {
 	return agentsapi.ReturnList{ID: sheet.id() + "steps", Places: card.BackSteps, Earlier: card.Earlier, Level: sheet.Level, Picked: sheet.Picked, Action: actionCardStep}
+}
+
+type sheetNode struct {
+	name string
+	seen string
 }
 
 func sheetView(rec Record, sheet sendSheet, open []editorapi.ReviewComment) sdui.Node {
@@ -53,7 +69,7 @@ func cardSheetView(card editorapi.ReviewCard, sheet sendSheet, open []editorapi.
 		children = append(children, sdui.WithTone(sdui.Text(sheet.Err), "danger"))
 	}
 	children = append(children, sdui.FitScroll(commentRows(groupsOf(card, open))), sdui.Divider())
-	post := sdui.WithForm(sdui.WithAction(sdui.Button(id+choicePost, "Post to thread", ""), actionSendCard))
+	post := sdui.WithForm(sdui.WithAction(sdui.Button(sheet.button(choicePost), "Post to thread", ""), actionSendCard))
 	buttons := []sdui.Node{
 		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"cancel", "Cancel", ""), actionCancel), sdui.VariantGhost),
 	}
@@ -62,7 +78,7 @@ func cardSheetView(card editorapi.ReviewCard, sheet sendSheet, open []editorapi.
 		buttons = append(buttons, post)
 	} else {
 		label := fmt.Sprintf("Send back with %d %s", len(open), plural.Word(len(open), "comment", "comments"))
-		back := sdui.WithForm(sdui.WithAction(sdui.Button(id+choiceBack, label, ""), actionSendCard))
+		back := sdui.WithForm(sdui.WithAction(sdui.Button(sheet.button(choiceBack), label, ""), actionSendCard))
 		children = append(children, textStyled(agentsapi.SendBackTo, "strong"), list)
 		buttons = append(buttons,
 			sdui.WithShortcut(sdui.WithVariant(post, sdui.VariantSecondary), "opt+return"),
@@ -85,17 +101,23 @@ func sessionSheetView(rec Record, sheet sendSheet, open []editorapi.ReviewCommen
 	if rec.Opener != "" && sheet.To.Default == rec.Opener {
 		to = sdui.HStack(sdui.Text(sendToOpener), sdui.Select(sendToNode, sheet.To.Options, sheet.To.Default))
 	}
-	form := sdui.WithAction(sdui.Form(strings.TrimSuffix(id, "/"),
+	children := []sdui.Node{
 		sdui.HStack(sdui.WithTone(sdui.Icon("bubble.left"), "accent"), textStyled("Send review to "+recipientAgent+"?", "title")),
+	}
+	if sheet.Err != "" {
+		children = append(children, sdui.WithTone(sdui.Text(sheet.Err), "danger"))
+	}
+	children = append(children,
 		to,
 		sdui.FitScroll(commentRows([]commentGroup{{Comments: open}})),
 		sdui.TextField(sendNoteNode, "", "Anything else for "+recipientAgent+"? (optional)"),
 		sdui.MutedText("Resolved comments stay as notes and aren't sent. Files "+recipientAgent+" changes again turn ● here."),
 		sdui.HStack(
 			sdui.WithVariant(sdui.WithAction(sdui.Button(id+"cancel", "Cancel", ""), actionCancel), sdui.VariantSecondary),
-			sdui.WithShortcut(sdui.WithVariant(sdui.Button(id+"send", fmt.Sprintf("Send %d %s", len(open), plural.Word(len(open), "comment", "comments")), "bubble.left"), sdui.VariantPrimary), "cmd+return"),
+			sdui.WithShortcut(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(sheet.button(choiceSend), fmt.Sprintf("Send %d %s", len(open), plural.Word(len(open), "comment", "comments")), "bubble.left"), actionSendReview)), sdui.VariantPrimary), "cmd+return"),
 		),
-	), actionSendReview)
+	)
+	form := sdui.WithAction(sdui.Form(strings.TrimSuffix(id, "/"), children...), actionSendReview)
 	form.Props["sheet"] = true
 	return form
 }

@@ -12,6 +12,9 @@ struct WorkspacePresenters: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .overlay(alignment: .bottom) {
+                if let windowID { LinkPanelAnchor(windowID: windowID) }
+            }
             .testPresenter("inbox", inboxPresented)
             .testPresenter("switcher", switcherPresented)
             .testPresenter("settings", settingsPresented)

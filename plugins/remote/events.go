@@ -61,7 +61,6 @@ type hub struct {
 	streams map[*stream]struct{}
 	spaces  map[spaceKey]*space
 	early   earlyUpdates
-	subs    map[string]screenSlot
 	closed  map[string]time.Time
 	opened  time.Time
 	used    time.Time
@@ -73,41 +72,53 @@ type stream struct {
 	token   string
 	path    string
 	probe   bool
+	line    bool
 	opened  time.Time
 	events  chan pluginsdk.Event
 	lagged  chan struct{}
 	lagging bool
 	ui      *uiQueue
-	ui2     *frameQueue
 	watch   map[string][]string
-	screens map[string]phoneScreen
 	done    chan struct{}
 	once    sync.Once
 	reason  string
 }
 
 func newHub(changed func()) *hub {
-	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, streams: map[*stream]struct{}{}, spaces: map[spaceKey]*space{}, subs: map[string]screenSlot{}}
+	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, streams: map[*stream]struct{}{}, spaces: map[spaceKey]*space{}}
 }
 
 func (h *hub) open(d device, path string, probe bool, valid func() bool) (*stream, bool) {
-	st := &stream{id: rand.Text(), device: d.ID, token: d.TokenHash, path: path, probe: probe, events: make(chan pluginsdk.Event, streamBuffer), lagged: make(chan struct{}, 1), ui: newUIQueue(), ui2: newFrameQueue(), watch: map[string][]string{}, screens: map[string]phoneScreen{}, done: make(chan struct{})}
+	return h.admit(newStream(d, path, probe), valid)
+}
+
+func (h *hub) openLine(d device, path string, probe bool, valid func() bool) (*stream, bool) {
+	st := newStream(d, path, probe)
+	st.line = true
+	return h.admit(st, valid)
+}
+
+func newStream(d device, path string, probe bool) *stream {
+	return &stream{id: rand.Text(), device: d.ID, token: d.TokenHash, path: path, probe: probe, events: make(chan pluginsdk.Event, streamBuffer), lagged: make(chan struct{}, 1), ui: newUIQueue(), watch: map[string][]string{}, done: make(chan struct{})}
+}
+
+func (h *hub) admit(st *stream, valid func() bool) (*stream, bool) {
 	h.mu.Lock()
 	if !valid() {
 		h.mu.Unlock()
 		return nil, false
 	}
-	first := !h.connectedLocked(d.ID)
-	if !probe {
+	first := !h.connectedLocked(st.device)
+	if !st.probe {
 		for other := range h.streams {
-			if other.device == d.ID && other.path != path && !other.probe {
+			if other.device == st.device && other.line == st.line && other.path != st.path && !other.probe {
 				other.stopWith(closeSwitched)
 			}
 		}
 	}
 	h.streams[st] = struct{}{}
 	st.opened = h.now()
-	if !probe {
+	if st.inHand() {
 		h.opened = st.opened
 	}
 	h.mu.Unlock()
@@ -121,12 +132,12 @@ func (st *stream) of(device, token string) bool {
 	return st.device == device && st.token == token && !st.stopped()
 }
 
-func (h *hub) close(st *stream) ([]string, []phoneScreen) {
+func (h *hub) close(st *stream) []string {
 	st.stop()
 	h.mu.Lock()
 	delete(h.streams, st)
 	now := h.now()
-	if !st.probe {
+	if st.inHand() {
 		h.closed[st.device] = now
 	}
 	if st.held(now) {
@@ -134,13 +145,12 @@ func (h *hub) close(st *stream) ([]string, []phoneScreen) {
 	}
 	watched := slices.Sorted(maps.Keys(st.watch))
 	clear(st.watch)
-	screens := h.dropScreensLocked(st)
 	last := !h.connectedLocked(st.device)
 	h.mu.Unlock()
 	if last {
 		h.changed()
 	}
-	return watched, screens
+	return watched
 }
 
 func (h *hub) publish(ev pluginsdk.Event) {
@@ -150,7 +160,7 @@ func (h *hub) publish(ev pluginsdk.Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for st := range h.streams {
-		if st.lagging {
+		if st.lagging || st.line {
 			continue
 		}
 		select {
@@ -216,12 +226,25 @@ func (h *hub) inUse(now time.Time, grace bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for st := range h.streams {
-		if !st.probe {
+		if st.inHand() {
 			return true
 		}
 	}
 	for _, at := range h.closed {
 		if grace && now.Sub(at) < streamGrace {
+			return true
+		}
+	}
+	return false
+}
+
+func (st *stream) inHand() bool { return !st.probe && !st.line }
+
+func (h *hub) hears(device string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for st := range h.streams {
+		if st.device == device && !st.line {
 			return true
 		}
 	}
@@ -363,21 +386,6 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 				if !send(rc, w, uiSSEFrame(view)) {
 					return
 				}
-			}
-		case <-st.ui2.ready:
-			for _, f := range st.ui2.take() {
-				data, ok := ui2SSEFrame(f)
-				rev, hasRev := frameRev(f.frame)
-				if !ok || !hasRev {
-					if data, found := s.dropBrokenScreen(r.Context(), st, f); found && !send(rc, w, data) {
-						return
-					}
-					continue
-				}
-				if !send(rc, w, data) {
-					return
-				}
-				s.ackFrame(r.Context(), f, rev)
 			}
 		case <-ping.C:
 			if !valid() {

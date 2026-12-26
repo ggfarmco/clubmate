@@ -47,6 +47,7 @@ final class WorkspaceSession {
     let launchRecord: LaunchRecord?
     private(set) var launchSection: String?
     @ObservationIgnored private let lookup: @MainActor () -> Workspace?
+    @ObservationIgnored private let lookupScreens: @MainActor () -> WorkspaceScreens?
     @ObservationIgnored private let voiceSounds: @MainActor () -> Bool
     @ObservationIgnored private(set) lazy var worktrees = WorktreeModel(
         run: storeRun,
@@ -65,8 +66,13 @@ final class WorkspaceSession {
         soundsOn: { [weak self] in self?.voiceSounds() ?? true },
         appActive: { NSApplication.shared.isActive },
         fields: DictationDesk(session: self),
-        pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "") }
+        pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "", selection: self?.voiceSelection) }
     )
+
+    private var voiceSelection: VoicePointer.Selection? {
+        guard let store, store.front == RoutedSlots.backlog, let task = SectionRoute.of(RoutedSlots.backlog)?.value(of: store.screens.shown[RoutedSlots.backlog]).flatMap(Int.init) else { return nil }
+        return VoicePointer.Selection(task: task)
+    }
 
     @ObservationIgnored private(set) lazy var capture: CaptureField = CaptureField(
         prompt: QuickPrompt(
@@ -136,8 +142,9 @@ final class WorkspaceSession {
 
     static let revealCommand = "agents.reveal"
 
-    init(workspaceID: String, launchRecord: LaunchRecord? = nil, voiceSounds: @escaping @MainActor () -> Bool = { true }, workspace: @escaping @MainActor () -> Workspace?) {
+    init(workspaceID: String, launchRecord: LaunchRecord? = nil, voiceSounds: @escaping @MainActor () -> Bool = { true }, screens: @escaping @MainActor () -> WorkspaceScreens? = { nil }, workspace: @escaping @MainActor () -> Workspace?) {
         self.workspaceID = workspaceID
+        lookupScreens = screens
         self.voiceSounds = voiceSounds
         self.launchRecord = launchRecord
         lookup = workspace
@@ -200,6 +207,7 @@ final class WorkspaceSession {
     }
 
     func removeWorktree(_ tree: Worktree) {
+        guard !refusesOffline("remove the worktree") else { return }
         Task { await worktrees.remove(repo: tree.repo, path: tree.path) }
     }
 
@@ -233,14 +241,23 @@ final class WorkspaceSession {
             await worktrees.menuOpened()
             let title = repo.map { "Switch \(URL(fileURLWithPath: $0).lastPathComponent) to branch" } ?? "Switch branch"
             openPicker(title, source: worktrees.branchSource(repo: repo)) { [weak self] item in
-                guard let self else { return }
-                Task { await self.worktrees.pick(item) }
+                if let branch = self?.worktrees.branch(item) { self?.switchBranch(branch) }
             }
         }
     }
 
     func switchBranch(_ branch: Branch) {
-        Task { await worktrees.switchBranch(branch) }
+        let root = worktrees.root(of: branch.repo, kept: screens?.place.current?.roots[branch.repo])
+        Task {
+            guard let tree = await worktrees.switchBranch(branch, at: root) else { return }
+            if store?.front == CodeSection.id { store?.openNvim(tree.path) } else { showsRoot(tree) }
+        }
+    }
+
+    func showsRoot(_ tree: Worktree) {
+        screens?.edit { $0.setRoot(tree.path, of: tree.repo) }
+        // Bridge until #65: Agents and Factory still read the root from the core.
+        Task { await worktrees.keep(tree, workspace: workspaceID) }
     }
 
     func openSession(_ id: String) {
@@ -335,6 +352,7 @@ final class WorkspaceSession {
     }
 
     func askToRestartTerminal(_ id: String) {
+        guard !refusesOffline("restart the terminal") else { return }
         Task {
             guard await allowed(TerminalsSection.close(id).args, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage, action: "Restart") else { return }
             await restartTerminal(id)
@@ -358,7 +376,16 @@ final class WorkspaceSession {
         panes.flash(text)
     }
 
+    var screens: WorkspaceScreens? { lookupScreens() }
+
+    var popup: String? { screens?.doc == nil ? store?.popup : ScreenSlot.doc }
+
+    func popupTree(_ slot: String) -> SDUINode? {
+        slot == ScreenSlot.doc ? screens?.seat(slot).drawn?.tree : store?.slot(slot)?.tree
+    }
+
     func closePopup(_ slot: String) {
+        if slot == ScreenSlot.doc { return screens?.closeDoc() ?? () }
         guard let store else { return }
         Task {
             if case .failure(let error) = await store.send(UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "", action: "close")) {
@@ -394,6 +421,7 @@ final class WorkspaceSession {
         let store = WorkspaceUIStore(client: client, workspaceID: workspaceID, launchCache: launchCache, order: { [weak settings] in settings?.ordered($0) ?? $0 }, homeRoot: { [lookup] in lookup()?.folders.first?.path })
         if let launchSection { store.show(section: launchSection) }
         self.store = store
+        screens?.attach()
         panes.onSlot = { [weak store] slot in store?.rememberFocus(slot) }
         deck.takesKeys = { [weak store] slot in store?.givesKeys(to: slot) ?? true }
         deck.focusSerial = { [weak store] in store?.focusRequest?.serial ?? 0 }
@@ -420,7 +448,7 @@ final class WorkspaceSession {
         guard let store else { return }
         switch target {
         case .plugin(FactorySection.id): return store.show(FactorySection.newCardActivity)
-        case .plugin("wiki"): return send("new", to: "wiki.sidebar")
+        case .plugin(RoutedSlots.wiki): return send("newPage", to: "wiki.sidebar", node: "new")
         case .plugin: return run(.new(target, commands: commands))
         case .session: break
         }
@@ -428,10 +456,10 @@ final class WorkspaceSession {
         runNew(.new(section: AgentsSection.id, commands: commands, args: args))
     }
 
-    func send(_ action: String, to slot: String, value: JSONValue = .null) {
+    func send(_ action: String, to slot: String, node: String? = nil, value: JSONValue = .null) {
         guard let store else { return }
         Task {
-            let event = UIEvent(workspaceId: store.workspaceID, slot: slot, nodeId: action, action: action, value: value)
+            let event = UIEvent(workspaceId: store.workspaceID, slot: slot, nodeId: node ?? action, action: action, value: value)
             if case .failure(let error) = await store.send(event) { banner.show(error.commandText) }
         }
     }
@@ -463,27 +491,40 @@ final class WorkspaceSession {
     }
 
     func runConfirmed(_ id: String, commands: [Command]) {
-        let message = commands.first { $0.id == id }?.confirm ?? ""
-        guard !message.isEmpty else { return run(command: id) }
-        Task {
-            if await Confirmation.ask(message, action: "Run") { run(command: id) }
+        guard let store else { return }
+        switch SectionCommand(id, store: store, screens: screens, confirm: commands.first { $0.id == id }?.confirm) {
+        case .refused(let note): flash(note)
+        case .restartNvim(let root): restartNvim(root)
+        case .closeTerminal(let id): closeTerminal(TerminalsSection.close(id))
+        case .run(let invocation, nil): run(invocation)
+        case .run(let invocation, let question?):
+            Task {
+                if await Confirmation.ask(question, action: "Run") { run(invocation) }
+            }
         }
     }
 
-    private func run(command id: String) {
-        store?.markUser()
-        guard id == NvimRestart.command, let store else { return run(CommandInvocation(id: id)) }
-        let name = lookup()?.name ?? workspaceID
+    private func restartNvim(_ root: String) {
+        guard let store else { return }
+        store.markUser()
         let banner = banner
         Task {
-            let outcome = await NvimRestart.run(workspace: name, run: { await store.run($0) }) { message in
+            let outcome = await NvimRestart.run(root: root, name: store.worktreeName(root), run: { await store.run($0) }) { message in
                 await Confirmation.ask(message, action: "Restart", destructive: true)
             }
             if case .failed(let message) = outcome { banner.show(message) }
         }
     }
 
+    /// A thing that ends never waits for the line: it would end later, when the user no longer looks.
+    private func refusesOffline(_ verb: String) -> Bool {
+        guard let refusal = screens?.status().blocked(verb) else { return false }
+        banner.show(refusal)
+        return true
+    }
+
     func closeTerminal(_ close: CommandInvocation) {
+        guard !refusesOffline("close the terminal") else { return }
         closeAsking(close, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage)
     }
 
@@ -557,7 +598,7 @@ final class WorkspaceSession {
     }
 
     func quitNvim(_ activity: String) {
-        guard let store, let root = store.activities[activity]?.root ?? ActivityID.nvimRoot(of: activity) else { return }
+        guard let store, let root = store.activities[activity]?.root ?? ActivityID.nvimRoot(of: activity), !refusesOffline("quit nvim") else { return }
         let banner = banner
         Task {
             let outcome = await NvimQuit.run(root: root, name: store.worktreeName(root), run: { await store.run($0) }) { message in

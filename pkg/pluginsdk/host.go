@@ -165,15 +165,15 @@ func (h *Host) SetNeedsYou(ctx context.Context, workspaceID, section string, cou
 }
 
 func (h *Host) RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Viewer: ViewerFrom(ctx)}, out)
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Viewer: ViewerFrom(ctx), By: passedBy(ctx)}, out)
 }
 
 func (h *Host) RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, Viewer: ViewerFrom(ctx)}, out)
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, Viewer: ViewerFrom(ctx), By: passedBy(ctx)}, out)
 }
 
 func (h *Host) Broadcast(ctx context.Context, topic, workspaceID string, args any) error {
-	return h.Call(ctx, "command.broadcast", broadcastParams{Topic: topic, WorkspaceID: workspaceID, Args: args}, nil)
+	return h.Call(ctx, "command.broadcast", broadcastParams{Topic: topic, WorkspaceID: workspaceID, Args: args, By: passedBy(ctx)}, nil)
 }
 
 func (h *Host) ListSessions(ctx context.Context, workspaceID string, mine bool) ([]Session, error) {
@@ -355,6 +355,9 @@ func (h *Host) UIUnsubscribe(ctx context.Context, subscription string) error {
 
 func (h *Host) UIEvent(ctx context.Context, ev UIEvent) (json.RawMessage, error) {
 	ev.Viewer = cmp.Or(ev.Viewer, ViewerFrom(ctx))
+	if by, ok := SubjectFrom(ctx); ok {
+		ev.By = by
+	}
 	var out json.RawMessage
 	err := h.Call(ctx, "ui.event", ev, &out)
 	return out, err
@@ -415,17 +418,19 @@ type SessionRequest struct {
 }
 
 type runCommandParams struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspaceId"`
-	Args        any    `json:"args"`
-	Caller      string `json:"caller,omitempty"`
-	Viewer      string `json:"viewer,omitempty"`
+	ID          string   `json:"id"`
+	WorkspaceID string   `json:"workspaceId"`
+	Args        any      `json:"args"`
+	Caller      string   `json:"caller,omitempty"`
+	Viewer      string   `json:"viewer,omitempty"`
+	By          *Subject `json:"by,omitempty"`
 }
 
 type broadcastParams struct {
-	Topic       string `json:"topic"`
-	WorkspaceID string `json:"workspaceId"`
-	Args        any    `json:"args"`
+	Topic       string   `json:"topic"`
+	WorkspaceID string   `json:"workspaceId"`
+	Args        any      `json:"args"`
+	By          *Subject `json:"by,omitempty"`
 }
 
 type publishParams struct {

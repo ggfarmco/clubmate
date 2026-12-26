@@ -138,7 +138,7 @@ func (a *app) openRepoInCode(ctx context.Context, workspaceID string, r taskRepo
 	if kid == nil {
 		return errRepoNoChild
 	}
-	return a.host.FocusRoot(ctx, workspaceID, editorSection, codeSlot, "", kid.snapshot().Worktree)
+	return openNvim(ctx, a.host, workspaceID, kid.snapshot().Worktree)
 }
 
 func (a *app) showRepos(ctx context.Context, ev pluginsdk.UIEvent, rec record, st *sessionUI, turn int) error {

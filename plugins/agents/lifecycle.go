@@ -14,6 +14,7 @@ import (
 	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/tuihost"
 )
 
 const (
@@ -274,8 +275,11 @@ func (a *app) deleteRefs(ctx context.Context, rec record) error {
 		return dropCheckpoints(ctx, rec)
 	}
 	p, err := a.host.GetWorkspace(ctx, rec.Workspace)
-	if err != nil {
+	if tuihost.WorkspaceGone(err) {
 		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete checkpoints of %s: %w", rec.ID, err)
 	}
 	var errs []error
 	for _, repo := range p.Paths() {

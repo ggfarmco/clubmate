@@ -5,6 +5,7 @@ import Synchronization
 import XCTest
 
 import ClubmateKit
+import ClubmateProtocol
 
 @MainActor
 final class StoresTests: XCTestCase {
@@ -13,6 +14,21 @@ final class StoresTests: XCTestCase {
     override func tearDown() async throws {
         await core?.stop()
         core = nil
+    }
+
+    func testRestartKeepsTheNvimItAskedAboutWhenTheSelectionMoves() async {
+        var selected = "/w/a"
+        var ran: [JSONValue] = []
+        let outcome = await NvimRestart.run(root: selected, name: "a") { command in
+            ran.append(command.args)
+            return ran.count == 1 ? .failure(.rpc(code: 1, message: "unsaved buffers: x.go")) : .success(.null)
+        } confirm: { _ in
+            selected = "/w/b"
+            return true
+        }
+        XCTAssertEqual(selected, "/w/b")
+        XCTAssertEqual(outcome, .restarted)
+        XCTAssertEqual(ran, [.object(["root": .string("/w/a")]), .object(["root": .string("/w/a"), "force": .bool(true)])])
     }
 
     func testFocusToAChatSlotShowsTheChatBeforeTheSlotIsRendered() async throws {

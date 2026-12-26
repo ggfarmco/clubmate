@@ -47,6 +47,20 @@ type queuedPrompt struct {
 	Answers     bool         `json:"answers,omitempty"`
 }
 
+func (q *turnQueueSection) holdUnsaved() {
+	q.unsaved = true
+}
+
+func (q *turnQueueSection) release() bool {
+	held := q.unsaved
+	q.unsaved = false
+	return held
+}
+
+func (q *turnQueueSection) sends(queue []queuedPrompt) bool {
+	return len(queue) > 0 && !q.unsaved && queue[0].AskHold == ""
+}
+
 func (s *session) enqueueLocked(args promptArgs) {
 	s.queue = append(s.queue, s.queuedLocked(args))
 }
@@ -111,7 +125,7 @@ func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
 	s.requeueSendingLocked()
-	if len(s.queue) == 0 || s.steeringLocked() || s.queue[0].AskHold != "" {
+	if !s.rec.sends(s.queue) || s.steeringLocked() {
 		return promptArgs{}, false
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice

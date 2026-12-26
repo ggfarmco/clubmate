@@ -70,6 +70,13 @@ func (a *app) seedPushTrigger(ctx context.Context, workspace string) error {
 	if seeded, err := a.store.StorageGet(ctx, key, &id); err != nil || seeded {
 		return err
 	}
+	list, _, err := a.pushTriggers(ctx, workspace)
+	if err != nil {
+		return err
+	}
+	if i := findPushTrigger(list, ""); i >= 0 {
+		return a.store.StorageSet(ctx, key, list[i].ID)
+	}
 	return a.addPushTrigger(ctx, workspace)
 }
 

@@ -38,23 +38,10 @@ var (
 	errKeptCopy       = errors.New("this document is a stored copy: the editor does not open it")
 )
 
-func allowed(ws contract.Workspace, worktrees map[string][]gitrepo.Worktree, uploads []string) func(string) bool {
-	var roots []string
-	for _, f := range ws.Folders {
-		roots = append(roots, gitrepo.Canonical(f.Path), gitrepo.Canonical(f.Root()))
-		roots = append(roots, mapped(gitrepo.Canonical(f.Path), worktrees[f.Path])...)
-	}
-	for _, dir := range uploads {
-		roots = append(roots, gitrepo.Canonical(dir))
-	}
+func within(roots ...string) func(string) bool {
 	return func(path string) bool {
 		path = gitrepo.Canonical(filepath.Clean(path))
-		for _, root := range roots {
-			if gitrepo.Within(path, root) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(roots, func(root string) bool { return root != "" && gitrepo.Within(path, root) })
 	}
 }
 
@@ -167,11 +154,11 @@ func viewable(path string) bool {
 	return docext.Is(path) || docext.IsArtifact(path)
 }
 
-func render(src []byte, path string, allow func(string) bool, refs *factoryapi.Refs) (docrender.Doc, string) {
+func render(src []byte, path string, allow func(string) bool, refs *factoryapi.Refs, image func(string, []byte) string) (docrender.Doc, string) {
 	if docext.IsArtifact(path) {
 		return docrender.Artifact(src, path), sdui.DocumentArtifact
 	}
-	return docrender.Render(src, docrender.Options{Path: path, Allowed: allow, Numbers: refs.Targets(string(src), docrender.BareText, nil)}), sdui.DocumentMarkdown
+	return docrender.Render(src, docrender.Options{Path: path, Allowed: allow, Numbers: refs.Targets(string(src), docrender.BareText, nil), Image: image}), sdui.DocumentMarkdown
 }
 
 func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {
@@ -185,13 +172,6 @@ func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessio
 func (d *docs) keptCopy(ws, path string) bool {
 	kept := factoryapi.DossierFolder(d.factory, ws, "")
 	return kept != "" && gitrepo.Within(gitrepo.Canonical(filepath.Clean(path)), gitrepo.Canonical(kept))
-}
-
-func (d *docs) scopeIn(ctx context.Context, ws contract.Workspace, sessions sessionsFn, root string) func(string) bool {
-	if root == "" {
-		return d.scope(ctx, ws, sessions)
-	}
-	return func(path string) bool { return gitrepo.Within(gitrepo.Canonical(filepath.Clean(path)), root) }
 }
 
 func (d *docs) sharedBoard(path string) string {
@@ -241,17 +221,14 @@ func (d *docs) sessionUploads(workspaceID string, sessions sessionsFn) []string 
 }
 
 func workspaceScope(ctx context.Context, ws contract.Workspace, uploads []string) func(string) bool {
-	trees := make(map[string][]gitrepo.Worktree, len(ws.Folders))
+	var roots []string
 	for _, f := range ws.Folders {
-		top, ok := gitrepo.RepoRoot(gitrepo.Canonical(f.Path))
-		if !ok {
-			continue
-		}
-		if list, err := gitrepo.Worktrees(ctx, top); err == nil {
-			trees[f.Path] = list
-		}
+		roots = append(roots, gitrepo.InEveryWorktree(ctx, f.Path)...)
 	}
-	return allowed(ws, trees, append(uploads, wikiDirs(ctx, ws)...))
+	for _, dir := range append(uploads, wikiDirs(ctx, ws)...) {
+		roots = append(roots, gitrepo.Canonical(dir))
+	}
+	return within(roots...)
 }
 
 func wikiDirs(ctx context.Context, ws contract.Workspace) []string {
@@ -267,22 +244,4 @@ func wikiDirs(ctx context.Context, ws contract.Workspace) []string {
 		}
 	}
 	return dirs
-}
-
-func mapped(folder string, trees []gitrepo.Worktree) []string {
-	checkout := gitrepo.Longest(trees, folder)
-	if checkout == nil {
-		return nil
-	}
-	rel, err := filepath.Rel(checkout.Real, folder)
-	if err != nil {
-		return nil
-	}
-	out := make([]string, 0, len(trees))
-	for _, t := range trees {
-		if !t.Bare {
-			out = append(out, filepath.Join(t.Real, rel))
-		}
-	}
-	return out
 }

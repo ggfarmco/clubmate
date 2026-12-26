@@ -167,7 +167,7 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	if !ok || !mac {
 		return nil, errUnknownRun
 	}
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return nil, errUserOnlyAnswerCard
 	}
 	c, found := a.store.card(ev.WorkspaceID, card)
@@ -261,7 +261,7 @@ func (a *app) openCardFile(ctx context.Context, ev pluginsdk.UIEvent, card, path
 }
 
 func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) (any, error) {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return nil, errUserOnlyAnswerCard
 	}
 	rest, ok := strings.CutPrefix(ev.NodeID, id+docPart)
@@ -380,7 +380,7 @@ func (a *app) docOnCard(ws string, c Card) (w agentsapi.AskWait, run string, ok 
 }
 
 func (a *app) askInDoc(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card) error {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return errUserOnlyAnswerCard
 	}
 	q, err := a.askedOn(ev.WorkspaceID, id, ev.NodeID, c)

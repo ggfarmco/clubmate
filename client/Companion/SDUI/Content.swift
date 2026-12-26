@@ -304,6 +304,13 @@ struct DocumentNode: View {
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
+    /// A document that is as high as its text lies on the page and has no ground of its own.
+    private var plainTheme: DocumentTheme {
+        var theme = DocumentTheme.system(dark: scheme == .dark)
+        if fit { theme.background = "transparent" }
+        return theme
+    }
+
     private var pageTheme: DocumentTheme {
         var theme = DocumentTheme.phone(dark: scheme == .dark)
         theme.top = 0
@@ -325,7 +332,7 @@ struct DocumentNode: View {
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
                 .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
         } else {
-            DocumentWebView(content: content, theme: .system(dark: scheme == .dark), size: fit ? .fit : .fill, onLink: follow)
+            DocumentWebView(content: content, theme: plainTheme, size: fit ? .fit : .fill, onLink: follow)
                 .frame(maxWidth: .infinity)
                 .frame(height: !fit && inScroll ? 480 : nil)
                 .frame(maxHeight: fit || inScroll ? nil : .infinity)
@@ -412,6 +419,8 @@ struct HeaderNode: View {
         if let page, node.isPageHeader {
             pageHeader(page)
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
+        } else if WaysHeader.fits(node) {
+            WaysHeader(node: node, context: context)
         } else {
             standard
         }

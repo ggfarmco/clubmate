@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/sdui"
 )
 
 const (
@@ -46,6 +47,8 @@ type OfferArgs struct {
 	Section    string          `json:"section,omitempty"`
 	Slot       string          `json:"slot,omitempty"`
 	Node       string          `json:"node,omitempty"`
+	Route      string          `json:"route,omitempty"`
+	Params     sdui.Params     `json:"params,omitempty"`
 	Timeout    int             `json:"timeout,omitempty"`
 	Plugin     string          `json:"plugin,omitempty"`
 	Request    string          `json:"request,omitempty"`

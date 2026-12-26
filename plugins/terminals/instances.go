@@ -21,12 +21,11 @@ const (
 	instancesTopic = "terminals.instances"
 	closedTopic    = "terminals.closed"
 	recordPrefix   = "terminal/"
-	listSlot       = "terminals.list"
 	terminalGlyph  = "terminal"
 	terminalWord   = "terminal"
 )
 
-var errUnknownTerminal = errors.New("unknown terminal")
+var errUnknownTerminal = pluginsdk.WithReason(contract.ReasonGone, errors.New("unknown terminal"))
 
 type record struct {
 	ID       string `json:"id"`
@@ -231,54 +230,6 @@ func foreground(nodes []pluginsdk.ProcessNode, shell int) string {
 	return strings.Join(append([]string{filepath.Base(newest.Args[0])}, newest.Args[1:]...), " ")
 }
 
-func shownTerminals(screen contract.UIScreen) []string {
-	var ids []string
-	add := func(id string) {
-		if id != "" && !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	for _, item := range append([]string{screen.Keys}, screen.OnScreen...) {
-		if id, ok := strings.CutPrefix(item, "terminal:"); ok {
-			add(id)
-		}
-	}
-	for _, id := range contract.LocalIDs(append([]string{screen.ViewsKeys}, append(slices.Clone(screen.Views), screen.ViewsBehind...)...), sectionID) {
-		add(id)
-	}
-	return ids
-}
-
-func (a *app) used(ctx context.Context, h *pluginsdk.Host, screen contract.UIScreen) (bool, error) {
-	ids := shownTerminals(screen)
-	before := a.front[screen.Workspace]
-	front := make(map[string]bool, len(ids))
-	var fresh []string
-	for _, id := range ids {
-		front[id] = true
-		if !before[id] {
-			fresh = append(fresh, id)
-		}
-	}
-	a.front[screen.Workspace] = front
-	changed := false
-	for _, id := range slices.Backward(fresh) {
-		s, r, ok, err := a.find(ctx, h, screen.Workspace, id)
-		if err != nil {
-			return changed, err
-		}
-		if !ok {
-			continue
-		}
-		r.LastUsed = a.stamp()
-		if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
-			return changed, err
-		}
-		changed = true
-	}
-	return changed, nil
-}
-
 func (a *app) stamp() int64 {
 	a.clock = max(a.clock+1, time.Now().UnixMilli())
 	return a.clock
@@ -293,24 +244,24 @@ func (a *app) userCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.
 		return fmt.Errorf("%s args: %w", cmd.ID, err)
 	}
 	if cmd.ID == cmdid.TerminalsRestart {
-		return a.restart(ctx, h, cmd.WorkspaceID, args.ID)
+		return a.restart(ctx, h, cmd.WorkspaceID, args.ID, false)
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	s, r, ok, err := a.find(ctx, h, cmd.WorkspaceID, args.ID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("%w: %q", errUnknownTerminal, args.ID)
+	if args.ID == "" {
+		return errNoTerminal
 	}
 	title := strings.TrimSpace(args.Title)
 	if title == "" {
 		return errEmptyTitle
 	}
-	r.Title = title
-	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
-		return err
-	}
-	return a.render(ctx, h, cmd.WorkspaceID)
+	return a.change(ctx, h, cmd.WorkspaceID, func() error {
+		s, r, ok, err := a.find(ctx, h, cmd.WorkspaceID, args.ID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w: %q", errUnknownTerminal, args.ID)
+		}
+		r.Title = title
+		return a.saveRecord(ctx, h, s.ID, r)
+	})
 }

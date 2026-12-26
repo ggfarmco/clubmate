@@ -15,10 +15,20 @@ const (
 type viewerKey struct{}
 
 func viewerOf(ctx context.Context, asked, caller string, agent bool) string {
+	if device := farDevice(ctx); device != "" {
+		return device
+	}
 	if !CallerFrom(ctx).IsPlugin() || agent || caller != "" || isAgentCall(ctx) || originFrom(ctx).caller != "" {
 		return ""
 	}
 	return asked
+}
+
+func viaOf(ctx context.Context) string {
+	if farDevice(ctx) != "" {
+		return viewerPlugin
+	}
+	return CallerFrom(ctx).PluginID
 }
 
 func withViewer(ctx context.Context, viewer string) context.Context {

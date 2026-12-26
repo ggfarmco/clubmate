@@ -35,10 +35,6 @@ func Lessons(newestFirst []Day) []Lesson {
 	return out
 }
 
-func LessonOf(newestFirst []Day, agent, note string) (Lesson, bool) {
-	return LessonIn(Lessons(newestFirst), agent, note)
-}
-
 func LessonIn(all []Lesson, agent, note string) (Lesson, bool) {
 	i := slices.IndexFunc(all, func(l Lesson) bool { return note != "" && l.Notes[agent] == note })
 	if i < 0 {

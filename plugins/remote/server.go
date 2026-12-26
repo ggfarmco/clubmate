@@ -16,6 +16,7 @@ import (
 	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/tunnel"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -55,6 +56,8 @@ type server struct {
 	relay     *relayClient
 	tun       *tunnelClient
 	requests  *requestLog
+	dial      func(ctx context.Context) (net.Conn, error)
+	ups       relayUps
 	changed   func()
 	watching  func(contract.RemoteWatching)
 	ping      time.Duration
@@ -159,7 +162,6 @@ type helloResult struct {
 	Reports  bool        `json:"reports"`
 	Rename   bool        `json:"rename"`
 	Tunnel   *tunnelInfo `json:"tunnel,omitempty"`
-	UI2      *ui2Info    `json:"ui2,omitempty"`
 }
 
 type workspaceInfo struct {
@@ -181,6 +183,9 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/pair", gzipped(s.pair))
 	mux.HandleFunc("POST /v1/rpc", gzipped(s.authed(s.rpc)))
 	mux.HandleFunc("GET /v1/events", s.authed(s.events))
+	mux.HandleFunc("GET "+tunnel.StreamPath, s.stream)
+	mux.HandleFunc("POST "+tunnel.StreamUpPath, s.lineUp)
+	mux.HandleFunc("GET "+tunnel.HostKeyPath, s.hostKey)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch mode := pairingMode(r.Context()); {
 		case mode == pairingSpent:
@@ -256,7 +261,11 @@ func (s *server) pairDevice(ctx context.Context, info deviceInfo) (token, ticket
 	}
 	tell, cancel := context.WithTimeout(ctx, pairWait)
 	defer cancel()
-	if err = s.backend.PairViewer(tell, info.ID, pairing); err == nil {
+	err = s.backend.PairViewer(tell, info.ID, pairing)
+	if err == nil {
+		err = s.backend.ForgetDevice(tell, info.ID)
+	}
+	if err == nil {
 		token, ticket, err = s.devices.add(ctx, info, pairing)
 	}
 	if err != nil {
@@ -436,30 +445,6 @@ func (s *server) call(ctx context.Context, d device, req rpcRequest) (any, error
 			return nil, err
 		}
 		return nil, s.uiWatch(ctx, d, p)
-	case "uiOpen":
-		var p uiOpenRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return nil, s.uiOpen(ctx, d, p)
-	case "uiClose":
-		var p uiCloseRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return nil, s.uiClose(ctx, d, p)
-	case "uiAct":
-		var p uiActRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.uiAct(ctx, d, p)
-	case "uiWindow":
-		var p uiWindowRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.uiWindow(ctx, d, p)
 	case "report":
 		var p phoneReportRequest
 		if err := decodeParams(req.Params, &p); err != nil {
@@ -483,7 +468,6 @@ func (s *server) hello(ctx context.Context) (helloResult, error) {
 	if s.tun != nil {
 		res.Tunnel = s.tun.info()
 	}
-	res.UI2 = s.ui2(ctx)
 	return res, nil
 }
 
@@ -682,7 +666,7 @@ func validDevice(d deviceInfo) bool {
 func validApp(app *phoneApp) bool {
 	return app == nil || len(app.Version) <= maxDeviceField && len(app.Build) <= maxDeviceField && len(app.Features) <= maxAppFeatures && !slices.ContainsFunc(app.Features, func(f string) bool {
 		return len(f) > maxDeviceField
-	}) && validPhoneUI(app.UI)
+	})
 }
 
 func validMacs(macs []macInfo) bool {

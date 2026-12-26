@@ -225,21 +225,53 @@ private struct ItemMenu: ViewModifier {
     func body(content: Content) -> some View {
         if entries.isEmpty {
             content
+        } else if entries.contains(where: { $0.swipe != nil }) {
+            content
+                .contextMenu { MenuEntries(entries: entries, choose: choose) }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) { swipes(leading: true) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) { swipes(leading: false) }
         } else {
             content
-                .contextMenu {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if entry.divider, index > 0 { Divider() }
-                        Button(entry.label, role: entry.confirm == nil ? nil : .destructive) { choose(entry) }
-                            .disabled(entry.disabled)
-                    }
-                }
+                .contextMenu { MenuEntries(entries: entries, choose: choose) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     ForEach(entries.filter { $0.confirm == nil && !$0.disabled }.prefix(2)) { entry in
                         Button(entry.label) { choose(entry) }
                             .tint(Color.gray)
                     }
                 }
+        }
+    }
+
+    private func swipes(leading: Bool) -> some View {
+        ForEach(entries.filter { $0.swipe?.leading == leading && !$0.disabled }) { entry in
+            Button(entry.label, systemImage: entry.swipe?.icon ?? "") { choose(entry) }
+                .tint(Color.toneFill(entry.swipe?.tone) ?? Color.gray)
+        }
+    }
+}
+
+/// The entries of a row menu or of a page menu, with their submenus. The present value of a submenu has a check and cannot be picked.
+struct MenuEntries: View {
+    let entries: [SDUIMenuEntry]
+    let choose: (SDUIMenuEntry) -> Void
+
+    var body: some View {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            if entry.divider, index > 0 { Divider() }
+            if entry.children.isEmpty {
+                Button(role: entry.red ? .destructive : nil) { choose(entry) } label: {
+                    Text(entry.label)
+                    if let detail = entry.detail { Text(detail) }
+                }
+                .disabled(entry.disabled)
+            } else {
+                Menu(entry.label) {
+                    ForEach(entry.children) { child in
+                        Toggle(child.label, isOn: Binding(get: { child.disabled }, set: { _ in choose(child) }))
+                            .disabled(child.disabled)
+                    }
+                }
+            }
         }
     }
 }
@@ -299,7 +331,7 @@ struct ListNode: View {
     @Environment(\.sduiKeysTyping) private var keysTyping
     @Environment(\.sduiInScroll) private var inScroll
 
-    private var picker: Bool { node.string("focus") != nil }
+    private var picker: Bool { ![nil, "none"].contains(node.string("focus")) }
 
     private var filter: SDUIListFilter? {
         guard let filter = node.listFilter(), filter.shown(rows: node.items().filter { !$0.section }.count) else { return nil }

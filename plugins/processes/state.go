@@ -2,85 +2,49 @@ package main
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
-	"time"
+	"strings"
 
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
-var errWorkspaceDeleted = errors.New("workspace deleted")
+const autoKillPrefix = "autokill/"
 
-type workspaceState struct {
-	session   string
-	pid       int
-	filter    string
-	coreOpen  bool
-	auto      bool
-	options   bool
-	sort      sdui.Sort
-	collapsed map[int]bool
-	folded    map[string]bool
-	pidDepth  int
-	sidebar   *sidebarInputs
+var oldPrefixes = []string{"selected/", "sort/", "options/"}
+
+type screenKey struct {
+	workspace, route, params string
 }
 
-type sidebarInputs struct {
-	sessions []group
-	cpu      map[string]string
-	total    int
-	selected string
+func keyOf(r pluginsdk.ScreenRequest) screenKey {
+	return screenKey{workspace: r.WorkspaceID, route: r.Route, params: sdui.ParamsKey(r.Params)}
 }
 
-func (a *app) state(ctx context.Context, h *pluginsdk.Host, id string) (*workspaceState, error) {
+func (a *app) shows(r pluginsdk.ScreenRequest, depth int) int {
 	a.mu.Lock()
-	st, ok := a.workspaces[id]
-	_, gone := a.deleted[id]
+	defer a.mu.Unlock()
+	key := keyOf(r)
+	a.screens[key] = max(a.screens[key], depth)
+	return a.screens[key]
+}
+
+func (a *app) closed(ctx context.Context, h *pluginsdk.Host, r pluginsdk.ScreenRequest) {
+	a.mu.Lock()
+	delete(a.screens, keyOf(r))
 	a.mu.Unlock()
-	if gone {
-		return nil, errWorkspaceDeleted
-	}
-	if ok {
-		return st, nil
-	}
-	loaded := &workspaceState{collapsed: map[int]bool{}, folded: map[string]bool{}}
-	if _, err := h.StorageGet(ctx, selectedKey(id), &loaded.session); err != nil {
-		return nil, err
-	}
-	if _, err := h.StorageGet(ctx, autoKillKey(id), &loaded.auto); err != nil {
-		return nil, err
-	}
-	if _, err := h.StorageGet(ctx, optionsKey(id), &loaded.options); err != nil {
-		return nil, err
-	}
-	if _, err := h.StorageGet(ctx, sortKey(id), &loaded.sort); err != nil {
-		return nil, err
-	}
-	if !validSort(loaded.sort) {
-		loaded.sort = defaultSort
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if _, gone := a.deleted[id]; gone {
-		return nil, errWorkspaceDeleted
-	}
-	if st, ok := a.workspaces[id]; ok {
-		return st, nil
-	}
-	a.workspaces[id] = loaded
-	return loaded, nil
+	logError("draw "+r.Route, h.Invalidate(ctx, r.WorkspaceID, r.Route, r.Params))
 }
 
-func (a *app) snapshot(st *workspaceState) workspaceState {
+func (a *app) looked() (present, shown []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	c := *st
-	c.collapsed = maps.Clone(st.collapsed)
-	c.folded = maps.Clone(st.folded)
-	return c
+	open := map[string]bool{}
+	for key := range a.screens {
+		open[key.workspace] = true
+	}
+	return slices.Sorted(maps.Keys(a.present)), slices.Sorted(maps.Keys(open))
 }
 
 func (a *app) setPresent(id string, on bool) {
@@ -93,120 +57,60 @@ func (a *app) setPresent(id string, on bool) {
 	}
 }
 
-func (a *app) presentIDs() []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	ids := make([]string, 0, len(a.present))
-	for id := range a.present {
-		ids = append(ids, id)
-	}
-	return ids
-}
-
-func (a *app) loadSection(ctx context.Context, h *pluginsdk.Host, id string) {
-	screen, err := h.UIScreen(ctx, id)
+func (a *app) loadAutoKill(ctx context.Context, h *pluginsdk.Host) error {
+	a.autoMu.Lock()
+	defer a.autoMu.Unlock()
+	keys, err := h.StorageList(ctx, autoKillPrefix)
 	if err != nil {
-		logError("section "+id, err)
-		return
+		return err
 	}
-	a.setScreen(screen)
+	for _, key := range keys {
+		id := strings.TrimPrefix(key, autoKillPrefix)
+		if _, err := h.GetWorkspace(ctx, id); err == nil {
+			a.mu.Lock()
+			a.auto[id] = true
+			a.mu.Unlock()
+		}
+	}
+	return nil
 }
 
-func (a *app) setScreen(screen contract.UIScreen) bool {
-	on := screen.ShowsPage(sectionID)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if _, gone := a.deleted[screen.Workspace]; gone {
-		return false
-	}
-	if screen.Section != "" {
-		a.sections[screen.Workspace] = screen.Section
-	}
-	was := a.pages[screen.Workspace]
+func (a *app) setAutoKill(ctx context.Context, h *pluginsdk.Host, workspaceID string, on bool) error {
+	a.autoMu.Lock()
+	defer a.autoMu.Unlock()
+	key := autoKillPrefix + workspaceID
+	var err error
 	if on {
-		a.pages[screen.Workspace] = true
+		err = h.StorageSet(ctx, key, true)
 	} else {
-		delete(a.pages, screen.Workspace)
+		err = h.StorageDelete(ctx, key)
 	}
-	return on && !was
-}
-
-func (a *app) setSection(id, section string) {
+	if err != nil {
+		return err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if _, gone := a.deleted[id]; !gone {
-		a.sections[id] = section
-	}
-}
-
-func (a *app) setWatched(id string, sections []string) bool {
-	on := slices.Contains(sections, sectionID)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if _, gone := a.deleted[id]; gone {
-		return false
-	}
-	was := a.watched[id]
 	if on {
-		a.watched[id] = true
+		a.auto[workspaceID] = true
 	} else {
-		delete(a.watched, id)
+		delete(a.auto, workspaceID)
 	}
-	return on && !was
+	return nil
 }
 
-func (a *app) visible(id string) bool {
+func (a *app) autoKills(workspaceID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	section := a.sections[id]
-	return section == "" || section == sectionID || a.watched[id] || a.pages[id]
+	return a.auto[workspaceID]
+}
+
+func (a *app) autoKilled() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Sorted(maps.Keys(a.auto))
 }
 
 func (a *app) drop(ctx context.Context, h *pluginsdk.Host, id string) {
-	a.forget(id, time.Now())
-	logError("drop "+id, errors.Join(h.StorageDelete(ctx, selectedKey(id)), h.StorageDelete(ctx, autoKillKey(id)), h.StorageDelete(ctx, optionsKey(id)), h.StorageDelete(ctx, sortKey(id))))
-}
-
-func (a *app) forget(id string, now time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	delete(a.workspaces, id)
-	delete(a.present, id)
-	delete(a.sections, id)
-	delete(a.watched, id)
-	delete(a.pages, id)
-	a.deleted[id] = now
-}
-
-func (a *app) pruneDeleted(now time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for id, at := range a.deleted {
-		if now.Sub(at) >= deletedTTL {
-			delete(a.deleted, id)
-		}
-	}
-}
-
-func storeOrDelete(ctx context.Context, h *pluginsdk.Host, key string, value any, keep bool) error {
-	if !keep {
-		return h.StorageDelete(ctx, key)
-	}
-	return h.StorageSet(ctx, key, value)
-}
-
-func selectedKey(workspaceID string) string {
-	return "selected/" + workspaceID
-}
-
-func autoKillKey(workspaceID string) string {
-	return autoKillPrefix + workspaceID
-}
-
-func sortKey(workspaceID string) string {
-	return "sort/" + workspaceID
-}
-
-func optionsKey(workspaceID string) string {
-	return "options/" + workspaceID
+	a.setPresent(id, false)
+	logError("drop "+id, a.setAutoKill(ctx, h, id, false))
 }

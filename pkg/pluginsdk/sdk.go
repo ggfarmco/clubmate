@@ -44,6 +44,11 @@ type UIEvent struct {
 	Via         string          `json:"via,omitempty"`
 	Viewer      string          `json:"viewer,omitempty"`
 	Pairing     int64           `json:"pairing,omitempty"`
+	Item        string          `json:"item,omitempty"`
+	State       json.RawMessage `json:"state,omitempty"`
+	Seen        string          `json:"seen,omitempty"`
+	By          Subject         `json:"by,omitzero"`
+	Through     string          `json:"through,omitempty"`
 }
 
 func (e UIEvent) Held(key string) bool {
@@ -71,6 +76,9 @@ type CommandRun struct {
 	Caller      string          `json:"caller,omitempty"`
 	Via         string          `json:"via,omitempty"`
 	Viewer      string          `json:"viewer,omitempty"`
+	RequestID   string          `json:"requestId,omitempty"`
+	By          Subject         `json:"by,omitzero"`
+	Through     string          `json:"through,omitempty"`
 }
 
 type Plugin struct {
@@ -140,7 +148,7 @@ func RunConn(ctx context.Context, rwc io.ReadWriteCloser, p Plugin) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	rt := &runtime{plugin: p, stop: make(chan struct{}), initErr: make(chan error, 1), wake: make(chan struct{}, 1)}
-	rt.screens.ctx = ctx
+	rt.screens.ctx, rt.screens.live, rt.screens.ready = ctx, newLive(), make(chan struct{})
 	conn := jsonrpc2.NewConn(ctx, jsonrpc2.NewPlainObjectStream(rwc), rt)
 	go rt.drain(ctx)
 	var err error
@@ -192,6 +200,12 @@ func (rt *runtime) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc
 	if req.Notif {
 		rt.enqueue(func() { rt.notify(ctx, h, req) })
 		return
+	}
+	if req.Method == sdui.MethodViewOpen {
+		var p sdui.ViewOpen
+		if decode(req, &p) == nil {
+			rt.screens.live.join(p)
+		}
 	}
 	go rt.serve(ctx, h, req)
 }
@@ -252,6 +266,8 @@ func (rt *runtime) notify(ctx context.Context, h *Host, req *jsonrpc2.Request) {
 		rt.screenOpened(ctx, h, req)
 	case "ui.screen.closed":
 		rt.screenClosed(ctx, req)
+	case sdui.MethodViewClose:
+		rt.leaveView(ctx, req)
 	}
 }
 
@@ -271,7 +287,8 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		if err := decode(req, &ev); err != nil {
 			return nil, nil, err
 		}
-		ctx = WithViewer(ctx, ev.Viewer)
+		ev.By = fromWire(ev.By)
+		ctx = WithSubject(WithViewer(ctx, ev.Viewer), ev.By)
 		if ev.Route != "" {
 			result, err := rt.act(ctx, h, ev)
 			return result, nil, err
@@ -296,10 +313,12 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		if err := decode(req, &cmd); err != nil {
 			return nil, nil, err
 		}
-		result, err := rt.plugin.Command(WithViewer(ctx, cmd.Viewer), h, cmd)
+		cmd.By = fromWire(cmd.By)
+		result, err := rt.plugin.Command(WithSubject(WithViewer(ctx, cmd.Viewer), cmd.By), h, cmd)
 		return result, nil, err
 	}
-	return nil, nil, methodNotFound(req.Method)
+	result, err := rt.liveRequest(ctx, h, req)
+	return result, nil, err
 }
 
 func (rt *runtime) initialize(ctx context.Context, h *Host, req *jsonrpc2.Request) (any, func(), error) {
@@ -319,6 +338,7 @@ func (rt *runtime) initialize(ctx context.Context, h *Host, req *jsonrpc2.Reques
 }
 
 func (rt *runtime) runInit(ctx context.Context, h *Host) {
+	defer close(rt.screens.ready)
 	if rt.plugin.Init == nil {
 		return
 	}
@@ -392,7 +412,7 @@ func reply(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request, resu
 	switch {
 	case errors.As(err, &reasoned):
 		rpcErr = &jsonrpc2.Error{Code: jsonrpc2.CodeInternalError, Message: err.Error()}
-		rpcErr.SetError(contract.ErrorReason{Reason: reasoned.reason})
+		rpcErr.SetError(contract.ErrorReason{Reason: reasoned.reason, Current: reasoned.current})
 	case !errors.As(err, &rpcErr):
 		rpcErr = &jsonrpc2.Error{Code: jsonrpc2.CodeInternalError, Message: err.Error()}
 	case err != error(rpcErr):

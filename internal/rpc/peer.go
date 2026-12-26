@@ -6,7 +6,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func peerPID(c net.Conn) int {
+// PeerPID is the process at the other end of a unix socket, 0 when it is not known.
+func PeerPID(c net.Conn) int {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
 		return 0

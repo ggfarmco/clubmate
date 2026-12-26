@@ -39,7 +39,8 @@ func (s *Server) pluginCommand(ctx context.Context, workspaceID, id string, args
 	if err != nil {
 		return err
 	}
-	run, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: workspaceID, Args: raw, Via: corePlugin})
+	by, _ := s.actor(ctx, asked{})
+	run, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: workspaceID, Args: raw, Via: corePlugin, passedOn: passedOn{By: &by, Through: corePlugin}})
 	if err != nil {
 		return err
 	}
@@ -55,19 +56,22 @@ func (s *Server) offerPlace(ctx context.Context, u *uiState, p contract.FocusPar
 	if caller == "" {
 		return deliveredResult{}, errNoOfferSession
 	}
-	title := p.Section
-	list := u.sections.List()
-	if i := slices.IndexFunc(list, func(s sdui.Section) bool { return s.ID == p.Section }); i >= 0 && list[i].Title != "" {
-		title = list[i].Title
-	}
 	_, err := s.postOffer(ctx, p.WorkspaceID, contract.OfferRequest{
-		Session: caller, Tool: contract.OfferFocus, Label: fmt.Sprintf(offerPlaceLabel, title), Detail: offerPlaceDetail,
+		Session: caller, Tool: contract.OfferFocus, Label: fmt.Sprintf(offerPlaceLabel, sectionTitle(u, p.Section)), Detail: offerPlaceDetail,
 		Args: contract.OfferArgs{Root: p.Root, Section: p.Section, Slot: p.Slot, Node: p.Node},
 	})
 	if err != nil {
 		return deliveredResult{}, err
 	}
 	return deliveredResult{Offered: true}, nil
+}
+
+func sectionTitle(u *uiState, section string) string {
+	list := u.sections.List()
+	if i := slices.IndexFunc(list, func(s sdui.Section) bool { return s.ID == section }); i >= 0 && list[i].Title != "" {
+		return list[i].Title
+	}
+	return section
 }
 
 func (s *Server) offerHandoff(ctx context.Context, workspaceID string, call BrowserCall) string {

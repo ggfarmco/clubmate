@@ -337,6 +337,14 @@ struct SDUIView: View, Equatable {
 }
 
 struct SDUINodeView: View, Equatable {
+    static let types = Dictionary(uniqueKeysWithValues: [
+        "stack", "split", "asideFold", "scroll", "tabs", "list", "tree", "table", "sparkline", "text", "badge", "icon", "markdown", "document",
+        "button", "textField", "toggle", "radio", "progress", "select", "choice", "form", "decision", "keys", "transcript", "message", "plan",
+        "toolCard", "card", "sheet", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos", "impact", "composer",
+        "surface", "empty", "header", "crumb", "graph", "route", "timebar", "timedays", "cardpaths", "parts", "flow", "lanes", "runstrip", "board",
+        "spacer", "divider", "shots", "diffLines",
+    ].map { ($0, 1) })
+
     let node: SDUINode
 
     init(node: SDUINode) {

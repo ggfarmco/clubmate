@@ -16,6 +16,10 @@ public enum CodeSection {
     public static func reviewLayout(width: Double) -> String {
         width > 0 && width < narrowBelow ? "inline" : "split"
     }
+
+    public static func reviewsStarted(_ change: JSONValue) -> Bool {
+        change["id"]?.stringValue == "editors" && change["running"]?.boolValue == true
+    }
 }
 
 public enum SectionSidebar {

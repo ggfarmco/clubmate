@@ -2,366 +2,287 @@ package main
 
 import (
 	"cmp"
-	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/agentpick"
-	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/factoryapi"
 )
 
-const (
-	actOpenWay  = "openWay"
-	actNoteOpen = "noteOpen"
-	actBoard    = "pickBoard"
-	talkWhere   = "talkWhere"
-	talkPrompt  = "talkPrompt"
-	reasonField = "reasonText"
-	reasonHint  = "Why it won't be done"
-	releaseKey  = "x"
-)
-
-var wayIDs = []string{
-	backlogapi.WayStart, backlogapi.WayDiscuss, backlogapi.WaySend, backlogapi.WayOpenDiscuss, backlogapi.WayEndDiscuss,
-	backlogapi.WayWorkHere, backlogapi.WayKeep, backlogapi.WayOpenCard, backlogapi.WayReturn, backlogapi.WayOpenSession,
-	backlogapi.WayTakeBack, backlogapi.WayRelease, backlogapi.WayDone, backlogapi.WayWontDo, backlogapi.WayDelete,
+type detail struct {
+	owners map[string]owner
+	linked map[int]Task
+	boards []backlogapi.Board
+	cards  *factoryapi.Refs
+	pages  []wikiPage
+	root   string
 }
 
-type openWay struct {
-	task int
-	way  string
+func pageView(t *Task, d detail) sdui.Node {
+	top := topOf(t, d.owners, d.boards, d.linked)
+	state := top.State.header()
+	if state == nil {
+		state = &sdui.HeaderState{Place: statusLabels[t.Status], Text: "saved", Idle: true}
+	}
+	state.Field, state.Places = fieldStatus, statusLabels
+	header := sdui.Header(t.Title, sdui.HeaderProps{Number: fmt.Sprintf("#%d", t.ID), Field: fieldTitle, State: state, Fields: valuesOf(t), Menu: pageMenu(t, d.owners[t.ClaimedBy], len(d.boards) > 0)}, wayButtons(t, top)...)
+	header.ID = "heading"
+	menu := taskEvent(actionFor(actStatus, statusTodo), "", t, nil, rowFields...)
+	menu.Title = editWords(t)
+	header = withOn(header, sdui.OnMenu, menu)
+	fields := append([]sdui.Node{whenPointer(properties(t)), sdui.Divider()}, description(t, d)...)
+	form := []sdui.Node{header, touchFacts(t), sdui.WithGap(sdui.VStack(fields...), sectionGap)}
+	save := taskEvent(actSave, "Edit", t, nil, formFields...)
+	if t.Description == "" {
+		save = sdui.Seq(sdui.Action{Do: sdui.DoSet, State: stateEditing, Value: sdui.X("!empty(field('" + descriptionField + "'))")}, save)
+	}
+	edit := withOn(sdui.WithAutosave(sdui.Form("edit", form...)), sdui.OnSubmit, save)
+	children := append([]sdui.Node{edit}, linksView(t, d)...)
+	children = append(children, cardsView(t, d.cards.OnTask(t.ID))...)
+	children = append(children, attachmentsView(t)...)
+	if n := len(ownerHistory(*t)); n >= minLaneMoves {
+		children = append(children, whenPointer(withOn(ownerLanes(t, d.owners), sdui.OnSelect, sdui.Event(actOpenMove))), ownerRows(t, d.owners))
+	} else if n > 0 {
+		children = append(children, ownerRows(t, d.owners))
+	}
+	added := fmt.Sprintf("Added%s by %s · updated%s", when(t.CreatedAt), labelOf(d.owners, t.CreatedBy), when(t.UpdatedAt))
+	children = append(children, whenTouch(sdui.MutedText(strings.ReplaceAll(added, "d · ", "d "))))
+	return sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(children...), sectionGap), sdui.InsetColumn))
 }
 
-type sendPick struct {
-	task  int
-	board string
+func touchFacts(t *Task) sdui.Node {
+	rows := []sdui.Node{sdui.HStack(append(statusFacts(t), sdui.Spacer(), onTap(sdui.WithVariant(sdui.Button("open-edit", "Edit", "pencil"), sdui.VariantGhost), present(routeEdit, t)))...)}
+	label := map[string]string{statusNotNow: "Move to Todo", statusDone: "Reopen", statusWontDo: "Reopen"}[t.Status]
+	if label != "" {
+		reopen := taskEvent(actionFor(actStatus, statusTodo), "Edit", t, nil, stateFields...)
+		reopen.Change = changeOf(fieldStatus, statusTodo)
+		rows = append(rows, showIf(sdui.HStack(onTap(sdui.WithVariant(sdui.Button("reopen", label, "arrow.uturn.backward"), sdui.VariantSecondary), reopen)), isStatus(t.Status)))
+	}
+	if len(t.Tags) > 0 {
+		rows = append(rows, sdui.HStack(sdui.MutedText("Tags"), sdui.Text(strings.Join(t.Tags, ", "))))
+	}
+	if t.Note != "" {
+		rows = append(rows, sdui.Card("", "", sdui.Text(t.Note)))
+	}
+	return whenTouch(sdui.VStack(rows...))
 }
 
-type wayRun struct {
-	way   string
-	task  int
-	board string
-}
-
-type wayValue struct {
-	startOptions
-	Open       *bool  `json:"open"`
-	TalkWhere  string `json:"talkWhere"`
-	TalkPrompt string `json:"talkPrompt"`
-	Reason     string `json:"reasonText"`
-}
-
-func wayAction(way string, task int, board string) string {
-	action := way + "." + strconv.Itoa(task)
-	if board != "" {
-		action += "." + backlogapi.BoardRef(board)
-	}
-	return action
-}
-
-func parseWay(action string) (wayRun, bool) {
-	parts := strings.SplitN(action, ".", 3)
-	if len(parts) < 2 || !slices.Contains(wayIDs, parts[0]) {
-		return wayRun{}, false
-	}
-	id, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return wayRun{}, false
-	}
-	run := wayRun{way: parts[0], task: id}
-	if len(parts) == 3 {
-		run.board = parts[2]
-	}
-	return run, true
-}
-
-func wayButtons(t *Task, d detail, top topView) []sdui.Node {
-	var buttons []sdui.Node
-	for _, w := range top.Actions {
-		variant := sdui.VariantSecondary
-		switch {
-		case w.Primary:
-			variant = sdui.VariantPrimary
-		case w.Key == releaseKey:
-			variant = sdui.VariantGhost
-		}
-		buttons = append(buttons, wayButton(t, w, d, variant))
-	}
-	for _, w := range top.More {
-		b := wayButton(t, w, d, sdui.VariantGhost)
-		if w.ID == backlogapi.WayDelete {
-			buttons = append(buttons, sdui.WithOverflow(b))
-			continue
-		}
-		buttons = append(buttons, sdui.WithSideEnd(b))
-	}
-	return buttons
-}
-
-func wayButton(t *Task, w backlogapi.Way, d detail, variant string) sdui.Node {
-	b := sdui.WithVariant(sdui.WithAction(sdui.Button(w.ID, shortLabel(w), w.Icon), wayAction(w.ID, t.ID, "")), variant)
-	if w.Key != "" {
-		b = sdui.WithShortcut(b, w.Key)
-	}
-	if w.Detail != "" {
-		b = sdui.WithHelp(b, w.Detail)
-	}
-	if !hasForm(w) {
-		return b
-	}
-	b = sdui.WithPopover(b, wayForm(t, w, d))
-	if d.open == w.ID {
-		b = sdui.WithOpen(b, true)
-	}
-	return b
-}
-
-func hasForm(w backlogapi.Way) bool {
-	return w.ID == backlogapi.WayStart || w.ID == backlogapi.WayDiscuss || w.Send != nil || w.Confirm != nil
-}
-
-func wayForm(t *Task, w backlogapi.Way, d detail) sdui.Node {
-	switch {
-	case w.ID == backlogapi.WayStart:
-		return startForm(t, d)
-	case w.ID == backlogapi.WayDiscuss:
-		return discussForm(t, d)
-	case w.Send != nil:
-		return backlogapi.SendForm{
-			ID: fmt.Sprintf("send-%d", t.ID), Task: t.ID, Choices: *w.Send, Board: d.board, Pick: fmt.Sprintf("%s.%d", actBoard, t.ID),
-			Action: func(board string) string { return wayAction(w.ID, t.ID, board) },
-		}.Node()
-	}
-	return confirmForm(t, w)
-}
-
-func confirmForm(t *Task, w backlogapi.Way) sdui.Node {
-	c, id := *w.Confirm, fmt.Sprintf("%s-%d", w.ID, t.ID)
-	rows := []sdui.Node{backlogapi.FormTitle(w.Icon, c.Title)}
-	if c.Reason {
-		rows = append(rows, sdui.WithLines(sdui.TextField(reasonField, "", reasonHint), formReasonLines))
-	}
-	if c.Message != "" {
-		rows = append(rows, sdui.Text(c.Message))
-	}
-	if c.Detail != "" {
-		rows = append(rows, sdui.MutedText(c.Detail))
-	}
-	variant := sdui.VariantPrimary
-	if c.Danger {
-		variant = sdui.VariantDanger
-	}
-	form := sdui.WithAction(sdui.Form(id, append(rows, backlogapi.Footer(id, c.Button, variant))...), wayAction(w.ID, t.ID, ""))
-	if c.Reason {
-		form = sdui.WithNeedsAny(form, []string{reasonField})
-	}
-	return form
-}
-
-func discussForm(t *Task, d detail) sdui.Node {
-	id, cat, pick := fmt.Sprintf("%s-%d", backlogapi.WayDiscuss, t.ID), d.cat.ForTalk(), d.pick.ForTalk()
-	return sdui.WithAction(sdui.Form(id,
-		backlogapi.FormTitle("bubble.left", fmt.Sprintf("Discuss #%d", t.ID)),
-		agentpick.TalkRow(id, d.cat, d.pick),
-		sdui.HStack(sdui.MutedText("Where"), sdui.Select(talkWhere, whereOptions(t), "")),
-		sdui.HStack(sdui.MutedText("Start with"), sdui.WithLines(sdui.TextField(talkPrompt, "", agentpick.TalkHint), formReasonLines)),
-		sdui.MutedText(fmt.Sprintf(discussText, cat.Agent(pick.Agent).Label)),
-		backlogapi.Footer(id, "Discuss", sdui.VariantPrimary),
-	), wayAction(backlogapi.WayDiscuss, t.ID, ""))
-}
-
-func shortLabel(w backlogapi.Way) string {
-	if w.ID == backlogapi.WayDiscuss {
-		return "Discuss"
-	}
-	return strings.TrimSuffix(w.Label, "…")
-}
-
-func taskMenu(t Task, cur owner, boards bool) []sdui.MenuEntry {
-	var menu []sdui.MenuEntry
-	group := func(entries ...sdui.MenuEntry) {
-		if len(entries) > 0 && len(menu) > 0 {
-			entries[0].Divider = true
-		}
-		menu = append(menu, entries...)
-	}
-	for _, w := range ways(&t, cur, boards) {
-		menu = append(menu, wayEntry(w))
-	}
-	var ends []sdui.MenuEntry
-	remove := sdui.MenuEntry{Action: backlogapi.WayDelete, Label: "Delete"}
-	for _, w := range moreWays(&t) {
-		switch {
-		case w.ID != backlogapi.WayDelete:
-			ends = append(ends, wayEntry(w))
-		case w.Confirm.Message != "":
-			remove = wayEntry(w)
-			remove.Destructive = true
-		default:
-			remove.Key, remove.Confirm = w.Key, deleteConfirm(t.ID)
-		}
-	}
-	sets := submenus(t.Status, t.Priority)
-	if t.Board != nil {
-		sets = sets[1:]
-	}
-	group(sets...)
-	group(ends...)
-	group(remove)
-	return menu
-}
-
-func submenus(status, priority string) []sdui.MenuEntry {
-	var moves, order []sdui.MenuEntry
-	for _, s := range moveTargets {
-		moves = append(moves, sdui.MenuEntry{Action: actionFor("status", s), Label: statusLabels[s], Disabled: s == status})
-	}
-	for _, p := range priorities {
-		order = append(order, sdui.MenuEntry{Action: actionFor("priority", p), Label: automation.Capitalize(p), Disabled: p == priority})
-	}
-	return []sdui.MenuEntry{{Action: "status", Label: "Status", Children: moves}, {Action: "priority", Label: "Priority", Children: order}}
-}
-
-func wayEntry(w backlogapi.Way) sdui.MenuEntry {
-	entry := sdui.MenuEntry{Action: w.ID, Label: shortLabel(w), Key: w.Key}
-	if hasForm(w) || w.ID == backlogapi.WaySend {
-		entry.Action = actOpenWay + "." + w.ID
-	}
-	return entry
-}
-
-func rowMenu(menu []sdui.MenuEntry) []sdui.MenuEntry {
-	for i, e := range menu {
-		for _, child := range e.Children {
-			if child.Disabled {
-				menu[i].Now = child.Action
+// statusFacts has a row for each status that a waiting change can give, and the client shows the one that holds.
+func statusFacts(t *Task) []sdui.Node {
+	var out []sdui.Node
+	for _, status := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(editStatuses), t.Status)))) {
+		words := sdui.Text(statusLabels[status])
+		if status == t.Status {
+			if _, mark := priorityWords(t.Priority); mark != "" {
+				words = sdui.Text(statusLabels[status] + " · " + priorityText[t.Priority])
 			}
 		}
-		menu[i].Children = nil
-		if way := strings.TrimPrefix(e.Action, actOpenWay+"."); slices.Contains([]string{backlogapi.WayDone, backlogapi.WayWontDo, backlogapi.WayDelete}, way) {
-			menu[i].Key = ""
-		}
+		field := "field('" + fieldPriority + "') == '"
+		words.Bind = map[string]sdui.Expr{"text": sdui.Expr(fmt.Sprintf(`%s + (%s%s' ? ' · %s' : %s%s' ? ' · %s' : '')`, quoted(statusLabels[status]), field, priorityHigh, priorityText[priorityHigh], field, priorityLow, priorityText[priorityLow]))}
+		out = append(out, showIf(sdui.Icon(statusIcons[status]), isStatus(status)), showIf(words, isStatus(status)))
 	}
-	return menu
+	return out
 }
 
-func (b *backlog) openWay(ctx context.Context, workspaceID string, w *workspaceUI, id int, way string) error {
-	if !slices.Contains(wayIDs, way) {
-		return fmt.Errorf("%w: %q", errUnknownAction, way)
-	}
-	b.mu.Lock()
-	w.selectTask(id)
-	w.open = openWay{task: id, way: way}
-	b.mu.Unlock()
-	return nil
+func isStatus(status string) string {
+	return "field('" + fieldStatus + "') == '" + status + "'"
 }
 
-func (b *backlog) closeWay(w *workspaceUI, id int, way string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if w.open == (openWay{task: id, way: way}) {
-		w.open = openWay{}
+func statusWaiting(t *Task) sdui.Expr {
+	var src strings.Builder
+	for _, status := range moveTargets {
+		fmt.Fprintf(&src, "%s ? %s : ", isStatus(status), quoted(statusLabels[status]))
+	}
+	return sdui.Expr(src.String() + quoted(statusLabels[t.Status]))
+}
+
+func quoted(text string) string { return "'" + strings.ReplaceAll(text, "'", `\'`) + "'" }
+
+func editWords(t *Task) string { return fmt.Sprintf("Edit #%d", t.ID) }
+
+func ownerRows(t *Task, owners map[string]owner) sdui.Node {
+	history := ownerHistory(*t)
+	items := make([]sdui.Item, 0, len(history))
+	for i, m := range history {
+		item := sdui.Item{ID: fmt.Sprintf("%s%s%d", m.Owner, ownerMark, i), Label: cmp.Or(m.RunTitle, labelOf(owners, m.Owner)), Caption: moveWords(m) + when(m.At), Icon: "person", Disabled: true}
+		if strings.HasPrefix(m.Owner, sessionPfx) {
+			item.Icon, item.Disabled = "sparkles", false
+		}
+		if m.failed() {
+			item.Icon, item.Tone = failedIcon, toneDanger
+		}
+		items = append(items, item)
+	}
+	list := withOn(sdui.List("owner-rows", items, ""), sdui.OnSelect, taskEvent(actOpenSession, "Open session", t, map[string]any{"session": sdui.X("item.id")}))
+	return whenTouch(sdui.VStack(sdui.MutedText(counted("Owners", len(items))), list))
+}
+
+func properties(t *Task) sdui.Node {
+	status := statusControl(t)
+	if status.Type == "select" {
+		status = sdui.WithPlain(sdui.WithShortcut(status, "s"))
+	} else {
+		status.Bind = map[string]sdui.Expr{"text": statusWaiting(t)}
+	}
+	note := sdui.WithPlain(sdui.WithLines(sdui.WithFieldLabel(sdui.TextField(noteField, t.Note, "Note — progress or result, from you or an agent"), "Note"), noteLines))
+	notes := []sdui.Node{sdui.MutedText("Note"), note}
+	if t.Note == "" {
+		start := sdui.Seq(sdui.Action{Do: sdui.DoSet, State: stateNoting, Value: true}, sdui.Action{Do: sdui.DoFocus, Target: noteField})
+		add := onTap(sdui.WithVariant(sdui.Button("noteOpen", "Add a note", "plus"), sdui.VariantGhost), start)
+		notes = []sdui.Node{sdui.MutedText("Note"), showIf(add, "!"+stateNoting), showIf(note, stateNoting)}
+	}
+	return sdui.WithGap(sdui.VStack(
+		sdui.HStack(sdui.MutedText("Status"), status),
+		sdui.HStack(sdui.MutedText("Priority"), sdui.WithPlain(sdui.WithShortcut(sdui.Select(fieldPriority, options(priorities, priorityText), t.Priority), "p"))),
+		sdui.HStack(sdui.MutedText("Tags"), sdui.WithPlain(sdui.WithFieldLabel(sdui.TextField(tagsField, strings.Join(t.Tags, ", "), "Tags — comma-separated words"), "Tags"))),
+		sdui.HStack(notes...),
+	), rowGap)
+}
+
+func description(t *Task, d detail) []sdui.Node {
+	field := whenPointer(sdui.HStack(sdui.MutedText("Description"), sdui.WithLines(sdui.WithFieldLabel(sdui.TextField(descriptionField, t.Description, "Description — markdown"), "Description"), formLines)))
+	if t.Description == "" {
+		return []sdui.Node{field}
+	}
+	toggle := func(id, label, shown string) sdui.Node {
+		steps := []sdui.Action{{Do: sdui.DoToggle, State: stateEditing}}
+		if id == "describe" {
+			steps = append(steps, sdui.Action{Do: sdui.DoFocus, Target: descriptionField})
+		}
+		return whenPointer(showIf(onTap(sdui.WithShortcut(sdui.WithVariant(sdui.Button(id, label, "pencil"), sdui.VariantGhost), "e"), sdui.Seq(steps...)), shown))
+	}
+	html := describe(t.Description, d.linked, d.cards)
+	doc := withOn(sdui.Document("doc", sdui.DocumentProps{HTML: html, Rev: descriptionRev(html), Size: sdui.SizeFit}), sdui.OnSelect, sdui.Event(actOpenDoc))
+	return []sdui.Node{
+		sdui.HStack(sdui.MutedText("Description"), sdui.Spacer(), toggle("describe", "Edit", "!"+stateEditing), toggle("described", "Done editing", stateEditing)),
+		showIf(doc, "!"+stateEditing), showIf(field, stateEditing),
 	}
 }
 
-func (b *backlog) runWay(ctx context.Context, ev pluginsdk.UIEvent, w *workspaceUI, run wayRun) error {
-	var v wayValue
-	if len(ev.Value) > 0 && ev.Value[0] == '{' {
-		if err := json.Unmarshal(ev.Value, &v); err != nil {
-			return fmt.Errorf("%s value: %w", run.way, err)
-		}
+func counted(title string, n int) string {
+	if n == 0 {
+		return title
 	}
-	if v.Open != nil {
-		if *v.Open {
-			return b.openWay(ctx, ev.WorkspaceID, w, run.task, run.way)
+	return fmt.Sprintf("%s · %d", title, n)
+}
+
+func linksView(t *Task, d detail) []sdui.Node {
+	items := make([]sdui.Item, 0, len(t.Links))
+	for _, l := range t.Links {
+		o, ok := d.linked[l.Task]
+		if !ok {
+			continue
 		}
-		b.closeWay(w, run.task, run.way)
+		items = append(items, sdui.Item{
+			ID: strconv.Itoa(l.Task), Label: titleOf(&o), Detail: linkWords[l.Kind] + " · " + strings.ToLower(statusLabels[o.Status]), Icon: statusIcons[o.Status],
+			Menu: []sdui.MenuEntry{{Action: actUnlink, Label: "Remove link"}}, Activity: taskActivityID(l.Task),
+		})
+	}
+	pages, sessions := pageItems(t, d.pages), sessionItems(t, d.owners)
+	open := sdui.Seq(sdui.Action{Do: sdui.DoToggle, State: stateLinking}, sdui.Action{Do: sdui.DoFocus, Target: linkField})
+	add := whenPointer(onTap(sdui.WithVariant(sdui.Button("linkOpen", "Link", "plus"), sdui.VariantGhost), open))
+	out := []sdui.Node{sdui.HStack(sdui.MutedText(counted("Links", len(items)+len(pages)+len(sessions))), sdui.Spacer(), add)}
+	if len(items) > 0 {
+		list := withOn(sdui.List("links", items, ""), sdui.OnSelect, sdui.Push(routeTask, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label")))
+		out = append(out, withOn(list, sdui.OnMenu, taskEvent(actUnlink, "Remove link", t, map[string]any{"link": sdui.X("item.id")})))
+	}
+	if len(pages) > 0 {
+		out = append(out, withOn(sdui.List("pages", pages, ""), sdui.OnSelect, sdui.Push("wiki.page", map[string]any{"page": sdui.X("item.id")}, sdui.X("item.label"))))
+	}
+	if len(sessions) > 0 {
+		out = append(out, withOn(sdui.List("sessions", sessions, ""), sdui.OnSelect, taskEvent(actOpenSession, "Open session", t, map[string]any{"session": sdui.X("item.id")})))
+	}
+	form := sdui.Form("link-form", sdui.WithFieldLabel(sdui.TextField(linkField, "", "Link a task — blocks #3, blocked by #5, relates #7"), "Link"))
+	submit := sdui.Seq(taskEvent(actLink, "Link", t, nil), sdui.Action{Do: sdui.DoSet, State: stateLinking, Value: false})
+	view := sdui.VStack(append(out, whenPointer(showIf(withOn(form, sdui.OnSubmit, submit), stateLinking)))...)
+	if len(items)+len(pages)+len(sessions) == 0 {
+		view = whenPointer(view)
+	}
+	return []sdui.Node{view}
+}
+
+func cardsView(t *Task, cards []factoryapi.CardRef) []sdui.Node {
+	if len(cards) == 0 {
 		return nil
 	}
-	b.closeWay(w, run.task, run.way)
-	b.mu.Lock()
-	pick := agentpick.Pick{}
-	if w.pickTask == run.task {
-		pick = w.pick
-	}
-	b.mu.Unlock()
-	user := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID, Caller: ev.Caller}
-	args := commandArgs{ID: run.task, Reason: v.Reason}
-	var err error
-	switch run.way {
-	case backlogapi.WayStart:
-		opts := v.startOptions
-		if opts.Agent == "" {
-			opts.Agent, opts.Model, opts.Effort = pick.Agent, pick.Model, pick.Effort
+	items, at := make([]sdui.Item, 0, len(cards)), map[string]time.Time{}
+	for _, c := range cards {
+		items = append(items, cardcall.Row(c))
+		if !c.At.IsZero() {
+			at[c.ID] = c.At
 		}
-		if opts.Mode != "" && !slices.ContainsFunc(modeOptions(b.catalog(ctx, ev.WorkspaceID), opts.Agent), func(o sdui.Option) bool { return o.Value == opts.Mode }) {
-			opts.Mode = ""
-		}
-		_, err = b.startAgent(ctx, ev.WorkspaceID, ev.Caller, run.task, "", opts)
-	case backlogapi.WayDiscuss:
-		pick = pick.ForTalk()
-		args.startOptions = startOptions{Agent: pick.Agent, Model: pick.Model, Effort: pick.Effort, Where: v.TalkWhere, Prompt: v.TalkPrompt}
-		_, err = b.discussCmd(ctx, user, args)
-	case backlogapi.WaySend:
-		boards := b.boardsOf(ev.WorkspaceID)
-		board, ok := backlogapi.BoardByRef(boards, run.board)
-		if !ok {
-			return backlogapi.ErrBoardGone
-		}
-		args.Board = board.ID
-		_, err = b.sendCmd(ctx, user, args)
-	case backlogapi.WayOpenDiscuss, backlogapi.WayOpenSession, backlogapi.WayOpenCard:
-		return b.openPlace(ctx, ev.WorkspaceID, run.task)
-	case backlogapi.WayEndDiscuss, backlogapi.WayKeep:
-		_, err = b.keepCmd(ctx, user, args)
-	case backlogapi.WayWorkHere:
-		_, err = b.workHereCmd(ctx, user, args)
-	case backlogapi.WayReturn:
-		_, err = b.returnCmd(ctx, user, args)
-	case backlogapi.WayTakeBack:
-		_, err = b.takeBack(ctx, ev.WorkspaceID, run.task, "")
-	case backlogapi.WayRelease:
-		_, err = b.releaseCmd(ctx, user, args)
-	case backlogapi.WayDone:
-		_, err = b.doneCmd(ctx, user, args)
-	case backlogapi.WayWontDo:
-		_, err = b.closeCmd(ctx, user, args)
-	case backlogapi.WayDelete:
-		err = b.deleteTask(ctx, ev.WorkspaceID, run.task)
 	}
-	if err != nil {
-		return err
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if run.way == backlogapi.WayDelete && w.selected == run.task {
-		w.selectTask(0)
-	}
-	if run.way == backlogapi.WayStart || run.way == backlogapi.WayDiscuss {
-		w.prompt, w.pickTask = 0, 0
-	}
-	return nil
+	list := withOn(sdui.List("cards", items, "").WithFocus("none"), sdui.OnSelect, taskEvent(actOpenCard, "Open card", t, map[string]any{"card": sdui.X("item.id")}))
+	return []sdui.Node{sdui.VStack(sdui.MutedText(counted("Cards", len(items))), withOn(list, sdui.OnMenu, taskEvent(actDetach, "Detach", t, map[string]any{"card": sdui.X("item.id"), "at": at})))}
 }
 
-func (b *backlog) openPlace(ctx context.Context, workspaceID string, id int) error {
-	t, err := b.store.get(ctx, workspaceID, id)
-	if err != nil {
-		return err
+func attachmentsView(t *Task) []sdui.Node {
+	kinds := map[string][]sdui.Item{}
+	for i, a := range t.Attachments {
+		item := sdui.Item{ID: attachmentID(t.Attachments, i), Label: cmp.Or(a.Title, a.Ref), Detail: attachWords[a.Kind], Icon: attachIcons[a.Kind], Menu: []sdui.MenuEntry{{Action: actDetach, Label: "Remove attachment"}}}
+		if a.Kind == attachFile || a.Kind == attachImage {
+			item.Truncate = "middle"
+		}
+		opens := attachmentOf(a, "").Opens
+		if item.ID != a.Ref || opens == opensSystem {
+			opens = opensEditor
+		}
+		kinds[opens] = append(kinds[opens], item)
 	}
-	switch {
-	case t.Board != nil:
-		return cardcall.Reveal(ctx, b.h, workspaceID, t.Board.Card)
-	case t.Discussion != nil:
-		return b.openOwner(ctx, workspaceID, t.Discussion.Session)
-	case t.Status == statusInProgress:
-		return b.openOwner(ctx, workspaceID, t.ClaimedBy)
+	out := []sdui.Node{sdui.MutedText(counted("Attachments", len(t.Attachments)))}
+	for _, list := range []struct {
+		opens string
+		open  sdui.Action
+	}{
+		{opensDoc, sdui.Push("docs.doc", map[string]any{"path": sdui.X(stateRoot + " + '/' + item.id")}, sdui.X("item.label"))},
+		{opensEditor, taskEvent(actOpenFile, "Open file", t, map[string]any{"ref": sdui.X("item.id")})},
+		{opensURL, sdui.Action{Do: sdui.DoOpenURL, Value: sdui.X("item.id")}},
+	} {
+		if items := kinds[list.opens]; len(items) > 0 {
+			node := withOn(sdui.List("attachments-"+list.opens, items, ""), sdui.OnSelect, list.open)
+			out = append(out, withOn(node, sdui.OnMenu, taskEvent(actDetach, "Remove attachment", t, map[string]any{"ref": sdui.X("item.id")})))
+		}
 	}
-	return fmt.Errorf("task #%d has nothing to open: it is in %s", id, cmp.Or(statusLabels[t.Status], t.Status))
+	drop := sdui.Event(actDrop)
+	drop.Offline = sdui.OfflineRefuse
+	field := withOn(sdui.WithDrop(sdui.WithFieldLabel(sdui.TextField(attachField, "", "Drop files, paste a link, or @ a file"), "Attachment")), sdui.OnDrop, drop)
+	form := withOn(sdui.Form("attach-form", field), sdui.OnSubmit, taskEvent(actAttach, "Attach", t, nil))
+	view := sdui.WithGap(sdui.VStack(append(out, whenPointer(form))...), titleGap)
+	if len(t.Attachments) == 0 {
+		view = whenPointer(view)
+	}
+	return []sdui.Node{view}
+}
+
+func attachmentID(all []Attachment, i int) string {
+	a := all[i]
+	if slices.IndexFunc(all, func(b Attachment) bool { return b.Ref == a.Ref }) == i {
+		return a.Ref
+	}
+	return strings.Join([]string{a.Kind, a.Title, a.Ref}, "|")
+}
+
+func attachmentAt(all []Attachment, id string) int {
+	for i := range all {
+		if attachmentID(all, i) == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func emptyView(home bool) sdui.Node {
+	form := sdui.Form("new", sdui.HStack(sdui.WithFieldLabel(sdui.TextField(fieldTitle, "", "New task…"), "Title"), sdui.WithVariant(sdui.Button("add", "Add", "plus"), sdui.VariantPrimary)))
+	text := emptyText
+	if home {
+		text = homeEmptyText
+	}
+	empty := sdui.EmptyState(text, sdui.EmptyProps{Title: "Nothing in the backlog", Icon: "checklist", Center: true})
+	empty.Children = []sdui.Node{withOn(form, sdui.OnSubmit, addEvent()), lifecycle()}
+	return sdui.Scroll(sdui.VStack(empty))
 }

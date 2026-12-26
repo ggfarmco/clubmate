@@ -9,6 +9,7 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -165,11 +166,15 @@ func backlogPID(e env) int {
 
 func TestUserActionsRefuseASessionOfThisCore(t *testing.T) {
 	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
-	press := func(caller string) error {
-		return e.h.Client(t).Call(t.Context(), "ui.event", map[string]any{"workspaceId": e.p, "slot": "backlog.main", "nodeId": "new", "action": "add", "value": map[string]any{"title": "From " + caller}, "caller": caller}, nil)
+	_, err := e.h.ScreenClient(t).Open(t.Context(), e.p, "backlog.new", nil)
+	require.NoError(t, err)
+	press := func(caller string) contract.ScreenActed {
+		var got contract.ScreenActed
+		require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.act", map[string]any{"workspace": e.p, "route": "backlog.new", "node": "new", "action": "add", "value": map[string]any{"title": "From " + caller}, "caller": caller}, &got))
+		return got
 	}
 
-	assert.ErrorContains(t, press("agt_live"), `"add" is the user's`)
+	assert.Contains(t, press("agt_live").Message, `"add" is the user's`)
 
-	assert.NoError(t, press("agt_of_another_core"))
+	assert.True(t, press("agt_of_another_core").OK)
 }

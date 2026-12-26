@@ -66,6 +66,8 @@ private struct MoreSectionsList: View {
     @State private var ui: WorkspaceUI
     @State private var owner = UUID()
     @State private var queueFailure: String?
+    @State private var now = Date.now
+    @Environment(ClientHost.self) private var host
 
     init(context: PluginContext, ui: WorkspaceUI) {
         self.context = context
@@ -75,8 +77,9 @@ private struct MoreSectionsList: View {
     var body: some View {
         let sections = PhoneSections.more(ui.sections, tabs: context.navigation.tabs(context.model))
         List(selection: context.navigation.listSelection(.more)) {
-            QueueSection(failure: $queueFailure)
+            QueueSection(now: now, failure: $queueFailure)
             OfflineRow(connection: context.connection)
+            BeforeUpdateRow()
             Section {
                 ForEach(sections, id: \.id) { section in
                     let selected = context.navigation.layout != .compact && context.navigation.selected(.more) == section.id
@@ -94,6 +97,11 @@ private struct MoreSectionsList: View {
         }
         .columnList()
         .actionFailure($queueFailure)
+        .task(id: host.outbox?.actions.map(\.id)) {
+            now = .now
+            try? await Task.sleep(for: .seconds(1.1))
+            if !Task.isCancelled { now = .now }
+        }
         .overlay {
             if ui.sections.isEmpty, let failure = ui.failure {
                 ContentUnavailableView("Can't Load Sections", systemImage: "exclamationmark.triangle", description: Text(failure))
@@ -109,10 +117,12 @@ private struct MoreSectionsList: View {
 
 private struct ThisMacSection: View {
     let context: PluginContext
+    @Environment(ClientHost.self) private var host
 
     private var subtitle: Text {
         let computer = context.connection.computer.id
-        let presence = Text(context.connection.presence.prefix(1).uppercased() + context.connection.presence.dropFirst())
+        let word = host.status(context.connection).presence
+        let presence = Text(word.prefix(1).uppercased() + word.dropFirst())
         guard let line = context.model.claudeAccounts.line(for: computer, now: .now) else { return presence }
         return presence + Text(" · usage ") + line.styled
     }

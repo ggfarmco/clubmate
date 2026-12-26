@@ -151,13 +151,13 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [Terminals](plugins/terminals.roots2) | the terminals the user opens in a workspace, each with an id that lasts | 2 | 7 | OpenItems (offer); SecretAccess (caller_token); Sessions (create, kill, remove) | `Sessions.session.exited`, `Sessions.session.removed`, `Ui.ui.screen`, `Workspaces.workspace.deleted` | — |
+| [Terminals](plugins/terminals.roots2) | the terminals the user opens in a workspace, each with an id that lasts | 1 | 7 | OpenItems (offer); SecretAccess (caller_token); Sessions (create, kill, remove) | `Sessions.session.exited`, `Sessions.session.removed`, `Workspaces.workspace.deleted` | — |
 
 ## plugin ProcessesPlugin
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [ProcessList](plugins/processes.roots2) | the process tree of a workspace, and how the user kills what is left over | 1 | 4 | Processes (kill, tree) | `Workspaces.workspace.deleted` | `processes.killed` |
+| [ProcessList](plugins/processes.roots2) | the process tree of a workspace, and how the user kills what is left over | 1 | 3 | Processes (kill, tree) | `Workspaces.workspace.deleted` | `processes.killed` |
 
 ## plugin EditorNvimPlugin
 

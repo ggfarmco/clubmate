@@ -3,11 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -58,11 +56,7 @@ func nameOf(listed []projectView, id string) wikiapi.Name {
 func (w *wiki) tasksOn(ctx context.Context, key taskKey) []linkedTask {
 	return w.tasks.Get(ctx, key, func(ctx context.Context) ([]linkedTask, error) {
 		return w.readTasks(ctx, key)
-	}, func(ctx context.Context) {
-		if w.painter.Present(key.workspace) {
-			logError("render "+key.workspace, w.renderNow(ctx, key.workspace))
-		}
-	})
+	}, func(ctx context.Context) { w.redraw(ctx, key.workspace, routePage) })
 }
 
 func (w *wiki) readTasks(ctx context.Context, key taskKey) ([]linkedTask, error) {
@@ -90,9 +84,11 @@ func (w *wiki) tasksEvent(ctx context.Context, ev pluginsdk.Event) bool {
 		Workspace string `json:"workspace"`
 	}
 	_ = json.Unmarshal(ev.Payload, &p)
+	redrawn := map[string]bool{}
 	for _, key := range w.tasks.Stale(func(key taskKey) bool { return p.Workspace == "" || p.Workspace == key.workspace }) {
-		if slices.Contains(w.painter.Views(key.workspace).Front, key.page.ID) {
-			w.tasksOn(ctx, key)
+		if !redrawn[key.workspace] {
+			redrawn[key.workspace] = true
+			w.redraw(ctx, key.workspace, routePage)
 		}
 	}
 	return true
@@ -104,9 +100,9 @@ func deleteAsk(path string) string {
 
 func pageMenu() []sdui.MenuEntry {
 	return []sdui.MenuEntry{
-		{Action: copyNode, Label: "Copy path"},
-		{Action: revealNode, Label: "Reveal in Finder"},
-		{Action: deleteNode, Label: "Delete", Confirm: deleteAsk("this page")},
+		{Action: actionCopy, Label: "Copy path"},
+		{Action: actionReveal, Label: "Reveal in Finder"},
+		{Action: actionDelete, Label: "Delete", Confirm: deleteAsk("this page")},
 	}
 }
 
@@ -119,27 +115,6 @@ func menuFor(p Page) []sdui.MenuEntry {
 	return menu
 }
 
-func isPageAct(action string) bool {
-	return action == copyNode || action == revealNode || action == deleteNode
-}
-
-func (w *wiki) pageAct(ctx context.Context, workspaceID, id, action string) error {
-	s, page, err := w.pageStore(ctx, workspaceID, id)
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(s.p.Dir, filepath.FromSlash(page))
-	switch action {
-	case copyNode:
-		return runTool(ctx, path, "/usr/bin/pbcopy")
-	case revealNode:
-		return runTool(ctx, "", "/usr/bin/open", "-R", path)
-	case deleteNode:
-		return w.deletePage(ctx, workspaceID, s, page, id)
-	}
-	return fmt.Errorf("%w: %q", errUnknownAction, action)
-}
-
 func runTool(ctx context.Context, input, name string, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, toolTimeout)
 	defer cancel()
@@ -150,13 +125,6 @@ func runTool(ctx context.Context, input, name string, args ...string) error {
 	cmd.Env = append(cmd.Environ(), "LC_ALL=en_US.UTF-8")
 	cmd.Stdin = strings.NewReader(input)
 	return cmd.Run()
-}
-
-func (w *wiki) openTask(ctx context.Context, ev pluginsdk.UIEvent, id int) error {
-	if !ev.ByUser() {
-		return errors.New("only the user opens a task in Clubmate: read it with backlog_get")
-	}
-	return w.h.RunCommand(ctx, cmdid.BacklogReveal, ev.WorkspaceID, map[string]int{"id": id}, nil)
 }
 
 func updatedLine(p Page, now time.Time) string {

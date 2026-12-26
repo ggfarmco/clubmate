@@ -39,7 +39,7 @@ public enum SlotOpen: Equatable, Sendable {
         case .askDoc(let session, let request): .askDoc(session: session, request: request)
         case .run(let id): .run(id)
         case .inbox: .inbox
-        case .section(let id, let page): .section(id: id, item: page)
+        case .section(let id, let page): PhoneSections.page(id, page)
         case .page: nil
         }
     }

@@ -61,10 +61,12 @@ type screenRenderParams struct {
 func (s *Server) screenMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"ui.screens":       method(s.uiScreens),
-		"ui.open":          method(s.uiOpen),
+		"ui.open":          s.uiOpenAny,
 		"ui.frame.ack":     method(s.uiFrameAck),
 		"ui.close":         method(s.uiClose),
 		"ui.screen.render": method(s.uiScreenRender),
+
+		pubsdui.MethodViewFrame: method(s.screenFrame),
 	}
 }
 
@@ -88,9 +90,14 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (contract.Subsc
 	if err := checkViewer(p.Viewer); err != nil {
 		return contract.Subscription{}, err
 	}
+	if l := lineFrom(ctx); l != nil {
+		if err := s.mayRun(ctx, l.who(), "", "screen "+p.Route, def.Right, def.Needs); err != nil {
+			return contract.Subscription{}, err
+		}
+	}
 	p.Viewer = viewerOf(ctx, p.Viewer, "", false)
-	if !slices.Contains(screenIdioms, p.Env.Idiom) || !slices.Contains(screenWidths, p.Env.Width) || !slices.Contains(screenInputs, p.Env.Input) {
-		return contract.Subscription{}, invalidParams(fmt.Sprintf("env needs idiom %v, width %v and input %v", screenIdioms, screenWidths, screenInputs))
+	if err := checkEnv(p.Env); err != nil {
+		return contract.Subscription{}, err
 	}
 	if p.MinInterval < 0 || p.MinInterval > maxMinIntervalMS {
 		return contract.Subscription{}, invalidParams(fmt.Sprintf("minInterval is 0 to %d ms", maxMinIntervalMS))
@@ -111,7 +118,7 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (contract.Subsc
 	if !u.router.Available(def.Plugin) {
 		u.screens.Refuse(key)
 	}
-	sid, err := subscriptionsFrom(ctx).addValue(kindScreen, sub, limit, sync.OnceFunc(func() {
+	sid, err := subscriptionsFrom(ctx).addValue(kindScreen, openScreen{sub: sub, at: contract.Place{Workspace: p.WorkspaceID, Route: p.Route, Params: p.Params}}, limit, sync.OnceFunc(func() {
 		sub.Close()
 		leave()
 	}), s.forwardScreen(ctx, connFrom(ctx), sub))
@@ -121,11 +128,17 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (contract.Subsc
 	return contract.Subscription{Subscription: sid}, err
 }
 
+func checkEnv(env pubsdui.Env) error {
+	if !slices.Contains(screenIdioms, env.Idiom) || !slices.Contains(screenWidths, env.Width) || !slices.Contains(screenInputs, env.Input) {
+		return invalidParams(fmt.Sprintf("env needs idiom %v, width %v and input %v", screenIdioms, screenWidths, screenInputs))
+	}
+	return nil
+}
+
 func (s *Server) uiFrameAck(ctx context.Context, p contract.FrameAckParams) (empty, error) {
-	value, _ := subscriptionsFrom(ctx).value(kindScreen, p.Subscription)
-	sub, ok := value.(*sdui.ScreenSub)
-	if !ok {
-		return empty{}, errUnknownSubscription
+	sub, err := subscriptionsFrom(ctx).screen(p.Subscription)
+	if err != nil {
+		return empty{}, err
 	}
 	sub.Ack(p.Rev)
 	return empty{}, nil
@@ -232,7 +245,7 @@ func (s *Server) forwardScreen(ctx context.Context, conn *jsonrpc2.Conn, sub *sd
 					s.logger.Error("encode screen frame", "subscription", sid, "err", err)
 					return
 				}
-				if err := conn.Notify(ctx, notifyUIFrame, params); err != nil {
+				if q := queueFrom(ctx); !q.notify(ctx, done, conn, notifyUIFrame, params) || !q.awaitSent(done) {
 					return
 				}
 			}

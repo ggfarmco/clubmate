@@ -70,6 +70,17 @@
         "args": {
           "properties": {
             "agent": {"type": "string", "enum": ["claude", "codex"], "default": "claude", "description": "Agent to run: claude (Claude Code) or codex (Codex through codex-acp, signed in with ChatGPT). Omitted from a session: your own agent."},
+            "task": {
+              "type": "integer",
+              "agentHidden": true,
+              "description": "Only the backlog plugin, with session: the task that this start belongs to. The session keeps it. A repeated call with the same session and task returns the session that is there and starts nothing. The reply comes after the session and its first prompt are saved; when the save fails the call fails, the prompt is not sent, and a repeat saves again."
+            },
+            "settle": {
+              "type": "string",
+              "enum": ["find", "close"],
+              "agentHidden": true,
+              "description": "Only the backlog plugin, with session and task: starts nothing and returns {state} of that start. find: exists (the session and its first prompt are saved), preparing (the call is on its way in Agents, or the session is not saved yet), absent, or closed. close: the same, but an absent start is closed for 9 days, so a late call with its id is refused."
+            },
             "userStart": {
               "type": "boolean",
               "agentHidden": true,
@@ -77,7 +88,7 @@
             },
             "worktree": {"type": "string", "agentHidden": true, "description": "Only the user, the factory plugin or the memory plugin (its daily tidy) (⌘N on the Mac, the Mac picker New session in…, the phone's New session sheet): the absolute path of a worktree of a workspace folder (agents.places lists them), or of a workspace folder that is not a git repo, to run the session in, without switching the workspace. With branch, the branch is in that worktree's repo: an existing branch with no worktree is checked out into .worktrees/<branch>, a new one is made from that worktree's HEAD. Not with repo. An agent caller gets \"invalid_params: only the user may set worktree\"."},
             "handoff": {"type": "string", "enum": ["off"], "agentHidden": true, "description": "Only the factory plugin: off starts the session with its automatic handoff off (the Board writer). Any other caller gets the same refusal as for card."},
-            "session": {"type": "string", "agentHidden": true, "description": "Only the user's own start on the Mac, or the factory plugin: the id of the new session (agt_ and 16 hex digits), which the Mac makes so that it can show the session on Agents before the reply (docs/ui-latency.md). An id that is not of that form or that a session has gets \"invalid_params: session must be a new session id\"; an agent caller gets \"invalid_params: only the user may set session\"."},
+            "session": {"type": "string", "agentHidden": true, "description": "Only the user's own start on the Mac, or the factory or backlog plugin: the id of the new session (agt_ and 16 hex digits), which the Mac makes so that it can show the session on Agents before the reply (docs/ui-latency.md). An id that is not of that form or that a session has gets \"invalid_params: session must be a new session id\"; an agent caller gets \"invalid_params: only the user may set session\"."},
             "branch": {"type": "string", "description": "Branch for a new worktree to run the session in."},
             "repo": {"type": "string", "description": "Path of a workspace folder: starts the child of that repo of a task. A repo that is no folder of the workspace is refused; connect it first with agents_connect_repo."},
             "slug": {"type": "string", "description": "The task's slug, only with repo: branch feat/<slug>, worktree .worktrees/<slug>."},

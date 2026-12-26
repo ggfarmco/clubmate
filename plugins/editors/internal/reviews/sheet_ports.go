@@ -25,7 +25,6 @@ type sendPorts struct {
 }
 
 type Editor interface {
-	FrontOf(root string) (id string, ok bool)
 	About(ctx context.Context, id string, about About) error
 }
 

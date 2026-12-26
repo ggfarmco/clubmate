@@ -54,6 +54,7 @@ final class DemoSession {
     let folder: URL
     let model: CompanionModel
     let navigation: AppNavigation
+    let host: ClientHost
     let pairing = PairingFlow()
     let voice: VoiceSession
     let mode: VoiceMode
@@ -63,6 +64,8 @@ final class DemoSession {
         let model = CompanionModel(store: store, transport: FixtureTransport(directory: fixtures, demo: true), device: device, policy: .tailnet, cursors: defaults, folds: defaults, queueFile: folder.appending(path: "queue.json"), reportsDir: folder.appending(path: "reports", directoryHint: .isDirectory), listsDir: folder.appending(path: "lists", directoryHint: .isDirectory))
         let navigation = AppNavigation(restore: false, fresh: true, defaults: defaults)
         navigation.model = model
+        host = ClientHost(model: model, folder: folder, imports: false) { FixtureLink($0, docs: fixtures) }
+        navigation.screens = host
         let io = VoiceAudioIO()
         let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(io: io), target: { navigation.voiceTarget(model) })
         let mode = VoiceMode(runner: { model.connection($0) }, capture: VoiceCapture(io: io), sink: VoicePlayer(io: io), device: device.id, gate: { nil })
@@ -78,6 +81,7 @@ final class DemoSession {
         let mac = FixtureMac.studio
         guard let link = try? PairingLink.parse(mac.link, policy: model.policy) else { return }
         navigation.workspaces[mac.id] = mac.workspaces[0].id
+        model.start()
         _ = try? await model.pair(link)
     }
 

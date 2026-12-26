@@ -105,6 +105,7 @@ struct StackNodeView: View {
             stack
                 .environment(\.sduiGutter, false)
                 .environment(\.theme, theme.withoutGutter())
+                .environment(\.sduiFlush, true)
                 .frame(maxWidth: theme.pageColumn, alignment: .leading)
                 .padding(.horizontal, theme.spacing.section)
                 .padding(.vertical, theme.spacing.l)
@@ -166,7 +167,7 @@ struct StackNodeView: View {
                 ForEach(node.identifiedChildren) { child in
                     SDUINodeView(node: child.node)
                         .equatable()
-                        .environment(\.buttonKeyHint, formSheet && child.node.string("action") == FormSheetHost.cancelAction ? FormSheetHost.cancelHint : nil)
+                        .environment(\.buttonKeyHint, formSheet ? FormSheetHost.hint(child.node) : nil)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -641,7 +642,9 @@ struct FormNodeView: View {
     @Environment(\.sduiGutter) private var gutter
     @Environment(\.sduiReading) private var reading
     @Environment(\.sduiInsetButtons) private var insetButtons
+    @Environment(\.sduiFlush) private var flush
     @Environment(\.formSheet) private var formSheet
+    @Environment(\.screenField) private var screenField
 
     @Environment(\.focusRouter) private var router
     @Environment(\.keysRefocus) private var keysRefocus
@@ -654,11 +657,13 @@ struct FormNodeView: View {
 
     private var fold: FormFold? { FormFold(node.props["folded"]) }
 
-    private var gap: CGFloat { reading && fold == nil && node.bool("pinned") != true ? theme.spacing.l : theme.gutter }
+    private var gap: CGFloat { reading && fold == nil && node.bool("pinned") != true ? theme.spacing.l : (flush && !reading ? theme.withGutter() : theme).gutter }
 
     private var key: String? { node.id.map { CardVisit.without(dispatch.slot) + "|" + $0 } }
 
     private var page: Bool { node.children.first?.type == "decision" }
+
+    private var lone: Bool { screenField != nil && node.children.map(\.type) == ["textField"] }
 
     private var state: FormState { key.flatMap { drafts?.form(for: $0) } ?? local }
 
@@ -702,11 +707,15 @@ struct FormNodeView: View {
         .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
         .font(theme.ui)
-        .padding(.vertical, page || node.bool("pinned") == true ? 0 : theme.spacing.l)
+        .padding(.vertical, page || lone || node.bool("pinned") == true ? 0 : theme.spacing.l)
         .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(state)
         .onChange(of: setup, initial: true) { _, setup in setup.apply() }
+        .onChange(of: state.values) { old, values in
+            guard let screenField else { return }
+            for (id, value) in values where old[id] != value && state.drafted(id) { screenField(id, value) }
+        }
         .onChange(of: state.unfolded) { _, open in
             if fold != nil, !open { keysRefocus?.take() }
         }
@@ -721,6 +730,11 @@ struct FormNodeView: View {
             guard state.sends(mount) else { return }
             send()
             popover?.dismiss()
+        }
+        .keyMonitor(active: formSheet && FormSheetHost.sends(node)) { event in
+            guard SDUIPopover.submits(event) else { return false }
+            state.submit()
+            return true
         }
         .onAppear {
             state.mount(mount)

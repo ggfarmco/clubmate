@@ -62,6 +62,7 @@ struct CaptureSheet: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var hardwareKeys = GCKeyboard.coalesced != nil
     @State private var sent = 0
+    @State private var failure: String?
     @ScaledMetric(relativeTo: .body) private var rowHeight = 58
     @ScaledMetric(relativeTo: .subheadline) private var lineHeight = 40
     @ScaledMetric(relativeTo: .body) private var iconWidth = 26
@@ -132,6 +133,7 @@ struct CaptureSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in hardwareKeys = true }
         .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in hardwareKeys = GCKeyboard.coalesced != nil }
         .sensoryFeedback(.impact(weight: .medium), trigger: sent)
+        .actionFailure($failure)
     }
 
     private var said: String? {
@@ -225,6 +227,10 @@ struct CaptureSheet: View {
         scheme == .dark ? .surface2 : .surface1
     }
 
+    private func putBack(_ id: String) {
+        attempt($failure) { try sender.putBack(id) }
+    }
+
     private var stuck: [CaptureHeld] {
         sender.lines.compactMap { if case .held(let held) = $0 { held } else { nil } }
     }
@@ -239,7 +245,7 @@ struct CaptureSheet: View {
             }
             ForEach(stuck) { held in
                 Section(held.trouble?.short ?? "Set aside") {
-                    Button("Put back “\(CaptureText.title(held.text))”", systemImage: "arrow.uturn.backward") { sender.putBack(held.id) }
+                    Button("Put back “\(CaptureText.title(held.text))”", systemImage: "arrow.uturn.backward") { putBack(held.id) }
                 }
             }
             Section("Sent") {
@@ -282,7 +288,7 @@ struct CaptureSheet: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
-                        CaptureLineRow(line: line, queued: model.offline, height: lineHeight, iconWidth: iconWidth, open: open, putBack: sender.putBack)
+                        CaptureLineRow(line: line, queued: model.offline, height: lineHeight, iconWidth: iconWidth, open: open, putBack: putBack)
                             .accessibilityIdentifier("capture.line.\(index)")
                     }
                 }
@@ -614,7 +620,6 @@ extension AppNavigation {
 
     func openOptions(_ kind: CaptureKind) {
         if kind == .task {
-            if let workspaceKey { newTaskWorkspaces[workspaceKey.computer] = workspaceKey.workspace }
             switchTab(.backlog)
             select(BacklogPluginInfo.newTask, tab: .backlog)
         } else {

@@ -106,7 +106,7 @@ func (a *app) loop(ctx context.Context, what string, run func(context.Context) e
 }
 
 func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	if !cmd.ByUser() {
+	if !cmd.IsOwnerHere() {
 		return nil, errUserOnly
 	}
 	switch cmd.ID {

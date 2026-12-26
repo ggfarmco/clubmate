@@ -190,6 +190,9 @@ func command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (
 	if cmd.Caller != "" {
 		out["caller"] = cmd.Caller
 	}
+	if cmd.Viewer != "" {
+		out["via"], out["viewer"] = cmd.Via, cmd.Viewer
+	}
 	return out, nil
 }
 

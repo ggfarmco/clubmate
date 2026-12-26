@@ -41,9 +41,7 @@ func (a *app) nvimEvent(h *pluginsdk.Host, e *editor, ev nvimEvent) {
 
 func (a *app) refreshStatus(h *pluginsdk.Host, workspaceID string) {
 	for _, e := range a.host.Workspace(workspaceID) {
-		if a.host.IsCurrent(e) {
-			a.scheduleStatus(h, e)
-		}
+		a.scheduleStatus(h, e)
 	}
 }
 

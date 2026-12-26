@@ -63,7 +63,7 @@ final class PopupWindowHost: NSObject, NSWindowDelegate {
         guard let session else { return hide() }
         session.popupPoppedOut = false
         hide()
-        if let slot = session.store?.popup { session.closePopup(slot) }
+        if let slot = session.popup { session.closePopup(slot) }
     }
 }
 
@@ -76,9 +76,9 @@ private struct PopupWindowRoot: View {
 
     var body: some View {
         Group {
-            if let store = session.store, let slot = store.popup {
-                PopupContent(store: store, slot: slot, zoom: session.popupZoom, find: session.popupFind, poppedOut: true, perform: perform)
-                .onChange(of: heading(store, slot), initial: true) { _, heading in title(heading) }
+            if let slot = session.popup {
+                PopupContent(session: session, slot: slot, poppedOut: true, perform: perform)
+                .onChange(of: heading(slot), initial: true) { _, heading in title(heading) }
             } else {
                 EmptyNodeView(text: "")
             }
@@ -86,8 +86,8 @@ private struct PopupWindowRoot: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background)
         .keyMonitor(active: true) { event in
-            guard let store = session.store, let slot = store.popup else { return false }
-            return PopupPanel.handle(event, store: store, slot: slot, zoom: session.popupZoom, find: session.popupFind, perform: perform)
+            guard let slot = session.popup else { return false }
+            return PopupPanel.handle(event, session: session, slot: slot, perform: perform)
         }
     }
 
@@ -99,7 +99,7 @@ private struct PopupWindowRoot: View {
         }
     }
 
-    private func heading(_ store: WorkspaceUIStore, _ slot: String) -> String {
-        store.slot(slot)?.tree.firstHeader?.string("title") ?? store.popupTitle(slot)
+    private func heading(_ slot: String) -> String {
+        session.popupTree(slot)?.firstHeader?.string("title") ?? (slot == ScreenSlot.doc ? "Docs" : session.store?.popupTitle(slot) ?? "")
     }
 }

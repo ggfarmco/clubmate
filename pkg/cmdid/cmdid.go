@@ -278,6 +278,7 @@ const (
 	TriggersShow            = "triggers.show"
 	TriggersUpdate          = "triggers.update"
 	WikiEndReport           = "wiki.end-report"
+	WikiLocate              = "wiki.locate"
 	WikiNames               = "wiki.names"
 	WikiReveal              = "wiki.reveal"
 	WikiRead                = "wiki.read"

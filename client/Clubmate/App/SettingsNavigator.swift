@@ -119,6 +119,7 @@ final class SettingsNavigator {
     @ObservationIgnored private var requested = false
     @ObservationIgnored var finding = false
     @ObservationIgnored weak var watched: WorkspaceUIStore?
+    @ObservationIgnored weak var screens: WorkspaceScreens?
     @ObservationIgnored private var actedAt: ContinuousClock.Instant?
 
     private static let sidebarKey = "settingsSidebarHidden"
@@ -199,6 +200,7 @@ final class SettingsNavigator {
     @discardableResult
     func back() -> Bool {
         guard page == .workspace, let back = level.back else { return false }
+        if screens?.back() == true { return true }
         enter(back)
         leavePlugin()
         return true

@@ -65,7 +65,7 @@ final class CaptureSenderTests: XCTestCase {
         try await waitUntil { sender.lines.map(Self.state) == ["held Fix the label: Studio stopped answering"] }
         XCTAssertEqual(model.queue.items.count, 1)
 
-        sender.putBack(try XCTUnwrap(sender.lines.first?.id))
+        try sender.putBack(XCTUnwrap(sender.lines.first?.id))
 
         XCTAssertEqual(sender.model.text, "Fix the label")
         XCTAssertEqual(sender.model.draft.trouble?.text, "Studio stopped answering. It may have gone through: check before you send it again.")

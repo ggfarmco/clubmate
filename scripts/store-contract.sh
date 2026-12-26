@@ -45,7 +45,9 @@ for build in $builds; do
   mkdir -p "$dir"
   if [[ "$(cat "$dir/.commit" 2>/dev/null || true)" != "$commit" ]]; then
     rm -rf "$dir/client" "$dir/.commit"
-    git -C "$ROOT" archive -o "$dir/client.tar" "$commit" client/ClubmateProtocol client/CompanionKit
+    packages=(client/ClubmateProtocol client/CompanionKit)
+    git -C "$ROOT" cat-file -e "$commit:client/ClubmateClient" 2>/dev/null && packages+=(client/ClubmateClient)
+    git -C "$ROOT" archive -o "$dir/client.tar" "$commit" "${packages[@]}"
     tar -x -f "$dir/client.tar" -C "$dir"
     rm "$dir/client.tar"
     echo "$commit" >"$dir/.commit"

@@ -17,6 +17,7 @@ struct SDUIPage {
 
 extension EnvironmentValues {
     @Entry var sduiPage: SDUIPage?
+    @Entry var pageNote: AnyView?
 }
 
 extension SDUINode {
@@ -35,10 +36,11 @@ struct PageHeaderInline: View {
     let page: SDUIPage
     let sectionLine: String?
     var inset: CGFloat = 20
+    var titled = true
 
     private var title: String? {
         let title = node.string("title") ?? ""
-        return title.isEmpty || title == page.title ? nil : title
+        return !titled || title.isEmpty || title == page.title ? nil : title
     }
 
     private var meta: String? {
@@ -130,6 +132,7 @@ struct PageHeaderColumn: View {
 struct PadPageTitle: ViewModifier {
     let title: String
     var on = true
+    var otherwise = NavigationBarItem.TitleDisplayMode.automatic
     @Environment(\.documentReading) private var reading
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -148,7 +151,7 @@ struct PadPageTitle: ViewModifier {
                     }
                 }
         } else {
-            content.navigationBarTitleDisplayMode(on ? .large : .automatic)
+            content.navigationBarTitleDisplayMode(on ? .large : otherwise)
         }
     }
 }

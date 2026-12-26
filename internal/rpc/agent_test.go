@@ -111,6 +111,7 @@ func startAlpha(t *testing.T, command string) (*testutil.PluginHarness, workspac
 
 func newApprover(t *testing.T, h *testutil.PluginHarness) *approver {
 	t.Helper()
+	h.IsApp = func(pid int) bool { return pid == 0 }
 	serverSide, clientSide := net.Pipe()
 	server := h.Srv.ServeConn(context.Background(), jsonrpc2.NewPlainObjectStream(serverSide), rpc.Caller{})
 	a := &approver{asked: make(chan confirmRequest, 4), reply: make(chan bool), withdrawn: make(chan string, 4)}
@@ -140,6 +141,7 @@ func newApprover(t *testing.T, h *testutil.PluginHarness) *approver {
 		a.conn.Close()
 		server.Close()
 	})
+	require.NoError(t, a.conn.Call(t.Context(), "client.sign-in", map[string]any{"app": map[string]any{"protocol": 1}}, nil))
 	require.NoError(t, a.conn.Call(t.Context(), "client.register", map[string]any{"handles": []string{"ui.confirm"}}, nil))
 	return a
 }

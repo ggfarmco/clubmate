@@ -5,20 +5,34 @@ import CompanionKit
 struct OfflineRow: View {
     let connection: ComputerConnection
     @Environment(AppNavigation.self) private var navigation
+    @Environment(ClientHost.self) private var host
 
     var body: some View {
-        if connection.showsBanner {
+        let status = host.status(connection)
+        if connection.showsBanner || status != connection.link {
             Section {
                 HStack(spacing: 8) {
-                    if connection.state == .unauthorized {
+                    if let lost = Self.lost(status.state) {
                         Button {
                             navigation.showingAddComputer = true
                         } label: {
-                            banner
+                            line(lost + " — pair again", icon: "lock.slash", ink: .dangerInk) {
+                                Text("Pair again").foregroundStyle(.tint)
+                            }
                         }
                     } else {
-                        ConnectionBanner(connection: connection)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            connection.reconnectNow()
+                            host.retry(connection.computer.id)
+                        } label: {
+                            line(status.state == .connecting ? "Connecting…" : "Offline", icon: "wifi.slash", ink: .captionInk) {
+                                if let detail = status.offlineDetail {
+                                    Text(detail).foregroundStyle(Color.captionInk)
+                                }
+                            }
+                            .foregroundStyle(status.state == .connecting ? Color.captionInk : Color.primary)
+                        }
+                        .disabled(status.state == .connecting)
                     }
                     Button {
                         navigation.connectionSheet = ConnectionSheet(computer: connection.computer.id)
@@ -38,14 +52,23 @@ struct OfflineRow: View {
         }
     }
 
-    private var banner: some View {
+    private static func lost(_ state: LinkStatus.State) -> String? {
+        switch state {
+        case .revoked(let relay): relay ? "Relay access revoked" : "Access revoked"
+        case .unpaired: "Pairing lost"
+        case .offline, .connecting, .online: nil
+        }
+    }
+
+    private func line(_ title: String, icon: String, ink: Color, @ViewBuilder detail: () -> some View) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
-                Text(connection.state.label)
-                Text("Pair again").font(.footnote).foregroundStyle(.tint)
+                Text(title)
+                detail().font(.footnote)
             }
+            .multilineTextAlignment(.leading)
         } icon: {
-            Image(systemName: "lock.slash").foregroundStyle(Color.dangerInk)
+            Image(systemName: icon).foregroundStyle(ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)

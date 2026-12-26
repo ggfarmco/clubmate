@@ -68,6 +68,7 @@ func (c call) byUser() bool {
 type worktreeArgs struct {
 	ID      string   `json:"id"`
 	Repo    string   `json:"repo"`
+	Root    string   `json:"root"`
 	Path    string   `json:"path"`
 	Branch  string   `json:"branch"`
 	Force   bool     `json:"force"`

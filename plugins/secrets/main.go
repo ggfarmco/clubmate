@@ -294,7 +294,7 @@ func userOnly(fn handler) handler {
 }
 
 func isUser(cmd pluginsdk.CommandRun) bool {
-	return cmd.ByUser()
+	return cmd.IsOwnerHere()
 }
 
 func decode(raw json.RawMessage, out any) error {

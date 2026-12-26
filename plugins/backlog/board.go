@@ -82,9 +82,7 @@ func (b *backlog) pluginEvent(ctx context.Context, ev pluginsdk.Event) {
 		st.boards = nil
 	}
 	b.mu.Unlock()
-	for _, id := range b.painter.PresentIDs() {
-		b.render(ctx, id)
-	}
+	b.redrawAll(ctx)
 	b.reconcileAllTalks(ctx)
 }
 
@@ -164,7 +162,7 @@ func (b *backlog) applySync(ctx context.Context, ws string, args backlogapi.Sync
 			continue
 		}
 		lost := t.Board.Card
-		_, _, err := b.store.mutate(ctx, ws, t.ID, "", func(t *Task) error {
+		_, _, err := b.store.mutate(ctx, ws, t.ID, edit{}, func(t *Task) error {
 			if t.Board == nil || t.Board.Card != lost {
 				return errUnchanged
 			}
@@ -191,7 +189,7 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 	}
 	kind := kindUpdated
 	gone := b.goneOwner(ctx, ws, known.ID)
-	_, _, err := b.store.mutate(ctx, ws, known.ID, "", func(t *Task) error {
+	_, _, err := b.store.mutate(ctx, ws, known.ID, edit{}, func(t *Task) error {
 		mine := t.Board != nil && t.Board.Card == c.Card
 		switch {
 		case !cardChanges(*t, c):
@@ -209,7 +207,7 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 			if err != nil {
 				return err
 			}
-			if ended || b.store.busy(ws, t.ID) || placeable(t, gone) != nil {
+			if ended || b.store.busy(ws, t) || placeable(t, gone) != nil {
 				return errUnchanged
 			}
 			t.toBoard(boardCardOf(c, asOf))
@@ -280,7 +278,14 @@ func (b *backlog) sendCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	}
 	ws := cmd.WorkspaceID
 	gone := b.goneOwner(ctx, ws, args.ID)
-	_, release, err := b.store.reserve(ctx, ws, args.ID, args.Seen, func(t *Task) error { return placeable(t, gone) })
+	e := args.edit(stateFields...)
+	t, release, err := b.store.reserve(ctx, ws, args.ID, e, func(t *Task) error { return placeable(t, gone) })
+	if err != nil && t.Board != nil && (errors.Is(err, errRepeated) || t.Board.Board == args.Board) {
+		return sendReply{Card: t.Board.Card, Number: t.Board.Number}, nil
+	}
+	if errors.Is(err, errRepeated) {
+		return sendReply{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +301,7 @@ func (b *backlog) sendCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	}
 	card := boardCardOf(res.Placed, time.Now().UTC())
 	gone = b.goneOwner(ctx, ws, args.ID)
-	_, cursor, err := b.change(ctx, ws, args.ID, "", kindClaimed, "", func(t *Task) error {
+	_, cursor, err := b.change(ctx, ws, args.ID, edit{request: e.request}, kindClaimed, "", func(t *Task) error {
 		if t.Board != nil && t.Board.Card == card.Card {
 			return errUnchanged
 		}
@@ -319,23 +324,23 @@ func (b *backlog) returnCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err := b.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
-	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.Seen, kindReleased, "", func(t *Task) error {
+	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.edit(stateFields...), kindReleased, "", func(t *Task) error {
 		if t.Board == nil {
 			return fmt.Errorf("task #%d: %w", t.ID, errNotOnBoard)
 		}
 		t.leaveBoard(t.home(), whyReturned)
 		return nil
 	})
-	if err != nil {
+	if failed(err) {
 		return nil, err
 	}
 	return taskReply{Task: t, Cursor: cursor}, nil
 }
 
-func (b *backlog) change(ctx context.Context, ws string, id int, seen, kind, reason string, fn func(*Task) error) (Task, string, error) {
+func (b *backlog) change(ctx context.Context, ws string, id int, e edit, kind, reason string, fn func(*Task) error) (Task, string, error) {
 	var end *backlogapi.End
 	talk := ""
-	t, cursor, err := b.store.mutate(ctx, ws, id, seen, func(t *Task) error {
+	t, cursor, err := b.store.mutate(ctx, ws, id, e, func(t *Task) error {
 		before, talked := t.Board, t.Discussion
 		if err := fn(t); err != nil {
 			return err

@@ -343,7 +343,7 @@ func cardFromBacklogCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRu
 		return nil, errTitleNeeded
 	}
 	text, attachments := cardContent(task)
-	c, err := a.addBacklogCard(ctx, ws, args, Card{Title: title, Text: text, Attachments: attachments})
+	c, err := a.addBacklogCard(ctx, ws, args, task.OnBoard.Card != "", Card{Title: title, Text: text, Attachments: attachments})
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +361,7 @@ func (a *app) readTask(ctx context.Context, ws string, id int) (backlogTask, err
 	return task, nil
 }
 
-func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, content Card) (Card, error) {
+func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, onBoard bool, content Card) (Card, error) {
 	if err := a.store.mayWrite(ctx, ws, args.Board); err != nil {
 		return Card{}, err
 	}
@@ -373,7 +373,9 @@ func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArg
 	if len(b.Steps) == 0 {
 		return Card{}, errNoSteps
 	}
-	if c, ok := a.openCardOf(ws, args.Task); ok {
+	if c, ok := a.openCardOf(ws, args.Task); ok && !onBoard && c.Board == args.Board {
+		return c, nil
+	} else if ok {
 		return Card{}, fmt.Errorf("backlog task #%d is already card #%d", args.Task, c.Number)
 	}
 	return a.store.addCardLocked(ctx, ws, Card{

@@ -187,7 +187,7 @@ type pushRelayArgs struct {
 
 func main() {
 	a := &app{ready: make(chan struct{}), seedEvery: seedEvery, seedFor: seedFor}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, UIUpdated: a.uiUpdated, UIFrame: a.uiFrame, Shutdown: a.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, UIUpdated: a.uiUpdated, Shutdown: a.shutdown})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -195,7 +195,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.host = h
 	a.store = h
 	system := computerName(ctx)
-	comp, err := loadComputer(ctx, h, system, computerModel(ctx))
+	comp, err := loadComputer(ctx, h, h.Computer, system, computerModel(ctx))
 	if err != nil {
 		return err
 	}
@@ -225,7 +225,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			return err
 		}
 	}
-	a.ident = &identity{kv: h, publish: a.publish, system: system, comp: comp}
+	a.ident = &identity{kv: h, rename: h.Computer, publish: a.publish, system: system, comp: comp}
 	relay := newRelayClient(h, &http.Client{Timeout: relayTimeout})
 	relay.dir = pluginsdk.StateDir()
 	relay.changed = a.changed
@@ -244,6 +244,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		identity:  a.ident,
 		relay:     relay,
 		requests:  newRequestLog(h, time.Now),
+		dial:      dialCore,
 		presence:  newPresence(os.Getenv),
 		quiet:     newQuietLog(h, time.Now),
 		returns:   &returnTracker{kv: h, publish: a.publishReturn},
@@ -306,7 +307,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return a.status(), nil
 	case "remote.push-rule":
-		if !cmd.ByUser() {
+		if !cmd.IsOwnerHere() {
 			return nil, fmt.Errorf("%w: %s", errUnknownCommand, cmd.ID)
 		}
 		var args pushRuleArgs
@@ -500,15 +501,6 @@ func (a *app) uiUpdated(_ context.Context, _ *pluginsdk.Host, ev pluginsdk.UIUpd
 		return
 	}
 	a.srv.uiUpdated(ev)
-}
-
-func (a *app) uiFrame(_ context.Context, _ *pluginsdk.Host, f pluginsdk.UIFrame) {
-	select {
-	case <-a.ready:
-	default:
-		return
-	}
-	a.srv.uiFrame(f)
 }
 
 func (a *app) shutdown(context.Context, *pluginsdk.Host) {

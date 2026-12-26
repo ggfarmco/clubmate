@@ -21,6 +21,7 @@ const (
 	sinkWords = iota
 	sinkHere
 	sinkDrop
+	sinkWrite
 )
 
 type Command struct {
@@ -54,6 +55,9 @@ type parser struct {
 	bad     bool
 	unread  bool
 	shell   error
+	writes  []string
+	inputs  []string
+	ansiAt  bool
 }
 
 type commandState struct {
@@ -81,6 +85,26 @@ func Parse(line string) ([]Command, bool) {
 	return p.out, !p.bad && !p.unread
 }
 
+// Writes lists the target of each output redirect in line; a target that is a
+// file descriptor starts with "&". It is false when line cannot be read.
+func Writes(line string) ([]string, bool) {
+	if len(line) > maxLen {
+		return nil, false
+	}
+	p := &parser{src: line}
+	p.commands(0, 0)
+	return p.writes, !p.bad && !p.unread
+}
+
+func Inputs(line string) (targets []string, ansi, ok bool) {
+	if len(line) > maxLen {
+		return nil, false, false
+	}
+	p := &parser{src: line}
+	p.commands(0, 0)
+	return p.inputs, p.ansiAt, !p.bad && !p.unread
+}
+
 func (c *commandState) begin(i int) {
 	if !c.inWord {
 		c.inWord, c.wordAt = true, i
@@ -94,6 +118,10 @@ func (c *commandState) endWord() {
 	switch c.sink {
 	case sinkHere:
 		c.docs = append(c.docs, Heredoc{Op: hereString, Body: c.word.String(), At: c.wordAt})
+	case sinkWrite:
+		c.p.writes = append(c.p.writes, c.word.String())
+	case sinkDrop:
+		c.p.inputs = append(c.p.inputs, c.word.String())
 	case sinkWords:
 		w := c.word.String()
 		c.words = append(c.words, w)
@@ -112,13 +140,13 @@ func (c *commandState) endWord() {
 	c.inWord, c.sink = false, sinkWords
 }
 
-func (c *commandState) redirect() {
+func (c *commandState) redirect(sink int) {
 	if c.inWord && strings.Trim(c.word.String(), "0123456789") == "" {
 		c.word.Reset()
 		c.inWord = false
 	}
 	c.endWord()
-	c.sink = sinkDrop
+	c.sink = sink
 }
 
 func caseWord(words []string) bool {
@@ -251,7 +279,7 @@ func (p *parser) commands(i int, closer byte) int {
 			c.end()
 			i++
 		case ch == '&' && next == '>':
-			c.redirect()
+			c.redirect(sinkWrite)
 			i += 2
 			if i < len(src) && src[i] == '>' {
 				i++
@@ -281,9 +309,17 @@ func (p *parser) commands(i int, closer byte) int {
 				c.mine = append(c.mine, h)
 			}
 		case ch == '<' || ch == '>':
-			c.redirect()
+			sink := sinkDrop
+			if ch == '>' || next == '>' {
+				sink = sinkWrite
+			}
+			c.redirect(sink)
 			i++
 			if i < len(src) && strings.IndexByte("<>&|", src[i]) >= 0 {
+				if ch == '>' && src[i] == '&' {
+					c.begin(i)
+					c.word.WriteByte('&')
+				}
 				i++
 			}
 		case ch == '#' && !c.inWord:
@@ -440,6 +476,7 @@ func (p *parser) param(i int) int {
 }
 
 func (p *parser) ansi(i int, word *strings.Builder) int {
+	p.ansiAt = true
 	src := p.src
 	for i < len(src) {
 		switch src[i] {
@@ -534,6 +571,9 @@ func (p *parser) expandBody(i, end int) {
 	sub := &parser{src: p.src[:end], depth: p.depth}
 	sub.expand(i, end)
 	p.out = append(p.out, sub.out...)
+	p.writes = append(p.writes, sub.writes...)
+	p.inputs = append(p.inputs, sub.inputs...)
+	p.ansiAt = p.ansiAt || sub.ansiAt
 	p.unread = p.unread || sub.bad || sub.unread
 }
 

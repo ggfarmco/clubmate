@@ -47,7 +47,6 @@ type spaceKey struct {
 type earlyUpdates struct {
 	opening int
 	views   map[string]map[string]pluginsdk.SlotView
-	frames  map[string]json.RawMessage
 }
 
 type space struct {
@@ -195,8 +194,7 @@ func (s *server) uiUpdated(ev pluginsdk.UIUpdate) {
 }
 
 func (s *server) closeStream(ctx context.Context, st *stream) {
-	watched, screens := s.hub.close(st)
-	s.closeScreens(ctx, screens)
+	watched := s.hub.close(st)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unwatchTimeout)
 	defer cancel()
 	for _, ws := range watched {
@@ -204,13 +202,6 @@ func (s *server) closeStream(ctx context.Context, st *stream) {
 			logf("stop watching %s: %v", ws, err)
 		}
 	}
-	var spaces []string
-	for _, scr := range screens {
-		if !slices.Contains(watched, scr.workspace) && !slices.Contains(spaces, scr.workspace) {
-			spaces = append(spaces, scr.workspace)
-		}
-	}
-	s.announceScreens(spaces...)
 }
 
 func (s *server) reconcile(ctx context.Context, key spaceKey) error {
@@ -288,6 +279,9 @@ func (s *server) forgetViewer(ctx context.Context, id string) error {
 		}
 	}
 	if err := s.backend.ForgetViewer(ctx, id, s.devices.lastPairing()); err != nil {
+		return err
+	}
+	if err := s.backend.ForgetDevice(ctx, id); err != nil {
 		return err
 	}
 	return s.devices.kv.StorageDelete(ctx, forgetPrefix+id)
@@ -469,7 +463,6 @@ func (h *hub) sections(ws string) []string {
 				out = append(out, slot[:i])
 			}
 		}
-		out = append(out, st.screenSectionsLocked(ws)...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
@@ -542,16 +535,6 @@ func (e *earlyUpdates) putView(sub string, view pluginsdk.SlotView) {
 	if cur, ok := e.views[sub][view.Slot]; !ok || cur.Rev < view.Rev {
 		e.views[sub][view.Slot] = view
 	}
-}
-
-func (e *earlyUpdates) putFrame(sub string, frame json.RawMessage) {
-	if e.opening == 0 {
-		return
-	}
-	if e.frames == nil {
-		e.frames = map[string]json.RawMessage{}
-	}
-	e.frames[sub] = frame
 }
 
 func mustTree(n sdui.Node) json.RawMessage {

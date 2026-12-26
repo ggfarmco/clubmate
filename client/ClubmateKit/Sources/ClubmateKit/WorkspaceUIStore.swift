@@ -12,6 +12,7 @@ public final class WorkspaceUIStore {
     public private(set) var hostedSections: [SectionInfo] = []
     public private(set) var popupSlots: [String] = []
     private var popupSections: [SectionInfo] = []
+    private var plugins: Set<String> = []
     private var popupOrder: [String] = []
     public private(set) var connected = false
     public private(set) var failure: String?
@@ -33,6 +34,7 @@ public final class WorkspaceUIStore {
             if screens.front != oldValue.front { sheetOpen = false }
             if screens.tree != oldValue.tree, !sidebarDrawer { drawerOpen = false }
             sendScreen()
+            routed?.screensChanged()
             guard !restoring else { return }
             if screens.tree != oldValue.tree { updateState("section", .string(screens.tree)) }
             saveScreens()
@@ -148,6 +150,9 @@ public final class WorkspaceUIStore {
         }
     }
 
+    public var routed: (any RoutedSections)? {
+        didSet { if routed !== oldValue { routed?.screensChanged() } }
+    }
     @ObservationIgnored private var client: CoreClient
     @ObservationIgnored private var subscription: String?
     @ObservationIgnored private var gate: CheckedContinuation<Void, Never>?
@@ -283,6 +288,7 @@ public final class WorkspaceUIStore {
         let hosted = SectionHosting.hosted(scoped)
         if self.sections != rail { self.sections = rail }
         if hostedSections != hosted { hostedSections = hosted }
+        plugins = Set(scoped.map(\.plugin))
         popupSections = scoped.filter { !Popups.slots([$0]).isEmpty }
         let popups = Popups.slots(popupSections)
         if popupSlots != popups { popupSlots = popups }
@@ -328,20 +334,24 @@ public final class WorkspaceUIStore {
     }
 
     public func slot(_ name: String) -> SlotView? {
-        cell(name).view
+        guard RoutedSlots.seat(name) == nil else { return routed?.view(name) }
+        guard name == RoutedSlots.chat, let routed, let view = cell(name).view else { return cell(name).view }
+        return routed.chat(view)
     }
 
     public func hasSlot(_ name: String) -> Bool {
-        cell(name).present
+        RoutedSlots.seat(name) == nil ? cell(name).present : routed?.hasView(name) == true
     }
 
     public func launchKind(_ name: String) -> PaneKind? {
+        if let seat = RoutedSlots.seat(name) { return launchSettled || hasSlot(name) ? nil : launchRecord?.kinds[seat] }
         let cell = cell(name)
         guard !cell.present, !cell.seen, !launchSettled else { return nil }
         return launchRecord?.kinds[name]
     }
 
     public func surfaceSessionID(_ name: String) -> String? {
+        if RoutedSlots.seat(name) != nil { return nil }
         let cell = cell(name)
         cell.track(.surface)
         return cell.surface
@@ -356,18 +366,21 @@ public final class WorkspaceUIStore {
     }
 
     public func textFieldID(_ name: String) -> String? {
+        if RoutedSlots.seat(name) != nil { return slot(name)?.tree.firstTextFieldID }
         let cell = cell(name)
         cell.track(.textField)
         return cell.textFieldID
     }
 
     public func hasComposer(_ name: String) -> Bool {
+        if RoutedSlots.seat(name) != nil { return false }
         let cell = cell(name)
         cell.track(.composer)
         return cell.hasComposer
     }
 
     public func firstTabs(_ name: String) -> SDUINode? {
+        if RoutedSlots.seat(name) != nil { return slot(name)?.tree.firstTabs }
         let cell = cell(name)
         cell.track(.tabs)
         return cell.tabs
@@ -687,19 +700,31 @@ public final class WorkspaceUIStore {
         userAt = ContinuousClock.now
     }
 
-    var userActed: Bool {
+    public var userActed: Bool {
         userAt.map { ContinuousClock.now - $0 < Self.userWindow } ?? false
     }
 
     public func send(_ event: UIEvent) async -> Result<JSONValue, ClubmateError> {
         markUser()
+        if RoutedSlots.seat(event.slot) != nil {
+            guard let routed else { return .failure(.notRunning) }
+            routed.send(event)
+            return .success(.null)
+        }
+        var event = event
+        let chat = event.slot == RoutedSlots.chat ? routed : nil
+        if let chat {
+            guard let own = chat.chat(event) else { return .success(.null) }
+            event = own
+        }
         if event.action == AgentsSection.refusedAction { refusedDraft = nil }
-        let reply = await result { try await self.client.uiEvent(event) }
+        let reply = await result { [event] in try await self.client.uiEvent(event) }
+        if event.action == "send", case .success = reply { chat?.chatSent() }
         if case .success(let value) = reply { follow(value) }
         return reply
     }
 
-    private func follow(_ reply: JSONValue) {
+    public func follow(_ reply: JSONValue) {
         if let note = reply["note"]?.stringValue, !note.isEmpty { onNote?(note) }
         if let plugin = reply["open"]?["settings"]?.stringValue, !plugin.isEmpty { openPluginSettings?(plugin) }
         if reply["open"]?["page"]?.stringValue == AgentsSection.decideLocal, let workspace = reply["open"]?["workspace"]?.stringValue, !workspace.isEmpty { decideIn?(workspace) }
@@ -722,8 +747,7 @@ public final class WorkspaceUIStore {
     }
 
     var paletteKinds: Set<PaletteKind> {
-        let plugins = Set((allSections + popupSections).map(\.plugin))
-        return Set(PaletteKind.allCases.filter { plugins.contains($0.plugin) })
+        Set(PaletteKind.allCases.filter { plugins.contains($0.plugin) })
     }
 
     private func result(_ call: () async throws -> JSONValue) async -> Result<JSONValue, ClubmateError> {
@@ -813,7 +837,7 @@ public final class WorkspaceUIStore {
         return (stay.first(where: \.opensFirst) ?? stay.first)?.id ?? ""
     }
 
-    func focus(slot: String, node: String? = nil, field: Bool = false) {
+    public func focus(slot: String, node: String? = nil, field: Bool = false) {
         focusSerial += 1
         focusRequest = FocusRequest(slot: slot, serial: focusSerial, field: field, node: node)
     }
@@ -861,13 +885,7 @@ public final class WorkspaceUIStore {
         guard params.subscription == subscription else { return }
         if params.direct == true { markUser() }
         if params.section == CodeSection.id, let root = params.root, !root.isEmpty { return openNvim(root) }
-        if params.section == TerminalsSection.id {
-            if params.slot == TerminalsSection.listSlot {
-                terminalList = params.root
-                return
-            }
-            if let node = params.node, !node.isEmpty { return showTerminal(node) }
-        }
+        if params.section == TerminalsSection.id, let node = params.node, !node.isEmpty { return showTerminal(node) }
         focus(section: params.section, slot: params.slot, field: params.field ?? false, node: params.section == TerminalsSection.id ? nil : params.node)
     }
 
@@ -993,11 +1011,12 @@ public final class WorkspaceUIStore {
         if launchCache.record(workspaceID)?.kinds[name] != kind { launchCache.update(workspaceID) { $0.kinds[name] = kind } }
     }
 
-    func cacheLayout() {
+    public func cacheLayout() {
         guard let launchCache, connected, !restoring else { return }
-        let kinds = Dictionary(uniqueKeysWithValues: cells.compactMap { name, cell in
+        var kinds = Dictionary(uniqueKeysWithValues: cells.compactMap { name, cell in
             cell.view.flatMap { PaneKind.caches(name) ? (name, PaneKind.of($0.tree)) : nil }
         })
+        for slot in RoutedSlots.kept { kinds[slot] = routed?.view(slot).map { PaneKind.of($0.tree) } ?? launchCache.record(workspaceID)?.kinds[slot] }
         launchCache.update(workspaceID) { record in
             record.sections = sections.map { LaunchSection(id: $0.id, title: $0.title, icon: $0.icon, sidebar: $0.sidebar) }
             record.selected = selectedSection

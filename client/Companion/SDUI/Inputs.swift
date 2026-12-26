@@ -258,6 +258,7 @@ struct TextFieldNode: View {
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiInset) private var inset
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
+    @Environment(\.firstField) private var firstField
 
     private static let liveDelay = Duration.milliseconds(250)
 
@@ -302,6 +303,7 @@ struct TextFieldNode: View {
         .onChange(of: desk?.asksFocus) { _, ask in
             if let ask, ask.id == node.id { focused = ask.on }
         }
+        .task { if let firstField, firstField == node.id, text.isEmpty { focused = true } }
         .onChange(of: focused) { _, now in
             desk?.typing(node.id, now)
             if !now { form?.flush() }
@@ -336,7 +338,10 @@ struct TextFieldNode: View {
         Binding(get: { text }, set: { value in
             guard value != text else { return }
             text = value
-            if let id = node.id { form?.values[id] = .string(value) }
+            if let id = node.id, let form {
+                form.values[id] = .string(value)
+                context.draft?(id, .string(value))
+            }
             form?.typed(node.id)
             if live { schedule(value) }
         })
@@ -395,16 +400,17 @@ struct SelectNode: View {
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiFilterRow) private var filterRow
+    @Environment(\.sduiChipRow) private var chipRow
     @Environment(\.sduiInset) private var inset
 
     private var options: [SDUIOption] { node.options() }
 
     var body: some View {
-        let label = options.first { $0.value == value }?.label ?? value
+        let label = (chipRow ? options.first : options.first { $0.value == value })?.label ?? value
         VStack(alignment: .leading, spacing: 4) {
             Menu {
                 Picker(selection: Binding(get: { value }, set: choose)) {
-                    ForEach(options) { option in
+                    ForEach(options.dropFirst(chipRow ? 1 : 0)) { option in
                         Text(option.label).tag(option.value)
                     }
                 } label: {
@@ -447,7 +453,7 @@ struct SelectNode: View {
     }
 
     private func choose(_ option: String) {
-        value = option
+        if !chipRow { value = option }
         let form = form
         context.run { await $0.changed(node, .change(option), in: form) }
     }

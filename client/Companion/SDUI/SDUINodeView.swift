@@ -8,6 +8,7 @@ struct SDUIContext {
     let send: (String, String, JSONValue?) async -> Void
     let open: (String) -> Void
     var openLink: ((String) -> Void)? = nil
+    var draft: ((String, JSONValue) -> Void)? = nil
 
     var mainSlot: String? {
         guard slot.hasSuffix(".sidebar") else { return nil }
@@ -38,7 +39,10 @@ struct SDUIContext {
     }
 
     func changed(_ node: SDUINode, _ trigger: ClubmateProtocol.UIAction.Trigger, in form: SDUIFormState?) async {
-        if let id = node.id { form?.values[id] = trigger.value }
+        if let id = node.id, let form {
+            form.values[id] = trigger.value
+            draft?(id, trigger.value)
+        }
         if form == nil || node.string("action") != nil { await fire(node, trigger) }
         if let form, form.autosave { await form.send() }
     }
@@ -48,11 +52,13 @@ struct SDUIContext {
     }
 }
 
-enum SDUIKind: String {
+enum SDUIKind: String, CaseIterable {
     case stack, split, scroll, spacer, divider, tabs, list, tree, table, sparkline, progress, text, badge, icon, markdown, document, diffLines
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
     case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots, ask
+
+    @MainActor static let versions = Dictionary(uniqueKeysWithValues: (allCases.map(\.rawValue) + MacOnlyCaption.types).map { ($0, 1) })
 }
 
 struct SDUINodeView: View {
@@ -340,6 +346,7 @@ final class SDUIFormState {
 extension EnvironmentValues {
     @Entry var sduiInScroll = false
     @Entry var sduiPageSource: SDUIPageSource?
+    @Entry var sduiColumn: CGFloat = .infinity
     @Entry var sduiFramed = false
     @Entry var sduiInset: CGFloat = 16
     @Entry var sduiFlush = false
@@ -348,6 +355,8 @@ extension EnvironmentValues {
     @Entry var sduiForm: SDUIFormState?
     @Entry var sduiFormRow = false
     @Entry var sduiFilterRow = false
+    /// A select in a row of chips keeps its first option as its label: the pick shows as a chip.
+    @Entry var sduiChipRow = false
     @Entry var sduiRowHeight: CGFloat?
     @Entry var sduiKeysTyping: Binding<Bool>?
     @Entry var sduiKeys: SDUINode?

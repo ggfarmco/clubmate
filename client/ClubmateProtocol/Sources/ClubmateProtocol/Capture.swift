@@ -353,6 +353,11 @@ public struct CaptureDraftStore {
         defaults.set(data, forKey: key)
     }
 
+    /// Waits until the system has what was saved, so a stop of the app does not lose it.
+    public func settle() {
+        defaults.synchronize()
+    }
+
     public func remove() {
         defaults.removeObject(forKey: key)
     }

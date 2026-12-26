@@ -20,6 +20,7 @@ import (
 const (
 	eventsID   = "events"
 	askTitle   = "New trigger"
+	helpTitle  = "How triggers work"
 	emitAny    = emitPrefix + "*"
 	helpMeta   = "when something happens in this workspace, a trigger does something · cron starts things on a clock, triggers on events · every edge of a graph is a trigger"
 	helpEvents = "Can wait for · ↩ asks an agent for a trigger on the selected event"
@@ -97,7 +98,7 @@ func listening(triggers []*Trigger) map[string]int {
 }
 
 func helpView(triggers []*Trigger) sdui.Node {
-	header := automation.HelpHeader("How triggers work", helpMeta, "Ask an agent to add one")
+	header := automation.HelpHeader(helpTitle, helpMeta, "Ask an agent to add one")
 	counts := listening(triggers)
 	rows := make([]sdui.TableRow, 0, len(catalog))
 	for _, k := range catalog {

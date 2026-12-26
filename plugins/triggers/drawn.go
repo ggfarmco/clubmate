@@ -19,7 +19,6 @@ const (
 	flowSuffix      = "/flow"
 	captionSuffix   = "/caption"
 	lanesSuffix     = "/lanes"
-	actOpen         = "open"
 	actOpenEdge     = "openEdge"
 	actOpenMove     = "openMove"
 	agentIcon       = "sparkle"

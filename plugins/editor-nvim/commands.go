@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/tuihost"
 )
 
 var (
@@ -24,6 +25,14 @@ type terminalArgs struct {
 	Quiet bool   `json:"quiet,omitempty"`
 }
 
+type terminalCall struct {
+	workspace string
+	root      string
+	caller    string
+	agent     bool
+	quiet     bool
+}
+
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 	name := strings.TrimPrefix(cmd.ID, h.PluginID()+".")
 	if a.host.IsDeleted(cmd.WorkspaceID) {
@@ -34,35 +43,46 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	}
 	switch name {
 	case "import-config":
-		return a.importConfig(ctx, h, cmd.WorkspaceID, cmd.ByUser(pluginsdk.ViaRemote))
+		return a.importConfig(ctx, h, cmd.WorkspaceID, cmd.IsOwner())
 	}
-	e, err := a.host.Active(ctx, h, cmd.WorkspaceID)
-	if e == nil || err != nil {
+	var args tuihost.RootArgs
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	switch name {
 	case "reveal":
-		file := e.X.current().File
-		if file == "" {
-			return nil, errNoCurrentFile
-		}
-		return nil, exec.CommandContext(ctx, "open", "-R", file).Run()
+		return nil, a.reveal(ctx, h, cmd.WorkspaceID, args.Root)
 	case "terminal":
-		return a.terminal(ctx, h, cmd, e)
+		return a.terminal(ctx, h, terminalCall{workspace: cmd.WorkspaceID, root: args.Root, caller: cmd.Caller, agent: agentCall(cmd), quiet: cmd.Agent && cmd.Caller == ""})
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
 }
 
-func (a *app) terminal(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, e *editor) (any, error) {
-	cwd := e.Root
-	if file := e.X.current().File; file != "" {
-		cwd = filepath.Dir(file)
+func (a *app) reveal(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
+	e, err := a.host.Given(ctx, h, workspaceID, root)
+	if err != nil {
+		return err
 	}
-	args := terminalArgs{Cwd: cwd, Quiet: cmd.Agent && cmd.Caller == ""}
-	if !agentCall(cmd) {
+	file := e.X.current().File
+	if file == "" {
+		return errNoCurrentFile
+	}
+	return exec.CommandContext(ctx, "open", "-R", file).Run()
+}
+
+func (a *app) terminal(ctx context.Context, h *pluginsdk.Host, c terminalCall) (any, error) {
+	e, err := a.host.Given(ctx, h, c.workspace, c.root)
+	if err != nil {
+		return nil, err
+	}
+	args := terminalArgs{Cwd: e.Root, Quiet: c.quiet}
+	if file := e.X.current().File; file != "" {
+		args.Cwd = filepath.Dir(file)
+	}
+	if !c.agent {
 		return nil, h.RunCommand(ctx, cmdid.TerminalsNew, e.ID, args, nil)
 	}
 	var res json.RawMessage
-	err := h.RunCommandFor(ctx, cmd.Caller, cmdid.TerminalsNew, e.ID, args, &res)
+	err = h.RunCommandFor(ctx, c.caller, cmdid.TerminalsNew, e.ID, args, &res)
 	return res, err
 }

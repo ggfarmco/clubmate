@@ -27,7 +27,12 @@ type importArgs struct {
 }
 
 type reviewDesk struct {
-	workspaceDesk
+	h      *pluginsdk.Host
+	editor hosted
+}
+
+type reviewArgs struct {
+	Review string `json:"review"`
 }
 
 type watchDesk struct {
@@ -37,7 +42,7 @@ type watchDesk struct {
 
 func reviewPorts(h *pluginsdk.Host, linked *links.Service, tools *launch.Service, editor hosted) reviews.Ports {
 	return reviews.Ports{
-		Linked: linked, Hosted: reviewDesk{workspaceDesk{offerDesk: offerDesk{h: h}, editor: editor}}, Tools: tools, Host: h,
+		Linked: linked, Hosted: reviewDesk{h: h, editor: editor}, Tools: tools, Host: h,
 		Watch: watchDesk{h: h, heads: editorroot.NewHeads(func(string) bool { return false })},
 		Nrev:  nrevPath(),
 	}
@@ -125,15 +130,15 @@ func (a *app) reviewCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any,
 			return nil, a.reviews.Import(ctx, reviews.Import{Workspace: cmd.WorkspaceID, Who: whoOf(cmd), Reviews: args.Reviews})
 		})
 	case cmdid.EditorsReviewSendOpen:
-		return handled(cmd, func(args rootArgs) (any, error) {
-			return nil, a.reviews.OpenSend(ctx, cmd.WorkspaceID, args.Root, whoOf(cmd))
+		return handled(cmd, func(args reviewArgs) (any, error) {
+			return nil, a.reviews.OpenSend(ctx, cmd.WorkspaceID, args.Review, whoOf(cmd))
 		})
 	}
 	return nil, false, nil
 }
 
 func (d reviewDesk) Link(ctx context.Context, workspace, worktree string) (links.Link, error) {
-	root, err := d.Locate(ctx, workspace, worktree)
+	root, err := d.editor.rootOf(ctx, workspace, worktree)
 	if err != nil {
 		return links.Link{}, err
 	}
@@ -160,7 +165,7 @@ func (d reviewDesk) Reveal(ctx context.Context, link links.Link) error {
 	if i < 0 {
 		return nil
 	}
-	return d.h.FocusRoot(ctx, link.Workspace, nvimSection, nvimMainSlot, contract.OpenedForReview, running[i].Root)
+	return d.editor.show(ctx, link.Workspace, running[i].Root)
 }
 
 func (d watchDesk) Follow(ctx context.Context, workspace string) error {

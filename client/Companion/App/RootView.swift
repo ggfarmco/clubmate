@@ -5,6 +5,7 @@ import CompanionKit
 struct RootView: View {
     @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
+    @Environment(ClientHost.self) private var host
     @Environment(PairingFlow.self) private var pairing
     @Environment(VoiceSession.self) private var voice
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -13,6 +14,15 @@ struct RootView: View {
     @State private var tabsUI: WorkspaceUI?
     private static let sectionOwner = "root.section"
     private static let tabsOwner = "root.tabs"
+
+    private struct Kept: Equatable {
+        let key: WorkspaceKey
+        let screens: ObjectIdentifier?
+    }
+
+    private var kept: Kept? {
+        navigation.workspaceKey.map { Kept(key: $0, screens: host.outbox == nil ? nil : host.computers[$0.computer].map(ObjectIdentifier.init)) }
+    }
 
     var body: some View {
         sheets(tracked(model.computers.isEmpty ? AnyView(WelcomeView()) : AnyView(RootShell())))
@@ -24,6 +34,7 @@ struct RootView: View {
         .overlay { VoiceOverlay() }
         .background { MenuFeed(board: navigation.menu) }
         .background { TrailFeed() }
+        .background { ReadingFeed() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in navigation.typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in navigation.typing = false }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -55,6 +66,7 @@ struct RootView: View {
             if let live { navigation.remember(live) }
         }
         .onChange(of: fetched) { _, _ in navigation.prune() }
+        .onChange(of: kept, initial: true) { _, kept in if let kept { host.show(kept.key) } }
         .task { navigation.follow(model) }
         .onChange(of: model.computers) { _, _ in navigation.follow(model) }
         .onChange(of: workspaceIDs) { _, _ in navigation.follow(model) }
@@ -81,6 +93,7 @@ struct RootView: View {
             ClaudeUsageView(computerID: sheet.computer)
         }
         .modifier(CaptureHost())
+        .modifier(BeforeUpdateHost(isClear: isClear))
         .overlay {
             if case .pairing(let name) = pairing.phase {
                 PairingOverlay(name: name)
@@ -92,6 +105,11 @@ struct RootView: View {
             Text(pairing.failureMessage ?? "")
         }
         .sensoryFeedback(.success, trigger: pairing.paired)
+    }
+
+    private var isClear: Bool {
+        let sheets = navigation.showingAddComputer || pairing.review != nil || navigation.connectionSheet != nil || navigation.reportSheet != nil || navigation.usageSheet != nil || navigation.captureSheet != nil
+        return !sheets && !model.computers.isEmpty
     }
 
     private var tabsSource: TabsSource? {
@@ -108,7 +126,7 @@ struct RootView: View {
 
     private var fetched: [Bool] {
         guard let key = navigation.workspaceKey else { return [] }
-        return [model.agents(computer: key.computer, workspace: key.workspace, settled: false)?.fetched == true, model.backlog(computer: key.computer, workspace: key.workspace, settled: false)?.fetched == true]
+        return [model.agents(computer: key.computer, workspace: key.workspace, settled: false)?.fetched == true]
     }
 
     private var shownAgents: ShownAgents? {
@@ -211,10 +229,8 @@ struct TabRoot: View {
                     }
                     .navigationSplitViewColumnWidth(ListColumn.width)
                 } detail: {
-                    ChatDock(tab: tab, connection: connection) {
-                        TabDetail(tab: tab, plugin: plugin, context: context)
-                            .background { SplitHidden() }
-                    }
+                    TabDetail(tab: tab, plugin: plugin, context: context)
+                        .background { SplitHidden() }
                 }
                 .modifier(SplitStyle(over: navigation.overlays(tab)))
                 .environment(\.ownerTab, tab)
@@ -389,20 +405,20 @@ struct TabDetail: View {
         Group {
             if let first = navigation.detail(tab).first {
                 NavigationStack(path: Binding(get: { Array(navigation.detail(tab).dropFirst()) }, set: { navigation.setDetail([first] + $0, tab: tab) })) {
-                    DestinationView(entry: first, tab: tab, context: context)
+                    ChatDock(tab: tab, connection: context.connection) { DestinationView(entry: first, tab: tab, context: context) }
                         .modifier(DetailCapsule(tab: tab, context: context))
                         .navigationDestination(for: StackEntry.self) { entry in
-                            DestinationView(entry: entry, tab: tab, context: context)
+                            ChatDock(tab: tab, connection: context.connection) { DestinationView(entry: entry, tab: tab, context: context) }
                         }
                 }
                 .id(first)
             } else {
-                (navigation.deck(tab) == nil ? plugin : InboxPlugin()).makeEmptyDetail(context: context)
+                ChatDock(tab: tab, connection: context.connection) { (navigation.deck(tab) == nil ? plugin : InboxPlugin()).makeEmptyDetail(context: context) }
                     .modifier(DetailCapsule(tab: tab, context: context))
             }
         }
         .onChange(of: navigation.path(tab).first, initial: true) { _, first in
-            guard tab == .wiki, let first, case .wikiPage = first.destination, let key = navigation.workspaceKey else { return }
+            guard tab == .wiki, let first, first.destination.wikiPage != nil, let key = navigation.workspaceKey else { return }
             navigation.lastWiki[key] = first
         }
     }
@@ -424,7 +440,7 @@ struct DestinationView: View {
             .onPreferenceChange(ReadingActiveKey.self) { reading = $0 }
             .onChange(of: reading) { _, reading in navigation.reading(reading, entry) }
             .environment(\.readingView, readingView)
-            .modifier(ReadingViewBars(hidden: readingView, owned: entry.destination.readsInPlace))
+            .modifier(ReadingViewBars(hidden: readingView, owned: entry.destination.reads))
             .modifier(BackChipModifier(entry: entry, tab: tab))
             .modifier(SectionLineModifier(entry: entry, tab: tab))
             .environment(\.stackEntry, entry)
@@ -455,13 +471,6 @@ struct ReadingViewBars: ViewModifier {
 }
 
 extension Destination {
-    var readsInPlace: Bool {
-        switch self {
-        case .wikiPage, .doc: true
-        default: false
-        }
-    }
-
     var isGatePage: Bool {
         if case .section(FactoryPluginInfo.id, let page?) = self { return page.hasPrefix("gate:") }
         return false

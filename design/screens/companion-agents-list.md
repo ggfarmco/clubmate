@@ -23,6 +23,6 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Hold pill ("1 new") when rows wait to move | top |
 | Pull to refresh; list age line | list |
 | End rows: Land gates, Graphs, Time and tokens | end |
-| Offline row with Try Again; "Access Revoked" with Pair Again | under the title |
+| Offline row with Try Again; "Access Revoked" or "Pairing Lost" with Pair Again | under the title |
 | Empty list with New Session; No Workspaces; loading | centre |
 | iPad, nothing selected: "No Session Selected", Open the oldest waiting, New session | detail |

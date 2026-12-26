@@ -85,6 +85,7 @@ type notifier struct {
 	hurry     chan struct{}
 	hurryOnce sync.Once
 	above     func(*session) []*session
+	saved     func(*session)
 	news      *newsWire
 }
 
@@ -692,6 +693,12 @@ func (n *notifier) save(ctx context.Context, s *session) error {
 	}
 	if err := n.kv.StorageSet(ctx, sessionStorageKey(rec), rec); err != nil {
 		return err
+	}
+	s.mu.Lock()
+	released := s.rec.release()
+	s.mu.Unlock()
+	if released && n.saved != nil {
+		go n.saved(s)
 	}
 	n.storedNews(rec)
 	if !spilled {

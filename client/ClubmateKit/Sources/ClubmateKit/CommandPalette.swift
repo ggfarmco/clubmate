@@ -114,6 +114,8 @@ public enum PaletteAction: Hashable, Sendable {
     case pairDevice
     case capture
     case materials
+    case checkConnection
+    case queued
     case editor(String)
     case folder(FolderAction, String)
     case quitNvim(String)
@@ -125,7 +127,7 @@ public enum PaletteAction: Hashable, Sendable {
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture, .materials,
+        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture, .materials, .checkConnection, .queued,
     ]
 
     public init?(entryID: String) {
@@ -181,6 +183,8 @@ public enum PaletteAction: Hashable, Sendable {
         case .pairDevice: "pair-device"
         case .capture: "capture"
         case .materials: "materials"
+        case .checkConnection: "check-connection"
+        case .queued: "queued"
         }
     }
 }
@@ -200,8 +204,12 @@ extension CommandPalette {
         let captureEntries = [PaletteEntry(id: PaletteAction.capture.entryID, title: "Quick session", detail: label(AppShortcuts.capture) ?? "")]
         let materialsEntries = materials ? [PaletteEntry(id: PaletteAction.materials.entryID, title: "Materials", detail: "Answers and documents of this session")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
+        let linkEntries = [
+            PaletteEntry(id: PaletteAction.checkConnection.entryID, title: "Check connection", detail: ""),
+            PaletteEntry(id: PaletteAction.queued.entryID, title: "Queued", detail: "Actions that wait to be sent"),
+        ]
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + linkEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
     }
 
     public static func sessionMenu(_ header: SDUINode?) -> [(title: String, entry: SDUIMenuEntry)] {

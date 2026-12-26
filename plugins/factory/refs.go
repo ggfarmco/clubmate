@@ -134,6 +134,7 @@ func (a *app) pinnedRef(ws, card string, p pin, names map[string]string) factory
 	if ok {
 		ref = a.cardRef(p.Workspace, c)
 	}
+	ref.At = p.At
 	switch {
 	case p.Workspace != ws:
 		name, open := names[p.Workspace]

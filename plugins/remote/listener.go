@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
@@ -33,6 +34,7 @@ type listeners struct {
 
 	mu      sync.Mutex
 	srv     *http.Server
+	hangUp  context.CancelCauseFunc
 	port    int
 	active  map[string]net.Listener
 	err     string
@@ -56,7 +58,9 @@ func (l *listeners) start(port int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.srv == nil {
-		l.srv = newHTTPServer(l.handler)
+		ctx, cancel := context.WithCancelCause(context.Background())
+		l.srv, l.hangUp = newHTTPServer(l.handler), cancel
+		l.srv.BaseContext = func(net.Listener) context.Context { return ctx }
 		l.port = port
 	}
 	return l.refreshLocked()
@@ -79,6 +83,7 @@ func (l *listeners) stop() {
 	if l.srv == nil {
 		return
 	}
+	l.hangUp(errors.New(closeShutdown))
 	_ = l.srv.Close()
 	l.wg.Wait()
 	l.srv = nil

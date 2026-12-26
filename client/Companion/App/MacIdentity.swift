@@ -60,6 +60,8 @@ struct MacDetailsView: View {
     @State private var choosing: MacColour?
     @State private var failure: String?
     @State private var forgetting = false
+    @State private var unsent = 0
+    @Environment(ClientHost.self) private var host
     @State private var thisMacFailure: String?
     @State private var renaming = false
     @State private var draft = ""
@@ -141,7 +143,12 @@ struct MacDetailsView: View {
                 }
             }
             Section {
-                Button("Forget this Mac", role: .destructive) { forgetting = true }
+                Button("Forget this Mac", role: .destructive) {
+                    Task {
+                        unsent = await host.unsent(of: computerID)
+                        forgetting = true
+                    }
+                }
             }
         }
         .formList()
@@ -156,7 +163,7 @@ struct MacDetailsView: View {
                 navigation.follow(model)
             }
         } message: {
-            Text("This phone forgets the Mac and its access token. Revoke the device in Clubmate on the Mac to cut access there too.")
+            Text(["This \(ClientHost.device.name) forgets the Mac and its access token.", OutboxWords.forgetting(unsent), "Revoke the device in Clubmate on the Mac to cut access there too."].compactMap(\.self).joined(separator: " "))
         }
         .alert("Rename Mac", isPresented: $renaming) {
             TextField("Name", text: $draft)
@@ -257,13 +264,15 @@ struct MacDetailsView: View {
 
     private func summary(_ connection: ComputerConnection) -> String {
         let count = connection.workspaces.count
-        guard connection.state == .online, count > 0 else { return connection.presence }
-        return connection.presence + " · " + (count == 1 ? "1 workspace" : "\(count) workspaces")
+        let status = host.status(connection)
+        guard status.state == .online, count > 0 else { return status.presence }
+        return status.presence + " · " + (count == 1 ? "1 workspace" : "\(count) workspaces")
     }
 
     private func connectionValue(_ connection: ComputerConnection) -> String {
-        guard connection.state == .online, let path = connection.activePath else { return connection.shortPresence }
-        return connection.shortPresence + " · " + path.label
+        let status = host.status(connection)
+        guard status.state == .online, let path = host.computers[computerID]?.link.path ?? connection.activePath else { return status.shortPresence }
+        return status.shortPresence + " · " + path.label
     }
 
     private func choose(path: PathChoice) {
@@ -394,7 +403,7 @@ private struct AwakeSection: View {
 
     private var lastSeen: String {
         var parts: [String] = []
-        if let seen = connection.lastSeen { parts.append("Last seen " + ComputerConnection.clock(seen)) }
+        if let seen = connection.lastSeen { parts.append("Last seen " + LinkStatus.clock(seen)) }
         if awake.on {
             parts.append(awake.ends.isEmpty ? "it was awake" : "it was awake " + awake.ends)
         }

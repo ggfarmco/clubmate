@@ -1,0 +1,369 @@
+import Foundation
+
+import ClubmateProtocol
+
+@MainActor
+final class LiveScreen {
+    private static let firstPause = 0.5
+    private static let maxPause = 15.0
+    private static let stopDelay: Duration = .seconds(1)
+    private static let frameWait: Duration = .seconds(10)
+    private static let keptRows = 600
+
+    let ref: ScreenRef
+    let workspace: ClientWorkspace
+    let presence: Bool
+    private(set) var model: ScreenModel!
+    var uses = 1
+    var opening = 1
+
+    var copy: ScreenCopy?
+    var local = LocalState()
+    var pending: [PendingAct] = []
+    /// How the actions that wait were last drawn.
+    var marks: [String: WaitingEdits.Mark] = [:]
+    var problems: [String: String] = [:]
+    var saving: Task<Void, Never>?
+    var knowsPicks = false
+    var appeared: [String: JSONValue] = [:]
+    private(set) var frames = 0
+
+    private(set) var rev: Int64 = 0
+    private(set) var sub: String?
+    private var epoch = ""
+    private var at = Date.distantPast
+    private(set) var loaded = false
+    private var damaged = false
+    private var fresh = false
+    private var isGone = false
+    private var stop: PluginStop?
+    private var nextStop: PluginStop?
+    private var stumbles = 0
+    private var catching: Task<Void, Never>?
+    private var stopping: Task<Void, Never>?
+    private var ticking: Task<Void, Never>?
+
+    var asking = 0
+    var late: [ScreenFrame] = []
+    var paging: Set<String> = []
+    var unchecked: [String: [String]] = [:]
+    var refreshing = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(ref: ScreenRef, in workspace: ClientWorkspace, presence: Bool) {
+        self.ref = ref
+        self.workspace = workspace
+        self.presence = presence
+        model = ScreenModel(ref: ref, onSet: { [weak self] in self?.set($0, $1) }, onSend: { [weak self] in self?.send($0) })
+    }
+
+    func start() {
+        Task {
+            let stored = await workspace.stored(ref)
+            let draft = try? await workspace.storage.draft(ref)
+            guard uses > 0 else { return }
+            if let stored {
+                isGone = ScreenCopy.isGone(stored.body)
+                copy = try? ScreenCopy(body: stored.body)
+                (epoch, rev, at) = (stored.epoch, stored.rev, stored.at)
+            }
+            let typed = local
+            if let draft { local = local.over(LocalState(draft: draft)) }
+            loaded = true
+            if typed != LocalState() { saveDraft() }
+            queued(workspace.entries)
+            draw()
+            catchUp()
+        }
+    }
+
+    func end() {
+        stopCatching()
+        tick(false)
+        if let copy { local.leave(copy.tree.state) }
+        saveDraft()
+        defer { leaveLine() }
+        guard let copy else { return }
+        for list in copy.tree.nodes.values where list.isTranscript && list.end && list.children.count > Self.keptRows {
+            copy.tree.cut(list, to: (list.children.count - Self.keptRows)..<list.children.count)
+        }
+        if sub == nil { keep() }
+    }
+
+    private func stopCatching() {
+        catching?.cancel()
+        catching = nil
+        runs()
+    }
+
+    private func runs() {
+        stopping?.cancel()
+        (stopping, stop, nextStop) = (nil, nil, nil)
+    }
+
+    func leaveLine() {
+        if let sub { workspace.line?.leave(sub) }
+        unsubscribed()
+    }
+
+    private func unsubscribed() {
+        if sub != nil {
+            keep()
+            sub = nil
+        }
+        unchecked = [:]
+        wake()
+    }
+
+    func lineCame() {
+        stumbles = 0
+        catchUp()
+        mark()
+        draw()
+        tick(copy?.tree.root?.drawn?.ticks == true)
+    }
+
+    var isOpening: Bool { uses > 0 && presence && sub == nil && !isGone && stop == nil && stopping == nil && stumbles == 0 }
+
+    func lineLost() {
+        stopCatching()
+        model.refusal = nil
+        unsubscribed()
+        mark()
+        draw()
+    }
+
+    func envChanged() {
+        copy?.tree.root.map { Materialiser.refresh($0) }
+        draw()
+        reopen()
+    }
+
+    func latest() {
+        fresh = true
+        reopen()
+    }
+
+    func retry() {
+        stumbles = 0
+        model.refusal = nil
+        reopen()
+    }
+
+    private func reopen() {
+        leaveLine()
+        catching?.cancel()
+        catching = nil
+        catchUp()
+    }
+
+    func pluginChanged(_ plugin: ClientPlugin) {
+        if plugin.state == "running" {
+            runs()
+            if sub == nil {
+                stumbles = 0
+                reopen()
+            }
+            return showStatus()
+        }
+        stopped(plugin)
+    }
+
+    private func stopped(_ plugin: ClientPlugin?) {
+        nextStop = PluginStop(plugin: plugin?.id ?? "", state: plugin.map { $0.state == "running" ? "stopped" : $0.state } ?? "stopped", lastError: plugin?.lastError ?? "")
+        if stop != nil {
+            stop = nextStop
+            return showStatus()
+        }
+        guard stopping == nil else { return }
+        stopping = Task {
+            try? await Task.sleep(for: Self.stopDelay)
+            guard !Task.isCancelled else { return }
+            (stopping, stop) = (nil, nextStop)
+            showStatus()
+        }
+    }
+
+    func showStatus() {
+        let status: ScreenStatus = if isGone {
+            .gone
+        } else if let stop {
+            .stopped(stop)
+        } else if sub != nil {
+            .live
+        } else if !loaded || workspace.line != nil {
+            .loading
+        } else {
+            copy == nil ? .missing : .copy(since: at)
+        }
+        if model.status != status { model.status = status }
+    }
+
+    private func catchUp() {
+        defer { showStatus() }
+        guard loaded, uses > 0, catching == nil, sub == nil, let line = workspace.line else { return }
+        catching = Task {
+            while !Task.isCancelled {
+                if stumbles > 1 {
+                    try? await Task.sleep(for: .seconds(min(Self.maxPause, Self.firstPause * pow(2, Double(min(stumbles, 8) - 2)))))
+                    guard !Task.isCancelled else { return }
+                }
+                if await open(on: line) { break }
+            }
+            guard !Task.isCancelled else { return }
+            catching = nil
+            if sub == nil, !isGone { catchUp() }
+        }
+    }
+
+    private func open(on line: ClientLine) async -> Bool {
+        let whole = damaged || fresh
+        let have = whole ? nil : copy?.have
+        let opened: ScreenOpened
+        do {
+            opened = try await line.open(workspace.ask(ref, have: have, presence: presence))
+        } catch {
+            guard !Task.isCancelled else { return true }
+            return refused(error)
+        }
+        guard !Task.isCancelled, line.isUp, uses > 0 else {
+            line.leave(opened.sub)
+            return true
+        }
+        do {
+            copy = try ScreenCopy(opened, over: copy)
+        } catch {
+            line.leave(opened.sub)
+            damaged = true
+            stumbles += 1
+            return false
+        }
+        (damaged, fresh, isGone) = (false, false, false)
+        model.refusal = nil
+        runs()
+        (epoch, rev, sub, at) = (opened.epoch, opened.rev, opened.sub, workspace.now())
+        keep()
+        dropAnswered()
+        settleTree()
+        showStatus()
+        line.follow(opened.sub) { [weak self] in self?.take($0) }
+        fetchMissing(all: opened.reset == nil)
+        return true
+    }
+
+    private func refused(_ error: any Error) -> Bool {
+        guard let error = error as? ChannelError, case .refused(_, let reason, let message) = error else {
+            stumbles += 1
+            return false
+        }
+        switch reason {
+        case "gone":
+            isGone = true
+            (copy, model.tree, model.refusal, model.goneReason) = (nil, nil, nil, message)
+            workspace.keep(ScreenCopy.gone, at: workspace.now(), for: ref)
+            model.goneOnPress = pending.contains { $0.pressed != nil }
+            showStatus()
+            return true
+        case "stopped":
+            stopped(workspace.line?.plugin(of: ref.route))
+        default:
+            if stumbles > 0 { model.refusal = message }
+        }
+        stumbles += 1
+        return false
+    }
+
+    private func take(_ frame: ScreenFrame) {
+        guard frame.sub == sub else { return }
+        let resets = frame.reset == true
+        if !resets, frame.epoch == epoch, frame.rev <= rev { return }
+        guard !resets, frame.epoch == epoch, frame.base == rev else { return stale() }
+        do {
+            try copy?.apply(frame.ops ?? [], frame.marks)
+        } catch {
+            damaged = true
+            return stale()
+        }
+        rev = frame.rev
+        frames += 1
+        stumbles = 0
+        if asking > 0 { late.append(frame) }
+        let change = StorageChange.Frame(ref: ref, epoch: epoch, base: frame.base, rev: frame.rev, ops: frame.ops ?? [], marks: frame.marks)
+        workspace.write { try await $0.apply(change) }
+        dropAnswered()
+        settleTree()
+        wake()
+        fetchMissing(all: false)
+    }
+
+    private func stale() {
+        stumbles += 1
+        leaveLine()
+        catchUp()
+    }
+
+    func keep() {
+        if sub != nil { at = workspace.now() }
+        guard let copy, !damaged else { return }
+        workspace.keep(copy.body, epoch: epoch, rev: rev, at: at, for: ref)
+    }
+
+    func saveDraft() {
+        if loaded { workspace.storage.type(ref, local.draft) }
+    }
+
+    func reached(_ wanted: Int64, on asked: String) async -> Bool {
+        guard sub == asked, rev < wanted else { return sub == asked }
+        let overdue = Task {
+            try? await Task.sleep(for: Self.frameWait)
+            if !Task.isCancelled, sub == asked, rev < wanted { stale() }
+        }
+        defer { overdue.cancel() }
+        while sub == asked, rev < wanted {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        return sub == asked
+    }
+
+    private func wake() {
+        let all = waiting
+        waiting = []
+        all.forEach { $0.resume() }
+    }
+
+    func settleTree() {
+        copy?.tree.root.map { Materialiser.refresh($0) }
+        draw()
+    }
+
+    func draw() {
+        defer { showStatus() }
+        if let meta = copy?.tree.meta {
+            let (title, page) = (meta["title"]?.stringValue, meta["defaultParam"]?.stringValue)
+            if model.title != title { model.title = title }
+            if model.defaultParam != page { model.defaultParam = page }
+        }
+        guard let copy, let root = copy.tree.root, root.drawn == nil || model.tree == nil else { return }
+        let overlay = pending.reduce(into: [:]) { all, act in all.merge(act.overlay) { $0 + $1 } }
+        var shown = local
+        shown.fields.merge(waited) { typed, _ in typed }
+        model.tree = Materialiser(tree: copy.tree, local: shown, overlay: overlay, waiting: waitingEdits, problems: problems, env: workspace.env, now: workspace.now()).draw()
+        model.revision += 1
+        tick(root.drawn?.ticks == true)
+    }
+
+    private func tick(_ on: Bool) {
+        guard on != (ticking != nil) else { return }
+        ticking?.cancel()
+        ticking = nil
+        guard on else { return }
+        ticking = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self, let root = copy?.tree.root else { return }
+                Materialiser.refresh(root, ticking: true)
+                draw()
+            }
+        }
+    }
+}

@@ -107,10 +107,14 @@ struct WorkspaceLayout: View {
                     }
             }
         }
-        .onChange(of: reviewLayout, initial: true) { _, layout in
-            guard let layout else { return }
-            Task { [store] in
-                _ = await store.send(UIEvent(workspaceId: store.workspaceID, slot: CodeSection.reviewSlot, nodeId: "review", action: "layout", value: .string(layout)))
+        .task(id: reviewLayout) {
+            guard let layout = reviewLayout else { return }
+            let event = UIEvent(workspaceId: store.workspaceID, slot: CodeSection.reviewSlot, nodeId: "review", action: "layout", value: .string(layout))
+            let starts = await store.events(Topic.pluginChanged)
+            _ = await store.send(event)
+            guard let starts else { return }
+            for await change in starts where CodeSection.reviewsStarted(change.payload) {
+                _ = await store.send(event)
             }
         }
         .onChange(of: section) { mainFind?.hide() }
@@ -186,6 +190,7 @@ private struct BottomBand: View {
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.paneFocus) private var panes
+    @Environment(\.workspaceWindow) private var windowID
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -210,8 +215,11 @@ private struct BottomBand: View {
             bell: store.sidebarSlot == nil,
             needsCount: needsShown ? needYou : 0,
             newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
-            slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
-        ) { [app] in
+            slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false,
+            queued: app.client.queue(store.workspaceID), online: app.client.online
+        ) { [app, windowID] kind in
+            app.showLinkPanel(kind, in: windowID)
+        } retry: { [app] in
             app.retry()
         } showFolders: { [app, store] in
             app.showSettings(foldersOf: store.workspaceID)
@@ -252,6 +260,7 @@ private struct BottomBand: View {
 
     private var connection: ConnectionStatus {
         switch app.phase {
+        case .ready where !app.client.online: .reconnecting(attempt: 0)
         case .ready: store.connected ? .connected : .connecting
         case .connecting: .connecting
         case .reconnecting(let attempt): .reconnecting(attempt: attempt)
@@ -333,7 +342,7 @@ private struct PageFindKeys: ViewModifier {
 
     private var pageFindActive: Bool {
         guard let session = app.sessions.existing(store.workspaceID), session.overlay == nil else { return false }
-        guard store.popup == nil || session.popupPoppedOut || session.popupHidden else { return false }
+        guard session.popup == nil || session.popupPoppedOut || session.popupHidden else { return false }
         return keysSlot.flatMap { store.slot($0)?.tree.hasPageDocument } == true
     }
 

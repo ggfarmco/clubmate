@@ -203,6 +203,8 @@ var (
 	errWorktreeUser   = errors.New("invalid_params: only the user may set worktree")
 	errSkipClosed     = errors.New("invalid_params: skipClosed goes without since")
 	errSessionUser    = errors.New("invalid_params: only the user may set session")
+	errStartOrigin    = errors.New("invalid_params: only the backlog plugin may set task or settle, with a session id")
+	errStartClosed    = errors.New("this start is closed: another start took its place")
 	errCardArgs       = errors.New("invalid_params: card needs id and board")
 	errSessionID      = errors.New("invalid_params: session must be a new session id")
 	errKindSize       = errors.New("invalid_params: an agent session starts a session with kind (feature, fix, refactor, docs, test, ui-check, review or spike) and size (S up to 30 tool calls, M 30-90, L more)")
@@ -281,6 +283,8 @@ type newArgs struct {
 	Handoff         string               `json:"handoff"`
 	Discuss         *discussArgs         `json:"discuss"`
 	UserStart       bool                 `json:"userStart"`
+	Task            int                  `json:"task"`
+	Settle          string               `json:"settle"`
 	review          *reviewSent
 	via             string
 	root            string
@@ -464,6 +468,16 @@ func withSession(fn func(*app, context.Context, pluginsdk.CommandRun, *session) 
 }
 
 func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args newArgs) (any, error) {
+	fromBacklog := cmd.Via == backlogPlugin && args.Task > 0 && agentsapi.FullID(args.Session)
+	if (args.Task != 0 || args.Settle != "") && !fromBacklog {
+		return nil, errStartOrigin
+	}
+	if args.Settle != "" {
+		return a.settleStart(ctx, cmd.WorkspaceID, args)
+	}
+	if fromBacklog {
+		defer a.starts.Come(args.Session)()
+	}
 	restricted := args.restricted()
 	if restricted && (cmd.Agent || cmd.Via != voicePlugin) {
 		return nil, errVoiceOnly
@@ -487,7 +501,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if args.Worktree != "" && !a.userWord(cmd) && !fromFactory && (cmd.Via != memoryPlugin || cmd.Agent) {
 		return nil, errWorktreeUser
 	}
-	if args.Session != "" && !a.userWord(cmd) && !fromFactory {
+	if args.Session != "" && !a.userWord(cmd) && !fromFactory && !fromBacklog {
 		return nil, errSessionUser
 	}
 	if again, ok := a.cardRetry(cmd.WorkspaceID, args); ok {
@@ -497,11 +511,11 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, errKindSize
 	}
 	args.via = cmd.Via
-	args.byUser = cmd.ByUser(pluginsdk.ViaRemote) || args.UserStart && !cmd.Agent && cmd.Caller == ""
+	args.byUser = cmd.IsOwner() || args.UserStart && !cmd.Agent && cmd.Caller == ""
 	args.atSelected = args.Worktree == "" && !restricted && args.Run == "" && !args.Background && cmd.Via == "" && a.userWord(cmd)
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)
 	if err != nil {
-		if args.Session == "" {
+		if args.Session == "" || fromBacklog {
 			return nil, err
 		}
 		if err := a.refuseStart(ctx, cmd.WorkspaceID, args, err); err != nil {

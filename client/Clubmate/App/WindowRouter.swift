@@ -66,6 +66,12 @@ final class WindowRouter {
         hosts.object(forKey: window as NSString)
     }
 
+    var hasWindow: Bool { !layout.windows.isEmpty }
+
+    var firstWindow: String? {
+        layout.windows.first { host($0.id) != nil }?.id
+    }
+
     var openWorkspaces: Set<String> {
         layout.workspaces
     }

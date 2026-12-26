@@ -1,0 +1,572 @@
+import AppKit
+import Foundation
+import Observation
+
+import ClubmateClient
+import ClubmateKit
+
+let clientLog = AppLogger("client")
+
+@MainActor
+@Observable
+final class ClientHost {
+    let connection: Connection
+
+    @ObservationIgnored var onNav: ((ScreenRef, String?) -> Void)?
+    @ObservationIgnored var banner: ((String) -> EventBanner?)?
+    @ObservationIgnored var store: ((String) -> WorkspaceUIStore?)?
+
+    private var computer: String?
+    private(set) var outbox: Outbox?
+    private(set) var line: ClientLine?
+    @ObservationIgnored private let storage: Storage?
+    @ObservationIgnored private let known: URL
+    @ObservationIgnored private let attempts: URL
+    @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
+    @ObservationIgnored private var started = false
+
+    init(paths: ClubmatePaths) {
+        let folder = paths.state.appending(path: "client")
+        known = folder.appending(path: "computer")
+        attempts = folder.appending(path: "attempts.json")
+        storage = Self.storage(in: folder)
+        computer = try? String(contentsOf: known, encoding: .utf8)
+        connection = Connection(
+            socket: paths.coreSocket.path(percentEncoded: false),
+            computer: ChannelWords.thisMac,
+            app: ClientApp(build: Bundle.main.clubmateVersion, caps: ["nav"]),
+            log: (try? JSONDecoder().decode(ConnectionLog.self, from: Data(contentsOf: attempts))) ?? ConnectionLog()
+        )
+    }
+
+    private static func storage(in folder: URL) -> Storage? {
+        do {
+            return try Storage(folder: folder, fold: ScreenFold.fold)
+        } catch {
+            clientLog.error("cannot open the kept screens: \(error)")
+            return try? Storage(folder: FileManager.default.temporaryDirectory.appending(path: "clubmate-client-\(UUID().uuidString)"), isLasting: false, fold: ScreenFold.fold)
+        }
+    }
+
+    func start() {
+        guard let storage, !started else { return }
+        started = true
+        connection.observe { [weak self] in self?.changed($0) }
+        if TestMode.current { TestHarness.shared.register("core.cut") { [connection] in $0 ? connection.stop() : connection.start() } }
+        Task {
+            do {
+                outbox = try await Outbox.open(storage)
+            } catch {
+                clientLog.error("cannot read the queue: \(error)")
+                AppAlert.inform(OutboxWords.notKeptTitle, detail: OutboxWords.notKept)
+            }
+            if let hold = TestMode.startHold.flatMap(Double.init) { try? await Task.sleep(for: .seconds(hold)) }
+            connection.start()
+        }
+        Task { [connection, attempts] in
+            for await log in Observations({ connection.log }).dropFirst() {
+                do {
+                    try JSONEncoder().encode(log).write(to: attempts, options: .atomic)
+                } catch {
+                    clientLog.error("cannot keep the connection attempts: \(error)")
+                }
+            }
+        }
+        if storage.setAside != nil || !storage.isLasting {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                if let file = storage.setAside { AppAlert.warning(OutboxWords.setAside(file)) } else { AppAlert.inform(OutboxWords.notKeptTitle, detail: OutboxWords.notKept) }
+            }
+        }
+    }
+
+    var online: Bool { connection.status.state == .online }
+
+    func queue(_ workspace: String) -> [QueuedAction] {
+        guard let computer, let outbox else { return [] }
+        return outbox.entries(in: WorkspaceRef(computer: computer, workspace: workspace)).sorted { $0.at < $1.at }
+    }
+
+    func hurry() {
+        if connection.signedIn == nil { connection.retry() }
+    }
+
+    func retry() {
+        connection.retry()
+        if let computer { outbox?.retry(computer) }
+    }
+
+    func flush() {
+        guard let storage else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            try? await storage.flush()
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 1)
+    }
+
+    func restart(plugin: String, banner: EventBanner?) {
+        Task {
+            do {
+                _ = try await connection.call("plugin.restart", .object(["id": .string(plugin)]))
+            } catch {
+                banner?.show(ScreenRefusal(error, action: "Restart").text(nil, on: connection.status))
+            }
+        }
+    }
+
+    func screens(_ workspace: String) -> WorkspaceScreens? {
+        guard let computer, let outbox, let storage else { return nil }
+        if let space = spaces[workspace] { return space }
+        let space = WorkspaceScreens(ref: WorkspaceRef(computer: computer, workspace: workspace), storage: storage, queue: outbox, store: { [weak self] in self?.store?(workspace) }, status: { [connection] in connection.status }) { [weak self] in self?.banner?(workspace) }
+        spaces[workspace] = space
+        if let line { space.client.connect(line) }
+        Task { space.attach() }
+        return space
+    }
+
+    private func changed(_ change: Connection.Change) {
+        switch change {
+        case .joined(let channel, let signedIn): join(TestMode.current ? SlowChannel(inner: channel) : channel, signedIn)
+        case .left:
+            line?.end()
+            line = nil
+            if let computer { outbox?.disconnect(computer) }
+        case .revoked, .unsure: break
+        }
+    }
+
+    private func join(_ channel: any CoreChannel, _ signedIn: ClientSignedIn) {
+        let id = signedIn.computer.id
+        if computer != id {
+            for space in spaces.values { space.client.disconnect() }
+            spaces = [:]
+            do {
+                try id.write(to: known, atomically: true, encoding: .utf8)
+            } catch {
+                clientLog.error("cannot keep the computer id: \(error)")
+            }
+            computer = id
+        }
+        let line = ClientLine(channel: channel, signedIn: signedIn)
+        line.onNav = { [weak self] in self?.onNav?($0, $1) }
+        self.line = line
+        for space in spaces.values { space.client.connect(line) }
+        outbox?.connect(id, Outbox.Line(channel: channel, local: true))
+    }
+}
+
+struct SlowChannel: CoreChannel {
+    @MainActor static var delay = Duration.zero
+
+    let inner: any CoreChannel
+
+    var notifications: AsyncStream<ChannelNotification> { inner.notifications }
+
+    func call(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        let delay = await Self.delay
+        if delay > .zero { try await Task.sleep(for: delay) }
+        return try await inner.call(method, params)
+    }
+
+    func close() async {
+        await inner.close()
+    }
+}
+
+enum ChannelWords {
+    static let thisMac = Host.current().localizedName ?? "this Mac"
+}
+
+enum ScreenRoute {
+    static let cronList = "cron.list"
+    static let cronJob = "cron.job"
+    static let cronRun = "cron.run"
+    static let processes = "processes.list"
+    static let process = "processes.process"
+    static let docs = "docs.recent"
+    static let doc = "docs.doc"
+    static let trigger = "triggers.trigger"
+    static let id = "id"
+    static let filter = "filter"
+
+    static func section(_ route: String) -> String {
+        String(route.prefix { $0 != "." })
+    }
+}
+
+extension WorkspacePage {
+    var routed: Bool { self == .cron || self == .processes }
+}
+
+enum ScreenSlot {
+    static let cronList = "cron.sidebar"
+    static let cronJob = "cron.main"
+    static let processes = "processes.main"
+    static let process = "processes.strip"
+    static let doc = "docs.popup"
+    static let backlogSheet = "backlog.sheet"
+    static let all = [cronList, cronJob, processes, process, doc, backlogSheet] + SectionRoute.all.flatMap { [$0.sidebar, $0.main] }
+}
+
+@MainActor
+@Observable
+final class WorkspaceScreens {
+    let ref: WorkspaceRef
+    let place: ClubmateClient.Place
+    private(set) var docOpens = 0
+    private(set) var lastJob: String?
+    @ObservationIgnored var isOpen = true {
+        didSet { if isOpen != oldValue { sync() } }
+    }
+
+    /// Only a workspace that a window shows keeps the screens of its section open: a connection holds 32 of them.
+    @ObservationIgnored var isFront = true {
+        didSet { if isFront != oldValue { sync() } }
+    }
+
+    @ObservationIgnored weak var navigator: SettingsNavigator?
+    @ObservationIgnored private(set) var client: ClientWorkspace!
+    @ObservationIgnored private(set) var seats: [String: ScreenSeat] = [:]
+    @ObservationIgnored private var pages: Set<WorkspacePage> = []
+    @ObservationIgnored private var object: WorkspacePage?
+    @ObservationIgnored private var waiting: [(ClubmateClient.Place) -> Void] = []
+    @ObservationIgnored private let banner: () -> EventBanner?
+    @ObservationIgnored let store: () -> WorkspaceUIStore?
+    @ObservationIgnored private var editing = 0
+    /// The search of the Backlog list that last gave its task.
+    @ObservationIgnored var searched: String?
+    @ObservationIgnored let status: () -> LinkStatus
+
+    init(ref: WorkspaceRef, storage: Storage, queue: Outbox, store: @escaping () -> WorkspaceUIStore?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
+        self.ref = ref
+        self.banner = banner
+        self.store = store
+        self.status = status
+        place = ClubmateClient.Place(window: "main", storage: storage)
+        client = ClientWorkspace(ref: ref, env: ScreenEnv(idiom: "desktop", width: "regular", input: "pointer"), caps: ClientWorkspace.caps(nodes: SDUINodeView.types), storage: storage, queue: queue) { [weak self] in self?.follow($0, $1) }
+        seats = Dictionary(uniqueKeysWithValues: ScreenSlot.all.map { ($0, ScreenSeat(slot: $0, client: client)) })
+        Task {
+            do {
+                try await place.show(ref)
+            } catch {
+                clientLog.error("cannot read the place of \(ref.workspace): \(error)")
+            }
+            let waiting = waiting
+            self.waiting = []
+            for change in waiting { change(place) }
+            sync()
+        }
+    }
+
+    func seat(_ slot: String) -> ScreenSeat {
+        seats[slot] ?? seats[RoutedSlots.seat(slot) ?? slot]!
+    }
+
+    func steps(_ section: String) -> [ScreenRef] {
+        place.current?.stacks[section]?.map(\.ref) ?? []
+    }
+
+    var doc: ScreenRef? {
+        steps("docs").last.flatMap { $0.route == ScreenRoute.doc ? $0 : nil }
+    }
+
+    var hasPlace: Bool { place.current != nil }
+
+    var processesSession: String? {
+        steps("processes").first?.params["session"]
+    }
+
+    func screen(_ route: String, _ params: [String: String] = [:]) -> ScreenRef {
+        ScreenRef(workspace: ref, route: route, params: params)
+    }
+
+    func edit(_ change: @escaping (ClubmateClient.Place) -> Void) {
+        guard place.current != nil else { return waiting.append(change) }
+        editing += 1
+        change(place)
+        editing -= 1
+        sync()
+    }
+
+    func sync() {
+        guard editing == 0 else { return }
+        guard isOpen else { return seats.values.forEach { $0.show(nil) } }
+        var wanted = [ScreenSlot.doc: isFront ? doc : nil]
+        if pages.contains(.cron) { wanted[ScreenSlot.cronList] = screen(ScreenRoute.cronList) }
+        if object == .cron { wanted[ScreenSlot.cronJob] = steps("cron").dropFirst().last }
+        if pages.contains(.processes) {
+            let steps = steps("processes")
+            wanted[ScreenSlot.processes] = steps.first ?? screen(ScreenRoute.processes)
+            if object == .processes { wanted[ScreenSlot.process] = steps.dropFirst().last }
+        }
+        editing += 1
+        if isFront { wanted.merge(sectionRefs()) { $1 } }
+        editing -= 1
+        for (slot, seat) in seats { seat.show(wanted[slot] ?? nil) }
+    }
+
+    func settings(_ pages: Set<WorkspacePage>, _ level: WorkspaceSettingsLevel?, wanted: String?) {
+        self.pages = pages
+        object = if case .object(let page)? = level { page } else { nil }
+        guard place.current != nil else {
+            waiting.append { [weak self] _ in self?.settings(pages, level, wanted: wanted) }
+            return sync()
+        }
+        let section = "cron"
+        if level == .list(.cron), steps(section).count > 1 { return edit { $0.pop(in: section, to: 1) } }
+        guard object == .cron else { return sync() }
+        let job = steps(section).dropFirst().first
+        if let wanted, job?.params[ScreenRoute.id] != wanted { return push(screen(ScreenRoute.cronJob, [ScreenRoute.id: wanted])) }
+        sync()
+        if let job, wanted != nil { enterJob(job) }
+        if job == nil { navigator?.enter(.list(.cron)) }
+    }
+
+    func openDoc(_ ref: ScreenRef) {
+        let home = screen(ScreenRoute.docs)
+        docOpens += 1
+        edit {
+            $0.pop(in: "docs", to: 1)
+            if $0.current?.stacks["docs"]?.isEmpty ?? true { $0.push(home, in: "docs") }
+            $0.push(ref, in: "docs")
+        }
+    }
+
+    func closeDoc() {
+        edit { $0.pop(in: "docs", to: 1) }
+    }
+
+    func push(_ ref: ScreenRef, from slot: String? = nil) {
+        let section = ScreenRoute.section(ref.route)
+        switch ref.route {
+        case ScreenRoute.processes:
+            let process = steps(section).dropFirst().last
+            edit {
+                $0.pop(in: section, to: 1)
+                $0.replace(ref, in: section)
+                if let process { $0.push(process, in: section) }
+            }
+        case ScreenRoute.process:
+            let home = steps(section).first ?? screen(ScreenRoute.processes)
+            edit {
+                $0.pop(in: section, to: 1)
+                $0.replace(home, in: section)
+                $0.push(ref, in: section)
+            }
+        case ScreenRoute.cronList: edit { $0.pop(in: section, to: 1) }
+        case ScreenRoute.cronJob:
+            let home = screen(ScreenRoute.cronList)
+            edit {
+                $0.pop(in: section, to: 1)
+                $0.replace(home, in: section)
+                $0.push(ref, in: section)
+            }
+            enterJob(ref)
+        case _ where section == "cron":
+            let job = steps(section).dropFirst().first
+            if job?.params[ScreenRoute.id] != ref.params[ScreenRoute.id], let id = ref.params[ScreenRoute.id] { push(screen(ScreenRoute.cronJob, [ScreenRoute.id: id])) }
+            edit { $0.push(ref, in: section) }
+        case ScreenRoute.doc where slot == ScreenSlot.doc: edit { $0.push(ref, in: section) }
+        case ScreenRoute.doc: openDoc(ref)
+        case _ where SectionRoute.of(section) != nil: open(ref, in: SectionRoute.of(section)!, from: slot)
+        default: clientLog.notice("no Mac page draws \(ref.route)")
+        }
+    }
+
+    private func enterJob(_ ref: ScreenRef) {
+        lastJob = ref.params[ScreenRoute.id]
+        guard let navigator, navigator.workspace == self.ref.workspace, navigator.page == .workspace, navigator.level.page == .cron else { return }
+        navigator.enter(.object(.cron), row: ref.params[ScreenRoute.id])
+    }
+
+    func leave(_ ref: ScreenRef) {
+        let section = ScreenRoute.section(ref.route)
+        guard steps(section).last == ref else { return }
+        if let route = SectionRoute.of(section) { return leave(ref, in: route) }
+        edit { $0.pop(in: section) }
+        if section == "cron", steps(section).count == 1, navigator?.workspace == self.ref.workspace, navigator?.level == .object(.cron) { navigator?.enter(.list(.cron)) }
+    }
+
+    func back() -> Bool {
+        guard object == .cron, let run = steps("cron").last, run.route == ScreenRoute.cronRun else { return false }
+        leave(run)
+        return true
+    }
+
+    func send(_ event: UIEvent, from slot: String) {
+        store()?.markUser()
+        guard !takes(event, from: slot), let model = seat(slot).drawn else { return }
+        model.enter(node: event.nodeId, action: event.action, value: event.value == .null ? nil : event.value)
+    }
+
+    private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {
+        let slot = seats.first { $0.value.holds(model) }?.key
+        switch effect {
+        case .push(let to, _), .present(let to, _): push(to, from: slot)
+        case .replace(let to, _) where to.route == ScreenRoute.doc && doc == model.ref: edit { $0.replace(to, in: "docs") }
+        case .replace(let to, _): push(to, from: slot)
+        case .pop: leave(model.ref)
+        case .dismiss:
+            client.discard(model.ref)
+            leave(model.ref)
+        case .copy(let text), .share(let text): Clipboard.copy(text)
+        case .openURL(let text): URL(string: text).map { _ = NSWorkspace.shared.open($0) }
+        case .focus(let node):
+            guard let slot else { break }
+            if let section = SectionRoute.of(ScreenRoute.section(slot)), let store = store() {
+                store.focus(slot: slot == section.main ? store.mainFocus : slot, node: node)
+            } else {
+                navigator?.router.request(slot, node: node)
+            }
+        case .confirm(let question):
+            Task { if await Confirmation.ask(question.text, action: question.action) { question.yes() } }
+        case .refused(let press, let refusal) where press.action == ScreenPress.appear:
+            clientLog.notice("\(model.ref.route) opened: \(refusal.text(nil, on: status()))")
+        case .refused(let press, let refusal):
+            let shown = seats.values.first { $0.drawn === model }?.banner ?? banner()
+            shown?.show(refusal.text(model.tree?.node(press.node)?.string("label"), on: status()))
+        case .acted(let press, let answer):
+            if press.action == "openDoc", answer.nav == nil, doc == model.ref { closeDoc() }
+            if let reply = answer.current { store()?.follow(reply) }
+        case .native, .scrollTo: break
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class ScreenSeat {
+    private static let typed = [ScreenRoute.processes: [ScreenRoute.filter], "backlog.list": ["search", "tag"], "wiki.list": ["search"], "wiki.page": ["find"]]
+
+    let slot: String
+    private(set) var drafts = ComposerDrafts()
+    var picked: String?
+    private(set) var limits: [String: Int] = [:]
+    @ObservationIgnored weak var banner: EventBanner?
+
+    private var model: ScreenModel?
+    private var last: ScreenModel?
+    private let pictures = ScreenPictures()
+    @ObservationIgnored private var resting: ScreenModel?
+    @ObservationIgnored private var isBorrowed = false
+    @ObservationIgnored private var serial: Int64 = 0
+    @ObservationIgnored private var ready: (key: Dressed, tree: SDUINode)?
+    @ObservationIgnored private var watching = false
+    @ObservationIgnored private let client: ClientWorkspace
+
+    private struct Dressed: Equatable {
+        let model: ObjectIdentifier
+        let revision: Int64
+        let filtering: String?
+        let pictures: Int
+        let list: ListDressing
+    }
+
+    init(slot: String, client: ClientWorkspace) {
+        self.slot = slot
+        self.client = client
+    }
+
+    var drawn: ScreenModel? {
+        guard let model, model.tree == nil, (model.status == .loading && model.refusal == nil) || filtering != nil else { return model }
+        return last ?? model
+    }
+
+    var ref: ScreenRef? { model?.ref }
+
+    var refusal: String? { model?.refusal }
+
+    var filterWord: String { model?.ref.route == ScreenRoute.processes ? "Filter" : "Search" }
+
+    var unfiltered: ScreenRef? {
+        filtering != nil && model?.status == .missing ? model?.ref : nil
+    }
+
+    private var filtering: String? {
+        guard let model, model.tree == nil, let last, last.tree != nil, let param = Self.typed[model.ref.route]?.first, Self.bare(last.ref) == Self.bare(model.ref) else { return nil }
+        return model.ref.params[param] ?? ""
+    }
+
+    static func bare(_ ref: ScreenRef) -> ScreenRef {
+        guard let typed = typed[ref.route] else { return ref }
+        return ScreenRef(workspace: ref.workspace, route: ref.route, params: ref.params.filter { !typed.contains($0.key) })
+    }
+
+    var isGone: Bool { model?.status == .gone }
+
+    func holds(_ model: ScreenModel) -> Bool {
+        self.model === model || last === model
+    }
+
+    func show(_ ref: ScreenRef?) {
+        guard ref != model?.ref else { return }
+        let old = [model, isBorrowed ? nil : last].compactMap(\.self)
+        let drawn = drawn.flatMap { $0.tree == nil ? nil : $0 }
+        var kept = drawn.flatMap { $0.ref.route == ref?.route ? $0 : nil }
+        isBorrowed = isBorrowed && kept != nil && kept === last
+        if kept == nil, let ref, let resting, Self.bare(resting.ref) == Self.bare(ref) { (kept, isBorrowed) = (resting, true) }
+        if ref.map(Self.bare) != (kept?.ref).map(Self.bare) {
+            drafts = ComposerDrafts()
+            limits = [:]
+        }
+        if ref == nil, let drawn { resting = drawn }
+        model = ref.map(client.open)
+        last = kept ?? ref.flatMap { Self.bare($0) == $0 ? nil : client.open(Self.bare($0)) }
+        serial += 1
+        for model in old where model !== kept { client.close(model.ref) }
+        settle()
+    }
+
+    private func settle() {
+        guard let last, !watching else { return }
+        watching = true
+        let isSettled = withObservationTracking({ model == nil || model?.tree != nil }, onChange: { [weak self] in
+            Task { @MainActor in
+                self?.watching = false
+                self?.settle()
+            }
+        })
+        guard isSettled else { return }
+        self.last = nil
+        serial += 1
+        if !isBorrowed { client.close(last.ref) }
+        isBorrowed = false
+    }
+
+    func more(_ group: String) {
+        limits[group, default: ListDressing.page] += ListDressing.page
+    }
+
+    func fold(_ group: String) {
+        if limits[group] != nil { limits[group] = nil }
+    }
+
+    func view(_ workspace: String, as slot: String) -> SlotView? {
+        guard let drawn, let tree = drawn.tree else { return nil }
+        return SlotView(workspaceId: workspace, slot: slot, owner: "", rev: serial << 32 | drawn.revision, tree: dressed(tree))
+    }
+
+    func dressed(_ tree: SDUINode) -> SDUINode {
+        guard let drawn else { return tree }
+        let key = Dressed(model: ObjectIdentifier(drawn), revision: drawn.revision, filtering: filtering, pictures: pictures.count, list: ListDressing(picked: picked, shown: limits))
+        if let ready, ready.key == key { return ready.tree }
+        var dressed = tree
+        if let filtering {
+            dressed = tree.replacingFirst("textField") { field in
+                var field = field
+                field.props["value"] = .string(filtering)
+                return field
+            }
+        }
+        dressed = SectionRoute.lists.contains(slot) ? key.list.dress(dressed) : pictures.fill(dressed)
+        ready = (key, dressed)
+        return dressed
+    }
+
+    func loadPictures() async {
+        guard let model else { return }
+        await pictures.load(for: model, from: client, warn: clientLog.warning)
+    }
+}

@@ -11,6 +11,7 @@ struct ConnectionSheet: Identifiable, Hashable {
 struct ConnectionView: View {
     let computerID: String
     @Environment(CompanionModel.self) private var model
+    @Environment(ClientHost.self) private var host
     @Environment(\.dismiss) private var dismiss
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.demoMode) private var demoMode
@@ -20,18 +21,25 @@ struct ConnectionView: View {
     var body: some View {
         NavigationStack {
             if let connection = model.connection(computerID) {
-                content(connection)
+                if let link = host.computers[computerID]?.link, let check {
+                    content(connection, link, check)
+                } else {
+                    ProgressView()
+                }
             } else {
                 ContentUnavailableView("Mac Removed", systemImage: "desktopcomputer")
             }
         }
+        .onChange(of: host.computers[computerID].map(ObjectIdentifier.init), initial: true) {
+            check = host.computers[computerID]?.link.makeCheck(probe: probe)
+            check?.hasRestart = { CompanionKit.ScreenRoute.list(of: $0.id) != nil }
+        }
     }
 
-    private func content(_ connection: ComputerConnection) -> some View {
-        let check = check ?? connection.makeCheck(probe: probe)
-        return List {
+    private func content(_ connection: ComputerConnection, _ link: any PhoneLink, _ check: ConnectionCheck) -> some View {
+        List {
             Section {
-                LabeledContent("Path", value: pathValue(connection))
+                LabeledContent("Path", value: pathValue(connection, link))
                     .accessibilityIdentifier("connection.path")
             } footer: {
                 if !connection.pathChoices.isEmpty {
@@ -40,8 +48,10 @@ struct ConnectionView: View {
             }
             Section {
                 Button {
-                    self.check = check
-                    Task { await check.run() }
+                    Task {
+                        await check.run()
+                        if connection.state != .online { connection.reconnectNow() }
+                    }
                 } label: {
                     HStack(spacing: 10) {
                         if check.running {
@@ -62,10 +72,10 @@ struct ConnectionView: View {
                         .listRowDensity()
                 }
             } footer: {
-                Text(checkFooter(check, connection))
+                Text(check.footer)
             }
             Section {
-                let attempts = connection.log.attempts.reversed()
+                let attempts = link.log.attempts.reversed()
                 if attempts.isEmpty {
                     Text("No attempts yet")
                         .foregroundStyle(Color.captionInk)
@@ -78,14 +88,14 @@ struct ConnectionView: View {
             } header: {
                 Text("Recent attempts")
             } footer: {
-                Text("The last \(ConnectionLog.capacity) tries to reach \(connection.computer.name), newest first. Kept on this phone.")
+                Text("The last \(ConnectionLog.capacity) tries to reach \(connection.computer.name), newest first. Kept on this \(ClientHost.device.name).")
             }
         }
         .formList()
         .environment(\.defaultMinListRowHeight, 44)
         .navigationTitle("Connection")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationSubtitle(connection.computer.name + " · " + connection.presence)
+        .navigationSubtitle(connection.computer.name + " · " + link.status.presence)
         .sheet(item: Binding(get: { navigation.reportSheet }, set: { navigation.reportSheet = $0 })) { sheet in
             ReportView(sheet: sheet)
         }
@@ -96,7 +106,7 @@ struct ConnectionView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                        UIPasteboard.general.string = report(connection, check)
+                        UIPasteboard.general.string = check.report(link.status, path: link.path, choice: connection.computer.path, log: link.log)
                         copied = true
                         Task {
                             try? await Task.sleep(for: .seconds(1.5))
@@ -115,32 +125,17 @@ struct ConnectionView: View {
         }
     }
 
-    private func pathValue(_ connection: ComputerConnection) -> String {
-        let active = connection.activePath?.label ?? "Not connected"
+    private func pathValue(_ connection: ComputerConnection, _ link: any PhoneLink) -> String {
+        let active = link.path?.label ?? "Not connected"
         return connection.pathChoices.isEmpty ? active : active + " · " + connection.computer.path.label
     }
 
-    private func checkFooter(_ check: ConnectionCheck, _ connection: ComputerConnection) -> String {
-        guard let finishedAt = check.finishedAt else {
-            return "Checks each step between this phone and \(connection.computer.name) and says what to fix."
-        }
-        let verdict = check.failed ? "Something's off — see the steps above." : "Everything answered. Reconnecting now."
-        return verdict + " Checked at " + ComputerConnection.clock(finishedAt) + "."
-    }
-
-    private func report(_ connection: ComputerConnection, _ check: ConnectionCheck) -> String {
-        var parts = ["\(connection.computer.name) · \(connection.presence) · port \(connection.computer.port) · path \(connection.activePath?.rawValue ?? "none") (\(connection.computer.path.rawValue))"]
-        if !check.steps.isEmpty { parts.append("Check\n" + check.text) }
-        parts.append("Recent attempts\n" + (connection.log.attempts.isEmpty ? "none" : connection.log.text))
-        return parts.joined(separator: "\n\n")
-    }
-
-    private var probe: any NetworkProbe {
+    private var probe: (any NetworkProbe)? {
         if demoMode { return FixtureProbe(failing: false) }
         #if DEBUG
-        return DebugLaunch.probe() ?? SystemProbe()
+        return DebugLaunch.probe()
         #else
-        return SystemProbe()
+        return nil
         #endif
     }
 }
@@ -199,7 +194,7 @@ private struct AttemptRow: View {
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: 8)
-                    Text(when)
+                    Text(attempt.when)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
                         .lineLimit(1)
@@ -219,20 +214,10 @@ private struct AttemptRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var when: String {
-        var parts = [ComputerConnection.clock(attempt.repeats > 1 ? attempt.last : attempt.at)]
-        if attempt.repeats > 1 { parts.append("\(attempt.repeats)×") }
-        if attempt.background { parts.append("background") }
-        return parts.joined(separator: " · ")
-    }
-
     private var summary: String {
-        if attempt.ok {
-            let via = attempt.host.map { "via \($0)" } ?? "connected"
-            return via + " · " + Self.seconds(attempt.milliseconds)
-        }
-        var parts = [attempt.error ?? "failed"]
-        if attempt.repeats > 1 { parts.append("since " + ComputerConnection.clock(attempt.at)) }
+        var parts = [attempt.summary]
+        if !attempt.ok, let error = attempt.error, attempt.reason == nil || attempt.reason == LinkFailure.other("").words(computer: "", device: .phone).title { parts.append(error) }
+        if !attempt.ok, attempt.repeats > 1 { parts.append("since " + LinkStatus.clock(attempt.at)) }
         if attempt.streak > 1 { parts.append("\(attempt.streak) failures in a row") }
         return parts.joined(separator: " · ")
     }

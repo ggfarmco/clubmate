@@ -72,6 +72,13 @@ enum DebugLaunch {
         return defaults.string(forKey: "fixtures").map { FixtureTransport(directory: URL(filePath: $0), offlineAfter: offline) }
     }
 
+    static var dial: ClientHost.Dial? {
+        let defaults = UserDefaults.standard
+        let offline = defaults.object(forKey: "offline") == nil ? nil : Duration.seconds(defaults.double(forKey: "offline"))
+        guard let directory = defaults.string(forKey: "fixtures") else { return nil }
+        return { FixtureLink($0, docs: URL(filePath: directory), offlineAfter: offline) }
+    }
+
     static func apply(model: CompanionModel, navigation: AppNavigation, pairing: PairingFlow, voice: VoiceSession, mode: VoiceMode, notifier: LocalNotifier) async {
         let defaults = UserDefaults.standard
         if defaults.string(forKey: "orientation") == "landscape" {
@@ -246,6 +253,7 @@ enum DebugLaunch {
                 navigation.sectionItem = parts[1]
                 return (tab, .section(id: GateEntry.section, item: nil))
             }
+            if parts.count > 2, case .screen = Destination.section(id: parts[1], item: parts[2]).moved { return (tab, Destination.section(id: parts[1], item: parts[2]).moved) }
             return (tab, AppNavigation.destination(parts[1], tab: tab))
         }
     }
@@ -258,7 +266,7 @@ enum DebugLaunch {
         case ("run", let id?): return .run(id)
         case ("task", let number?): return Int(number).map(Destination.task)
         case ("doc", let path?): return .doc(path: path, anchor: nil)
-        case ("section", let id?): return .section(id: id, item: nil)
+        case ("section", let id?): return Destination.section(id: id, item: nil).moved
         case ("inbox", nil): return .inbox
         case ("decide", nil): return .decide
         case ("mac", nil): return computer.map { .macDetails(computer: $0) }

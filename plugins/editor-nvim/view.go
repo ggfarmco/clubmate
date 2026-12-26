@@ -26,8 +26,6 @@ type status struct {
 	Light      bool
 	Statusline bool
 	OpenError  string
-	Review     bool
-	Open       int
 }
 
 var modeNames = map[byte]string{
@@ -49,22 +47,18 @@ func (a *app) scheduleStatus(h *pluginsdk.Host, e *editor) {
 	}
 	e.X.pending = true
 	time.AfterFunc(renderDelay, func() {
-		e.X.renderMu.Lock()
-		defer e.X.renderMu.Unlock()
 		e.X.mu.Lock()
 		e.X.pending = false
-		st := e.X.status
 		e.X.mu.Unlock()
-		st.Review, st.Open = a.fronts.at(e.ID, e.Root)
-		if err := a.host.Render(context.Background(), h, e, statusSlot, statusView(st, a.host.Folders(e.ID))); err != nil {
-			logError("render status", err)
+		if err := h.Invalidate(context.Background(), e.ID, routePane, nil); err != nil {
+			logError("draw "+routePane, err)
 		}
 	})
 }
 
-func statusView(st status, repos []string) sdui.Node {
+func statusView(st status, review string, open int, repos []string) sdui.Node {
 	if st.Statusline {
-		return sdui.HStack(appItems(st)...)
+		return sdui.HStack(appItems(st, review, open)...)
 	}
 	var items []sdui.Node
 	if st.File != "" {
@@ -85,21 +79,21 @@ func statusView(st status, repos []string) sdui.Node {
 	if st.Branch != "" {
 		items = append(items, sdui.MutedText(st.Branch))
 	}
-	if st.Review {
-		items = append(items, sendButton(st))
+	if review != "" {
+		items = append(items, sendButton(review, open))
 	}
 	return sdui.HStack(items...)
 }
 
-func sendButton(st status) sdui.Node {
-	b := sdui.WithShortcut(sdui.WithAction(sdui.Button(sendNode, "Send review", "bubble.left"), sendAction), sendShortcut)
-	if st.Open == 0 {
+func sendButton(review string, open int) sdui.Node {
+	b := sdui.WithShortcut(sdui.WithAction(sdui.Button(sendNode+"/"+review, "Send review", "bubble.left"), sendAction), sendShortcut)
+	if open == 0 {
 		b = sdui.WithDisabled(b)
 	}
 	return b
 }
 
-func appItems(st status) []sdui.Node {
+func appItems(st status, review string, open int) []sdui.Node {
 	var items []sdui.Node
 	if st.Light {
 		items = append(items, sdui.Badge("light", ""))
@@ -107,8 +101,8 @@ func appItems(st status) []sdui.Node {
 	if st.OpenError != "" {
 		items = append(items, sdui.Badge("open failed: "+st.OpenError, "danger"))
 	}
-	if st.Review {
-		return append(items, sendButton(st), sdui.MutedText(reviewHint))
+	if review != "" {
+		return append(items, sendButton(review, open), sdui.MutedText(reviewHint))
 	}
 	return items
 }

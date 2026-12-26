@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/tuihost"
 )
@@ -25,8 +26,8 @@ const (
 	nvimStartCmd           = cmdid.EditorNvimStart
 	terminalNewCmd         = cmdid.TerminalsNew
 	terminalsSection       = "terminals"
-	terminalListSlot       = terminalsSection + ".list"
-	editorMainSlot         = editorSection + ".main"
+	terminalList           = terminalsSection + ".list"
+	nvimPane               = editorSection + ".pane"
 
 	folderPrefix       = "folder."
 	folderNvim         = folderPrefix + "nvim"
@@ -113,6 +114,7 @@ type rowTools struct {
 	nvim      map[string]string
 	terminals []contract.TerminalInstance
 	folders   []string
+	byReal    map[string]string
 	workspace string
 	built     map[string][]sdui.MenuEntry
 }
@@ -196,11 +198,11 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if err := a.host.RunCommandFor(ctx, ev.Caller, nvimStartCmd, ev.WorkspaceID, map[string]string{"root": root}, nil); err != nil {
 			return err
 		}
-		return a.host.FocusRoot(ctx, ev.WorkspaceID, editorSection, editorMainSlot, "", root)
+		return openNvim(ctx, a.host, ev.WorkspaceID, root)
 	case folderTerminal:
 		return a.host.RunCommandFor(ctx, ev.Caller, terminalNewCmd, ev.WorkspaceID, map[string]string{"root": root}, nil)
 	case folderTerminals:
-		return a.host.FocusRoot(ctx, ev.WorkspaceID, terminalsSection, terminalListSlot, "", root)
+		return editorroot.OpenLocal(ctx, a.host, ev.WorkspaceID, terminalList, sdui.Params{"root": root})
 	case folderNewSession:
 		a.openPicker(ev.WorkspaceID, root)
 		return nil
@@ -227,6 +229,10 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.openFolderSheet(ctx, ev.WorkspaceID, root)
 	}
 	return nil
+}
+
+func openNvim(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
+	return editorroot.OpenLocal(ctx, h, workspaceID, nvimPane, sdui.Params{"root": root})
 }
 
 func owningFolder(ctx context.Context, folders []string, root string) string {

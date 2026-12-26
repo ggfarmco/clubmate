@@ -21,9 +21,9 @@ var (
 
 func MayOpen(ev pluginsdk.UIEvent) error {
 	switch {
-	case !ev.ByUser(pluginsdk.ViaRemote):
+	case !ev.IsOwner():
 		return errUserOnly
-	case !ev.ByUser():
+	case !ev.IsOwnerHere():
 		return errOldPhone
 	}
 	return nil
@@ -34,6 +34,11 @@ func Open(ctx context.Context, h Host, ev pluginsdk.UIEvent, card string) error 
 		return err
 	}
 	return Reveal(ctx, h, ev.WorkspaceID, card)
+}
+
+// Place is the reply that opens the card on the client that pressed.
+func Place(card string) any {
+	return map[string]any{"open": map[string]string{"section": factoryapi.PluginID, "page": factoryapi.CardPage(card)}}
 }
 
 func Reveal(ctx context.Context, h Host, workspaceID, card string) error {
@@ -56,7 +61,7 @@ func Press(ctx context.Context, h Host, ev pluginsdk.UIEvent, kind, ref string) 
 	if ev.Action != actionDetach {
 		return Open(ctx, h, ev, card)
 	}
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return errUserOnly
 	}
 	return h.RunCommand(ctx, cmdid.FactoryDetach, ev.WorkspaceID, factoryapi.Detach{Card: card, PinPlace: factoryapi.PinPlace{Kind: kind, Ref: ref}}, nil)

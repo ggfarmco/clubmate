@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
@@ -41,6 +42,8 @@ type CardRef struct {
 	Note   string `json:"note,omitempty"`
 	Opens  bool   `json:"opens,omitempty"`
 	Own    bool   `json:"own,omitempty"`
+
+	At time.Time `json:"at,omitzero"`
 }
 
 type Refs struct {
@@ -66,6 +69,11 @@ type Attach struct {
 type Detach struct {
 	Card string `json:"card"`
 	PinPlace
+	At time.Time `json:"at,omitzero"`
+}
+
+type Detached struct {
+	Again bool `json:"again,omitempty"`
 }
 
 type Attached struct {
@@ -126,7 +134,7 @@ func (c CardRef) Activity() string {
 	if !c.Opens {
 		return ""
 	}
-	return contract.ActivityID(PluginID, "page/"+cardPage+c.ID)
+	return contract.ActivityID(PluginID, "page/"+CardPage(c.ID))
 }
 
 func (c CardRef) Target() docrender.Target {

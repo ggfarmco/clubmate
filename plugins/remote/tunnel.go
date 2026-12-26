@@ -288,6 +288,13 @@ func (c *tunnelClient) answerKeys(ctx context.Context) []*tunnel.Static {
 	return out
 }
 
+func (c *tunnelClient) hostKeys(ctx context.Context) ([]*tunnel.Static, error) {
+	if _, err := c.key(ctx); err != nil {
+		return nil, err
+	}
+	return c.answerKeys(ctx), nil
+}
+
 func (c *tunnelClient) dropOld(ctx context.Context) {
 	if err := c.keys.old().remove(ctx); err != nil {
 		logEvent("tunnel", "err", "remove old key: "+err.Error())

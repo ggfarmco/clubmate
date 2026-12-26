@@ -24,12 +24,9 @@ type backend interface {
 	UIUnsubscribe(ctx context.Context, sub string) error
 	ForgetViewer(ctx context.Context, viewer string, pairing int64) error
 	PairViewer(ctx context.Context, viewer string, pairing int64) error
-	UIScreens(ctx context.Context) ([]json.RawMessage, error)
-	UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error)
-	UIClose(ctx context.Context, sub string) error
-	UIFrameAck(ctx context.Context, sub string, rev int64) error
-	UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error)
-	UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error)
+	Grant(ctx context.Context, device string) (string, error)
+	PinDevice(ctx context.Context, device string, key []byte) ([]byte, error)
+	ForgetDevice(ctx context.Context, device string) error
 	SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error)
 }
 
@@ -121,34 +118,20 @@ func (b hostBackend) PairViewer(ctx context.Context, viewer string, pairing int6
 	return b.host.Call(ctx, "ui.viewer.pair", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
 }
 
-func (b hostBackend) UIScreens(ctx context.Context) ([]json.RawMessage, error) {
-	var out []json.RawMessage
-	err := b.host.Call(ctx, "ui.screens", struct{}{}, &out)
-	return out, err
+func (b hostBackend) Grant(ctx context.Context, device string) (string, error) {
+	var out contract.GrantResult
+	err := b.host.Call(ctx, contract.MethodGrant, contract.GrantParams{Device: device}, &out)
+	return out.Ticket, err
 }
 
-func (b hostBackend) UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error) {
-	return b.host.UIOpen(ctx, p)
+func (b hostBackend) PinDevice(ctx context.Context, device string, key []byte) ([]byte, error) {
+	var out contract.DeviceKey
+	err := b.host.Call(ctx, contract.MethodDevicePin, contract.DeviceKey{Device: device, PublicKey: key}, &out)
+	return out.PublicKey, err
 }
 
-func (b hostBackend) UIClose(ctx context.Context, sub string) error {
-	return b.host.UIClose(ctx, sub)
-}
-
-func (b hostBackend) UIFrameAck(ctx context.Context, sub string, rev int64) error {
-	return b.host.UIFrameAck(ctx, sub, rev)
-}
-
-func (b hostBackend) UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error) {
-	var out json.RawMessage
-	err := b.host.Call(ctx, "ui.act", p, &out)
-	return out, err
-}
-
-func (b hostBackend) UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error) {
-	var out json.RawMessage
-	err := b.host.Call(ctx, "ui.window", p, &out)
-	return out, err
+func (b hostBackend) ForgetDevice(ctx context.Context, device string) error {
+	return b.host.Call(ctx, contract.MethodDeviceDrop, contract.DeviceParams{Device: device}, nil)
 }
 
 func (b hostBackend) SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error) {

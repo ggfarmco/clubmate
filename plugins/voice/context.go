@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,10 +16,9 @@ import (
 )
 
 const (
-	sectionAgents  = "agents"
-	sectionBacklog = "backlog"
-	statusRunning  = "running"
-	statusWaiting  = "waiting"
+	sectionAgents = "agents"
+	statusRunning = "running"
+	statusWaiting = "waiting"
 
 	maxViewBytes     = 8 << 10
 	maxHintBytes     = 800
@@ -250,14 +248,10 @@ func sessionInfo(ctx context.Context, h host, workspace string, sessions []agent
 }
 
 func fallbackSelection(slots []slotView, section string, sessions []agentsapi.Session) Selection {
-	if section != sectionAgents && section != sectionBacklog {
+	if section != sectionAgents {
 		return Selection{}
 	}
 	selected := sidebarSelection(slots, section)
-	if section == sectionBacklog {
-		task, _ := strconv.Atoi(selected)
-		return Selection{Task: task}
-	}
 	if agentsapi.Valid(selected) {
 		return Selection{Session: selected}
 	}

@@ -97,7 +97,7 @@ func (p *plugin) trailActions() map[string]func(v *trailView, value string) {
 }
 
 func (p *plugin) trailEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return errUserOnly
 	}
 	act, ok := p.trailActions()[ev.Action]

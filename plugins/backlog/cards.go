@@ -18,9 +18,7 @@ type cardView struct {
 func (b *backlog) cardsEvent(ctx context.Context, ev pluginsdk.Event) {
 	b.cards.Event(ctx, ev, func(ws string, before, after *factoryapi.Refs) {
 		b.publishCards(ctx, ws, before, after)
-		if b.painter.Present(ws) {
-			b.redraw(ctx, ws)
-		}
+		b.redraw(ctx, ws)
 	})
 }
 

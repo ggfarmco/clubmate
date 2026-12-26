@@ -30,6 +30,7 @@ type uiOpenOptions struct {
 }
 
 type screenFrameNote struct {
+	Sub          string          `json:"sub"`
 	Subscription string          `json:"subscription"`
 	Frame        json.RawMessage `json:"frame"`
 }
@@ -95,18 +96,26 @@ func (a *app) uiOpen(ctx context.Context, route string, opts uiOpenOptions) erro
 	if err != nil {
 		return err
 	}
-	var sub struct {
-		Subscription string `json:"subscription"`
-	}
 	open := map[string]any{
+		"workspace":   workspaceID,
 		"workspaceId": workspaceID,
 		"route":       route,
 		"params":      params,
 		"env":         sdui.Env{Idiom: "desktop", Width: opts.width, Input: "pointer"},
 		"presence":    false,
 	}
-	if err := c.Call(ctx, "ui.open", open, &sub); err != nil {
+	var opened json.RawMessage
+	if err := c.Call(ctx, "ui.open", open, &opened); err != nil {
 		return err
+	}
+	var at screenFrameNote
+	if err := json.Unmarshal(opened, &at); err != nil {
+		return fmt.Errorf("decode ui.open: %w", err)
+	}
+	if at.Sub != "" {
+		if _, err := a.printScreen(opened, opts.source); err != nil {
+			return err
+		}
 	}
 	for {
 		select {
@@ -118,7 +127,7 @@ func (a *app) uiOpen(ctx context.Context, route string, opts uiOpenOptions) erro
 			if n.Method != "ui.frame" {
 				continue
 			}
-			gone, err := a.printFrame(ctx, c, sub.Subscription, n.Params, opts.source)
+			gone, err := a.printFrame(ctx, c, at, n.Params, opts.source)
 			if err != nil || gone {
 				return err
 			}
@@ -126,35 +135,41 @@ func (a *app) uiOpen(ctx context.Context, route string, opts uiOpenOptions) erro
 	}
 }
 
-func (a *app) printFrame(ctx context.Context, c *rpc.Client, subscription string, raw json.RawMessage, source bool) (bool, error) {
+func (a *app) printFrame(ctx context.Context, c *rpc.Client, at screenFrameNote, raw json.RawMessage, source bool) (bool, error) {
 	var note screenFrameNote
 	if err := json.Unmarshal(raw, &note); err != nil {
 		return false, fmt.Errorf("decode ui.frame: %w", err)
 	}
-	if note.Subscription != subscription {
+	if note.Sub != at.Sub || note.Subscription != at.Subscription {
 		return false, nil
 	}
-	var frame map[string]any
-	if err := json.Unmarshal(note.Frame, &frame); err != nil {
-		return false, fmt.Errorf("decode frame: %w", err)
+	if at.Sub != "" {
+		_, err := a.printScreen(raw, source)
+		return false, err
 	}
-	line := note.Frame
+	frame, err := a.printScreen(note.Frame, source)
+	if err != nil || frame["gone"] == true {
+		return true, err
+	}
+	rev, _ := frame["rev"].(float64)
+	return false, c.Call(ctx, "ui.frame.ack", map[string]any{"subscription": at.Subscription, "rev": int64(rev)}, nil)
+}
+
+func (a *app) printScreen(line json.RawMessage, source bool) (map[string]any, error) {
+	var frame map[string]any
+	if err := json.Unmarshal(line, &frame); err != nil {
+		return nil, fmt.Errorf("decode frame: %w", err)
+	}
 	if source {
 		withSource(frame)
 		out, err := json.Marshal(frame)
 		if err != nil {
-			return false, fmt.Errorf("encode frame: %w", err)
+			return nil, fmt.Errorf("encode frame: %w", err)
 		}
 		line = out
 	}
-	if _, err := fmt.Fprintln(a.out, string(line)); err != nil {
-		return false, err
-	}
-	if frame["gone"] == true {
-		return true, nil
-	}
-	rev, _ := frame["rev"].(float64)
-	return false, c.Call(ctx, "ui.frame.ack", map[string]any{"subscription": subscription, "rev": int64(rev)}, nil)
+	_, err := fmt.Fprintln(a.out, string(line))
+	return frame, err
 }
 
 func screenWorkspace(ctx context.Context, c *rpc.Client, route, workspaceID string) (string, error) {

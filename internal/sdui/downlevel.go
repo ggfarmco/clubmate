@@ -10,7 +10,7 @@ import (
 
 var (
 	nodeEvents = []string{sdui.OnTap, sdui.OnSubmit, sdui.OnChange}
-	zeroState  = map[string]any{"bool": false, "number": 0.0, "string": "", "list": []any{}}
+	zeroState  = map[string]any{"bool": false, "number": 0.0, "string": "", "list": []any{}, "object": map[string]any{}}
 )
 
 type wireAction struct {
@@ -29,7 +29,7 @@ type lowering struct {
 }
 
 func Downlevel(tree *sdui.Keyed, state json.RawMessage, now time.Time, selected map[string]string) ([]byte, error) {
-	view := forSlot(tree, legacyEnv)
+	view := sdui.ForLegacy(tree, legacyEnv)
 	defaults, err := stateDefaults(state)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,9 @@ func (l *lowering) visit(n sdui.KeyedNode) bool {
 	}
 	set := sdui.Op{Op: "set", ID: n.ID}
 	for name := range n.Fields {
-		set.Fields = ensure(set.Fields)
+		if set.Fields == nil {
+			set.Fields = map[string]json.RawMessage{}
+		}
 		set.Fields[name] = json.RawMessage("null")
 	}
 	l.bind(n, &set)
@@ -77,8 +79,7 @@ func (l *lowering) bind(n sdui.KeyedNode, set *sdui.Op) {
 		return
 	}
 	for prop, ast := range bind {
-		want, ok := catalog[n.Type].bind[prop]
-		if v := l.eval(ast); ok && v != nil && literalFits(v, want) {
+		if v := l.eval(ast); sdui.BindFits(n.Type, prop, v) {
 			putProp(set, prop, v)
 		}
 	}
@@ -86,22 +87,21 @@ func (l *lowering) bind(n sdui.KeyedNode, set *sdui.Op) {
 
 func (l *lowering) act(n sdui.KeyedNode, set *sdui.Op) {
 	keys := nodeEvents
-	if slices.Contains(collections, n.Type) {
+	if sdui.IsCollection(n.Type) {
 		keys = []string{sdui.OnSelect}
 	}
-	props := catalog[n.Type].props
 	on := actionsOf(n)
 	for _, key := range keys {
 		event, ok := on[key].event()
 		if !ok {
 			continue
 		}
-		if _, takes := props["action"]; !takes {
+		if !sdui.HasProp(n.Type, "action") {
 			return
 		}
 		if len(event.Confirm) > 0 {
 			text, _ := l.value(event.Confirm).(string)
-			if _, takes := props["confirm"]; !takes || text == "" {
+			if !sdui.HasProp(n.Type, "confirm") || text == "" {
 				return
 			}
 			putProp(set, "confirm", text)
@@ -165,7 +165,7 @@ func actionsOf(n sdui.KeyedNode) map[string]wireAction {
 }
 
 func selectsInto(n sdui.KeyedNode, detail string) (wireAction, bool) {
-	if !slices.Contains(collections, n.Type) {
+	if !sdui.IsCollection(n.Type) {
 		return wireAction{}, false
 	}
 	on := actionsOf(n)[sdui.OnSelect]
@@ -237,6 +237,8 @@ func putProp(set *sdui.Op, name string, v any) {
 	if err != nil {
 		return
 	}
-	set.Props = ensure(set.Props)
+	if set.Props == nil {
+		set.Props = map[string]json.RawMessage{}
+	}
 	set.Props[name] = raw
 }

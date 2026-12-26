@@ -81,6 +81,10 @@ public final class WorktreeModel {
     public static let removePromptCommand = "git.worktree-remove-prompt"
     public static let branchesCommand = "git.branches"
     public static let branchSwitchCommand = "git.branch-switch"
+    static let statusCommand = "git.worktree-op-status"
+    static let setCommand = "workspace.worktree.set"
+    static let statusPoll = Duration.milliseconds(250)
+    static let statusPolls = 480
     public static let codeRootCommand = "editor.code-root"
     public static let changedTopic = "git.changed"
     public static let outcomeTopic = "git.outcome"
@@ -159,9 +163,8 @@ public final class WorktreeModel {
         { [weak self] query in .success(self?.branchItems(query, repo: repo) ?? []) }
     }
 
-    public func pick(_ item: PickerItem) async {
-        guard let branch = branches.first(where: { $0.id == item.id }) else { return }
-        await switchBranch(branch)
+    public func branch(_ item: PickerItem) -> Branch? {
+        branches.first { $0.id == item.id }
     }
 
     public func open(repo: String, path: String) async {
@@ -171,8 +174,42 @@ public final class WorktreeModel {
         await load()
     }
 
-    public func switchBranch(_ branch: Branch) async {
-        await send(Self.branchSwitchCommand, .object(["repo": .string(branch.repo), "branch": .string(branch.name)]))
+    public func switchBranch(_ branch: Branch, at root: String) async -> Worktree? {
+        let started: JSONValue
+        switch await run(CommandInvocation(id: Self.branchSwitchCommand, args: .object(["repo": .string(branch.repo), "root": .string(root), "branch": .string(branch.name)]))) {
+        case .success(let reply): started = reply
+        case .failure(let failure):
+            report(failure.commandText)
+            return nil
+        }
+        guard let id = started["id"]?.stringValue, let path = await finished(id), !ScreenRules.same(path, root) else { return nil }
+        await load()
+        return worktree(at: path)
+    }
+
+    private func finished(_ operation: String) async -> String? {
+        for _ in 0..<Self.statusPolls {
+            guard case .success(let status) = await run(CommandInvocation(id: Self.statusCommand, args: .object(["id": .string(operation)]))) else { return nil }
+            if status["done"]?.boolValue == true { return status["path"]?.stringValue }
+            try? await Task.sleep(for: Self.statusPoll)
+        }
+        return nil
+    }
+
+    public func worktree(at root: String) -> Worktree? {
+        worktrees.first { ScreenRules.same($0.path, root) }
+    }
+
+    public func root(of repo: String, kept: String?) -> String {
+        let trees = worktrees.filter { $0.repo == repo }
+        let held = kept.flatMap { kept in trees.first { ScreenRules.same($0.path, kept) } }
+        return (held ?? trees.first(where: \.current) ?? trees.first(where: \.main))?.path ?? repo
+    }
+
+    public func keep(_ tree: Worktree, workspace: String) async {
+        guard !tree.current else { return }
+        await send(Self.setCommand, .object(["id": .string(workspace), "repo": .string(tree.repo), "path": .string(tree.path)]))
+        await load()
     }
 
     public func worktree(id: String) -> Worktree? {

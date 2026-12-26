@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
-	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/automation"
@@ -67,10 +66,8 @@ type jobsInResult struct {
 }
 
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
-	select {
-	case <-a.ready:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if err := automation.WaitReady(ctx, a.ready); err != nil {
+		return nil, err
 	}
 	switch cmd.ID {
 	case "cron.list":
@@ -80,7 +77,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "cron.show":
 		return a.registry.Show(cmd)
 	case "cron.new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.ByUser(pluginsdk.ViaRemote))
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsOwner())
 	}
 	defer a.registry.Flush(ctx)
 	switch cmd.ID {
@@ -132,16 +129,23 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	j.Missed = cmp.Or(args.Missed, defaultMissed(j))
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for j.ID == "" || a.jobs[j.ID] != nil {
-		j.ID = id.New(idPrefix)
-	}
-	if err := a.store.Save(ctx, j); err != nil {
+	j.ID = automation.NewID(idPrefix, cmd)
+	if made, name, ok, err := a.registry.Made(ctx, a.store, cmd, j.ID); err != nil {
 		return nil, err
+	} else if ok {
+		return cmp.Or(made, &Job{Item: automation.Item{ID: j.ID, Name: name, Workspace: j.Workspace}}), nil
+	}
+	return j.Clone(), a.keep(ctx, j)
+}
+
+func (a *app) keep(ctx context.Context, j *Job) error {
+	if err := a.store.Save(ctx, j); err != nil {
+		return err
 	}
 	a.jobs[j.ID] = j
 	a.registry.Touch(j.Workspace)
 	a.wake()
-	return j.Clone(), nil
+	return nil
 }
 
 func (a *app) list(cmd pluginsdk.CommandRun) listResult {
@@ -150,9 +154,9 @@ func (a *app) list(cmd pluginsdk.CommandRun) listResult {
 	jobs := make([]*Job, 0, len(a.jobs))
 	for _, j := range a.jobs {
 		if j.Workspace == cmd.WorkspaceID {
-			c := *j
+			c := automation.Reply(j)
 			c.History = nil
-			jobs = append(jobs, &c)
+			jobs = append(jobs, c)
 		}
 	}
 	automation.Sort(jobs)
@@ -164,29 +168,31 @@ func (a *app) update(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
-	return a.registry.Mutate(ctx, cmd, args.ID, func(j *Job) error {
-		if args.Name != "" {
-			j.Name = args.Name
+	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Job]{}, func(j *Job) error { return a.apply(ctx, j, args) })
+}
+
+func (a *app) apply(ctx context.Context, j *Job, args jobArgs) error {
+	if args.Name != "" {
+		j.Name = args.Name
+	}
+	if args.Missed != "" {
+		j.Missed = args.Missed
+	}
+	if args.Command != "" || args.Args != "" {
+		command, raw, err := a.validateTarget(ctx, cmp.Or(args.Command, j.Command), cmp.Or(args.Args, string(j.Args), "{}"))
+		if err != nil {
+			return err
 		}
-		if args.Missed != "" {
-			j.Missed = args.Missed
+		j.Command, j.Args = command, raw
+	}
+	if args.Cron != "" || args.Timezone != "" || args.Every != "" || args.At != "" || args.In != "" {
+		s, next, err := schedule(args, a.now())
+		if err != nil {
+			return err
 		}
-		if args.Command != "" || args.Args != "" {
-			command, raw, err := a.validateTarget(ctx, cmp.Or(args.Command, j.Command), cmp.Or(args.Args, string(j.Args), "{}"))
-			if err != nil {
-				return err
-			}
-			j.Command, j.Args = command, raw
-		}
-		if args.Cron != "" || args.Timezone != "" || args.Every != "" || args.At != "" || args.In != "" {
-			s, next, err := schedule(args, a.now())
-			if err != nil {
-				return err
-			}
-			j.Schedule, j.NextRun = s, next
-		}
-		return nil
-	})
+		j.Schedule, j.NextRun = s, next
+	}
+	return nil
 }
 
 func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
@@ -194,7 +200,7 @@ func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error)
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
-	return a.registry.Mutate(ctx, cmd, args.ID, func(j *Job) error {
+	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Job]{}, func(j *Job) error {
 		if j.Enabled {
 			j.Paused = automation.Pause(j.Paused, a.now(), args.Reason)
 		}
@@ -208,7 +214,7 @@ func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
-	return a.registry.Mutate(ctx, cmd, args.ID, func(j *Job) error {
+	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Job]{}, func(j *Job) error {
 		next, ok := j.Schedule.Next(a.now())
 		if !ok {
 			return fmt.Errorf("job %s: schedule %s has no run after now", j.ID, j.Schedule.Describe())
@@ -251,7 +257,7 @@ func (a *app) remove(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	j, err := a.registry.Lookup(cmd, args.ID)
+	j, err := a.registry.Lookup(cmd.WorkspaceID, args.ID)
 	if err != nil {
 		return err
 	}

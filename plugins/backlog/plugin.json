@@ -29,17 +29,36 @@
         "views": true
       }
     ],
+    "screens": [
+      {"id": "backlog.list", "params": ["search", "tag"], "presentation": "root", "right": "work.see", "offlineIndex": "backlog.offline",
+       "actions": {"status.todo": {"repeat": "keyed"}, "status.idea": {"repeat": "keyed"}, "status.not-now": {"repeat": "keyed"}, "priority.high": {"repeat": "keyed"}, "priority.normal": {"repeat": "keyed"}, "priority.low": {"repeat": "keyed"}, "takeback": {"repeat": "keyed"}, "release": {"repeat": "keyed"}, "done": {"repeat": "keyed"}, "close": {"repeat": "keyed"}, "keep": {"repeat": "keyed"}, "delete": {}, "return": {"right": "board.act", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "repeat": "keyed"}, "start": {"repeat": "safe"}, "startNow": {"right": "agent.prompt", "repeat": "keyed"}, "discuss": {"repeat": "safe"}, "ask.send": {"repeat": "safe"}, "ask.return": {"repeat": "safe"}, "ask.end-discussion": {"repeat": "safe"}, "ask.done": {"repeat": "safe"}, "ask.wont-do": {"repeat": "safe"}, "ask.delete": {"repeat": "safe"}, "open.discussion": {"repeat": "safe"}, "open.card": {"repeat": "safe"}, "open.session": {"repeat": "safe"}}},
+      {"id": "backlog.task", "params": ["id"], "parent": "backlog.list", "detailOf": "backlog.list", "right": "work.see", "offlineIndex": "backlog.offline",
+       "actions": {"status.todo": {"repeat": "keyed"}, "status.idea": {"repeat": "keyed"}, "status.not-now": {"repeat": "keyed"}, "priority.high": {"repeat": "keyed"}, "priority.normal": {"repeat": "keyed"}, "priority.low": {"repeat": "keyed"}, "takeback": {"repeat": "keyed"}, "release": {"repeat": "keyed"}, "done": {"repeat": "keyed"}, "close": {"repeat": "keyed"}, "keep": {"repeat": "keyed"}, "delete": {}, "return": {"right": "board.act", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "repeat": "keyed"}, "start": {"repeat": "safe"}, "discuss": {"repeat": "safe"}, "ask.send": {"repeat": "safe"}, "ask.return": {"repeat": "safe"}, "ask.end-discussion": {"repeat": "safe"}, "ask.done": {"repeat": "safe"}, "ask.wont-do": {"repeat": "safe"}, "ask.delete": {"repeat": "safe"}, "open.discussion": {"repeat": "safe"}, "open.card": {"repeat": "safe"}, "open.session": {"repeat": "safe"}, "add": {"repeat": "keyed"}, "save": {"repeat": "keyed"}, "link": {"repeat": "keyed"}, "unlink": {"repeat": "keyed"}, "attach": {"repeat": "keyed"}, "drop": {"repeat": "keyed"}, "detach": {"repeat": "keyed"}, "send": {"right": "board.act", "repeat": "keyed"}, "openDoc": {"repeat": "safe"}, "openFile": {"repeat": "safe"}, "openSession": {"repeat": "safe"}, "openCard": {"repeat": "safe"}, "openMove": {"repeat": "safe"}}},
+      {"id": "backlog.new", "parent": "backlog.list", "presentation": "sheet", "right": "work.see",
+       "actions": {"add": {"repeat": "keyed"}}},
+      {"id": "backlog.edit", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "work.see",
+       "actions": {"save": {"repeat": "keyed"}}},
+      {"id": "backlog.ask", "params": ["id", "way"], "parent": "backlog.task", "presentation": "sheet", "right": "work.see",
+       "actions": {"send": {"right": "board.act", "repeat": "keyed"}, "return": {"right": "board.act", "repeat": "keyed"}, "keep": {"repeat": "keyed"}, "done": {"repeat": "keyed"}, "close": {"repeat": "keyed"}, "delete": {}}},
+      {"id": "backlog.start", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
+       "actions": {"start": {"repeat": "keyed"}}},
+      {"id": "backlog.discuss", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
+       "actions": {"discuss": {"repeat": "keyed"}}},
+      {"id": "backlog.offline", "right": "work.see"}
+    ],
     "commands": [
       {
         "id": "backlog.new",
+        "right": "work.see", "repeat": "safe",
         "title": "New backlog task",
-        "description": "Show the Backlog section to add a task. Only the user can call it."
+        "description": "Open the sheet New Task on the client that calls. Only the user can call it."
       },
       {
         "id": "backlog.reveal",
+        "right": "work.see", "repeat": "safe",
         "title": "Reveal backlog task",
         "hidden": true,
-        "description": "Show a task in the Backlog section: select it, clear the tag filter and the search if they hide it, unfold its status group and focus the task's screen. Only the user can call it, also through a link in the Agents, the Factory or the Wiki section. An unknown number fails with task not found.",
+        "description": "Open the page of a task on the client that presses; a press on a phone never moves the Mac. Only the user can call it, also through a link in the Agents, the Factory or the Wiki section. An unknown number fails with task not found, and a call with no client open with an error that says so.",
         "args": {
           "properties": {
             "id": {
@@ -54,6 +73,7 @@
       },
       {
         "id": "backlog.list",
+        "right": "work.see", "repeat": "safe",
         "remote": true,
         "title": "List backlog tasks",
         "hidden": true,
@@ -212,6 +232,7 @@
       },
       {
         "id": "backlog.get",
+        "right": "work.see", "repeat": "safe",
         "remote": true,
         "title": "Get backlog task",
         "hidden": true,
@@ -427,6 +448,7 @@
       },
       {
         "id": "backlog.add",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Add backlog task",
         "hidden": true,
@@ -678,6 +700,7 @@
       },
       {
         "id": "backlog.update",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Update backlog task",
         "hidden": true,
@@ -687,7 +710,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -946,6 +969,7 @@
       },
       {
         "id": "backlog.start",
+        "right": "agent.prompt", "repeat": "keyed",
         "remote": true,
         "title": "Start agent on backlog task",
         "hidden": true,
@@ -954,7 +978,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1006,6 +1030,7 @@
       },
       {
         "id": "backlog.takeback",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Take back backlog task",
         "hidden": true,
@@ -1014,7 +1039,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1028,6 +1053,7 @@
       },
       {
         "id": "backlog.send",
+        "right": "board.act", "repeat": "keyed",
         "remote": true,
         "title": "Send backlog task to a board",
         "hidden": true,
@@ -1037,7 +1063,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1056,6 +1082,7 @@
       },
       {
         "id": "backlog.return",
+        "right": "board.act", "repeat": "keyed",
         "remote": true,
         "title": "Return backlog task from its board",
         "hidden": true,
@@ -1065,7 +1092,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1079,6 +1106,7 @@
       },
       {
         "id": "backlog.discuss",
+        "right": "agent.prompt", "repeat": "keyed",
         "remote": true,
         "title": "Discuss backlog task",
         "hidden": true,
@@ -1088,7 +1116,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1141,6 +1169,7 @@
       },
       {
         "id": "backlog.work-here",
+        "right": "agent.prompt", "repeat": "keyed",
         "remote": true,
         "title": "Start work in the discussion",
         "hidden": true,
@@ -1151,7 +1180,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1177,6 +1206,7 @@
       },
       {
         "id": "backlog.keep",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "End the discussion of a backlog task",
         "hidden": true,
@@ -1186,7 +1216,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1200,6 +1230,7 @@
       },
       {
         "id": "backlog.board-sync",
+        "right": "owner",
         "title": "Boards and cards from the Factory",
         "hidden": true,
         "description": "The Factory tells the Backlog which boards there are and where the cards of its tasks stand. Only the factory plugin.",
@@ -1296,6 +1327,7 @@
       },
       {
         "id": "backlog.claim",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Claim backlog task",
         "hidden": true,
@@ -1306,7 +1338,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1474,6 +1506,7 @@
       },
       {
         "id": "backlog.release",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Release backlog task",
         "hidden": true,
@@ -1483,7 +1516,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1651,6 +1684,7 @@
       },
       {
         "id": "backlog.done",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Finish backlog task",
         "hidden": true,
@@ -1660,7 +1694,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1828,6 +1862,7 @@
       },
       {
         "id": "backlog.close",
+        "right": "work.see", "repeat": "keyed",
         "remote": true,
         "title": "Close backlog task as won't do",
         "hidden": true,
@@ -1837,7 +1872,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -2006,6 +2041,7 @@
       },
       {
         "id": "backlog.names",
+        "right": "work.see", "repeat": "safe",
         "title": "Name backlog tasks",
         "hidden": true,
         "readOnly": true,

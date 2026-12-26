@@ -501,6 +501,7 @@
         "details",
         "error",
         "field",
+        "fields",
         "icon",
         "inline",
         "keys",
@@ -1230,6 +1231,7 @@
         "action",
         "drop",
         "error",
+        "label",
         "limit",
         "lines",
         "live",
@@ -1246,6 +1248,7 @@
       "interactive": true,
       "bind": {
         "error": "string",
+        "label": "string",
         "placeholder": "string",
         "value": "string"
       }
@@ -1395,6 +1398,7 @@
     "transcript": {
       "version": 1,
       "props": [
+        "above",
         "anchor",
         "anchorPinned",
         "anchorRev",
@@ -1424,6 +1428,8 @@
         "hold",
         "inboxCap",
         "items",
+        "labelField",
+        "looks",
         "more",
         "pageKeys",
         "pickLocal",
@@ -1432,6 +1438,7 @@
         "selected",
         "selectedIn",
         "submenus",
+        "tag",
         "total",
         "windowed"
       ],
@@ -1444,7 +1451,8 @@
       },
       "interactive": true,
       "bind": {
-        "selected": "string"
+        "selected": "string",
+        "tag": "string"
       }
     }
   },

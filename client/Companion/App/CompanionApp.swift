@@ -14,6 +14,7 @@ struct CompanionApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model: CompanionModel
     @State private var navigation: AppNavigation
+    @State private var host: ClientHost
     @State private var pairing = PairingFlow()
     @State private var notifier: LocalNotifier
     @State private var voice: VoiceSession
@@ -39,9 +40,20 @@ struct CompanionApp: App {
         let policy = HostPolicy.tailnet
         let transport = URLSessionTransport()
         #endif
-        let model = CompanionModel(store: store, transport: transport, device: device, policy: policy, cursors: .standard, folds: AppNavigation.restores ? .standard : nil, queueFile: support.appending(path: "queue.json"), reportsDir: support.appending(path: "reports", directoryHint: .isDirectory), listsDir: support.appending(path: "lists", directoryHint: .isDirectory))
+        let queueFile = support.appending(path: "queue.json")
+        #if DEBUG
+        QueueFixture.seed(queueFile)
+        #endif
+        let model = CompanionModel(store: store, transport: transport, device: device, policy: policy, cursors: .standard, folds: AppNavigation.restores ? .standard : nil, queueFile: queueFile, reportsDir: support.appending(path: "reports", directoryHint: .isDirectory), listsDir: support.appending(path: "lists", directoryHint: .isDirectory))
         let navigation = AppNavigation()
         navigation.model = model
+        #if DEBUG
+        let dial = DebugLaunch.dial
+        #else
+        let dial: ClientHost.Dial? = nil
+        #endif
+        let host = ClientHost(model: model, folder: support, dial: dial)
+        navigation.screens = host
         let notifier = LocalNotifier()
         let io = VoiceAudioIO()
         let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(io: io), target: { navigation.voiceTarget(model) })
@@ -61,6 +73,7 @@ struct CompanionApp: App {
             mode?.handle(signal, from: computer)
         }
         _model = State(initialValue: model)
+        _host = State(initialValue: host)
         _voice = State(initialValue: voice)
         _mode = State(initialValue: mode)
         _navigation = State(initialValue: navigation)
@@ -147,6 +160,7 @@ struct CompanionApp: App {
             } else {
                 RootView()
                     .environment(model)
+                    .environment(host)
                     .environment(navigation)
                     .environment(pairing)
                     .environment(voice)
@@ -210,6 +224,7 @@ struct CompanionApp: App {
             RootView()
         }
         .environment(session.model)
+        .environment(session.host)
         .environment(session.navigation)
         .environment(session.pairing)
         .environment(session.voice)

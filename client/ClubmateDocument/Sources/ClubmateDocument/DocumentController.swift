@@ -191,6 +191,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             scrollView.contentOffset.y = lastOffset
             keeping = false
         }
+        if !keeping, let lastOffset, let lastTop, lastOffset <= -lastTop + 1, webView.header != nil, scrollView.contentOffset.y == -scrollView.safeAreaInsets.top, !scrollView.isTracking, !scrollView.isDecelerating {
+            // WebKit scrolls a page at its top back to the safe area when the width changes: it does not count the header.
+            keeping = true
+            scrollView.contentOffset.y = -top
+            keeping = false
+        }
         let y = scrollView.contentOffset.y
         defer {
             lastOffset = y

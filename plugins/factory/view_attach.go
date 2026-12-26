@@ -498,7 +498,7 @@ func (a *app) detachRow(ctx context.Context, ev pluginsdk.UIEvent, c Card, row s
 
 func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return nil, errUserOnlyDoc
 	}
 	if kind == placeCard {

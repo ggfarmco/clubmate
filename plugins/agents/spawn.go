@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/agents/internal/starts"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
@@ -24,8 +25,9 @@ import (
 )
 
 const (
-	maxChildren    = 8
-	worktreeLimit  = 10 * time.Minute
+	maxChildren   = 8
+	worktreeLimit = 10 * time.Minute
+
 	worktreeNewCmd = cmdid.GitWorktreeNew
 	worktreeOpCmd  = cmdid.GitWorktreeOpStatus
 	worktreesDir   = ".worktrees"
@@ -82,14 +84,19 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	sid := args.Session
 	if sid == "" {
 		sid = id.New(agentsapi.IDPrefix)
-	} else if !agentsapi.FullID(sid) || a.session(sid) != nil {
+	} else if !agentsapi.FullID(sid) {
 		return newResult{}, errSessionID
+	} else if s := a.session(sid); s != nil {
+		if !s.snapshot().startOf(workspaceID, args.Task) {
+			return newResult{}, errSessionID
+		}
+		return a.saveStart(ctx, s)
 	}
 	exp, model, err := a.startExp(ctx, sid, args, ag)
 	if err != nil {
 		return newResult{}, err
 	}
-	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger, Job: args.job()}
+	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger, BacklogTask: args.Task, Job: args.job()}
 	if args.gate != nil {
 		rec.GateFor, rec.DisallowedTools = args.gate, gateReviewerDenied
 	}
@@ -148,6 +155,12 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 			return newResult{}, err
 		}
 		ready = newSetup(plan)
+		if rec.BacklogTask != 0 {
+			if err := (starts.Tree{Path: root, Branch: plan.Branch}).Free(); err != nil {
+				return newResult{}, err
+			}
+			rec.Making = &plan
+		}
 	}
 	rec.Worktree = root
 	if args.Repo != "" {
@@ -188,11 +201,16 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		rec.AFK = false
 	}
 	s, err := a.spawn(rec, promptArgs{Text: args.Prompt, From: from, Review: args.review}, ready)
-	if ready != nil && s != nil {
+	if ready != nil && s != nil && s.setup == ready && rec.Making == nil {
 		go a.createWorktree(s, ready)
 	}
 	if err != nil {
 		return newResult{}, err
+	}
+	if rec.BacklogTask != 0 {
+		if _, err := a.saveStart(ctx, s); err != nil {
+			return newResult{}, err
+		}
 	}
 	if rec.RepoPath != "" {
 		go a.landingChanged()
@@ -282,6 +300,16 @@ func gitRoot(roots []string) (string, []string, error) {
 func (a *app) spawn(rec record, first promptArgs, ready *setup) (*session, error) {
 	a.spawnMu.Lock()
 	defer a.spawnMu.Unlock()
+	if rec.BacklogTask != 0 {
+		if s := a.session(rec.ID); s != nil && s.snapshot().startOf(rec.Workspace, rec.BacklogTask) {
+			return s, nil
+		} else if s != nil {
+			return nil, errSessionID
+		}
+		if a.starts.Facts(rec.ID).Closed {
+			return nil, errStartClosed
+		}
+	}
 	if err := a.canSpawnLocked(rec.ParentSession); err != nil {
 		return nil, err
 	}
@@ -292,10 +320,59 @@ func (a *app) spawn(rec record, first promptArgs, ready *setup) (*session, error
 		return nil, errFolderLeaving
 	}
 	s := a.createSession(rec, first, ready)
-	if first.Text == "" {
+	if first.Text == "" || rec.BacklogTask != 0 {
 		return s, nil
 	}
 	return s, a.submit(s, nil)
+}
+
+func (a *app) saveStart(ctx context.Context, s *session) (newResult, error) {
+	if err := a.notes.save(ctx, s); err != nil {
+		return newResult{}, fmt.Errorf("the session is not saved yet, try again: %w", err)
+	}
+	rec := s.snapshot()
+	res := newResult{Session: rec.ID, Worktree: rec.Worktree, parent: rec.ParentSession}
+	if rec.closed() {
+		return res, nil
+	}
+	return res, a.submit(s, nil)
+}
+
+func (a *app) settleStart(ctx context.Context, workspaceID string, args newArgs) (any, error) {
+	now := time.Now()
+	find := func() (startFound, error) {
+		facts := a.starts.Facts(args.Session)
+		if s := a.session(args.Session); s != nil {
+			rec := s.snapshot()
+			if !rec.startOf(workspaceID, args.Task) {
+				return startFound{}, errSessionID
+			}
+			facts.Session, facts.Unsaved = true, rec.unsaved
+		}
+		return startFound{State: starts.Answer(facts)}, nil
+	}
+	switch args.Settle {
+	case agentsapi.SettleFind:
+		return find()
+	case agentsapi.SettleClose:
+	default:
+		return nil, errStartOrigin
+	}
+	a.spawnMu.Lock()
+	found, err := find()
+	if err == nil && found.State == agentsapi.StartAbsent {
+		a.starts.Close(args.Session, now)
+		found.State = agentsapi.StartClosed
+	}
+	a.spawnMu.Unlock()
+	if err != nil || found.State != agentsapi.StartClosed {
+		return found, err
+	}
+	return found, a.starts.Keep(ctx, a.host, args.Session, now)
+}
+
+type startFound struct {
+	State string `json:"state"`
 }
 
 func (a *app) canSpawnLocked(parent string) error {
@@ -314,6 +391,9 @@ func (a *app) canSpawnLocked(parent string) error {
 func (a *app) createSession(rec record, first promptArgs, ready *setup) *session {
 	now := time.Now().UTC()
 	rec.ID, rec.Status, rec.CreatedAt, rec.UpdatedAt = cmp.Or(rec.ID, id.New(agentsapi.IDPrefix)), statusIdle, now, now
+	if rec.BacklogTask != 0 {
+		rec.holdUnsaved()
+	}
 	s := a.addSession(rec, true, ready)
 	if first.Text != "" {
 		s.masks.Wait()
@@ -405,14 +485,41 @@ func (a *app) createWorktree(s *session, ready *setup) {
 	defer a.worktreeMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), worktreeLimit)
 	defer cancel()
-	note, err := a.newWorktree(ctx, s.snapshot().Workspace, ready.args)
+	rec := s.snapshot()
+	create := func(ctx context.Context) (string, error) { return a.newWorktree(ctx, rec.Workspace, ready.args) }
+	var note string
+	var err error
+	if rec.Making == nil {
+		note, err = create(ctx)
+	} else {
+		note, err = starts.Tree{Path: rec.Worktree, Branch: ready.args.Branch, MadeBy: a.host.PluginID()}.Make(ctx, create, func(ctx context.Context) ([]starts.Tree, error) {
+			var index []starts.Tree
+			err := a.host.RunCommand(ctx, worktreeIndexCmd, rec.Workspace, struct{}{}, &index)
+			return index, err
+		})
+	}
 	if err == nil {
 		a.setFork(ctx, s)
+	}
+	if rec.Making != nil && err == nil {
+		s.mu.Lock()
+		s.rec.Making = nil
+		s.mu.Unlock()
+		s.changed(changeUpdate, true)
 	}
 	if note != "" && ready.args.Base != "" {
 		s.notice(baseNoteTitle, note)
 	}
 	ready.finish(err)
+}
+
+func (a *app) makeStartWorktree(s *session) {
+	s.mu.RLock()
+	ready, making := s.setup, s.rec.Making != nil
+	s.mu.RUnlock()
+	if making && ready.pending() {
+		go a.createWorktree(s, ready)
+	}
 }
 
 func (a *app) newWorktree(ctx context.Context, workspaceID string, args worktreeNewArgs) (string, error) {

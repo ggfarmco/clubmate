@@ -102,6 +102,15 @@ type textValue struct {
 	Text string `json:"text"`
 }
 
+type sendValue struct {
+	Text string    `json:"text"`
+	Page *sentPage `json:"page"`
+}
+
+type sentPage struct {
+	Page string `json:"page"`
+}
+
 type modeValue struct {
 	Mode string `json:"mode"`
 }
@@ -283,7 +292,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			a.openPicker(ev.WorkspaceID, "")
 			return nil
 		}
-		args := newArgs{byUser: ev.ByUser(pluginsdk.ViaRemote), via: ev.Via}
+		args := newArgs{byUser: ev.IsOwner(), via: ev.Via}
 		if args.byUser {
 			var err error
 			if args.Session, err = openedSession(ev); err != nil {
@@ -502,8 +511,16 @@ func (a *app) fileAct(ctx context.Context, ev pluginsdk.UIEvent) (reply any, ope
 func (a *app) pressedFile(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
 	switch ev.Action {
 	case actOpenLocation:
-		err = decode(ev.Value, &file)
-		return file, true, err
+		if err = decode(ev.Value, &file); err != nil || filepath.IsAbs(file.Path) {
+			return file, true, err
+		}
+		sid, _, _ := strings.Cut(ev.NodeID, "/")
+		s, err := a.lookup(ev.WorkspaceID, sid)
+		if err != nil {
+			return file, true, err
+		}
+		file.Path = filepath.Join(s.snapshot().Worktree, file.Path)
+		return file, true, nil
 	case actOpenOutput:
 		sid, node, _ := strings.Cut(ev.NodeID, "/")
 		tool, ok := strings.CutPrefix(node, "tool/")
@@ -589,11 +606,18 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	switch ev.Action {
 	case actSend:
-		var v textValue
+		var v sendValue
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
 		attachments := a.panelAttachments(ctx, ev, s.snapshot())
+		if v.Page != nil && ev.Slot == wikiChatSlot {
+			page, err := pageAttachment(ctx, a.host, ev.WorkspaceID, v.Page.Page)
+			if err != nil {
+				return err
+			}
+			attachments = append(attachments, page)
+		}
 		if request := s.askSendRequest(len(attachments)); request != "" && strings.TrimSpace(v.Text) == "" {
 			return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
 		}
@@ -992,7 +1016,7 @@ func (a *app) openDocLink(ctx context.Context, ev pluginsdk.UIEvent, sid, path s
 	task, isTask := docrender.TaskID(path)
 	card, isCard := docrender.CardID(path)
 	switch {
-	case (isTask || isCard) && !ev.ByUser(pluginsdk.ViaRemote):
+	case (isTask || isCard) && !ev.IsOwner():
 		return errUserAction
 	case isTask:
 		return a.revealTask(ctx, ev.WorkspaceID, task)

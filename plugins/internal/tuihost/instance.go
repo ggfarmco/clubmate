@@ -2,10 +2,7 @@ package tuihost
 
 import (
 	"context"
-	"slices"
-	"strings"
 	"sync"
-	"time"
 )
 
 type Conn interface {
@@ -58,9 +55,9 @@ type Instance[C Conn, X any] struct {
 	session string
 	client  C
 	has     bool
-	autoAt  time.Time
 	phase   string
 	code    *int
+	failed  error
 	onReset func(*Instance[C, X])
 }
 
@@ -98,10 +95,10 @@ func (e *Instance[C, X]) setSession(id string) {
 	e.session = id
 }
 
-func (e *Instance[C, X]) setPhase(phase string) {
+func (e *Instance[C, X]) setPhase(phase string, failed error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.phase, e.code = phase, nil
+	e.phase, e.code, e.failed = phase, nil, failed
 }
 
 func (e *Instance[C, X]) info() Info {
@@ -110,10 +107,10 @@ func (e *Instance[C, X]) info() Info {
 	return Info{Root: e.Root, Session: e.session, State: e.phase}
 }
 
-func (e *Instance[C, X]) exitCode() *int {
+func (e *Instance[C, X]) ended() (*int, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.code
+	return e.code, e.failed
 }
 
 func (e *Instance[C, X]) setClient(c C) {
@@ -135,20 +132,10 @@ func (e *Instance[C, X]) exited(sessionID string, code *int) (C, bool, bool) {
 		var zero C
 		return zero, false, false
 	}
-	e.phase, e.code = PhaseExited, code
+	e.phase, e.code, e.failed = PhaseExited, code, nil
 	c, ok := e.detachLocked()
 	e.mu.Unlock()
 	return c, ok, true
-}
-
-func (e *Instance[C, X]) autoRestart(now time.Time, guard time.Duration) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if !e.autoAt.IsZero() && now.Sub(e.autoAt) < guard {
-		return false
-	}
-	e.autoAt = now
-	return true
 }
 
 func (e *Instance[C, X]) detachLocked() (C, bool) {
@@ -167,22 +154,19 @@ func (e *Instance[C, X]) closeClient() {
 	}
 }
 
-func lockAll[C Conn, X any](instances []*Instance[C, X]) func() {
-	slices.SortFunc(instances, func(x, y *Instance[C, X]) int { return strings.Compare(x.Root, y.Root) })
-	for _, e := range instances {
-		e.Lock()
-	}
-	return func() {
-		for _, e := range instances {
-			e.Unlock()
-		}
-	}
-}
-
 type lifeLock chan struct{}
 
 func (l lifeLock) Lock() {
 	l <- struct{}{}
+}
+
+func (l lifeLock) TryLock() bool {
+	select {
+	case l <- struct{}{}:
+		return true
+	default:
+		return false
+	}
 }
 
 func (l lifeLock) Unlock() {

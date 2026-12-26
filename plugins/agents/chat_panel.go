@@ -358,13 +358,11 @@ func shortRev(rev string) string {
 	return rev
 }
 
-func newSessionNote(branch, file string, rev *reviewRef, page *wikiapi.Page) string {
+func newSessionNote(branch, file string, rev *reviewRef) string {
 	starts := "Starts on " + cmp.Or(branch, "this worktree")
 	switch {
 	case rev != nil:
 		return starts + " with this review"
-	case page != nil:
-		return starts + " and sees the page " + cmp.Or(page.Title, page.Page)
 	case file != "":
 		return starts + " and sees " + filepath.Base(file)
 	}
@@ -515,7 +513,7 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.setChatState(ctx, ev.WorkspaceID, cc.Key, func(e *chatEntry) { e.Session, e.Picking = id, false })
 	}
 	rev := a.panelReview(ev.WorkspaceID, cc)
-	start := newArgs{byUser: ev.ByUser(pluginsdk.ViaRemote)}
+	start := newArgs{byUser: ev.IsOwner()}
 	if !cc.wiki() {
 		start.root = cc.Root
 	}
@@ -589,16 +587,6 @@ func (u *uiState) setCurrentReview(c editorapi.CurrentReview) bool {
 	return true
 }
 
-func (u *uiState) setWikiPage(p wikiapi.Page) bool {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	if u.goneWorkspaces[p.Workspace] || u.wikiPages[p.Workspace] == p {
-		return false
-	}
-	u.wikiPages[p.Workspace] = p
-	return true
-}
-
 func (a *app) panelReview(workspaceID string, cc chatContext) *reviewRef {
 	if cc.wiki() {
 		return nil
@@ -616,27 +604,19 @@ func (a *app) panelReview(workspaceID string, cc chatContext) *reviewRef {
 	return &rev
 }
 
-func (u *uiState) panelPage(workspaceID string, cc chatContext) *wikiapi.Page {
-	if !cc.wiki() {
-		return nil
+func pageAttachment(ctx context.Context, h wikiapi.Runner, workspaceID, page string) (attachment, error) {
+	found, ok, err := wikiapi.Locate(ctx, h, workspaceID, wikiapi.Where{Page: page})
+	if err != nil {
+		return attachment{}, fmt.Errorf("check the wiki page %q: %w", page, err)
 	}
-	u.uiMu.Lock()
-	page, ok := u.wikiPages[workspaceID]
-	u.uiMu.Unlock()
-	if !ok || page.Page == "" {
-		return nil
+	if !ok {
+		return attachment{}, fmt.Errorf("the wiki has no page %q; nothing is sent", page)
 	}
-	return &page
+	title := cmp.Or(found.Title, found.Page)
+	return attachment{Kind: "page", Path: fmt.Sprintf(pageLabel, title), Text: fmt.Sprintf(pageNote, title, found.Page)}, nil
 }
 
 func (a *app) contextChips(workspaceID string, cc chatContext, rec record, branch string) []contextChip {
-	if page := a.panelPage(workspaceID, cc); page != nil {
-		label := fmt.Sprintf(pageLabel, cmp.Or(page.Title, page.Page))
-		return []contextChip{{
-			chip: sdui.Attachment{ID: ctxChipPrefix + "page", Kind: "page", Path: label, Context: true, Removable: true},
-			att:  attachment{Kind: "page", Path: label, Text: fmt.Sprintf(pageNote, cmp.Or(page.Title, page.Page), page.Page)},
-		}}
-	}
 	if cc.wiki() || !sameTree(rec.Worktree, cc.Root) {
 		return nil
 	}
@@ -738,12 +718,11 @@ func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsd
 		recs = cc.sessions(all)
 	}
 	rev := a.panelReview(workspace.ID, cc)
-	page := a.panelPage(workspace.ID, cc)
 	sid, reason := suggestChat(recs, cc, st, rev)
 	branch := repocache.Label(a.branches.Name(ctx, workspace.ID, cc.Root))
 	pk := chatPicker{
 		Wiki: cc.wiki(), Workspace: workspace.Name, Root: cc.Root, Recs: recs, Children: children,
-		Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote(branch, a.panelFile(workspace.ID, cc), rev, page), Now: time.Now(),
+		Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote(branch, a.panelFile(workspace.ID, cc), rev), Now: time.Now(),
 	}
 	if cc.Scratch {
 		pk.Branch = cmp.Or(branch, filepath.Base(cc.Root))

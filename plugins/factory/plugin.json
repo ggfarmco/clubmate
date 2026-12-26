@@ -271,7 +271,7 @@
         "readOnly": true,
         "timeout": 10,
         "description": "Give the cards of the workspace as other plugins show them: number, title and state in words.",
-        "details": "The wiki, backlog, docs and agents plugins read this to link \"card #N\" in a text. Returns {cards: [ref], wiki?, tasks?}, ref = {id, number, title, state, icon, note?, opens?, own?}. wiki maps <project>/<page> and tasks a task number to the refs of the cards attached there, newest first; the card made from a task stands first with own true and is not detached. A wiki page also names the cards that other workspaces attached to it, with opens false and a note. In a ref, state is the word to show (In progress, Done · Dec 23, Reverted · Dec 24, Won't do, Draft or why the card ended), icon its SF Symbol, opens true when a press can open the card, note why it cannot. No other plugin and no client makes these words. Only cards of boards of this Mac are in cards, never those of a board that is watched. When the reply for a workspace changes, factory.refs.changed {workspace} is published about 200 ms later; a card that only moves between steps changes nothing. Read-only."
+        "details": "The wiki, backlog, docs and agents plugins read this to link \"card #N\" in a text. Returns {cards: [ref], wiki?, tasks?}, ref = {id, number, title, state, icon, note?, opens?, own?, at?}; at is when the card was attached, and factory.detach takes it to take off only that attachment. wiki maps <project>/<page> and tasks a task number to the refs of the cards attached there, newest first; the card made from a task stands first with own true and is not detached. A wiki page also names the cards that other workspaces attached to it, with opens false and a note. In a ref, state is the word to show (In progress, Done · Dec 23, Reverted · Dec 24, Won't do, Draft or why the card ended), icon its SF Symbol, opens true when a press can open the card, note why it cannot. No other plugin and no client makes these words. Only cards of boards of this Mac are in cards, never those of a board that is watched. When the reply for a workspace changes, factory.refs.changed {workspace} is published about 200 ms later; a card that only moves between steps changes nothing. Read-only."
       },
       {
         "id": "factory.attach",
@@ -313,9 +313,10 @@
         "title": "Detach a card",
         "hidden": true,
         "remote": true,
+        "right": "board.act",
         "timeout": 20,
         "description": "Take a card off a wiki page, a backlog task or another card. Only the user.",
-        "details": "Works also when the page, the task or the card is gone. A card that is not attached there changes nothing. The attachment is kept as detached, so a later automatic attach does not bring it back; attaching by hand does. The card made from a task cannot be detached from it. An agent session gets \"only the user can detach a card\". Returns {}.",
+        "details": "Works also when the page, the task or the card is gone. A card that is not attached there changes nothing. The attachment is kept as detached, so a later automatic attach does not bring it back; attaching by hand does. With `at`, only that attachment is taken off: when the card was attached again since, nothing changes and the reply is {again: true}, so a repeated call never takes off a newer attachment. The card made from a task cannot be detached from it. An agent session gets \"only the user can detach a card\". Returns {again?}.",
         "args": {
           "properties": {
             "card": {
@@ -330,6 +331,10 @@
             "ref": {
               "type": "string",
               "description": "The page as <project>/<page>, the task number or a card id."
+            },
+            "at": {
+              "type": "string",
+              "description": "The `at` of the attachment as factory.refs or backlog.get gave it."
             }
           },
           "required": ["card", "kind", "ref"]
@@ -3052,7 +3057,7 @@
         "title": "Send a backlog task to a board",
         "hidden": true,
         "description": "Send a backlog task to a board as a card at its first step. Only the user, from the Backlog.",
-        "details": "Reads the task with backlog.get. The card takes the title and keeps backlog: N, from \"backlog #N\"; it is queued at the board's first step. Its text (20000 characters at most) has the description, the note, the links, the attachments that a card cannot hold (a web link, a path over 300 characters) and the line \"Full task: #N (`backlog_get N`)\", which is always whole. What does not fit is cut with a line that gives the numbers. The other attachments go on the card with their full path. A task that already is an open card refuses it (\"backlog task #N is already card #M\"). Only the user and the backlog plugin may call it. Returns the card with placed, the card as the Backlog stores it.",
+        "details": "Reads the task with backlog.get. When the task is on no board yet and this board has an open card of it (a send that stopped half-way), the reply is that card. The card takes the title and keeps backlog: N, from \"backlog #N\"; it is queued at the board's first step. Its text (20000 characters at most) has the description, the note, the links, the attachments that a card cannot hold (a web link, a path over 300 characters) and the line \"Full task: #N (`backlog_get N`)\", which is always whole. What does not fit is cut with a line that gives the numbers. The other attachments go on the card with their full path. A task that already is an open card refuses it (\"backlog task #N is already card #M\"). Only the user and the backlog plugin may call it. Returns the card with placed, the card as the Backlog stores it.",
         "args": {
           "properties": {
             "task": {

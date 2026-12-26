@@ -36,9 +36,6 @@
     "order": 90,
     "scope": "workspace",
     "autoNew": false,
-    "slots": [
-      "popup"
-    ],
     "rail": false,
     "plugin": "docs"
   }

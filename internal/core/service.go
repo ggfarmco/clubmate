@@ -437,7 +437,7 @@ func (s *Service) KillProcesses(ctx context.Context, r KillRequest) ([]int, erro
 	if r.OrphansOnly && r.SessionID == "" && r.WorkspaceID == "" {
 		return nil, ErrOrphansNeedSession
 	}
-	if len(r.PIDs) == 0 && !r.OrphansOnly {
+	if len(r.PIDs)+len(r.Processes) == 0 && !r.OrphansOnly {
 		return nil, ErrEmptyKillRequest
 	}
 	nodes, err := s.processTree(ctx, TreeFilter{SessionID: r.SessionID, WorkspaceID: r.WorkspaceID}, s.freshSnapshot)
@@ -450,7 +450,14 @@ func (s *Service) KillProcesses(ctx context.Context, r KillRequest) ([]int, erro
 			candidates[n.Process.PID] = n
 		}
 	}
-	pids, err := selectPIDs(r.PIDs, candidates)
+	requested := slices.Clone(r.PIDs)
+	for _, p := range r.Processes {
+		if n, ok := candidates[p.PID]; !ok || !n.Process.StartTime.Equal(p.Start) {
+			return nil, fmt.Errorf("pid %d is not the process you named: %w", p.PID, ErrNotTracked)
+		}
+		requested = append(requested, p.PID)
+	}
+	pids, err := selectPIDs(requested, candidates)
 	if err != nil {
 		return nil, err
 	}

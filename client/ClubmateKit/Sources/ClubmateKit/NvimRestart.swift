@@ -12,15 +12,17 @@ public enum NvimRestart {
 
     @MainActor
     public static func run(
-        workspace name: String,
+        root: String,
+        name: String,
         run: @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>,
         confirm: @MainActor (String) async -> Bool
     ) async -> Outcome {
-        guard case .failure(let failure) = await run(CommandInvocation(id: command, args: .object([:]))) else { return .restarted }
+        let args: [String: JSONValue] = ["root": .string(root)]
+        guard case .failure(let failure) = await run(CommandInvocation(id: command, args: .object(args))) else { return .restarted }
         let message = failure.commandText
         guard let marker = message.range(of: unsavedMarker) else { return .failed(message) }
         guard await confirm("Neovim in “\(name)” has \(message[marker.lowerBound...]). Restart and discard the changes?") else { return .declined }
-        if case .failure(let forced) = await run(CommandInvocation(id: command, args: .object(["force": .bool(true)]))) {
+        if case .failure(let forced) = await run(CommandInvocation(id: command, args: .object(args.merging(["force": .bool(true)]) { $1 }))) {
             return .failed(forced.commandText)
         }
         return .restarted

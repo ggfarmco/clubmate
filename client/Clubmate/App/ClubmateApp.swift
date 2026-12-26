@@ -210,7 +210,7 @@ private struct WorkspaceCommands: Commands {
                 .disabled(session == nil || !app.commands.contains { $0.id == DocsPicker.listCommand })
             Button("Switch Popup Focus") { session?.switchPopupFocus() }
                 .keyboardShortcut(AppShortcuts.switchPopupFocus)
-                .disabled(store?.popup == nil)
+                .disabled(session?.popup == nil)
             Divider()
             Button("Add Folder to Workspace…") { active.map(actions.addFolder) }
                 .disabled(active == nil)
@@ -310,6 +310,8 @@ private struct WorkspaceCommands: Commands {
                 .disabled(windowID == nil)
         }
         CommandGroup(after: .help) {
+            Button("Check connection") { app.showLinkPanel(.check, in: windowID) }
+                .disabled(!app.canShowLinkPanel)
             Button("\(Diagnostics.title)…") { app.collectDiagnostics() }
             if app.startFailure != nil {
                 Button("Retry Core") { app.retry() }

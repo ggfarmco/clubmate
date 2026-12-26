@@ -4,6 +4,7 @@ import Observation
 import SwiftUI
 import WebKit
 
+import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
 
@@ -13,10 +14,14 @@ final class AppModel {
     private static let linkTimeout: Duration = .seconds(30)
 
     let supervisor: ConnectionSupervisor
+    let client = ClientHost(paths: ClubmatePaths.resolve())
     let updates: Updates
     let settings = AppSettings(defaults: TestMode.defaults)
     let editors = EditorsModel()
     let reports = ReportModel()
+    let linkPanel = LinkPanelModel()
+    let settingsBanner = EventBanner()
+    @ObservationIgnored private var endingCore = false
     let launchCache = LaunchCache(url: ClubmatePaths.resolve().state.appending(path: "launch-cache.json"), version: Bundle.main.clubmateVersion)
     private(set) var workspaceStore: WorkspacesStore?
     private(set) var commands: [Command] = []
@@ -39,7 +44,7 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, openMoved: { [weak self] workspace, place, restored in self?.focus.open(place, in: workspace, restored: restored) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, openMoved: { [weak self] workspace, place, restored in self?.focus.open(place, in: workspace, restored: restored) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }, screens: { [client] in client.screens($0) }) { [weak self] id in
         self?.workspace(id)
     }
 
@@ -163,6 +168,9 @@ final class AppModel {
         supervisor = ConnectionSupervisor(connect: { try await link.connect() }, stores: { link.model?.sessions.stores ?? [] }, browser: true)
         updates = Updates(supervisor: supervisor)
         link.model = self
+        client.banner = { [weak self] in NSApp.keyWindow?.isSettings == true ? self?.settingsBanner : self?.sessions.existing($0)?.banner }
+        client.store = { [weak self] in self?.sessions.existing($0)?.store }
+        client.onNav = { [weak self] ref, _ in self?.follow(ref) }
         trackClient()
         trackTheme()
         trackWorkspaces()
@@ -193,6 +201,7 @@ final class AppModel {
         windows.terminating()
         notifications.flush()
         launchCache.flush()
+        client.flush()
         SpeedRun.end()
     }
 
@@ -204,6 +213,7 @@ final class AppModel {
     func launch(_ openWindow: OpenWindowAction) {
         windows.launch(openWindow)
         supervisor.start()
+        client.start()
         adoptTerminalSettings()
     }
 
@@ -241,7 +251,47 @@ final class AppModel {
     }
 
     func retry() {
+        guard client.connection.failure == .coreSilent, let launcher = Self.launcher else { return reopen() }
+        guard !endingCore else { return }
+        endingCore = true
+        Task {
+            do {
+                try await launcher.stopSilent(paths: ClubmatePaths.resolve())
+            } catch {
+                clientLog.error("cannot end a core that does not answer: \(error)")
+            }
+            endingCore = false
+            reopen()
+        }
+    }
+
+    private func reopen() {
         supervisor.retry()
+        client.retry()
+    }
+
+    var canShowLinkPanel: Bool { windows.hasWindow }
+
+    /// `entry` is the id of a queued action: the panel opens on that one.
+    func showLinkPanel(_ kind: LinkPanelModel.Kind, entry: String? = nil, in window: String?) {
+        guard let window = window ?? windows.keyWindowID ?? windows.firstWindow else { return }
+        windows.host(window)?.makeKeyAndOrderFront(nil)
+        linkPanel.show(kind, entry: entry, in: window)
+    }
+
+    func reportProblem(_ text: String, in window: String) -> String? {
+        guard let core = supervisor.client, client.connection.status.state == .online else { return client.connection.status.blocked("report") }
+        let workspace = windows.window(window)?.active ?? ""
+        let banner = sessions.existing(workspace)?.banner
+        linkPanel.close()
+        Task {
+            do {
+                _ = try await core.call(method: "report.send", params: .object(["workspaceId": .string(workspace), "text": .string(text)]), timeout: .seconds(11 * 60))
+            } catch {
+                banner?.show((error as? ClubmateError)?.message ?? "\(error)")
+            }
+        }
+        return nil
     }
 
     func showLog() {
@@ -255,6 +305,7 @@ final class AppModel {
 
     var startFailure: String? {
         if case .failed(let message) = phase { return message }
+        if workspaceStore == nil, client.connection.failure == .coreSilent { return client.connection.words?.detail }
         return nil
     }
 
@@ -306,6 +357,29 @@ final class AppModel {
 
     func openPage(_ target: PageTarget) {
         focus.reveal(target.workspace, session: nil, owner: nil, open: target.open)
+    }
+
+    private func follow(_ ref: ScreenRef) {
+        let workspace = ref.workspace.workspace
+        if ref.route == ScreenRoute.doc { return client.screens(workspace)?.openDoc(ref) ?? () }
+        guard SectionRoute.panes.contains(ref.route) || sessions.existing(workspace)?.store?.userActed == true else {
+            clientLog.notice("\(ref.route) came with no act of the user: the page stays")
+            return
+        }
+        if ref.route == ScreenRoute.trigger {
+            return focus.open(.trigger(ref.params[ScreenRoute.id] ?? ""), in: workspace, restored: false)
+        }
+        if ref.route == TerminalsSection.listSlot, let root = ref.params["root"], !root.isEmpty {
+            sessions.existing(workspace)?.store?.terminalList = root
+            return
+        }
+        if SectionRoute.of(ScreenRoute.section(ref.route)) != nil { return client.screens(workspace)?.push(ref) ?? () }
+        guard let page = WorkspacePage(section: ScreenRoute.section(ref.route)), page.routed else {
+            clientLog.notice("no Mac page draws \(ref.route)")
+            return
+        }
+        client.screens(workspace)?.push(ref)
+        focus.open(.settings(page, row: page == .cron ? ref.params[ScreenRoute.id] : nil), in: workspace, restored: false)
     }
 
     private func touch(_ workspaceID: String) {
@@ -375,14 +449,18 @@ final class AppModel {
         }
     }
 
+    private static var launcher: CoreLauncher? {
+        Bundle.main.resourceURL.map { CoreLauncher(cliPath: $0.appending(path: "bin/clubmate"), bundledVersion: Bundle.main.clubmateVersion, bundle: Bundle.main.bundleURL) }
+    }
+
     fileprivate func connect() async throws -> CoreClient {
-        guard let cli = Bundle.main.resourceURL?.appending(path: "bin/clubmate") else {
+        guard let launcher = Self.launcher else {
             throw ClubmateError.coreStartFailed("bundled clubmate CLI not found")
         }
         let paths = ClubmatePaths.resolve()
         let client = try await SpeedRun.connecting {
-            let started = try await CoreLauncher(cliPath: cli, bundledVersion: Bundle.main.clubmateVersion).ensureRunning(paths: paths)
-            return (try await CoreClient.connect(paths: paths), started)
+            let started = try await launcher.ensureRunning(paths: paths)
+            return (try await CoreClient.signedIn(paths: paths, build: Bundle.main.clubmateVersion), started)
         }
         client.confirmHandler = { [weak self] request, expiry in await self?.approve(request, expiry) ?? false }
         client.reportHandler = { [weak self] request, expiry in await self?.report(request, expiry) ?? .unanswered(request, reason: ReportReply.noWindow) }
@@ -463,6 +541,7 @@ final class AppModel {
         guard let client = withObservationTracking({ supervisor.client }, onChange: { [weak self] in
             Task { @MainActor in self?.trackClient() }
         }) else { return }
+        self.client.hurry()
         sessions.adopt(client)
         notifications.adopt(client)
         publishTheme()

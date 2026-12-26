@@ -1116,7 +1116,7 @@ func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, arg
 	if err != nil {
 		return nil, err
 	}
-	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via, Viewer: a.seat})
+	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via, Viewer: a.seat, By: ev.By, Through: ev.Through})
 }
 
 func (a *app) setForm(ws, id string, f pageForm) {

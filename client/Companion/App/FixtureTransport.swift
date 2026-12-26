@@ -212,21 +212,13 @@ actor FixtureServer {
     private var transcripts: [String: [String: JSONValue]] = [:]
     private var askFlow = AskDocFixture.Flow()
     private var tasks: [[String: JSONValue]] = []
-    private let cursorEpoch = "fx.\(UUID().uuidString.prefix(8))"
-    private var taskSeq = 1
-    private var taskRevs: [JSONValue: Int] = [:]
-    private var renamed = false
-    private var docs: [String: JSONValue] = [:]
     private var docsList: [JSONValue] = []
     private var sessionDocs: [String: [String]] = [:]
-    private var docRevs: [String: Int] = [:]
     private var turns: [String: Task<Void, Never>] = [:]
     private var subscribers: [AsyncThrowingStream<Data, any Error>.Continuation] = []
     private var uiSections: JSONValue = .array([])
     private var uiViews: [String: (rev: Int, tree: JSONValue)] = [:]
     private var decide: DecideFixture?
-    private var wikiSelected = WikiFixture.pages[0].id
-    private var wikiQuery = ""
     private var needs: NeedsFixture?
     private var factoryDrifted = false
     private var factoryAnswers = 0
@@ -471,9 +463,9 @@ actor FixtureServer {
             sessions += FactoryFixture.sessions(template) { Self.stamp(ago: $0) }
             transcripts[FactoryFixture.working] = ["entries": .array([Self.entry("agent", "agent-1", text: "Card #12 is in review, the follow-up is #7.", taskLinks: ["7": "Retry the charge step on 502"], cardLinks: ["12": FactoryFixture.entry])])]
         }
-        if WaysFixture.on, let template = sessions.first {
-            sessions = WaysFixture.sessions(template) { Self.stamp(ago: $0) } + sessions
-            transcripts.merge(WaysFixture.transcripts { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
+        if BacklogFixture.on, let template = sessions.first {
+            sessions = BacklogFixture.sessions(template) { Self.stamp(ago: $0) } + sessions
+            transcripts.merge(BacklogFixture.transcripts { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
         }
         if TalkFixture.stage != nil, let template = sessions.first {
             sessions = TalkFixture.sessions(template) { Self.stamp(ago: $0) } + sessions
@@ -481,17 +473,7 @@ actor FixtureServer {
         }
         self.sessions = sessions
         self.transcripts = transcripts
-        tasks = (decode("backlog-tasks.json")["tasks"]?.arrayValue ?? []).enumerated().compactMap { index, value in
-            guard case .object(var fields) = value else { return nil }
-            fields["createdAt"] = Self.stamp(ago: Double(index + 1) * 5_400)
-            fields["updatedAt"] = Self.stamp(ago: Double(index + 1) * 1_800)
-            if fields["claimedBy"] != nil, let id = sessions.first?["id"] { fields["claimedBy"] = id }
-            return fields
-        }
-        if WaysFixture.on { tasks = WaysFixture.tasks { Self.stamp(ago: $0) } + tasks }
-        for page in decode("docs-read.json")["docs"]?.arrayValue ?? [] {
-            if let path = page["path"]?.stringValue { docs[path] = page }
-        }
+        tasks = BacklogFixture.tasks
         let listed = decode("docs-list.json")
         docsList = (listed["docs"]?.arrayValue ?? []).enumerated().map { index, value in
             guard case .object(var fields) = value, index < 3 else { return value }
@@ -534,8 +516,6 @@ actor FixtureServer {
         }
         if WikiFixture.on {
             uiSections = .array((uiSections.arrayValue ?? []) + [WikiFixture.section])
-            uiViews[WikiFixture.sidebar] = (1, WikiFixture.sidebarTree(selected: WikiFixture.pages[0].id))
-            uiViews[WikiFixture.main] = (1, WikiFixture.mainTree(WikiFixture.pages[0]))
             uiViews[WikiFixture.chat] = (1, WikiFixture.chatPicker)
         }
         if let slot = FixtureFlags.string(forKey: "empty"), let tree = sdui["empty"]?[slot] {
@@ -545,7 +525,6 @@ actor FixtureServer {
         guard mac.id != FixtureMac.studio.id else { return }
         if FixtureFlags.bool(forKey: "wikiOnStudio") { uiSections = .array([]) }
         uiViews = [:]
-        docs = [:]
         docsList = []
         tasks = []
         others = []
@@ -610,8 +589,8 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, AgentCommand.resultFold, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
-            let ways = (WaysFixture.on ? WaysFixture.commands.map(JSONValue.string) : []) + (TalkFixture.stage == nil ? [] : [.string(TalkCommand.answer)])
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.list", "agents.image", AgentCommand.toolCall, AgentCommand.resultFold, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
+            let ways: [JSONValue] = TalkFixture.stage == nil ? [] : [.string(TalkCommand.answer)]
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands + ways + (CaptureFixture.on ? CaptureFixture.commands.map(JSONValue.string) : [])), "topics": .array([.string("voice.conversation-changed"), .string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")] + (NeedsFixture.on ? [.string(Topic.factoryBoardChanged)] : [])), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
             return (200, Self.json(["result": .object(["id": .string("r-fixture")])]))
@@ -657,23 +636,13 @@ actor FixtureServer {
                 if params["action"]?.stringValue == "apply" { factoryWorker = "Dev-2" }
                 return (200, Self.json(["result": opens]))
             }
-            if !FactoryFixture.on, !WikiFixture.on, params["action"]?.stringValue == "select", let slot = params["slot"]?.stringValue, slot.hasSuffix(".sidebar"), let value = params["value"]?.stringValue, let view = uiViews[slot] {
+            if !FactoryFixture.on, params["action"]?.stringValue == "select", let slot = params["slot"]?.stringValue, slot.hasSuffix(".sidebar"), let value = params["value"]?.stringValue, let view = uiViews[slot] {
                 replace(slot, Self.selecting(value, in: view.tree))
-            }
-            if WikiFixture.on, params["slot"]?.stringValue == WikiFixture.sidebar, params["action"]?.stringValue == "select", let page = WikiFixture.page(params["value"]?.stringValue), !WikiFixture.gone(page.id) {
-                wikiSelected = page.id
-                replace(WikiFixture.sidebar, WikiFixture.sidebarTree(selected: page.id, query: wikiQuery))
-                replace(WikiFixture.main, WikiFixture.mainTree(page))
-            }
-            if WikiFixture.on, params["slot"]?.stringValue == WikiFixture.sidebar, params["action"]?.stringValue == "search" {
-                wikiQuery = params["value"]?.stringValue ?? ""
-                replace(WikiFixture.sidebar, WikiFixture.sidebarTree(selected: wikiSelected, query: wikiQuery))
             }
             if WikiFixture.on, params["slot"]?.stringValue == WikiFixture.chat {
                 switch params["action"]?.stringValue {
                 case "chatBack": replace(WikiFixture.chat, WikiFixture.chatPicker)
                 case "chatPick": replace(WikiFixture.chat, WikiFixture.chatSession())
-                case "detach": replace(WikiFixture.chat, WikiFixture.chatSession(chip: false))
                 default: break
                 }
             }
@@ -722,17 +691,7 @@ actor FixtureServer {
             }
             return (200, Self.json(["result": .object(["mimeType": .string("image/png"), "data": .string(image.base64EncodedString())])]))
         case "command" where params["id"]?.stringValue == "wiki.locate" && WikiFixture.on:
-            return (200, Self.json(["result": WikiFixture.locate(params["args"]?["path"]?.stringValue ?? "", home: params["args"]?["home"] == .bool(true))]))
-        case "command" where params["id"]?.stringValue == "docs.read":
-            return (200, Self.json(read(params["args"]?["path"]?.stringValue ?? "")))
-        case "command" where params["id"]?.stringValue == "backlog.update" && FixtureFlags.bool(forKey: "staleEdit"):
-            if let index = tasks.firstIndex(where: { $0["id"] == params["args"]?["id"] }) {
-                tasks[index]["title"] = .string((tasks[index]["title"]?.stringValue ?? "") + " (renamed on the Mac)")
-                bump(tasks[index]["id"])
-            }
-            return (200, Self.json(["error": .object(["code": .string("stale"), "message": .string("task changed")])]))
-        case "command" where staleSeen(params["args"] ?? .null):
-            return (200, Self.json(["error": .object(["code": .string("stale"), "message": .string("task changed")])]))
+            return (200, Self.json(["result": WikiFixture.locate(params["args"]?["path"]?.stringValue ?? "")]))
         case "command" where (FixtureFlags.string(forKey: "failCommands") ?? "").split(separator: ",").contains(Substring(params["id"]?.stringValue ?? "")):
             return (200, Self.json(["error": .object(["code": .string("internal"), "message": .string("context deadline exceeded")])]))
         case "command":
@@ -997,69 +956,19 @@ actor FixtureServer {
             guard let session = args["session"]?.stringValue else { return .object(["docs": .array(docsList), "truncated": .bool(false)]) }
             let paths = Set(sessionDocs[session] ?? [])
             return .object(["docs": .array(docsList.filter { paths.contains($0["path"]?.stringValue ?? "") }), "truncated": .bool(false)])
-        case "backlog.list" where args["since"] != nil && workspace == self.workspace:
-            let since = sequence(args["since"])
-            let delta = since != nil
-            let rows = tasks.filter { $0["status"] != .string("archived") && (!delta || (taskRevs[$0["id"] ?? .null] ?? 0) > since ?? 0) }.map { task in
-                var task = task
-                for key in ["descriptionHtml", "ownerState", "lastOwner", "history", "description"] { task[key] = nil }
-                return JSONValue.object(task)
-            }
-            var reply: [String: JSONValue] = ["tasks": .array(rows), "removed": .array([]), "cursor": .string("\(cursorEpoch).\(taskSeq)"), "delta": .bool(delta)]
-            if WaysFixture.on, !WaysFixture.noBoards { reply["boards"] = .bool(true) }
-            reply["order"] = .array(tasks.filter { $0["status"] != .string("archived") }.compactMap { $0["id"] })
-            return .object(reply)
         case "backlog.list":
-            guard workspace == self.workspace else { return .object(["tasks": .array([])]) }
-            let query = (args["query"]?.stringValue ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-            let number = BacklogSearch.number(query)
-            let status = args["status"]?.stringValue ?? (query.isEmpty ? "open" : "")
-            var list = tasks.filter { task in
-                let value = task["status"]?.stringValue ?? ""
-                let id = task["id"]?.numberValue.map(Int.init)
-                guard query.isEmpty || id == number || (task["title"]?.stringValue ?? "").lowercased().contains(query) else { return false }
-                return status.isEmpty ? value != "archived" : status == "open" ? ["idea", "todo", "in_progress"].contains(value) : value == status
-            }
-            list = list.filter { $0["id"]?.numberValue.map(Int.init) == number } + list.filter { $0["id"]?.numberValue.map(Int.init) != number }
-            if case .number(let limit) = args["limit"] ?? .null { list = Array(list.prefix(Int(limit))) }
-            return .object(["tasks": .array(list.map { task in
-                var task = task
-                for key in ["descriptionHtml", "ownerState", "lastOwner", "history"] + (args["slim"]?.boolValue == true ? ["description"] : []) { task[key] = nil }
-                return .object(task)
-            })])
-        case "backlog.get":
-            return tasks.first { $0["id"] == args["id"] }.map { .object(fullTask($0)) } ?? .null
+            return .object(["tasks": .array(workspace == self.workspace ? tasks.map(JSONValue.object) : []), "delta": .bool(false), "cursor": .string("fixture.\(tasks.count)"), "order": .array(workspace == self.workspace ? tasks.compactMap { $0["id"] } : [])])
         case "backlog.add":
-            let id = (tasks.compactMap { $0["id"]?.numberValue }.max() ?? 0) + 1
-            var task: [String: JSONValue] = ["id": .number(id), "title": args["title"] ?? .string(""), "status": args["status"] ?? .string("todo"), "priority": args["priority"] ?? .string("normal"), "createdBy": .string("user"), "createdAt": Self.stamp(ago: 0), "updatedAt": Self.stamp(ago: 0)]
-            if let description = args["description"] { task["description"] = description }
-            tasks.insert(task, at: 0)
-            bump(task["id"])
-            publish("backlog.changed", ["workspace": .string(self.workspace), "id": .number(id), "kind": .string("added")])
-            return .object(task)
-        case "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.takeback":
-            return updateTask(id, args)
+            let id = JSONValue.number((tasks.compactMap { $0["id"]?.numberValue }.max() ?? 0) + 1)
+            tasks.insert(["id": id, "title": args["title"] ?? .string("")], at: 0)
+            publish("backlog.changed", ["workspace": .string(self.workspace), "id": id, "kind": .string("added")])
+            return .object(tasks[0])
         case _ where CaptureFixture.owns(id):
             return CaptureFixture.reply(id, args)
-        case _ where WaysFixture.on && WaysFixture.commands.contains(id):
-            return waysChange(id, args)
         case TalkCommand.answer where TalkFixture.stage != nil:
             TalkFixture.decide(args, &sessions)
             publish("agents.changed", ["workspace": .string(workspace)])
             return .object([:])
-        case "backlog.start":
-            guard FixtureFlags.bool(forKey: "backlogStartNew") else {
-                let session = sessions.first?["id"] ?? .null
-                _ = updateTask("backlog.start", args)
-                return .object(["session": session])
-            }
-            let id = args["id"]?.numberValue.map { Int($0) } ?? 0
-            let session = command("agents.new", workspace: workspace, args: .object(["title": .string("Backlog #\(id)"), "worktree": sessions.first?["worktree"] ?? .null, "branch": .string("backlog/\(id)")]))["session"] ?? .null
-            var owned = args.objectValue ?? [:]
-            owned["owner"] = session
-            _ = updateTask("backlog.start", .object(owned))
-            publish("agents.changed", ["workspace": .string(self.workspace), "session": session])
-            return .object(["session": session])
         case "agents.usage":
             return usageState
         case "awake.state", "awake.settings-set":
@@ -1171,37 +1080,6 @@ actor FixtureServer {
         publish("voice.changed", ["workspace": .string(workspace), "utterance": .string(Self.utterance), "rev": .number(Double(voiceRev))])
     }
 
-    private func read(_ path: String) -> [String: JSONValue] {
-        guard case .object(var page) = docs[path] ?? listed(path) else {
-            return ["error": .object(["code": .string("internal"), "message": .string("not in workspace")])]
-        }
-        if docRevs[path] == nil {
-            docRevs[path] = 1
-            Task {
-                try? await Task.sleep(for: .seconds(max(FixtureFlags.double(forKey: "holdFixture"), 4)))
-                change(path)
-            }
-        }
-        let rev = docRevs[path] ?? 1
-        page["rev"] = .number(Double(rev))
-        if rev > 1, let html = page["html"]?.stringValue {
-            page["html"] = .string(html + "<p><em>Updated while you were reading.</em></p>\n")
-        }
-        return ["result": .object(page)]
-    }
-
-    private func listed(_ path: String) -> JSONValue {
-        guard let entry = docsList.first(where: { $0["path"]?.stringValue == path }) else { return .null }
-        let name = URL(filePath: path).deletingPathExtension().lastPathComponent
-        return .object(["path": .string(path), "title": .string(name), "kind": entry["kind"] ?? .string("markdown"), "html": .string("<h1>\(name)</h1>\n<p>A doc from the workspace.</p>\n")])
-    }
-
-    private func change(_ path: String) {
-        let rev = (docRevs[path] ?? 1) + 1
-        docRevs[path] = rev
-        publish("docs.changed", ["workspace": .string(workspace), "path": .string(path), "rev": .number(Double(rev))])
-    }
-
     private func configure(_ session: String, id: String, value: String) {
         if case .array(var pickers) = transcripts[session]?["pickers"] {
             for index in pickers.indices where pickers[index]["id"]?.stringValue == id {
@@ -1226,153 +1104,6 @@ actor FixtureServer {
             transcripts[session]?["configOptions"] = .array(options)
             update(session) { _ in }
         }
-    }
-
-    private func fullTask(_ task: [String: JSONValue]) -> [String: JSONValue] {
-        var task = task
-        task["links"] = .array((task["links"]?.arrayValue ?? []).map { link in
-            guard case .object(var fields) = link else { return link }
-            let other = tasks.first { $0["id"] == fields["task"] }
-            fields["title"] = other?["title"]
-            fields["status"] = other?["status"]
-            return .object(fields)
-        })
-        task["attachments"] = .array((task["attachments"]?.arrayValue ?? []).map { attachment in
-            guard case .object(var fields) = attachment, let ref = fields["ref"]?.stringValue else { return attachment }
-            if ref.hasPrefix("http") {
-                fields["opens"] = .string("url")
-            } else {
-                fields["path"] = .string("/Users/me/src/shop/" + ref)
-                fields["opens"] = .string(ref.hasSuffix(".md") || ref.hasSuffix(".html") || ref.hasSuffix(".mmd") ? "doc" : "editor")
-            }
-            return .object(fields)
-        })
-        let status = task["status"]?.stringValue ?? ""
-        let owner = task["claimedBy"]?.stringValue ?? ""
-        if status == "todo" || status == "idea" || status == "in_progress" && owner == "user" {
-            var parts: [String] = []
-            if !(task["description"]?.stringValue ?? "").isEmpty { parts.append("description") }
-            if let n = task["links"]?.arrayValue?.count, n > 0 { parts.append(n == 1 ? "1 link" : "\(n) links") }
-            if let n = task["attachments"]?.arrayValue?.count, n > 0 { parts.append(n == 1 ? "1 attachment" : "\(n) attachments") }
-            task["primary"] = .object(["action": .string("start"), "label": .string("Start agent"), "summary": .string(parts.joined(separator: ", ")), "start": startOptions(task)])
-        } else if status == "in_progress", let session = sessions.first(where: { $0["id"]?.stringValue == owner }) {
-            task["primary"] = .object(["action": .string("reveal"), "label": .string("Open " + (session["title"]?.stringValue ?? owner)), "session": .string(owner)])
-        } else if status == "in_progress" {
-            task["primary"] = .object(["action": .string("takeback"), "label": .string("Take back")])
-        }
-        if WaysFixture.on, WaysFixture.owns(task) { task["top"] = WaysFixture.top(task, start: startOptions(task)) }
-        return task
-    }
-
-    private func startOptions(_ task: [String: JSONValue]) -> JSONValue {
-        let number = "#" + String(Int(task["id"]?.numberValue ?? 0))
-        let title = task["title"]?.stringValue ?? ""
-        let slug = title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
-        let option = { (value: String, label: String) in JSONValue.object(["value": .string(value), "label": .string(label)]) }
-        let description = task["description"]?.stringValue ?? ""
-        return .object([
-            "agents": .array(startAgents(option)),
-            "modes": .array([option("", "Last used"), option("default", "Ask before edits"), option("acceptEdits", "Accept edits"), option("plan", "Plan"), option("bypassPermissions", "Bypass permissions")]),
-            "where": .array([option("", "this worktree"), option("worktree", "a new worktree · backlog/\(number.dropFirst())-\(slug)")]),
-            "prompt": .string("Backlog task \(number): \(title)" + (description.isEmpty ? "" : "\n\n" + description)),
-            "owns": .string("The session owns \(number) until it ends or you take it back."),
-        ])
-    }
-
-    private func startAgents(_ option: (String, String) -> JSONValue) -> [JSONValue] {
-        guard let agents = agentModels["agents"]?.arrayValue else { return [option("claude", "Claude")] }
-        return agents.map { a in
-            var out: [String: JSONValue] = ["value": a["agent"] ?? .null, "label": a["label"] ?? .null]
-            for key in ["word", "blocked"] {
-                if let value = a[key] { out[key] = value }
-            }
-            for (key, first) in [("models", "Default"), ("efforts", "Default"), ("modes", "Last used")] {
-                out[key] = .array([option("", first)] + (a[key]?.arrayValue ?? []))
-            }
-            return .object(out)
-        }
-    }
-
-    private func owned(_ task: inout [String: JSONValue], who: String, what: String, session: JSONValue? = nil) {
-        var event: [String: JSONValue] = ["who": .string(who), "what": .string(what), "at": Self.stamp(ago: 0)]
-        if let session { event["session"] = session }
-        task["history"] = .array((task["history"]?.arrayValue ?? []) + [.object(event)])
-    }
-
-    private func waysChange(_ command: String, _ args: JSONValue) -> JSONValue {
-        let reply = updateTask(command, args)
-        guard let id = args["id"]?.numberValue, [BacklogCommand.keep, BacklogCommand.workHere].contains(command) else {
-            return command == BacklogCommand.discuss ? .object(["session": .string(WaysFixture.talk)]) : reply
-        }
-        for index in sessions.indices where sessions[index]["discussion"]?["task"]?.numberValue == id {
-            sessions[index]["discussion"] = nil
-            sessions[index]["asks"] = .bool(false)
-            sessions[index]["needsYou"] = .bool(false)
-        }
-        publish("agents.changed", ["workspace": .string(workspace)])
-        return reply
-    }
-
-    private func updateTask(_ command: String, _ args: JSONValue) -> JSONValue {
-        guard let index = tasks.firstIndex(where: { $0["id"] == args["id"] }) else { return .null }
-        var task = tasks[index]
-        switch command {
-        case "backlog.claim":
-            task["claimedFrom"] = task["status"]
-            task["status"] = .string("in_progress")
-            task["claimedBy"] = .string("user")
-        case "backlog.start":
-            task["claimedFrom"] = task["status"]
-            task["status"] = .string("in_progress")
-            let owner = sessions.first { $0["id"] == args["owner"] } ?? sessions.first
-            task["claimedBy"] = owner?["id"] ?? .null
-            task["ownerState"] = .string("running · turn 1")
-            owned(&task, who: "Claude · " + (owner?["title"]?.stringValue ?? ""), what: "Start agent", session: owner?["id"])
-        case "backlog.takeback":
-            task["claimedBy"] = .string("user")
-            task["ownerState"] = nil
-            owned(&task, who: "you", what: "took back")
-        case "backlog.release":
-            task["status"] = task["claimedFrom"] ?? .string("idea")
-            task["claimedBy"] = nil
-        case "backlog.done":
-            task["status"] = .string("done")
-            task["claimedBy"] = nil
-        case "backlog.close":
-            let note = task["note"]?.stringValue ?? ""
-            let line = "Won't do: " + (args["reason"]?.stringValue ?? "")
-            task["note"] = .string(note.isEmpty ? line : note + "\n\n" + line)
-            task["status"] = .string("wont_do")
-            task["claimedBy"] = nil
-        case _ where WaysFixture.commands.contains(command):
-            WaysFixture.change(command, &task)
-        default:
-            for key in ["title", "description", "priority", "status"] {
-                if let value = args[key] { task[key] = value }
-            }
-            if args["status"] != nil { task["claimedBy"] = nil }
-            if args["description"] != nil { task["descriptionHtml"] = nil }
-        }
-        task["updatedAt"] = Self.stamp(ago: 0)
-        tasks[index] = task
-        bump(task["id"])
-        publish("backlog.changed", ["workspace": .string(workspace), "id": task["id"] ?? .null, "kind": .string("updated")])
-        return .object(task)
-    }
-
-    private func staleSeen(_ args: JSONValue) -> Bool {
-        guard let seq = sequence(args["seen"]), let id = args["id"] else { return false }
-        return (taskRevs[id] ?? 0) > seq
-    }
-
-    private func sequence(_ cursor: JSONValue?) -> Int? {
-        guard let cursor = cursor?.stringValue, cursor.hasPrefix("\(cursorEpoch).") else { return nil }
-        return Int(cursor.dropFirst(cursorEpoch.count + 1))
-    }
-
-    private func bump(_ id: JSONValue?) {
-        taskSeq += 1
-        taskRevs[id ?? .null] = taskSeq
     }
 
     private func finishPrompt(_ session: String, text: String) {
@@ -1803,17 +1534,6 @@ actor FixtureServer {
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 publish("docs.opened", ["workspace": .string(workspace), "session": session, "path": .string("/Users/me/src/shop/docs/checkout-retries.md")])
-            }
-        }
-        let renameAfter = FixtureFlags.double(forKey: "renameAfter")
-        if renameAfter > 0, !renamed {
-            renamed = true
-            Task {
-                try? await Task.sleep(for: .seconds(renameAfter))
-                guard let index = tasks.firstIndex(where: { $0["id"] == .number(9) }) else { return }
-                tasks[index]["title"] = .string((tasks[index]["title"]?.stringValue ?? "") + " (renamed on the Mac)")
-                bump(tasks[index]["id"])
-                publish("backlog.changed", ["workspace": .string(workspace), "id": .number(9), "kind": .string("updated")])
             }
         }
         let asking = sessions.count > 1 ? sessions[1]["id"] ?? .null : .null

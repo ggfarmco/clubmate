@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"clubmate/pkg/cmdid"
@@ -27,19 +28,23 @@ const (
 	docsID         = "docs"
 	agentsPlugin   = "agents"
 	factoryPlugin  = "factory"
+	nvimPlugin     = "editor-nvim"
 	docGateCommand = cmdid.AgentsDocGate
 	queuedNote     = "queued: shown when this turn is reviewed"
 	unseenNote     = "queued: opens when the user selects your session"
+	closedNote     = "not shown: no open Clubmate app is there to show it"
 )
 
 var (
 	errGatedArg = errors.New("invalid_params: only the agents plugin sets gated")
+	errNoClient = errors.New("Clubmate is not open here, so the document was not shown")
 	errFromArg  = errors.New("invalid_params: only the Factory sets from, for a document that the user opens")
 )
 
 type docs struct {
 	h       *pluginsdk.Host
-	clock   clock
+	key     []byte
+	keyRead chan struct{}
 	uploads string
 	factory string
 	index   fileindex.Index
@@ -73,11 +78,6 @@ type readArgs struct {
 	Path string `json:"path"`
 }
 
-type openResult struct {
-	Path string `json:"path"`
-	Note string `json:"note,omitempty"`
-}
-
 type readResult struct {
 	Path  string `json:"path"`
 	Title string `json:"title"`
@@ -103,8 +103,8 @@ type openedEvent struct {
 	Path      string `json:"path"`
 }
 
-func newDocs(c clock, uploads string) *docs {
-	return &docs{clock: c, uploads: uploads, index: fileindex.New(), spaces: map[string]*space{}}
+func newDocs(uploads string) *docs {
+	return &docs{uploads: uploads, index: fileindex.New(), spaces: map[string]*space{}, keyRead: make(chan struct{})}
 }
 
 func main() {
@@ -112,16 +112,20 @@ func main() {
 	if dir := pluginsdk.StateDir(); dir != "" {
 		uploads = filepath.Join(filepath.Dir(dir), "agents", "uploads")
 	}
-	d := newDocs(realClock{}, uploads)
+	d := newDocs(uploads)
 	if uploads != "" {
 		d.factory = filepath.Join(filepath.Dir(pluginsdk.StateDir()), factoryPlugin)
 	}
-	pluginsdk.Main(pluginsdk.Plugin{Init: d.init, Command: d.command, UIEvent: d.uiEvent, BusEvent: d.busEvent, FSChanged: d.fsChanged})
+	pluginsdk.Main(pluginsdk.Plugin{Init: d.init, Command: d.command, BusEvent: d.busEvent, FSChanged: d.fsChanged})
 }
 
 func (d *docs) init(ctx context.Context, h *pluginsdk.Host) error {
 	d.h, d.cards.Host = h, h
 	d.revs.Store = h
+	d.addScreens(h)
+	if err := d.loadGrantKey(ctx, h); err != nil {
+		return err
+	}
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -162,15 +166,13 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 			return nil, err
 		}
 		return d.listCmd(ctx, h, cmd.WorkspaceID, args)
-	case "docs.close":
-		return nil, d.close(ctx, h, cmd.WorkspaceID)
 	}
 	return nil, fmt.Errorf("unknown command %q", cmd.ID)
 }
 
-func (d *docs) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+func (d *docs) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	if ev.Topic != contract.TopicWorkspaceDeleted {
-		d.cardsEvent(ctx, h, ev)
+		d.cardsEvent(ctx, ev)
 		return
 	}
 	var p contract.WorkspaceDeleted
@@ -189,7 +191,7 @@ func (d *docs) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plu
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	logError("unwatch "+p.Workspace, d.unwatch(ctx, h, s))
+	logError("unwatch "+p.Workspace, d.unwatch(ctx, s))
 }
 
 func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args openArgs) (any, error) {
@@ -211,41 +213,52 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 		if root = d.sharedBoard(path); root == "" {
 			return nil, errNotInWorkspace
 		}
+		if err := d.waitGrantKey(ctx); err != nil {
+			return nil, err
+		}
 	} else {
 		path = d.absolute(ws, sessions, session, path)
 	}
-	allow := d.scopeIn(ctx, ws, sessions, root)
-	abs, src, err := load(path, allow)
+	allow := within(root)
+	if root == "" {
+		allow = d.scope(ctx, ws, sessions)
+	}
+	abs, _, err := load(path, allow)
 	if err != nil {
 		return nil, err
-	}
-	if cmd.Viewer != "" {
-		return openResult{Path: abs}, nil
 	}
 	if note := d.queued(ctx, h, cmd, docsapi.GateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}); note != "" {
-		return openResult{Path: abs, Note: note}, nil
+		return docsapi.OpenReply{Path: abs, Note: note}, nil
 	}
-	s := d.space(ws.ID)
-	s.mu.Lock()
-	s.stack, s.root, s.from = []entry{{path: abs, anchor: anchor}}, root, args.From
-	s.prune()
-	err = d.ensureWatch(ctx, h, ws.ID, s)
-	if err == nil {
-		err = show(ctx, h, ws.ID, s.viewOf(src, nil, allow, d.cardsFor(h, ws.ID, root)))
-	}
-	s.mu.Unlock()
+	to := contract.ClientOpenParams{Place: contract.Place{Workspace: ws.ID, Route: routeDoc, Params: d.place(ws.ID, abs, anchor, args.From)}, Target: openTarget(ctx, cmd, args)}
+	shown, err := h.OpenPlace(ctx, to)
 	if err != nil {
 		return nil, err
 	}
-	logError("focus "+ws.ID, h.Focus(ctx, ws.ID, docsID, popupSlot))
+	out := docsapi.OpenReply{Path: abs, Delivered: &shown.Delivered}
+	if !shown.Delivered {
+		if !slices.Contains([]string{"", pluginsdk.ViaCore, pluginsdk.ViaRemote, agentsPlugin}, cmd.Via) {
+			return nil, errNoClient
+		}
+		out.Note = closedNote
+		return out, nil
+	}
 	if cmd.Agent || args.Gated != nil {
 		_, err := h.Publish(ctx, openedTopic, openedEvent{Workspace: ws.ID, Session: session, Path: abs})
 		logError("publish "+openedTopic, err)
 	}
-	if root == "" && !cmd.Agent && cmd.Caller == "" && args.Gated == nil {
+	if root == "" && !cmd.Agent && cmd.Caller == "" && args.Gated == nil && cmd.Viewer == "" {
 		d.shown(ctx, h, ws.ID, abs)
 	}
-	return openResult{Path: abs}, nil
+	return out, nil
+}
+
+func openTarget(ctx context.Context, cmd pluginsdk.CommandRun, args openArgs) string {
+	by, _ := pluginsdk.SubjectFrom(ctx)
+	if by.Kind == contract.KindApp && !cmd.Agent && args.Gated == nil && cmd.Via != nvimPlugin {
+		return ""
+	}
+	return contract.TargetLocal
 }
 
 func (d *docs) shown(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) {
@@ -269,12 +282,12 @@ func (d *docs) present(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 		return nil, err
 	}
 	if note := d.queued(ctx, h, cmd, docsapi.GateArgs{Session: cmd.Caller, For: session, Path: abs, Mode: "present", Title: args.Title}); note != "" {
-		return openResult{Path: abs, Note: note}, nil
+		return docsapi.OpenReply{Path: abs, Note: note}, nil
 	}
 	if _, err := h.Publish(ctx, docsapi.TopicPresented, docsapi.Presented{Workspace: ws.ID, Session: session, Path: abs, Title: args.Title}); err != nil {
 		return nil, err
 	}
-	return openResult{Path: abs}, nil
+	return docsapi.OpenReply{Path: abs}, nil
 }
 
 func (d *docs) queued(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args docsapi.GateArgs) string {
@@ -306,16 +319,12 @@ func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path st
 	if err != nil {
 		return nil, err
 	}
-	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID))
-	s := d.space(ws.ID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.read(abs)
-	st := s.track(abs)
-	if err := d.ensureWatch(ctx, h, ws.ID, s); err != nil {
+	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID), nil)
+	rev, err := d.reads(ctx, ws.ID, abs)
+	if err != nil {
 		return nil, err
 	}
-	return readResult{Path: abs, Title: doc.Title, HTML: doc.HTML, Rev: st.rev, Kind: kind}, nil
+	return readResult{Path: abs, Title: doc.Title, HTML: doc.HTML, Rev: rev, Kind: kind}, nil
 }
 
 func (d *docs) absolute(ws contract.Workspace, sessions sessionsFn, session, path string) string {
@@ -337,31 +346,6 @@ func (d *docs) joined(ws contract.Workspace, sessions sessionsFn, session, path 
 		return path
 	}
 	return filepath.Join(ws.Folders[0].Path, path)
-}
-
-func (d *docs) space(workspaceID string) *space {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	s, ok := d.spaces[workspaceID]
-	if !ok {
-		s = &space{docs: map[string]*docState{}, pending: map[string]bool{}}
-		d.spaces[workspaceID] = s
-	}
-	return s
-}
-
-func (d *docs) lookup(workspaceID string) *space {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.spaces[workspaceID]
-}
-
-func eventPath(ev pluginsdk.UIEvent) (string, error) {
-	var path string
-	if err := json.Unmarshal(ev.Value, &path); err != nil {
-		return "", fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	return path, nil
 }
 
 func logError(what string, err error) {

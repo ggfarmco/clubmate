@@ -7,6 +7,8 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/internal/sdui"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 )
 
@@ -39,6 +41,17 @@ type subscriptionEntry struct {
 	stop     func()
 	done     chan struct{}
 	finished chan struct{}
+}
+
+type openScreen struct {
+	sub *sdui.ScreenSub
+	at  contract.Place
+}
+
+type liveScreen struct {
+	sub    *sdui.LiveSub
+	at     contract.Place
+	hidden bool
 }
 
 type subscriptionsKey struct{}
@@ -74,6 +87,41 @@ func (r *subscriptions) addValue(kind string, value any, limit int, stop func(),
 		forward(sid, e.done)
 	})
 	return sid, nil
+}
+
+func (r *subscriptions) places() []contract.Place {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []contract.Place
+	for _, e := range r.entries {
+		switch shown := e.value.(type) {
+		case openScreen:
+			out = append(out, shown.at)
+		case liveScreen:
+			if !shown.hidden {
+				out = append(out, shown.at)
+			}
+		}
+	}
+	return out
+}
+
+func (r *subscriptions) screen(sid string) (*sdui.ScreenSub, error) {
+	value, _ := r.value(kindScreen, sid)
+	shown, ok := value.(openScreen)
+	if !ok {
+		return nil, errUnknownSubscription
+	}
+	return shown.sub, nil
+}
+
+func (r *subscriptions) live(sid string) (*sdui.LiveSub, error) {
+	value, _ := r.value(kindScreen, sid)
+	shown, ok := value.(liveScreen)
+	if !ok {
+		return nil, errUnknownSubscription
+	}
+	return shown.sub, nil
 }
 
 func (r *subscriptions) value(kind, sid string) (any, bool) {

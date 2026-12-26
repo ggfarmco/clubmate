@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,9 +20,6 @@ import (
 )
 
 const (
-	sidebarSlot  = "terminals.sidebar"
-	mainSlot     = "terminals.main"
-	sectionID    = "terminals"
 	titlePrefix  = "Terminal "
 	refreshEvery = 2 * time.Second
 	offerLabel   = "Show the terminal “%s”"
@@ -35,6 +31,7 @@ var (
 	errUserOnly      = errors.New("command is user-only")
 	errEmptyTitle    = errors.New("empty title")
 	errOnceCommand   = errors.New("once needs command")
+	errNoTerminal    = errors.New("invalid_params: name the terminal by its id")
 )
 
 type closeArgs struct {
@@ -65,26 +62,25 @@ type app struct {
 	mu        sync.Mutex
 	known     map[string]string
 	seen      map[string]time.Time
-	rendered  map[string]views
 	records   map[string]record
 	published map[string][]contract.TerminalInstance
-	front     map[string]map[string]bool
 	clock     int64
-}
 
-type views struct {
-	sidebar sdui.Node
-	main    sdui.Node
-	running bool
+	viewMu sync.Mutex
+	views  map[string][]terminal
 }
 
 func main() {
-	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, rendered: map[string]views{},
-		records: map[string]record{}, published: map[string][]contract.TerminalInstance{}, front: map[string]map[string]bool{}}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent})
+	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, records: map[string]record{},
+		published: map[string][]contract.TerminalInstance{}, views: map[string][]terminal{}}
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	a.addRoutes(h)
+	if err := h.StorageDeletePrefix(ctx, "selected/"); err != nil {
+		return err
+	}
 	ready, err := h.Publish(ctx, "terminals.ready", nil)
 	if err != nil {
 		return err
@@ -93,13 +89,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	for _, p := range workspaces {
-		if _, err := a.closeEnded(ctx, h, p.ID); err != nil {
-			fmt.Fprintln(os.Stderr, "terminals: close ended:", err)
-		}
-		if err := a.render(ctx, h, p.ID); err != nil {
+		err := a.change(ctx, h, p.ID, func() error {
+			_, err := a.closeEnded(ctx, h, p.ID)
+			pluginsdk.LogError("terminals", "close ended", err)
+			return nil
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -109,52 +105,28 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, "session.*", ready.Seq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, contract.TopicUIScreen, ready.Seq); err != nil {
-		return err
-	}
 	go pluginsdk.Every(ctx, refreshEvery, func() { a.refresh(ctx, h) })
 	return nil
 }
 
 func (a *app) refresh(ctx context.Context, h *pluginsdk.Host) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	for _, workspaceID := range a.polled() {
-		if err := a.renderChanged(ctx, h, workspaceID, true); err != nil && ctx.Err() == nil {
+		if err := a.change(ctx, h, workspaceID, func() error { return nil }); err != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "terminals: refresh:", err)
 		}
 	}
 }
 
 func (a *app) polled() []string {
+	a.viewMu.Lock()
+	defer a.viewMu.Unlock()
 	var ids []string
-	for workspaceID, v := range a.rendered {
-		if v.running {
+	for workspaceID, list := range a.views {
+		if slices.ContainsFunc(list, func(t terminal) bool { return t.State == contract.SessionStateRunning }) {
 			ids = append(ids, workspaceID)
 		}
 	}
 	return ids
-}
-
-func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Agent || ev.Caller != "" {
-		return nil, fmt.Errorf("%w: ui event %s", errUserOnly, ev.Action)
-	}
-	switch ev.Action {
-	case "new":
-		if _, _, err := a.add(ctx, h, ev.WorkspaceID, newArgs{}, true, userOwner()); err != nil {
-			return nil, err
-		}
-		return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, mainSlot)
-	case "restart":
-		return nil, a.restartSelected(ctx, h, ev.WorkspaceID)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.act(ctx, h, ev); err != nil {
-		return nil, err
-	}
-	return nil, a.render(ctx, h, ev.WorkspaceID)
 }
 
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -162,6 +134,9 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		var args closeArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("terminals.busy args: %w", err)
+		}
+		if args.SessionID == "" {
+			return nil, errNoTerminal
 		}
 		a.mu.Lock()
 		id, err := a.sessionOf(ctx, h, cmd.WorkspaceID, args.SessionID)
@@ -176,28 +151,18 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.newCommand(ctx, h, cmd)
 	case cmdid.TerminalsRename, cmdid.TerminalsRestart:
 		return nil, a.userCommand(ctx, h, cmd)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	switch cmd.ID {
 	case instancesTopic:
+		a.mu.Lock()
+		defer a.mu.Unlock()
 		return a.listInstances(ctx, h, cmd.WorkspaceID)
 	case "terminals.close":
 		var args closeArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("terminals.close args: %w", err)
 		}
-		id, err := a.sessionOf(ctx, h, cmd.WorkspaceID, args.SessionID)
-		if err != nil {
-			return nil, err
-		}
-		if err := a.closeSession(ctx, h, cmd.WorkspaceID, id); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, fmt.Errorf("%w: command %q", errUnknownAction, cmd.ID)
+		return nil, a.close(ctx, h, cmd.WorkspaceID, args.SessionID)
 	}
-	return nil, a.render(ctx, h, cmd.WorkspaceID)
+	return nil, fmt.Errorf("%w: command %q", errUnknownAction, cmd.ID)
 }
 
 func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -224,7 +189,11 @@ func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.C
 		return nil, err
 	}
 	if !quiet {
-		return created, h.FocusNode(ctx, cmd.WorkspaceID, sectionID, mainSlot, created.ID)
+		_, err := h.OpenPlace(ctx, contract.ClientOpenParams{Place: contract.Place{Workspace: cmd.WorkspaceID, Route: routeTerminal, Params: sdui.Params{paramID: created.ID}}})
+		if err != nil {
+			return nil, fmt.Errorf("terminal %s runs, but it was not shown: %w", created.ID, err)
+		}
+		return created, nil
 	}
 	if cmd.Caller == "" {
 		return created, nil
@@ -239,45 +208,41 @@ func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.C
 	return created, nil
 }
 
-func (a *app) add(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool, own owner) (newResult, string, error) {
+func (a *app) add(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool, own owner) (created newResult, title string, err error) {
 	env := own.env(ctx, h, workspaceID)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	created, title, err := a.create(ctx, h, workspaceID, args, show, own, env)
-	if err != nil {
-		return newResult{}, "", err
-	}
-	return created, title, a.render(ctx, h, workspaceID)
+	err = a.change(ctx, h, workspaceID, func() (err error) {
+		created, title, err = a.create(ctx, h, workspaceID, args, show, own, env)
+		return err
+	})
+	return created, title, err
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if ev.Topic == contract.TopicUIScreen {
-		a.screen(ctx, h, ev)
-		return
-	}
 	workspaceID, err := a.eventWorkspace(ev)
+	a.mu.Unlock()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "terminals:", ev.Topic, err)
 		return
 	}
-	if ev.Topic == contract.TopicSessionRemoved {
-		var gone contract.SessionGone
-		if err := json.Unmarshal(ev.Payload, &gone); err == nil && workspaceID != "" {
-			if err := a.dropRecord(ctx, h, gone.ID); err != nil {
-				fmt.Fprintln(os.Stderr, "terminals: forget:", err)
-			}
-		}
-	}
 	if workspaceID == "" {
 		return
 	}
-	if ev.Topic == contract.TopicSessionExited {
-		a.leaveEnded(ctx, h, workspaceID)
-	}
-	if err := a.render(ctx, h, workspaceID); err != nil {
-		fmt.Fprintln(os.Stderr, "terminals: render:", err)
+	err = a.change(ctx, h, workspaceID, func() error {
+		switch ev.Topic {
+		case contract.TopicSessionRemoved:
+			var gone contract.SessionGone
+			if err := json.Unmarshal(ev.Payload, &gone); err != nil {
+				return err
+			}
+			pluginsdk.LogError("terminals", "forget", a.dropRecord(ctx, h, gone.ID))
+		case contract.TopicSessionExited:
+			a.leaveEnded(ctx, h, workspaceID)
+		}
+		return nil
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "terminals:", ev.Topic, err)
 	}
 }
 
@@ -293,21 +258,6 @@ func (a *app) leaveEnded(ctx context.Context, h *pluginsdk.Host, workspaceID str
 	}
 }
 
-func (a *app) screen(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.Event) {
-	var screen contract.UIScreen
-	if err := json.Unmarshal(ev.Payload, &screen); err != nil {
-		fmt.Fprintln(os.Stderr, "terminals:", ev.Topic, err)
-		return
-	}
-	changed, err := a.used(ctx, h, screen)
-	if err == nil && changed {
-		err = a.render(ctx, h, screen.Workspace)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "terminals: screen:", err)
-	}
-}
-
 func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 	switch ev.Topic {
 	case contract.TopicWorkspaceCreated:
@@ -317,9 +267,10 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 	case contract.TopicWorkspaceDeleted:
 		var deleted contract.WorkspaceDeleted
 		err := json.Unmarshal(ev.Payload, &deleted)
-		delete(a.rendered, deleted.Workspace)
 		delete(a.published, deleted.Workspace)
-		delete(a.front, deleted.Workspace)
+		a.viewMu.Lock()
+		delete(a.views, deleted.Workspace)
+		a.viewMu.Unlock()
 		return "", err
 	case contract.TopicSessionExited:
 		var exited contract.SessionExited
@@ -336,24 +287,6 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 		return a.known[gone.ID], err
 	}
 	return "", nil
-}
-
-func (a *app) act(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
-	switch ev.Action {
-	case "select":
-		var id string
-		if err := json.Unmarshal(ev.Value, &id); err != nil {
-			return fmt.Errorf("select value: %w", err)
-		}
-		return h.StorageSet(ctx, selectedKey(ev.WorkspaceID), id)
-	case "close":
-		selected, err := a.selected(ctx, h, ev.WorkspaceID)
-		if err != nil {
-			return err
-		}
-		return a.closeSession(ctx, h, ev.WorkspaceID, selected)
-	}
-	return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
 func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool, own owner, env []string) (newResult, string, error) {
@@ -380,34 +313,13 @@ func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string,
 	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
 		return newResult{}, "", err
 	}
-	created := newResult{Session: s.ID, ID: r.ID}
-	if !show {
-		return created, title, nil
-	}
-	return created, title, h.StorageSet(ctx, selectedKey(workspaceID), s.ID)
+	return newResult{Session: s.ID, ID: r.ID}, title, nil
 }
 
-func (a *app) restartSelected(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
-	a.mu.Lock()
-	selected, err := a.selected(ctx, h, workspaceID)
-	a.mu.Unlock()
-	if err != nil {
-		return err
+func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID, id string, endedOnly bool) error {
+	if id == "" {
+		return errNoTerminal
 	}
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
-	if err != nil {
-		return err
-	}
-	ended := func(s pluginsdk.Session) bool {
-		return s.ID == selected && s.State != contract.SessionStateRunning
-	}
-	if !slices.ContainsFunc(sessions, ended) {
-		return nil
-	}
-	return a.restart(ctx, h, workspaceID, selected)
-}
-
-func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
 	a.mu.Lock()
 	_, r, ok, err := a.find(ctx, h, workspaceID, id)
 	a.mu.Unlock()
@@ -419,27 +331,23 @@ func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID, id st
 	}
 	own := r.owner()
 	env := own.env(ctx, h, workspaceID)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	old, r, ok, err := a.find(ctx, h, workspaceID, r.ID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("%w: %q", errUnknownTerminal, id)
-	}
-	r.Caller, r.Opener, r.Once = own.caller, own.opener, false
-	if err := a.replace(ctx, h, workspaceID, old, r, env); err != nil {
-		return err
-	}
-	return a.render(ctx, h, workspaceID)
+	return a.change(ctx, h, workspaceID, func() error {
+		old, r, ok, err := a.find(ctx, h, workspaceID, r.ID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w: %q", errUnknownTerminal, id)
+		}
+		if endedOnly && old.State == contract.SessionStateRunning {
+			return nil
+		}
+		r.Caller, r.Opener, r.Once = own.caller, own.opener, false
+		return a.replace(ctx, h, workspaceID, old, r, env)
+	})
 }
 
 func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, old pluginsdk.Session, r record, env []string) error {
-	selected, err := a.selected(ctx, h, workspaceID)
-	if err != nil {
-		return err
-	}
 	s, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil, env)
 	if err != nil {
 		return err
@@ -447,12 +355,20 @@ func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
 		return err
 	}
-	if old.ID == selected {
-		if err := h.StorageSet(ctx, selectedKey(workspaceID), s.ID); err != nil {
+	return a.removeSession(ctx, h, old)
+}
+
+func (a *app) close(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
+	if id == "" {
+		return errNoTerminal
+	}
+	return a.change(ctx, h, workspaceID, func() error {
+		session, err := a.sessionOf(ctx, h, workspaceID, id)
+		if err != nil {
 			return err
 		}
-	}
-	return a.removeSession(ctx, h, old)
+		return a.closeSession(ctx, h, workspaceID, session)
+	})
 }
 
 func (a *app) closeSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
@@ -464,19 +380,7 @@ func (a *app) closeSession(ctx context.Context, h *pluginsdk.Host, workspaceID, 
 	if idx < 0 {
 		return nil
 	}
-	if err := a.removeSession(ctx, h, sessions[idx]); err != nil {
-		return err
-	}
-	selected, err := a.selected(ctx, h, workspaceID)
-	if err != nil || selected != id {
-		return err
-	}
-	rest := slices.Delete(slices.Clone(sessions), idx, idx+1)
-	next := ""
-	if len(rest) > 0 {
-		next = rest[0].ID
-	}
-	return h.StorageSet(ctx, selectedKey(workspaceID), next)
+	return a.removeSession(ctx, h, sessions[idx])
 }
 
 func (a *app) removeSession(ctx context.Context, h *pluginsdk.Host, s pluginsdk.Session) error {
@@ -508,48 +412,70 @@ func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, 
 	return s, nil
 }
 
-func (a *app) render(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
-	return a.renderChanged(ctx, h, workspaceID, false)
+func (a *app) change(ctx context.Context, h *pluginsdk.Host, workspaceID string, act func() error) error {
+	if err := a.changeLocked(ctx, h, workspaceID, act); err != nil {
+		return err
+	}
+	return a.redraw(ctx, h, workspaceID)
 }
 
-func (a *app) renderChanged(ctx context.Context, h *pluginsdk.Host, workspaceID string, changedOnly bool) error {
+func (a *app) changeLocked(ctx context.Context, h *pluginsdk.Host, workspaceID string, act func() error) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := act(); err != nil {
+		return err
+	}
+	_, err := a.load(ctx, h, workspaceID)
+	return err
+}
+
+func (a *app) redraw(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
+	return errors.Join(h.Invalidate(ctx, workspaceID, routeList, nil), h.Invalidate(ctx, workspaceID, routeTerminal, nil))
+}
+
+func (a *app) load(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]terminal, error) {
 	sessions, err := h.ListSessions(ctx, workspaceID, true)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	selected, err := a.selected(ctx, h, workspaceID)
-	if err != nil {
-		return err
-	}
-	terminals := make([]terminal, 0, len(sessions))
+	list := make([]terminal, 0, len(sessions))
 	for _, s := range sessions {
 		a.known[s.ID] = workspaceID
 		r, err := a.record(ctx, h, workspaceID, s)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		terminals = append(terminals, terminal{ID: s.ID, Activity: contract.ActivityID(h.PluginID(), r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt})
+		t := terminal{ID: r.ID, Session: s.ID, Activity: contract.ActivityID(h.PluginID(), r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt}
+		if s.BellAt != nil {
+			t.BellAt = s.BellAt.UnixMicro()
+		}
+		if t.Bell, err = a.unseenBell(ctx, h, s); err != nil {
+			return nil, err
+		}
+		list = append(list, t)
 	}
 	if err := a.publish(ctx, h, workspaceID, sessions); err != nil {
-		return err
+		return nil, err
 	}
-	resolved := resolveSelection(terminals, selected)
-	if resolved != selected {
-		if err := a.persistSelection(ctx, h, workspaceID, resolved); err != nil {
-			return err
-		}
-		selected = resolved
-	}
-	for i, s := range sessions {
-		if terminals[i].Bell, err = a.unseenBell(ctx, h, s, s.ID == selected); err != nil {
-			return err
-		}
-	}
-	running := slices.ContainsFunc(terminals, func(t terminal) bool { return t.State == contract.SessionStateRunning })
-	return a.show(ctx, h, workspaceID, views{sidebar: sidebarView(terminals, selected, time.Now()), main: mainView(terminals, selected), running: running}, changedOnly)
+	a.viewMu.Lock()
+	defer a.viewMu.Unlock()
+	a.views[workspaceID] = list
+	return list, nil
 }
 
-func (a *app) unseenBell(ctx context.Context, h *pluginsdk.Host, s pluginsdk.Session, selected bool) (bool, error) {
+func (a *app) terminals(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]terminal, error) {
+	a.viewMu.Lock()
+	list, ok := a.views[workspaceID]
+	a.viewMu.Unlock()
+	if ok {
+		return list, nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.load(ctx, h, workspaceID)
+}
+
+func (a *app) unseenBell(ctx context.Context, h *pluginsdk.Host, s pluginsdk.Session) (bool, error) {
 	if s.BellAt == nil {
 		return false, nil
 	}
@@ -560,46 +486,27 @@ func (a *app) unseenBell(ctx context.Context, h *pluginsdk.Host, s pluginsdk.Ses
 		}
 		a.seen[s.ID] = seen
 	}
-	if !s.BellAt.After(seen) {
-		return false, nil
-	}
-	if !selected {
-		return true, nil
-	}
-	a.seen[s.ID] = *s.BellAt
-	return false, h.StorageSet(ctx, bellKey(s.ID), *s.BellAt)
+	return s.BellAt.After(seen), nil
 }
 
-func (a *app) show(ctx context.Context, h *pluginsdk.Host, workspaceID string, v views, changedOnly bool) error {
-	last, ok := a.rendered[workspaceID]
-	ok = ok && changedOnly
-	if !ok || !reflect.DeepEqual(last.sidebar, v.sidebar) {
-		if _, err := h.Render(ctx, workspaceID, sidebarSlot, v.sidebar); err != nil {
+func (a *app) looked(ctx context.Context, h *pluginsdk.Host, workspaceID, id string, bell int64) error {
+	return a.change(ctx, h, workspaceID, func() error {
+		s, r, ok, err := a.find(ctx, h, workspaceID, id)
+		if err != nil {
 			return err
 		}
-		last.sidebar = v.sidebar
-		a.rendered[workspaceID] = last
-	}
-	if !ok || !reflect.DeepEqual(last.main, v.main) {
-		if _, err := h.Render(ctx, workspaceID, mainSlot, v.main); err != nil {
-			return err
+		if !ok {
+			return fmt.Errorf("%w: %q", errUnknownTerminal, id)
 		}
-	}
-	a.rendered[workspaceID] = v
-	return nil
-}
-
-func (a *app) persistSelection(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
-	if id == "" {
-		return h.StorageDelete(ctx, selectedKey(workspaceID))
-	}
-	return h.StorageSet(ctx, selectedKey(workspaceID), id)
-}
-
-func (a *app) selected(ctx context.Context, h *pluginsdk.Host, workspaceID string) (string, error) {
-	var id string
-	_, err := h.StorageGet(ctx, selectedKey(workspaceID), &id)
-	return id, err
+		if s.BellAt != nil && s.BellAt.UnixMicro() <= bell {
+			if err := h.StorageSet(ctx, bellKey(s.ID), *s.BellAt); err != nil {
+				return err
+			}
+			a.seen[s.ID] = *s.BellAt
+		}
+		r.LastUsed = a.stamp()
+		return a.saveRecord(ctx, h, s.ID, r)
+	})
 }
 
 func busy(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) (busyResult, error) {
@@ -656,10 +563,6 @@ func maxNumber(sessions []pluginsdk.Session) int {
 		}
 	}
 	return highest
-}
-
-func selectedKey(workspaceID string) string {
-	return "selected/" + workspaceID
 }
 
 func bellKey(sessionID string) string {

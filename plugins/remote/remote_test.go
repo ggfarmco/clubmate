@@ -76,7 +76,6 @@ type fakeBackend struct {
 	reports     []contract.PhoneReport
 	reportErr   error
 	commands    []commandInfo
-	ui2         fakeUI2
 }
 
 type runCall struct {
@@ -122,7 +121,7 @@ func TestCommandRunsOnlyRemoteCommands(t *testing.T) {
 	_, ok := f.call(t, token, "command", map[string]any{"id": "agents.sessions", "workspace": "prj_1", "args": map[string]any{"x": 1}})
 	_, denied := f.call(t, token, "command", map[string]any{"id": "agents.delete", "workspace": "prj_1"})
 
-	assert.JSONEq(t, `{"computer":{"id":"cmp","name":"Mac","colour":"","model":"laptop"},"version":"1.2.3","commands":["agents.sessions"],"topics":["agents.changed","agents.usage","awake.changed","backlog.changed","docs.changed","docs.opened","factory.board.changed","notify.posted","plugin.changed","remote.identity","voice.changed","voice.conversation-changed","voice.settings-changed"],"ui":true,"requests":true,"reports":true,"rename":true,"ui2":{"v":2,"routes":[{"id":"cron.jobs","plugin":"cron","scope":"workspace"}]}}`, string(hello.Result))
+	assert.JSONEq(t, `{"computer":{"id":"cmp","name":"Mac","colour":"","model":"laptop"},"version":"1.2.3","commands":["agents.sessions"],"topics":["agents.changed","agents.usage","awake.changed","backlog.changed","docs.changed","docs.opened","factory.board.changed","notify.posted","plugin.changed","remote.identity","voice.changed","voice.conversation-changed","voice.settings-changed"],"ui":true,"requests":true,"reports":true,"rename":true}`, string(hello.Result))
 	assert.JSONEq(t, `{"ran":"agents.sessions"}`, string(ok.Result))
 	assert.Equal(t, []runCall{{id: "agents.sessions", workspace: "prj_1", args: `{"x":1}`}}, f.backend.calls())
 	assert.Equal(t, codeNotAllowed, denied.Error.Code)
@@ -136,7 +135,7 @@ func newFixture(t *testing.T) *fixture {
 		devices:  newDeviceStore(f.kv, f.clock.Now),
 		pairing:  newPairing(f.clock.Now),
 		hub:      newHub(func() {}),
-		identity: &identity{kv: f.kv, publish: f.topics.add, system: "Mac", comp: computer{ID: "cmp", Name: "Mac"}},
+		identity: &identity{kv: f.kv, rename: func(context.Context, string) (contract.Computer, error) { return contract.Computer{ID: "cmp"}, nil }, publish: f.topics.add, system: "Mac", comp: computer{ID: "cmp", Name: "Mac"}},
 		relay:    newRelayClient(f.kv, http.DefaultClient),
 		requests: newRequestLog(f.kv, f.clock.Now),
 		presence: fixedPresence(false),
@@ -341,6 +340,14 @@ func (b *fakeBackend) ForgetViewer(_ context.Context, viewer string, pairing int
 func (b *fakeBackend) PairViewer(_ context.Context, viewer string, pairing int64) error {
 	return b.noteViewer("pair", viewer, pairing, b.pairErr)
 }
+
+func (b *fakeBackend) Grant(context.Context, string) (string, error) { return "ticket", nil }
+
+func (b *fakeBackend) PinDevice(_ context.Context, _ string, key []byte) ([]byte, error) {
+	return key, nil
+}
+
+func (b *fakeBackend) ForgetDevice(context.Context, string) error { return nil }
 
 func (b *fakeBackend) noteViewer(call, viewer string, pairing int64, err error) error {
 	b.mu.Lock()

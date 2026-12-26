@@ -14,9 +14,11 @@ final class SessionRegistry {
     private let decideIn: @MainActor (String) -> Void
     private let openMoved: @MainActor (String, MovedPlace, Bool) -> Void
     private let voiceSounds: @MainActor () -> Bool
+    private let screens: @MainActor (String) -> WorkspaceScreens?
     private var sessions: [String: WorkspaceSession] = [:]
+    private var following: Task<Void, Never>?
 
-    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, openPluginSettings: @escaping @MainActor (String) -> Void = { _ in }, decideIn: @escaping @MainActor (String) -> Void = { _ in }, openMoved: @escaping @MainActor (String, MovedPlace, Bool) -> Void = { _, _, _ in }, voiceSounds: @escaping @MainActor () -> Bool = { true }, workspace: @escaping @MainActor (String) -> Workspace?) {
+    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, openPluginSettings: @escaping @MainActor (String) -> Void = { _ in }, decideIn: @escaping @MainActor (String) -> Void = { _ in }, openMoved: @escaping @MainActor (String, MovedPlace, Bool) -> Void = { _, _, _ in }, voiceSounds: @escaping @MainActor () -> Bool = { true }, screens: @escaping @MainActor (String) -> WorkspaceScreens? = { _ in nil }, workspace: @escaping @MainActor (String) -> Workspace?) {
         self.supervisor = supervisor
         self.settings = settings
         self.launchCache = launchCache
@@ -25,6 +27,7 @@ final class SessionRegistry {
         self.decideIn = decideIn
         self.openMoved = openMoved
         self.voiceSounds = voiceSounds
+        self.screens = screens
         self.workspace = workspace
     }
 
@@ -46,9 +49,20 @@ final class SessionRegistry {
         }
         for (workspace, session) in sessions where SurfaceDeckPolicy.shouldCloseDeck(workspace: workspace, layout: layout) {
             sessions[workspace] = nil
+            session.screens?.isOpen = false
             session.deck.closeAll()
             Task { await session.close() }
         }
+        front(layout)
+        guard following == nil else { return }
+        following = Task { [weak self] in
+            for await _ in Observations({ layout.windows.map(\.active) }) { self?.front(layout) }
+        }
+    }
+
+    private func front(_ layout: WindowLayout) {
+        let shown = Set(layout.windows.compactMap(\.active))
+        for (workspace, session) in sessions { session.screens?.isFront = shown.contains(workspace) }
     }
 
     func adopt(_ client: CoreClient) {
@@ -58,8 +72,9 @@ final class SessionRegistry {
     }
 
     private func open(_ workspaceID: String) {
-        let session = WorkspaceSession(workspaceID: workspaceID, launchRecord: launchCache.record(workspaceID), voiceSounds: voiceSounds) { [workspace] in workspace(workspaceID) }
+        let session = WorkspaceSession(workspaceID: workspaceID, launchRecord: launchCache.record(workspaceID), voiceSounds: voiceSounds, screens: { [screens] in screens(workspaceID) }) { [workspace] in workspace(workspaceID) }
         sessions[workspaceID] = session
+        session.screens?.isOpen = true
         if let client = supervisor.client { adopt(session, client) }
     }
 

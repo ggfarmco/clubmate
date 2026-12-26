@@ -14,6 +14,14 @@ import (
 	"clubmate/pkg/contract"
 )
 
+func (s *Server) dropMoved(adapter *sdui.Adapter, routes *sdui.Routes) {
+	ctx, cancel := context.WithTimeout(context.Background(), lifecycleTimeout)
+	defer cancel()
+	if err := adapter.DropMoved(ctx, routes); err != nil {
+		s.logger.Warn("delete the choices of moved sections", "err", err)
+	}
+}
+
 func (s *Server) keepLegacy(adapter *sdui.Adapter) {
 	if !adapter.Active() {
 		return

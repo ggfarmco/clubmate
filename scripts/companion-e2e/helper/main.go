@@ -92,6 +92,7 @@ func main() {
 	mux.HandleFunc("POST /v1/reports", h.receiveReport)
 	mux.HandleFunc("GET /reports", h.listReports)
 	mux.HandleFunc("DELETE /pushes", h.clearPushes)
+	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.Handle("/v1/mac/", h.tunnel(tunnel.Handler()))
 	mux.Handle("/v1/d/", h.tunnel(tunnel.Handler()))
 	mux.HandleFunc("GET /relay/log", h.relayLog)
@@ -117,6 +118,9 @@ func (h *helper) call(ctx context.Context, method string, params any) (json.RawM
 		return nil, err
 	}
 	defer c.Close()
+	if err := c.SignIn(ctx); err != nil {
+		return nil, err
+	}
 	var out json.RawMessage
 	err = c.Call(ctx, method, params, &out)
 	return out, err
@@ -261,6 +265,9 @@ func (h *helper) openMac(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), callTimeout)
 	defer cancel()
 	c, err := rpc.Dial(context.WithoutCancel(r.Context()), h.socket)
+	if err == nil {
+		err = c.SignIn(ctx)
+	}
 	if err == nil {
 		err = c.Call(ctx, "ui.subscribe", map[string]any{"workspaceId": h.workspace}, nil)
 	}

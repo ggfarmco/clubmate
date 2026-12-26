@@ -6,8 +6,6 @@ extension WorkspaceUIStore {
     static let recentsKey = "recents"
     static let recentCommandsKey = "recentCommands"
     static let docShownTopic = "docs.shown"
-    private static let docPopup = "docs.popup"
-    private static let docNode = "doc"
     private static let keptCommands = 4
 
     func makePaletteNames() -> PaletteNames {
@@ -59,8 +57,7 @@ extension WorkspaceUIStore {
         recentCommands = Array(([entry] + recentCommands.filter { $0 != entry }).prefix(Self.keptCommands))
     }
 
-    public func paletteContext(_ commands: [PaletteEntry]) -> PaletteContext {
-        let doc = slot(Self.docPopup)?.tree.firstNode(type: "document").flatMap { $0.id == Self.docNode ? $0.string("path") : nil }
+    public func paletteContext(_ commands: [PaletteEntry], doc: String?) -> PaletteContext {
         let onScreen = [RecentThings.thing(of: activity), doc.map(PaletteThing.doc)].compactMap(\.self)
         return PaletteContext(commands: commands, lastCommands: recentCommands, recents: recents, onScreen: Set(onScreen), kinds: paletteKinds)
     }

@@ -32,7 +32,6 @@ type Hosted interface {
 	On(ctx context.Context) (bool, error)
 	Link(ctx context.Context, workspace, worktree string) (links.Link, error)
 	Reveal(ctx context.Context, link links.Link) error
-	Shown(ctx context.Context, workspace string) (root string, err error)
 }
 
 type Tools interface {
@@ -46,6 +45,7 @@ type Tools interface {
 type Host interface {
 	Store
 	Screen
+	StorageDeletePrefix(ctx context.Context, prefix string) error
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	RunCommand(ctx context.Context, id, workspaceID string, args, out any) error
 }

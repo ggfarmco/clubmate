@@ -139,3 +139,15 @@ func TestConcurrentWritersKeepBothCommits(t *testing.T) {
 	assert.Len(t, pagesMeta(t, p.Dir), 20)
 	git(t, p.Dir, "fsck", "--no-progress")
 }
+
+func TestWriteKeepsUnreadableMeta(t *testing.T) {
+	dir := tempDir(t)
+	git(t, dir, "init", "-q")
+	s := Open(wikiroot.Project{Dir: dir, Checkout: dir}, time.Now)
+	writeFile(t, filepath.Join(dir, metaFile), "{broken")
+	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", By: "x"})
+	require.NoError(t, err)
+	kept, err := os.ReadFile(filepath.Join(dir, metaFile+".corrupt"))
+	require.NoError(t, err)
+	assert.Equal(t, "{broken", string(kept))
+}

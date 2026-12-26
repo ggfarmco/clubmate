@@ -198,11 +198,6 @@ extension SDUINode {
         return children.lazy.compactMap { $0.node(type: type, id: id) }.first
     }
 
-    public func firstNode(type: String) -> SDUINode? {
-        if self.type == type { return self }
-        return children.lazy.compactMap { $0.firstNode(type: type) }.first
-    }
-
     public var surfaceSessionID: String? {
         if type == "surface" { return string("sessionId") }
         return children.lazy.compactMap(\.surfaceSessionID).first

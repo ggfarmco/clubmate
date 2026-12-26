@@ -71,7 +71,7 @@ func post(t *testing.T, s *sends, ws string) error {
 	t.Helper()
 	_, sheet, ok := s.sheetOf(ws)
 	require.True(t, ok)
-	_, err := s.act(t.Context(), pluginsdk.UIEvent{WorkspaceID: ws, Action: actionSendCard, NodeID: sheet.id() + choicePost, Value: json.RawMessage(`{}`)})
+	_, err := s.act(t.Context(), pluginsdk.UIEvent{WorkspaceID: ws, Action: actionSendCard, NodeID: sheet.button(choicePost), Value: json.RawMessage(`{}`)})
 	return err
 }
 
@@ -113,8 +113,6 @@ func (w *world) MarkSent(_ context.Context, _ string, sent []sentComment, _ stri
 	}
 	return nil
 }
-
-func (w *world) FrontOf(string) (string, bool) { return "rv_one", true }
 
 func (w *world) About(context.Context, string, About) error { return nil }
 

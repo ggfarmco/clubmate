@@ -9,9 +9,16 @@
     "shortcuts": [
       {"keys": "cmd+return", "action": "Send review: opens the Send sheet for the review in Neovim's current tab, and in the sheet sends its open comments", "when": "a review tab with open comments is current in Neovim"}
     ],
+    "screens": [
+      {"id": "editor-nvim.list", "presentation": "root", "right": "owner", "needs": ["local"],
+       "actions": {"select": {"repeat": "safe"}, "quit": {}}},
+      {"id": "editor-nvim.pane", "params": ["root"], "parent": "editor-nvim.list", "detailOf": "editor-nvim.list", "right": "owner", "needs": ["local"],
+       "actions": {"start": {"repeat": "safe"}, "restart": {}, "send": {"repeat": "safe"}}}
+    ],
     "commands": [
       {
         "id": "editor-nvim.instances",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Neovim instances",
         "hidden": true,
         "agent": false,
@@ -19,23 +26,26 @@
       },
       {
         "id": "editor-nvim.start",
+        "right": "owner", "needs": ["local"],
         "title": "Start Neovim",
         "hidden": true,
         "agent": false,
         "timeout": 60,
-        "description": "Start the Neovim of root, or connect to it when it already runs, and return its {root, session, state}. Neovim never starts just because the workspace opens or a worktree is shown, and one that exits stays exited until this, restart or an opened file starts it.",
+        "description": "Start the Neovim of root, or connect to it when it already runs, and return its {root, session, state}. Refuses a root that is no longer there or is outside the workspace. Neovim never starts just because the workspace opens or a worktree is shown, and one that exits stays exited until this, restart or an opened file starts it.",
         "args": {
           "properties": {
-            "root": {"type": "string", "description": "Absolute directory inside a folder or a worktree of the workspace; empty means the shown root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME)."}
-          }
+            "root": {"type": "string", "description": "Absolute path of a worktree or folder of the workspace, not of a subfolder of a worktree (refused, the error names the right path); $HOME in a workspace with no folder."}
+          },
+          "required": ["root"]
         }
       },
       {
         "id": "editor-nvim.code-root",
+        "right": "owner", "needs": ["local"],
         "provides": ["editor.code-root"],
         "title": "Folder Code shows",
         "hidden": true,
-        "description": "The workspace folder of the shown root, and with folder makes that folder's own checkout home, which Neovim shows while the Neovim screen shows no nvim. Returns {folder, root}; folder is empty when the root is no folder's.",
+        "description": "The workspace folder of the worktree on the Mac's Neovim screen, and with folder makes that folder's own checkout home, which this command answers while the Neovim screen shows no nvim. Returns {folder, root}; folder is empty when the root is no folder's.",
         "args": {
           "properties": {
             "folder": {"type": "string", "description": "A folder of the workspace, as its path. Empty reads without moving."}
@@ -44,6 +54,7 @@
       },
       {
         "id": "editor-nvim.stop-root",
+        "right": "owner", "needs": ["local"],
         "title": "Stop worktree Neovim",
         "hidden": true,
         "agent": false,
@@ -60,12 +71,13 @@
       },
       {
         "id": "editor-nvim.close",
+        "right": "owner", "needs": ["local"],
         "title": "Quit worktree Neovim",
         "hidden": true,
         "agent": false,
         "timeout": 60,
         "description": "Quit the workspace's Neovim whose root is the given path (the Mac's Quit nvim). Unlike stop-root it does not mark the root: a later start, restart or opened file starts it again. Fails with unsaved buffers: <names> while that Neovim has modified buffers, unless force or save. Publishes editor-nvim.closed {workspace, root, activity} when it stopped a running Neovim.",
-        "details": "Quit the workspace's Neovim whose root is the given path; the Mac's Quit nvim (⌥⌘⌫, the nvim row's menu, ⌘K) calls it. Unlike editor-nvim.stop-root it does not mark the root as stopping, so a later start, restart or opened file starts Neovim there again; no release-root is needed. The root's activity goes to not started (not exited) and the main slot reads nvim is not running.\n\nArgs: root (absolute, required); force (discard unsaved buffers); save (run :wall first, then quit).\n\nReply: null. After it stopped a running Neovim it publishes the bus topic editor-nvim.closed {workspace, root, activity}: root is the Neovim's root and activity its activity id (editor-nvim:<root>). A root with no Neovim is no error and publishes nothing.\n\nRefusals: close: root must be absolute; unsaved buffers: <workspace-relative names> while that Neovim has modified buffers and neither force nor save is set (the Mac then asks Save All and Quit, Discard or Cancel); unsaved buffers: unknown (nvim not responding) when it does not answer; save all: <nvim error> when save is set and a write fails (a buffer with no file name, a read-only file), and Neovim keeps running; Neovim is busy, try again when the instance stays locked past its 55 s budget.",
+        "details": "Quit the workspace's Neovim whose root is the given path; the Mac's Quit nvim (⌥⌘⌫, the nvim row's menu, ⌘K) calls it. Unlike editor-nvim.stop-root it does not mark the root as stopping, so a later start, restart or opened file starts Neovim there again; no release-root is needed. The root's activity goes to not started (not exited) and its pane reads nvim is not running.\n\nArgs: root (absolute, required); force (discard unsaved buffers); save (run :wall first, then quit).\n\nReply: null. After it stopped a running Neovim it publishes the bus topic editor-nvim.closed {workspace, root, activity}: root is the Neovim's root and activity its activity id (editor-nvim:<root>). A root with no Neovim is no error and publishes nothing.\n\nRefusals: close: root must be absolute; unsaved buffers: <workspace-relative names> while that Neovim has modified buffers and neither force nor save is set (the Mac then asks Save All and Quit, Discard or Cancel); unsaved buffers: unknown (nvim not responding) when it does not answer; save all: <nvim error> when save is set and a write fails (a buffer with no file name, a read-only file), and Neovim keeps running; Neovim is busy, try again when the instance stays locked past its 55 s budget.",
         "args": {
           "properties": {
             "root": {"type": "string", "description": "Absolute root path of the Neovim, as listed in the workspace roots."},
@@ -77,6 +89,7 @@
       },
       {
         "id": "editor-nvim.unsaved",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Unsaved buffers",
         "hidden": true,
         "agent": false,
@@ -90,6 +103,7 @@
       },
       {
         "id": "editor-nvim.guard-switch",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Guard branch switch",
         "hidden": true,
         "agent": false,
@@ -104,6 +118,7 @@
       },
       {
         "id": "editor-nvim.release-root",
+        "right": "owner", "needs": ["local"],
         "title": "Release worktree Neovim",
         "hidden": true,
         "agent": false,
@@ -119,33 +134,51 @@
       },
       {
         "id": "editor-nvim.reveal",
+        "right": "owner", "needs": ["local"],
         "provides": ["editor.reveal"],
         "title": "Reveal file in Finder",
         "agent": true,
-        "description": "Reveal the file currently open in Neovim in Finder."
+        "description": "Reveal in Finder the file that is open in the Neovim of root.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute path of the worktree (or workspace folder) whose Neovim you mean, such as your own worktree."}
+          },
+          "required": ["root"]
+        }
       },
       {
         "id": "editor-nvim.terminal",
+        "right": "owner", "needs": ["local"],
         "title": "Open terminal here",
         "agent": true,
-        "description": "Open a new terminal in the directory of the file open in Neovim, or in the shown root (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME). Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it, and the reply is {session, offered: true}."
+        "description": "Open a new terminal in the directory of the file that is open in the Neovim of root, or in root itself when no file is open there. Called by an agent the terminal starts off screen, your transcript gets an offer card whose key shows it, and the reply is {session, offered: true}.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute path of the worktree (or workspace folder) whose Neovim you mean, such as your own worktree."}
+          },
+          "required": ["root"]
+        }
       },
       {
         "id": "editor-nvim.import-config",
+        "right": "owner", "needs": ["local"],
         "title": "Import ~/.config/nvim…",
         "agent": false,
         "description": "Start an agent session in the Agents section that reads ~/.config/nvim and moves the user's own keymaps, options, autocmds and plugins into Clubmate's Neovim user layer, following the bundled nvim guide; marks the import done, so Settings › Code and terminal drops its Neovim config row. Fails with no ~/.config/nvim to import when that directory is missing."
       },
       {
         "id": "editor-nvim.restart",
+        "right": "owner", "needs": ["local"],
         "title": "Restart Neovim",
         "agent": true,
         "destructive": true,
-        "description": "Restart every running Neovim of the workspace (one per worktree), and start the shown root's one (the worktree of the nvim on the Neovim screen, else home: a workspace folder that exists, else $HOME) when it is not running. Fails while file buffers in any of them have unsaved changes, or while a running Neovim does not answer (unsaved buffers: unknown), unless force is true.",
+        "description": "Restart the Neovim of root, or start it when it is not running. The Neovims of other worktrees go on. Fails while its file buffers have unsaved changes, or while it does not answer (unsaved buffers: unknown), unless force is true.",
         "args": {
           "properties": {
+            "root": {"type": "string", "description": "Absolute path of the worktree (or workspace folder) whose Neovim restarts, such as your own worktree."},
             "force": {"type": "boolean", "description": "Restart even with unsaved buffers, discarding their changes."}
-          }
+          },
+          "required": ["root"]
         }
       }
     ]

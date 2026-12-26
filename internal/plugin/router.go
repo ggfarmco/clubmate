@@ -97,6 +97,14 @@ func (r *Router) ScreenClosed(ctx context.Context, pluginID string, ev pubsdui.S
 	return r.notify(ctx, pluginID, "ui.screen.closed", ev)
 }
 
+func (r *Router) ScreenCall(ctx context.Context, pluginID, method string, params json.RawMessage) (json.RawMessage, error) {
+	return r.route(ctx, pluginID, method, params, r.scale(routeTimeout))
+}
+
+func (r *Router) ScreenLeft(ctx context.Context, pluginID, view string) error {
+	return r.notify(ctx, pluginID, pubsdui.MethodViewClose, pubsdui.ViewRef{View: view})
+}
+
 func (r *Router) notify(ctx context.Context, pluginID, method string, params any) error {
 	conn, ok := r.sup.Conn(pluginID)
 	if !ok {
@@ -330,7 +338,8 @@ func callError(pluginID, method string, err error) error {
 	var rpcErr *jsonrpc2.Error
 	switch {
 	case errors.As(err, &rpcErr):
-		return &rpc.PluginError{PluginID: pluginID, Method: method, Message: rpcErr.Message, Reason: contract.ReasonIn(rpcErr.Data)}
+		refused := contract.RefusalIn(rpcErr.Data)
+		return &rpc.PluginError{PluginID: pluginID, Method: method, Message: rpcErr.Message, Reason: refused.Reason, Current: refused.Current}
 	case errors.Is(err, jsonrpc2.ErrClosed), errors.Is(err, context.DeadlineExceeded):
 		return rpc.OutcomeUnknown(fmt.Errorf("%w: plugin %s %s: %w", ErrPluginUnavailable, pluginID, method, err))
 	}

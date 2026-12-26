@@ -48,6 +48,8 @@ type PluginHarness struct {
 	KVPath  string
 	Control *plugin.Control
 	Dirs    paths.Dirs
+	IsApp   func(pid int) bool
+	Child   func(pid int) bool
 	client  *rpc.Client
 	logs    SyncBuffer
 }
@@ -71,11 +73,22 @@ func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	h.KV = store
-	h.Srv = rpc.NewServer(h.Svc, h.Bus, rpc.WithKV(store))
+	computer, err := core.OpenComputer(context.Background(), store)
+	require.NoError(t, err)
+	h.Srv = rpc.NewServer(h.Svc, h.Bus, rpc.WithKV(store), rpc.WithDirs(h.Dirs), rpc.WithComputer(computer), rpc.WithPluginPIDs(h.pluginPIDs),
+		rpc.WithAppLookup(func(pid int) bool { return h.IsApp != nil && h.IsApp(pid) }))
 	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithOnStop(h.clearOwner), plugin.WithOnRunning(h.Screens.MarkRunning), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
 	h.Sup = plugin.NewSupervisor(h.Srv, h.Dirs, slog.New(slog.NewTextHandler(&h.logs, nil)), opts...)
 	h.Srv.SetPluginRestart(h.Sup.Restart)
 	return h
+}
+
+func (h *PluginHarness) pluginPIDs() []int {
+	pids := h.Sup.PIDs()
+	if h.Child != nil && h.Child(os.Getpid()) {
+		pids = append(pids, os.Getpid())
+	}
+	return pids
 }
 
 func (h *PluginHarness) clearOwner(id string) {
@@ -117,6 +130,7 @@ func (h *PluginHarness) Client(t *testing.T) *rpc.Client {
 	go func() { done <- h.Srv.Serve(ctx, l) }()
 	c, err := rpc.Dial(t.Context(), h.Dirs.CoreSocket())
 	require.NoError(t, err)
+	require.NoError(t, c.SignIn(t.Context()))
 	t.Cleanup(func() {
 		c.Close()
 		cancel()

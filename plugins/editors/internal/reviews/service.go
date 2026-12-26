@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -78,7 +77,7 @@ func (s *Service) Start(ctx context.Context) (since int64, err error) {
 	if err := s.records.load(ctx); err != nil {
 		return 0, err
 	}
-	if err := s.loadLayouts(ctx); err != nil {
+	if err := s.ports.Host.StorageDeletePrefix(ctx, layoutPrefix); err != nil {
 		return 0, err
 	}
 	ready := editorapi.ReviewsReady{Reviews: []string{}}
@@ -115,11 +114,14 @@ func (s *Service) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
-func (s *Service) OpenSend(ctx context.Context, workspace, root string, who launch.Who) error {
+func (s *Service) OpenSend(ctx context.Context, workspace, id string, who launch.Who) error {
 	if forAgent(who) {
 		return errUserOnly
 	}
-	return s.sends.openFront(ctx, workspace, root)
+	if rec, ok := s.records.ByID(id); !ok || rec.Workspace != workspace {
+		return errUnknownReview
+	}
+	return s.sends.open(ctx, id)
 }
 
 func (s *Service) End(ctx context.Context, in End) error {
@@ -205,28 +207,10 @@ func (s *Service) Follow(workspace string) {
 	})
 }
 
-func (s *Service) loadLayouts(ctx context.Context) error {
-	keys, err := s.ports.Host.StorageList(ctx, layoutPrefix)
-	if err != nil {
-		return err
-	}
-	for _, key := range keys {
-		var layout string
-		if _, err := s.ports.Host.StorageGet(ctx, key, &layout); err != nil {
-			return err
-		}
-		s.layouts[strings.TrimPrefix(key, layoutPrefix)] = layout
-	}
-	return nil
-}
-
 func (s *Service) setLayout(ctx context.Context, ev pluginsdk.UIEvent) error {
 	var layout string
 	if err := json.Unmarshal(ev.Value, &layout); err != nil || layout != layoutInline && layout != layoutSplit {
 		return errBadLayout
-	}
-	if err := s.ports.Host.StorageSet(ctx, layoutPrefix+ev.WorkspaceID, layout); err != nil {
-		return err
 	}
 	s.mu.Lock()
 	s.layouts[ev.WorkspaceID] = layout

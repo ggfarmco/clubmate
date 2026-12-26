@@ -162,7 +162,15 @@ func (s *Server) dialTestApp(ctx context.Context, name string) (*Client, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, testAppDialTimeout)
 	defer cancel()
-	return Dial(ctx, socket)
+	c, err := Dial(ctx, socket)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.SignIn(ctx); err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
 }
 
 func privateDir(dir string) error {

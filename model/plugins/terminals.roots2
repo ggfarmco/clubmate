@@ -1,6 +1,6 @@
 [partial("the words and badges of the list and of the exited page, the bell's dot, the idle time")]
-[partial("the list's New goes to the new one; Close and Restart act on the selected one, Restart only if it"
-    "ended")]
+[partial("the list's New goes to the new one; Restart of the exited page does nothing when it runs again")]
+[partial("the bell that a client saw: the screen of the terminal says so when it opens")]
 [partial("the activities and the `terminals.instances` topic that the app's lists are drawn from")]
 module Terminals "the terminals the user opens in a workspace, each with an id that lasts" in plugins {
   code at "plugins/terminals"
@@ -28,16 +28,11 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
     title: Name
     root: FolderPath? "the worktree or folder that holds its directory"
     directory: FolderPath?
-    last_used: Time? "when the user last had it on screen; none for one an agent made"
+    last_used: Time? "when a client of the user last showed it; none for one an agent made"
     by_agent: Flag [default no]
     known_as: SecretCallerId? "`tc_…` for the user's own: what runs in it may use secrets as the user"
     opener: SessionId? "or as the agent session that opened it; with neither it gets no secret"
     running: Flag [default yes] "a shell that ends stays in the list until the user acts"
-  }
-
-  record Selection "the terminal that the list shows" {
-    workspace: WorkspaceId [key]
-    session: TerminalId
   }
 
   port Names "what a new terminal is called and where it belongs" [unbounded, once] {
@@ -45,10 +40,8 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
     describe(workspace: WorkspaceId, title: Name?, directory: FolderPath?): as(name: Name, root: FolderPath?)
   }
 
-  port Screen "the Mac window; `came_on` is yes when the terminal was not on screen before" {
-    show(workspace: WorkspaceId, session: TerminalId): done [not undone]
-    [inherited("a pane, a view behind another and the terminal with the keys all count")]
-    came_on(onScreen: list of Text, session: TerminalId): yes | no
+  port Screen "the client that the user is at" {
+    show(workspace: WorkspaceId, id: TerminalId): done [not undone]
   }
 
   port Tree "the process tree of a session" {
@@ -86,13 +79,13 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
       }
     }
     do give_token(Terminal of shell)
-    do bring(workspace, shell) if not off_screen
+    ask Screen.show(workspace, shell) if not off_screen [unbounded, once]
     if off_screen and caller.session != none { do offer(caller.session) }
     return session = shell, id = shell, offered = caller.session != none
   }
 
-  [decided by owner("a session that is not there is no error")]
-  command close(workspace: WorkspaceId, sessionId: TerminalId? "a session or a terminal's id") by user,
+  [decided by owner("a session that is not there is no error; an empty id is refused")]
+  command close(workspace: WorkspaceId, sessionId: TerminalId "a session or a terminal's id") by user,
       agent {
     let t = first(x in Terminal: x.workspace = workspace and (x.session = sessionId or x.id = sessionId))
     if t != none {
@@ -120,11 +113,13 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
     set t.title = title
   }
 
-  command choose(workspace: WorkspaceId, session: TerminalId) "a row of the list" by user {
-    do select(workspace, session)
+  command opened(workspace: WorkspaceId, id: TerminalId) "a client of the user shows it" by user {
+    let t = first(x in Terminal: x.workspace = workspace and (x.session = id or x.id = id))
+    reject unknown_terminal if t = none
+    set t.last_used = now
   }
 
-  command busy(workspace: WorkspaceId, sessionId: TerminalId?): Busy by user, agent {
+  command busy(workspace: WorkspaceId, sessionId: TerminalId): Busy by user, agent {
     let t = first(x in Terminal: x.workspace = workspace and (x.session = sessionId or x.id = sessionId))
     if t = none or not t.running {
       return busy = no, process = ""
@@ -151,16 +146,6 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
     }
   }
 
-  block bring(workspace: WorkspaceId, session: TerminalId) "the user asked, so the Mac goes there" {
-    do select(workspace, session)
-    ask Screen.show(workspace, session) [unbounded, once]
-  }
-
-  block select(workspace: WorkspaceId, session: TerminalId) {
-    remove Selection of workspace if a Selection of workspace exists
-    create s: Selection { workspace; session }
-  }
-
   block offer(session: SessionId) "the terminal runs even when the card fails" {
     ask OpenItems.offer(session, "terminal_new", "Show the terminal") [within 15 seconds, once] {
       done { change nothing }
@@ -182,7 +167,6 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
   }
 
   block replace(old: Terminal) "the new shell takes its id, title and place in the list" {
-    let was_selected = any(x in Selection: x.workspace = old.workspace and x.session = old.session)
     ask Sessions.create(old.workspace, ()) [within 15 seconds, once] {
       done(shell) goes on
       no answer { reject internal }
@@ -202,19 +186,12 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
       }
     }
     do give_token(Terminal of shell)
-    do select(old.workspace, shell) if was_selected
     do end(old)
     remove Terminal of old.session
   }
 
-  block forget(t: Terminal) "the next in the list is selected in place of a selected one" {
-    let workspace = t.workspace
-    let was_selected = any(x in Selection: x.workspace = workspace and x.session = t.session)
+  block forget(t: Terminal) {
     remove Terminal of t.session
-    let next = first(x in Terminal: x.workspace = workspace)
-    if was_selected and next != none {
-      do select(workspace, next.session)
-    } else if was_selected { remove Selection of workspace if a Selection of workspace exists }
   }
 
   policy follow "what the user looks at and what ends" {
@@ -224,22 +201,12 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
     whenever Sessions.session.removed(id) happens {
       if a Terminal of id exists { do forget(Terminal of id) }
     }
-    whenever Ui.ui.screen(workspace, onScreen) happens {
-      for each t in Terminal where t.workspace = workspace {
-        ask Screen.came_on(onScreen, t.session) [unbounded, once] {
-          yes { set t.last_used = now }
-          no { change nothing }
-        }
-      }
-    }
     whenever Workspaces.workspace.deleted(workspace) happens {
       for each t in Terminal where t.workspace = workspace { remove Terminal of t.session }
-      remove Selection of workspace if a Selection of workspace exists
     }
   }
 
   call "terminals.{command}"
-  call "ui.event terminals select" -> choose
+  call "ui.event terminals opened" -> opened
   storage terminals stores Terminal
-  storage selection stores Selection
 }

@@ -13,14 +13,14 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/news"
+	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/editorcall"
 )
 
 const (
-	cronSection     = "cron"
-	cronSidebarSlot = "cron.sidebar"
-	corePlugin      = "core"
-	stuckPage       = "needs"
+	cronSection = "cron"
+	corePlugin  = "core"
+	stuckPage   = "needs"
 )
 
 var (
@@ -180,7 +180,7 @@ func (a *app) awayGo(ctx context.Context, ws, from string, move awayMove) error 
 	case news.OpenRun:
 		return a.showRun(ctx, ws, it.Open.Ref)
 	case news.OpenCron:
-		return a.host.FocusNode(ctx, ws, cronSection, cronSidebarSlot, it.Open.Ref)
+		return automation.OpenPage(ctx, a.host, ws, automation.RouteJob, it.Open.Ref)
 	case news.OpenDiff:
 		if awayOpens(it, a.editors.State()) == "" {
 			return nil

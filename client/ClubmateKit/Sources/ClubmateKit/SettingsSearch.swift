@@ -238,7 +238,7 @@ extension WorkspacePage {
         case .gates:
             let count = objects(in: slot).count
             return "\(count) gate\(count == 1 ? "" : "s")"
-        case .processes: return slot.firstNode(type: "list")?.items().first?.detail.map { "\($0) running" }
+        case .processes: return slot.firstNode(type: "header")?.string("meta")?.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) }
         }
     }
 

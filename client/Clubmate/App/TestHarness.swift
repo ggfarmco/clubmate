@@ -123,6 +123,11 @@ final class TestHarness {
             ToolExpansion.shared.set(card: String(request.target.dropFirst(5)), expanded: request.shown)
             return request.shown
         }
+        if request.target.hasPrefix("core.delay:") {
+            guard let seconds = Double(request.target.dropFirst(11)) else { throw TestModeError("core.delay:<seconds> holds each answer of the core") }
+            SlowChannel.delay = request.shown ? .seconds(seconds) : .zero
+            return request.shown
+        }
         if request.target.hasPrefix("image:") {
             let target = request.target.dropFirst(6)
             guard let hash = target.firstIndex(of: "#") else { throw TestModeError("image target is image:<message node id>#<path>") }

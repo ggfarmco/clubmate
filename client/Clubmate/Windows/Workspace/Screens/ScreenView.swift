@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+import ClubmateClient
 import ClubmateKit
 
 struct ScreenView: View {
@@ -157,6 +158,10 @@ private struct MainPane: View {
     @Environment(\.paneGap) private var gap
     @Environment(\.theme) private var theme
 
+    private var routed: WorkspaceScreens? {
+        RoutedSlots.seat(store.mainFocus) == nil ? nil : app.client.screens(store.workspaceID)
+    }
+
     private var asideColumn: CGFloat? {
         guard !store.chatShown, let side = FactorySection.asideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
         return CGFloat(side) + gap
@@ -171,8 +176,9 @@ private struct MainPane: View {
         let scrolled = pinned ? nil : page?.tree.leadingHeader
         VStack(spacing: 0) {
             if let bar, let page, let scrolled {
-                SDUIView(node: scrolled, slot: store.mainFocus, workspaceID: store.workspaceID, rev: page.rev, drafts: store.drafts) { [store] in await store.send($0) }
+                SDUIView(node: scrolled, slot: store.mainFocus, workspaceID: store.workspaceID, rev: page.rev, drafts: routed?.seat(store.mainFocus).drafts ?? store.drafts) { [store] in await store.send($0) }
                     .environment(\.pageBar, bar.of(.top))
+                    .screenFields(routed, store.mainFocus)
                     .frame(height: theme.pageHeader)
             } else if let bar, !pinned {
                 PageHeader(bar: bar, title: title(activity)) { PageTitle(text: title(activity)) }
@@ -182,6 +188,7 @@ private struct MainPane: View {
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
         }
         .modifier(PaneEdge(keyed: keyed))
+        .background { SectionSheet(screens: app.client.screens(store.workspaceID)) }
         .environment(\.chatColumnShown, store.chatShown)
         .environment(\.chatKeys, ChatKeys(store: store))
         .environment(\.asideColumn, asideColumn)
@@ -205,10 +212,12 @@ private struct MainPane: View {
         case .nvim:
             let root = activity.flatMap(ActivityID.nvimRoot(of:)) ?? ""
             NvimPane(store: store, root: root, slot: slot, keyed: keyed)
+                .modifier(ScreenAppear(screens: app.client.screens(store.workspaceID), slot: SectionRoute.pane))
                 .id(root)
         case .terminal:
             let id = activity.flatMap(ActivityID.terminalID(of:)) ?? ""
             TerminalPane(store: store, id: id, slot: slot)
+                .modifier(ScreenAppear(screens: app.client.screens(store.workspaceID), slot: SectionRoute.terminal))
                 .id(id)
         case .session:
             view(slot)
@@ -227,6 +236,61 @@ private struct MainPane: View {
             .environment(\.sduiInsetButtons, ShortcutCatalog.plugin(ofSlot: slot) == "factory")
             .background(PaneMarker(slot: slot))
             .modifier(MainFocus(store: store, slot: slot))
+    }
+}
+
+private struct SectionSheet: View {
+    let screens: WorkspaceScreens?
+
+    @Environment(EventBanner.self) private var banner: EventBanner?
+    @State private var slow: ScreenRef?
+
+    private static let patience = Duration.milliseconds(400)
+
+    private struct Failed: Equatable {
+        let ref: ScreenRef
+        let text: String?
+    }
+
+    var body: some View {
+        let seat = screens?.seat(ScreenSlot.backlogSheet)
+        let model = seat?.drawn
+        ZStack {
+            if let screens, let seat, let model, case let form = model.tree?.firstNode(type: "form"), form != nil || slow == model.ref {
+                FormSheetHost(node: form, close: screens.closeSheet)
+                    .id(model.ref)
+                    .environment(\.sduiDispatch, SDUIDispatch(slot: ScreenSlot.backlogSheet, workspaceID: screens.ref.workspace, sink: { @MainActor [screens] event in
+                        screens.send(event)
+                        return .success(.null)
+                    }, banner: banner))
+                    .environment(\.composerDrafts, seat.drafts)
+                    .screenFields(screens, ScreenSlot.backlogSheet)
+            }
+        }
+        .task(id: model?.ref) {
+            slow = nil
+            guard let ref = model?.ref, (try? await Task.sleep(for: Self.patience)) != nil else { return }
+            slow = ref
+        }
+        .onChange(of: model.flatMap(failed), initial: true) { _, failed in
+            guard let failed else { return }
+            if let text = failed.text { banner?.show(text) }
+            screens?.closeSheet()
+        }
+    }
+
+    private func failed(_ model: ScreenModel) -> Failed? {
+        if model.status == .gone {
+            guard !model.goneOnPress else { return Failed(ref: model.ref, text: nil) }
+            return Failed(ref: model.ref, text: model.goneReason.flatMap { $0.isEmpty ? nil : $0.prefix(1).uppercased() + $0.dropFirst() } ?? "The task is gone")
+        }
+        guard model.tree == nil else { return nil }
+        if let refusal = model.refusal { return Failed(ref: model.ref, text: "Can't open the form: \(refusal)") }
+        switch model.status {
+        case .missing: return Failed(ref: model.ref, text: ScreenRefusal.offline(action: "Open form").text(nil, on: LinkStatus(computer: ChannelWords.thisMac)))
+        case .stopped(let stop): return Failed(ref: model.ref, text: stop.title("Backlog"))
+        default: return nil
+        }
     }
 }
 

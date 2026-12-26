@@ -17,6 +17,7 @@ type Node struct {
 	On       map[string]Action `json:"on,omitempty"`
 	Bind     map[string]Expr   `json:"bind,omitempty"`
 	ShowIf   Expr              `json:"showIf,omitempty"`
+	Right    string            `json:"right,omitempty"`
 }
 
 type When struct {
@@ -128,7 +129,22 @@ type MenuEntry struct {
 	Plain        bool        `json:"plain,omitempty"`
 	Children     []MenuEntry `json:"children,omitempty"`
 	Now          string      `json:"now,omitempty"`
+	Offline      string      `json:"offline,omitempty"`
+	Swipe        *Swipe      `json:"swipe,omitempty"`
+	When         *When       `json:"when,omitempty"`
+	Change       *Change     `json:"change,omitempty"`
 }
+
+type Swipe struct {
+	Edge string `json:"edge"`
+	Icon string `json:"icon,omitempty"`
+	Tone string `json:"tone,omitempty"`
+}
+
+const (
+	SwipeLeading  = "leading"
+	SwipeTrailing = "trailing"
+)
 
 type Changes struct {
 	Added   int `json:"added"`
@@ -178,6 +194,19 @@ type TreeItem struct {
 	Lines       int           `json:"lines,omitempty"`
 	MenuOff     []string      `json:"menuOff,omitempty"`
 	PhoneTone   bool          `json:"phoneTone,omitempty"`
+	Tags        []string      `json:"tags,omitempty"`
+	Seen        string        `json:"seen,omitempty"`
+	TouchDetail string        `json:"touchDetail,omitempty"`
+
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+// Look is how a row shows a value of a field while the change to it waits.
+type Look struct {
+	Icon  string `json:"icon,omitempty"`
+	Tone  string `json:"tone,omitempty"`
+	Word  string `json:"word,omitempty"`
+	Touch string `json:"touch,omitempty"`
 }
 
 type TreeRoot struct {
@@ -241,6 +270,7 @@ type TableRow struct {
 	Group       bool   `json:"group,omitempty"`
 	Cells       []Cell `json:"cells"`
 	Was         []Cell `json:"was,omitempty"`
+	Closed      []Cell `json:"closed,omitempty"`
 }
 
 type Cell struct {
@@ -655,6 +685,12 @@ func WithSelectedIn(n Node, row string) Node {
 
 func WithRowMenu(n Node, entries ...MenuEntry) Node {
 	n.Props["rowMenu"] = entries
+	return n
+}
+
+// WithLooks lets a client show a waiting change in a row: labelField is the field that the label shows, looks has each value of the others.
+func WithLooks(n Node, labelField string, looks map[string]map[string]Look) Node {
+	n.Props["labelField"], n.Props["looks"] = labelField, looks
 	return n
 }
 
@@ -1218,6 +1254,11 @@ func TextField(id, value, placeholder string) Node {
 	return Node{Type: "textField", ID: id, Props: withOptional(props, "placeholder", placeholder)}
 }
 
+// WithFieldLabel names a text field in a few words for a place that shows only its name, such as the send queue.
+func WithFieldLabel(n Node, label string) Node {
+	return withProp(n, "label", label)
+}
+
 func Toggle(id string, value bool) Node {
 	return Node{Type: "toggle", ID: id, Props: map[string]any{"value": value}}
 }
@@ -1545,6 +1586,7 @@ type HeaderProps struct {
 	Number         string
 	Menu           []MenuEntry
 	Materials      *HeaderMaterials
+	Fields         map[string]string
 }
 
 type HeaderMaterials struct {
@@ -1561,6 +1603,10 @@ type HeaderState struct {
 	Place string `json:"place"`
 	Text  string `json:"text,omitempty"`
 	Tone  string `json:"tone,omitempty"`
+	Idle  bool   `json:"idle,omitempty"`
+
+	Field  string            `json:"field,omitempty"`
+	Places map[string]string `json:"places,omitempty"`
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1606,6 +1652,9 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if len(p.Menu) > 0 {
 		props["menu"] = p.Menu
+	}
+	if len(p.Fields) > 0 {
+		props["fields"] = p.Fields
 	}
 	if p.Materials != nil {
 		props["materials"] = *p.Materials

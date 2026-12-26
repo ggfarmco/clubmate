@@ -11,7 +11,6 @@ struct SlotPane: View {
     var sent: ((UIEvent) -> Void)?
 
     @Environment(AppModel.self) private var app
-    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var transcripts = TranscriptHost()
 
@@ -29,7 +28,9 @@ struct SlotPane: View {
 
     @ViewBuilder private var pane: some View {
         let view = store.slot(slot)
-        if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
+        if slot != RoutedSlots.status, RoutedSlots.seat(slot) != nil {
+            routed
+        } else if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
             let shown = view.flatMap { pending($0) ? nil : $0 }
             LoadingGate(key: slot, ready: shown != nil, probe: slot + ".loading") {
                 if let shown { tree(shown) }
@@ -41,6 +42,21 @@ struct SlotPane: View {
         }
     }
 
+    @ViewBuilder private var routed: some View {
+        let screens = app.client.screens(store.workspaceID)
+        Group {
+            if let screens {
+                ScreenPane(screens: screens, slot: slot, keyed: store.place(of: slot) == store.place, hold: hold, sent: sent) { EmptyNodeView(text: "") }
+                    .modifier(Dress(store: store, theme: paneTheme, slot: slot))
+                    .onChange(of: screens.seat(slot).drawn.flatMap { $0.tree == nil ? nil : $0.defaultParam ?? "" }, initial: true) { screens.defaulted(ScreenRoute.section(slot)) }
+            } else {
+                EmptyNodeView(text: "")
+            }
+        }
+        .task(id: screens == nil) { screens?.attach() }
+        .onChange(of: store.hasSlot(slot)) { store.cacheLayout() }
+    }
+
     private func tree(_ view: SlotView) -> some View {
         SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store, slot] in store.openNewSession(from: slot) }) { [store, hold, sent] event in
             await hold?.act()
@@ -50,20 +66,34 @@ struct SlotPane: View {
             return result
         }
         .equatable()
-        .environment(\.railKeys, store.dockKeys)
-        .environment(\.openActivity, { [store] in store.show($0) })
         .environment(\.transcriptHost, transcripts)
         .environment(\.transcriptStores, store.transcripts)
-        .environment(\.theme, (paneTheme ?? theme.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
-    }
-
-    private var fontKey: String {
-        PaneFont.key(slot: slot, composer: store.hasComposer(slot))
+        .modifier(Dress(store: store, theme: paneTheme, slot: slot))
     }
 
     private func pending(_ view: SlotView) -> Bool {
         guard view.tree.type == "empty", slot.hasPrefix(AgentsSection.sessionViewPrefix) else { return false }
         return store.pendingSessions.contains(String(slot.dropFirst(AgentsSection.sessionViewPrefix.count)))
+    }
+}
+
+private struct Dress: ViewModifier {
+    let store: WorkspaceUIStore
+    let theme: Theme?
+    let slot: String
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var outer
+
+    private var fontKey: String {
+        PaneFont.key(slot: slot, composer: store.hasComposer(slot))
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.railKeys, store.dockKeys)
+            .environment(\.openActivity, { [store] in store.show($0) })
+            .environment(\.theme, (theme ?? outer.interface(family: app.settings.paneFontFamily(fontKey), fallback: app.settings.paneFallbackFamily(fontKey), size: app.settings.paneFontSize(fontKey))).stepped(PaneFont.typeStep(slot: slot)))
     }
 }
 

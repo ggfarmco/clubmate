@@ -22,7 +22,7 @@ func startGatedDocs(t *testing.T, sessions []string, steps ...map[string]any) ga
 	t.Helper()
 	g := gatedDocs{hold: filepath.Join(t.TempDir(), "hold")}
 	script := append(append([]map[string]any{{"run": writesNote}}, steps...), map[string]any{"wait": g.hold})
-	g.fixture = start(t, map[string]any{"resume": true, "prompt": script}, testutil.BuildPluginDir(t, "clubmate/plugins/docs", "plugins/docs/plugin.json"))
+	g.fixture = startSeeded(t, nil, map[string]any{"resume": true, "prompt": script}, func(h *testutil.PluginHarness) { h.IsApp = func(int) bool { return true } }, testutil.BuildPluginDir(t, "clubmate/plugins/docs", "plugins/docs/plugin.json"))
 	repo := newRepo(t)
 	g.spec = filepath.Join(repo, "spec.md")
 	write(t, g.spec, "# Spec\n")
@@ -62,9 +62,14 @@ func (g gatedDocs) shownAt(t *testing.T, topic, path string) bool {
 
 func (g gatedDocs) queued(t *testing.T) bool {
 	t.Helper()
+	return g.kept(t, "gatedDocs")
+}
+
+func (g gatedDocs) kept(t *testing.T, list string) bool {
+	t.Helper()
 	raw, _, err := g.h.KV.Get(t.Context(), "agents", "session/"+g.ws+"/"+g.sid)
 	require.NoError(t, err)
-	return strings.Contains(string(raw), `"gatedDocs"`)
+	return strings.Contains(string(raw), `"`+list+`"`)
 }
 
 const queuedNote = "queued: shown when this turn is reviewed"

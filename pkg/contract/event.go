@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	TopicPluginChanged    = "plugin.changed"
 	TopicWorkspaceCreated = "workspace.created"
 	TopicWorkspaceUpdated = "workspace.updated"
 	TopicWorkspaceDeleted = "workspace.deleted"

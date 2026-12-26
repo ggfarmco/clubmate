@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import WebKit
 
+import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
 
@@ -23,8 +24,8 @@ private struct SlotPopup: ViewModifier {
         content
             .background(ResponderAnchor(responder: responder))
             .overlay {
-                if let store = session.store, let slot = presentation.slot, !session.popupPoppedOut, !session.popupHidden {
-                    PopupPanel(store: store, slot: slot, zoom: session.popupZoom, find: session.popupFind, active: session.overlay == nil) { [session] action in
+                if let slot = presentation.slot, !session.popupPoppedOut, !session.popupHidden {
+                    PopupPanel(session: session, slot: slot, active: session.overlay == nil) { [session] action in
                         switch action {
                         case .popOut: popOut()
                         case .close: session.closePopup(slot)
@@ -34,8 +35,14 @@ private struct SlotPopup: ViewModifier {
                     }
                 }
             }
-            .onChange(of: session.store?.popup, initial: true) { _, current in
+            .onChange(of: session.popup, initial: true) { _, current in
                 apply(presentation.update(current))
+            }
+            .onChange(of: session.screens?.docOpens) { old, _ in
+                if old != nil, presentation.slot == ScreenSlot.doc { apply(.switched(ScreenSlot.doc)) }
+            }
+            .onChange(of: session.store?.popup) { _, opened in
+                if opened != nil { session.screens?.closeDoc() }
             }
             .onChange(of: session.popupFocusRequest) { switchFocus() }
             .onChange(of: router?.pending) { _, pending in
@@ -117,10 +124,8 @@ enum PopupAction: String {
 }
 
 struct PopupPanel: View {
-    let store: WorkspaceUIStore
+    let session: WorkspaceSession
     let slot: String
-    let zoom: DocumentZoom
-    let find: DocumentFind
     let active: Bool
     let perform: @MainActor (PopupAction) -> Void
 
@@ -132,7 +137,7 @@ struct PopupPanel: View {
                 Color.black.opacity(theme.isDark ? 0.45 : 0.25)
                     .contentShape(Rectangle())
                     .onTapGesture { perform(.close) }
-                PopupContent(store: store, slot: slot, zoom: zoom, find: find, poppedOut: false, perform: perform)
+                PopupContent(session: session, slot: slot, poppedOut: false, keyed: active, perform: perform)
                     .frame(width: proxy.size.width * 0.8, height: proxy.size.height * 0.8)
                     .background(theme.background)
                     .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl))
@@ -141,18 +146,19 @@ struct PopupPanel: View {
             }
         }
         .keyMonitor(active: active) { event in
-            Self.handle(event, store: store, slot: slot, zoom: zoom, find: find, perform: perform)
+            Self.handle(event, session: session, slot: slot, perform: perform)
         }
         .modifier(PopupFocus(slot: slot))
         .transition(.opacity)
     }
 
-    static func handle(_ event: NSEvent, store: WorkspaceUIStore, slot: String, zoom: DocumentZoom, find: DocumentFind, perform: (PopupAction) -> Void) -> Bool {
+    static func handle(_ event: NSEvent, session: WorkspaceSession, slot: String, perform: (PopupAction) -> Void) -> Bool {
+        let zoom = session.popupZoom, find = session.popupFind
         let flags = event.modifierFlags
         let key = PopupKeys.key(
             keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
             command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift),
-            document: store.slot(slot)?.tree.hasPageDocument == true, lightbox: zoom.lightbox, finding: find.visible
+            document: session.popupTree(slot)?.hasPageDocument == true, lightbox: zoom.lightbox, finding: find.visible
         )
         switch key {
         case .close: perform(.close)
@@ -171,18 +177,21 @@ struct PopupPanel: View {
 }
 
 struct PopupContent: View {
-    let store: WorkspaceUIStore
+    let session: WorkspaceSession
     let slot: String
-    let zoom: DocumentZoom
-    let find: DocumentFind
     let poppedOut: Bool
+    var keyed = true
     let perform: @MainActor (PopupAction) -> Void
 
     @Environment(\.theme) private var theme
     @State private var measured: CGFloat?
 
+    private var zoom: DocumentZoom { session.popupZoom }
+    private var find: DocumentFind { session.popupFind }
+    private var paged: Bool { session.popupTree(slot)?.hasPageDocument == true }
+
     var body: some View {
-        SlotPane(store: store, slot: slot)
+        content
             .environment(\.headerTrailingInset, measured ?? chromeWidth)
             .environment(\.documentZoom, zoom)
             .environment(\.documentFind, find)
@@ -197,15 +206,30 @@ struct PopupContent: View {
                 .padding(.vertical, theme.spacing.l)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured = $0 }
                 .environment(\.sduiDispatch, dispatch)
+                .padding(.top, stripped ? ScreenStopStrip.height(theme) : 0)
             }
+    }
+
+    private var stripped: Bool {
+        guard slot == ScreenSlot.doc, let seat = session.screens?.seat(slot), let doc = seat.drawn, doc.tree != nil else { return false }
+        if case .stopped = doc.status { return true }
+        return seat.refusal != nil
+    }
+
+    @ViewBuilder private var content: some View {
+        if slot == ScreenSlot.doc, let screens = session.screens {
+            DocPane(screens: screens, keyed: keyed)
+        } else if let store = session.store {
+            SlotPane(store: store, slot: slot)
+        }
     }
 
     private var buttons: [SDUINode] {
         var buttons: [SDUINode] = []
-        if zoom.scale != 1, store.slot(slot)?.tree.hasPageDocument == true {
+        if zoom.scale != 1, paged {
             buttons.append(SDUINode(type: "button", id: PopupAction.resetZoom.rawValue, props: ["label": .string("\(Int((zoom.scale * 100).rounded()))%"), "variant": .string("ghost")]))
         }
-        if store.slot(slot)?.tree.hasPageDocument == true { buttons.append(Self.button(.find, label: "Find", icon: "magnifyingglass", shortcut: "cmd+f")) }
+        if paged { buttons.append(Self.button(.find, label: "Find", icon: "magnifyingglass", shortcut: "cmd+f")) }
         if !poppedOut { buttons.append(Self.button(.popOut, label: "Pop out", icon: "rectangle.portrait.on.rectangle.portrait", shortcut: Self.popOutKey)) }
         buttons.append(Self.button(.close, label: "Close", icon: "xmark", shortcut: nil))
         return buttons
@@ -219,7 +243,7 @@ struct PopupContent: View {
         let perform = perform
         let zoom = zoom
         let find = find
-        return SDUIDispatch(slot: slot, workspaceID: store.workspaceID, sink: { event in
+        return SDUIDispatch(slot: slot, workspaceID: session.workspaceID, sink: { event in
             await MainActor.run {
                 switch PopupAction(rawValue: event.nodeId) {
                 case .resetZoom: zoom.apply(.fit)
@@ -239,6 +263,42 @@ struct PopupContent: View {
         var props: [String: JSONValue] = ["label": .string(label), "icon": .string(icon), "variant": .string("ghost"), "iconOnly": .bool(true)]
         if let shortcut { props["shortcut"] = .string(shortcut) }
         return SDUINode(type: "button", id: action.rawValue, props: props)
+    }
+}
+
+private struct DocPane: View {
+    let screens: WorkspaceScreens
+    let keyed: Bool
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+
+    private static let back = "docs/back"
+
+    var body: some View {
+        let steps = screens.steps("docs")
+        let settings = app.settings
+        let font = PaneFont.key(slot: ScreenSlot.doc, composer: false)
+        ScreenPane(screens: screens, slot: ScreenSlot.doc, keyed: keyed, change: { steps.count > 2 ? Self.reheaded($0) : $0 }, own: { event in
+            guard event.nodeId == Self.back, let doc = screens.doc else { return false }
+            screens.leave(doc)
+            return true
+        }) {
+            if screens.seat(ScreenSlot.doc).isGone {
+                EmptyNodeView(node: SDUINode(type: "empty", props: ["text": .string("File no longer exists"), "icon": .string("doc.questionmark"), "hint": .string(screens.doc?.params["path"] ?? "")]))
+            } else {
+                EmptyNodeView(text: "")
+            }
+        }
+        .environment(\.theme, theme.interface(family: settings.paneFontFamily(font), fallback: settings.paneFallbackFamily(font), size: settings.paneFontSize(font)).stepped(PaneFont.typeStep(slot: ScreenSlot.doc)))
+    }
+
+    private static func reheaded(_ tree: SDUINode) -> SDUINode {
+        tree.replacingFirst("header") { header in
+            var header = header
+            header.props["back"] = .object(["id": .string(back), "label": .string("Back"), "action": .string("back")])
+            return header
+        }
     }
 }
 

@@ -235,5 +235,5 @@ func isRelayedUser(cmd pluginsdk.CommandRun, request string) bool {
 }
 
 func isUser(cmd pluginsdk.CommandRun) bool {
-	return cmd.ByUser(pluginsdk.ViaRemote)
+	return cmd.IsOwner()
 }

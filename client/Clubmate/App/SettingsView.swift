@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .padding(.top, navigator.sidebarHidden ? SettingsMetrics.titlebar : 0)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(theme.background)
-                        .eventBanner()
+                        .eventBanner(app.settingsBanner)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .topLeading) {
@@ -72,7 +72,9 @@ struct SettingsView: View {
     }
 
     private var workspace: SettingsWorkspace? {
-        navigator.workspace.flatMap(app.workspace).map { SettingsWorkspace(id: $0.id, name: $0.name, store: app.sessions.existing($0.id)?.store, open: app.windows.openWorkspaces.contains($0.id)) }
+        guard let id = navigator.workspace, let name = app.workspaceStore == nil ? app.launchCache.record(id)?.name : app.workspace(id)?.name else { return nil }
+        let session = app.sessions.existing(id)
+        return SettingsWorkspace(id: id, name: name, store: session?.store, screens: session?.screens, open: app.windows.openWorkspaces.contains(id))
     }
 
     private func toggleSidebar() {

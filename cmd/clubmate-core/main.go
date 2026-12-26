@@ -124,6 +124,10 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("open plugin storage: %w", err)
 	}
 	defer pluginKV.Close()
+	computer, err := core.OpenComputer(context.Background(), pluginKV)
+	if err != nil {
+		return err
+	}
 
 	listener, err := listen(dirs.CoreSocket())
 	if err != nil {
@@ -144,7 +148,8 @@ func run(logger *slog.Logger) error {
 	if home, err := os.UserHomeDir(); err == nil {
 		crashDirs = diagnostics.CrashDirs(home)
 	}
-	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs), rpc.WithCrashDirs(crashDirs))
+	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs), rpc.WithCrashDirs(crashDirs),
+		rpc.WithComputer(computer), rpc.WithPluginPIDs(func() []int { return sup.PIDs() }))
 	if err := srv.MigrateUIState(context.Background()); err != nil {
 		logger.Error("migrate ui state", "err", err)
 	}
@@ -171,6 +176,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	srv.SetPluginList(func() any { return sup.Statuses() })
+	srv.SetPluginStates(sup.States)
 	srv.SetPluginRestart(sup.Restart)
 	srv.SetPluginControl(control)
 	srv.SetUI(uiStore, sdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, logger)...),

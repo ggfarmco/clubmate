@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
+	"clubmate/internal/access"
 	"clubmate/internal/rpc"
 	"clubmate/internal/schema"
 	"clubmate/internal/sdui"
@@ -35,7 +37,7 @@ var (
 	fixedSlots  = []string{"sidebar", "main", "status", "settings", "chat"}
 
 	reservedIDs   = []string{"core", "session", "workspace", "process", "ui", "diagnostics"}
-	presentations = []string{"", sdui.PresentRoot, sdui.PresentPush, sdui.PresentSheet, sdui.PresentCover}
+	presentations = []string{"", sdui.PresentRoot, sdui.PresentPush, sdui.PresentSheet, sdui.PresentCover, sdui.PresentPopover, sdui.PresentSettings, sdui.PresentStatus}
 	legacyModes   = []string{"", sdui.LegacyAlways, sdui.LegacyWatched}
 )
 
@@ -214,6 +216,9 @@ func (m Manifest) validate() error {
 		if c.Timeout != 0 && (c.Timeout < 1 || c.Timeout > maxCommandTimeout) {
 			return invalid(m.Dir, "command %q timeout %d, want 1..%d seconds", c.ID, c.Timeout, maxCommandTimeout)
 		}
+		if err := m.validateAccess(fmt.Sprintf("command %q", c.ID), c.Right, c.Needs, c.Repeat); err != nil {
+			return err
+		}
 	}
 	if err := m.validateAliases(commandIDs); err != nil {
 		return err
@@ -267,8 +272,17 @@ func (m Manifest) validateScreens() error {
 	parents := make(map[string]string, len(m.Contributes.Screens))
 	for _, sc := range m.Contributes.Screens {
 		section, name := m.screenSection(sc.ID)
-		if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) || slices.Contains(section.Slots, name) {
+		if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) || sc.Legacy != nil && slices.Contains(section.Slots, name) {
 			return invalid(m.Dir, "screen id %q must be <section>.<name> with a section of this plugin and a name that is not a slot", sc.ID)
+		}
+		if err := m.validateAccess(fmt.Sprintf("screen %q", sc.ID), sc.Right, sc.Needs, ""); err != nil {
+			return err
+		}
+		for _, name := range slices.Sorted(maps.Keys(sc.Actions)) {
+			a := sc.Actions[name]
+			if err := m.validateAccess(fmt.Sprintf("action %q of screen %q", name, sc.ID), a.Right, a.Needs, a.Repeat); err != nil {
+				return err
+			}
 		}
 		if _, dup := parents[sc.ID]; dup {
 			return invalid(m.Dir, "duplicate screen id %q", sc.ID)
@@ -287,7 +301,7 @@ func (m Manifest) validateScreens() error {
 		}
 	}
 	for _, sc := range m.Contributes.Screens {
-		for _, ref := range []string{sc.Parent, sc.DetailOf} {
+		for _, ref := range []string{sc.Parent, sc.DetailOf, sc.OfflineIndex} {
 			if _, ok := parents[ref]; ref != "" && (!ok || ref == sc.ID) {
 				return invalid(m.Dir, "screen %q names %q, which is not another screen of this plugin", sc.ID, ref)
 			}
@@ -299,6 +313,21 @@ func (m Manifest) validateScreens() error {
 		}
 	}
 	return m.validateLegacy()
+}
+
+func (m Manifest) validateAccess(what, right string, needs []string, repeat string) error {
+	if !access.KnownRight(right) {
+		return invalid(m.Dir, "%s has unknown right %q", what, right)
+	}
+	for _, need := range needs {
+		if !access.KnownNeed(need) {
+			return invalid(m.Dir, "%s has unknown need %q", what, need)
+		}
+	}
+	if !access.KnownRepeat(repeat) {
+		return invalid(m.Dir, "%s has unknown repeat %q", what, repeat)
+	}
+	return nil
 }
 
 func (m Manifest) validateLegacy() error {

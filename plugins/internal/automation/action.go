@@ -46,6 +46,7 @@ type Entry[P any] interface {
 	comparable
 	Keyed
 	Action() Action
+	Ledger() *[]pluginsdk.Applied
 	Clone() P
 }
 

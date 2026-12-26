@@ -29,6 +29,12 @@ struct ActionMenuEntry {
         run = press.click
     }
 
+    init(_ title: String, icon: String, run: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.run = run
+    }
+
     var layout: LayoutMenuItem {
         LayoutMenuItem(title: [title, detail].compactMap(\.self).joined(separator: " · "), enabled: enabled, destructive: destructive, checked: checked, key: combo?.label)
     }

@@ -80,4 +80,5 @@ public struct PingResult: Codable, Sendable, Equatable {
     public let pid: Int
     public let sessionProtocol: Int?
     public let flavor: String?
+    public let bundle: String?
 }

@@ -56,7 +56,7 @@ const (
 	flavorEnv     = "CLUBMATE_FLAVOR"
 	resourcesEnv  = "CLUBMATE_RESOURCES"
 
-	ChangedTopic = "plugin.changed"
+	ChangedTopic = contract.TopicPluginChanged
 	eventSource  = "core"
 )
 
@@ -82,12 +82,6 @@ type Status struct {
 }
 
 type SupervisorOption func(*Supervisor)
-
-type changedEvent struct {
-	ID      string `json:"id"`
-	Running bool   `json:"running"`
-	Enabled bool   `json:"enabled"`
-}
 
 type Supervisor struct {
 	srv         *rpc.Server
@@ -163,22 +157,6 @@ type initializeParams struct {
 
 type initializeResult struct {
 	Protocol int `json:"protocol"`
-}
-
-func WithBackoff(base time.Duration) SupervisorOption {
-	return func(s *Supervisor) { s.backoffBase = base }
-}
-
-func WithCrashLimit(n int, window time.Duration) SupervisorOption {
-	return func(s *Supervisor) { s.crashLimit, s.crashWindow = n, window }
-}
-
-func WithLiveness(every, timeout time.Duration, misses int) SupervisorOption {
-	return func(s *Supervisor) { s.pingEvery, s.pingTimeout, s.pingMisses = every, timeout, misses }
-}
-
-func WithStuckSilence(d time.Duration) SupervisorOption {
-	return func(s *Supervisor) { s.silence = d }
 }
 
 func WithShutdownTimeout(d time.Duration) SupervisorOption {
@@ -416,6 +394,19 @@ func (s *Supervisor) loaded() []Status {
 		if st := s.plugins[id].status; st.Enabled {
 			out = append(out, st)
 		}
+	}
+	return out
+}
+
+func (s *Supervisor) States() []contract.PluginState {
+	list := s.Statuses()
+	out := make([]contract.PluginState, 0, len(list))
+	for _, st := range list {
+		shown := st.Manifest.Contributes
+		out = append(out, contract.PluginState{
+			ID: st.ID, Name: st.Manifest.Name, Page: len(shown.Sections)+len(shown.Screens) > 0,
+			Version: st.Manifest.Version, State: st.State, LastError: st.LastError,
+		})
 	}
 	return out
 }
@@ -659,9 +650,9 @@ func (s *Supervisor) changed(id string, running bool) {
 		return
 	}
 	s.mu.Lock()
-	enabled := s.plugins[id].status.Enabled
+	st := s.plugins[id].status
 	s.mu.Unlock()
-	raw, err := json.Marshal(changedEvent{ID: id, Running: running, Enabled: enabled})
+	raw, err := json.Marshal(contract.PluginChanged{ID: id, Running: running, Enabled: st.Enabled, State: st.State, LastError: st.LastError})
 	if err != nil {
 		s.logger.Error("marshal plugin event", "id", id, "err", err)
 		return

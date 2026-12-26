@@ -27,6 +27,8 @@ settings:
       ENABLE_DEBUG_DYLIB: NO
 
 packages:
+  ClubmateClient:
+    path: ClubmateClient
   ClubmateKit:
     path: ClubmateKit
   ClubmateDocument:
@@ -88,6 +90,7 @@ targets:
     dependencies:
       - framework: GhosttyKit.xcframework
         embed: false
+      - package: ClubmateClient
       - package: ClubmateKit
       - package: ClubmateDocument
       - package: ClubmateShared

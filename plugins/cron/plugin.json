@@ -15,17 +15,25 @@
     ],
     "sections": [{"id": "cron", "title": "Cron", "icon": "clock", "order": 35}],
     "screens": [
-      {"id": "cron.list", "presentation": "root", "legacy": {"slot": "cron.sidebar"}},
-      {"id": "cron.job", "params": ["id"], "parent": "cron.list", "detailOf": "cron.list", "legacy": {"slot": "cron.main", "param": "id", "from": "cron.sidebar"}}
+      {"id": "cron.list", "presentation": "root", "right": "admin",
+       "actions": {"run": {}, "pause": {"repeat": "keyed"}, "resume": {"repeat": "keyed"}, "edit": {"repeat": "safe"}, "duplicate": {"repeat": "keyed"}, "delete": {}}},
+      {"id": "cron.job", "params": ["id"], "parent": "cron.list", "detailOf": "cron.list", "right": "admin",
+       "actions": {"run": {}, "runMissed": {}, "missed": {"repeat": "keyed"}, "agentPick": {"repeat": "keyed"}, "pause": {"repeat": "keyed"}, "resume": {"repeat": "keyed"}, "duplicate": {"repeat": "keyed"}, "delete": {}, "ask": {}, "open": {"repeat": "safe"}, "reveal": {"repeat": "safe"}, "showRun": {"repeat": "safe"}, "showLog": {"repeat": "safe"}}},
+      {"id": "cron.run", "params": ["id", "run"], "parent": "cron.job", "right": "admin",
+       "actions": {"open": {"repeat": "safe"}}},
+      {"id": "cron.edit", "params": ["id"], "parent": "cron.list", "presentation": "sheet", "right": "admin",
+       "actions": {"save": {"repeat": "keyed"}}}
     ],
     "commands": [
       {
         "id": "cron.new",
+        "right": "admin",
         "title": "Ask an agent to add a cron job",
         "description": "Start an agent session that asks you what the cron job should do and when, then adds it, and show it in Agents."
       },
       {
         "id": "cron.add",
+        "right": "admin", "repeat": "keyed",
         "title": "Add cron job",
         "hidden": true,
         "agent": true,
@@ -48,6 +56,7 @@
       },
       {
         "id": "cron.list",
+        "right": "admin", "repeat": "safe",
         "readOnly": true,
         "title": "List cron jobs",
         "hidden": true,
@@ -56,6 +65,7 @@
       },
       {
         "id": "cron.jobs-in",
+        "right": "admin", "repeat": "safe",
         "title": "Cron jobs in worktrees",
         "hidden": true,
         "agent": false,
@@ -70,6 +80,7 @@
       },
       {
         "id": "cron.show",
+        "right": "admin", "repeat": "safe",
         "readOnly": true,
         "title": "Show cron job",
         "hidden": true,
@@ -84,6 +95,7 @@
       },
       {
         "id": "cron.update",
+        "right": "admin", "repeat": "keyed",
         "title": "Update cron job",
         "hidden": true,
         "agent": true,
@@ -106,6 +118,7 @@
       },
       {
         "id": "cron.pause",
+        "right": "admin", "repeat": "keyed",
         "title": "Pause cron job",
         "hidden": true,
         "agent": true,
@@ -120,6 +133,7 @@
       },
       {
         "id": "cron.resume",
+        "right": "admin", "repeat": "keyed",
         "title": "Resume cron job",
         "hidden": true,
         "agent": true,
@@ -133,6 +147,7 @@
       },
       {
         "id": "cron.run",
+        "right": "admin",
         "title": "Run cron job now",
         "hidden": true,
         "agent": true,
@@ -146,6 +161,7 @@
       },
       {
         "id": "cron.delete",
+        "right": "admin",
         "title": "Delete cron job",
         "hidden": true,
         "agent": true,

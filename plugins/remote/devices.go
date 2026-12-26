@@ -52,7 +52,6 @@ type phoneApp struct {
 	Version  string   `json:"version"`
 	Build    string   `json:"build"`
 	Features []string `json:"features,omitempty"`
-	UI       *phoneUI `json:"ui,omitempty"`
 }
 
 type deviceStore struct {
@@ -307,7 +306,7 @@ func sameApp(a, b *phoneApp) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.Version == b.Version && a.Build == b.Build && slices.Equal(a.Features, b.Features) && samePhoneUI(a.UI, b.UI)
+	return a.Version == b.Version && a.Build == b.Build && slices.Equal(a.Features, b.Features)
 }
 
 func (s *deviceStore) setPush(ctx context.Context, id, token, env string) error {

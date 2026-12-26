@@ -10,14 +10,28 @@
       {"keys": "cmd+shift+r", "action": "Reveal the selected process's executable in Finder"}
     ],
     "sections": [{"id": "processes", "title": "Processes", "icon": "cpu", "order": 30}],
+    "screens": [
+      {"id": "processes.list", "params": ["session", "filter"], "presentation": "root", "right": "work.see",
+       "actions": {"select": {"repeat": "safe"}, "orphanKill": {"right": "owner"}, "autokill": {"right": "owner", "repeat": "keyed"}}},
+      {"id": "processes.process", "params": ["pid", "start"], "parent": "processes.list", "detailOf": "processes.list", "right": "work.see",
+       "actions": {"kill": {"right": "owner"}, "reveal": {"needs": ["local"], "repeat": "safe"}}}
+    ],
     "commands": [
       {
         "id": "processes.kill-orphans",
+        "right": "owner",
         "title": "Kill orphan processes",
-        "confirm": "Kill orphan processes in this workspace?",
+        "confirm": "Kill the orphan processes that the call names?",
         "agent": true,
         "destructive": true,
-        "description": "Kill the orphaned processes left behind by this workspace's sessions (only the session selected in the Processes view, when one is)."
+        "description": "Kill the orphaned processes left behind by one session (session) or by every session of this workspace (all: true). Exactly one of the two is needed; without one nothing is killed.",
+        "details": "Kill the orphaned processes of this workspace: those whose session or parent is gone while they run on. Pass session to take only the orphans of that session, or all: true to take those of every session and other owner of processes in the workspace. With neither or with both the call is refused and nothing is killed. A session that this workspace does not have is refused as gone. What the user looks at in Processes has no effect. The processes of the Clubmate core are never killed. The reply is empty.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session whose orphans to kill; not together with all."},
+            "all": {"type": "boolean", "description": "true kills the orphans of every session of the workspace; not together with session."}
+          }
+        }
       }
     ]
   }

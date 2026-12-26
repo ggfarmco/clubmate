@@ -38,7 +38,7 @@ func (a *app) settingsEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk
 	if ev.Slot != settingsSlot {
 		return nil, errSettingsEvent
 	}
-	if !ev.ByUser() {
+	if !ev.IsOwnerHere() {
 		return nil, errSettingsUser
 	}
 	switch ev.Action {

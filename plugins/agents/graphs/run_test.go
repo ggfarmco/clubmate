@@ -26,6 +26,8 @@ func (memStore) Save(context.Context, *Run) error { return nil }
 
 func (memStore) Remove(context.Context, *Run) error { return nil }
 
+func (memStore) Removed(context.Context, string, string) (string, bool, error) { return "", false, nil }
+
 type fakeCore struct {
 	mu        sync.Mutex
 	calls     []automation.CommandRequest

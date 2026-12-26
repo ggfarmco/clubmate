@@ -847,8 +847,8 @@ public final class AgentsStore {
 
     public func answerConnect(_ session: String, card: ConnectCard, answers: [ConnectAnswer]) async throws -> Delivery {
         let action = QueuedAction(computer: computer, workspace: workspace, session: session, kind: .connect, title: "Connect \(card.subject)", request: card.request, seen: card.seen, answers: answers)
-        if queues(), let queue {
-            queue.enqueue(action)
+        if queues(), queue != nil {
+            try keep(action)
             return .queued
         }
         if queue?.holdsAttempted(action) == true { return .queued }
@@ -918,8 +918,8 @@ public final class AgentsStore {
     public func archive(_ session: String, plan: ArchivePlan, mode: ArchiveMode) async throws -> (Delivery, kept: [String]) {
         let title = mode == .archive ? "Archive \(plan.title)" : "Close \(plan.title)"
         let action = QueuedAction(computer: computer, workspace: workspace, session: session, kind: .archive, title: title, seen: plan.seen, choices: mode == .archive ? plan.choices : [])
-        if queues(), let queue {
-            queue.enqueue(action)
+        if queues(), queue != nil {
+            try keep(action)
             return (.queued, [])
         }
         if queue?.holdsAttempted(action) == true { return (.queued, []) }
@@ -946,10 +946,16 @@ public final class AgentsStore {
             var kept = action
             kept.attempted = Self.outcomeLost(error)
             kept.deduped = runner.dedupes
-            queue?.enqueue(kept)
+            do { try keep(kept) } catch let refused { throw kept.attempted ? error : refused }
             scheduleRetry()
             return nil
         }
+    }
+
+    /// A screen that outlived its pairing puts nothing in the queue of the next one.
+    private func keep(_ action: QueuedAction) throws {
+        guard runner?.isForgotten != true else { throw RemoteError.unauthorized }
+        try queue?.enqueue(action)
     }
 
     private func scheduleRetry() {

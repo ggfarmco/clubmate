@@ -1,24 +1,41 @@
 package wikiapi
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"clubmate/pkg/cmdid"
 )
 
 const (
 	PluginID     = "wiki"
 	PageLocal    = "page/"
-	TopicPage    = "wiki.page"
+	RoutePage    = "wiki.page"
 	TopicChanged = "wiki.changed"
 	TopicReady   = "wiki.ready"
 )
 
 type Page struct {
-	Workspace string `json:"workspace"`
-	Page      string `json:"page"`
-	Title     string `json:"title"`
+	Page  string `json:"id"`
+	Title string `json:"title"`
+}
+
+type Where struct {
+	Path string `json:"path,omitempty"`
+	Page string `json:"page,omitempty"`
+}
+
+type Runner interface {
+	RunCommand(ctx context.Context, id, workspaceID string, args, out any) error
+}
+
+func Locate(ctx context.Context, h Runner, workspaceID string, at Where) (Page, bool, error) {
+	var out Page
+	err := h.RunCommand(ctx, cmdid.WikiLocate, workspaceID, at, &out)
+	return out, err == nil && out.Page != "", err
 }
 
 type Name struct {

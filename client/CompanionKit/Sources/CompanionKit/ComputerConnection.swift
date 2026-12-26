@@ -11,6 +11,8 @@ public protocol CommandRunner: AnyObject {
     @MainActor func command(_ id: String, workspace: String?, args: JSONValue?, requestId: String?) async throws -> JSONValue
     @MainActor func command<T: Decodable & Sendable>(_ id: String, workspace: String?, args: JSONValue?, as type: T.Type) async throws -> T
     @MainActor var dedupes: Bool { get }
+    /// The pairing behind it was forgotten: nothing is asked of it or kept for it.
+    @MainActor var isForgotten: Bool { get }
     @MainActor var reports: Bool { get }
     @MainActor var macName: String { get }
     @MainActor func report(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String) async throws -> String
@@ -31,6 +33,8 @@ extension CommandRunner {
     }
 
     @MainActor public var dedupes: Bool { false }
+
+    @MainActor public var isForgotten: Bool { false }
 
     @MainActor public var reports: Bool { false }
 
@@ -60,7 +64,7 @@ public final class ComputerConnection: CommandRunner {
             case .offline: "Offline"
             case .connecting: "Connecting…"
             case .online: "Online"
-            case .unauthorized: "Access revoked — pair again"
+            case .unauthorized: "Pair again"
             }
         }
     }
@@ -96,6 +100,7 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var log = ConnectionLog()
     public private(set) var events = EventLog()
     public private(set) var activePath: NetworkPath?
+    /// Who refused this device. Nil while `state` is `unauthorized`: nobody did, the access key is not on this device.
     public private(set) var revokedBy: RemoteError?
     public private(set) var showsBanner = false
     @ObservationIgnored public internal(set) var background = false
@@ -118,9 +123,10 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored private var pending: PendingAttempt?
     @ObservationIgnored private var listeners: [UUID: @MainActor (ConnectionSignal) -> Void] = [:]
     @ObservationIgnored private var interfaces: [String: WeakInterface] = [:]
-    @ObservationIgnored private let cache: ListCache
-    @ObservationIgnored private let token: String?
-    @ObservationIgnored private let relayTicket: String?
+    @ObservationIgnored private(set) var cache: ListCache
+    @ObservationIgnored private var token: String?
+    @ObservationIgnored private var relayTicket: String?
+    @ObservationIgnored private let keys: (@MainActor () -> PairingKeys)?
     @ObservationIgnored public private(set) var routes: [RemoteClient.Route] = []
     @ObservationIgnored private let transport: any HTTPTransport
     @ObservationIgnored private let policy: HostPolicy
@@ -129,6 +135,14 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored public let appVersion: String
     @ObservationIgnored public let instance = UUID()
     @ObservationIgnored public var hold: AnswerHold?
+    /// The work of a forgotten computer may still be here, so nothing is asked of it yet.
+    @ObservationIgnored var isHeld: (@MainActor () -> Bool)?
+    @ObservationIgnored var replacing: (@MainActor () -> Replacing?)?
+    /// A start that waits for the hold to end, and if it was one in the background.
+    @ObservationIgnored private var waiting: Bool?
+    @ObservationIgnored public private(set) var isForgotten = false
+    @ObservationIgnored private var isEnded = false
+    @ObservationIgnored private var isRecalled = false
     @ObservationIgnored private var acted: Set<String> = []
     @ObservationIgnored private var loggedState: String?
     @ObservationIgnored private var awakeSeq = 0
@@ -136,7 +150,7 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored private var usageSeq = 0
     @ObservationIgnored private var settingsTask: Task<Void, Never>?
 
-    public init(computer: Computer, token: String?, transport: any HTTPTransport, policy: HostPolicy = .tailnet, relayTicket: String? = nil, lastEventID: Int? = nil, cache: ListCache = ListCache(dir: nil), device: DeviceIdentity? = nil, appVersion: String = ProblemReport.appVersion, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }, bannerGrace: Duration = ComputerConnection.bannerGrace) {
+    public init(computer: Computer, token: String?, transport: any HTTPTransport, policy: HostPolicy = .tailnet, relayTicket: String? = nil, lastEventID: Int? = nil, cache: ListCache = ListCache(dir: nil), device: DeviceIdentity? = nil, appVersion: String = ProblemReport.appVersion, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }, bannerGrace: Duration = ComputerConnection.bannerGrace, recalls: Bool = true, keys: (@MainActor () -> PairingKeys)? = nil) {
         self.computer = computer
         self.bannerGrace = bannerGrace
         self.lastEventID = lastEventID
@@ -146,6 +160,7 @@ public final class ComputerConnection: CommandRunner {
         self.now = now
         self.token = token
         self.relayTicket = relayTicket
+        self.keys = keys
         self.transport = transport
         self.policy = policy
         self.device = device
@@ -153,19 +168,42 @@ public final class ComputerConnection: CommandRunner {
         routes = Self.routes(computer, ticket: relayTicket, transport: transport, policy: policy)
         clients = Dictionary(routes.map { ($0.path, RemoteClient(route: $0, token: token, transport: transport, policy: policy)) }) { first, _ in first }
         client = RemoteClient(route: .tailnet(hosts: computer.hosts, port: computer.port), token: token, transport: transport, policy: policy)
+        readKeys()
+        if recalls { recall() }
+    }
+
+    /// Without a token the Mac is not asked, so nothing is known about the access. A key that cannot be read now is read again at each try.
+    private func readKeys() {
+        guard token == nil, !isEnded else { return }
+        switch keys?() ?? .missing {
+        case .ready(let token, let relayTicket):
+            (self.token, self.relayTicket) = (token, relayTicket)
+            routes = Self.routes(computer, ticket: relayTicket, transport: transport, policy: policy)
+            clients = Dictionary(routes.map { ($0.path, RemoteClient(route: $0, token: token, transport: transport, policy: policy)) }) { first, _ in first }
+            client = selector.order.first.flatMap { clients[$0] } ?? RemoteClient(route: .tailnet(hosts: computer.hosts, port: computer.port), token: token, transport: transport, policy: policy)
+            if state == .unauthorized { move(to: .offline(nil)) }
+        case .missing:
+            if state != .unauthorized { move(to: .unauthorized) }
+        case .unreadable:
+            let device: LinkDevice = device?.model.hasPrefix("iPad") == true ? .pad : .phone
+            let reason = LinkFailure.keyUnreadable.words(computer: computer.name, device: device).reason
+            if state != .offline(reason) { move(to: .offline(reason)) }
+        }
+    }
+
+    /// Takes what the last run kept, one time. While the pairing is held that can be from the forgotten one.
+    func recall() {
+        guard !isRecalled, !isEnded, isHeld?() != true else { return }
+        isRecalled = true
         answered = cache.load(pathKey, as: SavedPath.self)?.path
         if let first = selector.order.first, let chosen = clients[first] { client = chosen }
         log = cache.load(logKey, as: ConnectionLog.self) ?? ConnectionLog()
         events = cache.load(eventsKey, as: EventLog.self) ?? EventLog()
         loggedState = events.lines.last { $0.kind == .state }?.text
-        if token == nil {
-            state = .unauthorized
-            showsBanner = true
-        } else if let saved = cache.load(savedKey, as: Saved.self) {
-            hello = saved.hello
-            workspaces = saved.workspaces
-            awake = saved.awake
-        }
+        guard state != .unauthorized, let saved = cache.load(savedKey, as: Saved.self) else { return }
+        hello = saved.hello
+        workspaces = saved.workspaces
+        awake = saved.awake
     }
 
     private struct Saved: Codable, Sendable {
@@ -204,6 +242,7 @@ public final class ComputerConnection: CommandRunner {
     }
 
     private func saveEvents() {
+        guard isRecalled else { return }
         cache.save(events, eventsKey)
     }
 
@@ -252,17 +291,6 @@ public final class ComputerConnection: CommandRunner {
         restart("the path changed")
     }
 
-    public func makeCheck(probe: any NetworkProbe) -> ConnectionCheck {
-        var relay: ConnectionCheck.Relay?
-        if routes.contains(where: { $0.path == .relay }), let route = computer.relay, let key = route.macKey, let relayTicket {
-            relay = ConnectionCheck.Relay(url: route.url, macKey: key, kid: route.kid, ticket: relayTicket, computer: computer.id)
-        }
-        let first = activePath ?? selector.order.first ?? .tailnet
-        return ConnectionCheck(hosts: policy.filter(computer.hosts), port: computer.port, token: token, transport: transport, policy: policy, probe: probe, relay: relay, macName: computer.name, first: first) { [weak self] in
-            self?.reconnectNow()
-        }
-    }
-
     private func record(_ step: ConnectionAttempt.Step, started: ContinuousClock.Instant, trace: HostTrace, path: NetworkPath? = nil, error: String? = nil, lived: ContinuousClock.Instant? = nil, cancelled: Bool = false) {
         pending = nil
         let elapsed = now() - started
@@ -288,12 +316,31 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func start(background: Bool = false) {
-        guard task == nil, state != .unauthorized else { return }
+        readKeys()
+        guard task == nil, state != .unauthorized, !isEnded else { return }
+        guard isHeld?() != true else { return waiting = background }
+        recall()
         self.background = background
         task = Task { await run() }
     }
 
+    /// The hold ended: a start that came meanwhile goes on.
+    func release() {
+        recall()
+        guard let waiting else { return }
+        self.waiting = nil
+        start(background: waiting)
+    }
+
+    /// The pairing is over. What it still hears or writes reaches nothing of the next one.
+    func end(forgotten: Bool) {
+        stop()
+        (isEnded, isForgotten) = (true, forgotten)
+        cache = ListCache(dir: nil)
+    }
+
     public func stop() {
+        waiting = nil
         abandon("the app stopped it")
         task?.cancel()
         task = nil
@@ -343,6 +390,7 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func reconnectNow() {
+        readKeys()
         guard state != .unauthorized else { return }
         if state == .online {
             guard let heardAt, now() - heardAt > Self.pingInterval * 2 else { return }
@@ -395,7 +443,7 @@ public final class ComputerConnection: CommandRunner {
         probeFrom = now()
         note(.state, "probe path=tailnet")
         probeTask = Task { [weak self] in
-            let answers = await ConnectionCheck.answers(tailnet)
+            let answers = await CompanionTalker.answers(tailnet)
             guard let self, !Task.isCancelled else { return }
             probeTask = nil
             guard answers, activePath == .relay else { return }
@@ -439,7 +487,7 @@ public final class ComputerConnection: CommandRunner {
     public func refreshWorkspaces() async {
         let started = now()
         let date = Date()
-        guard let list = try? await client.workspaces(), !Task.isCancelled else { return }
+        guard asks, let list = try? await client.workspaces(), !Task.isCancelled, !isEnded else { return }
         show(list, from: started, date: date)
     }
 
@@ -568,12 +616,20 @@ public final class ComputerConnection: CommandRunner {
     }
 
     private func authorized<T: Sendable>(_ what: String, _ call: (RemoteClient) async throws -> T) async throws -> T {
+        guard !isEnded else { throw RemoteError.unauthorized }
+        guard isHeld?() != true else { throw RemoteError.notSent(replacing?()?.isOpen == true ? "\(computer.name) is being paired again" : "This device still removes the old work of \(computer.name)") }
         do {
-            return try await call(client)
-        } catch let error as RemoteError where error == .unauthorized || error == .relayRevoked {
+            let answer = try await call(client)
+            if isEnded { throw RemoteError.unreachable("the pairing ended") }
+            return answer
+        } catch let error as RemoteError where !isEnded && (error == .unauthorized || error == .relayRevoked) {
             note(.command, "failed \(what) err=" + EventLog.code(error))
             revoke(error)
+            // Refused because of our own new pairing: it did not run, and it waits for the end of that.
+            if error == .unauthorized, revokedBy == nil { throw RemoteError.notSent("\(computer.name) is being paired again") }
             throw error
+        } catch RemoteError.unauthorized {
+            throw RemoteError.notSent("\(computer.name) was paired again")
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -583,10 +639,40 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func sendMacs(_ macs: [MacTag]) async {
-        try? await client.macs(macs)
+        if asks { try? await client.macs(macs) }
+    }
+
+    private var asks: Bool { !isEnded && isHeld?() != true }
+
+    /// If the Mac still takes the token of this pairing.
+    enum Access: Sendable {
+        case valid, revoked, unknown
+    }
+
+    /// Asked at the addresses that this pairing knows, never at those of a new pairing link: a false link must not get the token.
+    func access() async -> Access {
+        if revokedBy == .unauthorized { return .revoked }
+        readKeys()
+        guard token != nil else { return .unknown }
+        for client in selector.order.compactMap({ clients[$0] }) {
+            guard asks else { return .unknown }
+            do {
+                _ = try await client.hello(quick: true)
+                return asks ? .valid : .unknown
+            } catch RemoteError.unauthorized {
+                return asks && replacing?() == nil ? .revoked : .unknown
+            } catch {}
+        }
+        return .unknown
+    }
+
+    /// The one call of a pairing that is over: the Mac sends no more notifications.
+    func leave() async {
+        _ = try? await client.pushToken(PushToken(token: "", environment: ""))
     }
 
     public func sendPushToken(_ token: PushToken) async {
+        guard asks else { return }
         _ = try? await client.pushToken(token)
     }
 
@@ -612,17 +698,18 @@ public final class ComputerConnection: CommandRunner {
         }
     }
 
-    public var presence: String {
-        switch state {
-        case .online: "online"
-        case .connecting: "connecting…"
-        case .unauthorized: revokedBy == .relayRevoked ? "relay access revoked" : "access revoked"
-        case .offline: lastSeen.map { "offline since " + Self.clock($0) } ?? "offline"
+    public var link: LinkStatus {
+        let state: LinkStatus.State = switch state {
+        case .online: .online
+        case .connecting: .connecting
+        case .unauthorized: revokedBy == nil ? .unpaired : .revoked(relay: revokedBy == .relayRevoked)
+        case .offline(let reason): .offline(reason)
         }
+        return LinkStatus(computer: computer.name, state: state, lastSeen: lastSeen)
     }
 
-    public var revokedTitle: String {
-        revokedBy == .relayRevoked ? "Relay access revoked" : "Access revoked"
+    public var presence: String {
+        link.presence
     }
 
     public var pathChoices: [PathChoice] {
@@ -635,14 +722,11 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public var shortPresence: String {
-        if case .offline = state { return "offline" }
-        return presence
+        link.shortPresence
     }
 
     public var offlineDetail: String? {
-        guard case .offline(let reason) = state else { return nil }
-        let parts = [reason, lastSeen.map { "as of " + Self.clock($0) }].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        link.offlineDetail
     }
 
     public var blocked: String? {
@@ -650,25 +734,16 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func blocked(_ action: String) -> String? {
-        switch state {
-        case .online: nil
-        case .unauthorized: "Can't \(action) — access revoked"
-        case .offline, .connecting: offline(action)
-        }
+        link.blockedSince(action)
     }
 
     public func failure(_ error: any Error, action: String) -> String {
         switch error as? RemoteError {
-        case .notSent?: offline(action)
+        case .notSent?: link.offlineSince(action)
         case .unreachable?: "\(computer.name) stopped answering — it may have gone through, check before trying again"
         case let remote?: remote.message
         case nil: error.localizedDescription
         }
-    }
-
-    private func offline(_ action: String) -> String {
-        let line = "Can't \(action) — \(computer.name) is offline"
-        return lastSeen.map { line + " · as of " + Self.clock($0) } ?? line
     }
 
     public var queues: Bool {
@@ -690,10 +765,6 @@ public final class ComputerConnection: CommandRunner {
         state == .online ? "\(computer.name) · sending" : "\(computer.name) is offline · queued"
     }
 
-    public nonisolated static func clock(_ date: Date) -> String {
-        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
-    }
-
     public func supports(_ command: String) -> Bool {
         hello?.commands.contains(command) ?? false
     }
@@ -711,6 +782,13 @@ public final class ComputerConnection: CommandRunner {
     private func run() async {
         var failures = 0
         while !Task.isCancelled {
+            readKeys()
+            guard state != .unauthorized else { return task = nil }
+            guard token != nil else {
+                do { try await sleep(Self.backoff[min(failures, Self.backoff.count - 1)]) } catch { return }
+                failures += 1
+                continue
+            }
             if state != .online { move(to: .connecting) }
             let started = now()
             let trace = HostTrace()
@@ -898,7 +976,10 @@ public final class ComputerConnection: CommandRunner {
     }
 
     private func revoke(_ reason: RemoteError = .unauthorized) {
-        revokedBy = reason
+        let replacing = reason == .unauthorized ? replacing?() : nil
+        // The line is closed until the new pairing is over; this is its doing.
+        if replacing?.isOpen == true { return }
+        revokedBy = replacing == nil ? reason : nil
         leavePath()
         move(to: .unauthorized)
         saveEvents()

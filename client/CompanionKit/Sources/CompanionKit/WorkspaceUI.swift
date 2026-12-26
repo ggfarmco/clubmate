@@ -54,6 +54,11 @@ public final class WorkspaceUI {
     public init(connection: ComputerConnection, workspace: String) {
         self.connection = connection
         self.workspace = workspace
+        sections = connection.cache.load(sectionsKey, as: [SectionInfo].self) ?? []
+    }
+
+    private var sectionsKey: ListCache.Key {
+        ListCache.Key(computer: connection?.computer.id ?? "", workspace: "", collection: "sections")
     }
 
     public func view(_ slot: String) -> SlotView? {
@@ -345,6 +350,7 @@ public final class WorkspaceUI {
                     do {
                         sections = try await connection.uiSections()
                         sectionsLoaded = true
+                        connection.cache.store(sections, sectionsKey)
                     } catch {
                         sectionsStream = nil
                         throw error

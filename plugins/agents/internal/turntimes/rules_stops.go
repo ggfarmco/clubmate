@@ -94,16 +94,6 @@ func GroupStops(members []StopSpan) []StopGroup {
 	return out
 }
 
-func SplitReset(g StopGroup) (before, after time.Duration, known bool) {
-	whole := lengthOf(g.spans())
-	held, known := g.held()
-	if !known {
-		return 0, 0, false
-	}
-	b := lengthOf(held)
-	return ms(b), ms(whole - b), true
-}
-
 func (g StopGroup) spans() []span {
 	out := make([]span, 0, len(g.Members))
 	for _, m := range g.Members {

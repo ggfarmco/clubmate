@@ -24,7 +24,7 @@ touched() {
 SUITES="go jsonrpc2"
 touched client/ && SUITES="$SUITES app"
 { touched client/ClubmateKit/ || touched client/ClubmateProtocol/ || touched client/ClubmateShared/; } && SUITES="$SUITES kit"
-{ touched client/CompanionKit/ || touched client/ClubmateProtocol/; } && SUITES="$SUITES companion-kit"
+{ touched client/CompanionKit/ || touched client/ClubmateClient/ || touched client/ClubmateProtocol/; } && SUITES="$SUITES companion-kit"
 { touched client/Companion/ || touched client/CompanionKit/ || touched client/ClubmateShared/ || touched client/ClubmateDocument/; } && SUITES="$SUITES companion"
 
 WORK="$MAIN"
@@ -66,7 +66,7 @@ for s in $SUITES; do
     jsonrpc2) suite jsonrpc2 'cd third_party/jsonrpc2 && go test ./...' ;;
     app) suite app 'make app' ;;
     kit) suite kit '(cd client/ClubmateProtocol && swift test) && cd client/ClubmateKit && swift test' ;;
-    companion-kit) suite companion-kit 'cd client/CompanionKit && swift test' ;;
+    companion-kit) suite companion-kit 'cd client/ClubmateClient && swift test && cd ../CompanionKit && swift test' ;;
     companion) suite companion 'make companion' ;;
   esac
 done

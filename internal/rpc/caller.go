@@ -17,6 +17,7 @@ type sessionConnKey struct{}
 
 var sessionMethods = map[string]bool{
 	"core.ping":            true,
+	"client.sign-in":       true,
 	"command.run":          true,
 	"command.list":         true,
 	"command.capabilities": true,

@@ -18,8 +18,10 @@ const (
 	ActRun    = "run"
 	ActDelete = "delete"
 	ActReveal = "reveal"
-	ActJSON   = "json"
 	ActEdit   = "edit"
+	ActOpen   = "open"
+
+	stateJSON = "json"
 
 	propsID     = "props"
 	promptLines = 3
@@ -40,12 +42,6 @@ type DetailAction struct {
 	Variant  string
 	Shortcut string
 	Confirm  string
-}
-
-type Open struct {
-	JSON    bool
-	Edit    bool
-	RunJSON bool
 }
 
 func ActionNode(id string, a DetailAction) sdui.Node {
@@ -159,23 +155,30 @@ func Names(text string, titles map[string]string) string {
 	})
 }
 
-func Does(id, command string, args json.RawMessage, titles map[string]string, open Open, agent string) []sdui.Node {
+func Does(id, command string, args json.RawMessage, titles map[string]string, agent string) []sdui.Node {
 	var fields map[string]any
 	_ = json.Unmarshal(args, &fields)
 	rows := []sdui.Node{Property("Does", doesLine(command, fields, titles, agent), "")}
 	if prompt := Names(promptOf(fields), titles); prompt != "" {
 		rows = append(rows, sdui.Card("", "", sdui.WithLines(sdui.Text(prompt), promptLines)))
 	}
-	toggle := DetailAction{Action: ActJSON, Label: "Show as JSON", Icon: "chevron.right", Variant: sdui.VariantGhost}
-	if open.JSON {
-		toggle.Label, toggle.Icon = "Hide JSON", "chevron.down"
-	}
-	rows = append(rows, sdui.HStack(ActionNode(id, toggle)))
-	if open.JSON {
-		raw, _ := json.MarshalIndent(map[string]any{"command": command, "args": fields}, "", "  ")
-		rows = append(rows, sdui.MutedText(string(raw)))
-	}
-	return rows
+	raw, _ := json.MarshalIndent(map[string]any{"command": command, "args": fields}, "", "  ")
+	return append(rows, sdui.HStack(jsonToggle(id+"/json", "Show as JSON", "chevron.right", "!"+stateJSON), jsonToggle(id+"/json/hide", "Hide JSON", "chevron.down", stateJSON)), shownIf(sdui.MutedText(string(raw)), stateJSON))
+}
+
+func DetailState() map[string]sdui.StateDef {
+	return map[string]sdui.StateDef{stateJSON: {Type: "bool", Default: false}}
+}
+
+func jsonToggle(id, label, icon string, shown sdui.Expr) sdui.Node {
+	n := sdui.WithVariant(sdui.Button(id, label, icon), sdui.VariantGhost)
+	n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoToggle, State: stateJSON}}
+	return shownIf(n, shown)
+}
+
+func shownIf(n sdui.Node, shown sdui.Expr) sdui.Node {
+	n.ShowIf = shown
+	return n
 }
 
 func doesLine(command string, fields map[string]any, titles map[string]string, agent string) string {

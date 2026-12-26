@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/coalesce"
@@ -30,10 +32,14 @@ const (
 	modePost         = "post"
 )
 
+var sheetActions = []string{actionSendReview, actionSendCard, actionCardStep, actionCancel}
+
 var (
-	errUnknownReview = errors.New(editorapi.UnknownReview)
-	errNotRecipient  = errors.New("send review: not one of the offered recipients")
-	errNothingToSend = errors.New("No open comments to send")
+	errSheetGone       = pluginsdk.WithReason(contract.ReasonGone, errors.New("this Send sheet is no longer open"))
+	errCommentsChanged = errors.New("The comments changed. Read them again, then send.")
+	errUnknownReview   = errors.New(editorapi.UnknownReview)
+	errNotRecipient    = errors.New("send review: not one of the offered recipients")
+	errNothingToSend   = errors.New("No open comments to send")
 )
 
 type sends struct {
@@ -60,6 +66,7 @@ type sendSheet struct {
 	Level    int
 	Picked   string
 	Err      string
+	Drawn    string
 }
 
 type look struct {
@@ -87,29 +94,27 @@ func newSends(ports sendPorts) *sends {
 }
 
 func (s *sends) act(ctx context.Context, ev pluginsdk.UIEvent) (bool, error) {
+	if !slices.Contains(sheetActions, ev.Action) {
+		return false, nil
+	}
+	rec, sheet, ok := s.sheetOf(ev.WorkspaceID)
+	node, mine := sheet.owns(ev.NodeID)
+	if !ok || !mine {
+		if ev.Action == actionCancel {
+			return true, nil
+		}
+		return true, errSheetGone
+	}
 	switch ev.Action {
 	case actionSendReview:
-		return true, s.submitToSession(ctx, ev.WorkspaceID, ev.Value)
+		return true, s.submitToSession(ctx, rec, sheet, node, ev.Value)
 	case actionSendCard:
-		return true, s.submitToCard(ctx, ev.WorkspaceID, ev.NodeID, ev.Value)
+		return true, s.submitToCard(ctx, rec, sheet, node, ev.Value)
 	case actionCardStep:
-		return true, s.pickStep(ctx, ev.WorkspaceID, ev.Value)
-	case actionCancel:
-		s.cancel(ctx, ev.WorkspaceID)
-		return true, nil
+		return true, s.pickStep(ctx, rec, sheet, ev.Value)
 	}
-	return false, nil
-}
-
-func (s *sends) openFront(ctx context.Context, ws, root string) error {
-	id, ok := s.ports.Editor.FrontOf(root)
-	if !ok {
-		return errUnknownReview
-	}
-	if rec, ok := s.ports.Records.ByID(id); !ok || rec.Workspace != ws {
-		return errUnknownReview
-	}
-	return s.open(ctx, id)
+	s.close(ctx, ev.WorkspaceID, rec.ID)
+	return true, nil
 }
 
 func (s *sends) open(ctx context.Context, id string) error {
@@ -211,6 +216,12 @@ func (s *sends) read(ctx context.Context, worktree string) error {
 	return nil
 }
 
+func seenOf(rec Record, open []editorapi.ReviewComment) string {
+	seen, err := pluginsdk.Seen(seenFields(rec, open)...)
+	logError("read what the sheet shows", err)
+	return seen
+}
+
 func (s *sends) sendable(rec Record) []editorapi.ReviewComment {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -296,7 +307,10 @@ func (s *sends) draw(ctx context.Context, ws string) {
 func (s *sends) drawNow(ctx context.Context, ws string) {
 	node := sdui.Empty(noReview)
 	if rec, sheet, ok := s.sheetOf(ws); ok {
-		node = sheetView(rec, sheet, s.sendable(rec))
+		open := s.sendable(rec)
+		sheet.Drawn = seenOf(rec, open)
+		s.edit(ws, sheet.Gen, func(at *sendSheet) { at.Drawn = sheet.Drawn })
+		node = sheetView(rec, sheet, open)
 	}
 	ctx, cancel := context.WithTimeout(ctx, showTimeout)
 	defer cancel()
@@ -325,13 +339,6 @@ func (s *sends) edit(ws string, gen int64, change func(*sendSheet)) {
 	}
 }
 
-func (s *sends) cancel(ctx context.Context, ws string) {
-	s.mu.Lock()
-	delete(s.sheets, ws)
-	s.mu.Unlock()
-	s.draw(ctx, ws)
-}
-
 func (s *sends) close(ctx context.Context, ws, id string) {
 	s.mu.Lock()
 	sheet := s.sheets[ws]
@@ -345,23 +352,28 @@ func (s *sends) close(ctx context.Context, ws, id string) {
 	}
 }
 
-func (s *sends) submitToSession(ctx context.Context, ws string, raw json.RawMessage) error {
+func (s *sends) submitToSession(ctx context.Context, rec Record, sheet sendSheet, node sheetNode, raw json.RawMessage) error {
 	var values map[string]string
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return fmt.Errorf("send review: %w", err)
 	}
-	rec, sheet, ok := s.sheetOf(ws)
-	if !ok {
+	if rec.Card != nil {
 		return errUnknownReview
 	}
+	ws := rec.Workspace
 	to := cmp.Or(values[sendToNode], sheet.To.Default)
 	title, offered := sheet.To.Titles[to]
 	if !offered && to != newRecipient {
 		return fmt.Errorf("%w: %s", errNotRecipient, to)
 	}
-	_, open := s.comments(rec)
+	open := s.sendable(rec)
 	if len(open) == 0 {
 		s.close(ctx, ws, rec.ID)
+		return nil
+	}
+	if now := seenOf(rec, open); now != cmp.Or(node.seen, sheet.Drawn) {
+		s.edit(ws, sheet.Gen, func(at *sendSheet) { at.Err = errCommentsChanged.Error() })
+		s.draw(ctx, ws)
 		return nil
 	}
 	left, right := sides(rec)
@@ -396,16 +408,15 @@ func (s *sends) sentTo(ctx context.Context, rec Record, change func(*Record)) {
 	s.tell(ctx, rec.ID)
 }
 
-func (s *sends) pickStep(ctx context.Context, ws string, raw json.RawMessage) error {
+func (s *sends) pickStep(ctx context.Context, rec Record, sheet sendSheet, raw json.RawMessage) error {
 	var values map[string]any
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return fmt.Errorf("send review: %w", err)
 	}
-	rec, sheet, ok := s.sheetOf(ws)
-	if !ok || rec.Card == nil {
+	if rec.Card == nil {
 		return errUnknownReview
 	}
-	list := sheet.returns(*rec.Card)
+	ws, list := rec.Workspace, sheet.returns(*rec.Card)
 	if to, ok := list.Of(values); ok {
 		s.edit(ws, sheet.Gen, func(open *sendSheet) { open.Picked = to.ID })
 		return nil
@@ -417,14 +428,10 @@ func (s *sends) pickStep(ctx context.Context, ws string, raw json.RawMessage) er
 	return nil
 }
 
-func (s *sends) submitToCard(ctx context.Context, ws, node string, raw json.RawMessage) error {
+func (s *sends) submitToCard(ctx context.Context, rec Record, sheet sendSheet, node sheetNode, raw json.RawMessage) error {
 	var values map[string]any
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return fmt.Errorf("send review: %w", err)
-	}
-	rec, _, ok := s.sheetOf(ws)
-	if !ok {
-		return nil
 	}
 	if rec.Card == nil {
 		return errUnknownReview
@@ -433,7 +440,7 @@ func (s *sends) submitToCard(ctx context.Context, ws, node string, raw json.RawM
 	if err != nil {
 		return s.refused(ctx, rec, err)
 	}
-	refused := s.sendSheetToCard(ctx, ws, rec.ID, node, values)
+	refused := s.sendSheetToCard(ctx, rec.Workspace, sheet.Gen, node, values)
 	release()
 	if refused == nil || errors.Is(refused, errNotRecipient) {
 		return refused
@@ -441,23 +448,23 @@ func (s *sends) submitToCard(ctx context.Context, ws, node string, raw json.RawM
 	return s.refused(ctx, rec, refused)
 }
 
-func (s *sends) sendSheetToCard(ctx context.Context, ws, id, node string, values map[string]any) error {
+func (s *sends) sendSheetToCard(ctx context.Context, ws string, gen int64, node sheetNode, values map[string]any) error {
 	rec, sheet, ok := s.sheetOf(ws)
-	if !ok || rec.ID != id || rec.Card == nil {
+	if !ok || sheet.Gen != gen || rec.Card == nil {
 		return nil
 	}
 	card := *rec.Card
 	args := factoryapi.SendReviewArgs{Card: card.ID, From: card.Step, Mode: modePost}
-	switch node {
-	case sheet.id() + choicePost:
-	case sheet.id() + choiceBack:
+	switch node.name {
+	case choicePost:
+	case choiceBack:
 		to, ok := sheet.returns(card).Of(values)
 		if !ok {
 			return errNotRecipient
 		}
 		args.Mode, args.Step = modeSendBack, to.ID
 	default:
-		return fmt.Errorf("%w: %s", errNotRecipient, node)
+		return fmt.Errorf("%w: %s", errNotRecipient, node.name)
 	}
 	if _, err := s.settleTurn(ctx, ws, rec.Worktree); err != nil {
 		return err
@@ -470,6 +477,9 @@ func (s *sends) sendSheetToCard(ctx context.Context, ws, id, node string, values
 	if len(open) == 0 {
 		s.close(ctx, ws, rec.ID)
 		return nil
+	}
+	if seenOf(rec, open) != node.seen {
+		return errCommentsChanged
 	}
 	send := newSendRecord(ws, rec.Worktree, card, open, s.ports.Now())
 	args.Comments, args.Key = cardComments(card, open), send.Key

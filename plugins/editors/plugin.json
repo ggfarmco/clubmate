@@ -19,6 +19,7 @@
     "commands": [
       {
         "id": "editors.open",
+        "right": "owner", "needs": ["local"],
         "provides": ["editor.open"],
         "aliases": ["editor-nvim.open"],
         "timeout": 60,
@@ -26,10 +27,11 @@
         "hidden": true,
         "agent": true,
         "description": "Open a file in the editor the user chose in Settings › Code and terminal, optionally at a line and column. Neovim is the choice until the user picks another one: there is one Neovim per worktree, and a file inside a git worktree of a workspace folder opens in that worktree's Neovim. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
-        "details": "Open a file in the chosen editor: Neovim, an editor of this Mac, or the user's own command.\n\nThe target: Neovim while it is on and nothing else is chosen; the chosen editor over its connection when it has one with the capability open, else through its command; the user's own command, in a Clubmate terminal or in its own window. It never falls back to another editor by itself.\n\nWho may start an editor outside Clubmate: the user, on the Mac. A press on the phone opens a file only inside Clubmate (Neovim or a Clubmate terminal). An agent gets an offer card. A cron job, a trigger and a graph step start none.\n\nArgs: path (required), line, col, focus; from (\"mac\" or \"phone\") is for a plugin that calls for the user.\n\nReply: null, {offered: true} for an agent, or {note} with a sentence for the user, such as that the editor is still opening.\n\nRefusals: No editor is chosen. / Neovim is off. / <name> is not on this Mac. Choose another editor in Settings › Code and terminal. / <name> was not found. Choose another command in Settings › Code and terminal. / <file> opens in <name>. Open it on the Mac.",
+        "details": "Open a file in the chosen editor: Neovim, an editor of this Mac, or the user's own command.\n\nThe target: Neovim while it is on and nothing else is chosen; the chosen editor over its connection when it has one with the capability open, else through its command; the user's own command, in a Clubmate terminal or in its own window. It never falls back to another editor by itself.\n\nWho may start an editor outside Clubmate: the user, on the Mac. A press on the phone opens a file only inside Clubmate (Neovim or a Clubmate terminal). An agent gets an offer card. A cron job, a trigger and a graph step start none.\n\nArgs: path (required; absolute, or with root), root, line, col, focus; from (\"mac\" or \"phone\") is for a plugin that calls for the user.\n\nReply: null, {offered: true} for an agent, or {note} with a sentence for the user, such as that the editor is still opening.\n\nRefusals: invalid_params: path must be absolute, or pass root (not for an agent, whose worktree is known). / No editor is chosen. / Neovim is off. / <name> is not on this Mac. Choose another editor in Settings › Code and terminal. / <name> was not found. Choose another command in Settings › Code and terminal. / <file> opens in <name>. Open it on the Mac.",
         "args": {
           "properties": {
-            "path": {"type": "string", "description": "File to open; absolute, or relative to the shown worktree. Called by an agent, a relative path resolves against the agent's worktree first."},
+            "path": {"type": "string", "description": "File to open; absolute, or relative to root. Called by an agent without root, a relative path resolves against the agent's worktree."},
+            "root": {"type": "string", "description": "Absolute path of a folder or worktree of the workspace: a relative path starts there, and its Neovim opens the file."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based byte column on that line; 0 or absent puts the cursor at the line start. Ignored without line."},
             "focus": {"type": "boolean", "description": "Also show Neovim and focus it, when the file opens there. Only when the user calls this; ignored for an agent, which only offers."},
@@ -42,6 +44,7 @@
       },
       {
         "id": "editors.locations",
+        "right": "owner", "needs": ["local"],
         "provides": ["editor.quickfix"],
         "aliases": ["editor-nvim.quickfix"],
         "timeout": 60,
@@ -79,14 +82,21 @@
       },
       {
         "id": "editors.selection",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "aliases": ["editor-nvim.selection"],
         "title": "Current selection",
         "hidden": true,
         "agent": false,
-        "description": "The current or last selection of the editor in use: the connected editor that was active last in the shown worktree, else its Neovim: {path, startLine, endLine, text}. Lines count from 1. Fails with no selection when there is none or no such editor runs."
+        "description": "The current or last selection of the editor in use: with root the connected editor of that worktree that was active last, else the one of the Neovim that the asking client has on screen, else the one that was active last in the workspace: {path, startLine, endLine, text}. Lines count from 1. Fails with no selection when there is none or no such editor runs.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute path of the worktree whose editor is asked."}
+          }
+        }
       },
       {
         "id": "editors.reload",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "aliases": ["editor-nvim.checktime"],
         "handles": ["git.worktree.switched"],
         "title": "Reload changed files",
@@ -104,6 +114,7 @@
       },
       {
         "id": "editors.guard-switch",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "handles": ["git.worktree.switching"],
         "title": "Guard branch switch",
         "hidden": true,
@@ -120,6 +131,7 @@
       },
       {
         "id": "editors.state",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Editors in use",
         "hidden": true,
         "agent": false,
@@ -132,6 +144,7 @@
       },
       {
         "id": "editors.choose",
+        "right": "owner", "needs": ["local"], "repeat": "keyed",
         "title": "Choose an editor",
         "hidden": true,
         "agent": true,
@@ -151,6 +164,7 @@
       },
       {
         "id": "editors.ask-agent",
+        "right": "owner", "needs": ["local"], "repeat": "keyed",
         "title": "Ask an agent to set up an editor command",
         "agent": false,
         "description": "Start an agent session that asks the user for their editor or review tool, finds its command, offers it with editors_choose and then offers one file as a test. Only the user can run it. Fails with no open workspace.",
@@ -162,6 +176,7 @@
       },
       {
         "id": "editors.link-open",
+        "right": "owner", "needs": ["local"],
         "scope": "app",
         "title": "Connect an editor",
         "hidden": true,
@@ -195,6 +210,7 @@
       },
       {
         "id": "editors.link-next",
+        "right": "owner", "needs": ["local"],
         "scope": "app",
         "title": "Wait for editor requests",
         "hidden": true,
@@ -213,6 +229,7 @@
       },
       {
         "id": "editors.link-reply",
+        "right": "owner", "needs": ["local"],
         "scope": "app",
         "title": "Answer an editor request",
         "hidden": true,
@@ -231,6 +248,7 @@
       },
       {
         "id": "editors.link-notify",
+        "right": "owner", "needs": ["local"],
         "scope": "app",
         "title": "Report from an editor",
         "hidden": true,
@@ -249,6 +267,7 @@
       },
       {
         "id": "editors.link-close",
+        "right": "owner", "needs": ["local"],
         "scope": "app",
         "title": "Disconnect an editor",
         "hidden": true,
@@ -265,6 +284,7 @@
       },
       {
         "id": "editors.review",
+        "right": "owner", "needs": ["local"], "repeat": "keyed",
         "aliases": ["editor-nvim.review"],
         "title": "Open review",
         "hidden": true,
@@ -276,13 +296,14 @@
           "properties": {
             "base": {"type": "string", "description": "Left side: a branch (compared from its merge-base with head) or a commit; default main."},
             "head": {"type": "string", "description": "Right side: a branch or commit; absent for the working tree of your worktree (or of cwd)."},
-            "cwd": {"type": "string", "description": "Absolute path inside the worktree the review is for, instead of your own worktree."},
+            "cwd": {"type": "string", "description": "Absolute path inside the worktree the review is for. An agent may leave it out for its own worktree; every other caller must pass it."},
             "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
           }
         }
       },
       {
         "id": "editors.review-show",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "aliases": ["editor-nvim.review-show"],
         "title": "Show review",
         "hidden": true,
@@ -305,6 +326,7 @@
       },
       {
         "id": "editors.diffview",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "aliases": ["editor-nvim.diffview"],
         "title": "Open Full diff",
         "hidden": true,
@@ -328,6 +350,7 @@
       },
       {
         "id": "editors.review-progress",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "aliases": ["editor-nvim.review-progress"],
         "title": "Count reviewed files",
         "hidden": true,
@@ -339,6 +362,7 @@
       },
       {
         "id": "editors.review-end",
+        "right": "owner", "needs": ["local"],
         "timeout": 30,
         "title": "Close review",
         "hidden": true,
@@ -355,6 +379,7 @@
       },
       {
         "id": "editors.review-argv",
+        "right": "owner", "needs": ["local"],
         "title": "Command of a review",
         "hidden": true,
         "agent": false,
@@ -372,6 +397,7 @@
       },
       {
         "id": "editors.reviews-import",
+        "right": "owner", "needs": ["local"],
         "title": "Take over reviews",
         "hidden": true,
         "agent": false,
@@ -383,16 +409,20 @@
       },
       {
         "id": "editors.review-send-open",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Open Send review",
         "hidden": true,
         "agent": false,
-        "description": "Open the Send sheet for the review in front in the editor of root. Only the user, or the Neovim plugin for its Send button. Fails with unknown review when no review is in front there.",
+        "description": "Open the Send sheet for the review with this id. Only the user, or the Neovim plugin for its Send button. Fails with unknown review when the workspace has no such review.",
         "args": {
           "properties": {
-            "root": {"type": "string", "description": "Absolute path of the worktree."}
+            "review": {
+              "type": "string",
+              "description": "Review id (rv_ and 8 hex digits)."
+            }
           },
           "required": [
-            "root"
+            "review"
           ]
         }
       }

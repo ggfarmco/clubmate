@@ -59,12 +59,17 @@ enum CompanionPlugins {
     }
 
     static func destination(_ destination: Destination, tab: CompanionTab, context: PluginContext) -> AnyView? {
-        if case .doc(let path, let anchor) = destination, let workspace = context.shownWorkspace {
-            return AnyView(DocPageView(connection: context.connection, workspace: workspace.id, path: path, anchor: anchor).readingMode().id(destination))
-        }
         let order = all.filter { $0.tab == tab } + all.filter { $0.tab != tab }
-        guard let page = order.lazy.compactMap({ $0.makeDestination(destination, context: context) }).first else { return nil }
+        let own = order.lazy.compactMap { $0.makeDestination(destination, context: context) }.first
+        guard let page = own ?? screen(destination, context: context) else { return nil }
         return destination.hasOwnMic ? page : AnyView(page.modifier(PageVoiceSlot(context: context)))
+    }
+}
+
+extension CompanionPlugins {
+    private static func screen(_ destination: Destination, context: PluginContext) -> AnyView? {
+        guard case .screen(let route, let params) = destination else { return nil }
+        return AnyView(ScreenDestination(context: context, route: route, params: params))
     }
 }
 

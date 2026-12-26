@@ -13,12 +13,9 @@ import (
 )
 
 const (
-	typeTranscript = "transcript"
-
 	transcriptWindow = 60
 	collectionWindow = 100
 
-	propWindowed  = "windowed"
 	propAnchor    = "anchor"
 	propAnchorRev = "anchorRev"
 	propMore      = "more"
@@ -29,8 +26,6 @@ const (
 
 var (
 	ErrWindow = errors.New("invalid window request")
-
-	rowProps = map[string]string{"list": "items", "tree": "items", "table": "rows"}
 )
 
 type Window struct {
@@ -89,14 +84,14 @@ func sliceWindows(k *sdui.Keyed, prev map[string]windowState) (*sdui.Keyed, map[
 	}
 	cuts := map[string]sdui.Cut{}
 	k.Walk(func(n sdui.KeyedNode) bool {
-		if string(n.Props[propWindowed]) != "true" {
+		if string(n.Props[sdui.PropWindowed]) != "true" {
 			return true
 		}
 		var ids []string
 		var rows []json.RawMessage
-		prop, listed := rowProps[n.Type]
+		prop, listed := sdui.RowProps[n.Type]
 		switch {
-		case n.Type == typeTranscript:
+		case n.Type == sdui.TypeTranscript:
 			ids = k.ChildIDs(n.ID)
 		case !listed:
 			return true
@@ -117,7 +112,7 @@ func sliceWindows(k *sdui.Keyed, prev map[string]windowState) (*sdui.Keyed, map[
 			cut.Props[propMore] = nil
 		}
 		switch {
-		case n.Type == typeTranscript:
+		case n.Type == sdui.TypeTranscript:
 			cut.From, cut.To = start, end
 		case rows != nil:
 			cut.Props[prop] = sdui.JoinRows(rows[start:end])
@@ -134,7 +129,7 @@ type anchor struct {
 }
 
 func anchorOf(n sdui.KeyedNode) anchor {
-	if n.Type != typeTranscript {
+	if n.Type != sdui.TypeTranscript {
 		return anchor{}
 	}
 	var id string
@@ -151,7 +146,7 @@ func (st windowState) onto(typ string, more bool, rows []string, a anchor) (wind
 	if st.rows == nil {
 		st.rows = []string{}
 	}
-	if typ == typeTranscript && st.Window == (Window{}) {
+	if typ == sdui.TypeTranscript && st.Window == (Window{}) {
 		st.Tail = true
 	}
 	if len(rows) == 0 {
@@ -160,7 +155,7 @@ func (st windowState) onto(typ string, more bool, rows []string, a anchor) (wind
 	from := locate(st.From, old, rows, 1)
 	to := locate(st.To, old, rows, -1)
 	if st.lost(from, to) {
-		st.Window, st.size = Window{Tail: typ == typeTranscript}, 0
+		st.Window, st.size = Window{Tail: typ == sdui.TypeTranscript}, 0
 		from, to = -1, -1
 	}
 	start, end := st.bounds(from, to)
@@ -187,7 +182,7 @@ func (st windowState) lost(from, to int) bool {
 func (st windowState) bounds(from, to int) (int, int) {
 	n := len(st.rows)
 	def := collectionWindow
-	if st.typ == typeTranscript {
+	if st.typ == sdui.TypeTranscript {
 		def = transcriptWindow
 	}
 	size := cmp.Or(st.size, def)
@@ -200,7 +195,7 @@ func (st windowState) bounds(from, to int) (int, int) {
 		return from, to + 1
 	case from >= 0:
 		return from, from + min(size, n-from)
-	case to >= 0 && st.From == "" && st.typ != typeTranscript:
+	case to >= 0 && st.From == "" && st.typ != sdui.TypeTranscript:
 		return 0, to + 1
 	case to >= 0:
 		return max(0, to+1-size), to + 1
@@ -212,7 +207,7 @@ func (st *windowState) pin(start, end int) {
 	switch {
 	case st.Tail:
 		st.Window, st.size = Window{From: st.rows[start], Tail: true}, 0
-	case start == 0 && st.typ != typeTranscript:
+	case start == 0 && st.typ != sdui.TypeTranscript:
 		st.Window, st.size = Window{}, end
 	default:
 		st.Window, st.size = Window{From: st.rows[start], To: st.rows[end-1]}, end-start
@@ -229,10 +224,10 @@ func (st windowState) apply(r WindowRequest) (next windowState, changed, more bo
 	switch {
 	case r.Before > 0:
 		from -= min(r.Before, start)
-		more = from == 0 && st.typ == typeTranscript
+		more = from == 0 && st.typ == sdui.TypeTranscript
 	case r.After > 0:
 		to += min(r.After, n-end)
-		more = to == n && st.typ != typeTranscript
+		more = to == n && st.typ != sdui.TypeTranscript
 	case r.Tail && !tail && end < n:
 		st.Window, st.size = Window{Tail: true}, 0
 		return st, true, false
@@ -254,7 +249,7 @@ func (st windowState) apply(r WindowRequest) (next windowState, changed, more bo
 }
 
 func (st windowState) atPluginEdge(start, end int) bool {
-	if st.typ == typeTranscript {
+	if st.typ == sdui.TypeTranscript {
 		return start == 0
 	}
 	return end == len(st.rows)

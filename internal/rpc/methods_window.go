@@ -23,10 +23,9 @@ func (s *Server) windowMethods() map[string]handlerFunc {
 }
 
 func (s *Server) uiWindow(ctx context.Context, p uiWindowParams) (uiWindowResult, error) {
-	value, _ := subscriptionsFrom(ctx).value(kindScreen, p.Subscription)
-	sub, ok := value.(*sdui.ScreenSub)
-	if !ok {
-		return uiWindowResult{}, errUnknownSubscription
+	sub, err := subscriptionsFrom(ctx).screen(p.Subscription)
+	if err != nil {
+		return uiWindowResult{}, err
 	}
 	more, err := sub.Window(p.WindowRequest)
 	if errors.Is(err, sdui.ErrWindow) {

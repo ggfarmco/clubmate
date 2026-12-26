@@ -79,25 +79,16 @@ struct SectionScreen: View {
     }
 
     private func replaced(_ id: String) {
-        guard section != WikiPluginInfo.id else { return opened(id) }
         let destination = Destination.section(id: section, item: id)
         guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination, in: entry?.workspace) }
         navigation.pop()
     }
 
     private func opened(_ id: String) {
-        guard section == WikiPluginInfo.id else {
-            let destination = PhoneSections.page(section, id)
-            guard !navigation.isTop(destination) else { return }
-            if tabRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
-            return navigation.push(destination, in: entry?.workspace)
-        }
-        let page = Destination.wikiPage(id: id, path: "", title: ui.view(sidebar).flatMap { Self.label(of: id, in: $0.tree) } ?? id)
-        if navigation.layout == .compact {
-            navigation.push(page)
-        } else {
-            navigation.setPath([StackEntry(page)], tab: .wiki)
-        }
+        let destination = PhoneSections.page(section, id)
+        guard !navigation.isTop(destination) else { return }
+        if tabRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
+        navigation.push(destination, in: entry?.workspace)
     }
 
     private func openItem() async {
@@ -158,6 +149,11 @@ struct PageFollow: ViewModifier {
 }
 
 struct SectionSlot: View {
+    struct Passed {
+        let value: JSONValue?
+        var done: () -> Void = {}
+    }
+
     let ui: WorkspaceUI
     let slot: String
     var tree: SDUINode?
@@ -169,6 +165,7 @@ struct SectionSlot: View {
     var allows: ((String) -> Bool)?
     var step: (() -> String)?
     var opens: ((JSONValue) -> Bool)?
+    var passes: ((String, JSONValue?) -> Passed?)?
     @Environment(AppNavigation.self) private var navigation
     @Environment(CompanionModel.self) private var model
     @State private var error: String?
@@ -208,10 +205,13 @@ struct SectionSlot: View {
     private var context: SDUIContext {
         SDUIContext(slot: slot, send: { nodeId, action, value in
             guard allows?(nodeId) != false else { return }
+            let passed = passes == nil ? Passed(value: value) : passes?(action, value)
+            guard let passed else { return }
             let asked = step?()
             sends.start(nodeId)
             do {
-                let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: value)
+                let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: passed.value)
+                passed.done()
                 sends.end(nodeId)
                 if let place = result["open"], place.objectValue != nil, opens?(place) == true { return }
                 if let request = result["open"]?["decide"]?["request"]?.stringValue, ui.offersDecide {
@@ -250,10 +250,9 @@ struct SectionSlot: View {
         }, open: open, openLink: linkOpener)
     }
 
-    private var linkOpener: ((String) -> Void)? {
-        guard connection.supports(DocsCommand.read) || connection.supports(WikiCommand.locate) else { return nil }
-        return { [navigation] link in
-            let (path, anchor) = DocsStore.split(link)
+    private var linkOpener: (String) -> Void {
+        { [navigation] link in
+            let (path, anchor) = DocLink.split(link)
             navigation.openLink(path, anchor: anchor, from: navigation.origin())
         }
     }

@@ -6,9 +6,21 @@
   "command": ["wiki"],
   "contributes": {
     "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "views": true, "home": "page/{pages}"}],
+    "screens": [
+      {"id": "wiki.list", "params": ["search"], "presentation": "root", "right": "work.see", "offlineIndex": "wiki.offline",
+       "actions": {"newPage": {"needs": ["local"], "repeat": "keyed"}, "copyPath": {"repeat": "safe"}, "reveal": {"needs": ["local"], "repeat": "safe"}, "delete": {}}},
+      {"id": "wiki.page", "params": ["page", "find"], "parent": "wiki.list", "detailOf": "wiki.list", "right": "work.see", "offlineIndex": "wiki.offline",
+       "actions": {"newPage": {"needs": ["local"], "repeat": "keyed"}, "opened": {"repeat": "safe"}, "openDoc": {"repeat": "safe"}, "openFile": {"needs": ["local"], "repeat": "safe"}, "edit": {"needs": ["local"], "repeat": "safe"}, "copyPath": {"repeat": "safe"}, "reveal": {"needs": ["local"], "repeat": "safe"}, "delete": {}}},
+      {"id": "wiki.history", "params": ["page", "change"], "parent": "wiki.page", "right": "work.see",
+       "actions": {"restore": {"repeat": "keyed"}, "edit": {"needs": ["local"], "repeat": "safe"}, "copyPath": {"repeat": "safe"}, "reveal": {"needs": ["local"], "repeat": "safe"}, "delete": {}}},
+      {"id": "wiki.cards", "params": ["page"], "parent": "wiki.page", "right": "work.see",
+       "actions": {"openCard": {"repeat": "safe"}, "detach": {}, "edit": {"needs": ["local"], "repeat": "safe"}, "copyPath": {"repeat": "safe"}, "reveal": {"needs": ["local"], "repeat": "safe"}, "delete": {}}},
+      {"id": "wiki.offline", "right": "work.see"}
+    ],
     "commands": [
       {
         "id": "wiki.search",
+        "right": "work.see", "repeat": "safe",
         "title": "Search wiki",
         "hidden": true,
         "agent": true,
@@ -41,6 +53,7 @@
       },
       {
         "id": "wiki.list",
+        "right": "work.see", "repeat": "safe",
         "title": "List wiki pages",
         "hidden": true,
         "agent": true,
@@ -71,6 +84,7 @@
       },
       {
         "id": "wiki.read",
+        "right": "work.see", "repeat": "safe",
         "title": "Read wiki page",
         "hidden": true,
         "agent": true,
@@ -105,6 +119,7 @@
       },
       {
         "id": "wiki.locate",
+        "right": "work.see", "repeat": "safe",
         "title": "Locate a path in the wiki",
         "hidden": true,
         "remote": true,
@@ -128,6 +143,7 @@
       },
       {
         "id": "wiki.write",
+        "right": "work.see", "repeat": "keyed",
         "title": "Write wiki page",
         "hidden": true,
         "agent": true,
@@ -152,6 +168,7 @@
       },
       {
         "id": "wiki.write-report",
+        "right": "owner",
         "title": "Write a report page",
         "hidden": true,
         "description": "Create or replace a page that Clubmate itself keeps up to date. Only the metrics plugin can call it. The page is marked in .pages.json: the user and agents can read it, but Edit, Delete, Restore, wiki.write and wiki.delete refuse it. Fails with another page is already there when the path holds a page without the mark, and leaves that page as it is.",
@@ -172,6 +189,7 @@
       },
       {
         "id": "wiki.end-report",
+        "right": "owner",
         "title": "Stop updating a report page",
         "hidden": true,
         "description": "Take the mark off a page of wiki.write-report, so that it is an ordinary page again. Only the metrics plugin can call it.",
@@ -184,6 +202,7 @@
       },
       {
         "id": "wiki.delete",
+        "right": "work.see",
         "title": "Delete wiki page",
         "hidden": true,
         "agent": true,
@@ -199,6 +218,7 @@
       },
       {
         "id": "wiki.history",
+        "right": "work.see", "repeat": "safe",
         "title": "Wiki page history",
         "hidden": true,
         "description": "Changes of a wiki page, newest first.",
@@ -226,9 +246,10 @@
       },
       {
         "id": "wiki.reveal",
+        "right": "work.see", "repeat": "safe",
         "title": "Reveal a wiki page",
         "hidden": true,
-        "description": "Show a page in the Wiki section and focus its screen. Only the user can call it, also through a link on a card page of the Factory or on a task of the Backlog. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
+        "description": "Open a page of the Wiki on the client that pressed; fails when Clubmate is not open there. Only the user can call it, also through a link on a card page of the Factory or on a task of the Backlog. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
         "args": {
           "properties": {
             "page": {"type": "string", "description": "Page id: <project>/<page>."}
@@ -238,6 +259,7 @@
       },
       {
         "id": "wiki.names",
+        "right": "work.see", "repeat": "safe",
         "title": "Name wiki pages",
         "hidden": true,
         "readOnly": true,

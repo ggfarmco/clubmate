@@ -96,6 +96,7 @@ type originSection struct {
 	Card        *agentsapi.Card `json:"card,omitempty"`
 	CronJob     string          `json:"cronJob,omitempty"`
 	Trigger     string          `json:"trigger,omitempty"`
+	BacklogTask int             `json:"backlogTask,omitempty"`
 	Job         *jobMark        `json:"job,omitempty"`
 	StartedBy   string          `json:"startedBy,omitempty"`
 	Review      bool            `json:"review,omitempty"`
@@ -105,6 +106,8 @@ type originSection struct {
 }
 
 type startSection struct {
+	Making *worktreeNewArgs `json:"making,omitempty"`
+
 	DisallowedTools []string       `json:"disallowedTools,omitempty"`
 	SystemPrompt    string         `json:"systemPrompt,omitempty"`
 	StartMode       string         `json:"startMode,omitempty"`
@@ -131,6 +134,7 @@ type turnQueueSection struct {
 	TurnsOwed    []agentsapi.Turn `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait       `json:"limitWait,omitempty"`
 	Elsewhere    bool             `json:"elsewhere,omitempty"`
+	unsaved      bool
 }
 
 type landingSection struct {
@@ -433,7 +437,16 @@ func (r record) forWire() record {
 	r.DocIndex, r.NeighboursTold, r.QueueTold, r.LandOverlap = nil, nil, nil, nil
 	r.Prompts, r.PromptArms, r.Routed = nil, nil, false
 	r.PermAskedAt, r.Discuss, r.talk = nil, nil, r.cardTalk()
+	return r.hideStart()
+}
+
+func (r record) hideStart() record {
+	r.BacklogTask, r.Making = 0, nil
 	return r
+}
+
+func (r record) startOf(workspace string, task int) bool {
+	return task > 0 && r.Workspace == workspace && r.BacklogTask == task
 }
 
 func (r record) closed() bool {

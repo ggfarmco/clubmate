@@ -691,13 +691,13 @@ func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 }
 
 func pressOf(cmd pluginsdk.CommandRun, from string) pluginsdk.UIEvent {
-	ev := pluginsdk.UIEvent{WorkspaceID: cmd.WorkspaceID, Caller: cmd.Caller, Via: cmd.Via}
+	ev := pluginsdk.UIEvent{WorkspaceID: cmd.WorkspaceID, Caller: cmd.Caller, Via: cmd.Via, By: cmd.By, Through: cmd.Through}
 	switch {
 	case cmd.Via != factoryPlugin:
 	case from == editorapi.FromMac:
-		ev.Via = ""
+		ev.Via, ev.Through, ev.By = "", "", pluginsdk.Subject{}
 	case from == editorapi.FromPhone:
-		ev.Via = pluginsdk.ViaRemote
+		ev.Via, ev.Through = pluginsdk.ViaRemote, pluginsdk.ViaRemote
 	}
 	return ev
 }

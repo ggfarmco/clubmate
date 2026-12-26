@@ -109,7 +109,7 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	switch ev.Action {
 	case actDiscussTask:
-		if !ev.ByUser(pluginsdk.ViaRemote) {
+		if !ev.IsOwner() {
 			return errUserAction
 		}
 		return a.revealTask(ctx, ev.WorkspaceID, d.Task)

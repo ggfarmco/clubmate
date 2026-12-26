@@ -1152,7 +1152,7 @@ A call that writes to a board of a team server which another Mac runs now change
 | `factory.places` | user interface, read-only | `{board?}` → `{boards: [{id, title, before, after}]}`; see Pull loop |
 | `factory.card-write` | agent (the card's Analyst run) | `{card, title?, text?, acceptWhen?, conditions?, board?, attachments?, base?}` → the card, with `base` also `landsIn` |
 | `factory.board-talk` | user | `{board?, text?}` → `{run, started}` |
-| `factory.card-from-backlog` | user (the Backlog plugin) | `{task, board}` → the card with `placed` |
+| `factory.card-from-backlog` | user (the Backlog plugin) | `{task, board}` → the card with `placed`; when the task is on no board yet and this board has an open card of it, that card |
 | `factory.card-end` | the Backlog plugin | `{card, why, reason?, at?}` → nothing; see End from the Backlog |
 | `factory.answer` | user | `{card, text?, answers?}` → `{request}`; see Screen |
 | `factory.away-act` | the agents plugin's page | `{card, act, rev}` → the reply of the command it runs; see After an absence |

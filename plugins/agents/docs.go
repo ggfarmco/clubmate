@@ -695,7 +695,8 @@ func (a *app) openOnSelect(s *session) {
 	s.openingDocs = true
 	s.mu.Unlock()
 	go func() {
-		settled, missed, _ := a.replayDocs(docs[:1])
+		did := a.replayDocs(docs[:1])
+		settled, missed := did.settled, did.missed
 		s.mu.Lock()
 		again := s.openAgain
 		s.openingDocs, s.openAgain = false, false
@@ -742,7 +743,11 @@ func (l *docsLater) with(lead gatedDoc, docs []gatedDoc) *docsLater {
 	return out
 }
 
-var errLaterDocDown = errors.New("the docs plugin is not running; the doc stays in Materials")
+var (
+	errLaterDocDown    = errors.New("the docs plugin is not running; the doc stays in Materials")
+	errLaterDocUnshown = errors.New("Clubmate is not open here, so the doc was not shown; it stays in Materials")
+	errDocUnshown      = errors.New("no client showed the doc")
+)
 
 func laterDocValue(d gatedDoc) string {
 	return d.For + laterDocSep + d.Path
@@ -754,7 +759,8 @@ func (a *app) openLaterDoc(s *session, value string) error {
 	if !found {
 		return nil
 	}
-	settled, missed, _ := a.replayDocs([]gatedDoc{doc})
+	did := a.replayDocs([]gatedDoc{doc})
+	settled, missed := did.settled, did.missed
 	if len(settled) > 0 {
 		s.dropKeptDocs(func(d gatedDoc) bool { return sameDoc(d, doc) })
 	}
@@ -769,7 +775,10 @@ func (a *app) openLaterDoc(s *session, value string) error {
 	if len(settled) > 0 || len(missed) > 0 {
 		s.changed(changeUpdate, true)
 	}
-	if len(settled) == 0 {
+	switch {
+	case len(did.unshown) > 0:
+		return errLaterDocUnshown
+	case len(settled) == 0:
 		return errLaterDocDown
 	}
 	return nil
@@ -922,9 +931,10 @@ func (a *app) settleGatedDocs(s *session) {
 
 func (a *app) replayGated(s *session, docs []gatedDoc) {
 	docs, unseen := a.unseenOpens(s, docs)
-	settled, missed, timedOut := a.replayDocs(docs)
+	did := a.replayDocs(docs)
+	unseen = append(unseen, did.unshown...)
 	s.keepUnseen(unseen)
-	settled = append(settled, unseen...)
+	settled, missed, timedOut := append(did.settled, unseen...), did.missed, did.timedOut
 	s.mu.Lock()
 	again := s.replayAgain
 	s.replayingDocs, s.replayAgain = false, false
@@ -969,7 +979,11 @@ func (a *app) retryMissedDocs(s *session, docs []gatedDoc) {
 	a.replayGated(s, kept)
 }
 
-func (a *app) replayDocs(docs []gatedDoc) (settled, missed, timedOut []gatedDoc) {
+type replayedDocs struct {
+	settled, missed, timedOut, unshown []gatedDoc
+}
+
+func (a *app) replayDocs(docs []gatedDoc) (did replayedDocs) {
 	for _, d := range docs {
 		args := map[string]any{"path": d.Path, "session": d.For, "gated": false}
 		id := cmdid.DocsOpen
@@ -987,29 +1001,40 @@ func (a *app) replayDocs(docs []gatedDoc) (settled, missed, timedOut []gatedDoc)
 		if err != nil {
 			s.dropReplay(d)
 		}
+		if errors.Is(err, errDocUnshown) {
+			did.unshown = append(did.unshown, d)
+			continue
+		}
 		if docsMissing(err) && d.Missed+1 < maxDocMisses {
-			missed = append(missed, d)
+			did.missed = append(did.missed, d)
 			continue
 		}
 		if errors.Is(err, context.DeadlineExceeded) && d.Mode == docGateOpen && d.Missed+1 < maxDocMisses {
-			missed = append(missed, d)
-			timedOut = append(timedOut, d)
+			did.missed = append(did.missed, d)
+			did.timedOut = append(did.timedOut, d)
 			continue
 		}
 		if pluginsdk.Down(err) && !docsMissing(err) {
 			continue
 		}
 		logError("show a doc after its turn", err)
-		settled = append(settled, d)
+		did.settled = append(did.settled, d)
 	}
-	return settled, missed, timedOut
+	return did
 }
 
 func (a *app) runDocs(ctx context.Context, id, workspaceID string, args map[string]any) error {
 	if a.docsRun != nil {
 		return a.docsRun(ctx, id, workspaceID, args)
 	}
-	return a.host.RunCommand(ctx, id, workspaceID, args, nil)
+	var shown docsapi.OpenReply
+	if err := a.host.RunCommand(ctx, id, workspaceID, args, &shown); err != nil {
+		return err
+	}
+	if shown.Delivered != nil && !*shown.Delivered {
+		return errDocUnshown
+	}
+	return nil
 }
 
 func replayKey(mode, path string) string {

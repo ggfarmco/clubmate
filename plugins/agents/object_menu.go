@@ -66,6 +66,10 @@ func menuSourcesOf(recs []*record, tools rowTools, folders spaceFolders) menuSou
 	for _, list := range asides {
 		slices.SortFunc(list, func(x, y *record) int { return y.CreatedAt.Compare(x.CreatedAt) })
 	}
+	tools.byReal = map[string]string{}
+	for _, f := range folders.list {
+		tools.byReal[f.real] = f.Path
+	}
 	return menuSources{kids: kidsOf(recs), asides: asides, tools: tools, folders: folders}
 }
 
@@ -135,9 +139,10 @@ func (r rowTools) sessionMenu(root string) []sdui.MenuEntry {
 	}
 	var out []sdui.MenuEntry
 	if root != "" && pathExists(root) {
-		out = r.menu(r.folderRoot(root))
+		folder := r.folderRoot(root)
+		out = r.menu(folder)
 		for i := range out {
-			out[i].Item = groupPrefix + r.folderRoot(root)
+			out[i].Item = groupPrefix + folder
 		}
 	}
 	if r.built != nil {
@@ -147,11 +152,7 @@ func (r rowTools) sessionMenu(root string) []sdui.MenuEntry {
 }
 
 func (r rowTools) folderRoot(root string) string {
-	real := gitrepo.Canonical(root)
-	if i := slices.IndexFunc(r.folders, func(f string) bool { return gitrepo.Canonical(f) == real }); i >= 0 {
-		return r.folders[i]
-	}
-	return root
+	return cmp.Or(r.byReal[gitrepo.Canonical(root)], root)
 }
 
 func (r sessionRow) menu() []sdui.MenuEntry {

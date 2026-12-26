@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"clubmate/internal/paths"
+	"clubmate/internal/proc"
+	"clubmate/internal/rpc"
 )
 
 const (
@@ -22,6 +25,8 @@ const (
 	pollInterval  = 50 * time.Millisecond
 	pingTimeout   = time.Second
 	coreStartWait = 15 * time.Second
+	silentAfter   = 5 * time.Second
+	termWait      = 2 * time.Second
 )
 
 var errCoreNotRunning = errors.New("clubmate-core is not running")
@@ -106,12 +111,18 @@ func (a *app) ensureCore(ctx context.Context) error {
 }
 
 func (a *app) coreStopCmd() *cobra.Command {
-	var wait time.Duration
+	var (
+		wait     time.Duration
+		ifSilent bool
+	)
 	cmd := &cobra.Command{
 		Use:   "stop",
 		Short: "Stop the core",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if ifSilent {
+				return a.stopSilentCore(cmd.Context(), wait)
+			}
 			info, err := a.ping(cmd.Context())
 			if err != nil {
 				return a.notRunning(err)
@@ -127,7 +138,56 @@ func (a *app) coreStopCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().DurationVar(&wait, "wait", 20*time.Second, "how long to wait for the core to exit")
+	cmd.Flags().BoolVar(&ifSilent, "if-silent", false, "kill the core only when it does not answer for 5 s; a core that answers keeps running")
 	return cmd
+}
+
+func (a *app) stopSilentCore(ctx context.Context, wait time.Duration) error {
+	_, err := a.pingWithin(ctx, silentAfter)
+	switch {
+	case err == nil:
+		fmt.Fprintln(a.out, "the core answers; not stopped")
+		return nil
+	case !errors.Is(err, context.DeadlineExceeded):
+		return a.notRunning(err)
+	}
+	if err := killSilentCore(ctx, wait); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.out, "stopped")
+	return nil
+}
+
+func killSilentCore(ctx context.Context, wait time.Duration) error {
+	dirs, err := paths.Resolve()
+	if err != nil {
+		return err
+	}
+	if err := dirs.CheckRuntime(); err != nil {
+		return err
+	}
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "unix", dirs.CoreSocket())
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	pid := rpc.PeerPID(c)
+	if exe, ok := proc.Executable(pid); !ok || filepath.Base(exe) != coreBinary {
+		return fmt.Errorf("process %d on the core's socket is not %s", pid, coreBinary)
+	}
+	for _, step := range []struct {
+		signal unix.Signal
+		wait   time.Duration
+	}{{unix.SIGTERM, termWait}, {unix.SIGKILL, wait}} {
+		if err := unix.Kill(pid, step.signal); err != nil && !errors.Is(err, unix.ESRCH) {
+			return fmt.Errorf("stop core %d: %w", pid, err)
+		}
+		if waitExit(ctx, step.wait, pid) {
+			return nil
+		}
+	}
+	return errors.New("core did not stop in time")
 }
 
 func (a *app) notRunning(err error) error {
@@ -139,8 +199,12 @@ func (a *app) notRunning(err error) error {
 }
 
 func (a *app) ping(ctx context.Context) (pingInfo, error) {
+	return a.pingWithin(ctx, pingTimeout)
+}
+
+func (a *app) pingWithin(ctx context.Context, limit time.Duration) (pingInfo, error) {
 	var info pingInfo
-	ctx, cancel := context.WithTimeout(ctx, pingTimeout)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	err := a.call(ctx, "core.ping", struct{}{}, &info)
 	return info, err

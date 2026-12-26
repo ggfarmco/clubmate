@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+import ClubmateClient
 import ClubmateKit
 
 enum ConnectionStatus {
@@ -31,6 +32,9 @@ struct StatusBar<Slot: View>: View {
     var needsCount = 0
     var newFolders: [String] = []
     var slotShown = false
+    var queued: [QueuedAction] = []
+    var online = true
+    let panel: (LinkPanelModel.Kind) -> Void
     let retry: () -> Void
     let showFolders: () -> Void
     let seenFolders: () -> Void
@@ -42,6 +46,7 @@ struct StatusBar<Slot: View>: View {
     @State private var askWidth: CGFloat = 0
     @State private var toolWidth: CGFloat = 0
     @State private var reconnectShown = false
+    @State private var queueSettled = false
     @Environment(\.theme) private var theme
 
     private static var spacing: CGFloat { CGFloat(FooterFit.gap) }
@@ -70,6 +75,12 @@ struct StatusBar<Slot: View>: View {
             try? await Task.sleep(for: Self.reconnectQuiet)
             reconnectShown = !Task.isCancelled
         }
+        .task(id: queueOnTheWay) {
+            queueSettled = false
+            guard queueOnTheWay else { return }
+            try? await Task.sleep(for: Self.queueQuiet)
+            if !Task.isCancelled { queueSettled = true }
+        }
     }
 
     private func bar(_ width: CGFloat, _ windows: [UsageWindow], now: Date) -> some View {
@@ -80,7 +91,8 @@ struct StatusBar<Slot: View>: View {
             label: Double(textWidth(label)),
             message: Double(message.map(messageWidth) ?? 0),
             name: name.map { Double(textWidth($0.text) + theme.spacing.s + theme.uiSize) } ?? 0,
-            usage: windows.isEmpty ? 0 : Double(textWidth(UsageStatus.text(windows)))
+            usage: windows.isEmpty ? 0 : Double(textWidth(UsageStatus.text(windows))),
+            tail: Double(tailWidth(short: false)), shortTail: Double(tailWidth(short: true))
         ))
         return HStack(spacing: Self.spacing) {
             if fit.label {
@@ -92,6 +104,11 @@ struct StatusBar<Slot: View>: View {
             if plus { PlusButton(store: store) }
             if let name, let width = fit.name { nameView(name, CGFloat(width)) }
             if let message { messageView(message, CGFloat(fit.message)) }
+            if checkShown {
+                StatusAction(title: LinkPanelModel.check, icon: LinkPanelModel.icon, short: fit.short) { panel(.check) }
+                    .testNode("statusbar.check", role: "button", label: LinkPanelModel.check)
+            }
+            if let queueLabel { queueButton(queueLabel, short: fit.short) }
             Spacer(minLength: 0)
             asks
             if fit.usage { UsageStatus(windows: windows, updatedAt: usage?.updatedAt, now: now) }
@@ -137,7 +154,7 @@ struct StatusBar<Slot: View>: View {
     }
 
     private func actionWidth(_ title: String, key: String?) -> CGFloat {
-        textWidth(title) + (key.map { textWidth($0) + theme.spacing.s } ?? 0) + 2 * theme.spacing.m + 2
+        StatusAction.width(title, key: key, theme: theme)
     }
 
     private func textWidth(_ text: String) -> CGFloat {
@@ -183,6 +200,7 @@ struct StatusBar<Slot: View>: View {
             Text("●").foregroundStyle(ink)
             Text(text).foregroundStyle(theme.foreground)
             StatusAction(title: action, key: key, action: retry)
+                .testNode("statusbar.retry", role: "button", label: action)
         }
         .testNode("statusbar.problem", role: "text", label: text)
     }
@@ -201,6 +219,45 @@ struct StatusBar<Slot: View>: View {
         }
         .help(newFolders.joined(separator: "\n"))
         .testNode("statusbar.folders", role: "text", label: text)
+    }
+
+    private var checkShown: Bool {
+        switch message {
+        case .stopped, .reconnecting: true
+        default: false
+        }
+    }
+
+    private var queueOnTheWay: Bool { OutboxWords.onTheWay(queued, online: online) }
+
+    private var queueLabel: String? {
+        queueOnTheWay && !queueSettled ? nil : OutboxWords.count(queued)
+    }
+
+    private func queueText(_ label: String, short: Bool) -> String { short ? "\(queued.count)" : label }
+
+    private func tailWidth(short: Bool) -> CGFloat {
+        let check = checkShown ? StatusAction.width(LinkPanelModel.check, icon: true, short: short, theme: theme) : 0
+        let queue = queueLabel.map { textWidth(queueText($0, short: short)) + theme.spacing.s + theme.uiSize } ?? 0
+        return check + queue + (check > 0 && queue > 0 ? Self.spacing : 0)
+    }
+
+    private func queueButton(_ label: String, short: Bool) -> some View {
+        Button { panel(.queue) } label: {
+            HStack(spacing: theme.spacing.s) {
+                Image(systemName: "clock")
+                    .frame(width: theme.uiSize)
+                Text(queueText(label, short: short))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(queued.contains(where: \.needsAnswer) ? theme.warningInk : theme.text2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(label)
+        .accessibilityLabel(label)
+        .testNode("statusbar.queued", role: "button", label: label)
     }
 
     private var needsButton: some View {
@@ -258,6 +315,7 @@ struct StatusBar<Slot: View>: View {
     }
 
     private static var reconnectQuiet: Duration { .milliseconds(500) }
+    private static var queueQuiet: Duration { .seconds(1) }
 
     private var connected: Bool {
         if case .connected = connection { return true }
@@ -275,17 +333,28 @@ struct StatusBar<Slot: View>: View {
     }
 }
 
-private struct StatusAction: View {
+struct StatusAction: View {
     let title: String
-    let key: String?
+    var key: String?
+    var icon: String?
+    var short = false
     let action: () -> Void
 
     @Environment(\.theme) private var theme
 
+    private static func iconWidth(_ theme: Theme) -> CGFloat { theme.uiSize + theme.spacing.s }
+
+    @MainActor
+    static func width(_ title: String, key: String? = nil, icon: Bool = false, short: Bool = false, theme: Theme) -> CGFloat {
+        let parts = [icon ? iconWidth(theme) : nil, short ? nil : DockText.width(title, theme: theme), key.map { DockText.width($0, theme: theme) }].compactMap { $0 }
+        return parts.reduce(0, +) + CGFloat(parts.count - 1) * theme.spacing.s + 2 * theme.spacing.m + 2
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: theme.spacing.s) {
-                Text(title)
+                if let icon { Image(systemName: icon).frame(width: Self.iconWidth(theme)) }
+                if !short { Text(title) }
                 if let key { Text(key).foregroundStyle(theme.muted) }
             }
             .padding(.horizontal, theme.spacing.m)
@@ -296,6 +365,8 @@ private struct StatusAction: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.foreground)
         .fixedSize()
+        .help(short ? title : "")
+        .accessibilityLabel(title)
     }
 }
 

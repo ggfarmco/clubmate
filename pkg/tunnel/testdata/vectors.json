@@ -13,6 +13,8 @@
     "message plaintext = realLen (u32 BE) | content | zero padding. content = head JSON | 0x0A | body for types 1 and 2, body for types 3 and 4, deflated when flag bit 1 is set. realLen = length of content as sent (after deflate).",
     "deflate: raw deflate (RFC 1951), level 6, fresh per message, preset dictionary dict-v1.bin when bits 2-3 = 1. Skipped when head | 0x0A | body is under 128 bytes, when the request head has \"z\":0, or when the deflated bytes are not shorter.",
     "padding: the whole message plaintext (realLen included) rounds up to a multiple of 64, at least 64, up to 1024; above 1024 to the first b \u003e= size of b = 1024, b = b + floor(b / 20).",
+    "stream (/v2/stream): streamKey = Ed25519 public key of the device; streamSign = Ed25519(streamSeed, UTF-8 'clubmate stream v1' | h2 | UTF-8 streamDevice). Over a WebSocket the channel id is socketChannel = 'ws_' | hex(SHA256(msg1)[0:12]), and each counter must be the last one plus 1.",
+    "host key: hostKeyProof = HMAC-SHA256(key SHA256(UTF-8 hostKeyToken), hostKeyNonce | macStaticPub).",
     "push batch = repeated kind (1 data, 2 end) | id (16 bytes) | len (u32 BE) | bytes. SSE frame = 'data: ' | base64(bytes) | '\\n\\n'."
   ],
   "macStaticPriv": "dcd4172e0b5e0b5ffbe0d3b00fcbae17051de314742b9930e7d3f5dc961d2d90",
@@ -41,6 +43,14 @@
   "msg1": "01b467c5f241e55fad8653ca5a28e9a358a0cec7069e5b2bc56f062d23c2feab0bd813cd7e4cc273e6b594839a07e054ef8869cdc3a85629d2fc8011464ce5c165e5ef9937e81147374f068766bcc91e23ceadf5a38c3bb2c44c826c15193b3b48573bc4ae7c2206595cd7b06164fdaf2119c154cb5b57f5718c80577264da91b8b2969b941926888b41d139dbab87db389f21428afbbc6472199d254c5a25",
   "msg2": "7cfa806ef3d128bc1d26947b31c24b7ab9acc3edb9d332ce019e62bb6cc35c252c8a2723525b91d05c88dd2c68c7b8fc497a79d6188e7da793a6",
   "dictV1SHA256": "c6d0cd4f01096508ea5cc43fd4d712a96b8410fcc5e0f1121e97eeff4c60d4a0",
+  "streamSeed": "e01c0798c5c71bb5e0b5aac32fa3d2de79f77c695c60ba7be219aca71b94fc98",
+  "streamKey": "f6c91c8de9be7206602b9696aea36e6f39d2adf848251feb3a96ff76ffec3c15",
+  "streamDevice": "device-1",
+  "streamSign": "50f705db625fe6a5be877cc66bd6dd897122d4c312a724f1dcb66c713f05f7bec26cff39a14ee014f3115421bd51cff310ff92a7837b1e7aa502fc761a41920f",
+  "socketChannel": "ws_ab11d894787b79eafb7adc64",
+  "hostKeyToken": "cmt_vector",
+  "hostKeyNonce": "78377b525757b494427f89014f97d79928f3938d14eb51e20fb5dec9834eb304",
+  "hostKeyProof": "9e0018a8b9e538b1a8ba46942fed7e647536129bb894f781d043371993b79a81",
   "buckets": [
     {
       "size": 0,

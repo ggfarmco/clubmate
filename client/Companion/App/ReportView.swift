@@ -7,6 +7,7 @@ import CompanionKit
 struct ReportView: View {
     let sheet: ReportSheet
     @Environment(CompanionModel.self) private var model
+    @Environment(ClientHost.self) private var host
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var files: [ReportFile] = []
@@ -29,7 +30,7 @@ struct ReportView: View {
             guard !loaded else { return }
             loaded = true
             Self.clearPreviews()
-            files = model.reportFiles(computer: sheet.computer, screenshot: nil)
+            files = model.reportFiles(computer: sheet.computer, screenshot: nil) + host.reportFiles(sheet.computer)
             if let about = sheet.about { text = about + "\n\n" }
         }
     }

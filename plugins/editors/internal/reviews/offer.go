@@ -28,9 +28,6 @@ func (s *Service) Ask(ctx context.Context, in Ask) (editorapi.ReviewResult, erro
 		from = s.session(ctx, in.Workspace, who.Caller).Worktree
 	}
 	if from == "" {
-		from, _ = s.ports.Hosted.Shown(ctx, in.Workspace)
-	}
-	if from == "" {
 		return editorapi.ReviewResult{}, errNoReviewTree
 	}
 	at, err := resolve(ctx, from, in.Base, in.Head)

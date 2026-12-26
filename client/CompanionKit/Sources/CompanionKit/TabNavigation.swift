@@ -18,6 +18,7 @@ public enum CompanionTab: String, Codable, Sendable, CaseIterable {
         return allCases.filter { tab in
             switch tab {
             case .wiki: ids.contains(WikiPluginInfo.id)
+            case .backlog: ids.contains(BacklogPluginInfo.id)
             case .factory: ids.contains(FactoryPluginInfo.id) && (boards.map { $0 > 0 } ?? (answers && known?.contains(.factory) == true))
             default: true
             }
@@ -39,8 +40,7 @@ public enum Destination: Hashable, Codable, Sendable {
     case session(String)
     case run(String)
     case task(Int)
-    case wikiPage(id: String, path: String, title: String)
-    case doc(path: String, anchor: String?)
+    case screen(route: String, params: [String: String])
     case inbox
     case section(id: String, item: String?)
     case macDetails(computer: String)
@@ -51,10 +51,10 @@ public enum Destination: Hashable, Codable, Sendable {
         switch self {
         case .session, .run, .askDoc, .decide: .agents
         case .task: .backlog
-        case .wikiPage: .wiki
+        case .screen(let route, _): ScreenRoute.tab(route)
         case .section(FactoryPluginInfo.id, _): .factory
         case .section, .macDetails: .more
-        case .doc, .inbox: nil
+        case .inbox: nil
         }
     }
 
@@ -86,10 +86,104 @@ public enum Destination: Hashable, Codable, Sendable {
 
     public func sectionLine(workspace: String) -> String? {
         switch self {
-        case .doc(let path, _): WikiCommand.page(of: path).map { "Wiki · " + $0 } ?? "File · " + path
-        case .session, .run, .task, .wikiPage, .askDoc: tab.map { $0.title + " · " + workspace }
+        case .screen(ScreenRoute.doc, let params): "File · " + (params["path"] ?? "")
+        case .session, .run, .task, .askDoc, .screen: tab.map { $0.title + " · " + workspace }
         default: nil
         }
+    }
+}
+
+public enum ScreenRoute {
+    public static let wikiList = "wiki.list"
+    public static let wikiPage = "wiki.page"
+    public static let doc = "docs.doc"
+    public static let process = "processes.process"
+
+    public static let backlogList = "backlog.list"
+    public static let backlogTask = "backlog.task"
+    public static let backlogNew = "backlog.new"
+    public static let backlogAsk = "backlog.ask"
+
+    private static let pages: [String: (list: String, page: String, param: String)] = [
+        WikiPluginInfo.id: (wikiList, wikiPage, "page"),
+        BacklogPluginInfo.id: (backlogList, backlogTask, "id"),
+        "cron": ("cron.list", "cron.job", "id"),
+        "triggers": ("triggers.list", "triggers.trigger", "id"),
+        "processes": ("processes.list", "processes.list", "session"),
+    ]
+
+    public static func section(_ route: String) -> String {
+        String(route.prefix { $0 != "." })
+    }
+
+    public static func isList(_ route: String) -> Bool {
+        pages[section(route)]?.list == route
+    }
+
+    public static func list(of section: String) -> String? {
+        pages[section]?.list
+    }
+
+    static func tab(_ route: String) -> CompanionTab? {
+        switch section(route) {
+        case WikiPluginInfo.id: .wiki
+        case BacklogPluginInfo.id: .backlog
+        case DocsPluginInfo.id: nil
+        default: .more
+        }
+    }
+
+    static func page(_ section: String, _ item: String?) -> Destination? {
+        pages[section].map { place in
+            item.map { Destination(route: place.page, params: [place.param: $0]) } ?? .screen(route: place.list, params: [:])
+        }
+    }
+}
+
+extension Destination {
+    public static func wiki(_ page: String) -> Destination {
+        .screen(route: ScreenRoute.wikiPage, params: ["page": page])
+    }
+
+    public static func doc(path: String, anchor: String?) -> Destination {
+        .screen(route: ScreenRoute.doc, params: ["path": path].merging(anchor.map { ["anchor": $0] } ?? [:]) { $1 })
+    }
+
+    public init(_ ref: ScreenRef) {
+        self.init(route: ref.route, params: ref.params)
+    }
+
+    init(route: String, params: [String: String]) {
+        let id = params["id"]
+        switch (route, id) {
+        case (ScreenRoute.backlogTask, let id?) where Int(id) != nil: self = .task(Int(id) ?? 0)
+        case ("agents.session", let id?): self = .session(id)
+        case ("factory.page", _): self = .section(id: FactoryPluginInfo.id, item: id)
+        default: self = .screen(route: route, params: params)
+        }
+    }
+
+    public var moved: Destination {
+        guard case .section(let id, let item) = self else { return self }
+        return ScreenRoute.page(id, item) ?? self
+    }
+
+    /// The row of the tab's list that this page belongs to.
+    public var row: String? {
+        if case .task(let id) = self { return String(id) }
+        return wikiPage
+    }
+
+    public static func activity(task: Int) -> String { taskActivity + String(task) }
+
+    public var wikiPage: String? {
+        guard case .screen(ScreenRoute.wikiPage, let params) = self else { return nil }
+        return params["page"]
+    }
+
+    public var reads: Bool {
+        guard case .screen(let route, _) = self else { return false }
+        return route == ScreenRoute.wikiPage || route == ScreenRoute.doc
     }
 }
 
@@ -120,6 +214,40 @@ public struct StackEntry: Hashable, Codable, Sendable {
         self.destination = destination
         self.origin = origin
         self.workspace = workspace
+    }
+
+    private enum OldDestination: Decodable {
+        case wikiPage(id: String, path: String, title: String)
+        case doc(path: String, anchor: String?)
+
+        var moved: Destination {
+            switch self {
+            case .wikiPage(let id, _, _): .wiki(id)
+            case .doc(let path, let anchor): .doc(path: path, anchor: anchor)
+            }
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        do {
+            destination = try container.decode(Destination.self, forKey: .destination).moved
+        } catch {
+            guard let old = try? container.decode(OldDestination.self, forKey: .destination) else { throw error }
+            destination = old.moved
+        }
+        origin = try container.decodeIfPresent(Origin.self, forKey: .origin)
+        workspace = try container.decodeIfPresent(WorkspaceKey.self, forKey: .workspace)
+    }
+}
+
+public struct ScreenPlace: Hashable, Codable, Sendable {
+    public let route: String
+    public let params: [String: String]
+
+    public init(route: String, params: [String: String]) {
+        self.route = route
+        self.params = params
     }
 }
 
@@ -176,6 +304,7 @@ public struct TabStacks: Equatable, Sendable {
     private var tabs: [WorkspaceKey: CompanionTab] = [:]
     private var stacks: [StackKey: [StackEntry]] = [:]
     private var columns: [CompanionTab: ColumnStep] = [:]
+    private var turned: [StackKey: [StackEntry: ScreenPlace]] = [:]
 
     public init() {}
 
@@ -205,6 +334,18 @@ public struct TabStacks: Equatable, Sendable {
 
     public mutating func setPath(_ entries: [StackEntry], for key: StackKey) {
         stacks[key] = entries.isEmpty ? nil : entries
+        guard let old = turned[key] else { return }
+        let left = old.filter { entries.contains($0.key) }
+        turned[key] = left.isEmpty ? nil : left
+    }
+
+    public func turned(_ entry: StackEntry, in key: StackKey) -> ScreenPlace? {
+        turned[key]?[entry]
+    }
+
+    public mutating func turn(_ entry: StackEntry, to place: ScreenPlace, in key: StackKey) {
+        guard path(for: key).contains(entry) else { return }
+        turned[key, default: [:]][entry] = place
     }
 
     public mutating func push(_ destination: Destination, from origin: Origin? = nil, in workspace: WorkspaceKey? = nil) {
@@ -276,6 +417,7 @@ extension TabStacks {
             enum CodingKeys: String, CodingKey {
                 case key
                 case entries
+                case turned
             }
 
             enum KeyKeys: String, CodingKey {
@@ -284,17 +426,20 @@ extension TabStacks {
 
             let key: StackKey
             let entries: [Lossy<StackEntry>]
+            let turned: [Lossy<Turned>]
             var known = true
 
-            init(key: StackKey, entries: [Lossy<StackEntry>]) {
+            init(key: StackKey, entries: [Lossy<StackEntry>], turned: [Lossy<Turned>]) {
                 self.key = key
                 self.entries = entries
+                self.turned = turned
             }
 
             init(from decoder: any Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
                 key = try container.decode(StackKey.self, forKey: .key)
                 entries = try container.decode([Lossy<StackEntry>].self, forKey: .entries)
+                turned = try container.decodeIfPresent([Lossy<Turned>].self, forKey: .turned) ?? []
                 let raw = try container.nestedContainer(keyedBy: KeyKeys.self, forKey: .key).decode(String.self, forKey: .tab)
                 known = CompanionTab(rawValue: raw) != nil
             }
@@ -303,7 +448,13 @@ extension TabStacks {
                 var container = encoder.container(keyedBy: CodingKeys.self)
                 try container.encode(key, forKey: .key)
                 try container.encode(entries, forKey: .entries)
+                if !turned.isEmpty { try container.encode(turned, forKey: .turned) }
             }
+        }
+
+        struct Turned: Codable {
+            let entry: StackEntry
+            let place: ScreenPlace
         }
 
         struct Column: Codable {
@@ -321,7 +472,9 @@ extension TabStacks {
             version = TabStacks.version
             workspace = stacks.workspace
             tabs = stacks.tabs.map { Tab(workspace: $0.key, tab: $0.value) }
-            self.stacks = stacks.stacks.map { Stack(key: $0.key, entries: $0.value.map { Lossy(value: $0) }) }
+            self.stacks = stacks.stacks.map { key, entries in
+                Stack(key: key, entries: entries.map { Lossy(value: $0) }, turned: (stacks.turned[key] ?? [:]).map { Lossy(value: Turned(entry: $0.key, place: $0.value)) })
+            }
             columns = stacks.columns.map { Column(tab: $0.key, step: $0.value) }
         }
 
@@ -347,6 +500,7 @@ extension TabStacks {
             result.tabs = Dictionary(tabs.map { ($0.workspace, $0.tab) }, uniquingKeysWith: { first, _ in first })
             for stack in stacks.filter(\.known) + stacks.filter({ !$0.known }) where result.stacks[stack.key] == nil {
                 result.setPath(stack.entries.compactMap(\.value), for: stack.key)
+                for turned in stack.turned.compactMap(\.value) { result.turn(turned.entry, to: turned.place, in: stack.key) }
             }
             result.columns = Dictionary(columns.map { ($0.tab, $0.step) }, uniquingKeysWith: { first, _ in first })
             return result

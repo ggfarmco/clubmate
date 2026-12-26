@@ -17,7 +17,7 @@ client/Companion/App/FixtureTransport.swift	UIColor(red: 0.03, green: 0.23	fixtu
 client/Companion/App/FixtureTransport.swift	UIColor(red: 0.16, green: 0.2	fixture bitmap, not UI
 client/Companion/App/FixtureTransport.swift	UIColor(red: 0.65, green: 0.85	fixture bitmap, not UI
 client/Companion/Plugins/Agents/ComposerView.swift	Color(uiColor: .placeholderText)	system placeholder ink beside a system text field, no role
-client/Companion/SDUI/Collections.swift	.tint(Color.gray)	grey swipe action, no grey role
+client/Companion/SDUI/Collections.swift	Color.gray	grey swipe action, no grey role	2
 client/Companion/SDUI/SidebarList.swift	.foregroundStyle(.tertiary)	in a borderless button .tertiary takes the accent tint, Color.faint would change it
 client/Companion/App/DebugLaunch.swift	.accentColor	probe screen of the accentColor pixel test	3
 client/Companion/App/MacIdentity.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
@@ -36,7 +36,6 @@ client/Companion/Plugins/Agents/PermissionViews.swift	.accentColor	accent use fr
 client/Companion/Plugins/Agents/QuestionViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
 client/Companion/Plugins/Agents/TranscriptDocViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
 client/Companion/Plugins/Agents/TranscriptToolViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
-client/Companion/Plugins/Backlog/TaskListViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/More/MorePlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/SDUI/AgentNodes.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/SDUI/Collections.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	3

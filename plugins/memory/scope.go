@@ -55,7 +55,7 @@ func (c Caller) author() string {
 }
 
 func isUser(cmd pluginsdk.CommandRun) bool {
-	return cmd.ByUser(pluginsdk.ViaRemote)
+	return cmd.IsOwner()
 }
 
 func pluginCaller(cmd pluginsdk.CommandRun, plugins ...string) bool {

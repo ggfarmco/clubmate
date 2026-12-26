@@ -6,6 +6,7 @@ import CompanionKit
 struct StackNode: View {
     let node: SDUINode
     let context: SDUIContext
+    @Environment(\.pageNote) private var pageNote
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiPage) private var page
@@ -85,13 +86,27 @@ struct StackNode: View {
         .padding(.horizontal, inset)
     }
 
+    private func noted(_ header: AnyView?) -> AnyView? {
+        guard let pageNote else { return header }
+        return AnyView(VStack(spacing: 0) {
+            if PadLayout.on(sizeClass) {
+                PadProse(aside: aside) { pageNote.environment(\.noteInset, 0) }
+            } else {
+                pageNote
+            }
+            header
+        })
+    }
+
+    private var aside: Bool {
+        !readingView && PadLayout.hasAside(node.pageDocument?.document.string("html"))
+    }
+
     private func pageHeader(_ header: SDUINode, document: SDUINode, page: SDUIPage) -> AnyView? {
         if PadLayout.on(sizeClass) {
-            let title = header.string("title").flatMap { $0.isEmpty ? nil : $0 } ?? page.title
-            let aside = !readingView && PadLayout.hasAside(document.string("html"))
-            return AnyView(PageHeaderColumn(title: title, meta: PageHeaderColumn.meta(sectionLine, header.string("meta")), badges: header.headerBadges(), aside: aside))
+            return AnyView(PageHeaderColumn(title: page.title, meta: PageHeaderColumn.meta(sectionLine, header.string("meta")), badges: header.headerBadges(), aside: aside))
         }
-        let inline = PageHeaderInline(node: header, page: page, sectionLine: sectionLine)
+        let inline = PageHeaderInline(node: header, page: page, sectionLine: sectionLine, titled: false)
         return inline.isEmpty ? nil : AnyView(inline)
     }
 
@@ -104,7 +119,7 @@ struct StackNode: View {
             FlushStack(node: node, context: context)
                 .scrollsUnlessNested(node)
         } else if let page, let parts = node.pageDocument {
-            DocumentNode(node: parts.document, context: context, header: pageHeader(parts.header, document: parts.document, page: page))
+            DocumentNode(node: parts.document, context: context, header: noted(pageHeader(parts.header, document: parts.document, page: page)))
                 .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find))
         } else if let key = propertyKey {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -212,9 +227,11 @@ struct ScrollNode: View {
     let node: SDUINode
     let context: SDUIContext
     @Environment(\.sduiInScroll) private var inScroll
+    @Environment(\.sduiColumn) private var width
 
     var body: some View {
         let column = VStack(alignment: .leading, spacing: 12) { SDUIChildren(node: node, context: context) }
+            .frame(maxWidth: width, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         if inScroll {
             column

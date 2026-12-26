@@ -11,17 +11,21 @@ import (
 )
 
 const (
-	PresentRoot  = "root"
-	PresentPush  = "push"
-	PresentSheet = "sheet"
-	PresentCover = "cover"
+	PresentRoot     = "root"
+	PresentPush     = "push"
+	PresentSheet    = "sheet"
+	PresentCover    = "cover"
+	PresentPopover  = "popover"
+	PresentSettings = "settings"
+	PresentStatus   = "status"
 
 	LegacyAlways  = "always"
 	LegacyWatched = "watched"
 
 	VaryViewer = "viewer"
 
-	maxParamBytes = 256
+	maxParamBytes = 1024
+	maxRowBytes   = 256
 )
 
 var ErrScreenParams = errors.New("invalid screen params")
@@ -35,6 +39,17 @@ type ScreenDef struct {
 	Native       string     `json:"native,omitempty"`
 	Vary         string     `json:"vary,omitempty"`
 	Legacy       *LegacyDef `json:"legacy,omitempty"`
+	Right        string     `json:"right,omitempty"`
+	Needs        []string   `json:"needs,omitempty"`
+	OfflineIndex string     `json:"offlineIndex,omitempty"`
+
+	Actions map[string]ActionDef `json:"actions,omitempty"`
+}
+
+type ActionDef struct {
+	Right  string   `json:"right,omitempty"`
+	Needs  []string `json:"needs,omitempty"`
+	Repeat string   `json:"repeat,omitempty"`
 }
 
 type LegacyDef struct {

@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	cardTalkPolicy = "[Clubmate discussion] This session only discusses Factory card %s with the user: read, ask, propose. Clubmate refuses file edits, git_land, agents_new, agents_prompt, agents_open_items, agents_result and factory_thread_post, so don't try to change files another way and commit nothing. Write what you agreed with factory_discuss_result, in the user's language, since the user reads it first; you can write it again. Only the user decides the card, with a button in this chat."
+	cardTalkPolicy = "[Clubmate discussion] This session only discusses Factory card %s with the user: read, ask, propose. Clubmate refuses file edits, git_land, agents_new, agents_prompt, agents_open_items, agents_result and factory_thread_post, so don't try to change files another way and commit nothing. " + talkReadsPolicy + " Write what you agreed with factory_discuss_result, in the user's language, since the user reads it first; you can write it again. Only the user decides the card, with a button in this chat."
 	cardTalkNote   = "[Clubmate] Clubmate refused this call, not the user: this session only discusses Factory card %s. Go on with the talk without the change and say what you would change. This message is no permission to start the work."
 	cardTalkHelp   = "This chat is about card %s. The agent changes no files."
 	cardTalkOver   = "Discussion ended"

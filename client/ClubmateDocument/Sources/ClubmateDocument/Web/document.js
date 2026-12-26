@@ -44,7 +44,7 @@
         nodeBorder: v('muted'),
         clusterBkg: v('bg'),
         clusterBorder: v('border'),
-        edgeLabelBackground: v('bg'),
+        edgeLabelBackground: v('bg') === 'transparent' ? v('code-bg') : v('bg'),
         noteBkgColor: v('code-bg'),
         noteTextColor: v('text'),
         noteBorderColor: v('muted'),

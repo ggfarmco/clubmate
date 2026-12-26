@@ -120,7 +120,7 @@ func (a *app) loadPins(ctx context.Context) error {
 }
 
 func attachCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args attachArgs) (any, error) {
-	user := cmd.ByUser(pluginsdk.ViaRemote, viaWiki, viaBacklog)
+	user := cmd.IsOwner(viaWiki, viaBacklog)
 	switch {
 	case !user && (cmd.Via != viaWiki || args.Kind != placeWiki):
 		return nil, errPinUser
@@ -145,13 +145,13 @@ func attachCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 }
 
 func detachCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args detachArgs) (any, error) {
-	if !cmd.ByUser(pluginsdk.ViaRemote, viaWiki, viaBacklog) {
+	if !cmd.IsOwner(viaWiki, viaBacklog) {
 		return nil, errUnpin
 	}
 	if args.Card == "" || args.Kind == "" || args.Ref == "" {
 		return nil, errPinPlace
 	}
-	return struct{}{}, a.detach(ctx, cmd.WorkspaceID, args.Card, args.PinPlace)
+	return a.detach(ctx, cmd.WorkspaceID, args)
 }
 
 func (a *app) wholeCard(ws, ref string) (Card, error) {
@@ -222,27 +222,31 @@ func (a *app) attach(ctx context.Context, ws, by string, place factoryapi.PinPla
 	return out, failed
 }
 
-func (a *app) detach(ctx context.Context, ws, card string, place factoryapi.PinPlace) error {
+func (a *app) detach(ctx context.Context, ws string, args detachArgs) (factoryapi.Detached, error) {
+	card, place, out := args.Card, args.PinPlace, factoryapi.Detached{}
 	a.pins.write.Lock()
 	defer a.pins.write.Unlock()
 	if err := a.loadPinsLocked(ctx); err != nil {
-		return err
+		return out, err
 	}
 	kept := maps.Clone(a.pins.all())
 	for key, p := range kept {
 		if p.Off != nil || !p.has(card) || !p.at(ws, place) || p.Kind == placeCard && p.other(card) != place.Ref {
 			continue
 		}
+		if !args.At.IsZero() && !p.At.Equal(args.At) {
+			return factoryapi.Detached{Again: true}, nil
+		}
 		at := a.now()
 		p.Off = &at
 		if err := a.store.h.StorageSet(ctx, key, p); err != nil {
-			return fmt.Errorf("detach card #%d: %w", p.Number, err)
+			return out, fmt.Errorf("detach card #%d: %w", p.Number, err)
 		}
 		kept[key] = p
 		a.pinsChanged(kept, p)
-		return nil
+		return out, nil
 	}
-	return nil
+	return out, nil
 }
 
 func (a *app) pinsChanged(kept map[string]pin, changed ...pin) {

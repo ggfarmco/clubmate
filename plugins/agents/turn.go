@@ -170,7 +170,12 @@ func (a *app) answerAsked(s *session, args promptArgs) error {
 	}
 	dropped := s.resetRoundsLocked(time.Time{})
 	s.enqueueLocked(args)
-	next, _ := s.dequeueLocked()
+	next, ok := s.dequeueLocked()
+	if !ok {
+		s.mu.Unlock()
+		a.roundsDropped(dropped)
+		return errQuestionBusy
+	}
 	turn, epoch := s.beginTurnLocked()
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
@@ -194,7 +199,7 @@ func (s *session) takesAnswerLocked(question string) error {
 		return errQuestionHeld
 	}
 	s.requeueSendingLocked()
-	if s.steeringLocked() || len(s.queue) > 0 && s.queue[0].AskHold != "" {
+	if s.steeringLocked() || s.rec.unsaved || len(s.queue) > 0 && !s.rec.sends(s.queue) {
 		return errQuestionBusy
 	}
 	return nil
@@ -590,7 +595,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		if handover {
 			s.cycle, s.started = true, time.Now()
 		}
-	case len(s.queue) > 0 && (!cancelled || s.queue[0].Now) && !s.steeringLocked():
+	case s.rec.sends(s.queue) && (!cancelled || s.queue[0].Now) && !s.steeringLocked():
 		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
 		next, _ = s.dequeueLocked()
 		nextTurn, nextEpoch = s.beginTurnLocked()

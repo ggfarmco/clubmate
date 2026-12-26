@@ -9,10 +9,9 @@ import (
 type editor = tuihost.Instance[*client, nvimState]
 
 type nvimState struct {
-	renderMu sync.Mutex
-	mu       sync.Mutex
-	status   status
-	pending  bool
+	mu      sync.Mutex
+	status  status
+	pending bool
 }
 
 func connected(e *editor) *client {

@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/contract"
-	"clubmate/plugins/internal/gitrepo"
 )
 
 func TestScopeSymlinkOut(t *testing.T) {
@@ -25,12 +24,29 @@ func TestScopeSymlinkOut(t *testing.T) {
 	assert.EqualError(t, err, "not in workspace")
 }
 
-func testScope(t *testing.T, repo string, uploads ...string) func(string) bool {
+func TestGrantOpensOnlyItsFile(t *testing.T) {
+	root := realDir(t)
+	board := filepath.Join(root, "factory", sharedDir, "ws", "board")
+	plan, note, outside := filepath.Join(board, "plan.md"), filepath.Join(board, "note.md"), filepath.Join(root, "outside.md")
+	for _, path := range []string{plan, note, outside} {
+		write(t, path, "# x")
+	}
+	require.NoError(t, os.Symlink(outside, filepath.Join(board, "leak.md")))
+	d := &docs{factory: filepath.Join(root, "factory"), key: []byte("key")}
+	grant := d.grant("ws", plan, "Team")
+
+	name, _, ok := d.granted("ws", plan, grant)
+	assert.True(t, ok)
+	assert.Equal(t, "Team", name)
+	for path, forged := range map[string]string{note: grant, outside: d.grant("ws", outside, "Team"), filepath.Join(board, "leak.md"): d.grant("ws", filepath.Join(board, "leak.md"), "Team"), plan: (&docs{factory: d.factory}).grant("ws", plan, "Team")} {
+		_, _, ok := d.granted("ws", path, forged)
+		assert.False(t, ok, path)
+	}
+}
+
+func testScope(t *testing.T, repo string) func(string) bool {
 	t.Helper()
-	trees, err := gitrepo.Worktrees(t.Context(), repo)
-	require.NoError(t, err)
-	ws := contract.Workspace{ID: "ws", Folders: []contract.Folder{{Path: repo}}}
-	return allowed(ws, map[string][]gitrepo.Worktree{repo: trees}, uploads)
+	return workspaceScope(t.Context(), contract.Workspace{ID: "ws", Folders: []contract.Folder{{Path: repo}}}, nil)
 }
 
 func realDir(t *testing.T) string {

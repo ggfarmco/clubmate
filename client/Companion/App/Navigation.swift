@@ -34,6 +34,9 @@ enum RootTab: Hashable {
 @Observable
 final class AppNavigation {
     @ObservationIgnored weak var model: CompanionModel?
+    @ObservationIgnored weak var screens: ClientHost? {
+        didSet { screens?.onNav = { [weak self] in self?.navigate($0) } }
+    }
     @ObservationIgnored let menu = MenuBoard()
     @ObservationIgnored private var stacks: TabStacks {
         didSet {
@@ -52,6 +55,7 @@ final class AppNavigation {
     var connectionSheet: ConnectionSheet?
     var reportSheet: ReportSheet?
     var usageSheet: UsageSheet?
+    var showsBeforeUpdate = false
     var captureSheet: CaptureSheetItem?
     var workspaces = LastWorkspaces() {
         didSet {
@@ -60,7 +64,6 @@ final class AppNavigation {
             follow()
         }
     }
-    var newTaskWorkspaces: [String: String] = [:]
     @ObservationIgnored private(set) var lastSession: String?
     @ObservationIgnored private var shownSession: String?
     var showingAddComputer = false
@@ -233,6 +236,15 @@ final class AppNavigation {
         asksUnfold(nil)
     }
 
+    func turned(_ entry: StackEntry, tab: CompanionTab) -> ScreenPlace? {
+        stacks.workspace.flatMap { stacks.turned(entry, in: StackKey($0, tab: tab)) }
+    }
+
+    func turn(_ entry: StackEntry, to place: ScreenPlace, tab: CompanionTab) {
+        guard let workspace = stacks.workspace else { return }
+        stacks.turn(entry, to: place, in: StackKey(workspace, tab: tab))
+    }
+
     func asksUnfold(_ destination: Destination?) {
         guard case .session(let id)? = destination else { return unfolding = nil }
         unfolding = id
@@ -281,10 +293,10 @@ final class AppNavigation {
             return "Run"
         case .task(let number):
             return "#\(number)"
-        case .wikiPage(_, _, let title):
-            return title
-        case .doc(let path, _):
-            return URL(filePath: path).deletingPathExtension().lastPathComponent
+        case .screen(let route, let params):
+            if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
+            if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
+            return sectionTitle(ScreenRoute.section(route), in: key)
         case .askDoc(let session, let request):
             return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.askPages[AskDocKey(session: session, request: request)]?.title } ?? "Ask doc"
         case .decide:
@@ -292,10 +304,14 @@ final class AppNavigation {
         case .inbox:
             return "Inbox"
         case .section(let id, _):
-            return key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title } ?? id
+            return sectionTitle(id, in: key)
         case .macDetails(let computer):
             return model?.connection(computer)?.computer.name ?? "Mac"
         }
+    }
+
+    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String {
+        key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title } ?? id
     }
 
     var belowTitle: String { path.dropLast().last.map(title) ?? tab.title }
@@ -316,13 +332,13 @@ final class AppNavigation {
         if let destination = Destination.numbered(path) { return push(destination, from: origin, in: key) }
         let doc = Destination.doc(path: path, anchor: anchor)
         let wiki = WikiCommand.page(of: path)
-        let unknown = wiki.map { Destination.wikiPage(id: $0, path: "", title: URL(filePath: $0).deletingPathExtension().lastPathComponent) } ?? doc
-        guard connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
+        let unknown = wiki.map(Destination.wiki) ?? doc
+        guard connection.state == .online, connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
         Task {
             let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(wiki.map { ["page": .string($0)] } ?? ["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
             guard workspaceKey == shown else { return }
-            if let page, let id = page.id, let file = page.path {
-                push(.wikiPage(id: id, path: file, title: page.title ?? URL(filePath: file).deletingPathExtension().lastPathComponent), from: origin, in: key)
+            if let page, let id = page.id {
+                push(.wiki(id), from: origin, in: key)
             } else {
                 push(page == nil ? unknown : doc, from: origin, in: key)
             }
@@ -520,8 +536,15 @@ final class AppNavigation {
         case .section:
             push(destination, from: origin())
         default:
+            guard !isTop(destination) else { return }
             push(destination, from: origin(), in: key)
         }
+    }
+
+    private func navigate(_ ref: ScreenRef) {
+        let destination = Destination(ref)
+        if case .screen(let route, _) = destination, ScreenRoute.list(of: ScreenRoute.section(route)) == nil, route != ScreenRoute.doc { return }
+        follow(destination, in: WorkspaceKey(computer: ref.workspace.computer, workspace: ref.workspace.workspace))
     }
 
     func columnState(_ tab: CompanionTab) -> ColumnStep {
@@ -584,7 +607,7 @@ final class AppNavigation {
     }
 
     var canChat: Bool {
-        guard UIDevice.current.userInterfaceIdiom == .pad, tab == .wiki, case .wikiPage = path.last?.destination else { return false }
+        guard UIDevice.current.userInterfaceIdiom == .pad, tab == .wiki, path.last?.destination.wikiPage != nil else { return false }
         return true
     }
 
@@ -606,8 +629,8 @@ final class AppNavigation {
     var canRead: Bool {
         guard layout != .compact, let top = path.last else { return false }
         switch top.destination {
-        case .wikiPage, .doc, .session: return true
-        default: return false
+        case .session: return true
+        default: return top.destination.reads
         }
     }
 
@@ -695,9 +718,9 @@ final class AppNavigation {
         case .agents where GraphRun.isRun(detail):
             .run(detail)
         case .backlog:
-            Int(detail).map(Destination.task) ?? .section(id: detail, item: nil)
+            Int(detail).map(Destination.task) ?? .screen(route: ScreenRoute.backlogNew, params: [:])
         default:
-            .section(id: detail, item: nil)
+            Destination.section(id: detail, item: nil).moved
         }
     }
 
@@ -706,6 +729,7 @@ final class AppNavigation {
         case .session(let id), .run(let id): id
         case .task(let id): String(id)
         case .section(let id, _): id
+        case .screen(let route, _): ScreenRoute.section(route)
         default: nil
         }
     }
@@ -819,6 +843,8 @@ final class PairingFlow {
                 phase = .idle
                 paired = computer
                 navigation.openPaired(computer.id)
+            } catch is CancellationError {
+                // Forgotten, and a newer pairing with this Mac shows its own end.
             } catch {
                 phase = .failed((error as? RemoteError)?.message ?? error.localizedDescription)
             }

@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
@@ -72,10 +71,8 @@ type listResult struct {
 }
 
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
-	select {
-	case <-a.ready:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if err := automation.WaitReady(ctx, a.ready); err != nil {
+		return nil, err
 	}
 	switch cmd.ID {
 	case "triggers.list":
@@ -101,7 +98,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "triggers.emit":
 		return a.emit(ctx, cmd)
 	case "triggers.new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.ByUser(pluginsdk.ViaRemote))
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsOwner())
 	}
 	defer a.registry.Flush(ctx)
 	switch cmd.ID {
@@ -171,8 +168,11 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, erro
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for t.ID == "" || a.triggers[t.ID] != nil {
-		t.ID = id.New(idPrefix)
+	t.ID = automation.NewID(idPrefix, cmd)
+	if made, name, ok, err := a.registry.Made(ctx, a.store, cmd, t.ID); err != nil {
+		return nil, err
+	} else if ok {
+		return cmp.Or(made, &Trigger{Item: automation.Item{ID: t.ID, Name: name, Workspace: t.Workspace}}), nil
 	}
 	if err := a.put(ctx, t); err != nil {
 		delete(a.triggers, t.ID)
@@ -187,9 +187,9 @@ func (a *app) list(cmd pluginsdk.CommandRun) listResult {
 	triggers := make([]*Trigger, 0, len(a.triggers))
 	for _, t := range a.triggers {
 		if t.Workspace == cmd.WorkspaceID {
-			c := *t
+			c := automation.Reply(t)
 			c.History = nil
-			triggers = append(triggers, &c)
+			triggers = append(triggers, c)
 		}
 	}
 	automation.Sort(triggers)
@@ -201,32 +201,34 @@ func (a *app) update(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, e
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
-	return a.registry.Mutate(ctx, cmd, args.ID, func(t *Trigger) error {
-		if args.Name != "" {
-			t.Name = args.Name
+	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Trigger]{}, func(t *Trigger) error { return a.apply(ctx, t, args) })
+}
+
+func (a *app) apply(ctx context.Context, t *Trigger, args triggerArgs) error {
+	if args.Name != "" {
+		t.Name = args.Name
+	}
+	if args.On != "" {
+		if err := checkPattern(args.On); err != nil {
+			return err
 		}
-		if args.On != "" {
-			if err := checkPattern(args.On); err != nil {
-				return err
-			}
-			t.On = args.On
+		t.On = args.On
+	}
+	if args.Match != nil {
+		match, err := parseMatch(*args.Match)
+		if err != nil {
+			return err
 		}
-		if args.Match != nil {
-			match, err := parseMatch(*args.Match)
-			if err != nil {
-				return err
-			}
-			t.Match = match
+		t.Match = match
+	}
+	if args.Command != "" || args.Args != "" {
+		command, raw, err := a.validateTarget(ctx, cmp.Or(args.Command, t.Command), cmp.Or(args.Args, string(t.Args), "{}"))
+		if err != nil {
+			return err
 		}
-		if args.Command != "" || args.Args != "" {
-			command, raw, err := a.validateTarget(ctx, cmp.Or(args.Command, t.Command), cmp.Or(args.Args, string(t.Args), "{}"))
-			if err != nil {
-				return err
-			}
-			t.Command, t.Args = command, raw
-		}
-		return args.apply(t)
-	})
+		t.Command, t.Args = command, raw
+	}
+	return args.apply(t)
 }
 
 func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, error) {
@@ -234,7 +236,7 @@ func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, er
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
-	return a.registry.Mutate(ctx, cmd, args.ID, func(t *Trigger) error {
+	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Trigger]{}, func(t *Trigger) error {
 		if t.Enabled {
 			t.Paused = automation.Pause(t.Paused, a.now(), "")
 		}
@@ -248,7 +250,7 @@ func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, e
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
-	return a.registry.Mutate(ctx, cmd, args.ID, func(t *Trigger) error {
+	return a.registry.Mutate(ctx, cmd, args.ID, automation.Guard[*Trigger]{}, func(t *Trigger) error {
 		t.Enabled = true
 		t.Failures = 0
 		t.LastError = ""
@@ -267,7 +269,7 @@ func (a *app) remove(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	t, err := a.registry.Lookup(cmd, args.ID)
+	t, err := a.registry.Lookup(cmd.WorkspaceID, args.ID)
 	if err != nil {
 		return err
 	}

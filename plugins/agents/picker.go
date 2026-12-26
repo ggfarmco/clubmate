@@ -365,7 +365,7 @@ func (a *app) pickerAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case actNewWith:
 		switch {
 		case v.Open == nil:
-			return a.startIn(ctx, ws, newArgs{byUser: ev.ByUser(pluginsdk.ViaRemote), via: ev.Via})
+			return a.startIn(ctx, ws, newArgs{byUser: ev.IsOwner(), via: ev.Via})
 		case *v.Open:
 			a.openPicker(ws, a.selectedWorktree(ctx, ws))
 		default:

@@ -120,6 +120,10 @@ func (a *app) dial(ctx context.Context) (*rpc.Client, error) {
 		}
 		return nil, err
 	}
+	if err := c.SignIn(ctx); err != nil {
+		c.Close()
+		return nil, err
+	}
 	return c, nil
 }
 

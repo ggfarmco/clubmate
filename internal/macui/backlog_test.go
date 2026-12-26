@@ -35,12 +35,12 @@ func TestBacklogWontDo(t *testing.T) {
 	in.eventually("return closes the task with the reason", func() bool { return status("1") == "wont_do Won't do: old" })
 	in.eventually("the popover and the button go", func() bool {
 		s := in.snapshot()
-		return s.kind("popover") == nil && !s.main().has("wont-do")
+		return s.kind("popover") == nil && s.kind("sheet") == nil && !s.main().has("wont-do")
 	})
 
 	in.pointer("menu", "tasks#2", "Won't do", "--context")
 	in.eventually("the row menu opens the field on that task", func() bool { return keyFocus() == "reasonText" })
-	in.pointer("click", "wont-do-2-cancel")
+	in.pointer("click", "wont-do-form-cancel")
 	in.eventually("cancel closes the popover", func() bool { return in.snapshot().kind("popover") == nil })
 	assert.Equal(t, "todo ", status("2"))
 }

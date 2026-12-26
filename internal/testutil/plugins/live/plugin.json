@@ -1,0 +1,17 @@
+{
+  "id": "live",
+  "name": "Live",
+  "version": "0.1.0",
+  "protocol": 1,
+  "command": ["live"],
+  "contributes": {
+    "sections": [{"id": "live", "title": "Live", "order": 99}],
+    "screens": [
+      {"id": "live.talk", "params": ["id"], "right": "work.see", "actions": {
+        "add": {"right": "work.see"}, "edit": {"right": "work.see"}, "drop": {"right": "work.see"},
+        "break": {"right": "work.see"}, "die": {"right": "work.see"}, "secret": {"right": "work.see"}, "finish": {"right": "work.see", "repeat": "keyed"}
+      }},
+      {"id": "live.page", "params": ["size"], "right": "work.see"}
+    ]
+  }
+}

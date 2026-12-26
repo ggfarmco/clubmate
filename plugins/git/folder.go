@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -82,11 +84,23 @@ func (f *folder) current(t gitrepo.Worktree) bool {
 	return gitrepo.Canonical(f.root) == f.Mapped(t)
 }
 
-func (f *folder) currentTree() gitrepo.Worktree {
-	if t := gitrepo.Longest(f.Trees, gitrepo.Canonical(f.root)); t != nil {
-		return *t
+func (f *folder) treeAt(root string) (gitrepo.Worktree, bool) {
+	if t, ok := f.Member(root); ok {
+		return t, true
 	}
-	return f.Checkout
+	if !filepath.IsAbs(root) {
+		return gitrepo.Worktree{}, false
+	}
+	target := gitrepo.Canonical(filepath.Clean(root))
+	i := slices.IndexFunc(f.Trees, func(t gitrepo.Worktree) bool { return !t.Bare && f.Mapped(t) == target })
+	if i < 0 {
+		return gitrepo.Worktree{}, false
+	}
+	return f.Trees[i], true
+}
+
+func (f *folder) rootIn(t gitrepo.Worktree) string {
+	return cmp.Or(f.Selection(t), f.Repo)
 }
 
 func (f *folder) treeName(ctx context.Context, t gitrepo.Worktree) string {

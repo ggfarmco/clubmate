@@ -27,7 +27,7 @@ func (n Node) ForSlot() Node {
 }
 
 func (n Node) swapped() bool {
-	return AfterStore(n.Type) && n.Fallback != nil && n.When == nil && len(n.On) == 0 && len(n.Bind) == 0 && n.ShowIf == ""
+	return AfterStore(n.Type) && n.Fallback != nil && n.When == nil && len(n.On) == 0 && len(n.Bind) == 0 && n.ShowIf == "" && n.Right == ""
 }
 
 func (n Node) hasOlderForm() bool {

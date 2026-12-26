@@ -2,9 +2,6 @@ package automation
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"slices"
 	"strconv"
 
 	"clubmate/pkg/pluginsdk"
@@ -45,36 +42,15 @@ func Facts(facts [][2]string) sdui.Node {
 	return Properties(rows...)
 }
 
-func HelpSelection[P Entry[P]](ctx context.Context, h *pluginsdk.Host, workspace string, items []P) (P, string, error) {
-	var stored string
-	if _, err := h.StorageGet(ctx, SelectedKey(workspace), &stored); err != nil {
-		var none P
-		return none, "", err
-	}
-	if stored == HelpID || len(items) == 0 {
-		var none P
-		return none, HelpID, nil
-	}
-	return Selection(ctx, h, workspace, items)
-}
+type AskFunc = func(ctx context.Context, workspace, what string, byUser bool) error
 
-func HelpParam[P Entry[P]](items []P, id string) P {
-	var none P
-	if id == HelpID || len(items) == 0 {
-		return none
-	}
-	resolved := resolve(items, id)
-	i := slices.IndexFunc(items, func(p P) bool { return p.Action().ID == resolved })
-	return items[i]
-}
-
-func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask func(ctx context.Context, workspace, what string, byUser bool) error) error {
+func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask AskFunc) error {
 	if ev.Action != ActAsk {
 		return nil
 	}
-	var what string
-	if err := json.Unmarshal(ev.Value, &what); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
+	what, err := EventText(ev)
+	if err != nil {
+		return err
 	}
-	return ask(ctx, ev.WorkspaceID, what, ev.ByUser(pluginsdk.ViaRemote))
+	return ask(ctx, ev.WorkspaceID, what, ev.IsOwner())
 }

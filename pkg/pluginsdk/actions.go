@@ -2,6 +2,7 @@ package pluginsdk
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	"clubmate/pkg/sdui"
@@ -44,9 +45,19 @@ func (h *Host) On(route, action string, fn ActionFunc) {
 }
 
 func (rt *runtime) act(ctx context.Context, h *Host, ev UIEvent) (any, error) {
-	rt.screens.mu.Lock()
-	fn := rt.screens.actions[actionRef{route: ev.Route, action: ev.Action}]
-	rt.screens.mu.Unlock()
+	find := func() (ActionFunc, bool) {
+		rt.screens.mu.Lock()
+		defer rt.screens.mu.Unlock()
+		return rt.screens.actions[actionRef{route: ev.Route, action: ev.Action}], rt.screens.routes[ev.Route]
+	}
+	fn, routed := find()
+	if fn == nil && ev.Route != "" {
+		rt.screens.started(ctx)
+		fn, routed = find()
+	}
+	if fn == nil && routed {
+		return nil, fmt.Errorf("%s has no action %q: %w", ev.Route, ev.Action, ErrNotBuilt)
+	}
 	if fn == nil && rt.plugin.UIEvent == nil {
 		return nil, methodNotFound("ui.event")
 	}

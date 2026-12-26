@@ -5,10 +5,17 @@
   "protocol": 1,
   "command": ["terminals"],
   "contributes": {
-    "sections": [{"id": "terminals", "title": "Terminals", "icon": "terminal", "order": 20, "slots": ["list"]}],
+    "sections": [{"id": "terminals", "title": "Terminals", "icon": "terminal", "order": 20}],
+    "screens": [
+      {"id": "terminals.list", "params": ["root"], "presentation": "root", "right": "owner", "needs": ["local"],
+       "actions": {"new": {}}},
+      {"id": "terminals.terminal", "params": ["id"], "parent": "terminals.list", "detailOf": "terminals.list", "right": "owner", "needs": ["local"],
+       "actions": {"opened": {"repeat": "safe"}, "close": {}, "restart": {}}}
+    ],
     "commands": [
       {
         "id": "terminals.new",
+        "right": "owner", "needs": ["local"],
         "provides": ["terminal.new"],
         "title": "New terminal",
         "agent": true,
@@ -19,33 +26,37 @@
             "root": {"type": "string", "description": "Worktree to open the terminal in, as its absolute path; the working directory when cwd is absent."},
             "command": {"type": "array", "items": {"type": "string"}, "description": "Argument list to run instead of the login shell. User only; refused from an agent."},
             "title": {"type": "string", "description": "The terminal's name in the Terminals list and on the offer card; \"Terminal N\" when absent."},
-            "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without selecting or focusing it. With command it is still the user's own terminal, since command is user-only; without command it is an agent's, so a plugin passes it for an agent with no session."},
+            "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without showing it. With command it is still the user's own terminal, since command is user-only; without command it is an agent's, so a plugin passes it for an agent with no session."},
             "once": {"type": "boolean", "agentHidden": true, "description": "Close the terminal when its command ends with exit code 0, also when it ended while this plugin did not run; any other end leaves it in the list as exited. Only with command, else an error. A restart starts a login shell and drops it."}
           }
         }
       },
       {
         "id": "terminals.close",
+        "right": "owner", "needs": ["local"],
         "provides": ["terminal.close"],
         "title": "Close terminal",
         "agent": true,
         "destructive": true,
-        "description": "Close a terminal session, killing whatever runs in it; a no-op when the session is absent or unknown.",
+        "description": "Close a terminal session, killing whatever runs in it. The call names the terminal: an empty sessionId is refused, and an id that no terminal of the workspace has changes nothing.",
         "args": {
           "properties": {
             "sessionId": {"type": "string", "description": "Session or terminal id to close."}
-          }
+          },
+          "required": ["sessionId"]
         }
       },
       {
         "id": "terminals.instances",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Terminal instances",
         "hidden": true,
         "agent": false,
-        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process, caller, once}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, lastUsed the time in milliseconds the user last brought it on screen (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited), byAgent true for one an agent opened, once true while its command closes the terminal at exit code 0. Every change is published on the bus topic terminals.instances as {workspace, instances} without process. When a once command ended with exit code 0 and closed its terminal, the bus topic terminals.closed carries {workspace, activity} before that change; no other close publishes it."
+        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process, caller, once}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, lastUsed the time in milliseconds a client of the user last showed it (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited), byAgent true for one an agent opened, once true while its command closes the terminal at exit code 0. Every change is published on the bus topic terminals.instances as {workspace, instances} without process. When a once command ended with exit code 0 and closed its terminal, the bus topic terminals.closed carries {workspace, activity} before that change; no other close publishes it."
       },
       {
         "id": "terminals.restart",
+        "right": "owner", "needs": ["local"],
         "title": "Restart terminal",
         "hidden": true,
         "agent": false,
@@ -60,6 +71,7 @@
       },
       {
         "id": "terminals.rename",
+        "right": "owner", "needs": ["local"], "repeat": "keyed",
         "title": "Rename terminal",
         "hidden": true,
         "agent": false,
@@ -74,15 +86,17 @@
       },
       {
         "id": "terminals.busy",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Terminal busy",
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "Report whether a terminal session is running a process besides its shell: {busy, process}, process the name of its newest one, empty when not busy.",
+        "description": "Report whether a terminal session is running a process besides its shell: {busy, process}, process the name of its newest one, empty when not busy. The call names the terminal; an empty sessionId is refused.",
         "args": {
           "properties": {
-            "sessionId": {"type": "string", "description": "Session or terminal id to check; an unknown or exited one is not busy."}
-          }
+            "sessionId": {"type": "string", "description": "Session or terminal id to check; an unknown or exited one is not busy, an empty one is refused."}
+          },
+          "required": ["sessionId"]
         },
         "result": {
           "properties": {

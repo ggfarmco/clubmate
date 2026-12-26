@@ -140,7 +140,10 @@ document-test:
 shared-test:
 	cd client/ClubmateShared && swift test
 
-kit-test: protocol-test shared-test
+client-test:
+	cd client/ClubmateClient && swift test
+
+kit-test: protocol-test shared-test client-test
 	cd client/ClubmateKit && swift test
 
 nvim-distro:
@@ -201,7 +204,7 @@ COMPANION_E2E_SIM ?= cm-e2e
 companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)"
 
-.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux board-server board-server-linux ghostty app app-release run-app protocol-test shared-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
+.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux board-server board-server-linux ghostty app app-release run-app protocol-test shared-test kit-test client-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui

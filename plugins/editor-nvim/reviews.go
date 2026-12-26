@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +18,8 @@ const (
 	handTimeout = 20 * time.Second
 )
 
+var errNoReview = errors.New("invalid_params: send needs the id of the review")
+
 var handedPrefixes = []string{"review/", "review-send/"}
 
 type frontReviews struct {
@@ -28,11 +32,11 @@ type frontKey struct {
 	root      string
 }
 
-func (f *frontReviews) at(workspace, root string) (review bool, open int) {
+func (f *frontReviews) at(workspace, root string) (review string, open int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r := f.all[frontKey{workspace: workspace, root: root}]
-	return r.ID != "", r.Open
+	return r.ID, r.Open
 }
 
 func (f *frontReviews) set(r editorapi.CurrentReview) {
@@ -54,12 +58,12 @@ func (a *app) reviewInFront(h *pluginsdk.Host, payload json.RawMessage) {
 	a.refreshStatus(h, r.WorkspaceID)
 }
 
-func (a *app) sendReview(ctx context.Context, h *pluginsdk.Host, workspace string) error {
-	e, err := a.host.Active(ctx, h, workspace)
-	if err != nil || e == nil {
-		return err
+func (a *app) sendReview(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
+	review, ok := strings.CutPrefix(ev.NodeID, sendNode+"/")
+	if !ok || review == "" {
+		return errNoReview
 	}
-	return h.RunCommand(ctx, cmdid.EditorsReviewSendOpen, workspace, map[string]string{"root": e.Root}, nil)
+	return h.RunCommand(ctx, cmdid.EditorsReviewSendOpen, ev.WorkspaceID, map[string]string{"review": review}, nil)
 }
 
 func (a *app) handReviews(ctx context.Context, h *pluginsdk.Host) {

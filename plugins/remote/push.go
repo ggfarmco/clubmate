@@ -403,7 +403,7 @@ func (s *server) pushAll(ctx context.Context, p relayPush) []devicePush {
 			continue
 		}
 		r := devicePush{Device: d.ID, Name: d.Name}
-		if !p.anyStream && s.hub.connected(d.ID) {
+		if !p.anyStream && s.hub.hears(d.ID) {
 			r.Outcome = outcomeStreamOpen
 			out = append(out, r)
 			continue

@@ -17,15 +17,28 @@ const (
 	DoNative   = "native"
 	DoSeq      = "seq"
 
-	OnTap    = "tap"
-	OnSelect = "select"
-	OnSubmit = "submit"
-	OnChange = "change"
-	OnAppear = "appear"
+	OnTap      = "tap"
+	OnSelect   = "select"
+	OnSubmit   = "submit"
+	OnChange   = "change"
+	OnAppear   = "appear"
+	OnExpand   = "expand"
+	OnCollapse = "collapse"
+	OnSort     = "sort"
+	OnDrop     = "drop"
+	OnMenu     = "menu"
 
 	OfflineQueue  = "queue"
 	OfflineRefuse = "refuse"
 )
+
+// Change is the field that an event sets, with the names of its values.
+type Change struct {
+	Field string            `json:"field"`
+	Value string            `json:"value"`
+	Label string            `json:"label"`
+	Names map[string]string `json:"names,omitempty"`
+}
 
 type Action struct {
 	Do         string         `json:"do"`
@@ -36,6 +49,7 @@ type Action struct {
 	Title      any            `json:"title,omitempty"`
 	Confirm    any            `json:"confirm,omitempty"`
 	Optimistic []OptimisticOp `json:"optimistic,omitempty"`
+	Change     *Change        `json:"change,omitempty"`
 	State      string         `json:"state,omitempty"`
 	Route      string         `json:"route,omitempty"`
 	Params     map[string]any `json:"params,omitempty"`
