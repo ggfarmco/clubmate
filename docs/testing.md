@@ -116,7 +116,7 @@ A booted simulator holds 1–2 GB of memory until it is shut down, and a plain `
 
 ## Disk cleanup
 
-The "Disk cleanup" cron job runs the `disk-cleanup` graph (`.clubmate/graphs/disk-cleanup.json`) every 4 hours. Its step runs `scripts/disk-cleanup.sh` in the main checkout; `--dry-run` prints what it would remove. It removes only what is old and that no process holds:
+The "Disk cleanup" cron job runs the `disk-cleanup` graph (`.clubmate/graphs/disk-cleanup.json`) every 4 hours. Codex starts the graph with Astra so a Claude usage limit does not prevent cleanup. The next step runs `scripts/disk-cleanup.sh` in the main checkout; `--dry-run` prints what it would remove. It removes only what is old and that no process holds:
 
 - shut-down `cm-*` simulators not booted for 24 hours (after `sim.sh reap`; a booted one is never deleted) and unavailable ones;
 - `$TMPDIR/go-build*`, `/private/tmp/go-build*` and `$TMPDIR/Test*` dirs (the `t.TempDir` dirs of a test binary that was killed) with no change for 24 hours and no process working in them;

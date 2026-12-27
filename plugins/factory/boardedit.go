@@ -23,7 +23,7 @@ const (
 
 	maxSteps          = 64
 	maxMoves          = 256
-	maxCap            = 50
+	maxCap            = 100
 	maxOutsideWakeCap = 20
 )
 

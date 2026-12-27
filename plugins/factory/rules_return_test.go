@@ -36,6 +36,23 @@ func twoCodeBoard() Board {
 	return b
 }
 
+func TestQACanUseOneHundredReturns(t *testing.T) {
+	b := twoCodeBoard()
+	b.Moves = []Move{{From: "qa", To: "app", Back: true, Cap: 100}}
+	require.NoError(t, checkMoves(b))
+	c := Card{Step: "qa", Loops: map[string]int{"qa>app": 99}}
+	_, err := moveCard(&c, b, "app", "agent:qa", "")
+	require.NoError(t, err)
+	require.Equal(t, "app", c.Step)
+	enter(&c, b, "qa")
+	_, err = moveCard(&c, b, "app", "agent:qa", "")
+	require.NoError(t, err)
+	assert.Equal(t, stateCapReached, c.State)
+
+	b.Moves[0].Cap = 101
+	assert.ErrorContains(t, checkMoves(b), "cap must be from 1 to 100")
+}
+
 func TestReturnPlaces(t *testing.T) {
 	b := twoCodeBoard()
 	been := []string{"design", "design-review", "app", "qa", "merge"}
