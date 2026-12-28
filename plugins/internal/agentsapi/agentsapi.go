@@ -187,6 +187,7 @@ type LimitWait struct {
 	At    time.Time `json:"at"`
 	Reset time.Time `json:"reset,omitzero"`
 	Name  string    `json:"name,omitempty"`
+	Since time.Time `json:"since,omitzero"`
 }
 
 type Card struct {
@@ -627,7 +628,14 @@ type Turn struct {
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
 
-	HandoffFrom string `json:"handoffFrom,omitempty"`
+	HandoffFrom string  `json:"handoffFrom,omitempty"`
+	Served      *Served `json:"served,omitempty"`
+}
+
+type Served struct {
+	Runtime string    `json:"runtime"`
+	Model   string    `json:"model,omitempty"`
+	Since   time.Time `json:"since"`
 }
 
 type SessionStarted struct {

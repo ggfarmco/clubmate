@@ -126,11 +126,12 @@ type startSection struct {
 }
 
 type turnQueueSection struct {
-	Queue        []queuedPrompt   `json:"queue,omitempty"`
-	QueueSpilled bool             `json:"queueSpilled,omitempty"`
-	TurnsOwed    []agentsapi.Turn `json:"turnsOwed,omitempty"`
-	LimitWait    *limitWait       `json:"limitWait,omitempty"`
-	Elsewhere    bool             `json:"elsewhere,omitempty"`
+	Served       *agentsapi.Served `json:"-"`
+	Queue        []queuedPrompt    `json:"queue,omitempty"`
+	QueueSpilled bool              `json:"queueSpilled,omitempty"`
+	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
+	LimitWait    *limitWait        `json:"limitWait,omitempty"`
+	Elsewhere    bool              `json:"elsewhere,omitempty"`
 }
 
 type landingSection struct {

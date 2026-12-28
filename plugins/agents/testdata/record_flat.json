@@ -199,13 +199,19 @@
       "stopped": true,
       "cronJob": "CronJob",
       "trigger": "Trigger",
-      "handoffFrom": "HandoffFrom"
+      "handoffFrom": "HandoffFrom",
+      "served": {
+        "runtime": "Runtime",
+        "model": "Model",
+        "since": "2026-01-02T03:04:05Z"
+      }
     }
   ],
   "limitWait": {
     "at": "2026-01-02T03:04:05Z",
     "reset": "2026-01-02T03:04:05Z",
     "name": "Name",
+    "since": "2026-01-02T03:04:05Z",
     "job": "Job",
     "attempts": 32,
     "fired": true

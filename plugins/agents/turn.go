@@ -21,6 +21,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -572,6 +573,9 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	if cancelled && plan != nil {
 		plan = &donePlan{stop: true}
 	}
+	if err == nil && !cancelled && !superseded && runtime.TurnProves(args.Text) {
+		s.rec.Served = &agentsapi.Served{Runtime: agentOf(s.rec).ID(), Model: cmp.Or(s.rec.ModelName, s.rec.ModelID), Since: s.started.UTC()}
+	}
 	late := !s.rec.closed() && !cancelled && s.late
 	handover := late && (err != nil || len(s.queue) == 0)
 	if !late {
@@ -823,6 +827,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.steerer = nil
 	s.asked = false
 	s.refused = ""
+	s.rec.Served = nil
 	s.noted = s.rec.discusses() && s.sending != nil && s.sending.Text == s.rec.discussNote()
 	s.ending = nil
 	s.answered, s.late = false, false

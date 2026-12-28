@@ -1,6 +1,7 @@
 package agentsapi
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -49,6 +50,15 @@ func (l Limit) Label() string {
 		runtime = strings.ToUpper(runtime[:1]) + runtime[1:]
 	}
 	return strings.TrimSpace(runtime + " " + name)
+}
+
+func (l Limit) Stops(model string) bool {
+	switch l.Name {
+	case "", LimitWeekly, LimitSession:
+		return true
+	}
+	family, _, _ := strings.Cut(model, " ")
+	return slices.ContainsFunc(strings.Fields(l.Name), func(w string) bool { return strings.EqualFold(w, family) })
 }
 
 func (l Limit) Split(from, to time.Time) (before, after time.Duration, known bool) {
