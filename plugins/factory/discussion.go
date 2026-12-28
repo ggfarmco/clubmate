@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/docext"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentpick"
@@ -193,6 +194,7 @@ func (a *app) startTalk(ctx context.Context, ws string, c Card, r Request) error
 		Card: c, Board: b, Step: step, About: r.Discuss.About, Lands: landsIn(c, b),
 		Thread: a.tl.list(ws, c.ID, 0, tailEntries), Docs: a.stepDocs(ctx, ws, c, step.ID), Places: a.returnsOf(ws, b, c, step.ID, true),
 	}
+	in.Pages = a.pageTexts(ws, c, in.Docs)
 	in.Stat, in.Patch = a.readDiff(ctx, b, c)
 	tree := ""
 	if a.reviewTree != nil {
@@ -232,6 +234,32 @@ func (a *app) startTalk(ctx context.Context, ws string, c Card, r Request) error
 		fmt.Fprintf(os.Stderr, "factory: mark the discussion of card #%s: %v\n", cardNo(c), err)
 	}
 	return nil
+}
+
+// pageTexts gives the text of each HTML page of the card: the documents of the
+// gate and the newest version of every other one.
+func (a *app) pageTexts(ws string, c Card, docs []shownDoc) []pageCopy {
+	var out []pageCopy
+	add := func(page, file string) {
+		if file == "" || docext.Kind(file) != docext.KindArtifact || slices.ContainsFunc(out, func(p pageCopy) bool { return p.Page == page }) {
+			return
+		}
+		text, err := a.dossiers.PageText(ws, c.ID, file)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: the text of a page of card #%s: %v\n", cardNo(c), err)
+			return
+		}
+		out = append(out, pageCopy{Page: page, Text: text})
+	}
+	for _, d := range docs {
+		add(d.source(), d.Path)
+	}
+	for _, d := range a.dossiers.Of(ws, c.ID).Documents {
+		if v, ok := d.Newest(); ok {
+			add(v.Origin.Path, a.dossiers.Path(ws, c.ID, v))
+		}
+	}
+	return out
 }
 
 func talkTitle(c Card) string { return "#" + cardNo(c) + " Discussion" }
