@@ -126,11 +126,6 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			if err := svc.DeleteWorkspace(ctx, p.ID); err != nil {
 				return empty{}, err
 			}
-			if u, err := s.uiState(); err == nil {
-				u.store.DropWorkspace(p.ID)
-				u.legacy.Drop(ctx, p.ID)
-				u.screens.DropWorkspace(p.ID)
-			}
 			return empty{}, nil
 		}),
 		"workspace.rename": method(func(ctx context.Context, p renameParams) (workspace.Workspace, error) {
@@ -147,12 +142,6 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 				return empty{}, err
 			}
 			return empty{}, svc.TouchWorkspace(ctx, p.ID)
-		}),
-		"workspace.worktree.set": method(func(ctx context.Context, p contract.SetWorktreeParams) (workspace.Workspace, error) {
-			if err := requireID(workspacePrefix, p.ID); err != nil {
-				return workspace.Workspace{}, err
-			}
-			return svc.SetWorktree(ctx, p.ID, p.Repo, p.Path)
 		}),
 		"workspace.worktree.check": method(func(ctx context.Context, p contract.IDParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {

@@ -5,7 +5,7 @@ import ClubmateKit
 
 @MainActor
 struct AgentsFocus {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let panes: PaneFocus
     let router: FocusRouter
     let side: SidebarSide
@@ -119,6 +119,15 @@ struct AgentsFocus {
         if let delta = walk(chord, from: place, in: layout) {
             store.walk(delta, side: side)
             return true
+        }
+        if chord == .stop {
+            let target = slot(place?.column ?? .main)
+            if let composer = store.slot(target)?.tree.firstNode(type: "composer"),
+               composer.bool("stops") == true, let id = composer.id {
+                let event = UIEvent(workspaceId: store.workspaceID, slot: target, nodeId: id, action: "tap")
+                Task { _ = await store.send(event) }
+                return true
+            }
         }
         var running = false
         if case .composer(running: true, queues: _, steps: _) = panes.pane { running = chord == .stepOut }

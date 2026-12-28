@@ -68,8 +68,24 @@ public final class Place {
         edit { $0.roots[folder] = root }
     }
 
+    public func setBeside(_ ref: ScreenRef?, of page: String) {
+        edit { place in
+            var besides = place.besides ?? [:]
+            besides[page] = ref
+            place.besides = besides.isEmpty ? nil : besides
+        }
+    }
+
+    public func keep(shell: JSONValue) {
+        edit { $0.shell = shell }
+    }
+
     public func removeChatPage() {
         edit { $0.chatWithoutPage = $0.wikiPage }
+    }
+
+    public func draftChat(_ text: String) {
+        edit { $0.chatDraft = text.isEmpty ? nil : text }
     }
 
     public func chatSent() {

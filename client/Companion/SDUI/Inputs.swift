@@ -115,7 +115,12 @@ struct ButtonNode: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var compactActions = false
+}
+
 struct SDUIButtonLabel: View {
+    @Environment(\.compactActions) private var compact
     let label: String
     let icon: String?
     let variant: String?
@@ -172,6 +177,7 @@ struct SDUIButtonLabel: View {
                 } else {
                     Text(loading ?? label)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(compact ? 0.9 : 1)
                 }
                 if let key {
                     Text(key)
@@ -181,7 +187,7 @@ struct SDUIButtonLabel: View {
             }
             .font(variant == "primary" ? .headline : .body.weight(.medium))
             .foregroundStyle(foreground)
-            .padding(.horizontal, background == .clear ? 4 : 18)
+            .padding(.horizontal, background == .clear ? 4 : compact ? 12 : 18)
             .padding(.vertical, detail == nil ? 0 : 6)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
             .background(background, in: shape)
@@ -197,8 +203,10 @@ struct SDUIButtonLabel: View {
 @MainActor
 @Observable
 final class SDUILiveFocus {
+    var target: String?
     var focused = false
     @ObservationIgnored var field = CGRect.null
+    @ObservationIgnored var editor: UUID?
     private(set) var dismissals = 0
 
     func dismiss(at point: CGPoint) {
@@ -253,12 +261,14 @@ struct TextFieldNode: View {
     @State private var text = ""
     @State private var pending: Task<Void, Never>?
     @FocusState private var focused: Bool
+    @State private var anchor = UUID()
     @Environment(SDUILiveFocus.self) private var liveFocus: SDUILiveFocus?
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiInset) private var inset
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
     @Environment(\.firstField) private var firstField
+    @Environment(\.dynamicTypeSize) private var fieldSize
 
     private static let liveDelay = Duration.milliseconds(250)
 
@@ -275,7 +285,9 @@ struct TextFieldNode: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             field
+                .disabled(node.bool("disabled") == true)
                 .focused($focused)
+                .background { Color.clear.id(anchor) }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
                     if live { liveFocus?.field = frame }
                 }
@@ -300,11 +312,18 @@ struct TextFieldNode: View {
             }
         }
         .padding(.horizontal, inset)
+        .onChange(of: liveFocus?.target, initial: true) { _, target in
+            guard let target, target == node.id else { return }
+            liveFocus?.target = nil
+            focused = true
+        }
         .onChange(of: desk?.asksFocus) { _, ask in
             if let ask, ask.id == node.id { focused = ask.on }
         }
         .task { if let firstField, firstField == node.id, text.isEmpty { focused = true } }
         .onChange(of: focused) { _, now in
+            if now { liveFocus?.editor = anchor }
+            else if liveFocus?.editor == anchor { liveFocus?.editor = nil }
             desk?.typing(node.id, now)
             if !now { form?.flush() }
             if live { liveFocus?.focused = now }
@@ -327,8 +346,22 @@ struct TextFieldNode: View {
     @ViewBuilder
     private var field: some View {
         let placeholder = node.string("placeholder") ?? ""
-        if let lines {
-            TextField(placeholder, text: typed, axis: .vertical).lineLimit(2...lines)
+        if node.bool("secure") == true {
+            SecureField(placeholder, text: typed)
+        } else if let lines {
+            let wrapHint = fieldSize.isAccessibilitySize && !placeholder.isEmpty
+            ZStack(alignment: .topLeading) {
+                if wrapHint && text.isEmpty {
+                    Text(placeholder)
+                        .foregroundStyle(Color.captionInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                TextField(placeholder, text: typed, prompt: wrapHint ? Text("") : nil, axis: .vertical)
+                    .lineLimit(2...lines)
+                    .accessibilityLabel(Text(placeholder), isEnabled: wrapHint)
+            }
         } else {
             TextField(placeholder, text: typed)
         }
@@ -435,6 +468,7 @@ struct SelectNode: View {
                 }
                 .contentShape(.rect)
             }
+            .disabled(node.bool("disabled") == true)
             .tint(.primary)
             if let error = node.string("error"), !error.isEmpty {
                 Text(error)

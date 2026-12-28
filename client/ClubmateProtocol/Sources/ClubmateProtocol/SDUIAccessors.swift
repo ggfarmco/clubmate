@@ -280,16 +280,21 @@ public struct SDUIHeaderBack: Sendable, Equatable {
     public let id: String
     public let label: String
     public let action: String
+    public let shortcut: String?
+    public let altShortcut: String?
 
     init?(_ value: JSONValue?) {
         guard let fields = value?.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue, let action = fields["action"]?.stringValue else { return nil }
         self.id = id
         self.label = label
         self.action = action
+        shortcut = fields["shortcut"]?.stringValue
+        altShortcut = fields["altShortcut"]?.stringValue
     }
 
     public var node: SDUINode {
-        SDUINode(type: "button", id: id, props: ["label": .string(label), "action": .string(action)])
+        let keys = ["shortcut": shortcut, "altShortcut": altShortcut].compactMapValues { $0.map(JSONValue.string) }
+        return SDUINode(type: "button", id: id, props: ["label": .string(label), "action": .string(action)].merging(keys) { own, _ in own })
     }
 }
 
@@ -343,6 +348,8 @@ public struct SDUIHeaderState: Sendable, Equatable {
     public let text: String?
     public let tone: String?
     public let idle: Bool
+    /// The device holds a text that the computer did not take.
+    public let unsaved: Bool
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let place = fields["place"]?.stringValue, !place.isEmpty else { return nil }
@@ -350,6 +357,7 @@ public struct SDUIHeaderState: Sendable, Equatable {
         text = fields["text"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         tone = fields["tone"]?.stringValue
         idle = fields["idle"]?.boolValue ?? false
+        unsaved = fields["unsaved"]?.boolValue ?? false
     }
 }
 
@@ -516,6 +524,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let lines: Int
     public let menuOff: [String]
     public let phoneTone: Bool
+    public let touchIcon: String?
     public let touchDetail: String?
 
     public var id: String { item.id }
@@ -583,6 +592,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         lines = max(1, Int(fields["lines"]?.numberValue ?? 1))
         menuOff = fields["menuOff"]?.arrayValue?.compactMap(\.stringValue) ?? []
         phoneTone = fields["phoneTone"]?.boolValue ?? false
+        touchIcon = fields["touchIcon"]?.stringValue
         touchDetail = fields["touchDetail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
@@ -740,6 +750,24 @@ public struct SDUIHeaderDetail: Sendable, Equatable {
         guard let fields = json.objectValue, let label = fields["label"]?.stringValue, let value = fields["value"]?.stringValue else { return nil }
         self.label = label
         self.value = value
+    }
+}
+
+public enum MaterialSection: String, CaseIterable, Sendable {
+    case waiting = "Needs you"
+    case decisions = "Decisions"
+    case documents = "Documents"
+
+    public init(waiting: Bool, decision: Bool) {
+        self = waiting ? .waiting : (decision ? .decisions : .documents)
+    }
+
+    public var previewCount: Int {
+        switch self {
+        case .waiting: .max
+        case .decisions: 3
+        case .documents: 2
+        }
     }
 }
 
@@ -1270,7 +1298,15 @@ extension SDUINode {
         props["roots"]?.arrayValue?.compactMap(SDUITreeRoot.init) ?? []
     }
 
+    public static func historyMenu(_ groups: JSONValue?, row: String) -> [JSONValue]? {
+        groups?.arrayValue?.first { $0["items"]?.arrayValue?.contains(.string(row)) == true }?["menu"]?.arrayValue
+    }
+
     public func rowMenu(_ item: SDUITreeItem) -> [SDUIMenuEntry] {
+        if item.item.menu.isEmpty, let menu = Self.historyMenu(props["historyMenus"], row: item.id) {
+            let submenus = props["submenus"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
+            return menu.compactMap(SDUIMenuEntry.init).map { $0.filled(from: submenus) }
+        }
         guard item.item.menu.isEmpty, !item.hasChildren || item.mirrorOf != nil else {
             let submenus = props["submenus"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
             return submenus.isEmpty ? item.item.menu : item.item.menu.map { $0.filled(from: submenus) }
@@ -1292,13 +1328,6 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots", "decision", "timedays", "ask"]
-
-    public var newest: SDUINode {
-        guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }
-        return SDUINode(type: type, id: id, props: newer["props"]?.objectValue ?? [:], children: newer["children"]?.arrayValue?.compactMap(SDUINode.init) ?? [])
-    }
-
     public var askForm: SDUINode? {
         type == "ask" ? SDUINode(type: "form", id: id, props: props, children: children) : nil
     }
@@ -1314,7 +1343,7 @@ extension SDUINode {
     }
 
     public var showsStepSession: Bool {
-        let node = newest
+        let node = self
         return node.type == "route" && node.routeSteps().contains(where: \.selected) || node.children.contains(where: \.showsStepSession)
     }
 

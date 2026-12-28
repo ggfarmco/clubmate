@@ -504,7 +504,7 @@ func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from stri
 	if _, err := a.lookup(workspaceID, reviewer); err != nil {
 		return err
 	}
-	if pluginsdk.ViewerFrom(ctx) != "" {
+	if pluginsdk.RemoteApp(ctx) || goesToPage(ctx, reviewer) {
 		return nil
 	}
 	p := a.workspaceState(workspaceID)
@@ -515,18 +515,15 @@ func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from stri
 		return err
 	}
 	a.setSection(workspaceID, sectionID)
-	return a.host.FocusNode(ctx, workspaceID, sectionID, sessionViewSlot(reviewer), reviewer+"/composer")
+	return a.focusChat(ctx, workspaceID, reviewer, composerNode)
 }
 
+// reviewCrumb names the place a review belongs to.
 func (a *app) reviewCrumb(ctx context.Context, workspaceID string, rec record, h *reviewHead) string {
 	if h == nil {
 		return ""
 	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	trail := p.reviewFrom
-	a.uiMu.Unlock()
-	from := reviewBack(rec, trail)
+	from := reviewBack(rec, reviewTrail{})
 	parts := []string{"Agents"}
 	if gate, ok := strings.CutPrefix(from, gatePrefix); ok {
 		parts = append(parts, "Gates")

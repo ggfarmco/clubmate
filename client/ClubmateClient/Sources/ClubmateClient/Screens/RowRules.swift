@@ -26,7 +26,8 @@ enum RowRules {
     static func entry(_ press: ScreenPress, of row: JSONValue?, on node: ScreenNode) -> JSONValue? {
         if node.type == "header" { return find(press.action, in: node.props["menu"]?.arrayValue ?? []) }
         guard let row, node.type == "tree" else { return nil }
-        return find(press.action, in: row["menu"]?.arrayValue ?? []) ?? find(press.action, in: node.props["rowMenu"]?.arrayValue ?? [])
+        let menu = row["menu"]?.arrayValue ?? row["id"]?.stringValue.flatMap { SDUINode.historyMenu(node.props["historyMenus"], row: $0) }
+        return find(press.action, in: menu ?? []) ?? find(press.action, in: node.props["rowMenu"]?.arrayValue ?? [])
     }
 
     /// The thing that a menu entry acts on: the row of a list, or the page of a header.
@@ -49,9 +50,7 @@ enum RowRules {
         var event = declared.flatMap(ActionPlan.event(in:))?.objectValue ?? ["do": .string("event")]
         event["action"] = entry["action"]
         if let offline = entry["offline"] { event["offline"] = offline }
-        event["change"] = entry["change"]
-        // The title of the list or the page names an edit; another entry has its own name.
-        if event["title"] == nil || event["change"] == nil { event["title"] = .string([entry["label"], row["label"]].compactMap { $0?.stringValue }.joined(separator: " · ")) }
+        event["title"] = .string([entry["label"], row["label"]].compactMap { $0?.stringValue }.joined(separator: " · "))
         if event["target"] == nil { event["target"] = row["activity"] ?? row["label"] }
         if let seen = row["seen"] {
             var value = event["value"]?.objectValue ?? [:]

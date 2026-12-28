@@ -13,7 +13,6 @@ struct TaskAgreedCard: View {
     let changes: () -> Void
     @State private var seat: ScreenSeat
     @State private var asked: String?
-    @Environment(ClientHost.self) private var host
 
     private static let openTalk = "open-discussion"
 
@@ -33,7 +32,7 @@ struct TaskAgreedCard: View {
 
     private var ways: [SDUIChild] {
         guard let model = seat.drawn, let tree = model.tree else { return [] }
-        let marked = screens.computer.routes.marked(tree, of: ref.route, open: model.section, on: screens.computer.status).tree
+        let marked = screens.computer.routes.marked(tree, on: screens.computer.status).tree
         let ways = marked.firstNode(type: "header")?.headerWays ?? []
         return ways.contains { $0.id == Self.openTalk } ? ways.filter { $0.id != Self.openTalk } : []
     }
@@ -43,7 +42,6 @@ struct TaskAgreedCard: View {
     }
 
     var body: some View {
-        let queued = host.waiting(in: screens) { $0.object == Destination.activity(task: discussion.task) }
         DockCard(neutral: true) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -64,8 +62,7 @@ struct TaskAgreedCard: View {
                             .accessibilityIdentifier("agreed.changes")
                     }
                 }
-                ForEach(queued) { QueueEntryRow(entry: $0) }
-                if space == .full, !folded, queued.allSatisfy(\.needsAnswer) {
+                if space == .full, !folded {
                     TaskWays(buttons: ways, wide: false, leads: true) { way in
                         if way.node.askedForm != nil { asked = way.id } else { SDUIPress.run(way.node, context: sdui, form: nil) }
                     }

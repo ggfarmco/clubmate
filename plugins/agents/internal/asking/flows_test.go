@@ -1,39 +1,36 @@
-package asking_test
+package asking
 
-import (
-	"context"
-	"testing"
-	"time"
+import "testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"clubmate/plugins/agents/internal/asking"
-)
-
-type noStore struct{}
-
-func (noStore) Get(context.Context, string, any) (bool, error) { return false, nil }
-func (noStore) Set(string, any) error                          { return nil }
-func (noStore) Delete(string)                                  {}
-
-func TestOnlyANewerAnswerBringsAPutOffCardBack(t *testing.T) {
-	t.Parallel()
-	var f asking.Flows
-	id := asking.FlowID{Workspace: "ws", Client: "mac"}
-	require.NoError(t, f.Load(t.Context(), noStore{}, id))
-	settle := func(marks asking.Marks) string {
-		turn, _ := f.Turn(id)
-		p, _ := f.Settle(id, turn, []string{"card", "other"}, nil, marks)
-		return p.Current
+func TestClaimIsPerRequestAcrossClients(t *testing.T) {
+	var f Flows
+	release, ok := f.Claim("a", "first")
+	if !ok {
+		t.Fatal("first claim failed")
 	}
-	f.Start(id, "")
-	require.Equal(t, "card", settle(nil))
-	failed := time.Date(2026, 12, 23, 14, 42, 0, 0, time.UTC)
-	f.PutOff(id, "card", failed)
-	require.Equal(t, "other", settle(asking.Marks{"card": failed}))
-	f.PutOff(id, "other", time.Time{})
-	assert.Empty(t, settle(nil))
-	assert.Empty(t, settle(asking.Marks{"card": failed.Add(-time.Minute)}))
-	assert.Equal(t, "card", settle(asking.Marks{"card": failed.Add(time.Minute)}))
+	if _, ok = f.Claim("a", "first"); ok {
+		t.Fatal("second client claimed the same request")
+	}
+	if _, ok = f.Claim("a", "second"); !ok {
+		t.Fatal("unrelated request blocked")
+	}
+	release()
+	if _, ok = f.Claim("a", "first"); !ok {
+		t.Fatal("retry blocked after completion")
+	}
+}
+
+func TestEmptyPageKeepsWorkspaceReadUntilClose(t *testing.T) {
+	var f Flows
+	shared := ReadKey{Workspace: "w", Part: "others"}
+	done := ReadKey{Workspace: "w", Step: "answered"}
+	f.reads.byKey = map[ReadKey]*read{shared: {}, done: {}}
+	f.KeepReads("w", []string{})
+	if !f.StaleRead(shared) || f.StaleRead(done) {
+		t.Fatal("empty page must keep only the workspace read")
+	}
+	f.KeepReads("w", nil)
+	if f.StaleRead(shared) {
+		t.Fatal("closed workspace kept its read")
+	}
 }

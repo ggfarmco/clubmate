@@ -16,15 +16,13 @@ import (
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
-	actionTeamRow     = "teamRow"
-	actionNewAgent    = "newAgent"
-	actionNewRole     = "newRole"
-	actionMake        = "make"
-	actionPickRuntime = "pickRuntime"
+	actionTeamRow  = "teamRow"
+	actionNewAgent = "newAgent"
+	actionNewRole  = "newRole"
+	actionMake     = "make"
 
 	agentHelpText = "Instructions are the agent's prompt: who it is and how it works. Its memory grows from retros; add notes on its profile. Knowledge lists wiki pages it reads."
 	newRoleText   = "I want to add a role to this board. Ask me what the role does, which steps it works on and who fills it."
@@ -150,31 +148,7 @@ func newAgentPage(board, role string) string {
 }
 
 func (a *app) teamForm(ws, id, ref string, b Board, mac bool) pageForm {
-	f := a.form(ws, id)
-	_, q := pageQuery(ref)
-	if !mac && len(q) == 0 {
-		return pageForm{}
-	}
-	if f = a.councilFormOf(ws, b, q, f); f.Kind != "" {
-		return f
-	}
-	if people := peopleFormOf(q); people.Kind != "" {
-		return people
-	}
-	r, known := roleOf(b, q.Get(queryRole))
-	switch {
-	case !mac && q.Get(queryForm) == formAdd:
-		return pageForm{Kind: formAdd}
-	case q.Get(queryForm) == formTexts && known && !a.watches():
-		f = a.newTextsForm(b, r)
-		a.setForm(ws, id, f)
-		return f
-	case !mac && q.Get(queryForm) == formAgent:
-		return pageForm{Kind: formNewAgent, Step: r.ID}
-	case known:
-		return pageForm{Kind: formRole, Step: r.ID}
-	}
-	return pageForm{}
+	return a.form(ws, id)
 }
 
 func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
@@ -369,6 +343,13 @@ func pickerModels(r RuntimeInfo) []string {
 	return slices.Compact(short)
 }
 
+func runtimeFieldSuffix(initial, selected string) string {
+	if selected == "" || selected == cmp.Or(initial, defaultRuntime) {
+		return ""
+	}
+	return "/" + selected
+}
+
 func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node {
 	infos := a.cachedRuntimes(ws)
 	runtime = cmp.Or(runtime, defaultRuntime)
@@ -380,25 +361,25 @@ func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node
 		}
 		runtimes = append(runtimes, sdui.Option{Value: r.Name, Label: label})
 	}
-	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
-	var info RuntimeInfo
-	if i >= 0 {
-		info = infos[i]
-	} else {
+	if !slices.ContainsFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime }) {
 		runtimes = append(runtimes, sdui.Option{Value: runtime, Label: titleCase(runtime) + " · not on this Mac"})
-		info = RuntimeInfo{Name: runtime, Why: whyNoRuntime}
+		infos = append(infos, RuntimeInfo{Name: runtime, Why: whyNoRuntime})
 	}
-	models := []sdui.Option{{Value: "", Label: defaultLabel(info.Default)}}
-	models = append(models, valueOptions(info.Models, model)...)
-	efforts := []sdui.Option{{Value: "", Label: "Default"}}
-	efforts = append(efforts, valueOptions(info.Efforts, effort)...)
-	nodes := []sdui.Node{
-		labeled("Runtime", sdui.WithAction(sdui.Select(base+"/runtime", runtimes, runtime), actionPickRuntime)),
-		labeled("Model", sdui.Select(base+"/model", models, model)),
-		labeled("Effort", sdui.Select(base+"/effort", efforts, effort)),
-	}
-	if !info.Usable {
-		nodes = append(nodes, sdui.WithTone(sdui.MutedText(fmt.Sprintf("%s cannot run here: %s", titleCase(runtime), cmp.Or(info.Why, "it is not usable"))), "warning"))
+	nodes := []sdui.Node{labeled("Runtime", sdui.Select(base+"/runtime", runtimes, runtime))}
+	for _, info := range infos {
+		selectedModel, selectedEffort := model, effort
+		if info.Name != runtime {
+			selectedModel, selectedEffort = "", ""
+		}
+		suffix := runtimeFieldSuffix(runtime, info.Name)
+		models := append([]sdui.Option{{Value: "", Label: defaultLabel(info.Default)}}, valueOptions(info.Models, selectedModel)...)
+		efforts := append([]sdui.Option{{Value: "", Label: "Default"}}, valueOptions(info.Efforts, selectedEffort)...)
+		group := sdui.VStack(labeled("Model", sdui.Select(base+"/model"+suffix, models, selectedModel)), labeled("Effort", sdui.Select(base+"/effort"+suffix, efforts, selectedEffort)))
+		if !info.Usable {
+			group.Children = append(group.Children, sdui.WithTone(sdui.MutedText(fmt.Sprintf("%s cannot run here: %s", titleCase(info.Name), cmp.Or(info.Why, "it is not usable"))), "warning"))
+		}
+		group.ShowIf = fieldIs(base+"/runtime", info.Name)
+		nodes = append(nodes, group)
 	}
 	return nodes
 }
@@ -509,15 +490,6 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return nil, err
 		}
 		return a.closeTeamForm(ctx, ws, id, ref, b, mac)
-	case actionPickRuntime:
-		runtime, err := stringValue(ev.Value)
-		if err != nil {
-			return nil, err
-		}
-		f := a.teamForm(ws, id, ref, b, mac)
-		f.Runtime = runtime
-		a.setForm(ws, id, f)
-		return nil, nil
 	case actionMake:
 		return a.makeAgent(ctx, ev, id, ref, b, mac)
 	}
@@ -687,6 +659,9 @@ func (a *app) openRole(ws, id string, b Board, role string, mac bool) any {
 }
 
 func (a *app) showRole(ctx context.Context, ws string, b Board, role string, mac bool) (any, error) {
+	if a.visit != nil {
+		return openPage(rolePage(b.ID, role)), nil
+	}
 	team := teamPage(b.ID)
 	if out := a.openRole(ws, team, b, role, mac); !mac {
 		return out, nil
@@ -738,13 +713,8 @@ func (a *app) askNewAgent(ws, id, ref string, b Board, mac bool) any {
 }
 
 func (a *app) openNewAgent(ws, id string, b Board, f pageForm, mac bool) any {
-	if mac {
-		a.setForm(ws, id, f)
-		return nil
-	}
-	page := newAgentPage(b.ID, f.Step)
-	a.setForm(ws, page, f)
-	return openPage(page)
+	a.setForm(ws, id, f)
+	return nil
 }
 
 func (a *app) closeTeamForm(ctx context.Context, ws, id, ref string, b Board, mac bool) (any, error) {
@@ -777,7 +747,7 @@ func (a *app) closeTeamForm(ctx context.Context, ws, id, ref string, b Board, ma
 
 func (a *app) backToRole(ctx context.Context, ws, id string, b Board, f pageForm, mac bool) (any, error) {
 	f = pageForm{Kind: formFill, Step: f.Step, At: f.At, Base: f.Base, Draft: f.Draft, Cursor: f.Cursor}
-	if !mac {
+	if !mac && a.visit == nil {
 		a.setForm(ws, id, pageForm{})
 		a.setForm(ws, rolePage(b.ID, f.Step), f)
 		return replacePage(rolePage(b.ID, f.Step)), nil
@@ -791,28 +761,27 @@ func (a *app) focusKeys(ctx context.Context, ws, id string) error {
 }
 
 func (a *app) focusNode(ctx context.Context, ws, id, node string) error {
-	if a.uiHost == nil || a.seat != "" {
+	if a.visit != nil {
 		return nil
 	}
-	page := id
-	if from, _ := ctx.Value(originKey{}).(string); factoryapi.WithSession(from, "") == id {
-		page = from
-	}
-	a.renderView(ctx, ws, page)
-	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(page), id+"/"+node)
+	return a.display(ctx, ws, id)
 }
 
 func (a *app) makeAgent(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	f, fields := a.teamForm(ws, id, ref, b, mac), fieldsValue(ev.Value)
 	runtime := cmp.Or(fields[id+"/form/runtime"], f.Runtime, defaultRuntime)
-	model, effort := fields[id+"/form/model"], fields[id+"/form/effort"]
+	suffix := runtimeFieldSuffix(f.Runtime, runtime)
+	model, effort := fields[id+"/form/model"+suffix], fields[id+"/form/effort"+suffix]
 	instructions := fields[id+"/form/instructions"]
 	steps, knowledge := splitNames(fields[id+"/form/steps"]), splitNames(fields[id+"/form/knowledge"])
 	args := agentWriteArgs{Name: fields[id+"/form/name"], Roles: splitNames(fields[id+"/form/roles"]), Runtime: &runtime, Model: &model, Effort: &effort, Instructions: &instructions, Steps: &steps, Knowledge: &knowledge}
+	original := b
 	role, onRole := roleOf(b, f.Step)
 	if onRole {
-		if err := a.keepWorkers(ctx, ev, b, role, args); err != nil {
+		var err error
+		b, err = a.keepWorkers(ctx, ev, b, role, args)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -831,19 +800,35 @@ func (a *app) makeAgent(ctx context.Context, ev pluginsdk.UIEvent, id, ref strin
 		}
 		return a.show(ctx, ws, agentPage(ag.ID, b.ID), mac)
 	}
+	// Only adopt the board returned by our own Fill. If another agent changed
+	// while Make ran, keep the old revision so that Apply still refuses it.
+	if a.visit != nil {
+		agents := a.store.agents(ws)
+		previous := slices.DeleteFunc(slices.Clone(agents), func(x Agent) bool { return x.ID == ag.ID })
+		if revisionOf(roomBoardStamp(original), previous) == ev.Seen {
+			a.visit.seen = revisionOf(roomBoardStamp(b), agents)
+		}
+	}
 	f.Draft, f.Cursor = withAgent(f.Draft, ag.address()), string(ag.address())
 	return a.backToRole(ctx, ws, id, b, f, mac)
 }
 
-func (a *app) keepWorkers(ctx context.Context, ev pluginsdk.UIEvent, b Board, r Role, args agentWriteArgs) error {
+func (a *app) keepWorkers(ctx context.Context, ev pluginsdk.UIEvent, b Board, r Role, args agentWriteArgs) (Board, error) {
 	var ag Agent
 	if err := args.apply(&ag); err != nil {
-		return err
+		return b, err
 	}
 	if !fills(ag, r) {
-		return nil
+		return b, nil
 	}
 	now := append([]Address{}, a.workers(ev.WorkspaceID, r)...)
-	_, err := a.run(ctx, ev, cmdid.FactoryFill, fillArgs{Board: b.ID, Role: r.ID, Agents: addressSet(now), Expect: &now})
-	return err
+	out, err := a.run(ctx, ev, cmdid.FactoryFill, fillArgs{Board: b.ID, Role: r.ID, Agents: addressSet(now), Expect: &now, Edit: &b.Edit})
+	if err != nil {
+		return b, err
+	}
+	next, ok := out.(Board)
+	if !ok {
+		return b, errNoPage
+	}
+	return next, nil
 }

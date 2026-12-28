@@ -10,10 +10,12 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 | There is no Docs section, no dock icon and no docs screen | – | all |
 | "Open Doc…" (⇧⌘D): list with search over all docs of the workspace, docs by agents first, icon by kind, ↩ opens | menu, ⌘K | Mac |
 | Docs by name in ⌘K | ⌘K | Mac |
-| "Docs": docs of this session with name, folder and icon; hidden when there are none | session ••• | iPhone, iPad |
+| Materials groups waiting offers and questions under Needs you, answers under Decisions and other files under Documents. Empty sections disappear. | header popover with a waiting count | Mac |
+| Materials uses the same sections and counts. A dot marks waiting items. Tap a file to read it. Hold a document and choose Show in chat to find its message. | header button, sheet in compact width and popover in regular width | iPhone, iPad |
+| A turn with no reply text shows its document cards in a separate row. Releasing a held offer puts it on the original turn. | transcript | all |
 | Doc card "Open ‹title›", folded "‹N› docs mentioned", doc links | transcript | all; the exact words are confirmed for iPhone and iPad only |
-| Banner "Opened ‹name›" with "Open"; a tap on the text closes it. An agent never opens a doc on the phone by itself | session | iPhone, iPad |
-| Doc that an agent opens: the popup, or later, when the user selects the session | window | Mac |
+| Select a session with an unread offer. The card waits for Open. A Done gate can delay the card until release. | transcript | all |
+| Open a file from the card or Materials. The waiting mark clears across the workspace. Other devices keep their pages. Reopen the same card there. | popup on Mac, page on iPhone and iPad | all |
 | Links in wiki pages and tasks; documents of a Factory card | those pages | all |
 | nvim: `,mp` or `:ClubmateDocOpen`; "Not a Markdown, mermaid or HTML file" | editor | Mac |
 | **Frame** | | |
@@ -62,16 +64,17 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 | **Live changes** | | |
 | The file changed: the text is replaced and the scroll place stays. An artifact starts again and loses its state | body | all; the scroll place on iPhone and iPad is `unverified` |
 | **States** | | |
-| **File was deleted while open**: "File no longer exists" and the path; the doc comes back with the file | body | Mac |
+| **File deleted or moved while open**. "File no longer exists" and the file path replace the text. When the file returns to the same path, the page shows its current contents automatically. | body | all |
 | **Slow or cut core**: the document that was open last is there at once, also after a restart of the app. Its pictures come when the core answers; until then their text stands there | body | Mac |
 | **Plugin stopped or crashed**: a strip at the top edge: "Docs stopped" with the reason and "Restart", or "Docs crashed, restarting" with no button; the document stays, and Find, Pop out and Close move below the strip | over the doc | Mac |
 | **Loading**: spinner; a doc that was open before shows at once | page | iPhone, iPad |
-| **Gone**: "Not Found" | page | iPhone, iPad |
 | **Failed to open** (too large, not a document, not in the workspace): "Can't Open Document", the reason, "Try Again"; the app also tries again by itself. With a kept copy the doc stays under "Can't Open Document · ‹reason›" | page | iPhone, iPad |
 | **Plugin stopped or crashed**: "Docs stopped" with the reason and "Restart" over the doc | page | iPhone, iPad |
 | **Failed to open from Open Doc…**: a banner with the reason | window | Mac |
 | Reasons: "not in workspace", "not a document" (unsupported file), "too large" (over 4 MB), "not found" | message | all |
 | **Wiki page that no longer exists**: "Page Not Found" | page | iPhone, iPad |
+| A saved document opens at the linked heading even when first saved at another heading or at the start. A plain link opens at the start. All other parameters, including the board grant, must match. | links after offline restart | iPhone, iPad |
+| Follow a document link offline. A saved target opens in the source workspace and board. If missing, Try Again retries the connection. Back returns to the source in one step and cancels the wait. | link in a document | iPhone, iPad |
 | **Offline**: a doc that was open before shows its copy with "Offline · as of ‹time›" under the title, also after a restart; another one says "Page Not Saved on This iPhone", "Reconnect to ‹computer› to open ‹doc›.", "Try Again", and loads by itself when the computer is back | page | iPhone, iPad |
 | Confirmations, forms, badges and unread marks: none | – | none |
 
@@ -86,7 +89,6 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 ## Does nothing or is missing on the phone
 
 - A list of all docs of the workspace, its search and "Open Doc…". Only the docs of one session can be listed.
-- "File no longer exists" as a state of an open doc. The old text stays; `unverified` whether the capsule with "not found" shows.
 - Reading a doc offline that this device never opened.
 - "From ‹board›", Pop out, zoom level.
 - An edit button is missing on all devices.

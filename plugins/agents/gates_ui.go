@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,44 +16,6 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
-
-var gateSheetActions = []string{actGateRepo, actGateHolds, actGateSession, actGateWrote, actGateWroteLike, actGateInto, actGateLike, actGateCall, actGateTool, actGateHow, actGateText, actGateTest, actGatePick, actGateRounds, actGatePaused, actGateCancel, actGateSave, actGateOpenTaken}
-
-func isGateSheetAction(action string) bool {
-	return slices.Contains(gateSheetActions, action)
-}
-
-func (a *app) renderGates(ctx context.Context, p *workspaceUI, w pluginsdk.Workspace, slots []string) error {
-	if !slices.Contains(slots, gatesSidebarSlot) && !slices.Contains(slots, gatesMainSlot) {
-		return nil
-	}
-	gates, repos, err := a.workspaceGates(ctx, w.ID)
-	if err != nil {
-		return err
-	}
-	var rows []gateRow
-	for _, g := range gates {
-		rows = append(rows, a.gateRow(ctx, w.ID, g))
-	}
-	sortGateRows(rows)
-	a.uiMu.Lock()
-	selected, picked := p.gate, p.gatePick
-	a.uiMu.Unlock()
-	i := slices.IndexFunc(rows, func(r gateRow) bool { return r.ID == selected })
-	if i < 0 {
-		selected = ""
-	}
-	now := time.Now()
-	if slices.Contains(slots, gatesSidebarSlot) {
-		if err := a.push(ctx, p, w.ID, gatesSidebarSlot, gatesSidebar(rows, selected, now)); err != nil {
-			return err
-		}
-	}
-	if !slices.Contains(slots, gatesMainSlot) {
-		return nil
-	}
-	return a.push(ctx, p, w.ID, gatesMainSlot, a.gateMainView(ctx, w.ID, rows, repos, selected, picked, now, false))
-}
 
 func sortGateRows(rows []gateRow) {
 	slices.SortStableFunc(rows, func(x, y gateRow) int {
@@ -92,28 +53,7 @@ func (a *app) openRepoGate(ctx context.Context, workspaceID, repo string) error 
 		rows = append(rows, gateRow{gateConfig: g, Name: a.gateMatchName(ctx, g)})
 	}
 	sortGateRows(rows)
-	return a.selectPage(ctx, workspaceID, gatePrefix+rows[0].ID)
-}
-
-func (a *app) gateCrumb(ctx context.Context, gateID string) string {
-	gates, err := a.gates(ctx)
-	if i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == gateID }); err == nil && i >= 0 {
-		return " / " + filepath.Base(gates[i].Repo)
-	}
-	return ""
-}
-
-func (a *app) gatePage(ctx context.Context, workspace, gateID, picked string) (sdui.Node, error) {
-	gates, repos, err := a.workspaceGates(ctx, workspace)
-	if err != nil {
-		return sdui.Node{}, err
-	}
-	var rows []gateRow
-	for _, g := range gates {
-		rows = append(rows, a.gateRow(ctx, workspace, g))
-	}
-	sortGateRows(rows)
-	return a.gateMainView(ctx, workspace, rows, repos, gateID, picked, time.Now(), true), nil
+	return a.host.ShowPlace(ctx, workspaceID, routeGatesPage, sdui.Params{"gate": rows[0].ID})
 }
 
 func (a *app) gateMainView(ctx context.Context, workspace string, rows []gateRow, repos []gateRepo, selected, picked string, now time.Time, mac bool) sdui.Node {
@@ -158,35 +98,24 @@ func (a *app) gateMainView(ctx context.Context, workspace string, rows []gateRow
 	return gateMain(sc)
 }
 
-func (u *uiState) gateSheetTree(p *workspaceUI) (sdui.Node, bool) {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	if p.gateSheet == nil {
-		return sdui.Node{}, false
-	}
-	return sdui.VStack(gateSheetView(*p.gateSheet)), true
-}
-
 func (a *app) gatesNewCommand(ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errGateUser
 	}
-	if err := a.openGateSheet(ctx, cmd.WorkspaceID, ""); err != nil {
-		return nil, err
-	}
-	return nil, a.render(ctx, cmd.WorkspaceID)
+	return nil, a.host.ShowPlace(ctx, cmd.WorkspaceID, routeGatesEdit, nil)
 }
 
-func (a *app) openGateSheet(ctx context.Context, workspaceID, edit string) error {
-	gates, err := a.gates(ctx)
+func (p agentPages) gateDraft(ctx context.Context, workspaceID, edit string) (gateDraft, error) {
+	a := p.a
+	gates, _, err := a.workspaceGates(ctx, workspaceID)
 	if err != nil {
-		return err
+		return gateDraft{}, err
 	}
 	d := gateDraft{Rounds: gateRoundsDefault, Graph: gateGraphDefault, Gates: gates}
 	if edit != "" {
 		i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == edit })
 		if i < 0 {
-			return errGateUnknown
+			return gateDraft{}, pluginsdk.ErrGone
 		}
 		g := gates[i]
 		d.Edit, d.Point, d.Repo, d.Into, d.Graph, d.Rounds, d.Paused, d.Test = g.ID, g.Point, g.Repo, g.Into, g.Graph, g.Rounds, g.Paused, g.Test
@@ -210,7 +139,7 @@ func (a *app) openGateSheet(ctx context.Context, workspaceID, edit string) error
 	} else {
 		w, err := a.host.GetWorkspace(ctx, workspaceID)
 		if err != nil {
-			return err
+			return gateDraft{}, err
 		}
 		d.Repos = a.workspaceRepos(ctx, w)
 		if len(d.Repos) > 0 {
@@ -218,107 +147,20 @@ func (a *app) openGateSheet(ctx context.Context, workspaceID, edit string) error
 		}
 		d.Point, d.Into = gatePointLand, d.freeInto()
 	}
-	d.Choices = a.graphs.GateGraphChoices(ctx, d.primary())
-	d.Unhooked = a.sheetUnhooked(ctx, gates, d.primary())
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	p.gateSheet = &d
-	a.uiMu.Unlock()
-	return nil
-}
-
-func (a *app) gatesAct(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if graphs.NeedAction(ev.Action) {
-		ev.Slot = graphsMainOld
-		_, err := a.graphs.PageEvent(ctx, ev)
-		a.kick(ev.WorkspaceID)
-		return err
-	}
-	p := a.workspaceState(ev.WorkspaceID)
-	target, fromButton := automation.ActionTarget(ev.NodeID, ev.Action)
-	id := target
-	if !fromButton && ev.NodeID != gateVerdictsID {
-		if err := json.Unmarshal(ev.Value, &id); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	}
-	id = strings.TrimPrefix(id, gateCardPrefix)
-	switch ev.Action {
-	case "select":
-		var row string
-		if err := json.Unmarshal(ev.Value, &row); err != nil {
-			return fmt.Errorf("select value: %w", err)
-		}
-		a.uiMu.Lock()
-		defer a.uiMu.Unlock()
-		if ev.NodeID == gateVerdictsID {
-			p.gatePick = row
-			return nil
-		}
-		if strings.HasPrefix(row, gateRepoPrefix) {
-			return nil
-		}
-		row = strings.TrimPrefix(row, gateTrustPrefix)
-		if row == gateHelpID {
-			row = ""
-		}
-		if p.gate != row {
-			p.gate, p.gatePick = row, ""
-		}
-		return nil
-	case actGateNew:
-		return a.openGateSheet(ctx, ev.WorkspaceID, "")
-	case actGateEdit:
-		return a.openGateSheet(ctx, ev.WorkspaceID, id)
-	case actGatePause, actGateResume:
-		paused := ev.Action == actGatePause
-		return a.updateGate(ctx, gateUpdateArgs{ID: id, Paused: &paused})
-	case actGateTrust:
-		gateID, hash, ok := strings.Cut(id, "@")
-		if !ok {
-			return errTrustStale
-		}
-		return a.updateGate(ctx, gateUpdateArgs{ID: gateID, Trust: &hash})
-	case actGateOpenGraph:
-		gates, err := a.gates(ctx)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == id })
-		if i < 0 {
-			return errGateUnknown
-		}
-		return a.selectPage(ctx, ev.WorkspaceID, graphPrefix+gates[i].Graph)
-	case actGateDelete:
-		if err := a.deleteGate(ctx, ev.WorkspaceID, id); err != nil {
-			return err
-		}
-		a.uiMu.Lock()
-		if p.gate == id {
-			p.gate, p.gatePick = "", ""
-		}
-		a.uiMu.Unlock()
-		return nil
-	case actGateReview, actGateLanding:
-		sid, err := gateOpens(ev)
-		if err != nil {
-			return err
-		}
-		if ev.Action == actGateReview {
-			a.uiMu.Lock()
-			from := p.selected
-			if !strings.HasPrefix(from, gatePrefix) {
-				from = ""
-				if p.gate != "" {
-					from = gatePrefix + p.gate
-				}
+	if root := d.primary(); root != "" && (edit == "" || d.Point == gatePointTool) {
+		for _, s := range a.workspaceSessions(workspaceID) {
+			rec, live, dir, _ := s.hookView()
+			if live && dir == "" && !rec.closed() && hookable(rec) && (rec.RepoPath == root || rec.Worktree == root) && s.working() && a.hooksLater(s) {
+				d.Unhooked++
 			}
-			a.uiMu.Unlock()
-			return a.openReviewer(ctx, ev.WorkspaceID, sid, from)
 		}
-		return a.openGateSession(ctx, ev.WorkspaceID, sid)
 	}
-	return nil
+	d.ByRepo = make(map[string][]graphs.GateGraphInfo)
+	for _, repo := range d.Repos {
+		d.ByRepo[repo.Primary] = a.graphs.GateGraphChoices(ctx, repo.Primary)
+	}
+	d.Choices = d.ByRepo[d.primary()]
+	return d, nil
 }
 
 func gateOpens(ev pluginsdk.UIEvent) (string, error) {
@@ -330,166 +172,6 @@ func gateOpens(ev pluginsdk.UIEvent) (string, error) {
 		return "", fmt.Errorf("%s value: %w", ev.Action, err)
 	}
 	return gateRowSession(row), nil
-}
-
-func (a *app) openGateSession(ctx context.Context, workspaceID, sid string) error {
-	if _, err := a.lookup(workspaceID, sid); err != nil {
-		return err
-	}
-	if pluginsdk.ViewerFrom(ctx) != "" {
-		return nil
-	}
-	if err := a.openSession(ctx, workspaceID, sid); err != nil {
-		return err
-	}
-	a.setSection(workspaceID, sectionID)
-	return a.host.FocusNode(ctx, workspaceID, sectionID, sessionViewSlot(sid), sid+"/composer")
-}
-
-func (a *app) gateSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {
-	p := a.workspaceState(ev.WorkspaceID)
-	a.uiMu.Lock()
-	if p.gateSheet == nil {
-		a.uiMu.Unlock()
-		return nil
-	}
-	d := *p.gateSheet
-	a.uiMu.Unlock()
-	d.Err = ""
-	switch ev.Action {
-	case actGateCancel:
-		a.uiMu.Lock()
-		p.gateSheet = nil
-		a.uiMu.Unlock()
-		return nil
-	case actGateOpenTaken:
-		target, ok := automation.ActionTarget(ev.NodeID, ev.Action)
-		id, cut := strings.CutPrefix(target, gateSheetID+"/")
-		if !ok || !cut || id == "" {
-			return fmt.Errorf("%s %q: %w", ev.Action, ev.NodeID, errGateUnknown)
-		}
-		a.uiMu.Lock()
-		p.gateSheet, p.gate, p.gatePick = nil, id, ""
-		a.uiMu.Unlock()
-		return a.selectPage(ctx, ev.WorkspaceID, gatePrefix+id)
-	case actGateRepo:
-		if err := json.Unmarshal(ev.Value, &d.Repo); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		d.Choices = a.graphs.GateGraphChoices(ctx, d.primary())
-		if _, ok := d.choice(); !ok {
-			d.Graph = gateGraphDefault
-		}
-		d.Unhooked = a.sheetUnhooked(ctx, d.Gates, d.primary())
-	case actGateHolds:
-		var v string
-		if err := json.Unmarshal(ev.Value, &v); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		if d.Edit != "" || v == d.Point {
-			break
-		}
-		d.Point, d.Like = v, false
-		switch v {
-		case gatePointTurn:
-			d.Into, d.Sessions, d.WroteMode, d.WroteLike = "", slices.Clone(doneSessionsDefault), gateWrotePlans, ""
-		case gatePointTool:
-			d.Into, d.Tool, d.How, d.Text = "", "", "", ""
-			d.Call = d.freeCall()
-		default:
-			d.Point, d.Into = gatePointLand, d.freeInto()
-		}
-	case actGateSession:
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		kind := strings.TrimPrefix(ev.NodeID, gateSheetID+"/session/")
-		d.Sessions = slices.DeleteFunc(slices.Clone(d.Sessions), func(k string) bool { return k == kind })
-		if on {
-			d.Sessions = append(d.Sessions, kind)
-			slices.Sort(d.Sessions)
-		}
-	case actGateWrote:
-		if err := json.Unmarshal(ev.Value, &d.WroteMode); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateWroteLike:
-		if err := json.Unmarshal(ev.Value, &d.WroteLike); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateInto:
-		var v string
-		if err := json.Unmarshal(ev.Value, &v); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		d.Like = v == gateIntoLike
-		if d.Like {
-			v = ""
-		}
-		d.Into = v
-	case actGateLike:
-		if err := json.Unmarshal(ev.Value, &d.Into); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		d.Into = strings.TrimSpace(d.Into)
-	case actGateCall:
-		if err := json.Unmarshal(ev.Value, &d.Call); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateTool:
-		if err := json.Unmarshal(ev.Value, &d.Tool); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		d.How = toolHowAfter(d.customTool(), d.How)
-	case actGateHow:
-		if err := json.Unmarshal(ev.Value, &d.How); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateText:
-		if err := json.Unmarshal(ev.Value, &d.Text); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateTest:
-		if err := json.Unmarshal(ev.Value, &d.Test); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		d.TestTyped = true
-	case actGatePick:
-		if err := json.Unmarshal(ev.Value, &d.Graph); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateRounds:
-		var v string
-		if err := json.Unmarshal(ev.Value, &v); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-		d.Rounds = n
-	case actGatePaused:
-		if err := json.Unmarshal(ev.Value, &d.Paused); err != nil {
-			return fmt.Errorf("%s value: %w", ev.Action, err)
-		}
-	case actGateSave:
-		gateID, err := a.saveGateDraft(ctx, d)
-		if err != nil {
-			d.Err = err.Error()
-			break
-		}
-		a.uiMu.Lock()
-		p.gateSheet, p.gate, p.gatePick = nil, gateID, ""
-		a.uiMu.Unlock()
-		return nil
-	}
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if p.gateSheet != nil {
-		p.gateSheet = &d
-	}
-	return nil
 }
 
 func (a *app) saveGateDraft(ctx context.Context, d gateDraft) (string, error) {
@@ -535,22 +217,260 @@ func gateName(g gateConfig) string {
 	return filepath.Base(g.Repo)
 }
 
-func (a *app) sheetUnhooked(ctx context.Context, gates []gateConfig, primary string) int {
-	if primary == "" {
-		return 0
+type agentPages struct{ a *app }
+
+func (p agentPages) register(h *pluginsdk.Host) {
+	for _, route := range []string{routeGatesList, routeGatesPage, routeGatesEdit} {
+		h.Route(route, func(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+			return p.gateScreen(ctx, r)
+		})
 	}
-	if slices.Contains(toolGatedRepos(gates), primary) {
-		return a.unhooked(primary)
+	h.On(routeGatesEdit, actGateSave, p.gatePress)
+	for _, name := range []string{actGateEdit, actGatePause, actGateResume, actGateDelete} {
+		h.On(routeGatesList, name, p.gateMenuPress)
 	}
-	n := 0
-	for _, s := range a.allSessions() {
-		rec, live, _, _ := s.hookView()
-		if !live || rec.closed() || !hookable(rec) || !s.working() || !a.hooksLater(s) {
-			continue
+	p.a.graphs.GateActions(h, routeGatesPage, func(ws, gate, run string) bool {
+		for _, l := range p.a.gateLandings(ws, gate) {
+			if l.Run == run {
+				return true
+			}
 		}
-		if p, err := a.hookPrimary(ctx, rec.Worktree); err == nil && p == primary {
-			n++
+		return false
+	})
+	for _, name := range []string{actGatePause, actGateResume, actGateDelete, actGateTrust, actGateReview, actGateLanding} {
+		h.On(routeGatesPage, name, p.gatePress)
+	}
+	p.a.graphs.Routes(h, routeGraphsList, routeGraphsPage, func(path string) string {
+		if v, ok := p.a.gateRepos.Load(path); ok && v.(gateRepo).Primary != "" {
+			return v.(gateRepo).Primary
+		}
+		return path
+	}, func(ws, sid string, turn int) string {
+		s, err := p.a.lookup(ws, sid)
+		if err == nil {
+			if en := s.turnPrompt(turn); en != nil {
+				return entryNodeID(sid, en)
+			}
+		}
+		return ""
+	}, func(ctx context.Context, ws, id, name string) (string, error) {
+		gates, _, err := p.a.workspaceGates(context.WithValue(ctx, cachedRepoOnly{}, id), ws)
+		if err != nil {
+			return "", err
+		}
+		for _, g := range gates {
+			if g.ID == id && g.Graph == name {
+				return g.Repo, nil
+			}
+		}
+		return "", pluginsdk.ErrGone
+	})
+	p.registerReports(h)
+}
+
+// The compiler checks both input layouts and their fallback rows in one ID space.
+func prefixTouchIDs(n *sdui.Node) {
+	if n.ID != "" {
+		n.ID = "touch/" + n.ID
+	}
+	if n.Fallback != nil {
+		prefixTouchIDs(n.Fallback)
+	}
+	for i := range n.Children {
+		prefixTouchIDs(&n.Children[i])
+	}
+}
+
+func pageNodes(n *sdui.Node, visit func(*sdui.Node, string)) {
+	action, _ := n.Props["action"].(string)
+	visit(n, action)
+	for i := range n.Children {
+		pageNodes(&n.Children[i], visit)
+	}
+}
+
+func pageEventAction(name string, value any) sdui.Action {
+	return sdui.Action{Do: sdui.DoEvent, Action: name, Value: value, Offline: sdui.OfflineRefuse}
+}
+
+type gateRevision struct{}
+type formPin struct{ repo, name, hash string }
+
+var errGateChanged = fmt.Errorf("The gate changed. Reopen it before saving.")
+
+func gateSeen(g gateConfig) string { v, _ := pluginsdk.Seen(g); return v }
+
+func (p agentPages) gateScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	id := strings.TrimPrefix(r.Params["gate"], gateTrustPrefix)
+	ctx = context.WithValue(ctx, cachedRepoOnly{}, id)
+	if r.Route == routeGatesEdit {
+		d, err := p.gateDraft(ctx, r.WorkspaceID, id)
+		if err != nil {
+			return sdui.Screen{}, err
+		}
+		return sdui.Screen{Tree: gateForm(d)}, nil
+	}
+	gates, repos, err := p.a.workspaceGates(ctx, r.WorkspaceID)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	var rows []gateRow
+	for _, g := range gates {
+		if r.Route == routeGatesList || id == gateHelpID || g.ID == id {
+			rows = append(rows, p.a.gateRow(ctx, r.WorkspaceID, g))
 		}
 	}
-	return n
+	sortGateRows(rows)
+	now := time.Now()
+	if r.Route == routeGatesList {
+		tree := gatesSidebar(rows, "", now)
+		tree.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routeGatesPage, map[string]any{"gate": sdui.X("item.id")}, sdui.X("item.label"))}
+		return sdui.Screen{Tree: tree}, nil
+	}
+	if id != gateHelpID && len(rows) == 0 {
+		return sdui.Screen{}, pluginsdk.ErrGone
+	}
+	tree := p.a.gateMainView(ctx, r.WorkspaceID, rows, repos, id, r.Params["row"], now, true)
+	var g gateConfig
+	if id != gateHelpID {
+		g = rows[0].gateConfig
+	}
+	pageNodes(&tree, func(n *sdui.Node, name string) {
+		var action sdui.Action
+		switch name {
+		case actSelect:
+			if n.ID != gateVerdictsID {
+				return
+			}
+			n.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoReplace, Route: routeGatesPage, Params: map[string]any{"gate": id, "row": sdui.X("item.id")}}}
+			return
+		case actGateOpenGraph:
+			action = sdui.Push(routeGraphsPage, map[string]any{"graph": g.Graph, "gate": id}, g.Graph)
+		case actGateEdit, actGateNew:
+			action = sdui.Action{Do: sdui.DoPresent, Route: routeGatesEdit, Offline: sdui.OfflineRefuse}
+			if name == actGateEdit {
+				action.Params = map[string]any{"gate": id}
+			}
+		case actGateReview, actGateLanding:
+			sid, ok := automation.ActionTarget(n.ID, name)
+			if !ok {
+				return
+			}
+			action = sdui.Push(routeSession, map[string]any{"session": sid}, nil)
+		case actGatePause, actGateResume, actGateDelete, actGateTrust:
+			action = pageEventAction(name, map[string]any{"seen": gateSeen(g), "gate": id})
+			action.Confirm = n.Props["confirm"]
+		default:
+			return
+		}
+		if action.Do != sdui.DoEvent {
+			delete(n.Props, "action")
+		}
+		n.On = map[string]sdui.Action{sdui.OnTap: action}
+	})
+	return sdui.Screen{Tree: tree}, nil
+}
+
+func (p agentPages) gatePress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+	var result sdui.Result
+	if !e.IsOwner() {
+		return result, errUserAction
+	}
+	id := strings.TrimPrefix(e.Params["gate"], gateTrustPrefix)
+	if id == "" && e.Action != actGateSave {
+		return result, pluginsdk.ErrGone
+	}
+	if e.Action == actGateReview || e.Action == actGateLanding {
+		gates, _, err := p.a.workspaceGates(ctx, e.WorkspaceID)
+		if err != nil {
+			return result, err
+		}
+		if !slices.ContainsFunc(gates, func(g gateConfig) bool { return g.ID == id }) {
+			return result, pluginsdk.ErrGone
+		}
+		sid, err := gateOpens(e)
+		if err != nil {
+			return result, err
+		}
+		linked := slices.ContainsFunc(p.a.gateHistory(ctx, e.WorkspaceID, id), func(v gateVerdict) bool { return v.Reviewer == sid || v.Lander == sid }) || slices.ContainsFunc(p.a.gateLandings(e.WorkspaceID, id), func(l gateLanding) bool { return l.Reviewer == sid || l.Lander == sid })
+		if _, err = p.a.lookup(e.WorkspaceID, sid); !linked || err != nil {
+			return result, pluginsdk.ErrGone
+		}
+		result.Nav = &sdui.Nav{Push: &sdui.NavTarget{Route: routeSession, Params: sdui.Params{"session": sid}}}
+		return result, nil
+	}
+	if !e.IsOwnerHere() {
+		return result, errUserAction
+	}
+	d, err := p.gateDraft(ctx, e.WorkspaceID, id)
+	if err != nil {
+		return result, err
+	}
+	var fields map[string]any
+	if err = json.Unmarshal(e.Value, &fields); err != nil {
+		return result, err
+	}
+	seen, _ := fields["seen"].(string)
+	if seen == "" {
+		seen = e.Seen
+	}
+	expected := d.revision()
+	if e.Action == actGateSave {
+		expected = d.formRevision()
+	}
+	if seen == "" || seen != expected || e.Seen != "" && e.Seen != seen || fields["gate"] != id {
+		return result, errGateChanged
+	}
+	ctx = context.WithValue(ctx, gateRevision{}, d.revision())
+	switch e.Action {
+	case actGateSave:
+		if err = d.fill(fields); err != nil {
+			return result, err
+		}
+		selected, ok := d.choice()
+		if !ok || selected.Hash == "" {
+			return result, errGateChanged
+		}
+		ctx = context.WithValue(ctx, formPin{}, formPin{d.primary(), d.Graph, selected.Hash})
+		id, err = p.a.saveGateDraft(ctx, d)
+		if err == nil {
+			result.Nav = &sdui.Nav{Replace: &sdui.NavTarget{Route: routeGatesPage, Params: sdui.Params{"gate": id}}}
+		}
+	case actGatePause, actGateResume:
+		paused := e.Action == actGatePause
+		err = p.a.updateGate(ctx, gateUpdateArgs{ID: id, Paused: &paused})
+	case actGateTrust:
+		target, ok := automation.ActionTarget(e.NodeID, e.Action)
+		gate, hash, found := strings.Cut(target, "@")
+		if !ok || !found || gate != id {
+			return result, errTrustStale
+		}
+		err = p.a.updateGate(ctx, gateUpdateArgs{ID: id, Trust: &hash})
+	case actGateDelete:
+		err = p.a.deleteGate(ctx, e.WorkspaceID, id)
+		if err == nil {
+			result.Nav = &sdui.Nav{Pop: true}
+		}
+	default:
+		return result, pluginsdk.ErrGone
+	}
+	return result, err
+}
+
+func (p agentPages) gateMenuPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+	if !e.IsOwnerHere() || e.NodeID != gatesTreeID || e.Item == "" {
+		return sdui.Result{}, pluginsdk.ErrGone
+	}
+	d, err := p.gateDraft(ctx, e.WorkspaceID, e.Item)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	e.Params = sdui.Params{"gate": e.Item}
+	if e.Action == actGateEdit {
+		return pushPage(routeGatesEdit, e.Params), nil
+	}
+	e.Value, _ = json.Marshal(map[string]string{"gate": e.Item, "seen": d.revision()})
+	result, err := p.gatePress(ctx, e)
+	result.Nav = nil
+	return result, err
 }

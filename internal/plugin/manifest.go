@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"clubmate/internal/rpc"
 	"clubmate/internal/schema"
 	"clubmate/internal/sdui"
+	pubsdui "clubmate/pkg/sdui"
 )
 
 const (
@@ -38,7 +38,7 @@ var (
 
 	reservedIDs   = []string{"core", "session", "workspace", "process", "ui", "diagnostics"}
 	presentations = []string{"", sdui.PresentRoot, sdui.PresentPush, sdui.PresentSheet, sdui.PresentCover, sdui.PresentPopover, sdui.PresentSettings, sdui.PresentStatus}
-	legacyModes   = []string{"", sdui.LegacyAlways, sdui.LegacyWatched}
+	offlineRules  = []string{"", pubsdui.OfflineQueue, pubsdui.OfflineRefuse, pubsdui.OfflineRead}
 )
 
 type Manifest struct {
@@ -56,15 +56,8 @@ type Manifest struct {
 type Contributes struct {
 	Sections  []sdui.SectionDef `json:"sections"`
 	Commands  []rpc.CommandDef  `json:"commands"`
-	Views     []View            `json:"views"`
 	Shortcuts []Shortcut        `json:"shortcuts"`
 	Screens   []sdui.ScreenDef  `json:"screens,omitempty"`
-
-	ViewerSlots []string `json:"viewerSlots,omitempty"`
-}
-
-type View struct {
-	Slot string `json:"slot"`
 }
 
 type Shortcut struct {
@@ -108,45 +101,7 @@ func ScreenDefs(manifests []Manifest) []sdui.ScreenRoute {
 	for _, m := range manifests {
 		for _, sc := range m.Contributes.Screens {
 			section, _ := m.screenSection(sc.ID)
-			defs = append(defs, sdui.ScreenRoute{ScreenDef: sc, Plugin: m.ID, Scope: section.Scope})
-		}
-	}
-	return defs
-}
-
-func ViewerSlots(manifests []Manifest) []string {
-	var slots []string
-	for _, m := range manifests {
-		slots = append(slots, m.Contributes.ViewerSlots...)
-	}
-	return slots
-}
-
-func ViewDefs(manifests []Manifest, logger *slog.Logger) []sdui.ViewDef {
-	sections, listed := map[string]bool{}, map[string]bool{}
-	for _, m := range manifests {
-		for _, s := range m.Contributes.Sections {
-			sections[s.ID] = true
-			for _, name := range s.Slots {
-				listed[s.ID+"."+name] = true
-			}
-		}
-	}
-	claimed := map[string]string{}
-	var defs []sdui.ViewDef
-	for _, m := range manifests {
-		for _, v := range m.Contributes.Views {
-			section, _ := sdui.SlotSection(v.Slot)
-			if _, settings := sdui.SettingsPlugin(v.Slot); !settings && !sections[section] && !listed[v.Slot] {
-				logger.Warn("view ignored: no section has this slot", "plugin", m.ID, "slot", v.Slot)
-				continue
-			}
-			if first, ok := claimed[v.Slot]; ok {
-				logger.Warn("view ignored: slot already claimed", "plugin", m.ID, "slot", v.Slot, "owner", first)
-				continue
-			}
-			claimed[v.Slot] = m.ID
-			defs = append(defs, sdui.ViewDef{Slot: v.Slot, Plugin: m.ID})
+			defs = append(defs, sdui.ScreenRoute{ScreenDef: sc, Plugin: m.ID, Scope: cmp.Or(sc.Scope, section.Scope)})
 		}
 	}
 	return defs
@@ -187,11 +142,6 @@ func (m Manifest) validate() error {
 		if s.Host == s.ID {
 			return invalid(m.Dir, "section %q has invalid host %q", s.ID, s.Host)
 		}
-		for i, name := range s.Slots {
-			if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) || slices.Contains(s.Slots[:i], name) {
-				return invalid(m.Dir, "section %q has invalid slot %q", s.ID, name)
-			}
-		}
 	}
 	commandIDs := make([]string, 0, len(m.Contributes.Commands))
 	for _, c := range m.Contributes.Commands {
@@ -223,37 +173,10 @@ func (m Manifest) validate() error {
 	if err := m.validateAliases(commandIDs); err != nil {
 		return err
 	}
-	for _, v := range m.Contributes.Views {
-		if _, ok := sdui.SlotSection(v.Slot); ok || namesListedSlot(v.Slot) {
-			continue
-		}
-		if owner, ok := sdui.SettingsPlugin(v.Slot); !ok || owner != m.ID {
-			return invalid(m.Dir, "invalid view slot %q", v.Slot)
-		}
-	}
 	if err := m.validateScreens(); err != nil {
 		return err
 	}
-	if err := m.validateViewerSlots(); err != nil {
-		return err
-	}
 	return m.validateShortcuts()
-}
-
-func (m Manifest) validateViewerSlots() error {
-	for _, slot := range m.Contributes.ViewerSlots {
-		section, name := m.screenSection(slot)
-		view := slices.ContainsFunc(m.Contributes.Views, func(v View) bool { return v.Slot == slot })
-		if !view && (section.ID == "" || (!slices.Contains(fixedSlots, name) && !slices.Contains(section.Slots, name))) {
-			return invalid(m.Dir, "viewer slot %q is not a slot of this plugin", slot)
-		}
-	}
-	return nil
-}
-
-func namesListedSlot(slot string) bool {
-	section, name, ok := strings.Cut(slot, ".")
-	return ok && idPattern.MatchString(section) && slotPattern.MatchString(name) && !slices.Contains(fixedSlots, name)
 }
 
 func (m Manifest) screenSection(screen string) (sdui.SectionDef, string) {
@@ -271,8 +194,12 @@ func (m Manifest) screenSection(screen string) (sdui.SectionDef, string) {
 func (m Manifest) validateScreens() error {
 	parents := make(map[string]string, len(m.Contributes.Screens))
 	for _, sc := range m.Contributes.Screens {
-		section, name := m.screenSection(sc.ID)
-		if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) || sc.Legacy != nil && slices.Contains(section.Slots, name) {
+		_, name := m.screenSection(sc.ID)
+		if sc.Scope != "" {
+			if err := m.validateAppScreen(sc); err != nil {
+				return err
+			}
+		} else if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) {
 			return invalid(m.Dir, "screen id %q must be <section>.<name> with a section of this plugin and a name that is not a slot", sc.ID)
 		}
 		if err := m.validateAccess(fmt.Sprintf("screen %q", sc.ID), sc.Right, sc.Needs, ""); err != nil {
@@ -283,14 +210,14 @@ func (m Manifest) validateScreens() error {
 			if err := m.validateAccess(fmt.Sprintf("action %q of screen %q", name, sc.ID), a.Right, a.Needs, a.Repeat); err != nil {
 				return err
 			}
+			if err := m.validateOffline(sc, name, a); err != nil {
+				return err
+			}
 		}
 		if _, dup := parents[sc.ID]; dup {
 			return invalid(m.Dir, "duplicate screen id %q", sc.ID)
 		}
 		parents[sc.ID] = sc.Parent
-		if sc.Vary != "" && sc.Vary != sdui.VaryViewer {
-			return invalid(m.Dir, "screen %q has invalid vary %q", sc.ID, sc.Vary)
-		}
 		if !slices.Contains(presentations, sc.Presentation) {
 			return invalid(m.Dir, "screen %q has invalid presentation %q", sc.ID, sc.Presentation)
 		}
@@ -300,10 +227,17 @@ func (m Manifest) validateScreens() error {
 			}
 		}
 	}
+	scopes := map[string]string{}
+	for _, def := range ScreenDefs([]Manifest{m}) {
+		scopes[def.ID] = cmp.Or(def.Scope, sdui.ScopeWorkspace)
+	}
 	for _, sc := range m.Contributes.Screens {
 		for _, ref := range []string{sc.Parent, sc.DetailOf, sc.OfflineIndex} {
 			if _, ok := parents[ref]; ref != "" && (!ok || ref == sc.ID) {
 				return invalid(m.Dir, "screen %q names %q, which is not another screen of this plugin", sc.ID, ref)
+			}
+			if ref != "" && scopes[ref] != scopes[sc.ID] {
+				return invalid(m.Dir, "screen %q names %q, which has another scope", sc.ID, ref)
 			}
 		}
 		for up, steps := sc.Parent, 0; up != ""; up, steps = parents[up], steps+1 {
@@ -312,7 +246,34 @@ func (m Manifest) validateScreens() error {
 			}
 		}
 	}
-	return m.validateLegacy()
+	return nil
+}
+
+func (m Manifest) validateAppScreen(sc sdui.ScreenDef) error {
+	if sc.Scope != sdui.ScopeApp {
+		return invalid(m.Dir, "screen %q has invalid scope %q: name app, or leave it out for the scope of the section", sc.ID, sc.Scope)
+	}
+	name, own := strings.CutPrefix(sc.ID, m.ID+".")
+	settings := name == sdui.PresentSettings
+	if !own || !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) && !settings {
+		return invalid(m.Dir, "screen id %q of scope app must be %s.<name> with a name that is not a slot", sc.ID, m.ID)
+	}
+	if settings != (sc.Presentation == sdui.PresentSettings) {
+		return invalid(m.Dir, "screen %q: the name settings and the presentation settings go together", sc.ID)
+	}
+	return nil
+}
+
+func (m Manifest) validateOffline(sc sdui.ScreenDef, name string, a sdui.ActionDef) error {
+	switch {
+	case !slices.Contains(offlineRules, a.Offline):
+		return invalid(m.Dir, "action %q of screen %q has unknown offline %q", name, sc.ID, a.Offline)
+	case a.Offline == pubsdui.OfflineQueue && a.Repeat == "":
+		return invalid(m.Dir, "action %q of screen %q waits offline, so it needs repeat", name, sc.ID)
+	case a.Secret && (a.Offline == pubsdui.OfflineQueue || a.Repeat != ""):
+		return invalid(m.Dir, "action %q of screen %q is secret, so it takes no offline queue and no repeat", name, sc.ID)
+	}
+	return nil
 }
 
 func (m Manifest) validateAccess(what, right string, needs []string, repeat string) error {
@@ -326,55 +287,6 @@ func (m Manifest) validateAccess(what, right string, needs []string, repeat stri
 	}
 	if !access.KnownRepeat(repeat) {
 		return invalid(m.Dir, "%s has unknown repeat %q", what, repeat)
-	}
-	return nil
-}
-
-func (m Manifest) validateLegacy() error {
-	bySlot := map[string]sdui.ScreenDef{}
-	for _, sc := range m.Contributes.Screens {
-		l := sc.Legacy
-		if l == nil {
-			continue
-		}
-		section, _ := m.screenSection(sc.ID)
-		name, own := strings.CutPrefix(l.Slot, section.ID+".")
-		if !own || name == "settings" || (!slices.Contains(fixedSlots, name) && !slices.Contains(section.Slots, name)) {
-			return invalid(m.Dir, "screen %q legacy slot %q is not a slot of section %q", sc.ID, l.Slot, section.ID)
-		}
-		if _, dup := bySlot[l.Slot]; dup {
-			return invalid(m.Dir, "two screens name the legacy slot %q", l.Slot)
-		}
-		bySlot[l.Slot] = sc
-		if !slices.Contains(legacyModes, l.Mode) {
-			return invalid(m.Dir, "screen %q legacy mode %q is not always or watched", sc.ID, l.Mode)
-		}
-		if l.Mode == sdui.LegacyWatched && section.Scope == sdui.ScopeApp {
-			return invalid(m.Dir, "screen %q legacy mode watched needs a workspace section", sc.ID)
-		}
-		if (l.Param == "") != (l.From == "") || (l.Param != "" && !slices.Contains(sc.Params, l.Param)) {
-			return invalid(m.Dir, "screen %q legacy takes a declared param together with from, or neither", sc.ID)
-		}
-		if l.AnyRow && l.From == "" {
-			return invalid(m.Dir, "screen %q legacy anyRow needs param and from", sc.ID)
-		}
-	}
-	detailed := map[string]bool{}
-	for _, sc := range m.Contributes.Screens {
-		if sc.Legacy == nil || sc.Legacy.From == "" {
-			continue
-		}
-		list, ok := bySlot[sc.Legacy.From]
-		if !ok || list.Legacy.From != "" || detailed[sc.Legacy.From] {
-			return invalid(m.Dir, "screen %q legacy from %q must be the slot of a list screen with no other detail", sc.ID, sc.Legacy.From)
-		}
-		detailed[sc.Legacy.From] = true
-		listSection, _ := m.screenSection(list.ID)
-		section, _ := m.screenSection(sc.ID)
-		if cmp.Or(list.Legacy.Mode, sdui.LegacyAlways) != cmp.Or(sc.Legacy.Mode, sdui.LegacyAlways) ||
-			cmp.Or(listSection.Scope, sdui.ScopeWorkspace) != cmp.Or(section.Scope, sdui.ScopeWorkspace) {
-			return invalid(m.Dir, "screen %q and its legacy list %q need the same mode and scope", sc.ID, list.ID)
-		}
 	}
 	return nil
 }

@@ -6,9 +6,14 @@
   "protocol": 1,
   "command": ["remote"],
   "contributes": {
+    "screens": [
+      {"id": "remote.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
+       "actions": {"allow": {"right": "owner", "repeat": "safe"}, "revoke": {"right": "owner", "repeat": "safe"}, "push": {"right": "owner", "repeat": "safe"}, "tunnel": {"right": "owner", "repeat": "safe"}, "rotate": {"right": "owner", "repeat": "keyed"}}}
+    ],
     "commands": [
       {
         "id": "remote.status",
+        "right": "owner", "needs": ["local"],
         "title": "Companion status",
         "hidden": true,
         "scope": "app",
@@ -16,6 +21,7 @@
       },
       {
         "id": "remote.enable",
+        "right": "owner", "needs": ["local"],
         "title": "Allow companion devices",
         "hidden": true,
         "scope": "app",
@@ -29,6 +35,7 @@
       },
       {
         "id": "remote.set-port",
+        "right": "owner", "needs": ["local"],
         "title": "Set companion port",
         "hidden": true,
         "scope": "app",
@@ -44,6 +51,7 @@
       },
       {
         "id": "remote.set-colour",
+        "right": "owner", "needs": ["local"],
         "title": "Set Mac colour",
         "hidden": true,
         "scope": "app",
@@ -57,6 +65,7 @@
       },
       {
         "id": "remote.set-name",
+        "right": "owner", "needs": ["local"],
         "title": "Set Mac name",
         "hidden": true,
         "scope": "app",
@@ -70,6 +79,7 @@
       },
       {
         "id": "remote.set-title-bar-colour",
+        "right": "owner", "needs": ["local"],
         "title": "Show Mac colour in title bar",
         "hidden": true,
         "scope": "app",
@@ -83,6 +93,7 @@
       },
       {
         "id": "remote.pair",
+        "right": "owner", "needs": ["local"],
         "title": "Pair device",
         "hidden": true,
         "scope": "app",
@@ -90,6 +101,7 @@
       },
       {
         "id": "remote.offer",
+        "right": "owner", "needs": ["local"],
         "title": "Offer to pair a phone",
         "hidden": true,
         "scope": "app",
@@ -97,6 +109,7 @@
       },
       {
         "id": "remote.dismiss-offer",
+        "right": "owner", "needs": ["local"],
         "title": "Not now (pair a phone)",
         "hidden": true,
         "scope": "app",
@@ -104,6 +117,7 @@
       },
       {
         "id": "remote.cancel-pair",
+        "right": "owner", "needs": ["local"],
         "title": "Cancel pairing",
         "hidden": true,
         "scope": "app",
@@ -111,13 +125,15 @@
       },
       {
         "id": "remote.devices",
+        "right": "owner", "needs": ["local"],
         "title": "Paired devices",
         "hidden": true,
         "scope": "app",
-        "description": "Paired devices, newest first: [{id, name, model, pairedAt, lastSeen, connected, path, push, macs: [{name, colour}]}]; connected is true while the device has an event stream open on any path; path is the path of that stream: tailnet, relay, or empty when none is open; push is true once the device sent a push token; macs are the other Macs that device has paired; app {version, build, features, ui?} is what the device sent with its last hello (ui: the SDUI v2 capabilities {v, nodes, expr, fns, natives, ops}), absent when unknown (a phone build that does not send it)."
+        "description": "Paired devices, newest first: [{id, name, model, pairedAt, lastSeen, connected, path, push, macs: [{name, colour}]}]; connected is true while the device has an event stream or a line to the core open on any path; path is the path of it: tailnet, relay, or empty when none is open; push is true once the device sent a push token; macs are the other Macs that device has paired; app {version, build, features, ui?} is what the device sent with its last hello (ui: the SDUI v2 capabilities {v, nodes, expr, fns, natives, ops}), absent when unknown (a phone build that does not send it)."
       },
       {
         "id": "remote.revoke",
+        "right": "owner", "needs": ["local"],
         "title": "Revoke device",
         "hidden": true,
         "scope": "app",
@@ -132,7 +148,79 @@
         }
       },
       {
+        "id": "remote.device-push-token",
+        "right": "owner", "repeat": "safe",
+        "title": "Keep the push token of this phone",
+        "hidden": true,
+        "scope": "app",
+        "description": "Keep the APNs token of the phone or iPad that calls: token is hex, environment is development or production; an empty token removes it. The device is the one that signed the line, so no argument names it, and a call from anything else is refused. Returns {push}: true while a push relay is set, so pushes can reach the phone.",
+        "args": {
+          "properties": {
+            "token": {"type": "string", "description": "APNs device token in hex; empty removes it."},
+            "environment": {"type": "string", "description": "development or production."}
+          },
+          "required": ["token"]
+        }
+      },
+      {
+        "id": "remote.device-name",
+        "right": "owner", "repeat": "safe",
+        "title": "Name this Mac from the phone",
+        "hidden": true,
+        "scope": "app",
+        "description": "Name this Mac from the paired phone or iPad that calls: up to 40 characters; an empty name goes back to the macOS computer name. A call from anything else is refused; on the Mac it is remote.set-name. Every device sees the new name (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
+        "args": {
+          "properties": {"name": {"type": "string", "description": "New name; empty for the macOS computer name."}},
+          "required": ["name"]
+        }
+      },
+      {
+        "id": "remote.device-colour",
+        "right": "owner", "repeat": "safe",
+        "title": "Colour this Mac from the phone",
+        "hidden": true,
+        "scope": "app",
+        "description": "Set this Mac's colour from the paired phone or iPad that calls. A call from anything else is refused; on the Mac it is remote.set-colour. Every device sees the new colour (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
+        "args": {
+          "properties": {"colour": {"type": "string", "enum": ["sky", "blue", "indigo", "purple", "magenta", "graphite"], "description": "Colour token."}},
+          "required": ["colour"]
+        }
+      },
+      {
+        "id": "remote.device-report",
+        "right": "owner", "repeat": "keyed",
+        "title": "Send a problem report of this phone",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 150,
+        "description": "Send a problem report from the paired phone or iPad that calls: text, appVersion, mac (true adds the logs of this Mac) and files ({name: phone/<name>, data: base64}, at most 20). The device, its name and its model come from the pairing. A call from anything else is refused. With the same requestId it is sent once. Returns {id}, or {refused} with the words of a refusal that a second try cannot change (too big, not allowed); any other failure is an error, and the phone can try again.",
+        "args": {
+          "properties": {
+            "text": {"type": "string", "description": "What the user wrote."},
+            "appVersion": {"type": "string", "description": "Version of the phone app."},
+            "mac": {"type": "boolean", "description": "Add the logs of this Mac."},
+            "files": {"type": "array", "description": "Files of the phone.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "data": {"type": "string"}}, "required": ["name", "data"]}}
+          },
+          "required": ["text"]
+        }
+      },
+      {
+        "id": "remote.macs",
+        "right": "owner", "repeat": "safe",
+        "title": "Tell this Mac about the phone's other Macs",
+        "hidden": true,
+        "scope": "app",
+        "description": "Keep the names and colours of the other Macs that the paired phone or iPad that calls knows, at most 64; this Mac takes a colour that none of them has and shows them in remote.status. A call from anything else is refused. Returns {computer: {id, name, colour, model}, tunnel: {url, key, kid}}: tunnel is the relay path that the phone keeps for this Mac, absent while the relay path is off.",
+        "args": {
+          "properties": {
+            "macs": {"type": "array", "description": "The phone's other Macs.", "items": {"type": "object", "properties": {"name": {"type": "string"}, "colour": {"type": "string"}}}}
+          },
+          "required": ["macs"]
+        }
+      },
+      {
         "id": "remote.push-rule",
+        "right": "owner", "needs": ["local"],
         "title": "Push to phone of a workspace",
         "hidden": true,
         "description": "Whether the workspace of the call sends its notifications to paired phones; with on it turns that on or off by resuming or pausing the workspace's Push to phone trigger. Returns {on, missing}; missing is true when that trigger was deleted, and turning on makes it again. Only the user can run it.",
@@ -144,11 +232,12 @@
       },
       {
         "id": "remote.push",
+        "right": "owner", "needs": ["local"],
         "title": "Push to phone",
         "hidden": true,
         "agent": true,
-        "description": "Send a push to every paired phone with a push token and no open event stream, through the push relay. Pass one of notification (the JSON text of a notify.posted payload, {{payload}} in a trigger on it) or message (a free push of kind info, with optional title and session). A push can be held: when it is older than 1h, when the session's notification policy mutes its kind, or when the user is here (only a notification with an id is held for that; a free message push goes at once, quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; the full rules are in details. Non-destructive.",
-        "details": "Send a push notification to every paired phone with a push token and no open event stream, through the push relay. Pass one of notification or message. notification is the JSON text of a notify.posted payload ({{payload}} in a trigger on notify.posted): the push carries its title (or the kind's name), message, session and kind; the push always uses this call's workspace, not the payload's; quiet sends it with no sound at passive level, and collapse equal to its session makes it replace that session's older push; it is held when it is older than 1h or the session's notification policy mutes its kind. While the user is here (at the Mac: screen unlocked, keyboard or mouse input in the last 5 min; or the Companion open on any device, or closed less than 60 s ago) a notification with an id can be held, with the summary \"held: you are here\": a permission, question or needs-input of an agent session, gate or graph run is not sent but kept, and goes with sound once the user is away, while it still needs them, and once quiet when it still waits after 10 min; one of a terminal session or with no session goes at once (quiet at the Mac); any other notification is held while the user is at the Mac or a Companion stream is open right now; a done or stuck that came while the user was at the Mac and no stream was open goes once they are away, unless they touched the Mac or opened the Companion after it, or it is over 1h old. message (with an optional title and session) sends a free push of kind info; it has no id, so it is never held because the user is here and goes at once (quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; summary reads e.g. \"iPhone 200 · iPad skipped, stream open\", \"held: session muted\", \"held: you are here\" or \"no relay set\". Non-destructive.",
+        "description": "Send a push to every paired phone with a push token whose app is not in front, through the push relay. Pass one of notification (the JSON text of a notify.posted payload, {{payload}} in a trigger on it) or message (a free push of kind info, with optional title and session). A push can be held: when it is older than 1h, when the session's notification policy mutes its kind, or when the user is here (only a notification with an id is held for that; a free message push goes at once, quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; the full rules are in details. Non-destructive.",
+        "details": "Send a push notification to every paired phone with a push token whose app is not in front, through the push relay. Pass one of notification or message. notification is the JSON text of a notify.posted payload ({{payload}} in a trigger on notify.posted): the push carries its title (or the kind's name), message, session and kind; the push always uses this call's workspace, not the payload's; quiet sends it with no sound at passive level, and collapse equal to its session makes it replace that session's older push; it is held when it is older than 1h or the session's notification policy mutes its kind. While the user is here (at the Mac: screen unlocked, keyboard or mouse input in the last 5 min; or the Companion open on any device, or closed less than 60 s ago) a notification with an id can be held, with the summary \"held: you are here\": a permission, question or needs-input of an agent session, gate or graph run is not sent but kept, and goes with sound once the user is away, while it still needs them, and once quiet when it still waits after 10 min; one of a terminal session or with no session goes at once (quiet at the Mac); any other notification is held while the user is at the Mac or a Companion stream is open right now; a done or stuck that came while the user was at the Mac and no stream was open goes once they are away, unless they touched the Mac or opened the Companion after it, or it is over 1h old. message (with an optional title and session) sends a free push of kind info; it has no id, so it is never held because the user is here and goes at once (quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; summary reads e.g. \"iPhone 200 · iPad skipped, stream open\", \"held: session muted\", \"held: you are here\" or \"no relay set\". Non-destructive.",
         "args": {
           "properties": {
             "notification": {"type": "string", "description": "JSON text of a notify.posted payload, e.g. {{payload}} in a trigger on notify.posted."},
@@ -160,6 +249,7 @@
       },
       {
         "id": "remote.set-push-relay",
+        "right": "owner", "needs": ["local"],
         "title": "Set push relay",
         "hidden": true,
         "scope": "app",
@@ -174,6 +264,7 @@
       },
       {
         "id": "remote.set-tunnel",
+        "right": "owner", "needs": ["local"],
         "title": "Set relay path",
         "hidden": true,
         "scope": "app",
@@ -187,6 +278,7 @@
       },
       {
         "id": "remote.tunnel-rotate",
+        "right": "owner", "needs": ["local"],
         "title": "Make a new relay key",
         "hidden": true,
         "scope": "app",
@@ -196,6 +288,7 @@
       },
       {
         "id": "remote.report-upload",
+        "right": "owner", "needs": ["local"],
         "title": "Upload problem report",
         "hidden": true,
         "scope": "app",
@@ -210,6 +303,7 @@
       },
       {
         "id": "remote.set-report-inbox",
+        "right": "owner", "needs": ["local"],
         "title": "Set report inbox",
         "hidden": true,
         "scope": "app",
@@ -224,6 +318,7 @@
       },
       {
         "id": "remote.metrics-read",
+        "right": "owner", "needs": ["local"],
         "title": "Read speed days",
         "hidden": true,
         "scope": "app",
@@ -239,6 +334,7 @@
       },
       {
         "id": "remote.reports-fetch",
+        "right": "owner", "needs": ["local"],
         "title": "Fetch problem reports",
         "hidden": true,
         "agent": true,
@@ -248,6 +344,7 @@
       },
       {
         "id": "remote.reports-done",
+        "right": "owner", "needs": ["local"],
         "title": "Mark problem reports done",
         "hidden": true,
         "agent": true,

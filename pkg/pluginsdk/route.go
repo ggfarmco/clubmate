@@ -21,13 +21,16 @@ func (h *Host) Route(id string, fn ScreenFunc) {
 		s.routes = map[string]bool{}
 	}
 	s.routes[id] = true
+	if s.funcs == nil {
+		s.funcs = map[string]ScreenFunc{}
+	}
+	s.funcs[id] = fn
 	s.mu.Unlock()
-	h.Screen(id, fn)
 }
 
 func (h *Host) OpenPlace(ctx context.Context, p contract.ClientOpenParams) (contract.ClientOpenResult, error) {
 	var out contract.ClientOpenResult
-	err := h.Call(ctx, contract.MethodClientOpen, openPlaceParams{ClientOpenParams: p, Viewer: ViewerFrom(ctx), By: passedBy(ctx)}, &out)
+	err := h.Call(ctx, contract.MethodClientOpen, openPlaceParams{ClientOpenParams: p, By: passedBy(ctx)}, &out)
 	return out, err
 }
 
@@ -54,8 +57,7 @@ func (h *Host) Computer(ctx context.Context, name string) (contract.Computer, er
 
 type openPlaceParams struct {
 	contract.ClientOpenParams
-	Viewer string   `json:"viewer,omitempty"`
-	By     *Subject `json:"by,omitempty"`
+	By *Subject `json:"by,omitempty"`
 }
 
 func passedBy(ctx context.Context) *Subject {

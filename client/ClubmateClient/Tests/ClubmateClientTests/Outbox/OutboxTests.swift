@@ -43,15 +43,24 @@ final class OutboxTests: XCTestCase {
     }
 
     func testLostReplyRepeatsTheSameRequestAfterARestart() async throws {
+        try await checkReplay(ScreenAct(workspace: "w1", route: "agents.new", params: ["from": "agt_2222222222222222"], node: "start",
+            action: "continue", value: .object(["session": .string("agt_3333333333333333"), "text": .string("lemon")]), requestId: "rq_2"))
+        try await checkReplay(ScreenAct(workspace: "w1", route: "backlog.task", node: "done", action: "done", requestId: "r1"))
+        try await checkReplay(ScreenAct(workspace: "w1", route: "agents.session", node: "sid/composer", action: "send", value: .object(["text": .string("again")]), requestId: "r1"))
+    }
+
+    private func checkReplay(_ act: ScreenAct) async throws {
         let folder = folder()
-        let act = ScreenAct(workspace: "w1", route: "backlog.task", node: "done", action: "done", requestId: "r1")
         let first = try await Outbox.open(storage(folder))
         try await first.enqueue(QueuedAction(act: act, computer: "c1", object: "task/48", title: "Mark #48 done", at: .now))
-        first.connect("c1", .init(channel: Channel(loses: true), local: false))
+        let lost = Channel(loses: true)
+        first.connect("c1", .init(channel: lost, local: false))
         try await until { first.actions.first?.nextTry != nil }
         first.disconnect("c1")
+        let attempts = await lost.calls
+        XCTAssertEqual(attempts, [act])
         do {
-            try await first.cancel("r1")
+            try await first.cancel(act.requestId)
             XCTFail("an action that was sent was undone")
         } catch {
             XCTAssertEqual(error as? OutboxError, .alreadySent)
@@ -83,6 +92,25 @@ final class OutboxTests: XCTestCase {
             let calls = await channel.calls
             XCTAssertEqual(calls, [])
         }
+    }
+
+    func testQuickEntryLeavesAnIndependentNewSessionDraftAlone() async throws {
+        let storage = try storage(folder())
+        let outbox = try await Outbox.open(storage)
+        let page = ScreenRef(workspace: WorkspaceRef(computer: "c1", workspace: "w1"), route: "agents.new")
+        let current: JSONValue = .object(["fields": .object(["start": .string("Other task")])])
+        storage.type(page, current)
+        try await storage.flush()
+        let act = ScreenAct(workspace: "w1", route: page.route, node: "start", action: "start", requestId: "r1")
+        let draft = ActionDraft(ref: page, value: .object(["fields": .object(["start": .string("Quick")])]))
+        try await outbox.enqueueFromQuickEntry(QueuedAction(act: act, computer: "c1", object: "session", title: "Start", at: .now, draft: draft))
+        let after = try await storage.draft(page)
+        XCTAssertEqual(after, current)
+        do {
+            try await outbox.cancel("r1")
+            XCTFail("An existing draft must not be overwritten")
+        } catch OutboxError.newerDraft(let ref) { XCTAssertEqual(ref, page) }
+        XCTAssertEqual(outbox.actions.first?.id, "r1")
     }
 
     func testTextTypedAfterThePressStaysWholeWithUndo() async throws {
@@ -132,7 +160,7 @@ final class OutboxTests: XCTestCase {
         }
     }
 
-    func testOldQueueKeepsOnlyCaptureAndAgents() async throws {
+    func testOldQueueMovesEveryAction() async throws {
         let storage = try storage(folder())
         func item(_ id: String, _ command: String, _ target: String, sent: Bool) -> JSONValue {
             .object([
@@ -150,13 +178,81 @@ final class OutboxTests: XCTestCase {
 
         for _ in 0..<2 { try await LegacyImport(storage: storage).run(items.filter(LegacyImport.moves), drafts: nil) }
 
-        XCTAssertEqual(items.filter { !LegacyImport.moves($0) }.compactMap { $0["id"]?.stringValue }, ["capture-false", "agent-false", "capture-true", "agent-true"])
+        XCTAssertEqual(items.filter { !LegacyImport.moves($0) }.compactMap { $0["id"]?.stringValue }, [])
         let old = try await BeforeUpdate.open(storage)
-        XCTAssertEqual(old.entries.map(\.id), ["add-false", "edit-false", "detach-false", "doc-false", "add-true", "edit-true", "detach-true", "doc-true"])
-        XCTAssertEqual(old.entries.map(old.canSend), [true, true, true, true, false, false, false, false])
+        XCTAssertEqual(old.entries.map(\.id), ["add-false", "edit-false", "detach-false", "doc-false", "capture-false", "agent-false", "add-true", "edit-true", "detach-true", "doc-true", "capture-true", "agent-true"])
+        XCTAssertEqual(old.entries.filter(\.sent).count, 6)
     }
 }
 
 private extension Result {
     var isFailure: Bool { if case .failure = self { true } else { false } }
+}
+
+extension OutboxTests {
+    func testUpgradeCollectsHeldTextAnswersAndReportsOnce() async throws {
+        let storage = try storage(folder())
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var draft = CaptureDraft()
+        draft.text = "Unfinished"
+        draft.queue = [CaptureThought(id: "thought", text: "Idea", kind: .card)]
+        draft.held = [CaptureHeld(id: "held", text: "Held"), CaptureHeld(id: "prompt", text: "Question")]
+        CaptureDraftStore(defaults: defaults, workspace: "m|w").save(draft)
+        let items: [JSONValue] = ["connect", "archive", "report", "prompt"].map { kind in
+            .object(["computer": .string("m"), "workspace": .string("w"), "kind": .string(kind == "prompt" ? "command" : kind),
+                     "text": .string(kind == "prompt" ? "Question" : kind), "id": .string(kind)])
+        }
+        let importer = LegacyImport(storage: storage)
+        try await importer.run(items, drafts: defaults)
+        XCTAssertNil(defaults.data(forKey: "captureDraft.m|w"))
+        try await importer.run(items, drafts: defaults)
+        let page = try await BeforeUpdate.open(storage)
+        XCTAssertTrue(page.opensByItself)
+        XCTAssertEqual(page.entries.count, 7)
+        XCTAssertEqual(page.entries.filter { $0.text == "Question" }.count, 1)
+        try await page.shown()
+        try await page.dismiss("held")
+        let again = try await BeforeUpdate.open(storage)
+        XCTAssertFalse(again.opensByItself)
+        XCTAssertEqual(again.entries.count, 6)
+        let outbox = try await Outbox.open(storage)
+        XCTAssertTrue(outbox.actions.isEmpty)
+    }
+}
+
+extension OutboxTests {
+    func testSessionAfterRelaunchWithAndWithoutRevocation() async throws {
+        for revoked in [false, true] {
+            let folder = folder()
+            let first = try await Outbox.open(storage(folder))
+            let act = ScreenAct(workspace: "w1", route: "agents.new", node: "start", action: "start",
+                value: .object(["session": .string("agt_0123456789abcdef"), "text": .string("First")]), requestId: "rq_1")
+            try await first.enqueue(QueuedAction(act: act, computer: "c1", object: "agents.new/start", title: "New Session", at: .now))
+            if revoked { try await first.revoked("c1").value }
+            let second = try await Outbox.open(storage(folder))
+            let channel = Channel(loses: false)
+            second.connect("c1", .init(channel: channel, local: false))
+            if revoked {
+                XCTAssertEqual(second.actions.map(\.state), [.refused])
+                try await Task.sleep(for: .milliseconds(50))
+            } else {
+                try await until { second.actions.isEmpty }
+            }
+            let calls = await channel.calls
+            XCTAssertEqual(calls, revoked ? [] : [act])
+        }
+    }
+}
+
+extension OutboxTests {
+    func testOldGraphDecisionIsCopyable() throws {
+        for decision in ["once", "reject"] {
+            let item: JSONValue = .object(["id": .string("q"), "kind": .string("command"), "computer": .string("mac"),
+                "name": .string("agents.graph-approve"), "args": .object(["id": .string("run_22"), "node": .string("build"), "decision": .string(decision)])])
+            let text = try XCTUnwrap(LegacyRules.entry(item)?.text)
+            for word in [decision, "run_22", "build"] { XCTAssertTrue(text.contains(word)) }
+        }
+    }
 }

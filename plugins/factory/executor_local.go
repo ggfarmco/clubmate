@@ -403,7 +403,11 @@ func (e *localExecutor) Deliver(ctx context.Context, d Delivery) error {
 	if !ok {
 		return errUnknownRun
 	}
-	return e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]string{"session": rec.Session, "text": threadBlock + "\n" + d.Text}, nil)
+	args := map[string]string{"session": rec.Session, "text": threadBlock + "\n" + d.Text}
+	if d.Key != "" {
+		args["key"] = d.Key
+	}
+	return e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, args, nil)
 }
 
 func (e *localExecutor) Reopen(ctx context.Context, run string) error {

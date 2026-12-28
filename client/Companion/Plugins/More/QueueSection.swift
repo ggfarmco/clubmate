@@ -5,35 +5,18 @@ import CompanionKit
 
 struct QueueSection: View {
     let now: Date
-    @Environment(CompanionModel.self) private var model
     @Environment(ClientHost.self) private var host
-    @Environment(AppNavigation.self) private var navigation
-    @Binding var failure: String?
 
     var body: some View {
-        let queue = model.queue
         let entries = entries
-        if !queue.items.isEmpty || !entries.isEmpty {
+        if !entries.isEmpty {
             Section(OutboxWords.title) {
                 ForEach(entries) { entry in
                     QueueEntryRow(entry: entry, reports: true)
                         .columnRow()
                 }
-                ForEach(queue.items) { item in
-                    QueuedLine(item: item, queuedLine: model.connection(item.computer)?.queuedLine ?? OutboxWords.title, sendAgain: sendAgain(item), report: report(item)) {
-                        attempt($failure) { try queue.cancel(item) }
-                    }
-                    .columnRow()
-                }
             }
             .selectionDisabled()
-        }
-        ForEach(queue.notes) { note in
-            Section {
-                QueueNoteRow(note: note) { queue.dismiss(note) }
-                    .listRowInsets(EdgeInsets())
-                    .columnRow()
-            }
         }
     }
 
@@ -44,20 +27,6 @@ struct QueueSection: View {
         }.sorted { $0.at < $1.at }
     }
 
-    private func report(_ item: CompanionKit.QueuedAction) -> (() -> Void)? {
-        guard item.kind != .report, item.failure != nil || item.mayHaveRun else { return nil }
-        let name = model.connection(item.computer)?.computer.name ?? "the Mac"
-        return { navigation.reportSheet = ReportSheet(computer: item.computer, about: item.line(queued: item.title) + " · " + item.detail(on: name)) }
-    }
-
-    private func sendAgain(_ item: CompanionKit.QueuedAction) -> (() -> Void)? {
-        guard item.canResend else { return nil }
-        if item.kind == .report {
-            return { attempt($failure) { try model.resendReport(item) } }
-        }
-        guard let store = model.backlog(computer: item.computer, workspace: item.workspace) else { return nil }
-        return { attempt($failure) { try await store.sendAgain(item) } }
-    }
 }
 
 struct BeforeUpdateRow: View {

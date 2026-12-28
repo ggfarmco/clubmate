@@ -84,7 +84,7 @@ struct CompanionApp: App {
         _demo = State(initialValue: DemoMode(device: device))
         #endif
         let demo = _demo.wrappedValue
-        _launch = State(initialValue: DecisionLaunch(model: model, navigation: navigation) {
+        _launch = State(initialValue: DecisionLaunch(host: host, model: model, navigation: navigation) {
             if demo.session != nil { return "the demo is open" }
             return mode.running || voice.active ? "a voice conversation" : nil
         })
@@ -189,7 +189,7 @@ struct CompanionApp: App {
             #endif
         }
         .task {
-            let linked = Observations { mode.computer.flatMap { model.connection($0) }?.state == .online }
+            let linked = Observations { mode.computer.flatMap { model.connection($0) }?.link.state == .online }
             for await online in linked {
                 mode.link(online: online)
             }

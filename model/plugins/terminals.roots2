@@ -207,6 +207,6 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
   }
 
   call "terminals.{command}"
-  call "ui.event terminals opened" -> opened
+  call "ui.act terminals opened" -> opened
   storage terminals stores Terminal
 }

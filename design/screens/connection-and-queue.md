@@ -7,6 +7,8 @@ Source: `client/Companion/App/ConnectionView.swift`, `OfflineRow.swift`, `MacIde
 | Today | Place |
 |---|---|
 | Offline row, after a short grace: "Offline" or "Connecting…", under it the reason and "as of ‹time›"; a tap reconnects. The second line starts under the first. The row also shows when only the line of the new screens is down, for example when the versions do not fit | first row of Agents, Backlog, More and the other lists |
+| The workspace dot is a ring when the screen connection is offline, including a version mismatch | Workspace menu button |
+| If the queue or the local storage cannot open, the sheet shows "Can't Open This Mac's Data", the reason, "Try Again" and "Done" | Connection sheet |
 | Stethoscope "Check connection": opens the Connection sheet | right end of the Offline row |
 | "Access revoked — pair again" (the Mac refused the access), "Relay access revoked — pair again" or "Pairing lost — pair again" (no access key on this device, the Mac does not recognise it, or a new pairing did not finish), with "Pair again"; opens pairing | the same row |
 | "Offline", "This iPhone can't read its access key": before the first unlock, or the key cannot be read; it tries again by itself | the same row |
@@ -40,10 +42,10 @@ The rows have the words, details and questions of the panel "Queued" of the Mac 
 |---|---|
 | "Queued": every waiting or failed action, for all Macs, oldest first; an action that goes out as usual shows only after 1 s | first section of More |
 | Clock; a warning mark when the row needs an answer, in the danger colour when it was refused; the action, then ‹Mac› and the time, then the change or the typed text | row |
-| "Undo" alone. The text goes back to its page or to the sheet New; the text of a prompt from an open chat does not go back to the composer | end of the row |
-| Other buttons ("Copy", "Send again", "Keep ‹value›", "Send now", "Queue again", "Report", "Dismiss") | under the text; one below the other when they do not fit |
+| "Undo" alone. The text goes back to its page or to the sheet New. In an open chat it returns to the empty composer. With a newer draft, Undo keeps both texts and asks you to send or clear the draft first. | end of the row, at the top in the scrollable chat queue |
+| Other buttons ("Copy", "Send now", "Queue again", "Report", "Dismiss") | under the text; one below the other when they do not fit |
 | "Report" of a refused action | More only |
-| Actions of the sessions, of Capture and of the screens not yet moved: the same row, "Send again" and "Dismiss" when they failed | More; on top of Backlog; under the task; above the composer; in the Agents list |
+| Actions of the sessions, of Capture and of the screens not yet moved: the same row, "Send again" and "Dismiss" when they failed | More; on top of Backlog; under the task; above the composer; in the Agents list above its groups. Agents and More share one entry. Undo in either place restores the text to its original form, including the specific report run. |
 | "‹action› waits: this Mac's Clubmate is too old for it. Update Clubmate, or Undo." | note in More |
 | "Can't Save Drafts": the storage of this device did not open; what is at risk and what to do; "OK" | alert at the start |
 | "Couldn't Do That", "The action could not be saved on this device"; the text stays in the form | alert after the button |
@@ -63,17 +65,18 @@ What the queue and the new-task drafts of the older app held. It opens by itself
 |---|---|
 | "Before the update", "Done"; "Nothing here sends automatically. Unsent items stay in More." | sheet |
 | "‹Mac› · ‹workspace›" | heading of each group |
-| "Add a task", "Edit #‹id›", "Detach #‹id›" and others: "Not sent" and the reason; the change, the typed text; "Copy", "Send", "Dismiss" | row |
-| "New task draft": "Copy", "Dismiss" | row |
-| "Older draft", "Not sent · ‹page›", the text; "Copy", "Dismiss": this device had two texts for one page, and the newer one is in the page | row |
-| Sent before with no answer: "‹action› may have run", "Check it on ‹Mac› before trying again."; no "Send" | row |
-| "Send" goes out one time: "‹Mac› · sending", then the row goes away. No answer: "may have run" | row |
-| "Dismiss" asks "Delete your text?" or "Delete “‹action›”?" (Cancel, Delete) | alert |
-| Offline: "Send" is off, "Can't send — ‹Mac› is offline · as of ‹time›" | under the group |
+| "Add a task", "Edit #‹id›", "Detach #‹id›" and others. "Not sent", reason, change and text. "Copy" when there is text and "Dismiss". No imported entry sends automatically or has a Send button. | row |
+| "New task draft", "Copy", "Dismiss" | row |
+| "Problem report" keeps its own attachments after restart. Each file opens the system share sheet with Save to Files. Missing files show "Attachment unavailable". The current report draft stays separate. | under the old report |
+| "Older draft", "Not sent · ‹page›", text, "Copy", "Dismiss". The page keeps the newer text. | row |
+| Sent before with no answer. "‹action› may have run", "Check it on ‹Mac› before trying again." | row |
+| "Dismiss" asks "Delete this report and its attachments?", "Delete your text?" or "Delete “‹action›”?". Cancel keeps the entry. Delete removes it and its files after the device saves the decision. | alert |
 | "Before the update", ‹n› | More, a section of its own while a row is left |
 | "Saved drafts and actions" in place of "Before the update", while an "Older draft" is in the list. Such a row never opens the sheet by itself | sheet and More |
 
 ## The Mac
+
+On loss of the local core connection, page buttons that require a reply dim immediately. A strip on the page explains why. The same rule applies to buttons in the separate page header. Queued actions remain available.
 
 With the computer online and an empty queue the status line shows nothing about either.
 
@@ -106,16 +109,12 @@ A popover above the status line, 460 pt wide, at most 400 pt of content, then it
 | Element | Place |
 |---|---|
 | ‹computer› | header, right |
-| Waiting: "‹action› #‹id›", "‹computer› is offline · queued · ‹when›", "Priority → High", "Note → ‹text›", "Note cleared" or the typed text, "Undo". Only the fields that the person changed, also when the form sends all; the name is the short name of the field; a new task is "Add “‹title›”" | row |
+| Waiting: "‹action› #‹id›", "‹computer› is offline · queued · ‹when›", the typed text, "Undo". A new task is "Add “‹title›”", a changed Note is "Note #‹id›". Only a message to an agent, a new session, a new task and a comment (a Note, a post on a card, a comment in an ask document) wait here; each other action is refused with its reason | row |
 | "Undo" while the page holds newer text: "This page has newer text. Send or clear it first, then undo." | row, warning colour |
-| The old value put back over an edit that waits is an edit of its own: "Priority → High", then "Priority → Normal". The last one wins | row |
-| A page or a form that is opened again shows the values of the edits that wait; after Undo the value under it. An edit that is undone, or that asks, does not go out inside a later one | Backlog task page, edit form |
 | The new-task form is empty after Add, and the reason form after its button, also while the first one waits | Backlog new-task form, reason form |
-| Changed elsewhere: "Changed on ‹computer›", "Priority on ‹computer› · Normal", "Your change · High", "Send again", "Keep Normal"; for typed text "Copy", "Send again", "Keep current"; for text that the person cleared "Your change · cleared", with no "Copy" and no question about lost text | row |
-| An edit of the same field that waits behind one that was changed elsewhere asks too | row |
-| "Send again" asks "Change priority from Normal to High?" (Cancel, Set High), or for text or more than one field "Replace the newer version on ‹computer› with yours?" (Cancel, Replace) | alert on the window; then the panel opens again |
-| "Keep current" and "Dismiss" of typed text ask "Delete your text? This is its only copy." (Cancel, Delete) | the same alert |
+| "Dismiss" of typed text asks "Delete your text? This is its only copy." (Cancel, Delete) | the same alert |
 | Refused: the reason in the danger colour, "Copy" for typed text, "Report", "Dismiss" | row |
+| A second Note of the same task takes the place of the one that waits. A Note that changed on the computer meanwhile is refused; the row keeps the text | row |
 | Older than 7 days: "Send now" (offline "Queue again"), "Undo" | row |
 | "Nothing queued" | in place of the rows |
 
@@ -151,5 +150,5 @@ Paired devices and the relay are in Settings › iPhone and iPad; nothing there 
 | "Answer on the Mac" for a question that the phone cannot draw | iPhone, iPad: card |
 | "Can't ‹answer› — ‹Mac› is offline · as of ‹time›"; "Can't ‹answer› — access revoked" | iPhone, iPad: next to controls that are off |
 | "‹Mac› stopped answering — it may have gone through, check before trying again" | iPhone, iPad: after a failed action |
-| "Reveal in Finder" opens Finder on this Mac. On iPhone and iPad it is grey, with "Open Wiki on ‹computer› to use Finder." | Mac: menus; iPhone, iPad: wiki menus |
-| Wiki "Edit", "New page" and a link to a code file open the editor on this Mac. On iPhone and iPad they are off, with "Open Wiki on ‹computer› to edit this page.", "… to add a page." or "… to open this file." | wiki |
+| "Reveal in Finder" opens Finder on this Mac. iPhone and iPad do not have it | Mac: menus |
+| Wiki "Edit", "New page" and a link to a code file open the editor on this Mac. iPhone and iPad have no Edit and no New page; a tap on such a link says "Open Wiki on ‹computer› to open this file." | wiki |

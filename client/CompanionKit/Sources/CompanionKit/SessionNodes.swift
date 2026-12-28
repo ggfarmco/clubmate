@@ -1,6 +1,14 @@
 import Foundation
 
 import ClubmateProtocol
+import ClubmateClient
+
+extension ScreenRef {
+    public var chatSession: String? {
+        if route == "agents.aside", let aside = params["aside"], !aside.isEmpty { return aside }
+        return params["session"]
+    }
+}
 
 extension SessionGroup {
     public var title: String {
@@ -155,5 +163,13 @@ public struct SessionNode: Sendable, Equatable, Identifiable {
 
     static func newerFirst(_ a: SessionNode, _ b: SessionNode) -> Bool {
         a.updatedAt != b.updatedAt ? a.updatedAt > b.updatedAt : a.id < b.id
+    }
+}
+
+extension ReposCard {
+    public init?(screenNode: SDUINode) {
+        guard let data = try? JSONEncoder().encode(screenNode),
+              let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+        self.init(node: value)
     }
 }

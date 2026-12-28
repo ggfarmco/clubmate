@@ -5,16 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 
+	"clubmate/internal/access"
 	"clubmate/internal/sdui"
 	"clubmate/pkg/contract"
 	pubsdui "clubmate/pkg/sdui"
 )
 
 const (
+	voicePlugin    = "voice"
 	maxReadScreens = 16
 	maxReadTime    = 10 * time.Second
 	maxRowIDs      = 500
@@ -38,30 +41,12 @@ func (s *Server) rowMethods() map[string]handlerFunc {
 	}
 }
 
-func (s *Server) uiOpenAny(ctx context.Context, raw *json.RawMessage) (any, error) {
-	var at struct {
-		Route string `json:"route"`
-	}
-	if raw != nil {
-		_ = json.Unmarshal(*raw, &at)
-	}
-	if u := s.ui.Load(); u != nil {
-		if def, ok := u.routes.Def(at.Route); ok && def.Live() {
-			return method(s.openLive)(ctx, raw)
-		}
-	}
-	return method(s.uiOpen)(ctx, raw)
-}
-
-func (s *Server) liveRoute(ctx context.Context, u *uiState, at pubsdui.ScreenAt) (sdui.ScreenRoute, error) {
+func (s *Server) liveRoute(ctx context.Context, u *uiState, by contract.Subject, at pubsdui.ScreenAt) (sdui.ScreenRoute, error) {
 	def, err := s.requireScreen(ctx, u, screenTarget{WorkspaceID: at.Workspace, Route: at.Route, Params: at.Params})
 	if err != nil {
 		return def, err
 	}
-	if !def.Live() {
-		return def, invalidParams(fmt.Sprintf("screen %q has a legacy slot: ui.open with workspaceId opens it", at.Route))
-	}
-	if err := s.mayRun(ctx, lineFrom(ctx).who(), "", "screen "+at.Route, def.Right, def.Needs); err != nil {
+	if err := s.mayRun(ctx, by, "", "screen "+at.Route, def.Right, def.Needs); err != nil {
 		return def, err
 	}
 	if !s.pluginEnabled(def.Plugin) {
@@ -70,13 +55,48 @@ func (s *Server) liveRoute(ctx context.Context, u *uiState, at pubsdui.ScreenAt)
 	return def, nil
 }
 
-func (s *Server) sees(ctx context.Context, env pubsdui.Env, caps *pubsdui.Caps) (pubsdui.View, error) {
+func (u *uiState) sees(by contract.Subject, def sdui.ScreenRoute, env pubsdui.Env, caps *pubsdui.Caps) (pubsdui.View, error) {
 	if err := checkEnv(env); err != nil {
 		return pubsdui.View{}, err
 	}
-	rights := slices.Clone(lineFrom(ctx).who().Rights)
+	rights := slices.Clone(by.Rights)
 	slices.Sort(rights)
-	return pubsdui.View{Env: env, Caps: caps, Rights: rights}, nil
+	var hides []string
+	for _, name := range slices.Sorted(maps.Keys(def.Actions)) {
+		if errors.Is(access.Check(by, contract.RightNone, def.Actions[name].Needs), access.ErrLocal) {
+			hides = append(hides, name)
+		}
+	}
+	view := pubsdui.View{Env: env, Caps: caps, Rights: rights, Hides: hides}
+	for _, target := range u.routes.List() {
+		if errors.Is(access.Check(by, contract.RightNone, target.Needs), access.ErrLocal) {
+			view.HiddenRoutes = append(view.HiddenRoutes, target.ID)
+		}
+	}
+	if by.Person == contract.PersonOwner && (by.Kind == contract.KindApp || by.Kind == contract.KindCLI) {
+		view.Device = by.Device
+	}
+	return view, nil
+}
+
+func placeOf(def sdui.ScreenRoute, by contract.Subject, at pubsdui.ScreenAt) pubsdui.ScreenAt {
+	at.Person = ""
+	if def.PerPerson {
+		at.Person = by.Person
+	}
+	return at
+}
+
+// reader is the person that ui.read answers: the one on the line, or the one that the plugin voice speaks for.
+func (s *Server) reader(ctx context.Context, by *contract.Subject) (contract.Subject, error) {
+	if l := lineFrom(ctx); l != nil {
+		return l.who(), nil
+	}
+	if by == nil || CallerFrom(ctx).PluginID != voicePlugin {
+		return contract.Subject{}, errNoScreenLine
+	}
+	who, _ := s.actor(ctx, asked{By: by})
+	return who, nil
 }
 
 func (s *Server) openLive(ctx context.Context, p contract.ScreenOpen) (contract.ScreenOpened, error) {
@@ -89,11 +109,13 @@ func (s *Server) openLive(ctx context.Context, p contract.ScreenOpen) (contract.
 		return none, errNoScreenLine
 	}
 	at := pubsdui.ScreenAt{Workspace: p.Workspace, Route: p.Route, Params: p.Params}
-	def, err := s.liveRoute(ctx, u, at)
+	by := lineFrom(ctx).who()
+	def, err := s.liveRoute(ctx, u, by, at)
 	if err != nil {
 		return none, err
 	}
-	sees, err := s.sees(ctx, p.Env, p.Caps)
+	at = placeOf(def, by, at)
+	sees, err := u.sees(by, def, p.Env, p.Caps)
 	if err != nil {
 		return none, err
 	}
@@ -197,10 +219,7 @@ func (s *Server) uiRead(ctx context.Context, p contract.ReadParams) (contract.Re
 	if err != nil {
 		return out, err
 	}
-	if lineFrom(ctx) == nil {
-		return out, errNoScreenLine
-	}
-	sees, err := s.sees(ctx, p.Env, p.Caps)
+	by, err := s.reader(ctx, p.By)
 	if err != nil {
 		return out, err
 	}
@@ -209,7 +228,7 @@ func (s *Server) uiRead(ctx context.Context, p contract.ReadParams) (contract.Re
 		if i == maxReadScreens || i > 0 && time.Since(started) > maxReadTime {
 			break
 		}
-		a, err := s.readLive(ctx, u, pubsdui.ScreenAt{Workspace: p.Workspace, Route: sc.Route, Params: sc.Params}, sees, sc.Have)
+		a, err := s.readLive(ctx, u, pubsdui.ScreenAt{Workspace: p.Workspace, Route: sc.Route, Params: sc.Params}, by, p, sc.Have)
 		if err != nil && i == 0 {
 			return out, err
 		}
@@ -229,13 +248,17 @@ func (s *Server) uiRead(ctx context.Context, p contract.ReadParams) (contract.Re
 	return out, nil
 }
 
-func (s *Server) readLive(ctx context.Context, u *uiState, at pubsdui.ScreenAt, sees pubsdui.View, have *contract.ScreenHave) (contract.ReadAnswer, error) {
+func (s *Server) readLive(ctx context.Context, u *uiState, at pubsdui.ScreenAt, by contract.Subject, p contract.ReadParams, have *contract.ScreenHave) (contract.ReadAnswer, error) {
 	var a contract.ReadAnswer
-	def, err := s.liveRoute(ctx, u, at)
+	def, err := s.liveRoute(ctx, u, by, at)
 	if err != nil {
 		return a, err
 	}
-	err = askPlugin(ctx, u, def.Plugin, pubsdui.MethodViewRead, pubsdui.ViewRead{ScreenAt: at, For: sees, Have: have}, &a.ViewAnswer)
+	sees, err := u.sees(by, def, p.Env, p.Caps)
+	if err != nil {
+		return a, err
+	}
+	err = askPlugin(ctx, u, def.Plugin, pubsdui.MethodViewRead, pubsdui.ViewRead{ScreenAt: placeOf(def, by, at), For: sees, Have: have}, &a.ViewAnswer)
 	if refused, ok := errors.AsType[*PluginError](err); ok && refused.Reason == contract.ReasonGone {
 		return contract.ReadAnswer{Gone: true}, nil
 	}
@@ -248,7 +271,7 @@ func (s *Server) readLive(ctx context.Context, u *uiState, at pubsdui.ScreenAt, 
 func (s *Server) liveAction(ctx context.Context, u *uiState, def sdui.ScreenRoute, p actParams, needs []string, again bool) error {
 	agent := p.Agent || p.By.Kind == contract.KindAgent
 	ask := pubsdui.ViewAction{
-		ScreenAt: pubsdui.ScreenAt{Workspace: p.WorkspaceID, Route: p.Route, Params: p.Params},
+		ScreenAt: placeOf(def, *p.By, pubsdui.ScreenAt{Workspace: p.WorkspaceID, Route: p.Route, Params: p.Params}),
 		Node:     p.NodeID, Action: p.Action, Item: p.Item, Whole: agent,
 	}
 	var found pubsdui.ViewActionFound

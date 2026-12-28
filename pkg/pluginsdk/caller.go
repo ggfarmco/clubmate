@@ -23,6 +23,11 @@ func WithSubject(ctx context.Context, by Subject) context.Context {
 	return context.WithValue(ctx, subjectKey{}, by)
 }
 
+func RemoteApp(ctx context.Context) bool {
+	by, _ := SubjectFrom(ctx)
+	return by.RemoteApp()
+}
+
 func SubjectFrom(ctx context.Context) (Subject, bool) {
 	by, ok := ctx.Value(subjectKey{}).(Subject)
 	return by, ok && by.Kind != "" && by.Kind != kindUnknown

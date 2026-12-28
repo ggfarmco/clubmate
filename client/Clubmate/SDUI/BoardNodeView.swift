@@ -3,9 +3,12 @@ import SwiftUI
 
 import ClubmateKit
 
-@MainActor @Observable final class BoardViews {
-    static let shared = BoardViews()
+@MainActor @Observable final class FactoryViews {
+    let boards = BoardViews()
+    let times = SDUITimeViews()
+}
 
+@MainActor @Observable final class BoardViews {
     private var cursors: [String: SDUIBoardCursor] = [:]
 
     func cursor(_ id: String, in board: SDUIBoard) -> SDUIBoardCursor {
@@ -45,7 +48,9 @@ struct BoardNodeView: View {
     @Environment(\.theme) private var theme
 
     private var id: String { node.id ?? "" }
-    private var views: BoardViews { .shared }
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
+    @State private var standalone = BoardViews()
+    private var views: BoardViews { windowViews?.boards ?? standalone }
 
     var body: some View {
         let board = node.board() ?? SDUIBoard(columns: [])
@@ -104,7 +109,7 @@ struct BoardNodeView: View {
     }
 
     private func open(_ card: SDUIBoardCard) {
-        if let activity = card.activity { openActivity?(activity) }
+        if let activity = card.activity, let openActivity { return openActivity(activity) }
         dispatch(node, .named(node.string("action") ?? "open", .string(card.id)))
     }
 }

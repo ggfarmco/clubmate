@@ -147,23 +147,6 @@ public final class CoreClient {
         try await connection.call("ui.sections", NoParams())
     }
 
-    public func uiGet(workspaceID: String) async throws -> [SlotView] {
-        try await connection.call("ui.get", WorkspaceParams(workspaceId: workspaceID))
-    }
-
-    public func uiSubscribe(workspaceID: String) async throws -> String {
-        let result: SubscriptionParams = try await connection.call("ui.subscribe", UISubscribeParams(workspaceId: workspaceID, delta: true, append: true, keep: true))
-        return result.subscription
-    }
-
-    public func uiUnsubscribe(_ subscription: String) async throws {
-        let _: NoParams = try await connection.call("ui.unsubscribe", SubscriptionParams(subscription: subscription))
-    }
-
-    public func uiEvent(_ event: UIEvent) async throws -> JSONValue {
-        try await connection.call("ui.event", CalledEvent(event: event, caller: pressCaller), timeout: .seconds(20))
-    }
-
     public func pluginList() async throws -> [PluginStatus] {
         try await connection.call("plugin.list", NoParams())
     }
@@ -197,33 +180,12 @@ public final class CoreClient {
         try await connection.call("diagnostics.collect", DiagnosticsParams(workspaceId: workspaceID, appVersion: appVersion, extra: extra), timeout: .seconds(60))
     }
 
-    public func uiStateGet(workspaceID: String) async throws -> JSONValue? {
-        let result: StateResult = try await connection.call("ui.state.get", WorkspaceParams(workspaceId: workspaceID))
-        return result.state == .null ? nil : result.state
-    }
-
     public func uiStateNeeds(workspaceID: String) async throws -> [String: Int] {
-        try await connection.call("ui.state.needs", WorkspaceParams(workspaceId: workspaceID))
-    }
-
-    public func uiStateSet(workspaceID: String, state: JSONValue) async throws {
-        let _: NoParams = try await connection.call("ui.state.set", StateSetParams(workspaceId: workspaceID, state: state))
-    }
-
-    public func uiStatePatch(workspaceID: String, key: String, value: JSONValue) async throws {
-        let _: NoParams = try await connection.call("ui.state.patch", StatePatchParams(workspaceId: workspaceID, key: key, value: value))
-    }
-
-    public func uiScreenSet(_ report: ShellScreenReport) async throws {
-        let _: NoParams = try await connection.call("ui.screen.set", report)
+        try await connection.call("ui.needs.get", WorkspaceParams(workspaceId: workspaceID))
     }
 
     public func activitiesList(workspaceID: String) async throws -> [Activities] {
         try await connection.call("activities.list", ActivitiesListParams(workspace: workspaceID))
-    }
-
-    public func uiStateScreen(workspaceID: String) async throws -> JSONValue {
-        try await connection.call("ui.state.screen", WorkspaceParams(workspaceId: workspaceID))
     }
 
     public func busSubscribe(pattern: String, after: Int64 = 0) async throws -> String {
@@ -402,13 +364,6 @@ private struct ActivitiesListParams: Encodable, Sendable {
     let workspace: String
 }
 
-private struct UISubscribeParams: Encodable, Sendable {
-    let workspaceId: String
-    let delta: Bool
-    let append: Bool
-    let keep: Bool
-}
-
 private struct CreateWorkspaceParams: Encodable, Sendable {
     let name: String
     let repos: [String]
@@ -425,40 +380,10 @@ private struct CommandRunParams: Encodable, Sendable {
     let caller: String?
 }
 
-private struct CalledEvent: Encodable, Sendable {
-    let event: UIEvent
-    let caller: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case caller
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try event.encode(to: encoder)
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encodeIfPresent(caller, forKey: .caller)
-    }
-}
-
 private struct DiagnosticsParams: Encodable, Sendable {
     let workspaceId: String?
     let appVersion: String
     let extra: [String: Data]
-}
-
-private struct StateResult: Decodable, Sendable {
-    let state: JSONValue
-}
-
-private struct StateSetParams: Encodable, Sendable {
-    let workspaceId: String
-    let state: JSONValue
-}
-
-private struct StatePatchParams: Encodable, Sendable {
-    let workspaceId: String
-    let key: String
-    let value: JSONValue
 }
 
 private struct BusSubscribeParams: Encodable, Sendable {

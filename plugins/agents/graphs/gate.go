@@ -513,7 +513,7 @@ func (e *Engine) NeedCard(run string) (sdui.Node, bool) {
 	case need == nil:
 		return sdui.Node{}, false
 	case need.Kind == needCap:
-		cont := automation.ActionNode(r.ID, automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"})
+		cont := automation.ActionNode(needTarget(r.ID, need), automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"})
 		return sdui.VStack(capCard(r, need), sdui.HStack(sdui.Spacer(), cont)), true
 	}
 	var p *pendingInfo

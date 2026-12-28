@@ -59,9 +59,6 @@ type worktreeRoot struct {
 func worktreeRoots(ctx context.Context, w pluginsdk.Workspace) []worktreeRoot {
 	var out []worktreeRoot
 	for _, folder := range w.Folders {
-		if folder.Missing {
-			continue
-		}
 		f, err := gitrepo.OpenFolder(ctx, folder.Path)
 		if err != nil {
 			out = append(out, worktreeRoot{root: folder.Path, title: filepath.Base(folder.Path)})

@@ -433,13 +433,13 @@ func (s *story) guestScreenIsTheirOwn(id string) {
 		return all
 	}
 	s.guest.page("card:" + id)
-	was, front := mine(s.guest), s.guest.slot("factory.view")
+	was := mine(s.guest)
 	s.owner.page("journal:" + s.board)
 	s.owner.page("team:" + s.board)
 	s.post("Look at the header too.", id)
 	s.guest.wait("card:"+id, "Look at the header too.")
 	assert.Equal(s.t, was, mine(s.guest))
-	assert.Equal(s.t, front, s.guest.slot("factory.view"))
+	assert.Contains(s.t, s.guest.page("card:"+id), "Look at the header too.")
 	ownerWas := mine(s.owner)
 	s.guest.page("journal:" + s.board)
 	s.guest.page("board:" + s.board)
@@ -471,7 +471,7 @@ func readAll(t *testing.T, dir string) []byte {
 func (s *story) nothingPrivateLeaves(id string) {
 	answers := s.answers()
 	require.Positive(s.t, s.files, "docs/plan.md is not on the server")
-	s.guest.wait("card:"+id, "docs/plan.md")
+	s.guest.wait("card:"+id, `"label":"Plan"`)
 
 	dumped := s.dump("full")
 	kept := readAll(s.t, filepath.Join(s.guest.state, "plugin-data", "factory", "shared"))

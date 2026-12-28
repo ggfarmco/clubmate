@@ -47,6 +47,7 @@ public typealias FrameFold = @Sendable (StoredScreen, [StorageChange.Frame]) thr
 
 public protocol ClientStorage: Sendable {
     func screen(_ ref: ScreenRef) async throws -> StoredScreen?
+    func documentCopy(_ ref: ScreenRef) async throws -> (screen: StoredScreen, exact: Bool)?
     func keep(_ screen: StoredScreen, for ref: ScreenRef) async throws
     func draft(_ ref: ScreenRef) async throws -> JSONValue?
     func type(_ ref: ScreenRef, _ value: JSONValue?)

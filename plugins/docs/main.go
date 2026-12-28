@@ -31,7 +31,8 @@ const (
 	nvimPlugin     = "editor-nvim"
 	docGateCommand = cmdid.AgentsDocGate
 	queuedNote     = "queued: shown when this turn is reviewed"
-	unseenNote     = "queued: opens when the user selects your session"
+	unseenNote     = "offered: the user can open the document from the chat or Materials"
+	heldOfferNote  = "queued: after release the user can open the document from the chat or Materials"
 	closedNote     = "not shown: no open Clubmate app is there to show it"
 )
 
@@ -230,6 +231,10 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	if note := d.queued(ctx, h, cmd, docsapi.GateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}); note != "" {
 		return docsapi.OpenReply{Path: abs, Note: note}, nil
 	}
+	// A missing session or a failed gate check must never move a local window.
+	if cmd.Agent {
+		return nil, errors.New("could not confirm the document offer in the agent session")
+	}
 	to := contract.ClientOpenParams{Place: contract.Place{Workspace: ws.ID, Route: routeDoc, Params: d.place(ws.ID, abs, anchor, args.From)}, Target: openTarget(ctx, cmd, args)}
 	shown, err := h.OpenPlace(ctx, to)
 	if err != nil {
@@ -243,11 +248,11 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 		out.Note = closedNote
 		return out, nil
 	}
-	if cmd.Agent || args.Gated != nil {
+	if args.Gated != nil {
 		_, err := h.Publish(ctx, openedTopic, openedEvent{Workspace: ws.ID, Session: session, Path: abs})
 		logError("publish "+openedTopic, err)
 	}
-	if root == "" && !cmd.Agent && cmd.Caller == "" && args.Gated == nil && cmd.Viewer == "" {
+	if root == "" && cmd.Caller == "" && args.Gated == nil && !cmd.By.RemoteApp() {
 		d.shown(ctx, h, ws.ID, abs)
 	}
 	return out, nil
@@ -302,6 +307,8 @@ func (d *docs) queued(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	switch {
 	case res.Unseen:
 		return unseenNote
+	case res.Queued && args.Mode == "open":
+		return heldOfferNote
 	case res.Queued:
 		return queuedNote
 	}
@@ -319,8 +326,8 @@ func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path st
 	if err != nil {
 		return nil, err
 	}
-	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID), nil)
-	rev, err := d.reads(ctx, ws.ID, abs)
+	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID), nil, nil)
+	rev, err := d.reads(ctx, ws.ID, abs, src)
 	if err != nil {
 		return nil, err
 	}

@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 )
 
@@ -99,10 +101,10 @@ func (a *app) rewindCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	return a.rewind(ctx, s, args.Turn)
+	return a.rewind(ctx, s, args.Turn, "")
 }
 
-func (a *app) rewind(ctx context.Context, s *session, turn int) (rewindReply, error) {
+func (a *app) rewind(ctx context.Context, s *session, turn int, device string) (rewindReply, error) {
 	s.mu.Lock()
 	s.loadLocked()
 	var cursor, text string
@@ -127,7 +129,12 @@ func (a *app) rewind(ctx context.Context, s *session, turn int) (rewindReply, er
 	if err := p.conn.Call(ctx, acp.MethodSessionRewind, acp.RewindRequest{SessionID: agentID, CursorID: cursor}, nil); err != nil {
 		return rewindReply{}, fmt.Errorf("session/rewind: %w", err)
 	}
-	s.setDraft(text)
+	s.mu.Lock()
+	s.rec.giveBack(sdui.Returned{Text: text, Device: device})
+	s.mu.Unlock()
+	logError("save the text of the rewound message", a.notes.save(ctx, s))
+	s.changed(changeUpdate, true)
+	time.AfterFunc(returnedForDevice, func() { s.changed(changeUpdate, false) })
 	return rewindReply{Session: s.snapshot().ID, Turn: turn, Text: text}, nil
 }
 
@@ -136,6 +143,6 @@ func (a *app) rewindAct(ctx context.Context, s *session, ev pluginsdk.UIEvent) e
 	if err := decode(ev.Value, &v); err != nil {
 		return err
 	}
-	_, err := a.rewind(ctx, s, v.Turn)
+	_, err := a.rewind(ctx, s, v.Turn, ev.By.Device)
 	return err
 }

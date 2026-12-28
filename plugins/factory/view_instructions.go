@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"clubmate/pkg/cmdid"
@@ -16,8 +15,8 @@ import (
 )
 
 const (
-	actionTextsApply   = "textsApply"
-	actionTextsAdd     = "textsAdd"
+	actionTextsApply = "textsApply"
+
 	actionTextsCompare = "textsCompare"
 
 	formTexts = "instructions"
@@ -41,7 +40,6 @@ type textsDraft struct {
 	Was   roleTexts
 	Typed map[string]string
 	Bad   map[string]string
-	Open  []string
 	Turn  string
 }
 
@@ -50,7 +48,7 @@ func textsPage(board, role string) string {
 }
 
 func (a *app) newTextsForm(b Board, r Role) pageForm {
-	return pageForm{Kind: formTexts, Step: r.ID, Texts: textsDraft{Was: allTexts(b, r), Turn: strconv.FormatInt(time.Now().UnixNano(), 36)}}
+	return pageForm{Kind: formTexts, Step: r.ID, Texts: textsDraft{Was: allTexts(b, r), Turn: r.ID}}
 }
 
 func allTexts(b Board, r Role) roleTexts {
@@ -70,11 +68,6 @@ func (d textsDraft) typed(key, was string) string {
 		return text
 	}
 	return was
-}
-
-func (d textsDraft) shows(s Step, only bool) bool {
-	was, _ := d.Was.step(s.ID)
-	return was != "" || !only && slices.Contains(d.Open, s.ID)
 }
 
 func textsLine(b Board, r Role) (first, more string) {
@@ -141,14 +134,22 @@ func (a *app) textsFormView(ws, id string, b Board, r Role, f pageForm, mac bool
 		every = wordTexts
 	}
 	nodes := []sdui.Node{sdui.MutedText(a.readersSentence(ws, b, r)), block(keyOfRole, every, *d.Was.Text, "E.g. Look at the page in both themes before you approve.")}
-	for _, s := range steps {
+	for i, s := range steps {
 		was, _ := d.Was.step(s.ID)
-		if d.shows(s, one) {
+		if was != "" {
 			nodes = append(nodes, block(keyOfStep+s.ID, "Only "+s.Title, was, "What only this step needs"))
 			continue
 		}
 		if !one {
-			nodes = append(nodes, sdui.HStack(sdui.WithAction(sdui.Button(id+textsAdd+s.ID, "Add for "+s.Title, "plus"), actionTextsAdd)))
+			state := "stepOpen" + strconv.Itoa(i)
+			a.cardStateDefault(state, "bool", false)
+			add := sdui.Button(id+textsAdd+s.ID, "Add for "+s.Title, "plus")
+			add.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoSet, State: state, Value: true}}
+			field := block(keyOfStep+s.ID, "Only "+s.Title, was, "What only this step needs")
+			field.ShowIf = sdui.Expr(state + " || !empty(field('" + d.field(id, keyOfStep+s.ID) + "'))")
+			row := sdui.HStack(add)
+			row.ShowIf = sdui.Expr("!(" + string(field.ShowIf) + ")")
+			nodes = append(nodes, row, field)
 		}
 	}
 	if line, ok := a.waitingTexts(b, r); ok {
@@ -274,15 +275,6 @@ func (a *app) textsAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		return nil, false, nil
 	}
 	switch ev.Action {
-	case actionTextsAdd:
-		step, _ := strings.CutPrefix(ev.NodeID, id+textsAdd)
-		if s, ok := stepOf(b, step); ok && s.Role == r.ID && !slices.Contains(f.Texts.Open, step) {
-			a.editForm(ws, id, func(f *pageForm) { f.Texts.Open = append(slices.Clone(f.Texts.Open), step) })
-		}
-		if mac {
-			err = a.focusNode(ctx, ws, id, strings.TrimPrefix(f.Texts.field(id, keyOfStep+step), id+"/"))
-		}
-		return nil, true, err
 	case actionTextsCompare:
 		out, err = a.show(ctx, ws, howtoPage(b.ID), mac)
 		return out, true, err
@@ -329,6 +321,11 @@ func (a *app) applyTexts(ctx context.Context, ev pluginsdk.UIEvent, id string, b
 	}
 	switch {
 	case len(bad) > 0:
+		if a.visit != nil {
+			for _, why := range bad {
+				return false, errors.New(why)
+			}
+		}
 		keep(func(*pageForm) {})
 		return false, nil
 	case args.Text == nil && len(args.Steps) == 0:
@@ -340,6 +337,9 @@ func (a *app) applyTexts(ctx context.Context, ev pluginsdk.UIEvent, id string, b
 			keep(func(*pageForm) {})
 		}
 		return err == nil, err
+	}
+	if a.visit != nil {
+		return false, err
 	}
 	now, _ := a.store.board(ev.WorkspaceID, b.ID)
 	role, ok := roleOf(now, r.ID)

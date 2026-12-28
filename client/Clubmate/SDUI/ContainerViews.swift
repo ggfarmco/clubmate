@@ -714,7 +714,7 @@ struct FormNodeView: View {
         .onChange(of: setup, initial: true) { _, setup in setup.apply() }
         .onChange(of: state.values) { old, values in
             guard let screenField else { return }
-            for (id, value) in values where old[id] != value && state.drafted(id) { screenField(id, value) }
+            for (id, value) in values where old[id] != value && state.typed(id) { screenField(id, value) }
         }
         .onChange(of: state.unfolded) { _, open in
             if fold != nil, !open { keysRefocus?.take() }

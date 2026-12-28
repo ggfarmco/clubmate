@@ -490,24 +490,35 @@ func remoteBranches(ctx context.Context, top string) (map[string]bool, error) {
 }
 
 func readState(ctx context.Context, out *gitapi.WorktreeState, dir string, exclude []string) {
-	status, err := inert(ctx, dir, "status", "--porcelain", "--ignore-submodules=all", "--untracked-files=all", "--ignored=traditional")
+	status, err := inert(ctx, dir, "status", "--porcelain", "-z", "--no-renames", "--ignore-submodules=all", "--untracked-files=all", "--ignored=traditional")
 	if err != nil {
 		out.Error = err.Error()
 		return
 	}
-	for line := range strings.Lines(string(status)) {
+	var changed []string
+	for line := range strings.SplitSeq(string(status), "\x00") {
 		switch {
-		case strings.HasSuffix(strings.TrimRight(line, "\"\n"), "/"):
+		case line == "":
+			continue
+		case strings.HasSuffix(line, "/"):
 			out.Nested++
 		case strings.HasPrefix(line, ignoredMark):
 			out.Ignored++
 		default:
 			out.Dirty++
+			changed = append(changed, line)
 		}
 	}
 	if out.Secrets, err = secretFiles(ctx, dir); err != nil {
 		out.Error = err.Error()
 		return
+	}
+	if len(changed)+len(out.Secrets) > 0 {
+		out.Changes, err = changeFingerprint(ctx, dir, changed, out.Secrets)
+		if err != nil {
+			out.Error = err.Error()
+			return
+		}
 	}
 	submodules, err := initialisedSubmodules(ctx, dir)
 	if err != nil {

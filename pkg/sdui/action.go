@@ -22,6 +22,7 @@ const (
 	OnSubmit   = "submit"
 	OnChange   = "change"
 	OnAppear   = "appear"
+	OnTook     = "took"
 	OnExpand   = "expand"
 	OnCollapse = "collapse"
 	OnSort     = "sort"
@@ -30,15 +31,8 @@ const (
 
 	OfflineQueue  = "queue"
 	OfflineRefuse = "refuse"
+	OfflineRead   = "read"
 )
-
-// Change is the field that an event sets, with the names of its values.
-type Change struct {
-	Field string            `json:"field"`
-	Value string            `json:"value"`
-	Label string            `json:"label"`
-	Names map[string]string `json:"names,omitempty"`
-}
 
 type Action struct {
 	Do         string         `json:"do"`
@@ -48,8 +42,8 @@ type Action struct {
 	Offline    string         `json:"offline,omitempty"`
 	Title      any            `json:"title,omitempty"`
 	Confirm    any            `json:"confirm,omitempty"`
+	Secret     bool           `json:"secret,omitempty"`
 	Optimistic []OptimisticOp `json:"optimistic,omitempty"`
-	Change     *Change        `json:"change,omitempty"`
 	State      string         `json:"state,omitempty"`
 	Route      string         `json:"route,omitempty"`
 	Params     map[string]any `json:"params,omitempty"`

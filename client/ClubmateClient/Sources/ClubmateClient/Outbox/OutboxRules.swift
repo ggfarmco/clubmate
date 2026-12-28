@@ -9,7 +9,7 @@ enum OutboxRules {
     static let longestWait: TimeInterval = 1800
     static let lostWait: TimeInterval = 5
 
-    static let stale = "stale"
+    private static let stale = "stale"
     static let unknown = "unknown"
     static let revoked = "revoked"
     static let refused = "refused"
@@ -69,11 +69,6 @@ enum OutboxRules {
         }
     }
 
-    static func isStale(_ error: any Error) -> Bool {
-        if case .refused(let answer) = outcome(error) { return answer.code == stale }
-        return false
-    }
-
     static func sending(_ action: QueuedAction) -> QueuedAction {
         var next = action
         next.unanswered = action.unanswered || action.state == .sending
@@ -100,8 +95,7 @@ enum OutboxRules {
             return cutOff(action)
         case .refused(let answer):
             next.answer = answer
-            next.state = answer.code == unknown ? .mayHaveRun : answer.code == stale && action.act.seen != nil ? .changed : .refused
-            if next.state == .changed, let current = answer.current { next.learn(current) }
+            next.state = answer.code == unknown ? .mayHaveRun : .refused
         case .rejected(let answer):
             next.answer = answer
             next.state = next.unanswered ? .mayHaveRun : .refused
@@ -149,9 +143,25 @@ enum OutboxRules {
         now.timeIntervalSince(action.confirmed ?? action.at) >= life ? unsure(action) : action
     }
 
-    /// Only the newest of the actions that a page sends by itself has to arrive.
+    /// Only the newest has to arrive of what a page sends by itself, and of the edits made over the same version of a text.
     static func replaces(_ new: QueuedAction, _ old: QueuedAction, inFlight: Set<String>) -> Bool {
-        new.isQuiet && old.isQuiet && old.key == new.key && old.act.action == new.act.action && (old.tries == 0 || !inFlight.contains(old.id))
+        guard old.key == new.key, old.act.source == new.act.source, old.isQuiet == new.isQuiet else { return false }
+        if new.isQuiet {
+            // Different sets of notification IDs acknowledge different rows, even on one page.
+            guard new.act.value?["ids"] == old.act.value?["ids"] else { return false }
+            return old.tries == 0 || !inFlight.contains(old.id)
+        }
+        return new.act.seen != nil && old.act.seen == new.act.seen && old.canUndo && !inFlight.contains(old.id)
+    }
+
+    /// The next text of the same field was typed over this one: what landed is what the person saw.
+    static func later(than landed: QueuedAction, _ answer: ScreenActed, in all: [QueuedAction]) -> [QueuedAction] {
+        guard let old = landed.act.seen, let new = answer.seen, new != old else { return [] }
+        return all.filter { $0.key == landed.key && $0.act.source == landed.act.source && $0.act.seen == old && $0.canUndo }.map { action in
+            var next = action
+            (next.act.seen, next.act.value) = (new, action.act.value?.seeing(new))
+            return next
+        }
     }
 
     static func head(_ entries: [QueuedAction], now: Date) -> Head {
@@ -164,64 +174,11 @@ enum OutboxRules {
     static func nextAge(_ entries: [QueuedAction]) -> Date? {
         entries.filter { !$0.state.isFinal && $0.state != .asks }.map { ($0.confirmed ?? $0.at).addingTimeInterval(life) }.min()
     }
-
-    static func followers(of landed: QueuedAction, answer: ScreenActed, in entries: [QueuedAction]) -> [QueuedAction] {
-        guard let old = landed.act.seen, let seen = answer.current?["seen"]?.stringValue else { return [] }
-        return entries.filter { $0.key == landed.key && $0.tries == 0 && !$0.state.isFinal && ($0.act.seen == old || $0.stands(on: landed)) }.map {
-            var next = $0
-            next.act.seen = next.marks(after: old, now: seen)
-            next.takeUntouched(Dictionary(uniqueKeysWithValues: landed.changes.map { ($0.field, $0.mine) }))
-            return next
-        }
-    }
-
-    /// The edits that wait behind one that met a newer value meet it too. The plugin does not see that in one that puts the old value back.
-    static func behind(_ changed: QueuedAction, in entries: [QueuedAction]) -> [QueuedAction] {
-        guard changed.state == .changed, let answer = changed.answer, let current = answer.current else { return [] }
-        let met = Set(changed.changes.filter { $0.theirs != nil && $0.theirs != $0.base && $0.theirs != $0.mine }.map(\.field))
-        return entries.filter { entry in
-            entry.id != changed.id && entry.key == changed.key && entry.tries == 0 && !entry.state.isFinal && (entry.act.seen == changed.act.seen || entry.stands(on: changed)) && entry.changes.contains { met.contains($0.field) }
-        }.map {
-            var next = $0
-            (next.state, next.answer, next.nextTry) = (.changed, answer, nil)
-            next.learn(current)
-            return next
-        }
-    }
-
-    /// The edits made over one that is taken back stand on the value under it.
-    static func without(_ undone: QueuedAction, in entries: [QueuedAction]) -> [QueuedAction] {
-        guard let at = entries.firstIndex(where: { $0.id == undone.id }) else { return [] }
-        var under = undone.changes
-        return entries[(at + 1)...].compactMap { entry in
-            guard entry.key == undone.key else { return nil }
-            var next = entry
-            for index in next.changes.indices {
-                guard let old = under.firstIndex(where: { $0.field == next.changes[index].field }) else { continue }
-                let change = under.remove(at: old)
-                if next.changes[index].base == change.mine, next.changes[index].mine != change.base { next.changes[index].base = change.base }
-            }
-            return next == entry ? nil : next
-        }
-    }
-
-    static func again(_ action: QueuedAction, id: String, current: [String: JSONValue], seen: String?, now: Date) -> QueuedAction {
-        var next = QueuedAction(act: action.act, computer: action.computer, object: action.object, title: action.title, at: now, text: action.text, check: action.check, changes: action.changes, draft: action.draft)
-        next.act.requestId = id
-        next.act.seen = seen
-        for index in next.changes.indices {
-            guard let theirs = current[next.changes[index].field] ?? next.changes[index].theirs else { continue }
-            next.changes[index].base = theirs
-            next.changes[index].theirs = nil
-        }
-        next.takeUntouched(current)
-        return next
-    }
 }
 
 extension QueuedAction.State {
     var isFinal: Bool {
-        [.refused, .changed, .mayHaveRun].contains(self)
+        [.refused, .mayHaveRun].contains(self)
     }
 }
 
@@ -234,21 +191,6 @@ extension QueuedAction {
 
     var key: Key { Key(computer: computer, workspace: act.workspace, object: object) }
 
-    /// Every field that this one changes was changed by `other` first, maybe on another screen, whose `seen` has other marks.
-    func stands(on other: QueuedAction) -> Bool {
-        act.seen != nil && !changes.isEmpty && changes.allSatisfy { change in other.changes.contains { $0.field == change.field && $0.mine == change.base } }
-    }
-
-    /// `seen` after another action landed, sent with `old` and answered with `new`. A mark per field (`f1:title=…;status=…`) is replaced where both
-    /// saw the same value, or where this one changes what the other wrote. The rest stay: they say what this screen showed.
-    func marks(after old: String, now new: String) -> String {
-        guard let own = act.seen, own != old, let mine = SeenMarks(own), let sent = SeenMarks(old), let now = SeenMarks(new) else { return new }
-        let changed = Set(changes.map(\.field))
-        return SeenMarks(fields: mine.fields.map { field, mark in
-            (field, changed.contains(field) || sent[field] == mark ? now[field] ?? mark : mark)
-        }).text
-    }
-
     public var canUndo: Bool {
         tries == 0 && !state.isFinal
     }
@@ -260,43 +202,15 @@ extension QueuedAction {
     public var needsAnswer: Bool {
         state.isFinal || state == .asks
     }
-
-    /// A form sends all its fields: one that the person did not change must not put an older value back.
-    mutating func takeUntouched(_ current: [String: JSONValue]) {
-        guard case .object(var fields) = act.value else { return }
-        let mine = Set(changes.map(\.field))
-        for (field, value) in current where fields[field] != nil && !mine.contains(field) { fields[field] = value }
-        act.value = .object(fields)
-    }
-
-    mutating func learn(_ current: JSONValue) {
-        for index in changes.indices {
-            if let theirs = current[changes[index].field] { changes[index].theirs = theirs }
-        }
-    }
-}
-
-private struct SeenMarks {
-    private static let prefix = "f1:"
-
-    var fields: [(String, String)]
-
-    init(fields: [(String, String)]) { self.fields = fields }
-
-    init?(_ seen: String) {
-        guard seen.hasPrefix(Self.prefix) else { return nil }
-        fields = seen.dropFirst(Self.prefix.count).split(separator: ";").compactMap { part in
-            let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
-            return pair.count == 2 ? (pair[0], pair[1]) : nil
-        }
-    }
-
-    subscript(field: String) -> String? { fields.first { $0.0 == field }?.1 }
-
-    var text: String { Self.prefix + fields.map { "\($0.0)=\($0.1)" }.joined(separator: ";") }
 }
 
 extension ScreenActed {
+    // Another device started this report. The server consumed none of our draft.
+    func existingSession(for act: ScreenAct) -> Bool {
+        ok && act.route == "agents.new" && act.action == "continue" && current?["existing"]?.boolValue == true
+    }
+
+
     static func refusal(_ code: String, _ message: String) -> ScreenActed {
         ScreenActed(ok: false, code: code, message: message)
     }
@@ -304,6 +218,18 @@ extension ScreenActed {
 
 extension ActionDraft {
     func returned(to present: JSONValue?) throws -> JSONValue {
+        // A different block may have been edited or queued since this comment left.
+        let before = LocalState(draft: value)
+        let remaining = LocalState(draft: left ?? .null)
+        let sent = before.fields.filter { remaining.fields[$0.key] == nil }
+        if sent.count == 1, let (key, event) = sent.first, key.contains(DocumentEdit.separator),
+           let group = before.bases.first(where: { $0.value.fields[key] != nil })?.key,
+           DocumentEdit(group, event.stringValue)?.key == key {
+            var current = LocalState(draft: present ?? .null)
+            guard current.fields[key] == nil || current.fields[key] == event else { throw OutboxError.newerDraft(ref) }
+            current.type(key, event, over: before.base(of: key), in: group, seen: before.bases[group]?.seen ?? [:])
+            return current.draft ?? value
+        }
         guard let present, present != left else { return value }
         guard case .object(let mine) = value, case .object(let now) = present else { throw OutboxError.newerDraft(ref) }
         let taken = mine.filter { left?[$0.key] != $0.value }

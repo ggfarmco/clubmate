@@ -3,6 +3,10 @@ import SwiftUI
 import ClubmateClient
 import CompanionKit
 
+extension EnvironmentValues {
+    @Entry var alignQueueUndoAtTop = false
+}
+
 struct QueueButton: Identifiable {
     let title: String
     var isQuiet = false
@@ -14,6 +18,7 @@ struct QueueButton: Identifiable {
 
 /// One entry of the queue or of "Before the update": a lone Undo stands at the end of the row, other buttons under the text.
 struct QueueRowLayout: View {
+    @Environment(\.alignQueueUndoAtTop) private var topUndo
     let icon: String
     var ink = Color.captionInk
     let title: String
@@ -24,7 +29,7 @@ struct QueueRowLayout: View {
     let buttons: [QueueButton]
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: topUndo ? .top : .center, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: icon)
                     .foregroundStyle(ink)
@@ -99,14 +104,14 @@ struct QueueEntryRow: View {
     private var online: Bool { host.computers[entry.computer]?.status.state == .online }
 
     var body: some View {
-        let question = asked.flatMap { OutboxWords.question(entry, before: $0, computer: computer) }
+        let question = asked.flatMap { OutboxWords.question(entry, before: $0) }
         TimelineView(.periodic(from: .now, by: 10)) { time in
             let row = OutboxWords.row(entry, computer: computer, online: online, now: time.date)
-            QueueRowLayout(icon: icon(row), ink: ink(row), title: row.title, line: row.line, details: row.details, text: row.text, note: note, buttons: buttons(row))
+            QueueRowLayout(icon: icon(row), ink: ink(row), title: row.title, line: row.line, text: row.text, note: note, buttons: buttons(row))
         }
         .alert(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { asked = nil } }), presenting: question) { question in
             let answer = asked
-            Button(question.confirm, role: answer == .sendAgain ? nil : .destructive) { answer.map(run) }
+            Button(question.confirm, role: .destructive) { answer.map(run) }
             Button(question.cancel, role: .cancel) {}
         }
     }
@@ -126,7 +131,7 @@ struct QueueEntryRow: View {
 
     private func press(_ answer: OutboxAnswer) {
         if answer == .copy { return UIPasteboard.general.string = entry.typed }
-        if OutboxWords.question(entry, before: answer, computer: computer) != nil { asked = answer } else { run(answer) }
+        if OutboxWords.question(entry, before: answer) != nil { asked = answer } else { run(answer) }
     }
 
     private func run(_ answer: OutboxAnswer) {

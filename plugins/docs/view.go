@@ -17,6 +17,7 @@ type docView struct {
 	html   string
 	gone   bool
 	from   string
+	grants map[string]string
 }
 
 func (v docView) tree() sdui.Node {
@@ -32,6 +33,9 @@ func (v docView) tree() sdui.Node {
 	}
 	rev := int(crc32.ChecksumIEEE([]byte(v.html)) & 0x7fffffff)
 	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind, Offline: v.from != ""})
+	if len(v.grants) != 0 {
+		doc.Props["grants"] = v.grants
+	}
 	doc.On = map[string]sdui.Action{sdui.OnSelect: sdui.Event(actionOpenDoc), sdui.OnMenu: sdui.Event(actionOpenFile)}
 	return sdui.VStack(header, doc)
 }

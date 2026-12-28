@@ -51,6 +51,9 @@ func (a *app) askStartAside(ctx context.Context, s *session, request string, ev 
 		return err
 	}
 	rec := s.snapshot()
+	if goesTo(ctx, routeAside, sdui.Params{paramSession: rec.ID, "aside": aside.snapshot().ID}) {
+		return nil
+	}
 	a.setBeside(rec.Workspace, rec.ID, aside.snapshot().ID)
 	return nil
 }
@@ -126,7 +129,7 @@ func (a *app) askFirstTarget(parent *session, an asideAnchor) (askTarget, bool) 
 	return askTarget{Value: sendComment, Label: fmt.Sprintf(askSendBackComment, an.Label)}, true
 }
 
-func (a *app) askSendBack(parent *session, an asideAnchor, to, text string) error {
+func (a *app) askSendBack(parent *session, an asideAnchor, to, text, key string) error {
 	d, err := parent.askSnapshot(an.AskDoc)
 	if err != nil {
 		return err
@@ -137,13 +140,13 @@ func (a *app) askSendBack(parent *session, an asideAnchor, to, text string) erro
 	first, _ := a.askFirstTarget(parent, an)
 	switch {
 	case to == sendDocNote:
-		return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpDocNote, Text: text, Add: true})
+		return parent.askLog(an.AskDoc, askdoc.Event{Key: key, Op: askdoc.OpDocNote, Text: text, Add: true})
 	case to != first.Value:
 		return errAskAsideTo
 	case to == sendNote:
-		return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpNote, Q: an.AskQ, Text: text, Add: true})
+		return parent.askLog(an.AskDoc, askdoc.Event{Key: key, Op: askdoc.OpNote, Q: an.AskQ, Text: text, Add: true})
 	}
-	return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpComment, B: an.Block, Text: text, Add: true})
+	return parent.askLog(an.AskDoc, askdoc.Event{Key: key, Op: askdoc.OpComment, B: an.Block, Text: text, Add: true})
 }
 
 func (a *app) askPrefill(parent *session, an asideAnchor, label, note string) error {

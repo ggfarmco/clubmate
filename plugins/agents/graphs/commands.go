@@ -362,7 +362,7 @@ func (a *app) stopRun(ctx context.Context, cmd pluginsdk.CommandRun, forget bool
 		return nil, nil
 	}
 	delete(a.runs, r.ID)
-	delete(a.stepSel, r.ID)
+
 	a.touch(r.Workspace)
 	a.removeOutput(r.ID)
 	a.unstore(live)
@@ -511,15 +511,6 @@ func (a *app) reveal(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	if _, err := a.lookup(cmd.WorkspaceID, args.ID); err != nil {
 		return err
 	}
-	if cmd.Viewer != "" {
-		return nil
-	}
-	if err := a.host.StorageSet(ctx, selectedPrefix+cmd.WorkspaceID, args.ID); err != nil {
-		return err
-	}
-	a.unfoldRunsFor(cmd.WorkspaceID, args.ID)
-	a.invalidate(cmd.WorkspaceID)
-	a.flush(ctx)
 	return a.showRun(ctx, cmd.WorkspaceID, args.ID)
 }
 

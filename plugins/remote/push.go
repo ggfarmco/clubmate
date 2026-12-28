@@ -164,6 +164,8 @@ type alertBody struct {
 	Request   string   `json:"request,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
+	// Place is the route that a press opens; a store build reads session and open.
+	Place *contract.Place `json:"place,omitempty"`
 }
 
 type alertAPS struct {
@@ -262,9 +264,7 @@ func (s *server) pushCommand(ctx context.Context, workspace string, enabled bool
 		s.quiet.hold(ctx, n, false)
 		return pushResult{Summary: summaryHere}, nil
 	case n.ID != "" && !slices.Contains(needsInputKinds, n.Kind) && s.presentNow(false):
-		if !s.hub.inUse(s.now(), false) {
-			s.quiet.hold(ctx, n, false)
-		}
+		s.quiet.hold(ctx, n, false)
 		return pushResult{Summary: summaryHere}, nil
 	}
 	here := s.quietHere(ctx, n)
@@ -303,6 +303,7 @@ func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayloa
 			Kind:      n.Kind,
 			Request:   n.Request,
 			Open:      n.Open,
+			Place:     placeOf(workspace, n),
 		})
 	}
 	body, err := alertOf(n.Message)
@@ -402,43 +403,61 @@ func (s *server) pushAll(ctx context.Context, p relayPush) []devicePush {
 		if d.PushToken == "" {
 			continue
 		}
-		r := devicePush{Device: d.ID, Name: d.Name}
-		if !p.anyStream && s.hub.hears(d.ID) {
-			r.Outcome = outcomeStreamOpen
-			out = append(out, r)
+		// A line carries no word about an answered request, so the phone gets that push also while it is in front.
+		if !p.anyStream && p.pushType != apns.TypeBackground && s.hub.hears(d.ID) {
+			s.pushUnlessHeard(d, p, s.hub.now())
+			out = append(out, devicePush{Device: d.ID, Name: d.Name, Outcome: outcomeStreamOpen})
 			continue
 		}
-		s.pushed.add(d.ID, p.notification)
-		sent := p
-		if p.opens != nil && d.App.has(featureOpensPages) {
-			sent.payload = p.opens
-		}
-		reply, err := s.sendPush(ctx, d, sent)
-		if err != nil || reply.Status != http.StatusOK {
-			s.pushed.forget(d.ID, p.notification)
-		}
-		switch {
-		case err != nil:
-			logEvent("push", "device", logID(d.ID), "status", "error")
-		case reply.Status != http.StatusOK:
-			logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status), "reason", reply.Reason)
-		default:
-			logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status))
-		}
-		switch {
-		case err != nil:
-			r.Outcome, r.err = outcomeUnreachable, err
-		case reply.GoneToken():
-			r.Outcome = replyWords(reply) + outcomeTokenDropped
-			if err := s.devices.dropPush(ctx, d.PushToken); err != nil {
-				logf("drop push token of %s: %v", d.ID, err)
-			}
-		default:
-			r.Outcome = replyWords(reply)
-		}
-		out = append(out, r)
+		out = append(out, s.pushTo(ctx, d, p))
 	}
 	return out
+}
+
+// pushUnlessHeard sends the push later when the line in front turns out to be cut: the phone says something every 5 s.
+func (s *server) pushUnlessHeard(d device, p relayPush, at time.Time) {
+	time.AfterFunc(cmp.Or(s.lineWait, lineQuiet), func() {
+		now, paired := s.devices.byID(d.ID)
+		if s.hub.heardSince(d.ID, at) || !paired || now.PushToken == "" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), pushTimeout)
+		defer cancel()
+		s.pushTo(ctx, now, p)
+	})
+}
+
+func (s *server) pushTo(ctx context.Context, d device, p relayPush) devicePush {
+	r := devicePush{Device: d.ID, Name: d.Name}
+	s.pushed.add(d.ID, p.notification)
+	sent := p
+	if p.opens != nil && d.opensPages() {
+		sent.payload = p.opens
+	}
+	reply, err := s.sendPush(ctx, d, sent)
+	if err != nil || reply.Status != http.StatusOK {
+		s.pushed.forget(d.ID, p.notification)
+	}
+	switch {
+	case err != nil:
+		logEvent("push", "device", logID(d.ID), "status", "error")
+	case reply.Status != http.StatusOK:
+		logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status), "reason", reply.Reason)
+	default:
+		logEvent("push", "device", logID(d.ID), "status", strconv.Itoa(reply.Status))
+	}
+	switch {
+	case err != nil:
+		r.Outcome, r.err = outcomeUnreachable, err
+	case reply.GoneToken():
+		r.Outcome = replyWords(reply) + outcomeTokenDropped
+		if err := s.devices.dropPush(ctx, d.PushToken); err != nil {
+			logf("drop push token of %s: %v", d.ID, err)
+		}
+	default:
+		r.Outcome = replyWords(reply)
+	}
+	return r
 }
 
 func (s *server) replayed(ctx context.Context, device string, ev pluginsdk.Event) pluginsdk.Event {

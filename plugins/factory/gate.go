@@ -44,6 +44,7 @@ var (
 )
 
 type gateAnswerArgs struct {
+	Seen    string `json:"seen,omitempty"`
 	Card    string `json:"card"`
 	Request string `json:"request,omitempty"`
 	Verdict string `json:"verdict"`
@@ -151,6 +152,9 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			if err != nil {
 				return Request{}, err
 			}
+			if args.Seen != "" && args.Seen != gateStamp(b, c, r, a.endOf(ws, b, c).mark()) {
+				return Request{}, errGateChanged
+			}
 			return r, takeNote(&r, args.NoteRev)
 		}
 		if r, ok := a.openGateOf(ws, c); ok {
@@ -159,7 +163,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return Request{}, errNoOpenGate
 	}
 	if args.Verdict == answerAsk {
-		return a.ask(ctx, ws, args.Card, pick, args.Notes, args.Run)
+		return a.ask(ctx, ws, args.Card, madeBy(entryPrefix, cmd), pick, args.Notes, args.Run)
 	}
 	verdict := func(r Request) Verdict {
 		v := Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: userLocal, At: a.now()}
@@ -168,7 +172,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		}
 		return v
 	}
-	reply, err := a.settle(ctx, ws, args.Card, func(c Card) (Request, error) {
+	reply, err := a.settle(ctx, ws, args.Card, actOf(cmd), func(c Card) (Request, error) {
 		r, err := pick(c)
 		if errors.Is(err, errRequestDecided) && a.answeredSo(ws, args) {
 			return Request{}, errSameAnswer
@@ -254,7 +258,7 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if first.Kind == requestQuestion {
 		return a.answerQuestion(ctx, ws, first, pick, verdict, args.Notes)
 	}
-	return a.settle(ctx, ws, first.Card, pick, verdict)
+	return a.settle(ctx, ws, first.Card, actOf(cmd), pick, verdict)
 }
 
 func (a *app) runOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string, bool) {
@@ -268,11 +272,14 @@ func (a *app) runOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string
 	return run, ok
 }
 
-func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), verdict func(Request) Verdict) (gateReply, error) {
+func (a *app) settle(ctx context.Context, ws, cardID, act string, pick func(Card) (Request, error), verdict func(Request) Verdict) (gateReply, error) {
 	var entries []Entry
 	var decided Request
 	var opened *Request
 	kept := false
+	if reply, ok, err := a.settledBefore(ctx, ws, cardID, act); ok {
+		return reply, err
+	}
 	if err := a.tl.load(ctx, ws, cardID); err != nil {
 		return gateReply{}, err
 	}
@@ -287,6 +294,9 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	}
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
 		opened, kept = nil, false
+		if c.acts.state(act) != "" {
+			return errActTwice
+		}
 		r, err := pick(*c)
 		if err != nil {
 			return err
@@ -305,6 +315,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 			kept = !l.ByUser
 			a.bind(ws, b, c)
 		}
+		c.acts, entries = c.acts.start(act, entries, a.now())
 		r.Read = r.Read || kept
 		if r.Kind == requestGate && r.Step == docsOf {
 			r.Docs = docs
@@ -323,6 +334,10 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 		}
 		return nil
 	})
+	if errors.Is(err, errActTwice) {
+		reply, _, err := a.settledBefore(ctx, ws, cardID, act)
+		return reply, err
+	}
 	if err != nil {
 		return gateReply{}, err
 	}
@@ -330,6 +345,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	if err != nil {
 		return gateReply{}, err
 	}
+	a.actDone(ctx, ws, c.ID, act)
 	if kept {
 		return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, a.tellReturned(ctx, ws, c, *opened, markOnlyYouOpen)
 	}
@@ -341,10 +357,31 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, nil
 }
 
-func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), notes, run string) (gateReply, error) {
+func (a *app) settledBefore(ctx context.Context, ws, card, act string) (gateReply, bool, error) {
+	c, entries, ok, err := a.repeated(ctx, ws, card, act)
+	if !ok || err != nil {
+		return gateReply{}, ok, err
+	}
+	reply := gateReply{Card: a.withColumn(ws, c), Entries: entries}
+	for _, r := range a.store.requestsOf(ws, card) {
+		if len(entries) > 0 && r.Verdict != nil && r.Step == entries[0].Step {
+			reply.Request = r
+		}
+	}
+	return reply, true, nil
+}
+
+func (a *app) ask(ctx context.Context, ws, cardID, post string, pick func(Card) (Request, error), notes, run string) (gateReply, error) {
 	c, ok := a.store.card(ws, cardID)
 	if !ok {
 		return gateReply{}, errCardNotFound
+	}
+	if old, ok, err := a.postedBefore(ctx, ws, c, post, post); ok {
+		if err != nil {
+			return gateReply{}, err
+		}
+		r, _ := a.waitingGate(ws, c)
+		return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{old.Entry}}, nil
 	}
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
@@ -354,10 +391,11 @@ func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Reque
 	if err != nil {
 		return gateReply{}, err
 	}
-	reply, err := a.postAtGate(ctx, ws, c, b, r, notes, run, true)
+	reply, err := a.postAtGate(ctx, ws, c, b, r, Entry{ID: post, Text: notes}, run, true)
 	if err != nil {
 		return gateReply{}, err
 	}
+	a.actDone(ctx, ws, cardID, post)
 	c, _ = a.store.card(ws, cardID)
 	r, _ = a.store.request(ws, r.ID)
 	return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{reply.Entry}}, nil

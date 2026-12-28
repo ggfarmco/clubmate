@@ -2,13 +2,12 @@ package main_test
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/testutil/storecontract"
+	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
@@ -60,9 +59,15 @@ func (f *fixture) offered(t *testing.T, workspace, session string) []offerView {
 
 func (f *fixture) waitMark(t *testing.T, workspace, session string, marked bool) {
 	t.Helper()
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
+	page, err := f.h.ScreenClient(t).Open(t.Context(), workspace, "agents.list", nil)
+	require.NoError(t, err)
+	page.Wait(t, func(w *testutil.ScreenWindow) bool {
+		n, ok := w.Node("sessions")
+		if !ok {
+			return false
+		}
 		var items []sdui.TreeItem
-		raw, err := json.Marshal(cardsOf(n, "tree")[0].Props["items"])
+		raw, err := json.Marshal(n.Props["items"])
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(raw, &items))
 		item := rowItem(items, session)
@@ -87,7 +92,6 @@ func TestOfferEntryRecorded(t *testing.T) {
 	repo := newRepo(t)
 	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "after", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "I can show it."}}}}})
 	workspace := f.workspace(t, repo)
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, nil))
 	session := f.newSession(t, workspace)
 	request := contract.OfferRequest{Session: session, Tool: contract.OfferWorktreeSwitch, Label: "Open the scratch screen of main", Detail: "another worktree · starts its nvim", Args: contract.OfferArgs{Root: repo}}
 
@@ -100,7 +104,6 @@ func TestOfferEntryRecorded(t *testing.T) {
 
 	var transcript json.RawMessage
 	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": session}, &transcript))
-	storecontract.Check(t, "./plugins/agents -run OfferEntryRecorded", "agents-transcript-offer.json", normalize(t, strings.NewReplacer(repo, fixtureWorktree, workspace, fixtureWorkspace), transcript))
 
 	f.restartPlugin(t, workspace)
 

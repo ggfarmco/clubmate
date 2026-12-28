@@ -95,8 +95,12 @@ func resultPage(sc screen) sdui.Node {
 	rec := sc.View.Session
 	v, _ := sc.Result.view(rec.ID)
 	v.More = sc.Expanded[resultMore]
+	body := v.nodes()
+	if sc.Live != nil {
+		body = liveNodes(v)
+	}
 	show := sdui.WithDetail(foldButton(v.id("show"), showTranscript, "chevron.right", actResultShow), plural(sc.Result.Turns, "1 turn", strconv.Itoa(sc.Result.Turns)+" turns"))
-	nodes := append([]sdui.Node{show, sdui.StyledText(cmp.Or(rec.Title, "New session"), sdui.StyleHeading)}, v.nodes()...)
+	nodes := append([]sdui.Node{show, sdui.StyledText(cmp.Or(rec.Title, "New session"), sdui.StyleHeading)}, body...)
 	if len(sc.Open.Items) > 0 {
 		for _, en := range sc.View.Entries {
 			if en.Kind != entryOpenItems || en.ID != sc.Open.Entry {
@@ -119,7 +123,12 @@ func resultPage(sc screen) sdui.Node {
 	if n, ok := v.shots(); ok {
 		nodes = append(nodes, n)
 	}
-	page := sdui.WithTop(sdui.WithFold(sdui.Transcript(rec.ID+"/"+resultPageNode, nodes...), actResultFold, foldShortcut))
+	list := sdui.WithTop(sdui.Transcript(rec.ID+"/"+resultPageNode, nodes...))
+	if sc.Live != nil {
+		list.Props["foldShortcut"] = foldShortcut
+		return list
+	}
+	page := sdui.WithFold(list, actResultFold, foldShortcut)
 	if sc.Anchor == openKeysID(rec.ID) || sc.Anchor == reposKeysID(rec.ID) {
 		return sdui.WithAnchorRev(sdui.WithAnchor(page, sc.Anchor), sc.AnchorRev)
 	}
@@ -132,6 +141,10 @@ func resultParts(sc screen) map[int]resultPart {
 	for i, r := range ended {
 		v := resultView{Session: sc.View.Session.ID, Result: r}
 		current := sc.Result.Last && i == len(ended)-1
+		if sc.Live != nil {
+			parts[r.Turn] = resultPart{body: []sdui.Node{liveResult(sc, v, current)}}
+			continue
+		}
 		key := resultPrefix + strconv.Itoa(r.Turn)
 		var part resultPart
 		switch {
@@ -146,7 +159,6 @@ func resultParts(sc screen) map[int]resultPart {
 		if n, ok := v.shots(); ok && (current || sc.Expanded[key]) {
 			part.last = []sdui.Node{n}
 		}
-		slices.Reverse(part.body)
 		parts[r.Turn] = part
 	}
 	return parts

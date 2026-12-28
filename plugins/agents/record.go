@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/agentsapi"
@@ -106,7 +109,8 @@ type originSection struct {
 }
 
 type startSection struct {
-	Making *worktreeNewArgs `json:"making,omitempty"`
+	ClientStart *startIdentity   `json:"clientStart,omitempty"`
+	Making      *worktreeNewArgs `json:"making,omitempty"`
 
 	DisallowedTools []string       `json:"disallowedTools,omitempty"`
 	SystemPrompt    string         `json:"systemPrompt,omitempty"`
@@ -135,6 +139,12 @@ type turnQueueSection struct {
 	LimitWait    *limitWait       `json:"limitWait,omitempty"`
 	Elsewhere    bool             `json:"elsewhere,omitempty"`
 	unsaved      bool
+
+	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
+	Applied       []pluginsdk.Applied `json:"applied,omitempty"`
+	Returned      []sdui.Returned     `json:"returned,omitempty"`
+	ComposerDraft *composerDraft      `json:"composerDraft,omitempty"`
+	DraftRev      int64               `json:"draftRev,omitempty"`
 }
 
 type landingSection struct {
@@ -191,17 +201,14 @@ type askDocsSection struct {
 	AskHoldUntil time.Time  `json:"askHoldUntil,omitzero"`
 	AskPress     *askPress  `json:"askPress,omitempty"`
 	GatedDocs    []gatedDoc `json:"gatedDocs,omitempty"`
-	OpenOnSelect []gatedDoc `json:"openOnSelect,omitempty"`
-	DocsLater    *docsLater `json:"docsLater,omitempty"`
+	UnreadDocs   []gatedDoc `json:"unreadDocs,omitempty"`
 	DocIndex     *docIndex  `json:"docIndex,omitempty"`
 }
 
 type sideTalksSection struct {
-	Aside         *asideInfo   `json:"asideInfo,omitempty"`
-	Discuss       *discussInfo `json:"discuss,omitempty"`
-	talk          *agentsapi.CardDiscussion
-	ComposerDraft *composerDraft `json:"composerDraft,omitempty"`
-	DraftRev      int64          `json:"draftRev,omitempty"`
+	Aside   *asideInfo   `json:"asideInfo,omitempty"`
+	Discuss *discussInfo `json:"discuss,omitempty"`
+	talk    *agentsapi.CardDiscussion
 }
 
 type taskLinksSection struct {
@@ -233,12 +240,15 @@ type slotsSection struct {
 }
 
 type transcriptSection struct {
-	HasResult  bool        `json:"hasResult,omitempty"`
-	ResultFold *resultFold `json:"resultFold,omitempty"`
+	HasResult bool `json:"hasResult,omitempty"`
 }
 
 type sessionInfo struct {
 	*record
+	Unsure          *struct{}                 `json:"unsure,omitempty"`
+	Applied         *struct{}                 `json:"applied,omitempty"`
+	Returned        *struct{}                 `json:"returned,omitempty"`
+	ComposerDraft   *composerDraft            `json:"composerDraft,omitempty"`
 	LastEnd         *turnMark                 `json:"lastEnd,omitempty"`
 	AgentLabel      string                    `json:"agentLabel,omitempty"`
 	AgentWords      string                    `json:"agentWords,omitempty"`
@@ -381,6 +391,25 @@ type sessionStore interface {
 	StorageDelete(ctx context.Context, key string) error
 }
 
+// Unread reports belong to the session. A previous client also kept the
+// order in which it wanted to open them. Only import the unread reports.
+type savedRecord struct {
+	record
+	Open  []gatedDoc `json:"openOnSelect"`
+	Later struct {
+		Docs []gatedDoc `json:"docs"`
+	} `json:"docsLater"`
+}
+
+func (r savedRecord) current() record {
+	for _, d := range append(r.Open, r.Later.Docs...) {
+		if !slices.ContainsFunc(r.UnreadDocs, func(other gatedDoc) bool { return sameDoc(d, other) }) {
+			r.UnreadDocs = append(r.UnreadDocs, d)
+		}
+	}
+	return r.record
+}
+
 func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	keys, err := kv.StorageList(ctx, sessionKey)
 	if err != nil {
@@ -390,10 +419,11 @@ func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	latest := map[string]record{}
 	legacy := map[string]string{}
 	for _, k := range keys {
-		var rec record
-		if found, err := kv.StorageGet(ctx, k, &rec); err != nil || !found || !agentsapi.Valid(rec.ID) {
+		var stored savedRecord
+		if found, err := kv.StorageGet(ctx, k, &stored); err != nil || !found || !agentsapi.Valid(stored.ID) {
 			continue
 		}
+		rec := stored.current()
 		if !strings.Contains(strings.TrimPrefix(k, sessionKey), "/") {
 			legacy[rec.ID] = k
 		}
@@ -441,7 +471,7 @@ func (r record) forWire() record {
 }
 
 func (r record) hideStart() record {
-	r.BacklogTask, r.Making = 0, nil
+	r.BacklogTask, r.Making, r.ClientStart = 0, nil, nil
 	return r
 }
 

@@ -134,6 +134,10 @@ func (r rowTools) liveTerminals(root string) []string {
 	return out
 }
 
+var folderMenuActions = []string{
+	folderNvim, folderTerminal, folderTerminals, folderNewSession, folderReveal, folderCleanUp, folderAddRepos, folderRemove,
+}
+
 func (r rowTools) menu(root string) []sdui.MenuEntry {
 	nvim := startNvimWord
 	if r.nvimRuns(root) {
@@ -204,6 +208,9 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case folderTerminals:
 		return editorroot.OpenLocal(ctx, a.host, ev.WorkspaceID, terminalList, sdui.Params{"root": root})
 	case folderNewSession:
+		if goesTo(ctx, routeNew, sdui.Params{"root": root}) {
+			return nil
+		}
 		a.openPicker(ev.WorkspaceID, root)
 		return nil
 	case folderReveal:
@@ -222,6 +229,9 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.openCleanupSheet(ctx, ev.WorkspaceID, folder)
 	case folderAddRepos:
 		if folder, ok := folderIn(w, root); ok {
+			if goesTo(ctx, routeRepos, sdui.Params{"request": folder}) {
+				return nil
+			}
 			a.openReposSheet(w, folder, false)
 		}
 		return nil
@@ -246,4 +256,56 @@ func owningFolder(ctx context.Context, folders []string, root string) string {
 		}
 	}
 	return ""
+}
+
+// Menu values are explicit row ids. A folder submenu on a session row
+// uses that session's worktree, even when another session is open.
+var listMenuActions = slices.Concat([]string{
+	actClose, actDelete, actArchive, actRestore, actHandoff, actShowSession, actStop,
+	actContext, actTimes, actOpenReview, actCloseReviews, actBackToCard, actAsideNext,
+	actNotifyAll, actNotifyNeeds, actNotifyMuted, actRemoveRun, actGateDelete,
+}, folderMenuActions)
+
+func (a listRoutes) menu(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	var zero sdui.Result
+	if !ownerDevice(ev.IsOwner(), ev.By.Person, ev.By.Device) {
+		return zero, errUserAction
+	}
+	id, err := treeItemID(ev)
+	if err != nil || id == "" {
+		return zero, pluginsdk.ErrGone
+	}
+	id = strings.TrimPrefix(id, mirrorPrefix)
+	if isFolderAction(ev.Action) {
+		w, err := a.host.GetWorkspace(ctx, ev.WorkspaceID)
+		if err != nil {
+			return zero, err
+		}
+		root, folder := strings.CutPrefix(id, groupPrefix)
+		if !folder {
+			s, err := a.chat.core.lookup(ev.WorkspaceID, id)
+			if err != nil {
+				return zero, pluginsdk.ErrGone
+			}
+			root = s.snapshot().Worktree
+		}
+		if _, ok := folderIn(w, root); !ok && !a.inFolders(ctx, w, root) {
+			return zero, errNoWorktree
+		}
+		id = groupPrefix + root
+	} else if ev.Action == actContext || ev.Action == actShowSession {
+		if _, err := a.chat.core.lookup(ev.WorkspaceID, id); err != nil {
+			return zero, pluginsdk.ErrGone
+		}
+		route := routeSession
+		if ev.Action == actContext {
+			route = routeContext
+		}
+		return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: route, Params: sdui.Params{paramSession: id}}}}, nil
+	}
+	ev.Value, _ = json.Marshal(id)
+	to := &navTo{}
+	reply, _, err := a.chat.core.press(context.WithValue(ctx, navKey{}, to), ev)
+	a.chat.core.kick(ev.WorkspaceID)
+	return sdui.Result{Value: reply, Nav: to.nav}, err
 }

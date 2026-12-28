@@ -97,6 +97,9 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		return newResult{}, err
 	}
 	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger, BacklogTask: args.Task, Job: args.job()}
+	if args.clientStart != nil {
+		rec.ClientStart = &args.clientStart.startIdentity
+	}
 	if args.gate != nil {
 		rec.GateFor, rec.DisallowedTools = args.gate, gateReviewerDenied
 	}
@@ -115,9 +118,6 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		if rec.pinnedMode() == "" {
 			return newResult{}, errDiscussAgent
 		}
-	}
-	if args.atSelected && args.Branch == "" {
-		root = a.selectedRoot(ctx, p, workspaceID, root)
 	}
 	root = cmp.Or(args.root, root)
 	var prec record
@@ -155,7 +155,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 			return newResult{}, err
 		}
 		ready = newSetup(plan)
-		if rec.BacklogTask != 0 {
+		if rec.durableStart() {
 			if err := (starts.Tree{Path: root, Branch: plan.Branch}).Free(); err != nil {
 				return newResult{}, err
 			}
@@ -200,14 +200,21 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if rec.discusses() {
 		rec.AFK = false
 	}
-	s, err := a.spawn(rec, promptArgs{Text: args.Prompt, From: from, Review: args.review}, ready)
+	first := promptArgs{Text: args.Prompt, From: from, Review: args.review}
+	if start := args.clientStart; start != nil {
+		first.User, first.ID, first.Lead, first.Attachments = true, start.Request, start.lead, start.attachments
+		if err := a.saveUploads(sid, first.Attachments); err != nil {
+			return newResult{}, err
+		}
+	}
+	s, err := a.spawn(rec, first, ready)
 	if ready != nil && s != nil && s.setup == ready && rec.Making == nil {
 		go a.createWorktree(s, ready)
 	}
 	if err != nil {
 		return newResult{}, err
 	}
-	if rec.BacklogTask != 0 {
+	if rec.durableStart() {
 		if _, err := a.saveStart(ctx, s); err != nil {
 			return newResult{}, err
 		}
@@ -261,14 +268,6 @@ func workspaceRoot(ctx context.Context, h *pluginsdk.Host, workspaceID string) (
 	return p, root, err
 }
 
-func (a *app) selectedRoot(ctx context.Context, p pluginsdk.Workspace, workspaceID, home string) string {
-	worktree := a.selectedWorktree(ctx, workspaceID)
-	if worktree == "" || !a.inFolders(ctx, p, worktree) {
-		return home
-	}
-	return worktree
-}
-
 func (a *app) inFolders(ctx context.Context, p pluginsdk.Workspace, dir string) bool {
 	if _, err := os.Stat(dir); err != nil {
 		return false
@@ -300,7 +299,7 @@ func gitRoot(roots []string) (string, []string, error) {
 func (a *app) spawn(rec record, first promptArgs, ready *setup) (*session, error) {
 	a.spawnMu.Lock()
 	defer a.spawnMu.Unlock()
-	if rec.BacklogTask != 0 {
+	if rec.durableStart() {
 		if s := a.session(rec.ID); s != nil && s.snapshot().startOf(rec.Workspace, rec.BacklogTask) {
 			return s, nil
 		} else if s != nil {
@@ -320,7 +319,7 @@ func (a *app) spawn(rec record, first promptArgs, ready *setup) (*session, error
 		return nil, errFolderLeaving
 	}
 	s := a.createSession(rec, first, ready)
-	if first.Text == "" || rec.BacklogTask != 0 {
+	if first.Text == "" && len(first.Attachments) == 0 || rec.durableStart() {
 		return s, nil
 	}
 	return s, a.submit(s, nil)
@@ -391,11 +390,11 @@ func (a *app) canSpawnLocked(parent string) error {
 func (a *app) createSession(rec record, first promptArgs, ready *setup) *session {
 	now := time.Now().UTC()
 	rec.ID, rec.Status, rec.CreatedAt, rec.UpdatedAt = cmp.Or(rec.ID, id.New(agentsapi.IDPrefix)), statusIdle, now, now
-	if rec.BacklogTask != 0 {
+	if rec.durableStart() {
 		rec.holdUnsaved()
 	}
 	s := a.addSession(rec, true, ready)
-	if first.Text != "" {
+	if first.Text != "" || len(first.Attachments) > 0 {
 		s.masks.Wait()
 		surface := secretsapi.SurfaceTranscript
 		if first.From == "" {

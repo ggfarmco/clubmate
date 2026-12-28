@@ -159,12 +159,12 @@ struct TrailFeed: View {
     }
 
     private func listed(_ item: NeedsYouItem) -> Bool {
-        guard let connection = model.connection(item.computer), connection.state == .online else { return false }
+        guard let connection = model.connection(item.computer), connection.link.state == .online else { return false }
         return connection.workspaces.contains { $0.id == item.workspace.id }
     }
 
     private func word(_ item: NeedsYouItem) -> String {
-        item.row.flatMap { row in model.connection(item.computer)?.word(for: row) } ?? WaitingAnswer.here
+        item.row.flatMap { row in model.connection(item.computer)?.word(for: row, workspace: item.workspace.id) } ?? WaitingAnswer.here
     }
 }
 

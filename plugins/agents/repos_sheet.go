@@ -53,6 +53,7 @@ const (
 var errReposUser = errors.New("only the user adds repos from a folder")
 
 type reposSheet struct {
+	all       bool
 	folder    string
 	workspace string
 	found     gitapi.FoundRepos
@@ -350,10 +351,14 @@ func (s *reposSheet) listNode() sdui.Node {
 	head := sdui.WithGap(sdui.HStack(box, sdui.Spacer(), sdui.MutedText(reposOrder)), reposRowGap)
 	lines := []sdui.Node{head}
 	now := time.Now()
-	for _, r := range rows[:min(len(rows), reposShown)] {
+	limit := reposShown
+	if s.all {
+		limit = len(rows)
+	}
+	for _, r := range rows[:min(len(rows), limit)] {
 		lines = append(lines, s.rowNode(r, now))
 	}
-	if more := len(rows) - reposShown; more > 0 {
+	if more := len(rows) - limit; more > 0 {
 		lines = append(lines, sdui.MutedText(fmt.Sprintf(pickerMore, more)))
 	}
 	return sdui.WithGap(sdui.VStack(lines...), reposRowGap)

@@ -204,7 +204,11 @@
         "min": 0,
         "max": 0
       },
-      "interactive": true
+      "interactive": true,
+      "bind": {
+        "caption": "string",
+        "title": "string"
+      }
     },
     "choice": {
       "version": 1,
@@ -246,8 +250,10 @@
       "version": 1,
       "props": [
         "agent",
+        "agents",
         "attach",
         "attachments",
+        "blocked",
         "caption",
         "chip",
         "commands",
@@ -256,11 +262,18 @@
         "disabled",
         "docked",
         "draft",
+        "folders",
+        "from",
         "lead",
         "mode",
         "modes",
+        "note",
         "pickers",
         "placeholder",
+        "places",
+        "report",
+        "returned",
+        "root",
         "running",
         "sendLabel",
         "steers",
@@ -275,6 +288,7 @@
       "bind": {
         "caption": "string",
         "disabled": "bool",
+        "note": "string",
         "placeholder": "string"
       }
     },
@@ -340,7 +354,12 @@
           "stack"
         ]
       },
-      "interactive": true
+      "interactive": true,
+      "bind": {
+        "error": "string",
+        "title": "string",
+        "tone": "string"
+      }
     },
     "diffLines": {
       "version": 1,
@@ -372,6 +391,7 @@
         "anchorRev",
         "ask",
         "column",
+        "grants",
         "html",
         "kind",
         "offline",
@@ -458,6 +478,7 @@
         "needsAny",
         "needsEdit",
         "pinned",
+        "returned",
         "sheet"
       ],
       "children": {
@@ -501,7 +522,6 @@
         "details",
         "error",
         "field",
-        "fields",
         "icon",
         "inline",
         "keys",
@@ -624,6 +644,8 @@
       "version": 1,
       "props": [
         "action",
+        "activity",
+        "anchors",
         "create",
         "cursorIdle",
         "filter",
@@ -634,7 +656,9 @@
         "keyCursor",
         "lead",
         "marked",
+        "materials",
         "more",
+        "notices",
         "phoneItems",
         "pickLocal",
         "query",
@@ -753,7 +777,12 @@
         "min": 0,
         "max": 0
       },
-      "interactive": true
+      "interactive": true,
+      "bind": {
+        "note": "string",
+        "selected": "string",
+        "title": "string"
+      }
     },
     "permissionCard": {
       "version": 1,
@@ -965,7 +994,10 @@
         "min": 0,
         "max": 0
       },
-      "interactive": true
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
     },
     "runstrip": {
       "version": 1,
@@ -990,6 +1022,20 @@
       "bind": {
         "selected": "string",
         "title": "string"
+      }
+    },
+    "screen": {
+      "version": 1,
+      "props": [
+        "params",
+        "route"
+      ],
+      "required": [
+        "route"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
       }
     },
     "scroll": {
@@ -1034,6 +1080,8 @@
         "icon",
         "note",
         "noteTone",
+        "plan",
+        "seen",
         "title",
         "tone"
       ],
@@ -1142,6 +1190,7 @@
     "surface": {
       "version": 1,
       "props": [
+        "file",
         "sessionId"
       ],
       "required": [
@@ -1274,7 +1323,11 @@
         "min": 0,
         "max": 0
       },
-      "interactive": true
+      "interactive": true,
+      "bind": {
+        "note": "string",
+        "title": "string"
+      }
     },
     "timedays": {
       "version": 1,
@@ -1304,7 +1357,10 @@
           "table"
         ]
       },
-      "interactive": true
+      "interactive": true,
+      "bind": {
+        "title": "string"
+      }
     },
     "toggle": {
       "version": 1,
@@ -1422,19 +1478,23 @@
       "version": 1,
       "props": [
         "action",
+        "continuedIn",
+        "continues",
         "dock",
         "hasAfter",
         "hasBefore",
+        "historyMenus",
         "hold",
         "inboxCap",
         "items",
-        "labelField",
-        "looks",
         "more",
         "pageKeys",
+        "phoneDock",
+        "phoneGroups",
         "pickLocal",
         "roots",
         "rowMenu",
+        "runs",
         "selected",
         "selectedIn",
         "submenus",

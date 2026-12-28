@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
 	"clubmate/plugins/internal/claudecli"
 )
 
 const (
-	fieldPrefix  = "f/"
 	fEvent       = "event"
 	fMatcher     = "matcher"
 	fDoes        = "does"
@@ -29,6 +29,12 @@ const (
 	scriptLines  = 8
 	textLines    = 4
 	previewLines = 24
+
+	stateNoMatcher = "noMatcher"
+	stateSecret    = "secretEvents"
+
+	isScript = "field('" + fDoes + "') == '" + kindScript + "' || field('" + fEvent + "') == '" + eventSecretAsked + "'"
+	isAction = "field('" + fDoes + "') == '" + kindAction + "' && field('" + fEvent + "') != '" + eventSecretAsked + "'"
 )
 
 var (
@@ -37,95 +43,87 @@ var (
 	errNoScript  = errors.New("type a script")
 	errNoAction  = errors.New("type the text of the action")
 	errTimeout   = errors.New("timeout: type a number of seconds, or leave it empty")
+	errNoEvent   = errors.New("event: pick an event of the list")
 )
 
-type formDraft struct {
-	Replace string
-	Group   string
-	Values  map[string]string
-	Err     string
-	Orig    *Row
+type form struct {
+	reply ListReply
+	event EventRow
+	row   *Row
 }
 
-func fieldID(key string) string { return fieldPrefix + key }
+func formOf(reply ListReply, params sdui.Params) (form, error) {
+	if id := params[paramHook]; id != "" {
+		ev, row, ok := findRow(reply, id)
+		switch {
+		case !ok:
+			return form{}, errHookGone
+		case !row.On && row.Kind != kindAction && row.Source != sourceMac:
+			return form{}, errTurnOnFirst
+		case readOnly(row) || !row.Editable:
+			return form{}, errNotEditable
+		}
+		return form{reply: reply, event: ev, row: &row}, nil
+	}
+	ev, ok := findEvent(reply, cmp.Or(params[paramEvent], pickedEvent(reply, ""), defaultEvent))
+	if !ok {
+		return form{}, pluginsdk.ErrGone
+	}
+	return form{reply: reply, event: ev}, nil
+}
 
-func newDraft(reply ListReply, ev EventRow) *formDraft {
-	d := &formDraft{Group: ev.Group, Values: map[string]string{fEvent: ev.ID}}
+func formValues(ev EventRow, r *Row) map[string]string {
+	values := map[string]string{fEvent: ev.ID, fText: ""}
 	if ev.Group == groupClubmate {
-		d.Values[fDoes] = kindScript
-		d.Values[fAction] = actionPrompt
-		return d
+		values[fDoes], values[fAction], values[fSession] = kindScript, actionPrompt, ""
+		if r != nil {
+			values[fText], values[fDoes], values[fAction], values[fSession] = r.Text, r.Kind, cmp.Or(r.Action, actionPrompt), r.Session
+		}
+		return values
 	}
-	d.Values[fDoes] = claudehooks.KindCommand
-	d.Values[fSaveTo] = string(claudehooks.SourceUser)
-	return d
-}
-
-func editDraft(ev EventRow, r Row) *formDraft {
-	d := &formDraft{Replace: r.ID, Group: ev.Group, Orig: &r, Values: map[string]string{fEvent: ev.ID, fText: r.Text}}
-	if ev.Group == groupClubmate {
-		d.Values[fDoes] = r.Kind
-		d.Values[fAction] = cmp.Or(r.Action, actionPrompt)
-		d.Values[fSession] = r.Session
-		return d
-	}
-	d.Values[fMatcher] = r.Matcher
-	d.Values[fDoes] = r.Kind
-	d.Values[fSaveTo] = r.Source
-	if r.Timeout > 0 {
-		d.Values[fTimeout] = strconv.Itoa(r.Timeout)
-	}
-	return d
-}
-
-func (d *formDraft) apply(values map[string]any) {
-	for key, v := range values {
-		if s, ok := v.(string); ok {
-			d.Values[strings.TrimPrefix(key, fieldPrefix)] = s
+	values[fDoes], values[fSaveTo], values[fMatcher], values[fTimeout] = claudehooks.KindCommand, string(claudehooks.SourceUser), "", ""
+	if r != nil {
+		values[fText], values[fDoes], values[fSaveTo], values[fMatcher] = r.Text, r.Kind, r.Source, r.Matcher
+		if r.Timeout > 0 {
+			values[fTimeout] = strconv.Itoa(r.Timeout)
 		}
 	}
+	return values
 }
 
-func (d *formDraft) editing() bool { return d.Replace != "" }
-
-func (d *formDraft) event() string { return d.Values[fEvent] }
-
-func (d *formDraft) title() string {
-	if d.editing() {
+func (f form) title() string {
+	if f.row != nil {
 		return "Edit hook"
 	}
 	return "New hook"
 }
 
-func (d *formDraft) saveLabel() string {
-	if d.Group == groupClubmate {
-		return "Save"
-	}
-	return "Save to " + d.Values[fSaveTo]
-}
-
-func (d *formDraft) target(reply ListReply) string {
-	if d.Group == groupClubmate {
-		if d.Values[fDoes] == kindAction {
-			return "a trigger of this workspace"
+func (f form) state() map[string]sdui.StateDef {
+	secret, plain := []string{}, []string{}
+	for _, ev := range clubEvents {
+		if ev.secret {
+			secret = append(secret, ev.ID)
 		}
-		return "this Mac"
 	}
-	switch claudehooks.Source(d.Values[fSaveTo]) {
-	case claudehooks.SourceProject:
-		return filepath.Join(reply.Project, ".claude", "settings.json")
-	case claudehooks.SourceLocal:
-		return filepath.Join(reply.Project, ".claude", "settings.local.json")
+	for _, ev := range f.reply.Events {
+		if !ev.TakesMatcher {
+			plain = append(plain, ev.ID)
+		}
 	}
-	return filepath.Join(claudecli.ConfigDir(), "settings.json")
+	return map[string]sdui.StateDef{stateNoMatcher: {Type: "list", Default: plain}, stateSecret: {Type: "list", Default: secret}}
 }
 
 func labelled(label string, control sdui.Node) sdui.Node {
 	return sdui.HStack(sdui.MutedText(label), control)
 }
 
-func selectField(key string, options []sdui.Option, value string) sdui.Node {
-	return sdui.Select(fieldID(key), options, value)
+func bound(n sdui.Node, prop, expr string) sdui.Node {
+	bind := map[string]sdui.Expr{prop: sdui.Expr(expr)}
+	for name, e := range n.Bind {
+		bind[name] = e
+	}
+	n.Bind = bind
+	return n
 }
 
 func eventOptions(reply ListReply, group string) []sdui.Option {
@@ -138,102 +136,163 @@ func eventOptions(reply ListReply, group string) []sdui.Option {
 	return out
 }
 
-func formView(reply ListReply, st viewState) sdui.Node {
-	d := st.Form
-	var rows []sdui.Node
-	if d.Group == groupClubmate {
-		rows = clubFields(reply, d)
-	} else {
-		rows = agentFields(reply, d)
+func (f form) view() sdui.Node {
+	values, fixed := formValues(f.event, f.row), map[string]any{paramProject: f.reply.Project}
+	if f.row != nil {
+		fixed[paramHook], fixed[valueSeen] = f.row.ID, seenOf(*f.row)
 	}
-	if d.Err != "" {
-		rows = append(rows, labelled("", sdui.WithTone(sdui.Text(d.Err), "danger")))
+	fields := f.agentFields
+	if f.event.Group == groupClubmate {
+		fields = f.clubFields
 	}
-	form := sdui.WithAutosave(sdui.WithAction(sdui.Form(formID, rows...), actDraft))
-	cancel := sdui.WithAction(sdui.Button("f/cancel", "Cancel", ""), actCancel)
-	save := sdui.WithShortcut(sdui.WithAction(sdui.WithVariant(sdui.Button("f/save", d.saveLabel(), "checkmark"), sdui.VariantPrimary), actSave), keySave)
-	bar := sdui.WithGap(sdui.HStack(sdui.MutedText("Writes to "+d.target(reply)), sdui.Spacer(), cancel, save), stripGap)
-	header := sdui.Header(d.title(), sdui.HeaderProps{Icon: "pencil", Meta: eventName(reply, d.event())})
-	diff := sdui.DiffLines("preview", previewDiff(reply, d), false)
-	return sdui.Scroll(sdui.VStack(header, sdui.HStack(form, sdui.VStack(diff, sdui.Spacer())), sdui.Divider(), bar))
+	rows := fields(values, fixed)
+	header := sdui.Header(f.title(), sdui.HeaderProps{Icon: "pencil", Meta: f.event.Name})
+	cancel := withOn(sdui.Button("cancel", "Cancel", ""), sdui.OnTap, sdui.Action{Do: sdui.DoDismiss})
+	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button("submit", "Save", "checkmark"), sdui.VariantPrimary), keySave)
+	if f.event.Group == groupClaude {
+		save.Props["label"] = "Save to " + values[fSaveTo]
+		if f.row == nil {
+			save = bound(save, "label", "'Save to ' + field('"+fSaveTo+"')")
+		}
+	}
+	bar := sdui.WithGap(sdui.HStack(sdui.VStack(f.writesTo(values)...), sdui.Spacer(), cancel, save), stripGap)
+	submit := sdui.Event(actSave)
+	submit.Value = fixed
+	body := sdui.HStack(sdui.VStack(rows...), sdui.VStack(append(f.preview(), sdui.Spacer())...))
+	return sdui.Scroll(withOn(sdui.Form(formID, header, body, sdui.Divider(), bar), sdui.OnSubmit, submit))
 }
 
-func eventName(reply ListReply, id string) string {
-	if ev, ok := findEvent(reply, id); ok {
-		return ev.Name
+func (f form) writesTo(values map[string]string) []sdui.Node {
+	writes := func(target string) sdui.Node { return sdui.MutedText("Writes to " + target) }
+	if f.event.Group == groupClubmate {
+		mac, action := writes("this Mac"), writes("a trigger of this workspace")
+		switch {
+		case f.row == nil:
+			return []sdui.Node{showIf(mac, isScript), showIf(action, isAction)}
+		case f.row.Kind == kindAction:
+			return []sdui.Node{action}
+		}
+		return []sdui.Node{mac}
 	}
-	return id
+	file := func(source string) sdui.Node {
+		switch claudehooks.Source(source) {
+		case claudehooks.SourceProject, claudehooks.SourceLocal:
+			return writes(claudehooks.ProjectPath(f.reply.Project, claudehooks.Source(source)))
+		}
+		return writes(filepath.Join(claudecli.ConfigDir(), "settings.json"))
+	}
+	if f.row != nil {
+		return []sdui.Node{file(values[fSaveTo])}
+	}
+	var out []sdui.Node
+	for _, o := range f.saveTo() {
+		out = append(out, showIf(file(o.Value), "field('"+fSaveTo+"') == '"+o.Value+"'"))
+	}
+	return out
 }
 
-func agentFields(reply ListReply, d *formDraft) []sdui.Node {
-	events := eventOptions(reply, groupClaude)
-	event := d.event()
-	rows := []sdui.Node{labelled("Event", selectField(fEvent, events, event))}
-	if claudehooks.TakesMatcher(event) {
-		hint := claudehooks.MatcherHint(event)
-		rows = append(rows, labelled("Matcher", sdui.TextField(fieldID(fMatcher), d.Values[fMatcher], "Empty for all · "+hint)))
+func (f form) saveTo() []sdui.Option {
+	out := []sdui.Option{{Value: string(claudehooks.SourceUser), Label: "user · every project"}}
+	if f.reply.Project == "" {
+		return out
 	}
-	does := []sdui.Option{{Value: claudehooks.KindCommand, Label: "Command"}, {Value: claudehooks.KindPrompt, Label: "Prompt"}}
-	rows = append(rows, labelled("Does", selectField(fDoes, does, d.Values[fDoes])))
-	label, hint := "Command", "The shell command to run"
-	if d.Values[fDoes] == claudehooks.KindPrompt {
-		label, hint = "Prompt", "What Claude should check or do"
+	return append(out,
+		sdui.Option{Value: string(claudehooks.SourceProject), Label: "project · your team"},
+		sdui.Option{Value: string(claudehooks.SourceLocal), Label: "local · this project"},
+	)
+}
+
+func (f form) agentFields(values map[string]string, fixed map[string]any) []sdui.Node {
+	const prompt = "field('" + fDoes + "') == '" + claudehooks.KindPrompt + "'"
+	matcher := sdui.TextField(fMatcher, values[fMatcher], "Empty for all")
+	if hint := claudehooks.MatcherHint(f.event.ID); hint != "" {
+		matcher = bound(matcher, "placeholder", fmt.Sprintf("field('%s') == '%s' ? 'Empty for all · %s' : 'Empty for all'", fEvent, f.event.ID, hint))
 	}
-	rows = append(rows, labelled(label, sdui.WithLines(sdui.TextField(fieldID(fText), d.Values[fText], hint), textLines)))
-	rows = append(rows, labelled("Timeout", sdui.TextField(fieldID(fTimeout), d.Values[fTimeout], "Seconds; empty for Claude Code’s default")))
-	saveTo := []sdui.Option{
-		{Value: string(claudehooks.SourceUser), Label: "user · every project"},
-		{Value: string(claudehooks.SourceProject), Label: "project · your team"},
-		{Value: string(claudehooks.SourceLocal), Label: "local · this project"},
+	command, hint := "Command", "The shell command to run"
+	text := bound(sdui.WithLines(sdui.TextField(fText, values[fText], hint), textLines), "placeholder", prompt+" ? 'What Claude should check or do' : '"+hint+"'")
+	rows := []sdui.Node{
+		labelled("Event", sdui.Select(fEvent, eventOptions(f.reply, groupClaude), f.event.ID)),
+		showIf(labelled("Matcher", matcher), "!contains("+stateNoMatcher+", field('"+fEvent+"'))"),
+		labelled("Does", sdui.Select(fDoes, []sdui.Option{{Value: claudehooks.KindCommand, Label: command}, {Value: claudehooks.KindPrompt, Label: "Prompt"}}, values[fDoes])),
+		sdui.HStack(bound(sdui.MutedText(command), "text", prompt+" ? 'Prompt' : '"+command+"'"), text),
+		labelled("Timeout", sdui.TextField(fTimeout, values[fTimeout], "Seconds; empty for Claude Code’s default")),
 	}
-	if d.editing() {
-		rows = append(rows, labelled("Save to", sdui.Text(d.Values[fSaveTo])))
-	} else {
-		rows = append(rows, labelled("Save to", selectField(fSaveTo, saveTo, d.Values[fSaveTo])))
+	inGit := labelled("", sdui.WithTone(sdui.MutedText("in git"), "warning"))
+	if f.row == nil {
+		return append(rows, labelled("Save to", sdui.Select(fSaveTo, f.saveTo(), values[fSaveTo])), showIf(inGit, "field('"+fSaveTo+"') == '"+string(claudehooks.SourceProject)+"'"))
 	}
-	if claudehooks.Source(d.Values[fSaveTo]) == claudehooks.SourceProject {
-		rows = append(rows, labelled("", sdui.WithTone(sdui.MutedText("in git"), "warning")))
+	fixed[fSaveTo] = values[fSaveTo]
+	rows = append(rows, labelled("Save to", sdui.Text(values[fSaveTo])))
+	if claudehooks.Source(values[fSaveTo]) == claudehooks.SourceProject {
+		rows = append(rows, inGit)
 	}
 	return rows
 }
 
-func clubFields(reply ListReply, d *formDraft) []sdui.Node {
+func (f form) clubFields(values map[string]string, fixed map[string]any) []sdui.Node {
+	events := eventOptions(f.reply, groupClubmate)
+	action := func(n sdui.Node) sdui.Node { return showIf(n, isAction) }
+	script := func(n sdui.Node) sdui.Node { return showIf(n, isScript) }
 	var rows []sdui.Node
-	if d.editing() && d.Orig != nil && d.Orig.Source == sourceMac {
-		rows = append(rows, labelled("Event", sdui.Text(eventName(reply, d.event()))))
+	if f.row == nil {
+		rows = append(rows, labelled("Event", sdui.Select(fEvent, events, f.event.ID)),
+			labelled("Does", sdui.Select(fDoes, []sdui.Option{{Value: kindScript, Label: "Script"}, {Value: kindAction, Label: "Action"}}, values[fDoes])))
 	} else {
-		events := eventOptions(reply, groupClubmate)
-		if d.Values[fDoes] == kindAction {
+		fixed[fDoes] = f.row.Kind
+		plain := func(n sdui.Node) sdui.Node { return n }
+		none := func(sdui.Node) sdui.Node { return sdui.Node{} }
+		if f.row.Kind == kindAction {
+			action, script = plain, none
 			events = slices.DeleteFunc(events, func(o sdui.Option) bool { return onlyScript(o.Value) })
+			rows = append(rows, labelled("Event", sdui.Select(fEvent, events, f.event.ID)))
+		} else {
+			action, script = none, plain
+			fixed[fEvent] = f.event.ID
+			rows = append(rows, labelled("Event", sdui.Text(f.event.Name)))
 		}
-		rows = append(rows, labelled("Event", selectField(fEvent, events, d.event())))
+		rows = append(rows, labelled("Does", sdui.Text(f.row.Kind)))
 	}
-	if d.editing() {
-		rows = append(rows, labelled("Does", sdui.Text(d.Values[fDoes])))
-	} else {
-		does := []sdui.Option{{Value: kindScript, Label: "Script"}, {Value: kindAction, Label: "Action"}}
-		if onlyScript(d.event()) {
-			does = does[:1]
-		}
-		rows = append(rows, labelled("Does", selectField(fDoes, does, d.Values[fDoes])))
+	kinds := []sdui.Option{{Value: actionPrompt, Label: "Prompt an agent"}, {Value: actionNew, Label: "Start a session"}, {Value: actionNotify, Label: "Notify"}}
+	session := labelled("Session", sdui.TextField(fSession, values[fSession], "Empty for the event’s own session"))
+	rows = append(rows, action(labelled("Action", sdui.Select(fAction, kinds, values[fAction]))), action(sdui.VStack(showIf(session, "field('"+fAction+"') == '"+actionPrompt+"'"))))
+	rows = append(rows, script(labelled("Lives in", f.livesIn())))
+	hint := labelled("", sdui.MutedText(decisionHint))
+	switch {
+	case f.row == nil:
+		rows = append(rows, showIf(hint, "field('"+fEvent+"') == '"+eventSecretAsked+"'"))
+	case onlyScript(f.event.ID):
+		rows = append(rows, hint)
 	}
-	if d.Values[fDoes] == kindAction {
-		kinds := []sdui.Option{{Value: actionPrompt, Label: "Prompt an agent"}, {Value: actionNew, Label: "Start a session"}, {Value: actionNotify, Label: "Notify"}}
-		rows = append(rows, labelled("Action", selectField(fAction, kinds, d.Values[fAction])))
-		if d.Values[fAction] == actionPrompt {
-			rows = append(rows, labelled("Session", sdui.TextField(fieldID(fSession), d.Values[fSession], "Empty for the event’s own session")))
-		}
-		return append(rows, labelled("Text", sdui.WithLines(sdui.TextField(fieldID(fText), d.Values[fText], "What to send"), textLines)))
+	rows = append(rows, f.textRow(values))
+	return slices.DeleteFunc(rows, func(n sdui.Node) bool { return n.Type == "" })
+}
+
+const (
+	livesRepo      = "this Mac · kept by Clubmate, runs for every repo of the workspace"
+	livesWorkspace = "this Mac · kept by Clubmate, runs for this workspace"
+)
+
+func (f form) livesIn() sdui.Node {
+	if f.row == nil {
+		return bound(sdui.Text(livesRepo), "text", "contains("+stateSecret+", field('"+fEvent+"')) ? '"+livesWorkspace+"' : '"+livesRepo+"'")
 	}
-	lives := "runs for every repo of the workspace"
-	if ev, _ := clubEventByID(d.event()); ev.secret {
-		lives = "runs for this workspace"
+	if ev, _ := clubEventByID(f.event.ID); ev.secret {
+		return sdui.Text(livesWorkspace)
 	}
-	rows = append(rows, labelled("Lives in", sdui.Text("this Mac · kept by Clubmate, "+lives)))
-	if onlyScript(d.event()) {
-		rows = append(rows, labelled("", sdui.MutedText(decisionHint)))
+	return sdui.Text(livesRepo)
+}
+
+// textRow is one field for the script and for the text of an action, so what was typed stays when "Does" changes.
+func (f form) textRow(values map[string]string) sdui.Node {
+	const script, text, shebang, what = "Script", "Text", "#!/bin/bash", "What to send"
+	switch {
+	case f.row == nil:
+		field := bound(sdui.WithLines(sdui.TextField(fText, values[fText], shebang), scriptLines), "placeholder", isAction+" ? '"+what+"' : '"+shebang+"'")
+		return sdui.HStack(bound(sdui.MutedText(script), "text", isAction+" ? '"+text+"' : '"+script+"'"), field)
+	case f.row.Kind == kindAction:
+		return labelled(text, sdui.WithLines(sdui.TextField(fText, values[fText], what), textLines))
 	}
-	return append(rows, labelled("Script", sdui.WithLines(sdui.TextField(fieldID(fText), d.Values[fText], "#!/bin/bash"), scriptLines)))
+	return labelled(script, sdui.WithLines(sdui.TextField(fText, values[fText], shebang), scriptLines))
 }
 
 func onlyScript(event string) bool {
@@ -241,78 +300,26 @@ func onlyScript(event string) bool {
 	return ok && ev.Topic == ""
 }
 
-type hookGroup struct {
-	Matcher string           `json:"matcher,omitempty"`
-	Hooks   []map[string]any `json:"hooks"`
+// preview shows the hook that goes and the one that comes: the typed text is only on the client, so the new line is an expression of the fields.
+func (f form) preview() []sdui.Node {
+	var out []sdui.Node
+	if f.event.Group == groupClubmate {
+		if f.row != nil {
+			out = append(out, sdui.MutedText("Now"), sdui.DiffLines("preview", contextLines(f.row.Text), true))
+		}
+		return out
+	}
+	if f.row != nil {
+		out = append(out, sdui.DiffLines("preview", []sdui.DiffLine{{Sign: sdui.DiffRemoved, Text: hookLine(*f.row)}}, false))
+	}
+	all := "(contains(" + stateNoMatcher + ", field('" + fEvent + "')) || empty(trim(field('" + fMatcher + "'))) ? 'all' : trim(field('" + fMatcher + "')))"
+	return append(out, bound(sdui.MonoText(""), "text", "'+ ' + "+all+" + ' · ' + field('"+fDoes+"') + ' · ' + field('"+fText+"')"))
 }
 
-func groupJSON(matcher, kind, text string, timeout int) string {
-	hook := map[string]any{"type": kind}
-	if kind == claudehooks.KindPrompt {
-		hook["prompt"] = text
-	} else {
-		hook["command"] = text
-	}
-	if timeout > 0 {
-		hook["timeout"] = timeout
-	}
-	raw, _ := json.Marshal(hookGroup{Matcher: matcher, Hooks: []map[string]any{hook}})
-	return string(raw)
-}
-
-func previewDiff(reply ListReply, d *formDraft) []sdui.DiffLine {
-	switch {
-	case d.Group == groupClubmate && d.Values[fDoes] == kindAction:
-		return []sdui.DiffLine{{Text: "trigger on " + eventName(reply, d.event())}, {Sign: sdui.DiffAdded, Text: cmp.Or(firstLine(d.Values[fText]), "…")}}
-	case d.Group == groupClubmate:
-		return scriptDiff(d)
-	}
-	timeout, _ := strconv.Atoi(strings.TrimSpace(d.Values[fTimeout]))
-	matcher := ""
-	if claudehooks.TakesMatcher(d.event()) {
-		matcher = strings.TrimSpace(d.Values[fMatcher])
-	}
-	out := []sdui.DiffLine{{Text: d.target(reply) + " · hooks." + d.event()}}
-	if d.Orig != nil {
-		out = append(out, sdui.DiffLine{Sign: sdui.DiffRemoved, Text: groupJSON(d.Orig.Matcher, d.Orig.Kind, d.Orig.Text, d.Orig.Timeout)})
-	}
-	return append(out, sdui.DiffLine{Sign: sdui.DiffAdded, Text: groupJSON(matcher, d.Values[fDoes], d.Values[fText], timeout)})
-}
-
-func scriptDiff(d *formDraft) []sdui.DiffLine {
-	out := []sdui.DiffLine{{Text: "script of this Mac · " + d.event()}}
-	var before []string
-	if d.Orig != nil {
-		before = lines(d.Orig.Text)
-	}
-	after := lines(d.Values[fText])
-	head := 0
-	for head < len(before) && head < len(after) && before[head] == after[head] {
-		head++
-	}
-	tail := 0
-	for tail < len(before)-head && tail < len(after)-head && before[len(before)-1-tail] == after[len(after)-1-tail] {
-		tail++
-	}
-	for _, line := range before[:head] {
-		out = append(out, sdui.DiffLine{Text: line})
-	}
-	for _, line := range before[head : len(before)-tail] {
-		out = append(out, sdui.DiffLine{Sign: sdui.DiffRemoved, Text: line})
-	}
-	for _, line := range after[head : len(after)-tail] {
-		out = append(out, sdui.DiffLine{Sign: sdui.DiffAdded, Text: line})
-	}
-	for _, line := range after[len(after)-tail:] {
-		out = append(out, sdui.DiffLine{Text: line})
-	}
-	return out
-}
-
-func lines(text string) []string {
-	var out []string
+func contextLines(text string) []sdui.DiffLine {
+	var out []sdui.DiffLine
 	for line := range strings.Lines(text) {
-		out = append(out, strings.TrimRight(line, "\r\n"))
+		out = append(out, sdui.DiffLine{Text: strings.TrimRight(line, "\r\n")})
 		if len(out) == previewLines {
 			break
 		}
@@ -320,67 +327,78 @@ func lines(text string) []string {
 	return out
 }
 
-func (d *formDraft) saveArgs(project string) (saveArgs, error) {
-	text := strings.TrimSpace(d.Values[fText])
-	args := saveArgs{Project: project, Replace: d.Replace}
-	args.Event = d.event()
-	args.Text = d.Values[fText]
-	switch {
-	case d.Group == groupClubmate && d.Values[fDoes] == kindAction:
-		args.Source = sourceWorkspace
-		args.Action = d.Values[fAction]
-		args.Session = strings.TrimSpace(d.Values[fSession])
-		if text == "" {
+type submitted struct {
+	Project *string `json:"project"`
+	Hook    string  `json:"hook"`
+	Seen    string  `json:"seen"`
+	Event   string  `json:"event"`
+	Matcher string  `json:"matcher"`
+	Does    string  `json:"does"`
+	Text    *string `json:"text"`
+	Timeout string  `json:"timeout"`
+	SaveTo  string  `json:"saveto"`
+	Action  string  `json:"action"`
+	Session string  `json:"session"`
+}
+
+func formArgs(raw json.RawMessage) (saveArgs, error) {
+	var v submitted
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return saveArgs{}, fmt.Errorf("invalid_params: the form: %w", err)
+	}
+	if v.Project == nil || v.Text == nil || v.Hook != "" && v.Seen == "" {
+		return saveArgs{}, errNoHook
+	}
+	args := saveArgs{Project: *v.Project, Replace: v.Hook, Seen: v.Seen, saveRow: saveRow{Event: v.Event, Text: *v.Text}}
+	empty := strings.TrimSpace(args.Text) == ""
+	if claudeEvent(v.Event) {
+		return v.agentArgs(args, empty)
+	}
+	if !isClubEvent(v.Event) {
+		return saveArgs{}, errNoEvent
+	}
+	if v.Does == kindAction && !onlyScript(v.Event) {
+		args.Source, args.Action, args.Session = sourceWorkspace, v.Action, strings.TrimSpace(v.Session)
+		if empty {
 			return saveArgs{}, errNoAction
 		}
-	case d.Group == groupClubmate:
-		args.Source = sourceMac
-		if text == "" {
-			return saveArgs{}, errNoScript
-		}
-	default:
-		args.Source = d.Values[fSaveTo]
-		args.Kind = d.Values[fDoes]
-		if claudehooks.TakesMatcher(args.Event) {
-			args.Matcher = strings.TrimSpace(d.Values[fMatcher])
-		}
-		switch {
-		case text == "" && args.Kind == claudehooks.KindPrompt:
-			return saveArgs{}, errNoPrompt
-		case text == "":
-			return saveArgs{}, errNoCommand
-		}
-		if t := strings.TrimSpace(d.Values[fTimeout]); t != "" {
-			n, err := strconv.Atoi(t)
-			if err != nil || n < 0 {
-				return saveArgs{}, errTimeout
-			}
-			args.Timeout = n
-		}
+		return args, nil
+	}
+	args.Source = sourceMac
+	if empty {
+		return saveArgs{}, errNoScript
 	}
 	return args, nil
 }
 
-func sentence(err error) string {
+func (v submitted) agentArgs(args saveArgs, empty bool) (saveArgs, error) {
+	args.Source, args.Kind = v.SaveTo, v.Does
+	if claudehooks.TakesMatcher(v.Event) {
+		args.Matcher = strings.TrimSpace(v.Matcher)
+	}
+	switch {
+	case empty && args.Kind == claudehooks.KindPrompt:
+		return saveArgs{}, errNoPrompt
+	case empty:
+		return saveArgs{}, errNoCommand
+	}
+	if t := strings.TrimSpace(v.Timeout); t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil || n < 0 {
+			return saveArgs{}, errTimeout
+		}
+		args.Timeout = n
+	}
+	return args, nil
+}
+
+func sentenceError(err error) error {
 	msg := strings.TrimSpace(err.Error())
 	if msg == "" {
-		return ""
+		return err
 	}
 	if !strings.HasSuffix(msg, ".") {
 		msg += "."
 	}
-	return strings.ToUpper(msg[:1]) + msg[1:]
-}
-
-func formEventKnown(reply ListReply, group, id string) bool {
-	return slices.ContainsFunc(reply.Events, func(e EventRow) bool { return e.Group == group && e.ID == id })
-}
-
-var errNoEvent = errors.New("event: pick an event of the list")
-
-func (d *formDraft) check(reply ListReply) error {
-	if !formEventKnown(reply, d.Group, d.event()) {
-		return fmt.Errorf("%w", errNoEvent)
-	}
-	return nil
+	return pluginsdk.WithReason(pluginsdk.ReasonOf(err), errors.New(strings.ToUpper(msg[:1])+msg[1:]))
 }

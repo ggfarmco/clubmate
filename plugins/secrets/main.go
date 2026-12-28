@@ -40,7 +40,8 @@ type host interface {
 	StorageList(ctx context.Context, prefix string) ([]string, error)
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	Subscribe(ctx context.Context, pattern string, after int64) (string, error)
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
+	ShowPlace(ctx context.Context, workspace, route string, params sdui.Params) error
 	ListWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error)
 	RegisterAgentProcess(ctx context.Context, workspaceID string, pid int, label string) (pluginsdk.ProcessRoot, error)
 	SetAgentProcessSessions(ctx context.Context, pid int, sessions []string) error
@@ -85,7 +86,6 @@ type plugin struct {
 	voice      voiceKey
 	requests   requests
 	view       viewState
-	trail      trailState
 	identities func(ctx context.Context) ([]sdui.Option, error)
 }
 
@@ -93,12 +93,12 @@ func main() {
 	p := newPlugin(newValueStore(), pluginsdk.StateDir())
 	p.keys = newKeyStore(p.values)
 	pluginsdk.Main(pluginsdk.Plugin{
-		Init: func(ctx context.Context, h *pluginsdk.Host) error { return p.start(ctx, h) },
+		Init: func(ctx context.Context, h *pluginsdk.Host) error {
+			p.addRoutes(h)
+			return p.start(ctx, h)
+		},
 		Command: func(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 			return p.command(ctx, cmd)
-		},
-		UIEvent: func(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-			return p.uiEvent(ctx, ev)
 		},
 		BusEvent: func(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) { p.busEvent(ctx, ev) },
 		Shutdown: func(context.Context, *pluginsdk.Host) { p.stop() },
@@ -132,7 +132,6 @@ func newPlugin(values valueStore, dir string) *plugin {
 
 		voice:      newVoiceKey(),
 		view:       newViewState(),
-		trail:      newTrailState(),
 		identities: macIdentities,
 	}
 	p.coins = p.readCoins
@@ -177,15 +176,14 @@ func (p *plugin) start(ctx context.Context, h host) error {
 	go p.dropEndedTests(p.bg)
 	go p.checkPolicy(p.bg, open)
 	go p.sweepRuns(p.bg)
-	go p.renderLoop(p.bg)
-	go p.trailLoop(p.bg)
+	go p.drawLoop(p.bg)
 	go p.jobsLoop(p.bg)
 	return nil
 }
 
 func (p *plugin) busEvent(_ context.Context, ev pluginsdk.Event) {
 	if ev.Topic == contract.TopicWorkspaceCreated || ev.Topic == contract.TopicWorkspaceUpdated {
-		p.redrawTrails()
+		p.redraw()
 		return
 	}
 	if owner, _, _ := strings.Cut(ev.Topic, "."); ev.Source != pluginSource+owner {
@@ -253,10 +251,8 @@ func (p *plugin) handlers() map[string]handler {
 }
 
 func (p *plugin) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	select {
-	case <-p.ready:
-	case <-ctx.Done():
-		return nil, errNotReady
+	if err := p.waitReady(ctx); err != nil {
+		return nil, err
 	}
 	fn, ok := p.handlers()[cmd.ID]
 	if !ok {

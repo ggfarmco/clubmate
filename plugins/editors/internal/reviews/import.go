@@ -11,7 +11,7 @@ import (
 var errImport = errors.New("reviews-import: only the Neovim plugin hands over reviews")
 
 func (s *Service) Import(ctx context.Context, in Import) error {
-	if forAgent(in.Who) || in.Who.Via != nvimSection {
+	if forAgent(in.Who) || in.Who.Via != "editor-nvim" {
 		return errImport
 	}
 	past := map[string]people{}

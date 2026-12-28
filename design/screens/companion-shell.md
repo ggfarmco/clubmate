@@ -11,6 +11,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | iPhone, and iPad in a window below 600 pt: one column, tab bar at the bottom | screen |
 | iPad: list column of 360 pt and a page beside it | screen |
 | iPad, no room for a page of 640 pt: the list slides over the page | screen |
+| With the iPad keyboard open in a session, rotate from 834 to 1210 pt and back. Also resize from 375 × 765 pt to 1210 × 834 pt and back. The active chat keeps focus and the insertion point or the full selection across both changes for the same unchanged draft. An unfocused editor stays unfocused. | session |
 | iPad above 1000 pt: room for a third column on some pages | screen |
 | The tab bar gets small when you scroll down | iPhone, bottom |
 | The tab bar is hidden on a session, a request, a gate page, an ask document and a reading page | iPhone |
@@ -18,12 +19,22 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Each visited tab stays alive with its own pages | both |
 | "Show List" / "Hide List" (⌃⌘S) | iPad, button and View menu |
 
+## Reading a page
+
+| Action | Result |
+|---|---|
+| Scroll down at least 40 pt, past 172 pt from the top | The header and the iPhone tab bar hide. A thin line tracks progress. |
+| Scroll up 24 pt, tap the text or press Esc outside a field | The header comes back. |
+| Turn on VoiceOver, Switch Control or Reduce Motion | The header stays visible. |
+| Hide the list on iPad | The page uses the available width. A decision page has 28 pt margins. Document text is at most 780 pt wide. |
+| Close and reopen the Wiki chat in the same workspace | The draft stays with the workspace after a failed send and a restart. A successful send clears only the text that was sent. |
+
 ## Tabs
 
 | Today | Place |
 |---|---|
 | Agents, Factory, Backlog, Wiki, More (⌘1 to ⌘5) | tab bar, or list column on iPad |
-| Factory is a tab only when the workspace has a board; else it is a row in More | tab bar |
+| The first local or shared board adds the Factory tab. Removing the last leaves Factory in More. | tab bar |
 | Wiki is a tab only when the Mac has the Wiki section | tab bar |
 | **An old Mac app** without the commands of a tab: the tab is not there; if none can work, only Agents shows | tab bar |
 | **Before the Mac answers**: the tabs that this workspace had last time | tab bar |
@@ -39,6 +50,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "No Clubmate on your Mac yet?" and a link to the project | welcome |
 | Confirmation before a pairing (PairingConfirmView); "Pairing with ‹Mac›…" while it runs | sheet, overlay |
 | **Pairing failed**: "Couldn't Pair", "OK" | alert |
+| Open Agents or Factory in the demo | A sample session and a product board open without a network connection. |
 | **Demo**: "Demo · sample data, no Mac connected", "Exit Demo" | bar at the top |
 | **Paired, nothing loaded yet**: "Connecting", "Waiting for your Mac's workspaces." | whole screen |
 | The system asks for notifications after the first pairing | system dialog |
@@ -47,8 +59,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron | top left; on iPad also over the page when the list is hidden |
-| Large title of the tab | iPhone only |
+| Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron when space permits | top left; on iPad also over the page when the list is hidden |
+| Large tab title that moves into the top bar on scroll | iPhone. At accessibility text sizes in a compact tab root, the workspace menu keeps the status dot and fits the workspace name to the window. It omits the chevron and shortens the name if needed to leave room for the title. Tap for the full workspace name. |
 | Inbox tray, amber dot when something waits (⇧⌘I) | top right |
 | Voice button, when voice can work | top right |
 | +: "New Session", "New Task" or "New Card" (⌘N); Wiki and More have none | top right |
@@ -102,9 +114,10 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Back after 30 minutes or more with one request waiting: the app opens it | app start |
 | Back with several requests: the Inbox opens on iPhone; on iPad the first request opens beside the list | app start |
 | It stays where it was when: you touched the screen, there is unsent text, a sheet is open, voice is on, it is the demo, a link or a notification opened the app, or the list came later than 1 s | app start |
+| Before opening a question or Inbox, check the draft of the restored page in its workspace. A message, attachment, answer or card comment keeps that page open. A cleared field or a draft on another page does not block automatic opening. | iPhone and iPad, even if the request list arrives before the field appears |
 | A request opens by itself only once; the phone keeps the last 200 | app start |
 | After an answer the next request comes, then the page from before | request page |
-| Tap on a notification opens its page; while the app is in front, a push does not show | system |
+| Tap on a notification opens the specified route in its workspace. Back returns to the previous workspace. Route parameters survive a restart. While the app is in front, a push does not show | system |
 
 ## More tab
 
@@ -197,11 +210,13 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Menu Edit: "Search" (⇧⌘F) | menu bar, keys |
 | Menu View: list, chat, reading view, "Close" / "Step Out" (⎋ or ⌃[) | menu bar, keys |
 | Menu Go: "Back" (⌘[), tabs (⌘1 to ⌘5), "Inbox" (⇧⌘I), "Answer What Needs You" (⌥⌘J), next and previous session (⌃⌘↓ ⌃⌘↑), the same for the ones that need you (⌃⌘J ⌃⇧⌘J), "Last Session" (⌃⇥), "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9) | menu bar, keys |
+| Session menu | Send (Command-Return) follows the active composer. Stop opens confirmation. Transcript Keys (Command-/) opens the keyboard guide for the session. |
+| Move between the list, transcript and composer | Session menu, Control-H/K/J/L or Option-Command and arrow keys. A 2 pt accent bar marks the list or transcript. The list is skipped in a compact window. |
 | Menu Session: the actions of the open session | menu bar, keys |
 
 ## Kept on the server today
 
-Most of the state of the phone shell is already on the phone.
+The phone keeps each stack entry as a route, its parameters, the origin and the workspace. An app-wide screen opens without a workspace. The following entries describe the native pages during the transition.
 
 | Today | Place: field, and what reads it |
 |---|---|

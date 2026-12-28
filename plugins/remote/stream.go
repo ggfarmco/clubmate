@@ -349,7 +349,7 @@ func (s *server) line(w http.ResponseWriter, r *http.Request, d device) {
 	w.WriteHeader(http.StatusOK)
 	err = http.NewResponseController(w).Flush()
 	if err == nil {
-		err = s.join(ctx, cancel, d, l.ch, up, w, gather)
+		err = s.join(ctx, cancel, d, st, l.ch, up, w, gather)
 	}
 	select {
 	case <-st.done:
@@ -388,7 +388,7 @@ func (s *server) pinDevice(ctx context.Context, d device, key []byte) (bool, err
 	return err == nil && subtle.ConstantTimeCompare(pinned, key) == 1, err
 }
 
-func (s *server) join(ctx context.Context, cancel context.CancelCauseFunc, d device, ch *tunnel.Channel, up io.Reader, down http.ResponseWriter, gather time.Duration) error {
+func (s *server) join(ctx context.Context, cancel context.CancelCauseFunc, d device, st *stream, ch *tunnel.Channel, up io.Reader, down http.ResponseWriter, gather time.Duration) error {
 	live := time.AfterFunc(lineSetup, func() { cancel(errLineSilent) })
 	defer live.Stop()
 	if pipe, ok := up.(*io.PipeReader); ok {
@@ -397,13 +397,18 @@ func (s *server) join(ctx context.Context, cancel context.CancelCauseFunc, d dev
 	if socket, ok := up.(*socketUp); ok {
 		socket.ctx = ctx
 	}
-	up = &liveReader{r: up, live: live, d: lineIdle}
+	up = &liveReader{r: up, live: live, d: lineIdle, heard: func() { s.hub.heard(st) }}
 	dec := json.NewDecoder(io.LimitReader(up, maxFirstCall))
 	var first map[string]json.RawMessage
 	if err := dec.Decode(&first); err != nil {
 		return fmt.Errorf("%w: %w", errFirstCall, err)
 	}
-	ticket, err := s.backend.Grant(ctx, d.ID)
+	if !st.probe {
+		if err := s.devices.setCaps(ctx, d.ID, capsOf(first)); err != nil {
+			logEvent("save device", "device", logID(d.ID), "err", err.Error())
+		}
+	}
+	ticket, err := s.backend.Grant(ctx, d.ID, st.id)
 	if err != nil {
 		return err
 	}
@@ -429,6 +434,14 @@ func (s *server) join(ctx context.Context, cancel context.CancelCauseFunc, d dev
 	cancel(cmp.Or(err, errLineStop))
 	both.Wait()
 	return err
+}
+
+func capsOf(call map[string]json.RawMessage) []string {
+	var params contract.SignInParams
+	if json.Unmarshal(call["params"], &params) != nil || !validApp(&phoneApp{Features: params.App.Caps}) {
+		return nil
+	}
+	return params.App.Caps
 }
 
 func withTicket(call map[string]json.RawMessage, ticket string) ([]byte, error) {

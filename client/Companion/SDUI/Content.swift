@@ -326,7 +326,7 @@ struct DocumentNode: View {
         if page != nil, !fit, !inScroll, held {
             Color.clear
         } else if let page, !fit, !inScroll {
-            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, onLink: follow)
+            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll($0) } }, onTextTap: reading.map { reading in { reading.tap() } }, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, onLink: follow)
                 .frame(maxWidth: sizeClass == .regular && !pad ? 680 : .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
@@ -406,6 +406,7 @@ struct SparkChart: View {
 }
 
 struct HeaderNode: View {
+    @Environment(\.hideChatHeader) private var hideChatHeader
     let node: SDUINode
     let context: SDUIContext
     @State private var confirming: SDUINode?
@@ -416,7 +417,9 @@ struct HeaderNode: View {
     @Environment(\.sectionLine) private var sectionLine
 
     var body: some View {
-        if let page, node.isPageHeader {
+        if hideChatHeader && node.isPageHeader {
+            EmptyView()
+        } else if let page, node.isPageHeader {
             pageHeader(page)
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
         } else if WaysHeader.fits(node) {
@@ -502,6 +505,7 @@ struct HeaderNode: View {
     private var title: some View {
         if let field = node.string("field"), !field.isEmpty, let form {
             HeaderTitleField(title: node.string("title") ?? "", field: field, form: form, error: node.string("error"))
+                .disabled(node.bool("disabled") == true)
         } else {
             Text(node.string("title") ?? "")
                 .font(.title2.weight(.bold))

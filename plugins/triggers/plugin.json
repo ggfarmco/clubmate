@@ -8,22 +8,22 @@
     "sections": [{"id": "triggers", "title": "Triggers", "icon": "bolt", "order": 36}],
     "screens": [
       {"id": "triggers.list", "presentation": "root", "right": "admin",
-       "actions": {"run": {}, "pause": {"repeat": "keyed"}, "resume": {"repeat": "keyed"}, "delete": {}}},
+       "actions": {"run": {"right": "admin"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}}},
       {"id": "triggers.trigger", "params": ["id"], "parent": "triggers.list", "detailOf": "triggers.list", "right": "admin",
-       "actions": {"run": {}, "pause": {"repeat": "keyed"}, "resume": {"repeat": "keyed"}, "agentPick": {"repeat": "keyed"}, "delete": {}, "ask": {}, "open": {"repeat": "safe"}, "openEdge": {"repeat": "safe"}, "openMove": {"repeat": "safe"}, "openSession": {"repeat": "safe"}, "showRun": {"repeat": "safe"}, "graph": {"repeat": "safe"}}},
+       "actions": {"run": {"right": "admin"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "agentPick": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}, "ask": {"right": "admin"}, "open": {"right": "admin", "repeat": "safe"}, "openEdge": {"right": "admin", "repeat": "safe"}, "openMove": {"right": "admin", "repeat": "safe"}, "openSession": {"right": "admin", "repeat": "safe"}, "showRun": {"right": "admin", "repeat": "safe"}, "graph": {"right": "admin", "repeat": "safe"}}},
       {"id": "triggers.run", "params": ["id", "run"], "parent": "triggers.trigger", "right": "admin",
-       "actions": {"openSession": {"repeat": "safe"}}}
+       "actions": {"openSession": {"right": "admin", "repeat": "safe"}}}
     ],
     "commands": [
       {
         "id": "triggers.new",
-        "right": "admin",
+        "right": "admin", "needs": ["local"],
         "title": "Ask an agent to add a trigger",
         "description": "Start an agent session that asks you what the trigger should wait for and do, then adds it, and show it in Agents."
       },
       {
         "id": "triggers.add",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Add trigger",
         "hidden": true,
         "agent": true,
@@ -47,7 +47,7 @@
       },
       {
         "id": "triggers.list",
-        "right": "admin", "repeat": "safe",
+        "right": "admin", "needs": ["local"], "repeat": "safe",
         "readOnly": true,
         "title": "List triggers",
         "hidden": true,
@@ -56,7 +56,7 @@
       },
       {
         "id": "triggers.show",
-        "right": "admin", "repeat": "safe",
+        "right": "admin", "needs": ["local"], "repeat": "safe",
         "readOnly": true,
         "title": "Show trigger",
         "hidden": true,
@@ -71,7 +71,7 @@
       },
       {
         "id": "triggers.update",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Update trigger",
         "hidden": true,
         "agent": true,
@@ -92,7 +92,7 @@
       },
       {
         "id": "triggers.pause",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Pause trigger",
         "hidden": true,
         "agent": true,
@@ -106,7 +106,7 @@
       },
       {
         "id": "triggers.resume",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Resume trigger",
         "hidden": true,
         "agent": true,
@@ -120,7 +120,7 @@
       },
       {
         "id": "triggers.delete",
-        "right": "admin",
+        "right": "admin", "needs": ["local"],
         "title": "Delete trigger",
         "hidden": true,
         "agent": true,
@@ -134,7 +134,7 @@
       },
       {
         "id": "triggers.emit",
-        "right": "admin",
+        "right": "admin", "needs": ["local"],
         "title": "Emit event",
         "hidden": true,
         "agent": true,

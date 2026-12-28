@@ -82,7 +82,7 @@ A thing opens on its own plugin's screen.
 | ⌘J on Terminals | Neovim: the terminal's worktree | The nvim |
 | ⌘J on any other screen | Neovim: the nvim used last; none: no change, "No nvim yet" | The nvim |
 | ⌃⌘J ⌃⇧⌘J, a "Needs you" row, a notification | Agents, at that session | The prompt |
-| ⌥⌘J, "N need you", the "Needs you" header | The decision flow, over every screen; ⎋ returns to the screen, the selection and the pane before it (the user, 22 Dec 2026) | The step |
+| ⌥⌘J, "N need you", ↩ on the "Needs you" header (a click folds it; the user, 26 Dec 2026) | The decision flow, over every screen; ⎋ returns to the screen, the selection and the pane before it (the user, 22 Dec 2026) | The step |
 | The same, Neovim in front, the session is of the worktree on screen | Neovim: the session in the chat column (an ask page still goes to Agents) | The prompt |
 | ⌃⌘↑ ⌃⌘↓, ⌃⌘1…⌃⌘9 | Agents | The prompt |
 | gf, a file link, ⌘D, ⌘R | Neovim, at the session's worktree | The nvim |

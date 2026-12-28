@@ -460,15 +460,15 @@ module Devices "the phones and tablets that are paired with this Mac" in plugins
   }
 
   call "remote.{command}"
-  call "POST /v1/pair" -> take_code
+  call "POST /v2/pair" -> take_code
   call "hello" -> hello
   call "macs" -> set_macs
   call "setIdentityColour" -> set_identity_colour
   call "setIdentityName" -> set_identity_name
   call "pushToken" -> set_push_token
   call "command" -> run
-  call "GET /v1/events" -> open_stream
-  call "GET /v1/events ends" -> close_stream
+  call "GET /v2/stream" -> open_stream
+  call "GET /v2/stream ends" -> close_stream
 
   storage access stores Access
   storage computer stores Computer

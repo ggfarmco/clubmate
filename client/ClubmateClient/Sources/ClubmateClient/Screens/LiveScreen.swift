@@ -1,9 +1,11 @@
 import Foundation
+import os
 
 import ClubmateProtocol
 
 @MainActor
 final class LiveScreen {
+    private static let signposts = OSSignposter(subsystem: "com.clubmate.client", category: "screens")
     private static let firstPause = 0.5
     private static let maxPause = 15.0
     private static let stopDelay: Duration = .seconds(1)
@@ -16,16 +18,23 @@ final class LiveScreen {
     private(set) var model: ScreenModel!
     var uses = 1
     var opening = 1
+    /// The last online submission of a dismissible form, until the user moves on.
+    var waitingSubmit: String?
 
     var copy: ScreenCopy?
     var local = LocalState()
-    var pending: [PendingAct] = []
-    /// How the actions that wait were last drawn.
-    var marks: [String: WaitingEdits.Mark] = [:]
+    var pending: [PendingAct] = [] {
+        didSet {
+            let acting = pending.last { $0.isOwn && !$0.queued && !$0.answered }?.node
+            if model.acting != acting { model.acting = acting }
+        }
+    }
     var problems: [String: String] = [:]
     var saving: Task<Void, Never>?
     var knowsPicks = false
     var appeared: [String: JSONValue] = [:]
+    /// Returned texts that this opening has reported as taken.
+    var told: Set<String> = []
     private(set) var frames = 0
 
     private(set) var rev: Int64 = 0
@@ -35,6 +44,7 @@ final class LiveScreen {
     private(set) var loaded = false
     private var damaged = false
     private var fresh = false
+    private var borrowed = false
     private var isGone = false
     private var stop: PluginStop?
     private var nextStop: PluginStop?
@@ -59,13 +69,21 @@ final class LiveScreen {
 
     func start() {
         Task {
-            let stored = await workspace.stored(ref)
+            let stored = await workspace.displayCopy(ref)
             let draft = try? await workspace.storage.draft(ref)
             guard uses > 0 else { return }
-            if let stored {
-                isGone = ScreenCopy.isGone(stored.body)
-                copy = try? ScreenCopy(body: stored.body)
-                (epoch, rev, at) = (stored.epoch, stored.rev, stored.at)
+            if let (screen, exact) = stored {
+                isGone = ScreenCopy.isGone(screen.body)
+                copy = try? ScreenCopy(body: screen.body)
+                at = screen.at
+                if exact {
+                    (epoch, rev) = (screen.epoch, screen.rev)
+                } else {
+                    // The other address supplies only the body. Never acknowledge
+                    // its marks or save its revision under the requested address.
+                    borrowed = true
+                    copy?.tree.nodes["doc"]?.props["anchor"] = ref.params["anchor"].map(JSONValue.string)
+                }
             }
             let typed = local
             if let draft { local = local.over(LocalState(draft: draft)) }
@@ -78,14 +96,23 @@ final class LiveScreen {
     }
 
     func end() {
+        waitingSubmit = nil
         stopCatching()
         tick(false)
         if let copy { local.leave(copy.tree.state) }
+        local.forgetSecrets(in: copy?.tree)
         saveDraft()
         defer { leaveLine() }
         guard let copy else { return }
         for list in copy.tree.nodes.values where list.isTranscript && list.end && list.children.count > Self.keptRows {
-            copy.tree.cut(list, to: (list.children.count - Self.keptRows)..<list.children.count)
+            let last = list.children.count - Self.keptRows
+            let row = model.readingRows[list.id].flatMap { anchor in
+                list.index(anchor) ?? list.children.firstIndex { row in
+                    row.props["group"]?.stringValue == anchor || row.id + "/actions" == anchor
+                }
+            }
+            let start = row.map { min(last, max(0, $0 - Self.keptRows / 2)) } ?? last
+            copy.tree.cut(list, to: start..<(start + Self.keptRows))
         }
         if sub == nil { keep() }
     }
@@ -118,7 +145,6 @@ final class LiveScreen {
     func lineCame() {
         stumbles = 0
         catchUp()
-        mark()
         draw()
         tick(copy?.tree.root?.drawn?.ticks == true)
     }
@@ -126,11 +152,12 @@ final class LiveScreen {
     var isOpening: Bool { uses > 0 && presence && sub == nil && !isGone && stop == nil && stopping == nil && stumbles == 0 }
 
     func lineLost() {
+        waitingSubmit = nil
         stopCatching()
         model.refusal = nil
         unsubscribed()
-        mark()
-        draw()
+        local.forgetSecrets(in: copy?.tree)
+        settleTree()
     }
 
     func envChanged() {
@@ -217,7 +244,7 @@ final class LiveScreen {
     }
 
     private func open(on line: ClientLine) async -> Bool {
-        let whole = damaged || fresh
+        let whole = damaged || fresh || borrowed
         let have = whole ? nil : copy?.have
         let opened: ScreenOpened
         do {
@@ -238,12 +265,14 @@ final class LiveScreen {
             stumbles += 1
             return false
         }
-        (damaged, fresh, isGone) = (false, false, false)
+        (damaged, fresh, borrowed, isGone) = (false, false, false, false)
         model.refusal = nil
         runs()
         (epoch, rev, sub, at) = (opened.epoch, opened.rev, opened.sub, workspace.now())
         keep()
         dropAnswered()
+        told = []
+        takeReturned()
         settleTree()
         showStatus()
         line.follow(opened.sub) { [weak self] in self?.take($0) }
@@ -275,6 +304,8 @@ final class LiveScreen {
 
     private func take(_ frame: ScreenFrame) {
         guard frame.sub == sub else { return }
+        let taking = Self.signposts.beginInterval("frame")
+        defer { Self.signposts.endInterval("frame", taking) }
         let resets = frame.reset == true
         if !resets, frame.epoch == epoch, frame.rev <= rev { return }
         guard !resets, frame.epoch == epoch, frame.base == rev else { return stale() }
@@ -291,6 +322,7 @@ final class LiveScreen {
         let change = StorageChange.Frame(ref: ref, epoch: epoch, base: frame.base, rev: frame.rev, ops: frame.ops ?? [], marks: frame.marks)
         workspace.write { try await $0.apply(change) }
         dropAnswered()
+        takeReturned()
         settleTree()
         wake()
         fetchMissing(all: false)
@@ -304,7 +336,7 @@ final class LiveScreen {
 
     func keep() {
         if sub != nil { at = workspace.now() }
-        guard let copy, !damaged else { return }
+        guard let copy, !damaged, !borrowed else { return }
         workspace.keep(copy.body, epoch: epoch, rev: rev, at: at, for: ref)
     }
 
@@ -344,10 +376,10 @@ final class LiveScreen {
             if model.defaultParam != page { model.defaultParam = page }
         }
         guard let copy, let root = copy.tree.root, root.drawn == nil || model.tree == nil else { return }
+        let drawing = Self.signposts.beginInterval("draw")
+        defer { Self.signposts.endInterval("draw", drawing) }
         let overlay = pending.reduce(into: [:]) { all, act in all.merge(act.overlay) { $0 + $1 } }
-        var shown = local
-        shown.fields.merge(waited) { typed, _ in typed }
-        model.tree = Materialiser(tree: copy.tree, local: shown, overlay: overlay, waiting: waitingEdits, problems: problems, env: workspace.env, now: workspace.now()).draw()
+        model.tree = Materialiser(tree: copy.tree, local: local, overlay: overlay, problems: problems, sending: Set(pending.filter { !$0.queued && !$0.answered }.map(\.node)), env: workspace.env, now: workspace.now()).draw()
         model.revision += 1
         tick(root.drawn?.ticks == true)
     }

@@ -34,6 +34,7 @@ type storedCard struct {
 	Log     []spell  `json:"log,omitempty"`
 	Council *council `json:"council,omitempty"`
 	Ballot  *council `json:"ballot,omitempty"`
+	Acts    acts     `json:"acts,omitzero"`
 }
 
 func (s *store) log(ws, card string) []spell {
@@ -52,7 +53,7 @@ func (s *store) putCardLocked(ctx context.Context, ws string, c *Card, at time.T
 	c.CapID = capIDOf(*c)
 	c.Stopped = s.stoppedAt(ws, *c, at)
 	log, _ := nextLog(s.log(ws, c.ID), *c, s.requestsWith(ws, c.ID, puts), at)
-	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: *c, Log: log, Council: c.council, Ballot: c.ballot}); err != nil {
+	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: *c, Log: log, Council: c.council, Ballot: c.ballot, Acts: c.acts}); err != nil {
 		return err
 	}
 	s.mu.Lock()

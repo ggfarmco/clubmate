@@ -105,6 +105,11 @@ type dayScene struct {
 	at    string
 }
 
+func dayOpen(a *app, p oldPage) bool {
+	d, ok := a.dayOf(p.ws, p.base())
+	return ok && d.Open()
+}
+
 func (a *app) dayChanged(ws string, _ dayretro.Day) {
 	a.touch(ws, "", "")
 }
@@ -967,14 +972,16 @@ func (a *app) neighborDay(ws, day string, newer bool) string {
 }
 
 func (a *app) keepKeys(ctx context.Context, ws, id string, mac bool) {
-	if mac && a.uiHost != nil {
+	if a.visit == nil && mac && a.uiHost != nil {
 		logUI("give the keys back to "+id, a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/"+keysNode))
 	}
 }
 
 func (a *app) turnTo(ctx context.Context, ws, target string, mac bool) (any, error) {
 	if !mac {
-		a.openAnew(ws, target)
+		if a.visit == nil {
+			a.openAnew(ws, target)
+		}
 		return replacePage(target), nil
 	}
 	return a.show(ctx, ws, target, mac)

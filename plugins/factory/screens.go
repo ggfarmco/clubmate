@@ -22,6 +22,7 @@ import (
 	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -60,9 +61,8 @@ const (
 var errNotString = errors.New("invalid_params: the value must be a string")
 
 type uiHost interface {
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
-	DropSlot(ctx context.Context, workspaceID, slot string) error
 	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
+	ShowPlace(ctx context.Context, workspaceID, route string, params sdui.Params) error
 	Focus(ctx context.Context, workspaceID, section, slot string) error
 	FocusNode(ctx context.Context, workspaceID, section, slot, node string) error
 	PublishPages(ctx context.Context, workspaceID string, list []contract.Activity) error
@@ -77,16 +77,16 @@ func (u sdkUI) PublishPages(ctx context.Context, workspaceID string, list []cont
 }
 
 type screenUI struct {
-	mu   sync.Mutex
-	ws   map[string]*pagesUI
-	wake chan struct{}
-	asks int64
+	mu    sync.Mutex
+	ws    map[string]*pagesUI
+	wake  chan struct{}
+	asks  int64
+	warms coalesce.Keyed
 }
 
 type pagesUI struct {
 	views  []string
 	behind []string
-	seats  map[string]*seatUI
 	sent   map[string][sha256.Size]byte
 	home   [sha256.Size]byte
 	dirty  scope
@@ -118,46 +118,44 @@ type scope struct {
 }
 
 type pageForm struct {
-	Kind    string
-	Step    string
-	Level   int
-	At      string
-	Runtime string
-	Pick    agentpick.Pick
-	Rev     int
-	Note    string
-	Lines   []string
-	Side    string
-	Cursor  string
+	Kind    string         `json:",omitzero"`
+	Step    string         `json:",omitzero"`
+	Level   int            `json:",omitzero"`
+	At      string         `json:",omitzero"`
+	Runtime string         `json:",omitzero"`
+	Pick    agentpick.Pick `json:",omitzero"`
+	Rev     int            `json:",omitzero"`
+	Lines   []string       `json:",omitzero"`
+	Side    string         `json:",omitzero"`
+	Cursor  string         `json:",omitzero"`
 
-	Base       []Address
-	Draft      []Address
-	MoreAgents bool
-	MoreModels bool
+	Base       []Address `json:",omitzero"`
+	Draft      []Address `json:",omitzero"`
+	MoreAgents bool      `json:",omitzero"`
+	MoreModels bool      `json:",omitzero"`
 
-	Board string
-	Open  string
-	About string
-	Code  string
-	Next  string
-	Turn  int
-	Title string
-	Done  string
-	Error string
-	Busy  string
-	Ask   int64
+	Board string `json:",omitzero"`
+	About string `json:",omitzero"`
+	Code  string `json:",omitzero"`
+	Next  string `json:",omitzero"`
+	Turn  int    `json:",omitzero"`
+	Title string `json:",omitzero"`
+	Done  string `json:",omitzero"`
+	Error string `json:",omitzero"`
+	Busy  string `json:",omitzero"`
+	Ask   int64  `json:",omitzero"`
 
-	Cards int
-	Per   string
+	Cards int    `json:",omitzero"`
+	Per   string `json:",omitzero"`
 
-	Merge       mergeDraft
-	Texts       textsDraft
-	Council     councilDraft
-	Branch      branchPick
-	BranchFirst bool
-	Branches    branchesDraft
-	Attach      attachDraft
-	Day         dayDraft
+	Merge       mergeDraft    `json:",omitzero"`
+	Texts       textsDraft    `json:",omitzero"`
+	Council     councilDraft  `json:",omitzero"`
+	Branch      branchPick    `json:",omitzero"`
+	BranchFirst bool          `json:",omitzero"`
+	Branches    branchesDraft `json:",omitzero"`
+	Attach      attachDraft   `json:",omitzero"`
+	Day         dayDraft      `json:",omitzero"`
 }
 
 func (f pageForm) fills() bool {
@@ -171,7 +169,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{seats: map[string]*seatUI{}, sent: map[string][sha256.Size]byte{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}, talks: map[string]dayTalk{}, plans: map[string]dayPlan{}}
+		p = &pagesUI{sent: map[string][sha256.Size]byte{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}, talks: map[string]dayTalk{}, plans: map[string]dayPlan{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -286,56 +284,44 @@ func (a *app) pageTree(ctx context.Context, ws, id string) sdui.Node {
 
 func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Node {
 	if w := a.linkOf(ws, id); w != nil {
-		return a.watchedTree(ctx, ws, id, w, mac)
+		v := w.viewer()
+		return a.watchedTree(ws, id, w, v, func() sdui.Node { return v.pageTreeFor(ctx, ws, id, mac) })
 	}
 	return a.withOwnerStatus(ws, id, a.plainTree(ctx, ws, id, mac))
 }
 
-func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node {
+// oldPage is a page that still lives on a slot: its id, and whether the Mac or a phone draws it.
+type oldPage struct {
+	ws, id, ref string
+	mac         bool
+}
+
+func (p oldPage) base() string {
+	base, _ := pageQuery(p.ref)
+	return base
+}
+
+// family is one kind of old page. Its entry stands in the file that draws it and goes when the kind gets its route.
+type family struct {
+	view   func(a *app, ctx context.Context, p oldPage) sdui.Node
+	act    func(a *app, ctx context.Context, ev pluginsdk.UIEvent, p oldPage) (any, error)
+	covers func(s scope, p oldPage) bool
+	clock  func(a *app, p oldPage) bool
+}
+
+var families = map[string]family{}
+
+func familyOf(ws, id string, mac bool) (family, oldPage) {
 	kind, ref := pageOf(id)
-	switch kind {
-	case pageNeeds:
-		return a.needsView(ctx, ws, id, mac)
-	case kindBoard:
-		return a.boardView(ws, ref, mac)
-	case kindCard:
-		return a.cardView(ws, ref, mac)
-	case kindGate:
-		return a.gateView(ctx, ws, ref, mac)
-	case kindJournal:
-		return a.journalView(ws, id, ref, mac)
-	case pageIdea:
-		return a.ideaView(ctx, ws, id, mac)
-	case kindTeam:
-		return a.teamView(ws, id, ref, mac)
-	case kindAgent:
-		return a.profileView(ws, id, ref, mac)
-	case kindHowto:
-		return a.howtoView(ws, id, ref, mac)
-	case pageLink:
-		return a.linkView(ctx, ws, id, mac)
-	case kindMove:
-		return a.moveView(ws, id, ref, mac)
-	case kindServer:
-		return a.serverView(ws, id, ref)
-	case kindDoc:
-		return a.docView(ws, id, mac)
-	case kindDay:
-		return a.dayView(ctx, ws, id, ref, mac)
-	case kindDayTalk:
-		return a.dayTalkView(ctx, ws, id, ref, mac)
-	case kindDayTidy:
-		return a.dayTidyView(ctx, ws, id, ref, mac)
-	case kindTimeline:
-		return a.timelineView(ws, id, ref, mac)
-	case kindText:
-		return a.cardTextView(ws, id, ref, mac)
-	case kindSteps:
-		return a.stepsView(ws, id, ref, mac)
-	case kindSpend:
-		return a.boardSpendView(ws, id, ref, mac)
+	return families[kind], oldPage{ws: ws, id: id, ref: ref, mac: mac}
+}
+
+func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node {
+	f, p := familyOf(ws, id, mac)
+	if f.view == nil {
+		return sdui.Empty(textGone)
 	}
-	return sdui.Empty(textGone)
+	return f.view(a, ctx, p)
 }
 
 func pageKeys(id string, actions []pageAction, child sdui.Node) sdui.Node {
@@ -499,8 +485,6 @@ func (a *app) flush(ctx context.Context, ws string) {
 	p := a.ui.pages(ws)
 	sc := p.dirty
 	p.dirty = scope{}
-	shown := append(slices.Clone(p.views), p.behind...)
-	phone := p.phonePages()
 	a.ui.mu.Unlock()
 	linked, ended := a.waitLinks(ws, sc.cards)
 	if ended || a.waitsChanged(ws, sc.cards) {
@@ -524,20 +508,7 @@ func (a *app) flush(ctx context.Context, ws string) {
 	a.ui.mu.Lock()
 	sc.lines = p.linesDrawn(sc, a.now())
 	a.ui.mu.Unlock()
-	covers := func(id string) bool {
-		parent, part := a.parentOfPage(ws, id)
-		return sc.covers(id) || part && sc.cards[parent.ID] || sc.clock && a.showsClock(ws, id)
-	}
-	for _, id := range shown {
-		if covers(id) {
-			a.renderView(ctx, ws, id)
-		}
-	}
-	for _, id := range phone {
-		if covers(id) {
-			logUI("render page "+id, a.uiHost.Invalidate(ctx, ws, routePage, sdui.Params{pageParam: id}))
-		}
-	}
+	a.refreshLive(ctx, ws, sc)
 	if !sc.all && len(sc.cards) == 0 && len(sc.boards) == 0 {
 		if sc.clock && a.hasTalks(ws) {
 			a.renderHome(ctx, ws)
@@ -552,112 +523,30 @@ func (a *app) showsClock(ws, id string) bool {
 	if v := a.viewerOf(ws, id); v != nil {
 		return v.showsClock(ws, id)
 	}
-	runs := func(c Card) bool { return !c.Draft && !closed(c.State) }
-	kind, ref := pageOf(id)
-	base, _ := pageQuery(ref)
-	switch kind {
-	case kindCard, kindTimeline, kindSteps:
-		c, ok := a.store.card(ws, base)
-		return ok && runs(c)
-	case kindJournal, kindSpend:
-		return slices.ContainsFunc(a.store.cards(ws, base), runs)
-	case kindDay, kindDayTalk:
-		d, ok := a.dayOf(ws, base)
-		return ok && d.Open()
-	case kindGate, pageNeeds:
-		return a.hasTalks(ws)
-	}
-	return false
+	f, p := familyOf(ws, id, false)
+	return f.clock != nil && f.clock(a, p)
+}
+
+func runs(c Card) bool { return !c.Draft && !closed(c.State) }
+
+func cardRuns(a *app, p oldPage) bool {
+	c, ok := a.store.card(p.ws, p.base())
+	return ok && runs(c)
 }
 
 func (s scope) covers(id string) bool {
 	if s.all {
 		return true
 	}
-	kind, ref := pageOf(id)
-	base, _ := pageQuery(ref)
-	switch kind {
-	case kindCard, kindTimeline, kindText, kindSteps:
-		return s.cards[base] || s.lines[base] != ""
-	case kindMove:
-		return s.boards[base] || base == boardNew && len(s.boards) > 0
-	case kindBoard:
-		return s.boards[base] || slices.Contains(slices.Collect(maps.Values(s.lines)), base)
-	case kindTeam, kindHowto, kindJournal, kindSpend, kindServer:
-		return s.boards[base]
-	case kindGate:
-		board, _, _ := strings.Cut(base, ":")
-		return s.boards[board]
-	case kindDoc:
-		card, _, _, _ := agentsapi.CutAskDocPage(id)
-		return s.cards[card]
-	case pageNeeds, pageIdea, pageLink, kindAgent:
-		return len(s.cards) > 0 || len(s.boards) > 0
-	}
-	return false
+	f, p := familyOf("", id, false)
+	return f.covers != nil && f.covers(s, p)
 }
 
-func (a *app) renderView(ctx context.Context, ws, id string) {
-	a.ui.mu.Lock()
-	draws := a.ui.pages(ws).draws
-	if d := draws[id]; d != nil {
-		if d.next == nil {
-			d.next = make(chan struct{})
-		}
-		drawn := d.next
-		a.ui.mu.Unlock()
-		select {
-		case <-drawn:
-		case <-ctx.Done():
-		}
-		return
-	}
-	d := &pageDraw{}
-	draws[id] = d
-	a.ui.mu.Unlock()
-	ctx = context.WithoutCancel(ctx)
-	var drawn chan struct{}
-	for {
-		a.drawView(ctx, ws, id)
-		a.ui.mu.Lock()
-		if drawn != nil {
-			close(drawn)
-		}
-		drawn, d.next = d.next, nil
-		if drawn == nil {
-			delete(draws, id)
-			a.ui.mu.Unlock()
-			return
-		}
-		a.ui.mu.Unlock()
-	}
-}
+func (s scope) ofBoard(p oldPage) bool { return s.boards[p.base()] }
 
-func (a *app) drawView(ctx context.Context, ws, id string) {
-	node := a.withPlaces(ws, id, a.readPage(ctx, ws, id))
-	raw, err := json.Marshal(node)
-	if err != nil {
-		logUI("encode page "+id, err)
-		return
-	}
-	sum := sha256.Sum256(raw)
-	slot := viewSlot(id)
-	a.ui.mu.Lock()
-	same := a.ui.pages(ws).sent[slot] == sum
-	a.ui.mu.Unlock()
-	if same {
-		return
-	}
-	rctx, cancel := context.WithTimeout(ctx, renderTimeout)
-	defer cancel()
-	if _, err := a.uiHost.Render(rctx, ws, slot, node); err != nil {
-		logUI("render "+slot, err)
-		return
-	}
-	a.ui.mu.Lock()
-	a.ui.pages(ws).sent[slot] = sum
-	a.ui.mu.Unlock()
-}
+func (s scope) ofCard(p oldPage) bool { return s.cards[p.base()] || s.lines[p.base()] != "" }
+
+func (s scope) ofAny(oldPage) bool { return len(s.cards) > 0 || len(s.boards) > 0 }
 
 func (a *app) withPlaces(ws, id string, node sdui.Node) sdui.Node {
 	node, _ = withViews(node)
@@ -720,61 +609,8 @@ func (a *app) publishPages(ctx context.Context, ws string) {
 	logUI("publish pages", a.uiHost.PublishPages(rctx, ws, list))
 }
 
-func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
-	var s contract.UIScreen
-	if err := json.Unmarshal(payload, &s); err != nil || s.Workspace == "" {
-		return
-	}
-	if err := a.ensureScreens(ctx, s.Workspace); err != nil {
-		logUI("load "+s.Workspace, err)
-		return
-	}
-	front, behind := pageIDs(s.Views), pageIDs(s.ViewsBehind)
-	keep := map[string]bool{}
-	for _, id := range append(slices.Clone(front), behind...) {
-		keep[viewSlot(id)] = true
-	}
-	a.ui.mu.Lock()
-	p := a.ui.pages(s.Workspace)
-	p.views, p.behind = front, behind
-	mac := a.here(s.Workspace)
-	seen := make([]string, 0, len(front))
-	for _, id := range front {
-		seen = append(seen, mac.hist.under(id))
-	}
-	if !slices.ContainsFunc(seen, isNeeds) {
-		mac.answered = nil
-	}
-	maps.DeleteFunc(p.docs, func(id string, _ askDocSeen) bool { return !keep[viewSlot(id)] && !slices.Contains(seen, id) })
-	var gone []string
-	for slot := range p.sent {
-		if !keep[slot] {
-			gone = append(gone, slot)
-			delete(p.sent, slot)
-		}
-	}
-	a.ui.mu.Unlock()
-	if len(front) > 0 {
-		a.arriveFront(s.Workspace, front[0])
-		a.lookAtPage(s.Workspace, front[0])
-		a.renderHome(ctx, s.Workspace)
-	}
-	for _, id := range append(front, behind...) {
-		a.renderView(ctx, s.Workspace, id)
-	}
-	slices.Sort(gone)
-	for _, slot := range gone {
-		logUI("drop "+slot, a.uiHost.DropSlot(ctx, s.Workspace, slot))
-	}
-	if len(front) > 0 {
-		logUI("keep the last board", a.store.noteBoard(ctx, s.Workspace, liveBoard(viewBoard(front[0])), func() bool { return a.frontPage(s.Workspace) == front[0] }))
-	}
-}
-
 func (a *app) uiBusEvent(ctx context.Context, ev pluginsdk.Event) bool {
 	switch ev.Topic {
-	case contract.TopicUIScreen:
-		a.screenEvent(ctx, ev.Payload)
 	case contract.TopicUIOpened:
 		var p contract.UIPresence
 		if json.Unmarshal(ev.Payload, &p) == nil && p.Workspace != "" {
@@ -803,80 +639,12 @@ func (a *app) homeScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	return sdui.Screen{Tree: a.homeTree(r.WorkspaceID), Meta: sdui.ScreenMeta{Title: "Factory", DefaultParam: pageNeeds}}, nil
 }
 
-func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
-		return sdui.Screen{}, err
-	}
-	a = a.at(r.Viewer)
-	id := r.Params[pageParam]
-	if a.enter(r.WorkspaceID, id, r.Gen) {
-		a.lookAtPage(r.WorkspaceID, id)
-	}
-	a.prepare(ctx, r.WorkspaceID, id)
-	return sdui.Screen{Tree: a.pageTree(ctx, r.WorkspaceID, id), Meta: sdui.ScreenMeta{Title: "Factory"}}, nil
-}
-
-func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
-	a = a.at(r.Viewer)
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s, id := a.here(r.WorkspaceID), r.Params[pageParam]
-	if !s.leave(id, r.Gen, a.now()) {
-		return
-	}
-	kind, _ := pageOf(id)
-	switch {
-	case a.seat == "" && kind == pageNeeds:
-	case a.seat != "" && len(s.phone) == 0:
-		s.last = id
-	default:
-		s.drop(id)
-	}
-}
-
-func eventPage(ev pluginsdk.UIEvent) (id string, mac bool) {
-	if id, ok := strings.CutPrefix(ev.Slot, viewPrefix+pageLocal); ok {
-		return id, true
-	}
-	if ev.Route == routePage {
-		return cmp.Or(gateOfNode(ev.NodeID), ev.Params[pageParam]), false
-	}
-	return "", false
-}
-
 func gateOfNode(node string) string {
 	page, _, _ := strings.Cut(node, "/")
 	if kind, _ := pageOf(page); kind == kindGate {
 		return page
 	}
 	return ""
-}
-
-func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	ws := ev.WorkspaceID
-	if err := a.store.ensure(ctx, ws); err != nil {
-		return nil, err
-	}
-	id, mac := eventPage(ev)
-	if !mac {
-		a = a.at(ev.Viewer)
-	}
-	out, err := a.act(context.WithValue(withAction(ctx), originKey{}, id), ev, id, mac)
-	if id != "" {
-		a.rerender(ctx, ws, id, mac)
-	}
-	return out, err
-}
-
-func (a *app) rerender(ctx context.Context, ws, id string, mac bool) {
-	if a.uiHost == nil {
-		return
-	}
-	if mac {
-		a.renderView(ctx, ws, id)
-		return
-	}
-	logUI("render page "+id, a.uiHost.Invalidate(ctx, ws, routePage, sdui.Params{pageParam: id}))
 }
 
 func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
@@ -963,49 +731,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 			}
 		}
 	}
-	switch kind {
-	case kindBoard:
-		return a.boardAct(ctx, ev, viewBoard(id), mac)
-	case kindCard:
-		base, _ := pageQuery(ref)
-		if b, f, ok := a.joinCardForm(ev.WorkspaceID, id, base); ok {
-			return a.joinCardAct(ctx, ev, id, b, f, mac)
-		}
-		return a.cardAct(ctx, ev, cardNodes(ref), ref, mac)
-	case kindGate:
-		return a.gateAct(ctx, ev, id, ref, mac)
-	case kindJournal:
-		return a.journalAct(ctx, ev, ref, mac)
-	case kindTeam:
-		return a.teamAct(ctx, ev, id, ref, mac)
-	case kindAgent:
-		return a.profileAct(ctx, ev, id, ref, mac)
-	case kindHowto:
-		return a.howtoAct(ctx, ev, id, ref, mac)
-	case pageIdea:
-		return a.ideaAct(ctx, ev, id, mac)
-	case pageNeeds:
-		return a.needsAct(ctx, ev, id, mac)
-	case pageLink:
-		return a.linkAct(ctx, ev, id, mac)
-	case kindMove, kindServer:
-		return a.shareAct(ctx, ev, id, ref, mac)
-	case kindDoc:
-		return a.docAct(ctx, ev, id, mac)
-	case kindDay:
-		return a.dayAct(ctx, ev, id, ref, mac)
-	case kindDayTalk:
-		return a.dayTalkAct(ctx, ev, id, ref, mac)
-	case kindDayTidy:
-		return a.dayTidyAct(ctx, ev, id, ref, mac)
-	case kindTimeline:
-		return a.timelineAct(ctx, ev, id, ref, mac)
-	case kindText:
-		return a.cardTextAct(ctx, ev, id, ref, mac)
-	case kindSteps:
-		return a.stepsAct(ctx, ev, id, ref, mac)
-	case kindSpend:
-		return a.boardSpendAct(ctx, ev, id, ref, mac)
+	if f, p := familyOf(ev.WorkspaceID, id, mac); f.act != nil {
+		return f.act(a, ctx, ev, p)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }
@@ -1057,33 +784,30 @@ func (a *app) openStep(ctx context.Context, ev pluginsdk.UIEvent, page string, m
 }
 
 func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {
-	a = a.root()
-	from, _ := ctx.Value(originKey{}).(string)
-	a.openAnew(ws, target)
-	if target == pageIdea {
-		a.openIdea(ws, from)
+	if a.visit != nil {
+		return nil, a.visit.open(a, ws, target, false)
 	}
-	if !mac {
-		return openPage(target), nil
-	}
-	if a.uiHost == nil {
-		return nil, nil
-	}
-	a.push(ws, from, target)
 	return nil, a.display(ctx, ws, target)
+}
+
+// showLive opens the page on its route when the route is built.
+func (a *app) showLive(ctx context.Context, ws, page string) (bool, error) {
+	at, ok := a.routeOf(ws, page)
+	if !ok || !isLive(at.Route) {
+		return false, nil
+	}
+	return true, a.uiHost.ShowPlace(ctx, ws, at.Route, at.Params)
 }
 
 func (a *app) display(ctx context.Context, ws, target string) error {
 	a = a.root()
-	if a.uiHost == nil || a.seat != "" {
+	if a.uiHost == nil {
 		return nil
 	}
-	a.renderView(ctx, ws, target)
-	a.renderHome(ctx, ws)
-	if field := a.answerFocus(ws, target); field != "" {
-		return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(target), field)
+	if shown, err := a.showLive(ctx, ws, target); shown {
+		return err
 	}
-	return a.uiHost.Focus(ctx, ws, factorySection, viewSlot(target))
+	return pluginsdk.ErrGone
 }
 
 func (a *app) answerFocus(ws, target string) string {
@@ -1116,64 +840,59 @@ func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, arg
 	if err != nil {
 		return nil, err
 	}
-	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via, Viewer: a.seat, By: ev.By, Through: ev.Through})
+	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, RequestID: ev.RequestID, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via, By: ev.By, Through: ev.Through})
 }
 
 func (a *app) setForm(ws, id string, f pageForm) {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	if f.Kind == "" {
-		delete(a.here(ws).forms, id)
+	if a.visit != nil {
+		if f.Kind == "" {
+			delete(a.visit.Forms, id)
+		} else {
+			a.visit.Forms[id] = f
+		}
 		return
 	}
-	a.here(ws).forms[id] = f
 }
 
 func (a *app) dropForm(ws, id, kind string) bool {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	forms := a.here(ws).forms
-	if f, ok := forms[id]; !ok || f.Kind != kind {
-		return false
+	if a.visit != nil {
+		if a.form(ws, id).Kind != kind {
+			return false
+		}
+		delete(a.visit.Forms, id)
+		return true
 	}
-	delete(forms, id)
-	return true
+	return false
 }
 
 func (a *app) form(ws, id string) pageForm {
-	if a.ui == nil {
-		return pageForm{}
+	if a.visit != nil {
+		return a.visit.Forms[id]
 	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	return a.here(ws).forms[id]
+	return pageForm{}
 }
 
 func (a *app) editForm(ws, id string, edit func(*pageForm)) {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	forms := a.here(ws).forms
-	f := forms[id]
-	edit(&f)
-	if f.Kind != "" {
-		forms[id] = f
+	if a.visit != nil {
+		f := a.form(ws, id)
+		edit(&f)
+		a.setForm(ws, id, f)
+		return
 	}
 }
 
 func (a *app) cursor(ws, id string) string {
-	if a.ui == nil {
-		return ""
+	if a.visit != nil {
+		return a.visit.Cursors[id]
 	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	return a.here(ws).cursor[id]
+	return ""
 }
 
 func (a *app) moveCursor(ws, id string, move func(at string) string) {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s := a.here(ws)
-	s.cursor[id] = move(s.cursor[id])
+	if a.visit != nil {
+		a.visit.Cursors[id] = move(a.visit.Cursors[id])
+		return
+	}
 }
 
 func stringValue(raw json.RawMessage) (string, error) {

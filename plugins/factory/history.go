@@ -64,7 +64,7 @@ func viewBoard(id string) string {
 func isPlace(id string) bool {
 	kind, ref := pageOf(id)
 	switch kind {
-	case pageNeeds, pageIdea, pageLink, kindDay:
+	case pageNeeds, pageLink, kindDay:
 		return true
 	case kindMove:
 		return ref == boardNew
@@ -91,25 +91,9 @@ func (h *history) index(id string) int {
 	return slices.IndexFunc(h.pages, func(p string) bool { return pageKey(p) == key })
 }
 
-func (h *history) dropDialog() {
-	h.pages = slices.DeleteFunc(slices.Clone(h.pages), func(p string) bool { return p == pageIdea })
-}
-
-func (h *history) under(page string) string {
-	if page != pageIdea {
-		return page
-	}
-	beneath := *h
-	beneath.dropDialog()
-	return beneath.last()
-}
-
 func (h *history) push(target string) {
-	h.dropDialog()
 	last := h.last()
 	switch {
-	case target == pageIdea:
-		h.pages = append(h.pages, target)
 	case isPlace(target):
 		h.pages = []string{target}
 	case isView(target):
@@ -242,85 +226,10 @@ func (a *app) entry(ws, id string) []string {
 	return []string{id}
 }
 
-func (a *app) push(ws, from, target string) {
-	var seed []string
-	if from != "" {
-		seed = a.entry(ws, from)
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	h := &a.here(ws).hist
-	if from != "" {
-		if i := h.index(from); i >= 0 {
-			h.pages = h.pages[:i+1]
-		} else {
-			h.pages = seed
-		}
-	}
-	h.push(target)
-}
-
-func (s *seatUI) come(id string) {
-	if s.front == pageIdea && id != pageIdea {
-		delete(s.forms, pageIdea)
-	}
-	s.front = id
-}
-
-func (a *app) arrive(ws, id string) {
-	pages := a.entry(ws, id)
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s := a.here(ws)
-	s.hist.pages = pages
-	s.come(id)
-}
-
-func (a *app) arriveFront(ws, id string) {
-	pages := a.entry(ws, id)
-	if id == pageIdea {
-		a.ui.mu.Lock()
-		last := a.here(ws).hist.last()
-		a.ui.mu.Unlock()
-		a.openIdea(ws, last)
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s := a.here(ws)
-	if s.front == id {
-		return
-	}
-	s.come(id)
-	if id == pageIdea {
-		s.hist.push(id)
-		return
-	}
-	s.hist.dropDialog()
-	if i := s.hist.index(id); i >= 0 {
-		s.hist.pages[i] = id
-		return
-	}
-	s.hist.pages = pages
-}
-
 func (a *app) back(ws, page string) (target, name string) {
-	a.ui.mu.Lock()
-	h := slices.Clone(a.here(ws).hist.pages)
-	a.ui.mu.Unlock()
-	hist := history{pages: h}
-	if i := hist.index(page); i > 0 {
-		for _, p := range slices.Backward(h[:i]) {
-			if a.pageExists(ws, p) {
-				target = p
-				break
-			}
-		}
-	}
-	if target == "" {
+	if a.visit != nil {
 		target = a.defaultBack(ws, page)
-		if target == "" || !a.pageExists(ws, target) {
-			target = pageNeeds
-		}
+		return target, a.pageName(ws, target)
 	}
 	if parent, ok := a.parentOfPage(ws, page); ok && pageKey(target) == cardPage(parent.ID) {
 		return target, "#" + cardNo(parent)
@@ -339,11 +248,12 @@ func (a *app) parentOfPage(ws, page string) (Card, bool) {
 }
 
 func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {
+	if a.visit != nil {
+		a.visit.nav = &sdui.Nav{Pop: true}
+		return nil, nil
+	}
 	a = a.root()
 	target, _ := a.back(ws, page)
-	a.ui.mu.Lock()
-	a.here(ws).hist.pop(target)
-	a.ui.mu.Unlock()
 	return nil, a.display(ctx, ws, target)
 }
 
@@ -430,40 +340,6 @@ func shortTitle(s string) string {
 		return s
 	}
 	return string(r[:backTitleRunes-1]) + "…"
-}
-
-func (a *app) sidebarMark(ws string) string {
-	if a.ui == nil {
-		return ""
-	}
-	a.ui.mu.Lock()
-	pages := a.here(ws).hist.pages
-	root := ""
-	if len(pages) > 0 {
-		root = pages[0]
-	}
-	a.ui.mu.Unlock()
-	kind, ref := pageOf(root)
-	switch kind {
-	case pageNeeds:
-		if root == pageStuck {
-			return root
-		}
-		return kind
-	case pageIdea, pageLink, kindDay:
-		return kind
-	case kindMove:
-		return root
-	case kindBoard, kindTeam, kindJournal:
-		base, _ := pageQuery(ref)
-		return boardPage(base)
-	case kindHowto:
-		if base, _ := pageQuery(ref); base != boardNew {
-			return boardPage(base)
-		}
-		return newBoardPage
-	}
-	return ""
 }
 
 func (a *app) boardHeader(ws, id string, b Board, props sdui.HeaderProps, actions ...sdui.Node) []sdui.Node {

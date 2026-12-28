@@ -6,6 +6,10 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place,places,
 
 ## List
 
+After scrolling, collapse a group with its pinned heading. The heading stays visible and a second click reopens the group, also offline. The selected task keeps its note.
+
+When you switch tasks, the previous task keeps its own address and fields until the next task is ready to draw.
+
 | Today | Place |
 |---|---|
 | Screen Backlog in the dock (⌘4 by default) | dock |
@@ -41,7 +45,8 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place,places,
 | Today | Place |
 |---|---|
 | "#‹n›" with a chevron: menu with the same entries as the row menu | page header |
-| State words after the number: "‹Status› · saved" on a task that nobody has; "‹Status› · not saved" in red while a field has an error; "‹Status› · sending" or "‹Status› · queued" while an edit has no answer yet, and ‹Status› is the picked one | page header |
+| State words after the number: "‹Status› · saved" on a task that nobody has; "‹Status› · not saved" while a field has an error or a text that is not sent (no connection, an edit that the plugin refused); "Saving…" while an edit has no answer yet | page header |
+| Without a connection, Done, Start agent and Save are disabled. The page shows the reason before a click. Text stays editable and survives restart. After reconnect, press Save to send the draft | beside the ways |
 | State on a board: "‹board› · card #‹n› · ‹card state›", amber when it asks the user; "Factory is off" when the Factory has no board | page header |
 | State in a discussion: "Discussion · ‹agent› · open", "… · working", "… · asks you" (amber), "… · stopped, ‹reason›" (red), "… · task updated ‹time›" | page header |
 | State In progress: "In progress · You · since ‹time›"; "‹Agent› · working since ‹time›"; "‹Agent› · asks you" (amber); "‹Agent› · stopped, ‹reason›" (red); "‹Agent› · turn done"; "‹Agent› · session closed"; for a graph the title of the run in place of the agent | page header |
@@ -57,11 +62,11 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place,places,
 | Status: menu Todo, Idea, Not now, Done (and Won't do on a Won't do task); S opens it; plain text "In progress" while somebody has the task. This menu is also the way to open a closed task again | property row |
 | Priority: "!! High", "Normal", "↓ Low"; P opens it | property row |
 | Tags: one field, hint "Tags — comma-separated words"; errors "A tag must be one word of letters, digits, - _ . or /", "A tag must be at most 32 characters", "A task takes at most 10 tags" | property row |
-| Note: "Add a note" while it is empty, then a field "Note — progress or result, from you or an agent" | property row |
+| Note: "Add a note" while it is empty, then a field "Note — progress or result, from you or an agent" | separate form after the description |
 | Description, drawn from Markdown (tables, code, diagrams); web links open the browser; `#n` opens the task; `card #n` opens the card | body |
 | "Edit" (E) changes the description into a text field with the cursor at the end; "Done editing" (E) goes back; both only when there is a description | right of the word Description |
-| Empty description: the field "Description — markdown" stands open | body |
-| Each field saves by itself, 600 ms after the last key or when it loses the cursor; there is no Save button | page |
+| Empty description: the field "Description — markdown" stands open. One Description heading stays above it. The first autosave keeps the caret in the field. Typing d continues the description and leaves the task status unchanged | body |
+| Online, fields save 600 ms after the last key or when focus leaves. Save appears for an unsent edit | page |
 | Links · ‹N›: rows "#‹n› ‹title›" with "blocked by · done", "blocks · …" or "relates to · …" and the status icon; click opens that task; row menu "Remove link" | body |
 | "Link" (+) opens the field "Link a task — blocks #3, blocked by #5, relates #7"; ↩ adds and closes it; error "Write a link as blocks #3, blocked by #5 or relates #7", also for a task that does not exist, a link to itself, and more than 20 links | right of the word Links |
 | Wiki pages that the title, description or note names: "‹title›", "Wiki · ‹project›"; click opens the page; no Remove | in Links |
@@ -113,7 +118,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place,places,
 | End discussion: "End the discussion of #‹n›?", "The description is unchanged. The task stays in ‹status›.", "The chat stays in Agents, under Closed.", "End discussion" | popover on the button |
 | "Keep in backlog" and "Start work here" run at once, with no question | button |
 | Return: "Return #‹n› to ‹status›?", the stop words with "The task stays open.", "What is written so far stays on the branch ‹branch›.", "Stop and return" or "Return" | popover on the button |
-| New task: "Title" with the cursor in it, "Description (Markdown)", Priority, Status, "Agents pick up Todo tasks; Idea and Not now wait for you.", "Cancel", "Add"; the new task is selected and the list scrolls to it | sheet |
+| New task: "Title" with the cursor in it, "Description (Markdown)", Priority, Status, "Agents pick up Todo tasks; Idea and Not now wait for you.", "Cancel", "Add"; the new task is selected and the list scrolls to it. The same open form follows a slow reply while the connection stays up. Leaving, reopening, starting another draft or replaying after reconnect does not move the page. The sheet opens without a connection too, and the text in it stays after a restart of the app, the core or the plugin | sheet |
 | A form that is slow to come: after 0.4 s the sheet opens with a spinner; Esc closes it | sheet |
 | A form that cannot open, or that goes away without a press of its own button: the sheet closes and a banner says why: "The task moved on: this is not possible any more", "The task is gone", "Can't open the form: ‹reason›" | banner of the window |
 | In each form ↩ sends and Esc closes; a click outside closes a popover. From the row menu each form is a sheet | sheet, popover |
@@ -131,9 +136,9 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place,places,
 | A refused or failed action: a banner with the reason, for example "task #‹n› is already getting an agent or a card; try again in a moment" | banner of the window |
 | Core slow or cut: the page draws at once from the copy on this Mac, also after a restart of the app; a page that this Mac never opened shows the spinner | each pane |
 | Plugin stopped or crashed: a strip "‹plugin› crashed, restarting" or "‹plugin› stopped" with "Restart" above the last copy; the pages that this Mac has can still be opened | list and page |
-| Changed since you looked: a field that you did not change takes the new value; a field that you changed and somebody else changed too is not written and asks in the panel "Queued" (`connection-and-queue.md`) | page |
-| A priority, a status or a title that was changed shows at once in the row and on the page, from whichever of them it was changed. While the edit waits, the row starts with "Queued"; it stays in its group, and a picked status stands after the number: "Queued · #‹n› · Idea". The menus leave out the picked value | list and page |
-| No connection to the core: an edit waits in the panel "Queued" with "Undo" (`connection-and-queue.md`). With a connection there is no Undo, also not after Done, Delete or Remove link | – |
+| Changed since you looked: a field that you did not change takes the new value; a field that you changed and somebody else changed too is not written: the page says that the task changed, and your text stays in the field | page |
+| A priority, a status or a title that was changed shows in the row and on the page when the core has it | list and page |
+| No connection to the core: a changed Note and a new task wait in the panel "Queued" with "Undo" (`connection-and-queue.md`); each other change is refused with its reason | – |
 | A task that an agent or the phone adds or changes redraws the lists; it does not move the selection | list and page |
 | An agent session cannot use the page to change a task ("is the user's; agents use the backlog commands") | all actions |
 
@@ -155,7 +160,6 @@ The server keeps no view state of Backlog. The list, the page and each form name
 | Today | Place |
 |---|---|
 | Only on the Mac: edit tags | property row |
-| Only on the Mac: write or change the note | property row |
 | Only on the Mac: add and remove a link | Links |
 | Only on the Mac: add an attachment; open an image or a source file | Attachments |
 | Only on the Mac: keys for each action | all |

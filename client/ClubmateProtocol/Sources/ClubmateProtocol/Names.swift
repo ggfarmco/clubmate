@@ -15,7 +15,6 @@ public enum AgentCommand {
     public static let activity = "agents.activity"
     public static let transcript = "agents.transcript"
     public static let toolCall = "agents.tool-call"
-    public static let resultFold = "agents.result-fold"
     public static let prompt = "agents.prompt"
     public static let new = "agents.new"
     public static let sessionsOlder = "agents.sessions-older"

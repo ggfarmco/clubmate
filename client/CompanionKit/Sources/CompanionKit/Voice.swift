@@ -12,7 +12,7 @@ public struct VoiceTarget: Equatable, Sendable {
         self.pointer = pointer
     }
 
-    public static func phone(computer: String, workspace: String, plugin: String?, detail: String?) -> VoiceTarget {
+    public static func phone(computer: String, workspace: String, plugin: String?, detail: String?, page: ScreenPlace? = nil) -> VoiceTarget {
         let section: String
         var selection: VoicePointer.Selection?
         switch plugin ?? AgentsPluginInfo.id {
@@ -27,7 +27,7 @@ public struct VoiceTarget: Equatable, Sendable {
         case let other:
             section = other
         }
-        return VoiceTarget(computer: computer, workspace: workspace, pointer: VoicePointer(device: "phone", section: section, selection: selection))
+        return VoiceTarget(computer: computer, workspace: workspace, pointer: VoicePointer(device: "phone", section: section, page: page.flatMap { ScreenRoute.isOwn($0.route) ? nil : .init(route: $0.route, params: $0.params) }, selection: selection))
     }
 }
 

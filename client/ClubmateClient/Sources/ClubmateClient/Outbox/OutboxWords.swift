@@ -3,7 +3,7 @@ import Foundation
 import ClubmateProtocol
 
 public enum OutboxAnswer: Sendable, Equatable {
-    case undo, dismiss, copy, sendNow, sendAgain, keepCurrent
+    case undo, dismiss, copy, sendNow
 }
 
 public struct OutboxButton: Sendable, Equatable {
@@ -14,7 +14,6 @@ public struct OutboxButton: Sendable, Equatable {
 public struct OutboxRow: Sendable, Equatable {
     public var title: String
     public var line: String
-    public var details: [String]
     public var text: String?
     public var buttons: [OutboxButton]
     public var needsAnswer: Bool
@@ -70,8 +69,7 @@ public enum OutboxWords {
         OutboxRow(
             title: heading(action),
             line: line(action, computer: computer, online: online, now: now),
-            details: details(action, computer: computer),
-            text: action.changes.isEmpty || action.changes.contains { $0.isText && $0.told($0.mine) == nil } ? action.typed : nil,
+            text: action.typed,
             buttons: buttons(action, online: online),
             needsAnswer: action.needsAnswer,
             canReport: action.state == .refused
@@ -80,7 +78,7 @@ public enum OutboxWords {
 
     public static func text(_ action: QueuedAction, computer: String, online: Bool, now: Date) -> String {
         let row = row(action, computer: computer, online: online, now: now)
-        return ([row.title, row.line] + row.details + [row.text].compactMap { $0 }).joined(separator: "\n")
+        return ([row.title, row.line] + [row.text].compactMap { $0 }).joined(separator: "\n")
     }
 
     /// Why an answer did not work; nil when the entry itself now shows it.
@@ -92,23 +90,9 @@ public enum OutboxWords {
         }
     }
 
-    public static func question(_ action: QueuedAction, before answer: OutboxAnswer, computer: String) -> OutboxQuestion? {
-        switch answer {
-        case .sendAgain:
-            question(action) ?? replaces(computer)
-        case .dismiss where action.typed != nil, .keepCurrent where action.typed != nil:
-            OutboxQuestion(title: "Delete your text? This is its only copy.", cancel: "Cancel", confirm: "Delete")
-        default: nil
-        }
-    }
-
-    static func replaces(_ computer: String) -> OutboxQuestion {
-        OutboxQuestion(title: "Replace the newer version on \(computer) with yours?", cancel: "Cancel", confirm: "Replace")
-    }
-
-    public static func question(_ action: QueuedAction) -> OutboxQuestion? {
-        guard action.state == .changed, action.changes.count == 1, let change = action.changes.first, let theirs = change.shown(change.theirs), let mine = change.shown(change.mine) else { return nil }
-        return OutboxQuestion(title: "Change \(change.label.lowercased()) from \(theirs) to \(mine)?", cancel: "Cancel", confirm: "Set \(mine)")
+    public static func question(_ action: QueuedAction, before answer: OutboxAnswer) -> OutboxQuestion? {
+        guard answer == .dismiss, action.typed != nil else { return nil }
+        return OutboxQuestion(title: "Delete your text? This is its only copy.", cancel: "Cancel", confirm: "Delete")
     }
 
     private static func heading(_ action: QueuedAction) -> String {
@@ -129,8 +113,6 @@ public enum OutboxWords {
             return "\(computer) · next try in \(minutes(next.timeIntervalSince(now), up: true))"
         case .waiting, .sending, .retrying:
             return "\(computer)\(online ? "" : " is offline") · queued · \(ago(action.at, now: now))"
-        case .changed:
-            return "Changed on \(computer)"
         case .refused:
             if action.answer?.code == OutboxRules.revoked { return "Access to \(computer) was revoked." }
             return action.answer?.message.flatMap { $0.isEmpty ? nil : $0 } ?? "\(computer) refused it."
@@ -145,20 +127,6 @@ public enum OutboxWords {
         }
     }
 
-    private static func details(_ action: QueuedAction, computer: String) -> [String] {
-        guard action.state == .changed else {
-            let parts = action.changes.compactMap { change in change.told(change.mine).map { change.cleared ? "\(change.name) \($0)" : "\(change.name) → \($0)" } }
-            return parts.isEmpty ? [] : [parts.joined(separator: " · ")]
-        }
-        let one = action.changes.count == 1
-        return action.changes.flatMap { change in
-            [
-                change.told(change.theirs).map { "\(change.name) on \(computer) · \($0)" },
-                change.told(change.mine).map { one ? "Your change · \($0)" : "Your \(change.label.lowercased()) · \($0)" },
-            ].compactMap(\.self)
-        }
-    }
-
     private static func buttons(_ action: QueuedAction, online: Bool) -> [OutboxButton] {
         let copies = action.typed != nil ? [OutboxButton(answer: .copy, title: copy)] : []
         switch action.state {
@@ -166,9 +134,6 @@ public enum OutboxWords {
             return action.canUndo ? [OutboxButton(answer: .undo, title: undo)] : []
         case .asks:
             return [OutboxButton(answer: .sendNow, title: online ? "Send now" : "Queue again"), OutboxButton(answer: .undo, title: undo)]
-        case .changed:
-            let theirs = action.changes.count == 1 ? action.changes.first.flatMap { $0.isText ? nil : $0.shown($0.theirs) } : nil
-            return copies + [OutboxButton(answer: .sendAgain, title: sendAgain), OutboxButton(answer: .keepCurrent, title: "Keep \(theirs ?? "current")")]
         case .refused, .mayHaveRun:
             return copies + [OutboxButton(answer: .dismiss, title: dismiss)]
         }
@@ -192,33 +157,6 @@ public enum OutboxWords {
 extension QueuedAction {
     /// The words that the person typed, with no picked values.
     public var typed: String? {
-        let words = changes.isEmpty ? text : changes.filter { $0.isText && !$0.cleared }.compactMap(\.mine.stringValue).joined(separator: "\n")
-        return words?.isEmpty == false ? words : nil
-    }
-}
-
-extension ActionChange {
-    private static let longest = 40
-
-    var name: String { label.prefix(1).uppercased() + label.dropFirst() }
-
-    /// A field that the person types in; a field with named values is a pick.
-    var isText: Bool { names.isEmpty && mine.stringValue != nil }
-
-    var cleared: Bool { isText && mine.stringValue == "" }
-
-    func told(_ value: JSONValue?) -> String? {
-        isText && value?.stringValue == "" ? "cleared" : shown(value)
-    }
-
-    func shown(_ value: JSONValue?) -> String? {
-        let text: String? = switch value {
-        case .string(let text): names[text] ?? text
-        case .bool(let on): on ? "On" : "Off"
-        case .number(let number): number.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
-        default: nil
-        }
-        guard let text, !text.isEmpty, text.count <= Self.longest, !text.contains(where: \.isNewline) else { return nil }
-        return text
+        text?.isEmpty == false ? text : nil
     }
 }

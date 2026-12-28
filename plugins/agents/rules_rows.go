@@ -2,6 +2,10 @@ package main
 
 import "maps"
 
+func ownerDevice(owner bool, person, device string) bool {
+	return owner && person != "" && device != ""
+}
+
 type listRows struct {
 	infos    []sessionInfo
 	recs     []*record

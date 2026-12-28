@@ -8,7 +8,6 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/editors/internal/launch"
-	"clubmate/plugins/editors/internal/links"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/editorcall"
@@ -40,13 +39,13 @@ type workspaceDesk struct {
 	offerDesk
 }
 
-func launchPorts(h *pluginsdk.Host, linked *links.Service, editor hosted) launch.Ports {
+func (a *app) launchPorts(h *pluginsdk.Host, editor hosted) launch.Ports {
 	desk := launchDesk{h: h}
 	return launch.Ports{
-		Linked: linked, Hosted: editor, Terminals: desk, Programs: launch.Mac{}, Store: h,
+		Linked: a.links, Hosted: editor, Terminals: desk, Programs: launch.Mac{}, Store: h,
 		Offers: offerDesk{h: h}, Workspaces: workspaceDesk{offerDesk{h: h}}, Agents: desk,
-		Changed: func(ctx context.Context, now launch.Settings) error {
-			if err := renderSettings(ctx, h, now); err != nil {
+		Changed: func(ctx context.Context) error {
+			if err := h.Invalidate(ctx, "", routeSettings, nil); err != nil {
 				return err
 			}
 			_, err := h.Publish(ctx, editorapi.TopicChanged, struct{}{})

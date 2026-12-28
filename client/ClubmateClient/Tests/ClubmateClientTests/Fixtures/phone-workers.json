@@ -1,0 +1,131 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "id": "s/elicitation/elicitation-1/card#0/text#0",
+          "props": {
+            "style": "strong",
+            "text": "Claude is asking",
+            "tone": "warning"
+          },
+          "type": "text"
+        },
+        {
+          "id": "s/elicitation/elicitation-1/card#0/text#1",
+          "props": {
+            "text": "How many workers?"
+          },
+          "type": "text"
+        },
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "id": "s/elicitation/elicitation-1/card#0/scroll#0/stack#0/stack#0/text#0",
+                      "props": {
+                        "style": "muted",
+                        "text": "Workers"
+                      },
+                      "type": "text"
+                    },
+                    {
+                      "children": [
+                        {
+                          "id": "s/elicitation/elicitation-1/card#0/scroll#0/stack#0/stack#0/stack#0/text#0",
+                          "props": {
+                            "text": "Between 1 and 16"
+                          },
+                          "type": "text"
+                        },
+                        {
+                          "id": "s/elicitation/elicitation-1/f/0",
+                          "props": {
+                            "placeholder": "Between 1 and 16"
+                          },
+                          "type": "textField"
+                        }
+                      ],
+                      "id": "s/elicitation/elicitation-1/card#0/scroll#0/stack#0/stack#0/stack#0",
+                      "props": {
+                        "direction": "vertical"
+                      },
+                      "type": "stack"
+                    }
+                  ],
+                  "id": "s/elicitation/elicitation-1/card#0/scroll#0/stack#0/stack#0",
+                  "props": {
+                    "direction": "horizontal"
+                  },
+                  "type": "stack"
+                }
+              ],
+              "id": "s/elicitation/elicitation-1/card#0/scroll#0/stack#0",
+              "props": {
+                "direction": "vertical",
+                "gap": 10
+              },
+              "type": "stack"
+            }
+          ],
+          "id": "s/elicitation/elicitation-1/card#0/scroll#0",
+          "props": {
+            "fit": true
+          },
+          "type": "scroll"
+        },
+        {
+          "children": [
+            {
+              "id": "s/elicitation/elicitation-1/card#0/stack#0/text#0",
+              "props": {
+                "style": "muted",
+                "text": "Skip ends the turn"
+              },
+              "type": "text"
+            },
+            {
+              "id": "s/elicitation/elicitation-1/decline",
+              "props": {
+                "action": "elicitationDecline",
+                "label": "Skip",
+                "variant": "ghost"
+              },
+              "type": "button"
+            },
+            {
+              "id": "s/elicitation/elicitation-1/submit",
+              "props": {
+                "label": "Send",
+                "shortcut": "cmd+return",
+                "variant": "primary"
+              },
+              "type": "button"
+            }
+          ],
+          "id": "s/elicitation/elicitation-1/card#0/stack#0",
+          "props": {
+            "direction": "horizontal"
+          },
+          "type": "stack"
+        }
+      ],
+      "id": "s/elicitation/elicitation-1/card#0",
+      "props": {
+        "icon": "questionmark.bubble",
+        "quiet": true,
+        "tone": "warning"
+      },
+      "type": "card"
+    }
+  ],
+  "id": "s/elicitation/elicitation-1",
+  "props": {
+    "action": "elicitation",
+    "dock": true
+  },
+  "type": "form"
+}

@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"hash/fnv"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -50,64 +49,7 @@ var (
 )
 
 type reposScreenData struct {
-	Kids   map[string]record
-	Choice reposChoice
-	Phone  bool
-}
-
-type reposChoice struct {
-	chosen bool
-	folded bool
-	card   string
-	rows   map[string]repoRowChoice
-	cursor string
-}
-
-type repoRowChoice struct {
-	open bool
-	key  string
-}
-
-func (c reposChoice) clone() reposChoice {
-	c.rows = maps.Clone(c.rows)
-	return c
-}
-
-func (c reposChoice) collapsed(t taskRecord) bool {
-	key := t.cardKey()
-	if c.chosen && c.card == key {
-		return c.folded
-	}
-	return key == ""
-}
-
-func (c *reposChoice) toggleCard(t taskRecord) {
-	c.chosen, c.folded, c.card = true, !c.collapsed(t), t.cardKey()
-}
-
-func (c *reposChoice) openCard(t taskRecord) {
-	c.chosen, c.folded, c.card = true, false, t.cardKey()
-}
-
-func (c reposChoice) rowOpen(r taskRepo) bool {
-	if row, ok := c.rows[repoRowID(r.Path)]; ok && row.key == r.foldKey() {
-		return row.open
-	}
-	return r.State == landFailed
-}
-
-func (c *reposChoice) toggleRow(r taskRepo) {
-	if c.rows == nil {
-		c.rows = map[string]repoRowChoice{}
-	}
-	c.rows[repoRowID(r.Path)] = repoRowChoice{open: !c.rowOpen(r), key: r.foldKey()}
-}
-
-func (c reposChoice) current(t taskRecord) int {
-	if i := t.rowIndex(c.cursor); c.cursor != "" && i >= 0 {
-		return i
-	}
-	return max(slices.IndexFunc(t.Repos, func(r taskRepo) bool { return r.State == landFailed }), 0)
+	Kids map[string]record
 }
 
 func (r taskRepo) foldKey() string {
@@ -179,8 +121,7 @@ func reposCard(sc screen) (sdui.Node, bool) {
 func reposData(sc screen) (sdui.ReposProps, []sdui.Node) {
 	rec := sc.View.Session
 	task := *rec.Task
-	choice := sc.Repos.Choice
-	cursor := choice.current(task)
+	cursor := max(slices.IndexFunc(task.Repos, func(r taskRepo) bool { return r.State == landFailed }), 0)
 	ranks := task.ranks()
 	p := sdui.ReposProps{
 		Title:      counted(len(task.Repos), "repo"),
@@ -190,7 +131,7 @@ func reposData(sc screen) (sdui.ReposProps, []sdui.Node) {
 		Columns:    reposColumns,
 		Footer:     task.footer(ranks),
 		Hint:       reposHintOpen,
-		Collapsed:  choice.collapsed(task),
+		Collapsed:  task.cardKey() == "",
 		FoldKey:    task.cardKey(),
 		Action:     actReposToggle,
 		RowAction:  actReposRow,
@@ -211,8 +152,8 @@ func reposData(sc screen) (sdui.ReposProps, []sdui.Node) {
 		}
 		bar, hasBar := repoBar(rec, task, i, kid, i == cursor)
 		row.Opens = hasBar || row.Tail != ""
-		row.Open = row.Opens && choice.rowOpen(r)
-		if hasBar && (row.Open || sc.Repos.Phone) {
+		row.Open = row.Opens && r.State == landFailed
+		if hasBar {
 			row.Actions, row.Note = bar.ID, r.holdsNote(task, i)
 			bars = append(bars, bar)
 		}

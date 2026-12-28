@@ -86,15 +86,7 @@ func (r *Router) Providers(capability string) rpc.CapabilityProviders {
 }
 
 func (r *Router) UIEvent(ctx context.Context, pluginID string, ev json.RawMessage) (json.RawMessage, error) {
-	return r.route(ctx, pluginID, "ui.event", ev, r.scale(routeTimeout))
-}
-
-func (r *Router) ScreenOpened(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error {
-	return r.notify(ctx, pluginID, "ui.screen.opened", ev)
-}
-
-func (r *Router) ScreenClosed(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error {
-	return r.notify(ctx, pluginID, "ui.screen.closed", ev)
+	return r.route(ctx, pluginID, "ui.act", ev, r.scale(routeTimeout))
 }
 
 func (r *Router) ScreenCall(ctx context.Context, pluginID, method string, params json.RawMessage) (json.RawMessage, error) {

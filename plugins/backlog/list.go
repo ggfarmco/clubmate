@@ -25,7 +25,7 @@ func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
 		return sdui.VStack(whenPointer(sdui.Empty("No tasks yet")), whenTouch(first))
 	}
 	find := sdui.Action{Do: sdui.DoReplace, Route: routeList, Params: map[string]any{paramSearch: sdui.X("field('" + searchNode + "')"), paramTag: sdui.X(pickedTag)}}
-	top := append([]sdui.Node{withOn(sdui.WithLive(sdui.TextField(searchNode, typed, "Search, or a #number")), sdui.OnChange, find)}, tagRow(tasks)...)
+	top := append([]sdui.Node{sdui.WithOn(sdui.WithLive(sdui.TextField(searchNode, typed, "Search, or a #number")), sdui.OnChange, find)}, tagRow(tasks)...)
 	number, isNumber := exactID(query)
 	pinned := -1
 	byStatus, found := map[string][]sdui.TreeItem{}, 0
@@ -61,11 +61,9 @@ func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
 		}
 		return sdui.VStack(append(top, sdui.Empty("No tasks match"))...)
 	}
-	tree := sdui.WithLooks(sdui.WithRowMenu(sdui.Tree("tasks", groups, ""), entries...), fieldTitle, rowLooks())
+	tree := sdui.WithRowMenu(sdui.Tree("tasks", groups, ""), entries...)
 	tree.Bind = map[string]sdui.Expr{"tag": pickedTag}
-	edit := sdui.Event(actStatus)
-	edit.Title = sdui.X("'Edit #' + item.id")
-	body := []sdui.Node{withOn(withOn(tree, sdui.OnMenu, edit), sdui.OnSelect, sdui.Push(routeTask, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label")))}
+	body := []sdui.Node{sdui.WithOn(tree, sdui.OnSelect, sdui.Push(routeTask, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label")))}
 	if found > maxRows {
 		body = append(body, sdui.MutedText(fmt.Sprintf("%d more tasks. The search finds them.", found-maxRows)))
 	}
@@ -73,7 +71,7 @@ func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
 }
 
 func taskItem(t Task, rows rowInfo) sdui.TreeItem {
-	item := sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Icon: statusIcons[t.Status], Lines: rowLines, MenuOff: menuOff(&t, rows.owners[t.ClaimedBy], rows.boards), Activity: taskActivityID(t.ID), Tags: t.Tags, Seen: seenOf(&t, rowFields...), Fields: valuesOf(&t)}
+	item := sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Icon: statusIcons[t.Status], Lines: rowLines, MenuOff: menuOff(&t, rows.owners[t.ClaimedBy], rows.boards), Activity: taskActivityID(t.ID), Tags: t.Tags, Seen: seenOf(&t, rowFields...)}
 	if t.Status == statusInProgress {
 		item.Tone, item.PhoneTone = "accent", true
 	}
@@ -130,7 +128,7 @@ func tagRow(tasks []Task) []sdui.Node {
 	}
 	first := sdui.Tabs(tagsNode, []sdui.Item{{ID: tagAll, Label: "All", Badge: strconv.Itoa(open)}, chip(tags[0])}, tagAll)
 	first.Bind = map[string]sdui.Expr{"selected": sdui.Expr(fmt.Sprintf("contains(%s, %s) ? '%s' + %s : '%s'", stateTags, stateTag, tagPrefix, stateTag, tagAll))}
-	row := []sdui.Node{withOn(first, sdui.OnSelect, pick(fmt.Sprintf("item.id == '%s' ? '' : item.label", tagAll)))}
+	row := []sdui.Node{sdui.WithOn(first, sdui.OnSelect, pick(fmt.Sprintf("item.id == '%s' ? '' : item.label", tagAll)))}
 	rest := tags[1:]
 	if len(rest) == 0 {
 		return row
@@ -143,5 +141,5 @@ func tagRow(tasks []Task) []sdui.Node {
 			row = append(row, showIf(picked, fmt.Sprintf("%s == '%s'", stateTag, tag)))
 		}
 	}
-	return []sdui.Node{sdui.HStack(append(row, withOn(sdui.Select(tagMenu, opts, ""), sdui.OnChange, pick("field('"+tagMenu+"')")))...)}
+	return []sdui.Node{sdui.HStack(append(row, sdui.WithOn(sdui.Select(tagMenu, opts, ""), sdui.OnChange, pick("field('"+tagMenu+"')")))...)}
 }

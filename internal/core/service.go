@@ -178,18 +178,6 @@ func (s *Service) GetWorkspace(ctx context.Context, id string) (workspace.Worksp
 	return s.workspaces.Get(ctx, id)
 }
 
-func (s *Service) UIState(ctx context.Context, id string) (json.RawMessage, bool, error) {
-	return s.workspaces.UIState(ctx, id)
-}
-
-func (s *Service) SetUIState(ctx context.Context, id string, value json.RawMessage) error {
-	return s.workspaces.SetUIState(ctx, id, value)
-}
-
-func (s *Service) ImportUIState(ctx context.Context, id string, value json.RawMessage) error {
-	return s.workspaces.ImportUIState(ctx, id, value)
-}
-
 func (s *Service) AddRepo(ctx context.Context, id, path string, meta contract.FolderMeta) (workspace.Workspace, error) {
 	p, err := s.workspaces.AddRepo(ctx, id, path, meta)
 	if err != nil {
@@ -218,22 +206,10 @@ func (s *Service) MarkFolderSeen(ctx context.Context, id, path string) (workspac
 	return p, nil
 }
 
-func (s *Service) SetWorktree(ctx context.Context, id, repo, path string) (workspace.Workspace, error) {
-	p, err := s.workspaces.SetWorktree(ctx, id, repo, path)
-	if err != nil {
-		return workspace.Workspace{}, err
-	}
-	s.publishWorkspace(ctx, contract.TopicWorkspaceUpdated, p)
-	return p, nil
-}
-
 func (s *Service) CheckWorktrees(ctx context.Context, id string) (workspace.Workspace, error) {
 	p, err := s.workspaces.Get(ctx, id)
 	if err != nil {
 		return workspace.Workspace{}, err
-	}
-	if len(p.MissingWorktrees()) > 0 {
-		s.publishWorkspace(ctx, contract.TopicWorkspaceUpdated, p)
 	}
 	return p, nil
 }

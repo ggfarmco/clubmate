@@ -1,14 +1,25 @@
 package main
 
 import (
+	"context"
 	"maps"
 	"slices"
-	"strings"
 	"time"
+
+	"clubmate/pkg/contract"
 )
 
 func (a *app) unloadIdle(after time.Duration) {
-	shown := a.shownSessions()
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if a.host == nil {
+		return
+	}
+	places, err := a.host.ClientScreens(ctx, "")
+	if err != nil {
+		return
+	}
+	shown := viewedSessions(places)
 	a.mu.Lock()
 	sessions := slices.Collect(maps.Values(a.sessions))
 	a.mu.Unlock()
@@ -31,19 +42,11 @@ func (a *app) unloadIdle(after time.Duration) {
 	}
 }
 
-func (u *uiState) shownSessions() map[string]bool {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
+func viewedSessions(places []contract.ClientScreen) map[string]bool {
 	shown := map[string]bool{}
-	for workspaceID := range u.present {
-		if p := u.ui[workspaceID]; p != nil && p.selected != "" {
-			shown[askOwner(p.selected)] = true
-		}
-		ui := u.screens[workspaceID]
-		for _, local := range append(ui.ViewLocals(sectionID), ui.ViewLocalsBehind(sectionID)...) {
-			if id, ok := strings.CutPrefix(local, sessionLocal); ok {
-				shown[id] = true
-			} else if id, ok := strings.CutPrefix(local, pageLocal); ok && askPageID(id) {
+	for _, p := range places {
+		for _, key := range []string{"session", "from", "aside"} {
+			if id := p.Params[key]; id != "" {
 				shown[askOwner(id)] = true
 			}
 		}

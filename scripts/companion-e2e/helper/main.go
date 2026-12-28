@@ -269,7 +269,12 @@ func (h *helper) openMac(w http.ResponseWriter, r *http.Request) {
 		err = c.SignIn(ctx)
 	}
 	if err == nil {
-		err = c.Call(ctx, "ui.subscribe", map[string]any{"workspaceId": h.workspace}, nil)
+		var args struct {
+			Session string `json:"session"`
+		}
+		if err = json.NewDecoder(r.Body).Decode(&args); err == nil {
+			err = c.Call(ctx, "ui.open", map[string]any{"workspace": h.workspace, "route": "agents.session", "params": map[string]string{"session": args.Session}, "presence": true, "env": map[string]string{"idiom": "desktop", "width": "regular", "input": "pointer"}}, nil)
+		}
 	}
 	if err != nil {
 		if c != nil {

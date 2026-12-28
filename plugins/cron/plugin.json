@@ -16,24 +16,24 @@
     "sections": [{"id": "cron", "title": "Cron", "icon": "clock", "order": 35}],
     "screens": [
       {"id": "cron.list", "presentation": "root", "right": "admin",
-       "actions": {"run": {}, "pause": {"repeat": "keyed"}, "resume": {"repeat": "keyed"}, "edit": {"repeat": "safe"}, "duplicate": {"repeat": "keyed"}, "delete": {}}},
+       "actions": {"run": {"right": "admin"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "edit": {"right": "admin", "repeat": "safe"}, "duplicate": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}}},
       {"id": "cron.job", "params": ["id"], "parent": "cron.list", "detailOf": "cron.list", "right": "admin",
-       "actions": {"run": {}, "runMissed": {}, "missed": {"repeat": "keyed"}, "agentPick": {"repeat": "keyed"}, "pause": {"repeat": "keyed"}, "resume": {"repeat": "keyed"}, "duplicate": {"repeat": "keyed"}, "delete": {}, "ask": {}, "open": {"repeat": "safe"}, "reveal": {"repeat": "safe"}, "showRun": {"repeat": "safe"}, "showLog": {"repeat": "safe"}}},
+       "actions": {"run": {"right": "admin"}, "runMissed": {"right": "admin"}, "missed": {"right": "admin", "repeat": "keyed"}, "agentPick": {"right": "admin", "repeat": "keyed"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "duplicate": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}, "ask": {"right": "admin"}, "open": {"right": "admin", "repeat": "safe"}, "reveal": {"right": "admin", "repeat": "safe"}, "showRun": {"right": "admin", "repeat": "safe"}, "showLog": {"right": "admin", "repeat": "safe"}}},
       {"id": "cron.run", "params": ["id", "run"], "parent": "cron.job", "right": "admin",
-       "actions": {"open": {"repeat": "safe"}}},
+       "actions": {"open": {"right": "admin", "repeat": "safe"}}},
       {"id": "cron.edit", "params": ["id"], "parent": "cron.list", "presentation": "sheet", "right": "admin",
-       "actions": {"save": {"repeat": "keyed"}}}
+       "actions": {"save": {"right": "admin", "repeat": "keyed"}}}
     ],
     "commands": [
       {
         "id": "cron.new",
-        "right": "admin",
+        "right": "admin", "needs": ["local"],
         "title": "Ask an agent to add a cron job",
         "description": "Start an agent session that asks you what the cron job should do and when, then adds it, and show it in Agents."
       },
       {
         "id": "cron.add",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Add cron job",
         "hidden": true,
         "agent": true,
@@ -56,7 +56,7 @@
       },
       {
         "id": "cron.list",
-        "right": "admin", "repeat": "safe",
+        "right": "admin", "needs": ["local"], "repeat": "safe",
         "readOnly": true,
         "title": "List cron jobs",
         "hidden": true,
@@ -65,7 +65,7 @@
       },
       {
         "id": "cron.jobs-in",
-        "right": "admin", "repeat": "safe",
+        "right": "admin", "needs": ["local"], "repeat": "safe",
         "title": "Cron jobs in worktrees",
         "hidden": true,
         "agent": false,
@@ -80,7 +80,7 @@
       },
       {
         "id": "cron.show",
-        "right": "admin", "repeat": "safe",
+        "right": "admin", "needs": ["local"], "repeat": "safe",
         "readOnly": true,
         "title": "Show cron job",
         "hidden": true,
@@ -95,7 +95,7 @@
       },
       {
         "id": "cron.update",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Update cron job",
         "hidden": true,
         "agent": true,
@@ -118,7 +118,7 @@
       },
       {
         "id": "cron.pause",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Pause cron job",
         "hidden": true,
         "agent": true,
@@ -133,7 +133,7 @@
       },
       {
         "id": "cron.resume",
-        "right": "admin", "repeat": "keyed",
+        "right": "admin", "needs": ["local"], "repeat": "keyed",
         "title": "Resume cron job",
         "hidden": true,
         "agent": true,
@@ -147,7 +147,7 @@
       },
       {
         "id": "cron.run",
-        "right": "admin",
+        "right": "admin", "needs": ["local"],
         "title": "Run cron job now",
         "hidden": true,
         "agent": true,
@@ -161,7 +161,7 @@
       },
       {
         "id": "cron.delete",
-        "right": "admin",
+        "right": "admin", "needs": ["local"],
         "title": "Delete cron job",
         "hidden": true,
         "agent": true,

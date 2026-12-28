@@ -14,6 +14,7 @@ import (
 	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
 	"clubmate/internal/schema"
+	"clubmate/pkg/contract"
 )
 
 func writeManifest(t *testing.T, dir, body string) {
@@ -160,4 +161,41 @@ func keyLabel(combo string) string {
 		}
 	}
 	return b.String() + label
+}
+
+// farAccess names all that a paired device may do. A new line there opens something to each phone of the user, so it is a decision and not a side effect.
+const farAccess = "testdata/far-access.txt"
+
+func TestWhatAnotherDeviceMayCall(t *testing.T) {
+	paths, err := filepath.Glob("../../plugins/*/plugin.json")
+	require.NoError(t, err)
+	var open []string
+	for _, path := range paths {
+		m := loadBundled(t, path)
+		for _, c := range m.Contributes.Commands {
+			assert.NotEmpty(t, c.Right, "command %s names no right", c.ID)
+			if !slices.Contains(c.Needs, contract.NeedsLocal) {
+				open = append(open, "command "+c.ID)
+			}
+		}
+		for _, sc := range m.Contributes.Screens {
+			assert.NotEmpty(t, sc.Right, "screen %s names no right", sc.ID)
+			for name, action := range sc.Actions {
+				assert.NotEmpty(t, action.Right, "action %s.%s names no right", sc.ID, name)
+			}
+			if slices.Contains(sc.Needs, contract.NeedsLocal) {
+				continue
+			}
+			open = append(open, "screen "+sc.ID)
+			for name, a := range sc.Actions {
+				if !slices.Contains(a.Needs, contract.NeedsLocal) {
+					open = append(open, "action "+sc.ID+" "+name)
+				}
+			}
+		}
+	}
+	slices.Sort(open)
+	want, err := os.ReadFile(farAccess)
+	require.NoError(t, err)
+	assert.Equal(t, strings.Split(strings.TrimSpace(string(want)), "\n"), open)
 }

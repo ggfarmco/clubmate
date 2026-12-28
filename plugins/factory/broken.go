@@ -182,7 +182,7 @@ func (a *app) toAnalyst(ctx context.Context, ws string, c Card, check cardCheck)
 	if !ok {
 		return nil, errNoAnalystStep
 	}
-	return a.moveByHand(ctx, ws, moveArgs{Card: c.ID, Step: step, Why: "sent back to the Analyst by hand"}, check)
+	return a.moveByHand(ctx, ws, moveArgs{Card: c.ID, Step: step, Why: "sent back to the Analyst by hand"}, "", check)
 }
 
 func (a *app) lastRun(ws string, c Card) (string, bool) {

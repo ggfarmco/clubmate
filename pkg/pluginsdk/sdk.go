@@ -42,7 +42,6 @@ type UIEvent struct {
 	RequestID   string          `json:"requestId,omitempty"`
 	Device      string          `json:"device,omitempty"`
 	Via         string          `json:"via,omitempty"`
-	Viewer      string          `json:"viewer,omitempty"`
 	Pairing     int64           `json:"pairing,omitempty"`
 	Item        string          `json:"item,omitempty"`
 	State       json.RawMessage `json:"state,omitempty"`
@@ -55,19 +54,6 @@ func (e UIEvent) Held(key string) bool {
 	return slices.Contains(e.Modifiers, key)
 }
 
-type SlotView struct {
-	WorkspaceID string          `json:"workspaceId"`
-	Slot        string          `json:"slot"`
-	Owner       string          `json:"owner"`
-	Rev         int64           `json:"rev"`
-	Tree        json.RawMessage `json:"tree"`
-}
-
-type UIUpdate struct {
-	Subscription string   `json:"subscription"`
-	View         SlotView `json:"view"`
-}
-
 type CommandRun struct {
 	ID          string          `json:"id"`
 	WorkspaceID string          `json:"workspaceId"`
@@ -75,7 +61,6 @@ type CommandRun struct {
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
 	Via         string          `json:"via,omitempty"`
-	Viewer      string          `json:"viewer,omitempty"`
 	RequestID   string          `json:"requestId,omitempty"`
 	By          Subject         `json:"by,omitzero"`
 	Through     string          `json:"through,omitempty"`
@@ -83,13 +68,10 @@ type CommandRun struct {
 
 type Plugin struct {
 	Init      func(ctx context.Context, h *Host) error
-	UIEvent   func(ctx context.Context, h *Host, ev UIEvent) (any, error)
 	Command   func(ctx context.Context, h *Host, cmd CommandRun) (any, error)
 	BusEvent  func(ctx context.Context, h *Host, sub string, ev Event)
 	BusClosed func(ctx context.Context, h *Host, sub string, err error)
 	FSChanged func(ctx context.Context, h *Host, ev contract.FSChange)
-	UIUpdated func(ctx context.Context, h *Host, ev UIUpdate)
-	UIFrame   func(ctx context.Context, h *Host, f UIFrame)
 	Shutdown  func(ctx context.Context, h *Host)
 }
 
@@ -258,14 +240,6 @@ func (rt *runtime) notify(ctx context.Context, h *Host, req *jsonrpc2.Request) {
 		rt.busClosed(ctx, h, req)
 	case "fs.changed":
 		rt.fsChanged(ctx, h, req)
-	case "ui.updated":
-		rt.uiUpdated(ctx, h, req)
-	case "ui.frame":
-		rt.uiFrame(ctx, h, req)
-	case "ui.screen.opened":
-		rt.screenOpened(ctx, h, req)
-	case "ui.screen.closed":
-		rt.screenClosed(ctx, req)
 	case sdui.MethodViewClose:
 		rt.leaveView(ctx, req)
 	}
@@ -282,21 +256,14 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 			rt.plugin.Shutdown(ctx, h)
 		}
 		return struct{}{}, func() { rt.stopOnce.Do(func() { close(rt.stop) }) }, nil
-	case "ui.event":
+	case "ui.act":
 		var ev UIEvent
 		if err := decode(req, &ev); err != nil {
 			return nil, nil, err
 		}
 		ev.By = fromWire(ev.By)
-		ctx = WithSubject(WithViewer(ctx, ev.Viewer), ev.By)
-		if ev.Route != "" {
-			result, err := rt.act(ctx, h, ev)
-			return result, nil, err
-		}
-		if rt.plugin.UIEvent == nil {
-			return nil, nil, methodNotFound(req.Method)
-		}
-		result, err := rt.plugin.UIEvent(ctx, h, ev)
+		ctx = WithSubject(ctx, ev.By)
+		result, err := rt.act(ctx, ev)
 		return result, nil, err
 	case pprofdump.Method:
 		var p pprofdump.Params
@@ -314,7 +281,7 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 			return nil, nil, err
 		}
 		cmd.By = fromWire(cmd.By)
-		result, err := rt.plugin.Command(WithSubject(WithViewer(ctx, cmd.Viewer), cmd.By), h, cmd)
+		result, err := rt.plugin.Command(WithSubject(ctx, cmd.By), h, cmd)
 		return result, nil, err
 	}
 	result, err := rt.liveRequest(ctx, h, req)
@@ -383,18 +350,6 @@ func (rt *runtime) fsChanged(ctx context.Context, h *Host, req *jsonrpc2.Request
 		return
 	}
 	rt.plugin.FSChanged(ctx, h, ev)
-}
-
-func (rt *runtime) uiUpdated(ctx context.Context, h *Host, req *jsonrpc2.Request) {
-	if rt.plugin.UIUpdated == nil {
-		return
-	}
-	var ev UIUpdate
-	if err := decode(req, &ev); err != nil {
-		fmt.Fprintln(os.Stderr, "plugin: bad ui.updated:", err)
-		return
-	}
-	rt.plugin.UIUpdated(ctx, h, ev)
 }
 
 func (rt *runtime) currentID() string {

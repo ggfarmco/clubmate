@@ -74,6 +74,7 @@ type macEntry struct {
 }
 
 type macFolds struct {
+	all       bool
 	collapsed map[string]bool
 	more      map[string]int
 	picked    *macUnit
@@ -402,10 +403,10 @@ func (x macIndex) macGroups(f macFolds) []macList {
 	return []macList{
 		f.own(macMine, in[macMine], !f.collapsed[string(macMine)], len(in[macMine])),
 		f.own(macClosed, in[macClosed], f.unfolded(string(macClosed)), ownShown),
-		f.cards(in[macCards], list == macCards),
-		f.runs(x.sources, list == macRuns),
-		f.own(macService, in[macService], list == macService, closedBatch),
-		f.own(macOlder, in[macOlder], list == macOlder, closedBatch),
+		f.cards(in[macCards], f.all || list == macCards),
+		f.runs(x.sources, f.all || list == macRuns),
+		f.own(macService, in[macService], f.all || list == macService, closedBatch),
+		f.own(macOlder, in[macOlder], f.all || list == macOlder, closedBatch),
 	}
 }
 

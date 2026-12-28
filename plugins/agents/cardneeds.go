@@ -15,7 +15,6 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/factoryapi"
@@ -296,10 +295,19 @@ func (a *app) cardPush(workspace, home string, e needEntry) {
 	}
 	still := func() bool { return a.cardNeeds.listed(workspace, e.ID) }
 	post := notifyPost{WorkspaceID: workspace, Session: e.ID, Collapse: e.ID, Title: e.Title, Message: cmp.Or(e.Text, e.Title), Kind: notifyAsks, Request: cardRequest + e.ID, Source: cmp.Or(e.Label, factoryWord), MacMessage: cmp.Or(cardWords(e.Text), e.Title)}
-	if e.Page != "" {
-		post.Open = &contract.NotificationOpen{Section: home, Page: e.Page}
-	}
+	post.Open = needTarget(home, e)
 	a.notes.cardedIf(cardPost{post: post, still: still, card: &postedCard{Workspace: workspace, Home: home, Request: e.FactoryRequest}})
+}
+
+func needTarget(home string, e needEntry) *contract.NotificationOpen {
+	if e.Page == "" {
+		return nil
+	}
+	page := e.Page
+	if home == factoryPlugin && (e.Kind == agentsapi.DecideGate || e.Kind == agentsapi.DecideGivenBack) && e.FactoryRequest != "" && strings.HasPrefix(page, "gate:") {
+		page = "gate:" + e.FactoryRequest + "?card=" + e.ID
+	}
+	return &contract.NotificationOpen{Section: home, Page: page}
 }
 
 func cardWords(text string) string {
@@ -518,29 +526,6 @@ func (a *app) focusCardAside(ctx context.Context, workspace, session string) err
 	return a.host.FocusNode(ctx, workspace, factorySection, factoryChatSlot, aside+"/composer")
 }
 
-func (a *app) asideOfCardDoc(ctx context.Context, workspace pluginsdk.Workspace, f *listFrame, card, request string) (screen, bool) {
-	for _, info := range f.infos {
-		if !ofCard(&info, card) {
-			continue
-		}
-		s := a.session(info.ID)
-		if s == nil {
-			continue
-		}
-		if _, err := s.askSnapshot(request); err != nil {
-			continue
-		}
-		aside := a.besideOf(workspace.ID, info.ID)
-		if aside == "" {
-			return screen{}, false
-		}
-		sc, ok := a.asideScreen(ctx, workspace.ID, aside, f.children[aside])
-		sc.Workspace, sc.Folders, sc.BesideDoc = workspace.Name, workspace, true
-		return sc, ok
-	}
-	return screen{}, false
-}
-
 func (n *cardNeeds) asking(workspace, card string) needEntry {
 	for _, h := range n.list(workspace) {
 		if h.Entry.ID == card {
@@ -548,35 +533,4 @@ func (n *cardNeeds) asking(workspace, card string) needEntry {
 		}
 	}
 	return needEntry{}
-}
-
-func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, f *listFrame) (string, error) {
-	shown := a.shownScreen(workspace.ID)
-	if card, request := docOnScreen(shown); request != "" {
-		if sc, ok := a.asideOfCardDoc(ctx, workspace, f, card, request); ok {
-			return sc.View.Session.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, mainView(sc))
-		}
-	}
-	card, named := cardOnScreen(shown)
-	entry := a.cardNeeds.asking(workspace.ID, card)
-	sid := ""
-	if worksOnCard(f.recs, card, named) {
-		sid = named
-	} else if !a.cardNeeds.hidesChat(workspace.ID, card) {
-		sid = talkSessionOf(entry)
-		if info, ok := shownCardSession(f.infos, card); ok && sid == "" {
-			sid = info.ID
-		}
-	}
-	s := a.session(sid)
-	if s == nil {
-		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
-	}
-	sc := a.screen(ctx, workspace.ID, s, f.children[sid])
-	sc.Workspace, sc.Folders = workspace.Name, workspace
-	if entry.Session == sid {
-		sc.OnCard, sc.NoDocOnCard = entry.Request, entry.Doc == agentsapi.AskWaitNone
-		sc.View = sc.View.onCard(entry.Request)
-	}
-	return sid, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(f.recs, sc, codePanel{}))
 }

@@ -83,6 +83,9 @@ func (a *app) archiveSheetCommand(ctx context.Context, cmd pluginsdk.CommandRun,
 }
 
 func (a *app) openArchiveSheet(ctx context.Context, workspaceID string, s *session) error {
+	if goesTo(ctx, routeArchive, sdui.Params{paramSession: s.snapshot().ID}) {
+		return nil
+	}
 	plan, err := a.archivePlan(ctx, workspaceID, s)
 	if err != nil {
 		return err

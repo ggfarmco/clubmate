@@ -14,12 +14,14 @@ struct FormSheetHost: View {
 
     static func hint(_ button: SDUINode) -> String? { cancels(button) ? cancelHint : SDUIPopover.keyLabel(button) }
 
-    static func sends(_ form: SDUINode) -> Bool { form.actionRow?.children.contains { $0.type == "button" && SDUIPopover.keyLabel($0) == "↩" } == true }
+    static func sends(_ form: SDUINode) -> Bool { form.actionRow?.children.contains { $0.type == "button" && $0.bool("disabled") != true && SDUIPopover.keyLabel($0) == "↩" } == true }
 
     static let windowID = NSUserInterfaceItemIdentifier("clubmate.formSheet")
 
     /// Nil while the form loads.
     let node: SDUINode?
+    var routed = false
+    var reason: String?
     var close: () -> Void = {}
 
     @State private var shown = true
@@ -34,7 +36,12 @@ struct FormSheetHost: View {
         Color.clear
             .frame(width: 0, height: 0)
             .sheet(isPresented: $shown, onDismiss: cancel) {
-                content
+                VStack(spacing: theme.spacing.m) {
+                    if let reason {
+                        ScreenStrip(id: "screen.offline", text: reason, tone: theme.muted, action: nil)
+                    }
+                    content
+                }
                     .padding(.horizontal, theme.spacing.xl)
                     .padding(.vertical, theme.spacing.m)
                     .frame(width: Self.width)
@@ -52,7 +59,16 @@ struct FormSheetHost: View {
 
     @ViewBuilder private var content: some View {
         if let node {
-            FormNodeView(node: node)
+            if node.type == "form" {
+                FormNodeView(node: node)
+            } else if node.type == "scroll", node.children.count == 1, let form = node.children.first, form.type == "form" {
+                FormNodeView(node: form)
+            } else {
+                // A link sheet can also contain a header and rows to restore removed boards.
+                SDUINodeView(node: node)
+                    .environment(\.formSheet, false)
+                    .frame(maxHeight: room)
+            }
         } else {
             ProgressView()
                 .controlSize(.small)
@@ -62,7 +78,7 @@ struct FormSheetHost: View {
     }
 
     private func cancel() {
-        guard let node else { return close() }
+        guard !routed, let node else { return close() }
         dispatch(node, .named(Self.cancelAction, .null))
     }
 }

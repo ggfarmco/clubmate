@@ -340,9 +340,7 @@ func Root(workspaces []pluginsdk.Workspace, id string) string {
 			continue
 		}
 		for _, f := range ws.Folders {
-			if !f.Missing {
-				return f.Path
-			}
+			return f.Path
 		}
 	}
 	return ""

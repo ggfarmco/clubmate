@@ -17,18 +17,17 @@ import (
 )
 
 const (
-	gatesSection     = "agents.gates"
-	gatesSidebarSlot = gatesSection + ".sidebar"
-	gatesMainSlot    = gatesSection + ".main"
-	gatesTreeID      = "gates"
-	gateHelpID       = "help"
-	gateVerdictsID   = "gateVerdicts"
-	gateFindingsID   = "gateFindings"
-	gateLiveID       = "gateLive"
-	gateLiveNote     = "Findings show here when it decides; the lander gets them in its transcript."
-	gateSheetID      = "gateSheet"
-	gateRoundsMax    = 5
-	gateWeek         = 7 * 24 * time.Hour
+	gatesSection = "agents.gates"
+
+	gatesTreeID    = "gates"
+	gateHelpID     = "help"
+	gateVerdictsID = "gateVerdicts"
+	gateFindingsID = "gateFindings"
+	gateLiveID     = "gateLive"
+	gateLiveNote   = "Findings show here when it decides; the lander gets them in its transcript."
+	gateSheetID    = "gateSheet"
+	gateRoundsMax  = 5
+	gateWeek       = 7 * 24 * time.Hour
 
 	actGateNew       = "gateNew"
 	actGatePause     = "gatePause"

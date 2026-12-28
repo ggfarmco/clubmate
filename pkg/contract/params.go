@@ -10,17 +10,6 @@ type WorkspaceParams struct {
 	WorkspaceID string `json:"workspaceId"`
 }
 
-type UIGetParams struct {
-	WorkspaceID string   `json:"workspaceId"`
-	Viewer      string   `json:"viewer,omitempty"`
-	Slots       []string `json:"slots,omitempty"`
-}
-
-type ViewerPairParams struct {
-	Viewer  string `json:"viewer"`
-	Pairing int64  `json:"pairing"`
-}
-
 type CreateWorkspaceParams struct {
 	Name  string   `json:"name"`
 	Repos []string `json:"repos"`
@@ -35,12 +24,6 @@ type AddFolderParams struct {
 
 type FolderParams struct {
 	ID   string `json:"id"`
-	Path string `json:"path"`
-}
-
-type SetWorktreeParams struct {
-	ID   string `json:"id"`
-	Repo string `json:"repo"`
 	Path string `json:"path"`
 }
 
@@ -112,21 +95,6 @@ type StorageKeys struct {
 	Keys []string `json:"keys"`
 }
 
-type RenderParams struct {
-	WorkspaceID string          `json:"workspaceId"`
-	Viewer      string          `json:"viewer,omitempty"`
-	Slot        string          `json:"slot"`
-	Tree        json.RawMessage `json:"tree,omitempty"`
-	Base        int64           `json:"base,omitempty"`
-	Delta       json.RawMessage `json:"delta,omitempty"`
-}
-
-type SlotParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Viewer      string `json:"viewer,omitempty"`
-	Slot        string `json:"slot"`
-}
-
 type ApproveParams struct {
 	WorkspaceID string            `json:"workspaceId"`
 	Title       string            `json:"title"`
@@ -180,11 +148,6 @@ type NotificationOpen struct {
 	Page    string `json:"page"`
 }
 
-type FrameAckParams struct {
-	Subscription string `json:"subscription"`
-	Rev          int64  `json:"rev"`
-}
-
 type LegacySeed struct {
 	WorkspaceID string `json:"workspaceId"`
 	Slot        string `json:"slot"`
@@ -199,5 +162,4 @@ type FocusParams struct {
 	Node        string `json:"node,omitempty"`
 	OpenedFor   string `json:"openedFor,omitempty"`
 	Root        string `json:"root,omitempty"`
-	Viewer      string `json:"viewer,omitempty"`
 }

@@ -8,8 +8,8 @@ struct OfflineRow: View {
     @Environment(ClientHost.self) private var host
 
     var body: some View {
-        let status = host.status(connection)
-        if connection.showsBanner || status != connection.link {
+        let status = connection.link
+        if status.state != .online && (connection.showsBanner || connection.state == .online) {
             Section {
                 HStack(spacing: 8) {
                     if let lost = Self.lost(status.state) {

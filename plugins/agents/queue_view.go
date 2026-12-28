@@ -383,9 +383,6 @@ func queueGateOf(repo, into string, sessions []string, rows []gateRow) string {
 }
 
 func (a *app) toggleGatesMore(ctx context.Context, workspaceID string) error {
-	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
-		return err
-	}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	unfolded := gatesMoreUnfolded(p.collapsed)

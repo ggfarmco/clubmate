@@ -257,7 +257,12 @@ func (s *session) openPicked(ids []string) ([]openItem, error) {
 		return s.openItemsLocked(), nil
 	}
 	out := make([]openItem, 0, len(ids))
+	seen := map[string]bool{}
 	for _, id := range ids {
+		if seen[id] {
+			return nil, errClosedTwice
+		}
+		seen[id] = true
 		it, ok := s.itemLocked(id)
 		if !ok || it.State != itemOpen {
 			return nil, fmt.Errorf("%w: %s", errNotOpen, id)
@@ -272,7 +277,12 @@ func (s *session) answerPicks(args openAnswerArgs) (openPicks, error) {
 	defer s.mu.Unlock()
 	s.loadLocked()
 	var picks openPicks
+	named := map[string]bool{}
 	for _, ans := range args.Answers {
+		if named[ans.Item] {
+			return openPicks{}, errClosedTwice
+		}
+		named[ans.Item] = true
 		it, ok := s.itemLocked(ans.Item)
 		switch {
 		case !ok || it.State != itemOpen:
@@ -287,6 +297,10 @@ func (s *session) answerPicks(args openAnswerArgs) (openPicks, error) {
 		picks.decisions = append(picks.decisions, openPick{item: it, answer: text})
 	}
 	for _, id := range args.Offers {
+		if named[id] {
+			return openPicks{}, errClosedTwice
+		}
+		named[id] = true
 		it, ok := s.itemLocked(id)
 		switch {
 		case !ok || it.State != itemOpen:

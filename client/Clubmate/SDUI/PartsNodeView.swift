@@ -17,7 +17,8 @@ struct PartsNodeView: View {
 
     private var id: String { node.id ?? "" }
     private var k: CGFloat { theme.uiSize / 12 }
-    private var views: SDUITimeViews { .shared }
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
+    private var views: SDUITimeViews { windowViews?.times ?? .shared }
 
     var body: some View {
         let parts = node.parts()

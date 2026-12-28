@@ -39,27 +39,21 @@ enum QueueFixture {
     }
 
     private static func entries() -> [ClubmateClient.QueuedAction] {
-        let names: [String: String] = ["low": "Low", "medium": "Medium", "high": "High"]
-        let priority = ActionChange(field: "priority", label: "priority", base: .string("low"), mine: .string("high"), theirs: .string("medium"), names: names)
-        let text = ActionChange(field: "body", label: "description", base: .string(""), mine: .string("Retry a declined card twice, then ask the buyer."), theirs: .string("Retry once."))
-        func entry(_ id: Int, _ title: String, _ state: ClubmateClient.QueuedAction.State, minutes: Double, answer: ScreenActed? = nil, text: String? = nil, changes: [ActionChange] = []) -> ClubmateClient.QueuedAction {
+        func entry(_ id: Int, _ title: String, _ state: ClubmateClient.QueuedAction.State, minutes: Double, answer: ScreenActed? = nil, text: String? = nil) -> ClubmateClient.QueuedAction {
             let act = ScreenAct(workspace: workspace, route: "backlog.task", params: ["id": "\(id)"], node: "form", action: "save", requestId: "queue-fixture-\(id)")
-            return ClubmateClient.QueuedAction(act: act, computer: mac, object: "task/\(id)", title: title, at: Date(timeIntervalSinceNow: -minutes * 60), state: state, answer: answer, text: text, changes: changes)
+            return ClubmateClient.QueuedAction(act: act, computer: mac, object: "task/\(id)", title: title, at: Date(timeIntervalSinceNow: -minutes * 60), state: state, answer: answer, text: text)
         }
-        var retrying = entry(43, "Close #43", .retrying, minutes: 4)
+        var retrying = entry(43, "Note #43", .retrying, minutes: 4)
         (retrying.tries, retrying.nextTry) = (3, Date(timeIntervalSinceNow: 120))
-        var priorityOnly = priority
-        priorityOnly.theirs = nil
         return [
-            entry(41, "Edit #41", .waiting, minutes: 12, changes: [priorityOnly]),
+            entry(41, "Note #41", .waiting, minutes: 12, text: "The bank answers on Friday"),
             entry(42, "Add a task", .waiting, minutes: 9, text: "Check the refund flow on a slow network"),
             retrying,
-            entry(44, "Edit #44", .changed, minutes: 30, changes: [priority]),
-            entry(45, "Edit #45", .changed, minutes: 32, changes: [text]),
+            entry(44, "Note #44", .refused, minutes: 30, answer: ScreenActed(ok: false, code: "stale", message: "The note of #44 changed since you opened it."), text: "Retry a declined card twice, then ask the buyer."),
             entry(46, "Add a task", .refused, minutes: 40, answer: ScreenActed(ok: false, code: "refused", message: "The title is longer than 200 characters."), text: "A long title that the Mac refused"),
-            entry(47, "Close #47", .mayHaveRun, minutes: 50),
-            entry(48, "Edit #48", .tooOld, minutes: 55, changes: [priorityOnly]),
-            entry(49, "Close #49", .asks, minutes: 3 * 1440),
+            entry(47, "Note #47", .mayHaveRun, minutes: 50),
+            entry(48, "Note #48", .tooOld, minutes: 55, text: "Ask again on Monday"),
+            entry(49, "Note #49", .asks, minutes: 3 * 1440),
         ]
     }
 

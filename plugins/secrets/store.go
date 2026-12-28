@@ -127,6 +127,7 @@ type setInput struct {
 
 	create bool
 	file   string
+	seen   string
 }
 
 type nameArgs struct {
@@ -221,6 +222,11 @@ func (p *plugin) set(ctx context.Context, in setInput) (setReply, error) {
 	if exists && in.create {
 		return setReply{}, errExists
 	}
+	if in.seen != "" {
+		if err := old.unchanged(exists, in.seen); err != nil {
+			return setReply{}, err
+		}
+	}
 	next, err := in.merge(old, exists)
 	if err != nil {
 		return setReply{}, err
@@ -258,6 +264,16 @@ func (p *plugin) set(ctx context.Context, in setInput) (setReply, error) {
 	}
 	p.publishChanged(ctx)
 	return setReply{Name: next.Name, Created: !exists, Short: next.Short}, nil
+}
+
+func (s Secret) unchanged(exists bool, seen string) error {
+	switch {
+	case !exists:
+		return pluginsdk.ErrGone
+	case s.seen() != seen:
+		return errStale
+	}
+	return nil
 }
 
 func changes(old, next Secret, replaced bool) string {

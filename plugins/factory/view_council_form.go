@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -446,9 +445,7 @@ func (a *app) councilAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		}
 		args := newCouncilArgs(b.ID, s.ID, d.next(), d.Base)
 		if _, err := a.run(ctx, ev, cmdid.FactoryCouncilSet, args); err != nil {
-			if errors.Is(err, errCouncilStale) {
-				return nil, true, nil
-			}
+
 			return nil, true, err
 		}
 		b, _ = a.store.board(ws, b.ID)

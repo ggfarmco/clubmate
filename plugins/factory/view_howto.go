@@ -598,6 +598,10 @@ func (a *app) openWriter(ctx context.Context, ws, id string, out any, mac bool) 
 	if !ok {
 		return nil, nil
 	}
+	if a.visit != nil {
+		a.visit.nav = navTo(place{screenSession, sdui.Params{"session": r.Run}})
+		return nil, nil
+	}
 	reply, err := a.exec.OpenSession(ctx, r.Run, !mac)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: open the Board writer %s: %v\n", r.Run, err)

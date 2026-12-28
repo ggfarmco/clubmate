@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
@@ -27,7 +28,7 @@ type host interface {
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
 }
 
 type voice struct {
@@ -45,6 +46,7 @@ type voice struct {
 	elevenKey  string
 	elevenList []elevenVoice
 	settingsMu sync.Mutex
+	page       atomic.Pointer[settingsPage]
 	ctx        context.Context
 	now        func() time.Time
 	after      func(time.Duration, func()) stopper
@@ -71,7 +73,7 @@ type changedEvent struct {
 
 func main() {
 	v := newVoice()
-	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, UIEvent: v.uiEvent, BusEvent: v.busEvent, Shutdown: v.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: v.init, Command: v.command, BusEvent: v.busEvent, Shutdown: v.shutdown})
 }
 
 func scribeEndpoint() string {
@@ -93,12 +95,13 @@ func newVoice() *voice {
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	v.h = h
 	v.ctx = ctx
+	v.addRoutes(h)
 	v.shareKeys()
 	s, key, err := v.loadSettings(ctx)
 	logError("load settings", err)
 	v.apply(s, key)
 	v.conversationInit(ctx)
-	logError("render settings", v.renderSettings(ctx, s, key))
+	logError("draw the settings", v.showSettings(ctx, s, key))
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err

@@ -11,6 +11,7 @@
   let rendering = false;
   const ui = { focusQ: null, optFocus: null, cursor: null, open: new Set(), urgent: false, foldOpen: false };
   const fields = new Map();
+  const restored = new Map();
   const reported = new Set();
   let chartId = 0;
 
@@ -177,24 +178,34 @@
     fields.delete(key);
   };
 
-  const commit = (key, viaKey) => {
+  const commit = (key, explicit) => {
     const f = fields.get(key);
     if (!f || rendering) return;
     const spec = specOf(key);
     const text = f.ta.value.trim();
-    const changed = text !== f.base.trim();
+    // Save and Return can resubmit an undone edit. Blur and menu flush cannot.
+    const changed = text !== f.base.trim() || (explicit && restored.get(key) === text);
     if (changed) {
       ui.urgent = false;
-      change(spec.event(idOf(key), text), () => spec.patch(idOf(key), text));
+      const event = spec.event(idOf(key), text);
+      if (['comment', 'note', 'docNote'].includes(event.op)) event.previous = f.base.trim();
+      // When the native screen owns drafts, its queue and Undo drive the preview.
+      if (S.localEdits) {
+        const prior = S.localEdits.find((e) => e.op === event.op && e.q === event.q && e.b === event.b);
+        if (prior?.previous !== undefined) event.previous = prior.previous;
+        restored.delete(key);
+        emit(event);
+        spec.patch(idOf(key), text);
+      } else change(event, () => spec.patch(idOf(key), text));
       f.base = text;
     }
     if (spec.persistent) {
-      if (viaKey) f.ta.blur();
-      if (changed) renderSoon(viaKey);
+      if (explicit) f.ta.blur();
+      if (changed) renderSoon(explicit);
       return;
     }
     closeEditor(key);
-    renderSoon(viaKey);
+    renderSoon(explicit);
   };
 
   let pressing = false;
@@ -565,6 +576,13 @@
       root.style.setProperty('--top-h', topHeight());
       return;
     }
+    if (S.bar) {
+      put(top, S.status ? h('div', 'ask-status', S.status) : null, changeBanner());
+      top.hidden = !S.status && !S.change?.banner;
+      root.style.setProperty('--top-h', topHeight());
+      return;
+    }
+    top.hidden = false;
     const a = S.asides;
     const menuItems = S.menu ?? [];
     const row = h('div', 'ask-row',
@@ -1317,8 +1335,20 @@
     const next = typeof json === 'string' ? JSON.parse(json) : json;
     const same = S?.request === next.request;
     if (same && next.rev < S.rev) return false;
-    received = JSON.stringify(next);
     S = next;
+    restored.clear();
+    if (!ro()) {
+      for (const edit of next.queuedEdits ?? []) {
+        if (Object.hasOwn(patch, edit.op)) patch[edit.op](edit.b ?? edit.q, edit.text);
+      }
+      // Compare against the saved and queued text before overlaying the draft.
+      for (const edit of next.localEdits ?? []) {
+        const key = edit.op === 'comment' ? `c:${edit.b}` : edit.op === 'note' ? `n:${edit.q}` : edit.op === 'docNote' ? 'd:' : null;
+        if (key && specOf(key).value(idOf(key)).trim() !== edit.text.trim()) restored.set(key, edit.text.trim());
+        if (Object.hasOwn(patch, edit.op)) patch[edit.op](edit.b ?? edit.q, edit.text);
+      }
+    }
+    received = JSON.stringify(next);
     echoes = same && !ro() ? echoes.filter((echo) => echo.rev > next.rev) : [];
     echoes.forEach((echo) => echo.apply());
     mount();
@@ -1361,7 +1391,14 @@
 
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
   C.askMenu = (op) => {
-    if (!S || ro() || !(S.menu ?? []).some((item) => item.op === op)) return false;
+    if (!S) return false;
+    [...fields.keys()].forEach((key) => commit(key, false));
+    if (op === 'asideOpen') {
+      if (!S.asides?.next) return false;
+      emit({ op, session: S.asides.next });
+      return true;
+    }
+    if (ro() || !(S.menu ?? []).some((item) => item.op === op)) return false;
     menuAction(op);
     return true;
   };

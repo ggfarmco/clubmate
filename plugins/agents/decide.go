@@ -39,15 +39,16 @@ const (
 )
 
 type flowStep struct {
-	Key     string
-	Kind    string
-	Session string
-	Request string
-	Since   time.Time
-	Home    string
-	Entry   *needEntry
-	Need    *runNeed
-	Row     sessionInfo
+	Answered bool
+	Key      string
+	Kind     string
+	Session  string
+	Request  string
+	Since    time.Time
+	Home     string
+	Entry    *needEntry
+	Need     *runNeed
+	Row      sessionInfo
 }
 
 func flowSteps(infos []sessionInfo, current string) []flowStep {

@@ -23,6 +23,20 @@ struct ConnectionView: View {
             if let connection = model.connection(computerID) {
                 if let link = host.computers[computerID]?.link, let check {
                     content(connection, link, check)
+                } else if let unread = host.unread {
+                    ContentUnavailableView {
+                        Label("Can't Open This Mac's Data", systemImage: "externaldrive.badge.xmark")
+                    } description: {
+                        Text(unread)
+                    } actions: {
+                        Button("Try Again") { host.retry(computerID) }
+                    }
+                    .accessibilityIdentifier("connection.unread")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }
+                        }
+                    }
                 } else {
                     ProgressView()
                 }

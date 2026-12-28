@@ -209,7 +209,9 @@ extension CommandPalette {
             PaletteEntry(id: PaletteAction.queued.entryID, title: "Queued", detail: "Actions that wait to be sent"),
         ]
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + linkEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+        let roots = Set(rows.map(\.path))
+        let missing = folders.filter { !roots.contains($0.path) }.map { PaletteWorktree(path: $0.path, name: $0.name) }
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + sessionEntries(session) + materialsEntries + docEntries + pairEntries + linkEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows + missing) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
     }
 
     public static func sessionMenu(_ header: SDUINode?) -> [(title: String, entry: SDUIMenuEntry)] {

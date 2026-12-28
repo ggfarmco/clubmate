@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,10 +41,6 @@ func (in *instance) look(name, size string) {
 
 func (in *instance) userMessage(session, part string) bool {
 	in.t.Helper()
-	var slots []struct {
-		Tree sduiNode `json:"tree"`
-	}
-	in.json(&slots, "ui", "dump", "--workspace", in.workspace)
 	var walk func(n *sduiNode) bool
 	walk = func(n *sduiNode) bool {
 		if n.Type == "message" && strings.HasPrefix(n.ID, session+"/msg/user/") {
@@ -58,19 +55,26 @@ func (in *instance) userMessage(session, part string) bool {
 		}
 		return false
 	}
-	for i := range slots {
-		if walk(&slots[i].Tree) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(in.trees(), func(tree sduiNode) bool { return walk(&tree) })
+}
+
+func (in *instance) armed() bool {
+	return in.snapshot().main().find(func(e element) bool { return e.Role == "armed" && strings.HasSuffix(e.ID, "/open/keys/cursor") }) != nil
+}
+
+func (in *instance) focusOpenCard(sid string) {
+	in.t.Helper()
+	id := sid + "/open/card#0"
+	card := in.snapshot().main().node(id)
+	require.NotNil(in.t, card)
+	in.pointer("click", id, "--at", fmt.Sprintf("%d,4", int(card.Frame.Width)-20))
 }
 
 func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 	in := start(t, "macui-aside-wide", asideScript)
 	in.focusPlugin("agents", "agents.sidebar")
 	parent := in.doneWithOpenItems("Tell me about lists")
-	in.eventually("the open items card shows", func() bool { return in.snapshot().main().has(parent + "/open/card") })
+	in.eventually("the open items card shows", func() bool { return in.snapshot().main().has(parent + "/open/card#0") })
 	before := in.sessions()
 	in.keyIn(parent, "cmd+\\")
 	aside := in.added(before).ID
@@ -79,20 +83,14 @@ func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 	in.snapshotAt("1280x800")
 	in.pointer("drag", "agents.aside/resize", "agents.sidebar/resize")
 	in.eventually("the aside is wider than half the window", func() bool {
-		stack := in.snapshot().main().node("agents.aside/stack")
+		stack := in.snapshot().main().node("screen:agents.aside")
 		return stack != nil && stack.Frame.Width > 640
 	})
-	in.cm("command", "run", "ui.focus", "section=agents", "slot=agents.view/session/"+parent, "node="+parent+"/open/keys")
-	hints := func(want string) func() bool {
-		return func() bool {
-			n := in.sdui(parent + "/open/keys")
-			return n != nil && n.Props["hints"] == want
-		}
-	}
+	in.focusOpenCard(parent)
 	in.key("a")
-	in.eventually("the parent's card has focus: a arms it", hints("1–4 ask aside about · ⎋ cancel"))
+	in.eventually("the parent's card has focus: a arms it", in.armed)
 	in.key("esc")
-	in.eventually("esc disarms it", func() bool { return !hints("1–4 ask aside about · ⎋ cancel")() })
+	in.eventually("esc disarms it", func() bool { return !in.armed() })
 	in.key("opt+cmd+delete")
 	in.eventually("opt+cmd+delete on the parent's card closes the parent", func() bool {
 		for _, s := range in.sessions() {
@@ -106,10 +104,6 @@ func TestAsideCloseKeyOnTheParentsCardOverAWideAside(t *testing.T) {
 
 func (in *instance) nodeID(match func(*sduiNode) bool) string {
 	in.t.Helper()
-	var slots []struct {
-		Tree sduiNode `json:"tree"`
-	}
-	in.json(&slots, "ui", "dump", "--workspace", in.workspace)
 	var walk func(n *sduiNode) string
 	walk = func(n *sduiNode) string {
 		if match(n) {
@@ -122,8 +116,8 @@ func (in *instance) nodeID(match func(*sduiNode) bool) string {
 		}
 		return ""
 	}
-	for i := range slots {
-		if id := walk(&slots[i].Tree); id != "" {
+	for _, tree := range in.trees() {
+		if id := walk(&tree); id != "" {
 			return id
 		}
 	}
@@ -136,7 +130,7 @@ func (in *instance) keyIn(session string, keys ...string) {
 		in.key(keys...)
 		return
 	}
-	in.key(append([]string{"--focus", session + "/composer/0"}, keys...)...)
+	in.key(append([]string{"--focus", session + "/composer"}, keys...)...)
 }
 
 func (in *instance) waitDone(id string) {
@@ -169,14 +163,10 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.keyIn(passage.ID, "cmd+[")
 	in.focusIn(parent)
 	in.snapshotAt("1280x800")
-	card := in.snapshot().main().node(parent + "/open/card")
-	in.pointer("click", parent+"/open/card", "--at", fmt.Sprintf("%d,4", int(card.Frame.Width)-20))
+	in.focusOpenCard(parent)
 	before = in.sessions()
 	in.key("a")
-	in.eventually("a arms the card", func() bool {
-		n := in.sdui(parent + "/open/keys")
-		return n != nil && n.Props["hints"] == "1–4 ask aside about · ⎋ cancel"
-	})
+	in.eventually("a arms the card", in.armed)
 	in.key("2")
 	option := in.added(before)
 	assert.Equal(t, "Aside · Global", option.Title)
@@ -185,7 +175,7 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.look("7-open-item-a", "1280x800")
 
 	in.snapshotAt("1280x800")
-	in.pointer("drag", "agents.aside/resize", option.ID+"/composer/0")
+	in.pointer("drag", "agents.aside/resize", option.ID+"/composer")
 	in.eventually("the aside is narrow", func() bool {
 		divider := in.snapshot().main().node("agents.aside/resize")
 		return divider != nil && 1280-divider.Frame.X <= 400
@@ -228,8 +218,7 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.cm("command", "run", "agents.close", "session="+option.ID)
 	in.eventually("the aside closes", func() bool { return !in.snapshot().main().has(option.ID + "/sendBackButton") })
 
-	card = in.snapshot().main().node(parent + "/open/card")
-	in.pointer("click", parent+"/open/card", "--at", fmt.Sprintf("%d,4", int(card.Frame.Width)-20))
+	in.focusOpenCard(parent)
 	before = in.sessions()
 	in.key("a", "1")
 	other := in.added(before)
@@ -257,8 +246,8 @@ func TestAsideFromTheLastAnswerAndAnOpenItem(t *testing.T) {
 	in.look("8-sendback-draft", "1280x800")
 	in.key("cmd+return")
 	in.eventually("the draft lands in the parent's composer", func() bool {
-		n := in.sdui(parent + "/composer/0")
-		return n != nil && n.Props["draft"] != nil
+		n := in.snapshot().main().node(parent + "/composer")
+		return n != nil && strings.Contains(n.Label, "> [From another agent session")
 	})
 	in.look("9-draft", "1280x800")
 	in.keyIn(parent, "cmd+return")

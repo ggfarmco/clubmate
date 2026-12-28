@@ -1,13 +1,18 @@
 import Foundation
 import XCTest
 
-import CompanionKit
+@testable import CompanionKit
 
 final class RemoteClientTests: XCTestCase {
     func testNeverContactsNonTailnetHosts() async throws {
         let transport = FakeTransport(reply: { _ in (FakeTransport.result(helloJSON), 200) })
-        let client = RemoteClient(hosts: ["192.168.1.5", "mac.example.com", "127.0.0.1", "evil.com@x.ts.net", "evil.com#.ts.net"], port: 47621, token: "cmt_secret", transport: transport)
-        await XCTAssertThrowsAsync(try await client.hello(), RemoteError.hostNotAllowed)
+        let link = PairingLink(code: "ABCDEF", hosts: ["192.168.1.5", "mac.example.com", "127.0.0.1", "evil.com@x.ts.net", "evil.com#.ts.net"], port: 47621, computerID: "mac1", computerName: "Studio", expiresAt: .distantFuture)
+        do {
+            _ = try await RemoteClient.pair(link, device: DeviceIdentity(id: "d", name: "Phone", model: "iPhone"), transport: transport)
+            XCTFail("Accepted an address outside the tailnet")
+        } catch let failure as PairFailure {
+            XCTAssertEqual(failure.cause as? RemoteError, .hostNotAllowed)
+        }
         XCTAssertEqual(transport.requests.count, 0)
     }
 

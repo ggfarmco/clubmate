@@ -27,6 +27,7 @@ import (
 const (
 	actAdd         = "add"
 	actSave        = "save"
+	actNote        = "note"
 	actStatus      = "status"
 	actPriority    = "priority"
 	actStart       = "start"
@@ -173,6 +174,7 @@ func (b *backlog) addActions(h *pluginsdk.Host) {
 	for _, route := range []string{routeTask, routeEdit} {
 		on(route, actSave, b.save)
 	}
+	on(routeTask, actNote, b.note)
 	for _, route := range []string{routeTask, routeNew} {
 		on(route, actAdd, b.addFromForm)
 	}
@@ -256,6 +258,15 @@ func (b *backlog) save(ctx context.Context, p press) (any, *sdui.Nav, error) {
 	if p.Route == routeEdit {
 		return reply, &sdui.Nav{Pop: true}, err
 	}
+	return reply, nil, err
+}
+
+func (b *backlog) note(ctx context.Context, p press) (any, *sdui.Nav, error) {
+	if p.value.Note == nil {
+		return nil, nil, errors.New("invalid_params: note is required")
+	}
+	p.args.Note, p.args.form = p.value.Note, true
+	reply, err := b.updateCmd(ctx, p.cmd, p.args)
 	return reply, nil, err
 }
 

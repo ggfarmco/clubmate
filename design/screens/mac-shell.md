@@ -1,6 +1,6 @@
 # Mac window shell
 
-Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSession.swift`, `ClientHost.swift`; `client/Clubmate/SDUI/ScreenPane.swift`; `client/Clubmate/Windows/PageHeader.swift`, `FolderList.swift`; `client/Clubmate/Windows/Workspace/WorkspaceView.swift`, `WorkspaceLayout.swift`, `WorkspacePanes.swift`, `StartupSkeleton.swift`, `Screens/ScreenView.swift`; `client/Clubmate/Windows/Voice/`; `client/ClubmateKit/Sources/ClubmateKit/WorkspaceUIStore.swift`, `ScreenStore.swift`, `ScreenMigration.swift`, `Plugins.swift`; `internal/rpc/methods_uistate.go`, `methods_ui.go`; `internal/sdui/legacy_select.go`; `cmd/clubmate-core/main.go`; `docs/shortcuts.md`
+Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSession.swift`, `ClientHost.swift`; `client/Clubmate/SDUI/ScreenPane.swift`; `client/Clubmate/Windows/PageHeader.swift`, `FolderList.swift`; `client/Clubmate/Windows/Workspace/WorkspaceView.swift`, `WorkspaceLayout.swift`, `WorkspacePanes.swift`, `StartupSkeleton.swift`, `Screens/ScreenView.swift`; `client/Clubmate/Windows/Voice/`; `client/ClubmateKit/Sources/ClubmateKit/WindowShell.swift`, `ShellState.swift`, `Plugins.swift`; `client/ClubmateClient/Sources/ClubmateClient/Place/`; `internal/rpc/methods_ui.go`; `internal/sdui/legacy_select.go`; `cmd/clubmate-core/main.go`; `docs/shortcuts.md`
 
 ‹…› is a value. Read from the code. Only the rows about Cron, Processes, the document window and a stopped plugin were looked at in the app; how the others look is `unverified`. The content of each plugin has its own passport. Settings pages are left out; only the ways in are listed. The connection to another computer (ConnectionView, OfflineRow, MacIdentity, AddComputerView) is in `connection-and-queue.md`, with the panels "Connection" and "Queued".
 
@@ -30,10 +30,9 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | **Actions wait to be sent**: "Queued ‹n›", in the warning colour when one needs an answer; nothing with an empty queue | status bar |
 | An action with no core: alert "Clubmate is not connected to its core yet." | alert |
 | **The app crashed last time**: "Clubmate quit unexpectedly last time, after ‹time›" (it adds "with voice capture on"), "Send report…", "Dismiss" | bar at the bottom |
-| **Backlog, Wiki, Terminals, Neovim, Cron, Processes and the document window** draw their last page from the disk of this Mac before the core answers | page |
-| **Plugin of Backlog, Wiki, Terminals, Neovim, Cron, Processes or the document window stopped**: the reason, the last error and one button "Restart"; the last page stays under it | page |
-| **Plugin crashed** (the other sections): its section stays in the dock and its panes become empty. No text on the page says why. The words "crashed, restarting" and "crashed" are only in Settings › Plugins | panes |
-| **Plugin crashed, a session page is open**: the last tree of the session stays | main part |
+| **Each section, the plugin pages of Settings and the document window** draw their last page from the disk of this Mac before the core answers | page |
+| **No connection and no copy of the page**: "Page Not Saved on This Mac", "Reconnect to ‹computer› to open this page.", "Try again" | page |
+| **Plugin of the page stopped**: the reason, the last error and one button "Restart"; the last page stays under it | page |
 | **Plugin crashed, a terminal or nvim is open**: the terminal surface stays and works | main part |
 | An action of a crashed plugin: banner with "plugin unavailable" | band at the bottom of the window, 3 s |
 | **Plugin turned off**: its section leaves the dock and the window goes to the home section | dock, window |
@@ -190,6 +189,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
+| Start a voice turn | The Mac sends the route and parameters of the page visible in the front section at the press. Wiki sends its page, Factory its card, and Agents its session. A change of page applies to the next turn. |
 | Command panel: "‹title› · ‹status›", level meter, what it heard, the plan, "✓ ‹result›"; "Open Voice session"; × "Cancel" or "Close" (⎋) | bottom, over the page |
 | Question: "Yes" (↩), "No" (⎋) | panel |
 | **Failed**: the reason; "Open Privacy Settings" when macOS blocks the microphone | panel |
@@ -223,18 +223,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 ## Kept on the server today
 
-All fields in the first rows are in the core, one set per workspace (`ui.state.patch`, at most 64 KB). Two windows or two Macs would share them.
-
 | Today | Place: field, and what reads it |
 |---|---|
-| Front section | ui state `section` (`WorkspaceUIStore.swift:37`); also `ui.state.section`, and added to each screen report (`methods_uistate.go:112`) |
-| What is open: front, which part has the keys, the picked session, nvim or terminal of each plugin, the page to go back to | ui state `screens` (`ScreenStore.swift:32`); the Mac reads it at the start |
-| Dock order and what is in More | ui state `dock` (`WorkspaceUIStore.swift:48`) |
-| Recent pages; recent commands of ⌘K | `recents` (`:54`), `recentCommands` (`:60`) |
-| Sidebar width; hidden or not, per section | `sidebarWidth` (`:86`), `sidebarHidden` (`:93`) |
-| Chat shown or hidden; widths of the chat, the Factory chat and the aside | `chatHidden` (`:109`), `chatWidth` (`:133`), `factoryChatWidth` (`:140`), `asideWidth` (`:147`) |
-| Old layout keys (`container`, `split` and others) | set to null once (`ScreenMigration.swift:81`) |
-| What the user looks at now, whether they type, what is behind | core memory, one report per workspace, the last writer wins (`ui.screen.set`); plugins read it to mark things seen, to hold notifications and to pick the last used terminal |
 | Which sections need you | core memory (`ui.needs.set`), set by the plugins |
 | Trees and the picked row of each plugin list | core storage `legacy/<workspace>/<slot>` for the Mac, with `@<device>` for each phone (`legacy_select.go:17`) |
 | Picked session of the Mac | agents storage `selected/<workspace>` (`plugins/agents/ui.go:50`); read by new session, the pickers and the jump keys |
@@ -243,4 +233,4 @@ All fields in the first rows are in the core, one set per workspace (`ui.state.p
 | "Seen" of a new folder | the workspace record in the core |
 | Move of the screen from the server (`ui.focus`, and `client.open` of the new line) | obeyed only within 2 s of an act of the user; a document opens always |
 
-On this Mac only: windows and their workspaces, the last layout for the skeleton, the notification list, font sizes, side of the sidebar, changed shortcuts, drafts of the quick session, an open drawer or popup, folds of cards. Also, in `client` of the state folder: the open page of Cron and Processes, the open document with its Back list, a copy of each page that was open, drafts of forms.
+On this Mac only, for each window and workspace (`Place`, in `client` of the state folder): the section in front, the page of each section with the page under it and its open sheet, which part has the keys, the page to go back to, the dock order, the recents, the widths, the folds of the sidebar, the chat and the aside, and the page beside a page. Also on this Mac only: windows and their workspaces, the last layout for the skeleton, the notification list, font sizes, side of the sidebar, changed shortcuts, drafts of the quick session, an open drawer or popup, folds of cards. Also in `client`: a copy of each page that was open, the forms New task and New session before they are opened the first time, drafts of forms and of prompts.

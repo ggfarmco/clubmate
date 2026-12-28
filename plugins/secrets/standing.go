@@ -15,6 +15,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -34,6 +35,7 @@ const (
 	topicTrig   = "triggers.ready"
 	jobsEvery   = 5 * time.Minute
 	jobsFresh   = 2 * time.Second
+	jobsOld     = 30 * time.Second
 	needsRetry  = 10 * time.Second
 	grantTarget = "a grant for %s"
 )
@@ -66,11 +68,11 @@ type job struct {
 type jobBook struct {
 	mu     sync.Mutex
 	list   []job
+	read   time.Time
 	resend bool
 	kick   chan struct{}
 
 	reading sync.Mutex
-	read    time.Time
 }
 
 type jobRow struct {
@@ -151,6 +153,12 @@ func (b *jobBook) all() []job {
 	return slices.Clone(b.list)
 }
 
+func (b *jobBook) age() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return time.Since(b.read)
+}
+
 func (b *jobBook) find(key string) (job, bool) {
 	list := b.all()
 	i := slices.IndexFunc(list, func(j job) bool { return j.Key == key })
@@ -191,7 +199,7 @@ func (p *plugin) jobsLoop(ctx context.Context) {
 func (p *plugin) readJobs(ctx context.Context, force bool) {
 	p.jobs.reading.Lock()
 	defer p.jobs.reading.Unlock()
-	if !force && time.Since(p.jobs.read) < jobsFresh {
+	if !force && p.jobs.age() < jobsFresh {
 		p.nameUses(ctx)
 		p.redraw()
 		return
@@ -215,9 +223,8 @@ func (p *plugin) readJobs(ctx context.Context, force bool) {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.Key, b.Key))
 	})
 	p.jobs.mu.Lock()
-	p.jobs.list = list
+	p.jobs.list, p.jobs.read = list, time.Now()
 	p.jobs.mu.Unlock()
-	p.jobs.read = time.Now()
 	p.nameUses(ctx)
 	p.redraw()
 }
@@ -397,77 +404,61 @@ func (p *plugin) allowJob(ctx context.Context, u jobUse) error {
 	return nil
 }
 
-func (p *plugin) useByID(prefix string, ev pluginsdk.UIEvent) (jobUse, error) {
-	_, id, _ := strings.Cut(ev.NodeID, "/")
-	list := p.jobUses(prefix)
-	i := slices.IndexFunc(list, func(u jobUse) bool { return u.id() == id })
-	if i < 0 {
-		return jobUse{}, errBadEvent
+func (p *plugin) useOf(prefix string, ev pluginsdk.UIEvent) (jobUse, error) {
+	in, err := pressed[struct {
+		Job string `json:"job"`
+	}](ev)
+	if err != nil || in.Job == "" {
+		return jobUse{}, errNoObject
 	}
-	return list[i], nil
+	for _, u := range p.jobUses(prefix) {
+		if u.id() == in.Job {
+			return u, nil
+		}
+	}
+	return jobUse{}, pluginsdk.ErrGone
 }
 
-func (p *plugin) allowRefused(ctx context.Context, ev pluginsdk.UIEvent) error {
-	u, err := p.useByID(refusedPrefix, ev)
+func (p *plugin) allowRefused(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	u, err := p.useOf(refusedPrefix, ev)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
-	return p.allowJob(ctx, u)
+	return sdui.Result{}, p.allowJob(ctx, u)
 }
 
-func (p *plugin) dismissRefused(ctx context.Context, ev pluginsdk.UIEvent) error {
-	u, err := p.useByID(refusedPrefix, ev)
+func (p *plugin) dismissRefused(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	u, err := p.useOf(refusedPrefix, ev)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
 	defer p.jobs.wake(false)
-	return p.dropUse(ctx, refusedPrefix, u.jobSecret)
+	return sdui.Result{}, p.dropUse(ctx, refusedPrefix, u.jobSecret)
 }
 
-func (p *plugin) removeJob(ctx context.Context, ev pluginsdk.UIEvent) error {
-	u, err := p.useByID(standingPrefix, ev)
+func (p *plugin) removeJob(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	u, err := p.useOf(standingPrefix, ev)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
 	if err := p.dropUse(ctx, standingPrefix, u.jobSecret); err != nil {
-		return err
+		return sdui.Result{}, err
 	}
 	p.auditChange(ctx, u.Secret, []string{u.Workspace}, decisionDeleted, fmt.Sprintf(grantTarget, u.name()))
-	return nil
+	return sdui.Result{}, nil
 }
 
-func (p *plugin) openJobForm(ctx context.Context, ev pluginsdk.UIEvent) error {
-	var in struct {
-		Open bool `json:"open"`
-	}
-	if json.Unmarshal(ev.Value, &in) != nil {
-		return errBadEvent
-	}
-	if in.Open {
-		p.readJobs(ctx, false)
-	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.jobForm, p.view.jobProblem = in.Open, ""
-	return nil
-}
-
-func (p *plugin) allowFromForm(ctx context.Context, ev pluginsdk.UIEvent) error {
-	var in struct {
-		Job    string `json:"job"`
-		Secret string `json:"secret"`
-	}
-	if json.Unmarshal(ev.Value, &in) != nil {
-		return errBadEvent
-	}
-	err := p.allowPicked(ctx, in.Job, in.Secret)
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.jobForm, p.view.jobProblem = err != nil, ""
+func (p *plugin) allowFromForm(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	in, err := pressed[jobSecretArgs](ev)
 	if err != nil {
-		p.view.jobProblem = sentence(err)
+		return sdui.Result{}, err
 	}
-	return nil
+	return sdui.Result{}, p.allowPicked(ctx, in.Job, in.Secret)
+}
+
+type jobSecretArgs struct {
+	Job    string `json:"job"`
+	Secret string `json:"secret"`
 }
 
 func (p *plugin) allowPicked(ctx context.Context, key, secret string) error {

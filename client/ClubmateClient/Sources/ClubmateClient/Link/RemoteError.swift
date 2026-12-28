@@ -11,6 +11,16 @@ public enum RemoteError: Error, Equatable, Sendable {
     case hostNotAllowed
     case relayRevoked
 
+    public init(_ error: ChannelError) {
+        self = switch error {
+        case .notSent: .notSent(Self.lineLost)
+        case .lost: .unreachable(Self.lineLost)
+        case .revoked: .unauthorized
+        case .refused(let code, let reason, let message): .server(code: reason ?? String(code), message: message)
+        }
+    }
+
+    private static let lineLost = "The connection to the Mac was lost."
     public static let unanswered = "The Mac did not answer. Tap again: it counts once."
 
     public static func sendFailure(_ error: any Error) -> String {

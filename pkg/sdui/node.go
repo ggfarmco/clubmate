@@ -132,7 +132,6 @@ type MenuEntry struct {
 	Offline      string      `json:"offline,omitempty"`
 	Swipe        *Swipe      `json:"swipe,omitempty"`
 	When         *When       `json:"when,omitempty"`
-	Change       *Change     `json:"change,omitempty"`
 }
 
 type Swipe struct {
@@ -196,17 +195,8 @@ type TreeItem struct {
 	PhoneTone   bool          `json:"phoneTone,omitempty"`
 	Tags        []string      `json:"tags,omitempty"`
 	Seen        string        `json:"seen,omitempty"`
+	TouchIcon   string        `json:"touchIcon,omitempty"`
 	TouchDetail string        `json:"touchDetail,omitempty"`
-
-	Fields map[string]string `json:"fields,omitempty"`
-}
-
-// Look is how a row shows a value of a field while the change to it waits.
-type Look struct {
-	Icon  string `json:"icon,omitempty"`
-	Tone  string `json:"tone,omitempty"`
-	Word  string `json:"word,omitempty"`
-	Touch string `json:"touch,omitempty"`
 }
 
 type TreeRoot struct {
@@ -528,6 +518,16 @@ func WithID(n Node, id string) Node {
 	return n
 }
 
+// WithOn adds the action of an event and keeps the ones that the node has.
+func WithOn(n Node, event string, a Action) Node {
+	on := map[string]Action{event: a}
+	for name, other := range n.On {
+		on[name] = other
+	}
+	n.On = on
+	return n
+}
+
 func WithGap(n Node, gap int) Node {
 	return withProp(n, "gap", gap)
 }
@@ -685,12 +685,6 @@ func WithSelectedIn(n Node, row string) Node {
 
 func WithRowMenu(n Node, entries ...MenuEntry) Node {
 	n.Props["rowMenu"] = entries
-	return n
-}
-
-// WithLooks lets a client show a waiting change in a row: labelField is the field that the label shows, looks has each value of the others.
-func WithLooks(n Node, labelField string, looks map[string]map[string]Look) Node {
-	n.Props["labelField"], n.Props["looks"] = labelField, looks
 	return n
 }
 
@@ -1558,6 +1552,9 @@ type HeaderBack struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Action string `json:"action"`
+
+	Shortcut    string `json:"shortcut,omitempty"`
+	AltShortcut string `json:"altShortcut,omitempty"`
 }
 
 type HeaderProps struct {
@@ -1586,7 +1583,6 @@ type HeaderProps struct {
 	Number         string
 	Menu           []MenuEntry
 	Materials      *HeaderMaterials
-	Fields         map[string]string
 }
 
 type HeaderMaterials struct {
@@ -1604,9 +1600,6 @@ type HeaderState struct {
 	Text  string `json:"text,omitempty"`
 	Tone  string `json:"tone,omitempty"`
 	Idle  bool   `json:"idle,omitempty"`
-
-	Field  string            `json:"field,omitempty"`
-	Places map[string]string `json:"places,omitempty"`
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1652,9 +1645,6 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if len(p.Menu) > 0 {
 		props["menu"] = p.Menu
-	}
-	if len(p.Fields) > 0 {
-		props["fields"] = p.Fields
 	}
 	if p.Materials != nil {
 		props["materials"] = *p.Materials
@@ -2107,6 +2097,10 @@ const (
 	ClientHideChat   = "hideChat"
 	ClientHideSplit  = "hideSplit"
 	ClientPairDevice = "pairDevice"
+
+	ClientDocReject   = "docReject"
+	ClientDocSkipRest = "docSkipRest"
+	ClientDocAside    = "docAside"
 )
 
 type ToolOfferProps struct {
@@ -2246,7 +2240,7 @@ func WithDrop(n Node) Node {
 }
 
 func WithSecure(textField Node) Node {
-	return withProp(textField, "secure", true)
+	return withProp(textField, propSecure, true)
 }
 
 func WithAnchor(n Node, id string) Node {

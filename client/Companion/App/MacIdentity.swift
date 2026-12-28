@@ -157,10 +157,12 @@ struct MacDetailsView: View {
         .confirmationDialog("Forget \(tag.name)?", isPresented: $forgetting, titleVisibility: .visible) {
             Button("Forget", role: .destructive) {
                 if navigation.isTop(.macDetails(computer: computerID)) { navigation.pop() }
-                if (try? model.remove(computerID)) != nil {
-                    navigation.forget(computerID)
+                Task {
+                    if (try? await model.remove(computerID)) != nil, model.connection(computerID) == nil {
+                        navigation.forget(computerID)
+                    }
+                    navigation.follow(model)
                 }
-                navigation.follow(model)
             }
         } message: {
             Text(["This \(ClientHost.device.name) forgets the Mac and its access token.", OutboxWords.forgetting(unsent), "Revoke the device in Clubmate on the Mac to cut access there too."].compactMap(\.self).joined(separator: " "))
@@ -177,7 +179,7 @@ struct MacDetailsView: View {
 
     @ViewBuilder
     private func nameRow(_ connection: ComputerConnection, name: String) -> some View {
-        if connection.renames, connection.state == .online {
+        if connection.renames, connection.link.state == .online {
             Button {
                 draft = name
                 renaming = true
@@ -264,13 +266,13 @@ struct MacDetailsView: View {
 
     private func summary(_ connection: ComputerConnection) -> String {
         let count = connection.workspaces.count
-        let status = host.status(connection)
+        let status = connection.link
         guard status.state == .online, count > 0 else { return status.presence }
         return status.presence + " · " + (count == 1 ? "1 workspace" : "\(count) workspaces")
     }
 
     private func connectionValue(_ connection: ComputerConnection) -> String {
-        let status = host.status(connection)
+        let status = connection.link
         guard status.state == .online, let path = host.computers[computerID]?.link.path ?? connection.activePath else { return status.shortPresence }
         return status.shortPresence + " · " + path.label
     }
@@ -285,7 +287,7 @@ struct MacDetailsView: View {
     }
 
     private func changeBlocked(_ connection: ComputerConnection) -> String? {
-        guard connection.state == .online else { return "Connect to change." }
+        guard connection.link.state == .online else { return "Connect to change." }
         guard connection.hello?.computer.colour != nil else { return "Update Clubmate on this Mac to change its colour." }
         return nil
     }
@@ -346,7 +348,7 @@ private struct AwakeSection: View {
     @State private var failure: String?
 
     private var offline: Bool {
-        connection.state != .online
+        connection.link.state != .online
     }
 
     var body: some View {
@@ -360,7 +362,7 @@ private struct AwakeSection: View {
                 }
             }
             picker
-                .disabled(connection.state != .online || sending)
+                .disabled(connection.link.state != .online || sending)
                 .opacity(offline ? 0.45 : 1)
         } header: {
             Text(awake.labels?.section ?? "Keep Awake")

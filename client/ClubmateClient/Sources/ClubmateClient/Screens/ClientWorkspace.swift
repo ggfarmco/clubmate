@@ -49,7 +49,10 @@ public final class ClientWorkspace {
     }
 
     public static func caps(nodes: [String: Int]) -> ScreenCaps {
-        ScreenCaps(nodes: nodes, expr: Expression.operations, fns: Expression.functions)
+        // Both board renderers read column children directly, outside node dispatch.
+        var nodes = nodes
+        if nodes["board"] != nil { nodes["boardColumn"] = 1 }
+        return ScreenCaps(nodes: nodes, expr: Expression.operations, fns: Expression.functions)
     }
 
     public func connect(_ line: ClientLine) {
@@ -126,6 +129,13 @@ public final class ClientWorkspace {
         screens[ref]?.appear()
     }
 
+    /// Resolve a visible button without performing the press or opening a sheet.
+    public func presentedSheet(on model: ScreenModel, button: String) -> ScreenRef? {
+        guard model.status == .live, let screen = screens[model.ref], screen.model === model,
+              let sheet = screen.presentedSheet(button), model.tree?.node(button) != nil else { return nil }
+        return sheet
+    }
+
     public func retry(_ ref: ScreenRef) {
         screens[ref]?.retry()
     }
@@ -157,6 +167,8 @@ public final class ClientWorkspace {
         for action in old where !ids.contains(action.id) {
             let place = ScreenRef(workspace: ref, route: action.act.route, params: action.act.params ?? [:])
             switch (screens[place], change.done[action.id]) {
+            case (let screen, let answer?) where answer.existingSession(for: action.act):
+                if let screen { Task { await screen.reportDraftReturned(action.act, answer) } }
             case (let screen?, let answer?): screen.settled(action.id, answer)
             case (let screen?, nil): Task { await screen.undone(action.id) }
             case (nil, let answer?): Task { await landed(action.act, answer, in: place) }
@@ -186,6 +198,12 @@ public final class ClientWorkspace {
             await writing?.value
             try? await work(storage)
         }
+    }
+
+    func displayCopy(_ ref: ScreenRef) async -> (screen: StoredScreen, exact: Bool)? {
+        guard ref.route == "docs.doc" else { return await stored(ref).map { ($0, true) } }
+        await writing?.value
+        return try? await storage.documentCopy(ref)
     }
 
     func stored(_ ref: ScreenRef) async -> StoredScreen? {

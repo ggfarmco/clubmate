@@ -25,7 +25,7 @@ var notInherited = map[string]string{
 	"ID": ofItself, "HandoffTo": ofItself, "ImportedFrom": ofItself, "CreatedAt": ofItself, "UpdatedAt": ofItself, "ForkBranch": ofItself, "SlotSeconds": ofItself, "BacklogTask": ofItself, "Making": ofMoment,
 	"Turns": ofTalk, "Unprompted": ofTalk, "NeighboursTold": ofTalk, "MemoryBlockTurn": ofTalk, "QueueTold": ofTalk, "DocIndex": ofTalk,
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "HandoffFails": ofItself, "HandoffFailedAt": ofItself, "Handing": ofItself, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
-	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "ResultFold": ofTalk, "LastEnd": ofTalk,
+	"UnreadDocs": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "LastEnd": ofTalk,
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
 	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "QuestionAt": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "BrowserSince": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,
@@ -36,7 +36,7 @@ var notInherited = map[string]string{
 	"Night":     ofRefused, "NightSealed": ofRefused, "Reads": ofRefused, "Allow": ofRefused, "GateFor": ofRefused, "DisallowedTools": ofRefused,
 	"SystemPrompt": ofRefused, "StartMode": ofRefused, "Aside": ofRefused, "Discuss": ofRefused, "talk": ofRefused, "ForkedFrom": ofRefused,
 	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "HubAsks": ofWaiting, "ComposerDraft": ofWaiting,
-	"DraftRev": ofWaiting, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
+	"DraftRev": ofWaiting, "Returned": ofWaiting, "Unsure": ofWaiting, "Applied": ofItself, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
 	"AskPress": ofWaiting, "AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
 }
 
@@ -49,6 +49,8 @@ func TestTheNextSessionInheritsEachFieldThatNoRuleExcludes(t *testing.T) {
 	next := heirOf(old, "chain", "opus", "high")
 
 	want := old
+	// The open heir keeps the report link. Only the original start owns the request.
+	want.ClientStart = &startIdentity{From: old.ClientStart.From, Title: old.ClientStart.Title}
 	want.HandoffFrom, want.Chain, want.StartModel, want.StartEffort = old.ID, "chain", "opus", "high"
 	want.HubPrior = append(want.HubPrior[:1:1], old.ID)
 	known := map[string]bool{}

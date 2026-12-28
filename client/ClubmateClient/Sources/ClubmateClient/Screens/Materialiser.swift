@@ -12,21 +12,23 @@ struct Materialiser {
     private static let numbers: Set<String> = ["progress.value", "progress.total"]
     private static let switches: Set<String> = ["toggle.value"]
     private static let confirming: Set<String> = ["button", "request.land"]
+    private static let offlineMarked: Set<String> = ["button", "form", "toggle", "select", "choice", "textField"]
     static let folding = ["items", "rows", "dock", "stops", "days", "children"]
 
     let tree: ScreenTree
     let local: LocalState
     let overlay: [String: [JSONValue]]
-    let waiting: WaitingEdits
     let problems: [String: String]
+    /// The forms whose text is on its way to the core.
+    let sending: Set<String>
     var scope: ExpressionScope
 
-    init(tree: ScreenTree, local: LocalState, overlay: [String: [JSONValue]] = [:], waiting: WaitingEdits = WaitingEdits(), problems: [String: String] = [:], env: ScreenEnv, now: Date) {
+    init(tree: ScreenTree, local: LocalState, overlay: [String: [JSONValue]] = [:], problems: [String: String] = [:], sending: Set<String> = [], env: ScreenEnv, now: Date) {
         self.tree = tree
         self.local = local
         self.overlay = overlay
-        self.waiting = waiting
         self.problems = problems
+        self.sending = sending
         scope = ExpressionScope(state: local.values(tree.state), env: env, now: now)
         scope.fields = { id in local.fields[id] ?? tree.holder(of: id).flatMap { ScreenField.value(id, on: $0) } }
     }
@@ -61,11 +63,19 @@ struct Materialiser {
         }
         ScreenField.put(local.fields, on: node, into: &props)
         overlay[node.id]?.forEach { Self.lay($0, over: &props) }
-        waiting.lay(on: node, &props)
         fold(node, &props)
         if node.type == "tree" { RowRules.tagged(&props) }
         if let sort = local.sort[node.id], node.type == "table" { TableSort.apply(sort, to: &props) }
         act(node, &props, value)
+        if node.type == "screen", let fallback = node.fields["fallback"] { props["fallback"] = fallback }
+        if node.type == "header", let form = node.form, case .object(var state)? = props["state"], state["idle"]?.boolValue == true {
+            out.moves = true
+            if ScreenField.typed(local.fields, in: form) {
+                let goes = sending.contains(form.id)
+                state.merge(["text": .string(goes ? UIFormSave.verb : "not saved"), "idle": .bool(false), "unsaved": .bool(!goes)]) { $1 }
+                props["state"] = .object(state)
+            }
+        }
         if node.isTranscript {
             if !node.start { props["hasBefore"] = .bool(true) }
             if !node.end { props["hasAfter"] = .bool(true) }
@@ -110,11 +120,14 @@ struct Materialiser {
     }
 
     private func act(_ node: ScreenNode, _ props: inout [String: JSONValue], _ value: (JSONValue) -> JSONValue) {
-        guard let on = node.fields["on"]?.objectValue else { return }
+        guard let on = node.fields["on"]?.objectValue else {
+            if node.type == "button" || node.type == "form" || node.type == "choice", let action = props["action"]?.stringValue, action != ActionPlan.dismiss, props["offline"] == nil { props["offline"] = .string("refuse") }
+            return
+        }
         let keys = ScreenNode.rowProps[node.type] == nil ? ["tap", "submit", "change"] : ["select"]
         guard let key = keys.first(where: { on[$0] != nil }), let action = on[key] else { return }
         let event = ActionPlan.event(in: action)
-        if let offline = action["offline"] ?? event?["offline"], ["button", "form"].contains(node.type) { props["offline"] = offline }
+        if Self.offlineMarked.contains(node.type), let offline = action["offline"] ?? event.map({ $0["offline"] ?? .string("refuse") }) { props["offline"] = offline }
         if props["action"] == nil { props["action"] = .string(event?["action"]?.stringValue ?? (action["do"]?.stringValue == ActionPlan.dismiss ? ActionPlan.dismiss : key)) }
         guard Self.confirming.contains(node.type), let confirm = event?["confirm"] else { return }
         if let text = ActionPlan.place(confirm, value).stringValue, !text.isEmpty { props["confirm"] = .string(text) }
@@ -125,6 +138,10 @@ struct Materialiser {
     }
 
     private func fold(_ node: ScreenNode, _ props: inout [String: JSONValue]) {
+        if node.type == "repos" {
+            RepoDisclosure(node: node, choices: local.folds[node.id] ?? [:]).draw(&props)
+            return
+        }
         if let folds = local.folds[node.id] {
             for name in Self.folding {
                 if let rows = props[name]?.arrayValue { props[name] = .array(rows.map { Self.fold($0, folds) }) }

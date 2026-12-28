@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -49,6 +50,7 @@ var (
 )
 
 type macDraw struct {
+	history   string
 	rows      map[string]sessionRow
 	kids      map[string][]sessionRow
 	runs      map[string][]sessionRow
@@ -318,12 +320,12 @@ func (d macDraw) lists(needs []sdui.TreeItem) []sdui.TreeItem {
 	lists := d.index.macGroups(d.folds)
 	at := slices.IndexFunc(lists, func(l macList) bool { return l.Key == macService })
 	landing := d.landing(needs)
-	lists = slices.Insert(lists, at, macList{Key: macLanding, Open: openList(d.collapsed) == macLanding, Count: len(landing)})
+	lists = slices.Insert(lists, at, macList{Key: macLanding, Open: d.folds.all || openList(d.collapsed) == macLanding, Count: len(landing)})
 	waiting := d.waiting()
 	var out []sdui.TreeItem
 	for _, l := range lists {
 		list := slices.Contains(macLists, l.Key)
-		if l.Count == 0 && l.Failed == 0 && !(list && l.Open) {
+		if l.Count == 0 && l.Failed == 0 && (d.folds.all || !(list && l.Open)) {
 			continue
 		}
 		children := landing
@@ -339,6 +341,9 @@ func (d macDraw) lists(needs []sdui.TreeItem) []sdui.TreeItem {
 			if l.Open && len(children) == 0 {
 				item.Children = []sdui.TreeItem{{ID: emptyListID, Label: emptyListWord, Faint: true, Fixed: true}}
 			}
+		}
+		if d.folds.all {
+			item.Expanded = l.Key == macMine
 		}
 		out = append(out, withWaits(item, waiting[l.Key], d.kids))
 	}
@@ -563,4 +568,132 @@ func thousands(n int) string {
 		s = s[:at] + "," + s[at:]
 	}
 	return s
+}
+
+// completeTree includes the children even for a group folded by default.
+// Nothing here is chosen by a window. Only the client slices and folds it.
+func (d macDraw) completeTree(rows []sessionRow, inbox []inboxEntry, order map[string]string) sdui.Node {
+	open, more := map[string]bool{}, map[string]int{}
+	for _, row := range rows {
+		open[expandPrefix+row.Rec.ID] = false
+		if row.Rec.Run != nil {
+			open[expandPrefix+runPrefix+row.Rec.Run.ID] = false
+		}
+	}
+	for _, u := range d.index.units {
+		if u.Group == macCards {
+			open[u.cardKey()] = false
+			more[u.boardKey()] = len(rows)
+		}
+	}
+	for _, s := range d.index.sources {
+		for _, e := range s.Entries {
+			open[expandPrefix+e.ID] = false
+		}
+		open[macPastKey+s.Key] = false
+		more[macPastKey+s.Key] = len(s.Entries)
+	}
+	for _, key := range append(slices.Clone(macLists), macClosed) {
+		open[string(key)] = false
+		more[string(key)] = len(rows) + len(d.index.sources)
+	}
+	d.folds.collapsed, d.folds.more, d.folds.all = open, more, true
+	d.collapsed = open
+	needs := d.needs(inbox)
+	var items []sdui.TreeItem
+	items = append(items, d.plus.awayItems()...)
+	if len(needs) > 0 {
+		group := groupItem(inboxNeedsKey, inboxNeedsWord, "", needs, true)
+		group.Count, group.Detail, group.DetailTone, group.Help = len(needs), thousands(len(needs)), toneWarning, inboxNeedsHelp
+		items = append(items, group)
+	}
+	groups := phoneGroups(d.index, d.folds.lifted, needs, d.now)
+	if d.history != "" {
+		d.selectHistory(groups)
+	}
+	lists := d.lists(needs)
+	pointHome(lists, asksHome(inbox), failedHome(rows))
+	items = append(items, lists...)
+	ids := make(map[string]bool, len(rows))
+	links := map[string]string{}
+	reports := map[string]map[string]string{}
+	for _, row := range rows {
+		ids[row.Rec.ID] = true
+		if start := row.Rec.ClientStart; start != nil && start.From != "" && !row.Rec.closed() {
+			links[start.From] = row.Rec.ID
+			reports[row.Rec.ID] = map[string]string{"id": start.From, "title": start.Title}
+		}
+	}
+	d.initialSessionFolds(items)
+	items = markActivities(items, ids)
+	uniqueItemIDs(items, map[string]int{})
+	roots, _ := sidebarTree(rows)
+	numberRows(items, numberedSet(roots))
+	menus := sharedHistoryMenus(items, d.rows)
+	tree := sdui.WithInboxCap(sdui.WithTreeHold(sdui.Tree(sessionsTree, items, ""), sessionsTree), inboxCap)
+	tree = sdui.WithTreeDock(sdui.WithTreeRoots(tree, treeRoots(rows, order, d.plus.label)), d.plus.treeDock())
+	if len(menus) > 0 {
+		tree.Props["historyMenus"] = menus
+	}
+	tree.Props["phoneGroups"] = groups
+	tree.Props["continuedIn"], tree.Props["phoneDock"] = links, d.plus.dock
+	tree.Props["runs"] = d.plus.runs
+	tree.Props["continues"] = reports
+	return tree
+}
+
+// Building the complete tree needs every child. Only repository tasks start
+// expanded. The client can then override the default without another fetch.
+func (d macDraw) initialSessionFolds(items []sdui.TreeItem) {
+	for i := range items {
+		item := &items[i]
+		if row, ok := d.rows[item.ID]; ok && item.HasChildren {
+			item.Expanded = !row.Rec.closed() && len(row.Rec.repoEntries()) > 0
+			if !item.Expanded {
+				item.Waits = foldedWaits(row, d.kids)
+			}
+		}
+		d.initialSessionFolds(item.Children)
+	}
+}
+
+// A long history has thousands of equal menus. Send each menu once and
+// name its rows after disambiguating duplicate ids in the tree.
+type historyMenu struct {
+	Items []string         `json:"items"`
+	Menu  []sdui.MenuEntry `json:"menu"`
+}
+
+func sharedHistoryMenus(items []sdui.TreeItem, rows map[string]sessionRow) []historyMenu {
+	var menus []historyMenu
+	indices := map[string]int{}
+	var visit func([]sdui.TreeItem)
+	visit = func(items []sdui.TreeItem) {
+		for i := range items {
+			n := &items[i]
+			visit(n.Children)
+			if len(n.Menu) == 0 {
+				continue
+			}
+			row, ok := rows[undup(n.ID)]
+			if !ok || !row.Rec.closed() {
+				continue
+			}
+			raw, err := json.Marshal(n.Menu)
+			if err != nil {
+				continue
+			}
+			key := string(raw)
+			j, ok := indices[key]
+			if !ok {
+				j = len(menus)
+				indices[key] = j
+				menus = append(menus, historyMenu{Menu: n.Menu})
+			}
+			menus[j].Items = append(menus[j].Items, n.ID)
+			n.Menu = nil
+		}
+	}
+	visit(items)
+	return menus
 }

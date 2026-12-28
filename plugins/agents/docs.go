@@ -243,10 +243,10 @@ func docGone(d gatedDoc) bool {
 }
 
 func (a *app) dropGoneKept(rec *record) {
-	if len(rec.OpenOnSelect) == 0 || !slices.ContainsFunc(rec.OpenOnSelect, docGone) {
+	if len(rec.UnreadDocs) == 0 || !slices.ContainsFunc(rec.UnreadDocs, docGone) {
 		return
 	}
-	rec.OpenOnSelect = slices.DeleteFunc(slices.Clone(rec.OpenOnSelect), docGone)
+	rec.UnreadDocs = slices.DeleteFunc(slices.Clone(rec.UnreadDocs), docGone)
 	if s := a.session(rec.ID); s != nil && s.droppingGone.CompareAndSwap(false, true) {
 		go func() {
 			defer s.droppingGone.Store(false)
@@ -260,20 +260,10 @@ func (a *app) dropGoneKept(rec *record) {
 func (s *session) dropKeptDocs(seen func(gatedDoc) bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	kept := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), seen)
-	dropped := len(kept) < len(s.rec.OpenOnSelect)
+	kept := slices.DeleteFunc(slices.Clone(s.rec.UnreadDocs), seen)
+	dropped := len(kept) < len(s.rec.UnreadDocs)
 	if dropped {
-		s.rec.OpenOnSelect = kept
-	}
-	if l := s.rec.DocsLater; l != nil {
-		rest := slices.DeleteFunc(slices.Clone(l.Docs), seen)
-		if len(rest) < len(l.Docs) {
-			dropped = true
-			s.rec.DocsLater = nil
-			if len(rest) > 0 {
-				s.rec.DocsLater = &docsLater{Lead: l.Lead, Docs: rest}
-			}
-		}
+		s.rec.UnreadDocs = kept
 	}
 	return dropped
 }
@@ -289,10 +279,12 @@ func (s *session) present(turn int, p presentedDoc) {
 	} else {
 		s.presented[turn] = append(docs, p)
 	}
-	if s.ended[turn] {
-		s.linkDocs(turn)
-	}
+	s.linkDocs(turn)
 }
+
+// A report-only turn needs a stable chat target without inventing agent text.
+// A Done gate can release it after later turns have already arrived.
+const entryReport = "report"
 
 func (s *session) linkDocs(turn int) {
 	type message struct {
@@ -302,7 +294,7 @@ func (s *session) linkDocs(turn int) {
 	var messages []message
 	mentioned := map[string]bool{}
 	for _, en := range s.entries {
-		if en.Kind != entryAgent || en.Turn != turn {
+		if en.Kind != entryAgent || en.Turn != turn || !s.ended[turn] || strings.TrimSpace(en.Text) == "" {
 			continue
 		}
 		s.findTasksLocked(en)
@@ -314,7 +306,16 @@ func (s *session) linkDocs(turn int) {
 		messages = append(messages, message{refs: r, en: en})
 	}
 	if len(messages) == 0 {
-		return
+		if len(s.presented[turn]) == 0 {
+			return
+		}
+		// A turn interrupted by restart can have no end event. Keep the
+		// offer visible until a completed reply takes over its cards.
+		report := &entry{Kind: entryReport, ID: strconv.Itoa(turn), Turn: turn}
+		s.turnInfo(turn).report = report
+		messages = append(messages, message{en: report})
+	} else if t := s.findTurn(turn); t != nil {
+		t.report = nil
 	}
 	root := s.rec.Worktree
 	if root != "" {
@@ -361,7 +362,7 @@ func (s *session) questionDocsLocked(turn int) []sdui.DocCard {
 		}
 		cards = append(cards, sdui.DocCard{Path: d.canon, Kind: docext.Kind(file), Title: title, Rel: relTo(root, file)})
 	}
-	for _, d := range s.rec.OpenOnSelect {
+	for _, d := range s.rec.UnreadDocs {
 		if !docGone(d) {
 			add(d.Path, d.Title)
 		}
@@ -369,11 +370,6 @@ func (s *session) questionDocsLocked(turn int) []sdui.DocCard {
 	shown := s.presented[turn]
 	for i := len(shown) - 1; i >= 0; i-- {
 		add(shown[i].Path, shown[i].Title)
-	}
-	if l := s.rec.DocsLater; l != nil {
-		for _, d := range l.Docs {
-			add(d.Path, d.Title)
-		}
 	}
 	return cards
 }
@@ -535,7 +531,8 @@ func resolveCode(target, root string) (codeLink, bool) {
 }
 
 func docCard(path, root string) sdui.DocCard {
-	return sdui.DocCard{Path: path, Kind: docext.Kind(path), Title: docext.Title(path), Rel: relTo(root, path)}
+	file, _, _ := strings.Cut(path, "#")
+	return sdui.DocCard{Path: path, Kind: docext.Kind(file), Title: docext.Title(file), Rel: relTo(root, file)}
 }
 
 func relTo(root, path string) string {
@@ -630,24 +627,9 @@ func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if args.Mode != docGateOpen {
 		return docGateResult{}, nil
 	}
-	shown, err := a.docNow(ctx, cmd.WorkspaceID, args.Session)
-	if err != nil || shown {
-		return docGateResult{}, err
-	}
+	// Agent output is offered to every client. Only an explicit press navigates.
 	s.keepUnseen([]gatedDoc{doc})
-	if shown, err := a.docNow(ctx, cmd.WorkspaceID, args.Session); err == nil && shown {
-		a.openOnSelect(s)
-	}
 	return docGateResult{Queued: true, Unseen: true}, nil
-}
-
-func (a *app) docNow(ctx context.Context, workspaceID, sid string) (bool, error) {
-	read := a.host.UIScreen
-	if a.screenRead != nil {
-		read = a.screenRead
-	}
-	screen, err := read(ctx, workspaceID)
-	return err == nil && screen.KeysIn(sid) && !screen.Typing, err
 }
 
 func (a *app) doneHolds(ctx context.Context, s *session) (bool, error) {
@@ -663,6 +645,20 @@ func (a *app) doneHolds(ctx context.Context, s *session) (bool, error) {
 	return turnGated(gates) && mayHoldDone(ctx, gates, rec), nil
 }
 
+func (s *session) offerReportLocked(doc gatedDoc) {
+	turn := doc.Turn
+	if turn == 0 || doc.For != s.rec.ID {
+		turn = s.turn
+	}
+	path := gitrepo.Canonical(doc.Path)
+	for _, p := range s.presented[turn] {
+		if p.Path == path && (doc.Title == "" || doc.Title == p.Title) {
+			return
+		}
+	}
+	s.recordTurnLocked(turn, actorClubmate, kindPresented, presentedDoc{Path: doc.Path, Title: doc.Title})
+}
+
 func (s *session) keepUnseen(docs []gatedDoc) {
 	if len(docs) == 0 {
 		return
@@ -676,71 +672,19 @@ func (s *session) keepUnseen(docs []gatedDoc) {
 		if doc.Turn == 0 && doc.For == s.rec.ID {
 			doc.Turn = s.turn
 		}
+		// The unread list is temporary. Keep the report on the turn even
+		// when the agent never names its file in the final message.
+		s.offerReportLocked(doc)
 		doc.Missed = 0
-		kept := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), func(d gatedDoc) bool { return d.For == doc.For && d.Path == doc.Path })
-		s.rec.OpenOnSelect = append([]gatedDoc{doc}, kept...)
+		kept := slices.DeleteFunc(slices.Clone(s.rec.UnreadDocs), func(d gatedDoc) bool { return d.For == doc.For && d.Path == doc.Path })
+		s.rec.UnreadDocs = append([]gatedDoc{doc}, kept...)
 	}
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
 }
 
-func (a *app) openOnSelect(s *session) {
-	s.mu.Lock()
-	docs := s.rec.OpenOnSelect
-	s.openAgain = s.openingDocs
-	if len(docs) == 0 || s.openingDocs {
-		s.mu.Unlock()
-		return
-	}
-	s.openingDocs = true
-	s.mu.Unlock()
-	go func() {
-		did := a.replayDocs(docs[:1])
-		settled, missed := did.settled, did.missed
-		s.mu.Lock()
-		again := s.openAgain
-		s.openingDocs, s.openAgain = false, false
-		left := slices.DeleteFunc(slices.Clone(s.rec.OpenOnSelect), func(d gatedDoc) bool { return slices.Contains(settled, d) })
-		for i, d := range left {
-			if slices.Contains(missed, d) {
-				left[i].Missed++
-			}
-		}
-		rest := docs[1:]
-		if (len(rest) > 0 || s.rec.DocsLater != nil) && slices.Contains(settled, docs[0]) {
-			later := slices.DeleteFunc(slices.Clone(left), func(d gatedDoc) bool { return !slices.Contains(rest, d) })
-			left = slices.DeleteFunc(left, func(d gatedDoc) bool { return slices.Contains(rest, d) })
-			s.rec.DocsLater = s.rec.DocsLater.with(docs[0], later)
-		}
-		s.rec.OpenOnSelect = left
-		s.mu.Unlock()
-		if len(settled) > 0 || len(missed) > 0 {
-			s.changed(changeUpdate, true)
-		}
-		if again {
-			a.openOnSelect(s)
-		}
-	}()
-}
-
-type docsLater struct {
-	Lead string     `json:"lead"`
-	Docs []gatedDoc `json:"docs"`
-}
-
 func sameDoc(a, b gatedDoc) bool {
 	return a.For == b.For && a.Path == b.Path
-}
-
-func (l *docsLater) with(lead gatedDoc, docs []gatedDoc) *docsLater {
-	out := &docsLater{Lead: docName(lead)}
-	if l != nil {
-		out.Docs = slices.DeleteFunc(slices.Clone(l.Docs), func(d gatedDoc) bool {
-			return sameDoc(d, lead) || slices.ContainsFunc(docs, func(n gatedDoc) bool { return sameDoc(d, n) })
-		})
-	}
-	out.Docs = append(out.Docs, docs...)
-	return out
 }
 
 var (
@@ -753,10 +697,30 @@ func laterDocValue(d gatedDoc) string {
 	return d.For + laterDocSep + d.Path
 }
 
-func (a *app) openLaterDoc(s *session, value string) error {
+func (a *app) openStoredReport(ctx context.Context, workspace, target string) bool {
+	path, anchor, _ := strings.Cut(target, "#")
+	return a.openReport(ctx, workspace, path, anchor)
+}
+
+func (a *app) openReport(ctx context.Context, workspace, path, anchor string) bool {
+	params := sdui.Params{"path": path}
+	if anchor != "" {
+		params["anchor"] = anchor
+	}
+	if !goesTo(ctx, routeDoc, params) {
+		return false
+	}
+	a.dropSeenDoc(docsapi.Presented{Workspace: workspace, Path: path})
+	return true
+}
+
+func (a *app) openLaterDoc(ctx context.Context, s *session, value string) error {
 	forID, path, _ := strings.Cut(value, laterDocSep)
 	doc, found := laterDoc(keptDocs(s.snapshot()), forID, path)
 	if !found {
+		return nil
+	}
+	if a.openStoredReport(ctx, doc.Workspace, doc.Path) {
 		return nil
 	}
 	did := a.replayDocs([]gatedDoc{doc})
@@ -766,10 +730,7 @@ func (a *app) openLaterDoc(s *session, value string) error {
 	}
 	if len(missed) > 0 {
 		s.mu.Lock()
-		s.rec.OpenOnSelect = missedAgain(s.rec.OpenOnSelect, doc)
-		if l := s.rec.DocsLater; l != nil {
-			s.rec.DocsLater = &docsLater{Lead: l.Lead, Docs: missedAgain(l.Docs, doc)}
-		}
+		s.rec.UnreadDocs = missedAgain(s.rec.UnreadDocs, doc)
 		s.mu.Unlock()
 	}
 	if len(settled) > 0 || len(missed) > 0 {
@@ -802,26 +763,11 @@ func laterDoc(docs []gatedDoc, forID, path string) (gatedDoc, bool) {
 	return docs[i], true
 }
 
-func (a *app) openAllOnSelect() {
-	for _, s := range a.allSessions() {
-		rec := s.snapshot()
-		if len(rec.OpenOnSelect) == 0 {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-		shown, err := a.macOn(ctx, rec.Workspace, rec.ID)
-		cancel()
-		if err == nil && shown {
-			a.openOnSelect(s)
-		}
-	}
-}
-
 func (a *app) dropUnseenOfClosed(s *session) {
 	s.mu.Lock()
-	dropped := s.rec.closed() && (len(s.rec.OpenOnSelect) > 0 || s.rec.DocsLater != nil)
+	dropped := s.rec.closed() && len(s.rec.UnreadDocs) > 0
 	if dropped {
-		s.rec.OpenOnSelect, s.rec.DocsLater = nil, nil
+		s.rec.UnreadDocs = nil
 	}
 	s.mu.Unlock()
 	if dropped {
@@ -830,13 +776,6 @@ func (a *app) dropUnseenOfClosed(s *session) {
 }
 
 func (a *app) unseenOpens(s *session, docs []gatedDoc) (shown, unseen []gatedDoc) {
-	rec := s.snapshot()
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-	on, err := a.docNow(ctx, rec.Workspace, rec.ID)
-	cancel()
-	if err != nil || on {
-		return docs, nil
-	}
 	for _, d := range docs {
 		if d.Mode == docGateOpen {
 			unseen = append(unseen, d)

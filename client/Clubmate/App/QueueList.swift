@@ -89,7 +89,6 @@ struct QueuePanel: View {
         return HStack(spacing: theme.spacing.m) {
             PanelRow(icon: icon(row), ink: ink(row), title: row.words.title) {
                 Text(row.words.line).foregroundStyle(row.entry.state == .refused ? theme.dangerInk : theme.muted)
-                ForEach(row.words.details, id: \.self) { Text($0).foregroundStyle(theme.text2) }
                 if let text = row.words.text {
                     Text(text)
                         .foregroundStyle(theme.foreground)
@@ -107,7 +106,7 @@ struct QueuePanel: View {
             }
             if let undo { button(undo) }
         }
-        .testNode("queue.row", role: "text", label: ([row.words.title, row.words.line] + row.words.details + [row.words.text].compactMap(\.self)).joined(separator: " · "))
+        .testNode("queue.row", role: "text", label: ([row.words.title, row.words.line] + [row.words.text].compactMap(\.self)).joined(separator: " · "))
     }
 
     private func button(_ button: Button) -> some View {
@@ -154,9 +153,9 @@ struct QueuePanel: View {
     }
 
     private func confirmed(_ entry: QueuedAction, _ answer: OutboxAnswer) async -> Bool {
-        guard let question = OutboxWords.question(entry, before: answer, computer: status.computer) else { return true }
+        guard let question = OutboxWords.question(entry, before: answer) else { return true }
         let host = app.windows.host(windowID)
-        let yes = await Confirmation.ask(question.title, detail: [status.computer, entry.check ?? entry.title].joined(separator: " · "), action: question.confirm, cancel: question.cancel, destructive: answer != .sendAgain, window: host)
+        let yes = await Confirmation.ask(question.title, detail: [status.computer, entry.check ?? entry.title].joined(separator: " · "), action: question.confirm, cancel: question.cancel, destructive: true, window: host)
         app.showLinkPanel(.queue, in: windowID)
         return yes
     }

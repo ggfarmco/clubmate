@@ -11,6 +11,7 @@ import (
 const (
 	maxSeqDepth = 4
 	stateObject = "object"
+	propSecure  = "secure"
 )
 
 var (
@@ -20,7 +21,7 @@ var (
 	stateTypes        = map[string]ExprType{
 		"bool": TypeBool, "number": TypeNumber, "string": TypeString, "list": TypeList, stateObject: TypeAny,
 	}
-	onKeys      = []string{OnTap, OnSelect, OnSubmit, OnChange, OnAppear, OnExpand, OnCollapse, OnSort, OnDrop, OnMenu}
+	onKeys      = []string{OnTap, OnSelect, OnSubmit, OnChange, OnAppear, OnExpand, OnCollapse, OnSort, OnDrop, OnMenu, OnTook}
 	rowKeys     = []string{OnSelect, OnExpand, OnCollapse, OnDrop, OnMenu}
 	collections = []string{"list", "tree", "table"}
 	rowOps      = []string{"patch", "set", "insert", "remove", "move"}
@@ -28,7 +29,7 @@ var (
 	whenInputs  = []string{"touch", "pointer"}
 
 	actionFields = map[string][]string{
-		DoEvent:    {"action", "value", "target", "offline", "title", "confirm", "optimistic", "change"},
+		DoEvent:    {"action", "value", "target", "offline", "title", "confirm", "secret", "optimistic"},
 		DoSet:      {"state", "value"},
 		DoToggle:   {"state"},
 		DoPush:     {"route", "params", "title", "offline"},
@@ -55,6 +56,9 @@ type compiler struct {
 	at     string
 	inside bool
 	backup bool
+
+	embeds  bool
+	submits Action
 }
 
 func CompileScreen(sc Screen, known func(route string) bool, cache *ParseCache) (json.RawMessage, error) {
@@ -131,11 +135,8 @@ func (c *compiler) index(n Node) {
 		c.nodes[n.ID] = n.Type
 		switch n.Type {
 		case "textField", "select":
-			c.fields[n.ID] = TypeString
-		case "header":
-			fields, _ := n.Props["fields"].(map[string]string)
-			for name := range fields {
-				c.fields[name] = TypeString
+			if n.Props[propSecure] != true {
+				c.fields[n.ID] = TypeString
 			}
 		case "toggle":
 			c.fields[n.ID] = TypeBool
@@ -160,6 +161,18 @@ func (c *compiler) node(n Node) (map[string]any, error) {
 		label += "#" + n.ID
 	}
 	c.at = label
+	if err := c.secret(n); err != nil {
+		return nil, err
+	}
+	if n.Type == TypeScreen && c.embeds {
+		return nil, c.fail("a screen in a screen: one level only")
+	}
+	embeds, submits := c.embeds, c.submits
+	c.embeds = c.embeds || n.Type == TypeScreen
+	if n.Type == "form" {
+		c.submits = n.On[OnSubmit]
+	}
+	defer func() { c.embeds, c.submits = embeds, submits }()
 	inside := c.inside
 	c.inside = true
 	if err := c.windowed(n); err != nil {
@@ -217,6 +230,28 @@ func (c *compiler) node(n Node) (map[string]any, error) {
 		out["fallback"] = fb
 	}
 	return out, nil
+}
+
+// secret keeps a typed secret out of everything that is written down: only the action that takes it gets it.
+func (c *compiler) secret(n Node) error {
+	if n.Type != "textField" || n.Props[propSecure] != true {
+		return nil
+	}
+	if value, _ := n.Props["value"].(string); value != "" || len(n.Bind) > 0 {
+		return c.fail("a secure field has no value and no bind")
+	}
+	takes := c.submits
+	if own, ok := n.On[OnChange]; ok {
+		takes = own
+	}
+	if !takesSecret(takes) {
+		return c.fail("the action that takes a secure field needs secret")
+	}
+	return nil
+}
+
+func takesSecret(a Action) bool {
+	return a.Do == DoEvent && a.Secret || slices.ContainsFunc(a.Steps, takesSecret)
 }
 
 func (c *compiler) windowed(n Node) error {

@@ -49,7 +49,8 @@ extension ScreenRefusal {
     public func text(_ label: String?, on status: LinkStatus) -> String {
         /// A menu entry comes with the name of its row: that is a title, not a verb.
         func verb(_ action: String) -> String {
-            label == nil && action.contains(" · ") ? "do “\(action)”" : Self.verb(label ?? action)
+            if label == nil, action == "elicitationPick" { return "send answers" }
+            return label == nil && action.contains(" · ") ? "do “\(action)”" : Self.verb(label ?? action)
         }
         return switch self {
         case .offline(let action): status.blockedSince(verb(action)) ?? status.offlineSince(verb(action))

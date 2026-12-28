@@ -28,7 +28,7 @@ private struct SlotPopup: ViewModifier {
                     PopupPanel(session: session, slot: slot, active: session.overlay == nil) { [session] action in
                         switch action {
                         case .popOut: popOut()
-                        case .close: session.closePopup(slot)
+                        case .close: session.closePopup()
                         case .switchFocus: session.switchPopupFocus()
                         case .resetZoom, .find: break
                         }
@@ -39,10 +39,7 @@ private struct SlotPopup: ViewModifier {
                 apply(presentation.update(current))
             }
             .onChange(of: session.screens?.docOpens) { old, _ in
-                if old != nil, presentation.slot == ScreenSlot.doc { apply(.switched(ScreenSlot.doc)) }
-            }
-            .onChange(of: session.store?.popup) { _, opened in
-                if opened != nil { session.screens?.closeDoc() }
+                if old != nil, presentation.slot != nil { apply(.switched(ScreenSlot.doc)) }
             }
             .onChange(of: session.popupFocusRequest) { switchFocus() }
             .onChange(of: router?.pending) { _, pending in
@@ -211,17 +208,13 @@ struct PopupContent: View {
     }
 
     private var stripped: Bool {
-        guard slot == ScreenSlot.doc, let seat = session.screens?.seat(slot), let doc = seat.drawn, doc.tree != nil else { return false }
+        guard let seat = session.screens?.seat(slot), let doc = seat.drawn, doc.tree != nil else { return false }
         if case .stopped = doc.status { return true }
         return seat.refusal != nil
     }
 
     @ViewBuilder private var content: some View {
-        if slot == ScreenSlot.doc, let screens = session.screens {
-            DocPane(screens: screens, keyed: keyed)
-        } else if let store = session.store {
-            SlotPane(store: store, slot: slot)
-        }
+        if let screens = session.screens { DocPane(screens: screens, keyed: keyed) }
     }
 
     private var buttons: [SDUINode] {

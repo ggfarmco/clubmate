@@ -1,0 +1,32 @@
+# New Session
+
+On touch devices a failed submission uses the shared danger ink.
+
+Source: `plugins/agents/picker.go`, `firststart.go`, `firstrun.go`, `client/Companion/Plugins/Agents/NewSessionViews.swift`.
+
+| Today | Place |
+|---|---|
+| New Session, agent and folder, home checkout or a worktree, missing or detached checkout | Title and picker |
+| Search branches, more branches, create a worktree, change agent and model, default agent | Picker |
+| Tool call gate or unavailable agent, reason and alternative agent, install and sign in | Picker footer and first start |
+| Task text, dictation, captured text, photos, videos and files, send, failed start with draft intact | Composer |
+| Open an offline copy for the workspace or a folder and queue a first message | New Session |
+| Start from a closed report, choose another folder, queue the first message or open an existing continuation | Report and New Session on iPhone and iPad |
+
+## iPhone and iPad
+
+New opens the session, task or card form for the workspace where the user tapped New. Session and task forms use the local copy after a disconnect. The first message and the new task use the shared queue. Cancel returns the draft. Opening a closed report online saves its New Session form for that run. Disconnect before tapping New Session for the first time. The form shows the source folder and accepts a first text message in the same queue. Undo restores the draft to that run, even if another run has the same source. Uploading new files and creating a card need a connection.
+
+On a phone in landscape the New sheet uses less vertical space around the tabs. The new session editor shows one line and scrolls longer drafts. Attach and Send align with the centre of the text line. At maximum text size, rotate the phone, reopen the draft and edit it. Check that both 44 pt buttons stay entirely above the keyboard suggestions after each change. Rotating back restores the taller editor and keeps the text.
+
+The session draft keeps the checkout, branch, agent, model, effort, mode, text and files. Switching forms, reopening New and undoing a queued start restore those choices. Tool call gates follow the selected agent. Adding a task closes New and opens the task.
+
+If another device has already continued the report, Open Session takes you there. The second message and its attachments stay in Report draft. Opening the existing session sends nothing.
+
+On upgrade from Companion 1.3, Before the update opens once. Copy and Dismiss work on the saved entries. Old problem reports also keep their attachments for Save to Files. They stay in More until dismissed. A graph answer includes the run, node and decision. Recovered entries cannot enter the send queue.
+
+## Mac
+
+On Mac, connect with the workspace open. Without visiting New, disconnect and press ⌘N. Repeat with a fresh workspace and choose **New session in** from ⌘K. Both paths use the forms from `agents.offline`. The folder, checkout, branch, agent and available model, mode and effort choices come from the cached form.
+
+When the selected session uses a linked worktree, the offline index also includes that checkout. After reconnect, the queued session starts in that checkout. The repository root and linked worktrees have separate drafts.

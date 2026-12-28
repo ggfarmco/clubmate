@@ -265,7 +265,7 @@ func (b *backlog) startForm(ctx context.Context, ws string, d board, t *Task, _ 
 	summary := showIf(sdui.HStack(sdui.MutedText("Prompt"), sdui.Text(cmp.Or(startSummary(t), "the title")), edit), "!"+statePrompting)
 	prompt := showIf(sdui.HStack(sdui.MutedText("Prompt"), sdui.WithLines(sdui.TextField(promptField, body, ""), formLines)), statePrompting)
 	rows = append(rows, whereRow(t), summary, prompt, sdui.MutedText(sessionOwnsLine(t)), footer(routeStart, "Start", sdui.VariantPrimary))
-	return withOn(sdui.Form("start", rows...), sdui.OnSubmit, taskEvent(actStart, "Start agent", t, startValue(cat, body), stateFields...)), nil
+	return sdui.WithOn(sdui.Form("start", rows...), sdui.OnSubmit, taskEvent(actStart, "Start agent", t, startValue(cat, body), stateFields...)), nil
 }
 
 func (b *backlog) discussForm(ctx context.Context, ws string, _ board, t *Task, _ sdui.Params) (sdui.Node, error) {
@@ -274,7 +274,7 @@ func (b *backlog) discussForm(ctx context.Context, ws string, _ board, t *Task, 
 	rows = append(rows, whereRow(t),
 		sdui.HStack(sdui.MutedText("Start with"), sdui.WithLines(sdui.TextField(promptField, "", agentpick.TalkHint), formReasonLines)),
 		sdui.MutedText(fmt.Sprintf(discussText, "The agent")), footer(routeDiscuss, "Discuss", sdui.VariantPrimary))
-	return withOn(sdui.Form("discuss", rows...), sdui.OnSubmit, taskEvent(actDiscuss, "Discuss", t, agentpick.FormValue(cat), stateFields...)), nil
+	return sdui.WithOn(sdui.Form("discuss", rows...), sdui.OnSubmit, taskEvent(actDiscuss, "Discuss", t, agentpick.FormValue(cat), stateFields...)), nil
 }
 
 func startValue(cat agentpick.Catalog, body string) map[string]any {

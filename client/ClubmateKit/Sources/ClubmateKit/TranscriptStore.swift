@@ -55,7 +55,7 @@ public struct TranscriptChanges: Sendable, Equatable {
     }
 }
 
-public struct TranscriptPosition: Sendable, Equatable {
+public struct TranscriptPosition: Sendable, Equatable, Codable {
     public var row: String?
     public var offset: CGFloat
     public var pinned: Bool
@@ -77,18 +77,13 @@ public struct TranscriptHeight: Sendable, Equatable {
     }
 }
 
-public struct TranscriptDigest: Sendable, Equatable {
-    public var lastAgent: String?
-    public var bytes = 0
-}
-
 public enum TranscriptSignposts {
     public static let signposter = OSSignposter(subsystem: Diagnostics.logSubsystem, category: .pointsOfInterest)
 }
 
 @MainActor
 @Observable
-public final class TranscriptStore {
+public final class TranscriptLayout {
     public static let estimate: CGFloat = 44
 
     public let id: String
@@ -96,9 +91,26 @@ public final class TranscriptStore {
     public private(set) var applied = 0
     @ObservationIgnored public private(set) var rows: [TranscriptRow] = []
     @ObservationIgnored public private(set) var node: SDUINode?
-    @ObservationIgnored public private(set) var digest = TranscriptDigest()
     @ObservationIgnored public private(set) var prepares = 0
-    @ObservationIgnored public var position: TranscriptPosition?
+    @ObservationIgnored private var positionKey: String?
+    @ObservationIgnored private var defaults: UserDefaults?
+    @ObservationIgnored public var position: TranscriptPosition? {
+        didSet {
+            guard position != oldValue, let positionKey, let defaults else { return }
+            if let position, !position.pinned {
+                defaults.set(try? JSONEncoder().encode(position), forKey: positionKey)
+            } else {
+                defaults.removeObject(forKey: positionKey)
+            }
+        }
+    }
+
+    public func restorePosition(key: String, defaults: UserDefaults) {
+        guard key != positionKey else { return }
+        self.defaults = defaults
+        positionKey = key
+        position = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(TranscriptPosition.self, from: $0) }
+    }
     @ObservationIgnored public var anchorSeen: String?
     @ObservationIgnored public private(set) var previous: SDUINode?
     @ObservationIgnored private var watchers: [ObjectIdentifier: @MainActor (TranscriptChanges) -> Void] = [:]
@@ -134,14 +146,12 @@ public final class TranscriptStore {
         let rekeyed: Bool
         let rows: [TranscriptRow]
         let changes: TranscriptChanges
-        let digest: TranscriptDigest
     }
 
     public init(id: String) {
         self.id = id
     }
 
-    public var bytes: Int { digest.bytes }
 
     public func watch(_ owner: AnyObject, _ changed: @escaping @MainActor (TranscriptChanges) -> Void) {
         watchers[ObjectIdentifier(owner)] = changed
@@ -205,7 +215,6 @@ public final class TranscriptStore {
         rows = output.rows
         previous = node
         node = output.input.node
-        digest = output.digest
         key = output.input.preparer.key
         if output.rekeyed {
             measured = [:]
@@ -236,7 +245,7 @@ public final class TranscriptStore {
             }
             return TranscriptRow(id: item.id, item: item, rev: generation, prepared: input.preparer.prepare(item, width: width), width: width)
         }
-        return Output(input: input, rekeyed: rekeyed, rows: rows, changes: changes(from: previous, to: rows), digest: digest(input.node))
+        return Output(input: input, rekeyed: rekeyed, rows: rows, changes: changes(from: previous, to: rows))
     }
 
     nonisolated static func changes(from old: [TranscriptRow], to new: [TranscriptRow]) -> TranscriptChanges {
@@ -259,90 +268,11 @@ public final class TranscriptStore {
         return changes
     }
 
-    nonisolated private static func digest(_ node: SDUINode) -> TranscriptDigest {
-        TranscriptDigest(lastAgent: node.lastAgentMessage?.id, bytes: node.approximateBytes)
-    }
 }
 
 extension SDUINode {
     public var lastAgentMessage: SDUINode? {
         if type == "message", string("role") == "agent" { return self }
         return children.reversed().lazy.compactMap(\.lastAgentMessage).first
-    }
-
-    public var approximateBytes: Int {
-        var total = type.utf8.count + (id?.utf8.count ?? 0) + 32
-        for (key, value) in props {
-            total += key.utf8.count + value.approximateBytes
-        }
-        for child in children {
-            total += child.approximateBytes
-        }
-        return total
-    }
-}
-
-extension JSONValue {
-    var approximateBytes: Int {
-        switch self {
-        case .string(let text): text.utf8.count + 16
-        case .array(let values): values.reduce(16) { $0 + $1.approximateBytes }
-        case .object(let fields): fields.reduce(16) { $0 + $1.key.utf8.count + $1.value.approximateBytes }
-        default: 16
-        }
-    }
-}
-
-@MainActor
-public final class TranscriptStores {
-    public static let defaultLimit = 48 << 20
-
-    public let limit: Int
-    private var stores: [String: TranscriptStore] = [:]
-    private var order: [String] = []
-    private var shown: [String: Int] = [:]
-
-    public init(limit: Int = TranscriptStores.defaultLimit) {
-        self.limit = limit
-    }
-
-    public var ids: [String] { order }
-
-    public func store(_ id: String) -> TranscriptStore {
-        order.removeAll { $0 == id }
-        order.append(id)
-        if let store = stores[id] { return store }
-        let store = TranscriptStore(id: id)
-        stores[id] = store
-        return store
-    }
-
-    public func peek(_ id: String) -> TranscriptStore? {
-        stores[id]
-    }
-
-    public func show(_ id: String) {
-        shown[id, default: 0] += 1
-    }
-
-    public func hide(_ id: String) {
-        guard let count = shown[id] else { return }
-        shown[id] = count > 1 ? count - 1 : nil
-        trim()
-    }
-
-    public func drop(_ id: String) {
-        guard shown[id] == nil else { return }
-        stores[id] = nil
-        order.removeAll { $0 == id }
-    }
-
-    public func trim() {
-        var total = stores.values.reduce(0) { $0 + $1.bytes }
-        for id in order where total > limit && shown[id] == nil {
-            total -= stores[id]?.bytes ?? 0
-            stores[id] = nil
-        }
-        order.removeAll { stores[$0] == nil }
     }
 }

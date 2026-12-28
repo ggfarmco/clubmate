@@ -95,9 +95,10 @@ type worktreeArgs struct {
 	Remote  string   `json:"remote"`
 	Merged  bool     `json:"merged"`
 
-	SeenDirty   int `json:"seenDirty"`
-	SeenSecrets int `json:"seenSecrets"`
-	SeenOrphans int `json:"seenOrphans"`
+	SeenChanges string `json:"seenChanges"`
+	SeenDirty   int    `json:"seenDirty"`
+	SeenSecrets int    `json:"seenSecrets"`
+	SeenOrphans int    `json:"seenOrphans"`
 }
 
 type worktreeInfo struct {

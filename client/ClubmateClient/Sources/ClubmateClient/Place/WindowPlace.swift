@@ -18,7 +18,12 @@ public struct WindowPlace: Codable, Sendable, Equatable {
     public var section: String?
     public var stacks: [String: [PlaceStep]] = [:]
     public var roots: [String: String] = [:]
+    /// The screen the user put in the column beside a page, by the address of the page.
+    public internal(set) var besides: [String: ScreenRef]?
+    /// What the shell of the client keeps for this window: which page is in front, widths, folds, recents.
+    public internal(set) var shell: JSONValue?
     var chatWithoutPage: String?
+    public internal(set) var chatDraft: String?
 
     public init(workspace: WorkspaceRef) {
         self.workspace = workspace

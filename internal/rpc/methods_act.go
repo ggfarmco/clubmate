@@ -7,9 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
-
-	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/sdui"
 	"clubmate/pkg/contract"
@@ -65,24 +62,14 @@ func (s *Server) uiAct(ctx context.Context, wire wireActParams) (json.RawMessage
 	if fromFar(ctx) {
 		p.Agent, p.Caller = false, ""
 	}
-	p.passedOn = s.passOn(ctx, asked{By: p.By, Viewer: p.Viewer, Caller: p.Caller, Agent: p.Agent})
+	p.passedOn = s.passOn(ctx, asked{By: p.By, Caller: p.Caller, Agent: p.Agent})
 	act := def.Actions[p.Action]
 	right, needs := cmp.Or(act.Right, def.Right), slices.Concat(def.Needs, act.Needs)
 	if err := s.mayRun(ctx, *p.By, p.Through, fmt.Sprintf("action %q of %s", p.Action, p.Route), right, needs); err != nil {
 		return nil, err
 	}
-	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
-	if def.Live() && (p.NodeID == "" || len(p.State) > maxStateBytes) {
+	if p.NodeID == "" || len(p.State) > maxStateBytes {
 		return nil, invalidParams(fmt.Sprintf("an action needs the id of its node and a state of at most %d bytes", maxStateBytes))
-	}
-	if !def.Live() && (p.Agent || strings.HasPrefix(p.Caller, agentSessionPrefix)) {
-		tree, ok := u.screens.Tree(p.key(def))
-		if !ok {
-			return nil, &jsonrpc2.Error{Code: codeDenied, Message: fmt.Sprintf("screen %q is not open: an agent acts only on an open screen", p.Route)}
-		}
-		if treeGated(tree, p.Action) {
-			return nil, &jsonrpc2.Error{Code: codeDenied, Message: fmt.Sprintf("action %q needs the user's confirmation", p.Action)}
-		}
 	}
 	if !CallerFrom(ctx).IsPlugin() {
 		p.Device = farDevice(ctx)
@@ -91,25 +78,27 @@ func (s *Server) uiAct(ctx context.Context, wire wireActParams) (json.RawMessage
 	if fromFar(ctx) {
 		p.Via = viewerPlugin
 	}
+	req := actRequest(p, act)
+	if !act.Secret {
+		p.RequestID = req.pluginID()
+	}
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	req := actRequest(p, act)
-	if def.Live() {
-		req.check = func(ctx context.Context, again bool) error { return s.liveAction(ctx, u, def, p, needs, again) }
-	}
+	req.check = func(ctx context.Context, again bool) error { return s.liveAction(ctx, u, def, p, needs, again) }
 	out, err := s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) {
 		return u.router.UIEvent(ctx, def.Plugin, raw)
 	})
-	if !def.Live() {
-		return out, err
-	}
 	return acted(out, err)
 }
 
 func actRequest(p actParams, act sdui.ActionDef) request {
-	return request{by: *p.By, id: p.RequestID, repeat: act.Repeat, body: actParams{
+	requestID := p.RequestID
+	if act.Secret {
+		requestID = "" // the journal would keep a hash of the secret
+	}
+	return request{by: *p.By, id: requestID, repeat: act.Repeat, body: actParams{
 		screenTarget: screenTarget{WorkspaceID: p.WorkspaceID, Route: p.Route, Params: p.Params},
 		NodeID:       p.NodeID, Action: p.Action, Item: p.Item, Value: p.Value, State: p.State, Seen: p.Seen,
 	}}

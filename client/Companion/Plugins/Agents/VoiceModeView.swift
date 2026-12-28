@@ -5,9 +5,9 @@ import CompanionKit
 struct VoiceModeView: View {
     let title: String
     let computer: String
-    let request: PermissionRequest?
+    let request: SDUINode?
     var column = false
-    let answer: (PermissionRequest, PermissionOption) -> Void
+    let context: SDUIContext
     let minimise: () -> Void
 
     @Environment(VoiceMode.self) private var mode
@@ -109,17 +109,8 @@ struct VoiceModeView: View {
     private var actions: some View {
         VStack(spacing: 8) {
             if let request {
-                VStack(spacing: 8) {
-                    Text(request.toolCall.title)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                        .lineLimit(2)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { optionButtons(request) }
-                        VStack(spacing: 8) { optionButtons(request) }
-                    }
-                }
-                .accessibilityIdentifier("voice.request")
+                PermissionCardNode(node: request, context: context)
+                    .accessibilityIdentifier("voice.request")
             }
             if let action = screen.action {
                 if request == nil {
@@ -138,21 +129,6 @@ struct VoiceModeView: View {
             }
         }
         .padding(.bottom, 12)
-    }
-
-    @ViewBuilder
-    private func optionButtons(_ request: PermissionRequest) -> some View {
-        let ordered = PermissionOption.ordered(request.options)
-        let once = ordered.filter { $0.kind == .allowOnce || $0.kind == .rejectOnce }
-        ForEach(once.count == 2 ? once : ordered) { option in
-            if option.kind == .allowOnce {
-                Button(option.name) { answer(request, option) }
-                    .buttonStyle(.glassProminent)
-            } else {
-                Button(option.name) { answer(request, option) }
-                    .buttonStyle(.glass)
-            }
-        }
     }
 
     private var controls: some View {

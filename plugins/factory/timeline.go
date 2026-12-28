@@ -130,7 +130,7 @@ func (t *timeline) append(ctx context.Context, ws, card string, e Entry) (Entry,
 			return line.entries[i], t.refer(ctx, ws, board, card, e.ID)
 		}
 	} else {
-		e.ID = id.New("fe")
+		e.ID = id.New(entryPrefix)
 	}
 	if e.At.IsZero() {
 		e.At = t.now()

@@ -2,6 +2,37 @@ import SwiftUI
 
 import ClubmateKit
 
+struct ConnectedDevicesSettings: View {
+    let model: RemoteDevicesModel
+    let plugins: SettingsPlugins
+
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        TopicPage(page: .phone, plugins: plugins) {
+            if let message = model.error ?? model.notice {
+                SettingsCaption(message, tone: model.error == nil ? theme.successInk : theme.dangerInk)
+                    .padding(.horizontal, SettingsMetrics.inset)
+            }
+            SettingsLinks(links: [.setting("desktopcomputer", "Name and colour your devices see", .name)])
+        }
+        .onAppear {
+            app.client.screens("")?.pairDevice = { [weak model] in
+                Task { await model?.pair(in: RemoteDevicesModel.settingsPresenter) }
+            }
+        }
+        .onDisappear { app.client.screens("")?.pairDevice = nil }
+        .sheet(isPresented: pairing) { PairDeviceSheet(model: model, presenter: RemoteDevicesModel.settingsPresenter) }
+    }
+
+    private var pairing: Binding<Bool> {
+        Binding { model.presents(in: RemoteDevicesModel.settingsPresenter) } set: { if !$0 { Task { await model.done(in: RemoteDevicesModel.settingsPresenter) } } }
+    }
+}
+
+#if DEBUG
+// Standalone DevicesPreview uses a simulated model without a core.
 struct DevicesSettings: View {
     let model: RemoteDevicesModel
     let plugins: SettingsPlugins
@@ -251,6 +282,8 @@ private struct DeviceRow: View {
         return [device.presence(now: now), device.model, paired].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
+
+#endif
 
 struct PairDeviceSheet: View {
     static let appStore = URL(string: "https://apps.apple.com/app/clm-companion/id6840999124")!

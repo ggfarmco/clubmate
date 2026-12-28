@@ -86,9 +86,11 @@ func TestDrawnGraphRun(t *testing.T) {
 		openRun(in)
 		in.pointer("click", diagram+"#card/coder")
 		in.eventually("the coder's turn shows beside the diagram", func() bool { return in.snapshot().main().has(run.ID + "/openTurn") })
+		in.look("coder", "")
 		in.key("h")
 		in.eventually("History opens", func() bool { return in.snapshot().main().has(diagram + "#0") })
 		in.pointer("click", diagram+"#0")
+		in.look("history", "")
 		var msg, transcript *element
 		in.eventually("Agents shows the coder's transcript", func() bool {
 			w := in.snapshot().main()
@@ -96,6 +98,7 @@ func TestDrawnGraphRun(t *testing.T) {
 			transcript = w.find(func(e element) bool { return e.Role == "transcript" })
 			return msg != nil && transcript != nil && msg.Frame.Y >= transcript.Frame.Y && msg.Frame.Y < transcript.Frame.Y+60
 		})
+		in.look("landed", "")
 		below := in.snapshot().main().find(func(e element) bool {
 			return strings.HasPrefix(e.ID, coder+"/msg/") && e.Frame.Y+e.Frame.Height > transcript.Frame.Y+transcript.Frame.Height
 		})

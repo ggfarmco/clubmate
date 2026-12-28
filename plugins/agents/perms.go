@@ -130,6 +130,10 @@ func callSummary(en *entry) (kind, text string) {
 	if command, ok := call.RawInput["command"].(string); ok && strings.TrimSpace(command) != "" {
 		return call.Kind, command
 	}
+	// Inbox adds the verb to execute summaries. A raw command above is literal.
+	if call.Kind == "execute" {
+		return call.Kind, strings.TrimPrefix(call.Title, "Run ")
+	}
 	return call.Kind, call.Title
 }
 

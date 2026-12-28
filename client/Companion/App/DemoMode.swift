@@ -61,7 +61,11 @@ final class DemoSession {
 
     init(folder: URL, defaults: UserDefaults, device: DeviceIdentity, fixtures: URL) {
         let store = ComputerStore(file: folder.appending(path: "computers.json"), vault: MemoryTokenVault())
-        let model = CompanionModel(store: store, transport: FixtureTransport(directory: fixtures, demo: true), device: device, policy: .tailnet, cursors: defaults, folds: defaults, queueFile: folder.appending(path: "queue.json"), reportsDir: folder.appending(path: "reports", directoryHint: .isDirectory), listsDir: folder.appending(path: "lists", directoryHint: .isDirectory))
+        let mac = FixtureMac.studio
+        let sample = Computer(id: mac.id, name: mac.name, hosts: [mac.host], port: 47622, colour: mac.colour, model: mac.model)
+        try? store.save(sample, token: "demo")
+        let model = CompanionModel(store: store, transport: NoNetwork(), device: device, policy: .tailnet, cursors: defaults, folds: defaults, queueFile: folder.appending(path: "queue.json"), reportsDir: folder.appending(path: "reports", directoryHint: .isDirectory), listsDir: folder.appending(path: "lists", directoryHint: .isDirectory))
+        model.connection(mac.id)?.sample = true
         let navigation = AppNavigation(restore: false, fresh: true, defaults: defaults)
         navigation.model = model
         host = ClientHost(model: model, folder: folder, imports: false) { FixtureLink($0, docs: fixtures) }
@@ -79,10 +83,8 @@ final class DemoSession {
 
     func open() async {
         let mac = FixtureMac.studio
-        guard let link = try? PairingLink.parse(mac.link, policy: model.policy) else { return }
         navigation.workspaces[mac.id] = mac.workspaces[0].id
         model.start()
-        _ = try? await model.pair(link)
     }
 
     func close() {
@@ -121,4 +123,9 @@ struct DemoBanner: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("demo.banner")
     }
+}
+
+private struct NoNetwork: HTTPTransport {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) { throw RemoteError.badResponse }
+    func stream(_ request: URLRequest) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) { throw RemoteError.badResponse }
 }

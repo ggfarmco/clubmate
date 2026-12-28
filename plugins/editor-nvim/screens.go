@@ -58,10 +58,16 @@ func (a *app) pane(ctx context.Context, h *pluginsdk.Host, r pluginsdk.ScreenReq
 	}
 	tree := []sdui.Node{view}
 	if e != nil {
+		if c := connected(e); c != nil {
+			go a.offerImport(h, c)
+		}
 		st := e.X.current()
 		review, open := a.fronts.at(e.ID, e.Root)
 		line := statusView(st, review, open, a.host.Folders(e.ID))
 		line.ID = statusID
+		if view.Type == "surface" && st.File != "" {
+			view.Props["file"] = st.File
+		}
 		tree = append(tree, line)
 	}
 	return sdui.Screen{Tree: sdui.VStack(tree...), Meta: sdui.ScreenMeta{Title: sessionTitle}}, nil

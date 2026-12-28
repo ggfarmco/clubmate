@@ -2,8 +2,6 @@ package main
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
@@ -521,11 +519,6 @@ func (k *council) entryKind() string {
 		return entryVote
 	}
 	return entryOpinion
-}
-
-func councilEntryID(council, part string) string {
-	sum := sha256.Sum256([]byte(council + "/" + part))
-	return "fe_" + hex.EncodeToString(sum[:8])
 }
 
 var ruleWords = map[string]string{

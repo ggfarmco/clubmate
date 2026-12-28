@@ -161,6 +161,15 @@ public final class Outbox: ActionQueue {
     }
 
     public func enqueue(_ action: QueuedAction) async throws {
+        try await enqueue(action, leaving: action.draft)
+    }
+
+    /// Quick entry has its own field. Its cancellation target may already contain an unrelated draft.
+    public func enqueueFromQuickEntry(_ action: QueuedAction) async throws {
+        try await enqueue(action, leaving: nil)
+    }
+
+    private func enqueue(_ action: QueuedAction, leaving: ActionDraft?) async throws {
         guard Self.isRequest(action.id), !action.object.isEmpty else { throw OutboxError.badRequest }
         guard !all.contains(where: { $0.id == action.id }) else { throw OutboxError.sameRequest }
         var action = action
@@ -170,8 +179,8 @@ public final class Outbox: ActionQueue {
         let replaced = all.filter { OutboxRules.replaces(action, $0, inFlight: inFlight) }.map(\.id)
         replaced.forEach { drop($0) }
         all.append(action)
-        unsaved[id] = Leaving(draft: action.draft, mark: action.draft.map(storage.mark) ?? 0)
-        if let draft = action.draft { storage.hold(draft.ref, for: id) }
+        unsaved[id] = Leaving(draft: leaving, mark: leaving.map(storage.mark) ?? 0)
+        if let leaving { storage.hold(leaving.ref, for: id) }
         if local {
             pump()
             if inFlight.contains(id) {
@@ -232,16 +241,18 @@ public final class Outbox: ActionQueue {
             undoing.remove(id)
             pump()
         }
+        try await returnDraft(id)
+    }
+
+    private func returnDraft(_ id: String, answer: ScreenActed? = nil) async throws {
         let task = Task { [storage, lastWrite] in
             _ = try? await lastWrite?.value
-            guard let action = all.first(where: { $0.id == id }) else { return }
+            guard let action = all.first(where: { $0.id == id && (answer == nil || !$0.state.isFinal) }) else { return }
             // Undone only on the disk: a row that the disk holds without a word would come back after a restart.
             if unsaved[id] != nil { try await commit(queued: [action]) }
             try await storage.undo(action)
-            let left = OutboxRules.without(action, in: all)
+            if let answer { done[action.computer, default: [:]][id] = answer }
             drop(id)
-            left.forEach(put)
-            if !left.isEmpty { _ = write(queued: left) as Task<Void, any Error> }
         }
         lastWrite = task
         try await task.value
@@ -270,37 +281,11 @@ public final class Outbox: ActionQueue {
         pump()
     }
 
-    public func learn(_ id: String, current: JSONValue) async throws {
-        guard var action = all.first(where: { $0.id == id }), action.state == .changed else { return }
-        action.learn(current)
-        put(action)
-        try await write(queued: [action])
-    }
-
-    @discardableResult
-    public func sendAgain(_ id: String, as request: String = UUID().uuidString, current: [String: JSONValue], seen: String?) async throws -> QueuedAction {
-        guard Self.isRequest(request) else { throw OutboxError.badRequest }
-        guard let old = all.first(where: { $0.id == id }), old.state == .changed else { throw OutboxError.unknownAction }
-        let next = OutboxRules.again(old, id: request, current: current, seen: seen, now: now())
-        drop(id)
-        all.append(next)
-        do {
-            try await write(queued: [next], unqueued: [id])
-        } catch {
-            drop(next.id)
-            all.append(old)
-            throw error
-        }
-        pump()
-        return next
-    }
-
     public func answer(_ answer: OutboxAnswer, to action: QueuedAction) async throws {
         switch answer {
         case .undo: try await cancel(action.id)
         case .sendNow: try await confirm(action.id)
-        case .dismiss, .keepCurrent: try await dismiss(action.id)
-        case .sendAgain: try await sendAgain(action.id, current: action.answer?.current?.objectValue ?? [:], seen: action.answer?.seen)
+        case .dismiss: try await dismiss(action.id)
         case .copy: break
         }
     }
@@ -405,12 +390,21 @@ public final class Outbox: ActionQueue {
     private func settle(_ id: String, _ outcome: OutboxRules.Outcome) async {
         guard let action = all.first(where: { $0.id == id }) else { return }
         if case .landed(let answer) = outcome {
-            let followers = OutboxRules.followers(of: action, answer: answer, in: all)
-            followers.forEach(put)
+            if answer.existingSession(for: action.act) {
+                do {
+                    try await returnDraft(id, answer: answer)
+                } catch {
+                    // A newer draft or a failed write must leave the unsent text in the queue.
+                    await settle(id, .refused(.refusal("answered", "This report already has a session. Your message was not sent.")))
+                }
+                return
+            }
             done[action.computer, default: [:]][id] = answer
             close(action)
             onSettled?(action, answer)
-            try? await write(queued: followers, unqueued: [id])
+            let later = OutboxRules.later(than: action, answer, in: all)
+            later.forEach(put)
+            try? await write(queued: later, unqueued: [id])
             return
         }
         guard !action.state.isFinal, ends[id] == nil, let next = OutboxRules.after(outcome, action, now: now()) else { return }
@@ -424,14 +418,13 @@ public final class Outbox: ActionQueue {
             try? await write(unqueued: [id])
             return
         }
-        let ended = [next] + OutboxRules.behind(next, in: all)
         do {
-            try await write(queued: ended)
+            try await write(queued: [next])
         } catch {
             guard all.contains(where: { $0.id == id && !$0.state.isFinal }) else { return }
             return put(OutboxRules.unended(action, next, now: now()))
         }
-        ended.forEach(finish)
+        finish(next)
     }
 
     /// Nobody waits for this action any more: it goes as soon as the disk lets it go. One that a page sent by itself ends this way too, since nobody is asked about it.

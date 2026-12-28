@@ -260,6 +260,17 @@ public struct WaitingTrail<Item: WaitingItem>: Sendable, Equatable {
         return left.sorted(by: Item.older)
     }
 
+    /// A local reply can confirm an item after it left the live list.
+    public func resolving(_ word: (Item) -> String?) -> Self {
+        var result = self
+        for (id, answer) in answered {
+            if let text = word(answer.item), text != answer.word {
+                result.answered[id] = Answered(item: answer.item, word: text, turn: answer.turn)
+            }
+        }
+        return result
+    }
+
     public mutating func settle() {
         answered = [:]
     }

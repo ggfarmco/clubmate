@@ -129,7 +129,6 @@ type connectAnswerArgs struct {
 	Request string       `json:"request"`
 	Answers []repoAnswer `json:"answers"`
 	Seen    string       `json:"seen"`
-	Key     string       `json:"key"`
 }
 
 type repoAnswer struct {
@@ -201,9 +200,7 @@ func (a *app) connectAnswerCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if !a.userWord(cmd) {
 		return nil, errConnectUser
 	}
-	return a.once(ctx, cmd, args.Key, func() (any, error) {
-		return nil, a.answerConnect(ctx, cmd.WorkspaceID, args)
-	})
+	return nil, a.answerConnect(ctx, cmd.WorkspaceID, args)
 }
 
 func (a *app) answerConnect(ctx context.Context, workspaceID string, args connectAnswerArgs) error {

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"clubmate/plugins/agents/graphs"
+
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -116,6 +121,7 @@ type sessionRow struct {
 	Menu       *objectFacts
 	Branch     string
 	Detached   bool
+	Permission bool
 	Asking     bool
 	Since      time.Time
 	Review     *reviewProgress
@@ -683,6 +689,10 @@ func sessionItem(row sessionRow, now time.Time) sdui.TreeItem {
 			badges = append(badges, sdui.HeaderBadge{Text: chip, Outline: true})
 		}
 	}
+	icon := statusIcons[display]
+	if row.Permission {
+		icon = "hand.raised"
+	}
 	var mayAsk string
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
@@ -691,6 +701,7 @@ func sessionItem(row sessionRow, now time.Time) sdui.TreeItem {
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
 		Detail:     word,
+		TouchIcon:  icon,
 		DetailTone: tone,
 		Menu:       row.menu(),
 		Badges:     badges,
@@ -749,7 +760,7 @@ func rowWordsOf(row sessionRow) rowWords {
 	if d := displayStatus(rec, row.Children); rec.cardTalk() != nil && (d == statusDone || d == statusIdle) {
 		return rowWords{Glyph: agentsapi.TalkIcon}
 	}
-	if docs := rec.OpenOnSelect; len(docs) > 0 {
+	if docs := rec.UnreadDocs; len(docs) > 0 {
 		return rowWords{Word: docWord, Line: fmt.Sprintf(docWaitLine, docName(docs[0]))}
 	}
 	return rowWords{}
@@ -910,3 +921,106 @@ const (
 	newWithKey  = "ctrl+cmd+n"
 	blockedWord = "can't run here"
 )
+
+type listRoutes struct {
+	chat         *chatRoutes
+	inFolders    func(context.Context, pluginsdk.Workspace, string) bool
+	refs         func(string) []*record
+	closedIndex  func(workspaceID string, recs []*record, runs []graphs.RunSnapshot) closedIndex
+	infosOf      func(workspaceID string, recs []*record, skip rowSkip) listRows
+	graphState   func(ctx context.Context, workspace string, l listRows, runs []graphs.RunSnapshot) graphState
+	spaceFolders func(ctx context.Context, w pluginsdk.Workspace) spaceFolders
+	rowTools     func(w pluginsdk.Workspace) rowTools
+	sessionRow   func(ctx context.Context, rec record, children string) sessionRow
+	objectFacts  func(m menuSources, row sessionRow) *objectFacts
+	firstScreen  func(ctx context.Context, workspace pluginsdk.Workspace, empty, phone bool) firstScreen
+	search       func(workspaceID, query string) []textsearch.Result
+	pickFirst    func(ctx context.Context, agentID string) error
+	runSetupFix  func(context.Context, string) error
+	firstAct     func(ctx context.Context, ev pluginsdk.UIEvent) error
+	host         *pluginsdk.Host
+	graphs       *graphs.Engine
+	news         *newsWire
+}
+
+func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	ws := r.WorkspaceID
+	w, err := a.host.GetWorkspace(ctx, ws)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	home, _, _ := workRoot(w)
+	all := a.refs(ws)
+	order := groupKeys(all, home)
+	runs := a.graphs.Runs(ws)
+	closed := a.closedIndex(ws, all, runs)
+	index := macIndexOf(all, closed, runs)
+	skip := closed.skipQuiet()
+	l := a.infosOf(ws, all, skip)
+	graphs := a.graphState(ctx, ws, l, runs)
+	plus := graphs.plus(nil)
+	plus.index = index
+	plus.away = awayEntryOf(a.news.View(ws))
+	folders, tools := a.spaceFolders(ctx, w), a.rowTools(w)
+	plus.label = folders.label
+	menus := menuSourcesOf(all, tools, folders)
+	infoAt, byRun, nest := infoIndex(l.infos), runsByID(graphs.runs), nestsOf(all)
+	rows := make([]sessionRow, 0, len(all))
+	for _, rec := range all {
+		// Closed history needs neither a live process nor a Git lookup.
+		row := sessionRow{Rec: rec, Children: l.children[rec.ID], Branch: rec.ClosedBranch, AgentWords: rowAgentWords(*rec)}
+		if !skip.skips(rec.ID) {
+			row = a.sessionRow(ctx, *rec, l.children[rec.ID])
+			if i, ok := infoAt[rec.ID]; ok {
+				row.pausedAs(l.infos[i])
+				row.Owner = l.infos[i].QueueOwner
+				pending := l.infos[i].PendingSummary
+				row.Permission = pending != nil && pending.Kind == entryPermission
+			}
+			row.Menu = a.objectFacts(menus, row)
+			row.Menu.ContextOpen = false
+		} else {
+			row.Menu = &objectFacts{Rec: *rec, Descendants: menus.descendants(rec.ID, map[string]bool{})}
+		}
+		row.attachNeeds(l.needs, nest)
+		if rec.Run != nil {
+			row.RunRow = byRun[rec.Run.ID]
+		}
+		rows = append(rows, row)
+	}
+	roots, kids := sidebarTree(rows)
+	inbox := inboxOf(l.infos)
+	d := newMacDraw(rows, roots, kids, inbox, plus)
+	d.now, d.home = time.Now(), home
+	d.history = r.Params["history"]
+	tree := sdui.WithPickLocal(d.completeTree(rows, inbox, order))
+	var open int
+	for _, info := range l.infos {
+		if !info.closed() {
+			open += info.OpenCount
+		}
+	}
+	if open > 0 {
+		plus.dock = append([]agentsapi.DockRow{countRow("open", "Open items", "tray", open)}, plus.dock...)
+		tree.Props["phoneDock"] = plus.dock
+	}
+	field := sdui.WithLive(sdui.TextField(searchNode, "", "Search sessions"))
+	field.On = map[string]sdui.Action{sdui.OnSubmit: sdui.Event(actSearch)}
+	add := sdui.WithShortcut(sdui.WithHiddenButton(sdui.Button(newWithNode, pickerLabel, "chevron.down")), newWithKey)
+	add.Right = contract.RightAgentPrompt
+	add.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeNew}}
+	body := []sdui.Node{add, foldersView(w, folders, folders.uses(rows, order), tools)}
+	if len(rows) > 0 {
+		body = append(body, field)
+	} else if items, ok := tree.Props["items"].([]sdui.TreeItem); ok && len(items) == 0 {
+		body = append(body, sdui.WithID(sdui.Empty(noSessions), "noSessions"))
+	}
+	body = append(body, tree)
+	if len(rows) == 0 {
+		first := a.firstScreen(ctx, w, true, false)
+		node := first.node()
+		firstActions(&node)
+		body = append(body, node)
+	}
+	return sdui.Screen{Tree: sdui.VStack(body...), Meta: sdui.ScreenMeta{Title: "Agents"}}, nil
+}

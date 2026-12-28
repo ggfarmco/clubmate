@@ -14,12 +14,10 @@ import (
 
 const viewPrefix = "view"
 
-func (r ScreenRoute) Live() bool {
-	return r.Legacy == nil
-}
+var ErrNotOpen = errors.New("screen is not open")
 
 type LiveKey struct {
-	Workspace, Route, Params, Sees string
+	Workspace, Route, Params, Person, Sees string
 }
 
 type Send func(frame json.RawMessage)
@@ -59,7 +57,7 @@ func (s *LiveStore) Join(def ScreenRoute, at sdui.ScreenAt, sees sdui.View, send
 	if err != nil {
 		return nil, err
 	}
-	key := LiveKey{Workspace: at.Workspace, Route: at.Route, Params: sdui.ParamsKey(at.Params), Sees: string(raw)}
+	key := LiveKey{Workspace: at.Workspace, Route: at.Route, Params: sdui.ParamsKey(at.Params), Person: at.Person, Sees: string(raw)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := s.open[key]
@@ -233,6 +231,7 @@ type wireNode struct {
 	Type     string          `json:"type"`
 	ID       string          `json:"id"`
 	Right    string          `json:"right"`
+	Props    json.RawMessage `json:"props"`
 	On       json.RawMessage `json:"on"`
 	Children []wireNode      `json:"children"`
 }
@@ -252,12 +251,32 @@ func (r nodeRules) check(n wireNode) error {
 	if err := errors.Join(r.right(n.Right), r.on(n.On)); err != nil {
 		return fmt.Errorf("%w: node %q: %w", ErrInvalidTree, n.ID, err)
 	}
+	if n.Type == sdui.TypeScreen {
+		if err := r.embedded(n); err != nil {
+			return fmt.Errorf("%w: node %q: %w", ErrInvalidTree, n.ID, err)
+		}
+	}
 	for _, c := range n.Children {
 		if err := r.check(c); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (r nodeRules) embedded(n wireNode) error {
+	var at struct {
+		Route  string      `json:"route"`
+		Params sdui.Params `json:"params"`
+	}
+	if err := json.Unmarshal(n.Props, &at); err != nil {
+		return err
+	}
+	def, ok := r.routes.Def(at.Route)
+	if !ok {
+		return fmt.Errorf("unknown screen %q", at.Route)
+	}
+	return def.CheckParams(at.Params)
 }
 
 func (r nodeRules) right(right string) error {
@@ -307,8 +326,12 @@ func (r nodeRules) action(v map[string]any) error {
 		}
 	case sdui.DoEvent:
 		name, _ := v["action"].(string)
-		if v["offline"] == sdui.OfflineQueue && r.actions[name].Repeat == "" {
-			return fmt.Errorf("action %q waits offline, so the manifest must name its repeat: %s or %s", name, contract.RepeatSafe, contract.RepeatKeyed)
+		def := r.actions[name]
+		if v["offline"] == sdui.OfflineQueue && (def.Offline != sdui.OfflineQueue || def.Repeat == "") {
+			return fmt.Errorf("action %q waits offline, so the manifest must say so and name its repeat: %s or %s", name, contract.RepeatSafe, contract.RepeatKeyed)
+		}
+		if secret := v["secret"] == true; secret != def.Secret {
+			return fmt.Errorf("action %q takes a secret: the tree says %t, the manifest %t", name, secret, def.Secret)
 		}
 	}
 	return nil

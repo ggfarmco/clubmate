@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ComposerAttachment: Sendable, Equatable {
+public enum ComposerAttachment: Sendable, Equatable, Codable {
     case photo(Data)
     case video(frames: [Data], times: [Double], duration: Double)
     case file(name: String, data: Data)

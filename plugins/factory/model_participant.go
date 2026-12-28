@@ -374,7 +374,7 @@ func (a *app) answerQuestion(ctx context.Context, ws string, first Request, pick
 	if err := a.exec.Answer(ctx, first.Run, r.ExecRequest, Reply{Text: notes}); err != nil {
 		return gateReply{}, fmt.Errorf("deliver the answer: %w", err)
 	}
-	reply, err := a.settle(ctx, ws, first.Card, pick, verdict)
+	reply, err := a.settle(ctx, ws, first.Card, "", pick, verdict)
 	if err != nil {
 		return gateReply{}, err
 	}

@@ -472,11 +472,8 @@ func checkReportText(text, summary string) error {
 func workspaceRoots(folders []workspace.Folder) []string {
 	var roots []string
 	for _, f := range folders {
-		for _, p := range []string{f.Path, f.Worktree} {
-			if p == "" {
-				continue
-			}
-			if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		if f.Path != "" {
+			if resolved, err := filepath.EvalSymlinks(f.Path); err == nil {
 				roots = append(roots, resolved)
 			}
 		}

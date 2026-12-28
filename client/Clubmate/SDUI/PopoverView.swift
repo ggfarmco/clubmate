@@ -14,6 +14,7 @@ final class SDUIPopover {
     @ObservationIgnored var dismiss: () -> Void = {}
     @ObservationIgnored var submit: (() -> Void)?
     @ObservationIgnored var keys: ((String) -> Bool)?
+    @ObservationIgnored var blocked = false
     @ObservationIgnored var held = false
     @ObservationIgnored var listFocused = false
     var cursor: String?
@@ -51,6 +52,7 @@ final class SDUIPopover {
     }
 
     func handle(_ event: NSEvent) -> Bool {
+        if blocked && Self.submits(event) { return true }
         if let name = Self.keyName(event), let keys, keys(name) { return true }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         switch event.keyCode {
@@ -86,7 +88,16 @@ struct SDUIPopoverView: View {
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
 
+    private var reason: String? {
+        let submit = form.actionRow?.children.first {
+            $0.type == "button" && ($0.string("action") == nil || $0.bool("withForm") == true)
+        }
+        guard submit?.bool("disabled") == true else { return nil }
+        return submit?.props["menu"]?["detail"]?.stringValue
+    }
+
     private func installKeys() {
+        popover.blocked = form.bool("disabled") == true || reason != nil
         let taken = Set(form.props["keys"]?.arrayValue?.compactMap(\.stringValue) ?? [])
         guard !taken.isEmpty else {
             popover.keys = nil
@@ -105,7 +116,12 @@ struct SDUIPopoverView: View {
     }
 
     var body: some View {
-        SDUINodeView(node: form)
+        VStack(spacing: theme.spacing.m) {
+            if let reason {
+                ScreenStrip(id: "screen.offline", text: reason, tone: theme.muted, action: nil)
+            }
+            SDUINodeView(node: form)
+        }
             .onAppear(perform: installKeys)
             .onChange(of: form) { installKeys() }
             .environment(\.sduiPopover, popover)

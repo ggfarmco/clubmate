@@ -3,7 +3,7 @@ import SwiftUI
 import ClubmateKit
 
 struct StartScreen<Page: View>: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let slot: String
     @ViewBuilder let page: Page
 
@@ -12,6 +12,8 @@ struct StartScreen<Page: View>: View {
     var body: some View {
         if store.showsStart, let session = app.sessions.existing(store.workspaceID) {
             StartField(store: store, session: session, slot: slot)
+        } else if let tree = store.startTree, let screens = app.client.screens(store.workspaceID) {
+            ScreenPane(screens: screens, slot: AgentsSection.sidebarSlot, change: { _ in tree }) { page }
         } else {
             page
         }
@@ -19,7 +21,7 @@ struct StartScreen<Page: View>: View {
 }
 
 private struct StartField: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let session: WorkspaceSession
     let slot: String
 
@@ -31,7 +33,7 @@ private struct StartField: View {
 
     private static let width: CGFloat = 576
 
-    private var tree: SDUINode? { store.slot(slot)?.tree }
+    private var tree: SDUINode? { store.startTree }
 
     var body: some View {
         GeometryReader { proxy in

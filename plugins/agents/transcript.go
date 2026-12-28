@@ -227,6 +227,9 @@ type entry struct {
 	links    []docrender.Number
 	group    string
 	cursor   string
+
+	copied        *entry
+	copiedWorking bool
 }
 
 type voicePrompt struct {
@@ -245,6 +248,7 @@ type permissionContent struct {
 }
 
 type turnInfo struct {
+	report        *entry
 	Turn          int      `json:"turn"`
 	CheckpointSha string   `json:"checkpointSha"`
 	StopReason    string   `json:"stopReason,omitempty"`
@@ -350,10 +354,16 @@ type noticeUpdate struct {
 }
 
 func (s *session) view(fromTurn int) transcriptView {
-	return s.viewSince(fromTurn, nil, nil)
+	return s.viewOf(fromTurn, nil, nil, true)
 }
 
 func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) bool) transcriptView {
+	return s.viewOf(fromTurn, since, always, false)
+}
+
+// viewOf copies the transcript. A view with shared entries takes the copy of the view before for each entry that did not
+// change, so its reader changes none of them.
+func (s *session) viewOf(fromTurn int, since *cursor, always func(*entry) bool, shared bool) transcriptView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
@@ -369,7 +379,10 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	opened := openThoughts(s.entries, s.runningTurnLocked())
 	handoffs := s.handoffsLocked()
 	groups := s.toolGroupsLocked()
-	for _, en := range s.entries {
+	if shared && fromTurn == 0 {
+		v.Entries = make([]*entry, 0, len(s.entries))
+	}
+	for i, en := range s.entries {
 		if since == nil && en.Turn < fromTurn {
 			continue
 		}
@@ -397,14 +410,18 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 		if m := s.askedMarkLocked(en); !sameAsked(m, en.AskedDoc) {
 			en.AskedDoc, en.node, derived = m, nil, true
 		}
-		if g := groups[en]; g != en.group {
+		if g := groups[i]; g != en.group {
 			en.group, derived = g, true
 		}
 		if en.node == nil {
 			en.node = new(nodeCache)
 		}
+		if shared && !changed && !derived && en.copied != nil && en.copiedWorking == s.workingLocked() && en.sub == nil && en.Kind != entryAskDoc {
+			v.Entries = append(v.Entries, en.copied)
+			continue
+		}
 		c := *en
-		c.sub = nil
+		c.sub, c.copied, c.copiedWorking, en.copied = nil, nil, false, nil
 		c.Text = cmp.Or(en.marked, en.Text)
 		c.Items = withNumbers(en.Items, en.numbers)
 		c.ToolGroup = en.group
@@ -432,6 +449,9 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 			en.minor = s.minor
 		}
 		c.seq, c.minor = en.seq, en.minor
+		if shared {
+			en.copied, en.copiedWorking = &c, s.workingLocked()
+		}
 		if since == nil || c.pos().after(*since) || always != nil && always(&c) {
 			v.Entries = append(v.Entries, &c)
 		}

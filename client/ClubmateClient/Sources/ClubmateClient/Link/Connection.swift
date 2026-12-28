@@ -16,6 +16,7 @@ public final class Connection {
     }
 
     static let signInTimeout: Duration = .seconds(5)
+    private static let stateTimeout: Duration = .seconds(5)
     private static let tick: Duration = .seconds(60)
 
     public private(set) var status: LinkStatus
@@ -39,6 +40,10 @@ public final class Connection {
     @ObservationIgnored private var networkKnown = false
     @ObservationIgnored private var trying: NetworkPath?
     @ObservationIgnored private var probedAt = ContinuousClock.now
+    @ObservationIgnored private var front: Bool?
+    /// What this line knows about `front`.
+    @ObservationIgnored private var toldFront: Bool?
+    @ObservationIgnored private var telling: Task<Void, Never>?
 
     private struct Far {
         let id: String
@@ -101,6 +106,30 @@ public final class Connection {
             throw ChannelError.notSent
         }
         return try await line.call(method, params)
+    }
+
+    /// A computer sends no push to a device while its line says that the app is in front. The task ends when the computer knows.
+    @discardableResult
+    public func setFront(_ front: Bool) -> Task<Void, Never> {
+        self.front = front
+        return tellFront()
+    }
+
+    /// One call at a time, each with the state of that moment, so an old state never comes last.
+    private func tellFront() -> Task<Void, Never> {
+        let task = Task { [weak self, telling] in
+            await telling?.value
+            await self?.sayFront()
+        }
+        telling = task
+        return task
+    }
+
+    private func sayFront() async {
+        guard far != nil, let line, let front, front != toldFront else { return }
+        // An older computer has no such call: it counts the line itself.
+        guard (try? await line.call("client.state", .object(["front": .bool(front)]), timeout: Self.stateTimeout)) != nil, self.line === line else { return }
+        toldFront = front
     }
 
     @discardableResult
@@ -211,6 +240,7 @@ public final class Connection {
         hear(line)
         Task { await line.close() }
         self.line = nil
+        toldFront = nil
         signedIn = nil
         path = nil
         host = nil
@@ -285,6 +315,7 @@ public final class Connection {
             try? far.store.setAnswered(opened.path, for: far.id)
             if let key = opened.line.hostKey { try? far.store.setKey(key, for: far.id) }
         }
+        _ = tellFront()
         tell(.joined(opened.line, opened.answer))
     }
 

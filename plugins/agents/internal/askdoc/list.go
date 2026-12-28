@@ -45,20 +45,38 @@ func (l *List) Add(p Payload, at time.Time, turn int) bool {
 
 func (l List) Pick(p Picked) bool {
 	_, d := l.Find(p.Request)
-	return d != nil && d.Change(p.Event) == nil
+	p.Event.Key = p.ID
+	if d == nil || d.Applied[p.ID] || d.Change(p.Event) != nil {
+		return false
+	}
+	d.remember(p.ID)
+	return true
+}
+
+func (d *State) remember(id string) {
+	if id == "" {
+		return
+	}
+	if d.Applied == nil {
+		d.Applied = make(map[string]bool)
+	}
+	d.Applied[id] = true
 }
 
 func (l List) Close(p Closed, at time.Time, turn int) (touched []string) {
 	_, d := l.Find(p.Request)
-	if d == nil || !d.ClosesTo(p.State) {
+	if d == nil || d.Applied[p.ID] || !d.ClosesTo(p.State) {
 		return nil
 	}
+	d.remember(p.ID)
 	switch p.State {
 	case Waiting:
+		d.AnswerID = ""
 		d.State, d.Prompt, d.Reason, d.ClosedAt, d.HoldUntil, d.Rejected = Waiting, "", "", time.Time{}, time.Time{}, false
 	case Cancelled:
 		d.State, d.Prompt, d.Reason, d.By, d.Other, d.Withdrawn, d.ClosedAt, d.HoldUntil = Cancelled, "", "", p.By, p.Other, p.Withdrawn, at, time.Time{}
 	case Held:
+		d.AnswerID = p.ID
 		d.State, d.Prompt, d.HoldUntil, d.ClosedAt = Held, p.Prompt, p.HoldUntil, at
 	case Rejected:
 		d.State, d.Rejected, d.ClosedAt = Rejected, true, at

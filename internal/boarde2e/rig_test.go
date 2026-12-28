@@ -301,7 +301,6 @@ func (m *mac) start() {
 
 func (m *mac) ready() {
 	m.t.Helper()
-	require.NoError(m.t, m.cli.Call(m.t.Context(), "ui.subscribe", map[string]string{"workspaceId": m.ws}, nil))
 	testutil.Eventually(m.t, func() bool {
 		return m.user("factory.boards", map[string]any{}, nil) == nil && m.user("agents.sessions", map[string]any{}, nil) == nil
 	}, longWait)
@@ -365,25 +364,25 @@ func (m *mac) must(id string, args map[string]any, out any) {
 
 func (m *mac) page(id string) string {
 	m.t.Helper()
-	_ = m.user("factory.reveal", map[string]any{"page": id}, nil)
-	return m.slot("factory.view/page/" + id)
+	kind, item, _ := strings.Cut(id, ":")
+	if kind == "card" {
+		return m.live("factory.card", sdui.Params{"card": item})
+	}
+	return m.live("factory."+kind, sdui.Params{"board": item})
 }
 
-func (m *mac) slot(slot string) string {
+// live reads a page on its route, as a client of its own does. A page that is not there is empty.
+func (m *mac) live(route string, params sdui.Params) string {
 	m.t.Helper()
-	var views []struct {
-		Slot string    `json:"slot"`
-		Tree sdui.Node `json:"tree"`
+	conn, err := rpc.Dial(m.t.Context(), filepath.Join(m.run, "core.sock"))
+	require.NoError(m.t, err)
+	defer conn.Close()
+	require.NoError(m.t, conn.SignIn(m.t.Context()))
+	screen, err := testutil.NewScreenClient(conn).Open(m.t.Context(), m.ws, route, params)
+	if err != nil {
+		return ""
 	}
-	require.NoError(m.t, m.cli.Call(m.t.Context(), "ui.get", map[string]string{"workspaceId": m.ws}, &views))
-	for _, v := range views {
-		if v.Slot == slot {
-			raw, err := json.Marshal(v.Tree)
-			require.NoError(m.t, err)
-			return plain(raw)
-		}
-	}
-	return ""
+	return plain(screen.Tree())
 }
 
 func (m *mac) wait(page, text string) time.Duration {

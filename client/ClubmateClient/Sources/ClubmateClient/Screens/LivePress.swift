@@ -12,8 +12,6 @@ struct PendingAct {
     var seen: String?
     var overlay: [String: [JSONValue]] = [:]
     var fields: [String: JSONValue] = [:]
-    var changes: [ActionChange] = []
-    var edits = false
     var frames: Int
     var answered = false
     var pressed: Date?
@@ -30,14 +28,20 @@ extension LiveScreen {
 
     func set(_ key: String, _ value: JSONValue) {
         if let holder = copy?.tree.holder(of: key) {
-            let group = holder.form ?? holder
-            local.type(key, value, over: ScreenField.value(key, on: holder), in: group.id, seen: local.bases[group.id]?.seen ?? seen(in: group))
-            holder.touch()
+            type(key, value, on: holder)
         } else {
             guard LocalState.fits(value, copy?.tree.state?[key]) else { return }
             local.state[key] = value
         }
         changed()
+    }
+
+    func type(_ key: String, _ value: JSONValue, on holder: ScreenNode) {
+        waitingSubmit = nil
+        let group = holder.form ?? holder
+        if holder.props["secure"]?.boolValue == true { local.hide(key) }
+        local.type(key, value, over: ScreenField.value(key, on: holder), in: group.id, seen: local.bases[group.id]?.seen ?? seen(in: group))
+        holder.touch()
     }
 
     func discard() {
@@ -57,9 +61,49 @@ extension LiveScreen {
     }
 
     func send(_ press: ScreenPress) {
-        guard let tree = copy?.tree, let node = tree.nodes[press.node] else { return }
+        guard let tree = copy?.tree else { return }
+        // A header's Back chip is a property of the header, not a child button.
+        if press.action == "back", ["agents.askdoc", "factory.doc"].contains(ref.route),
+           tree.nodes.values.contains(where: { $0.type == "header" && $0.props["back"]?["id"]?.stringValue == press.node }) {
+            return effect(.pop)
+        }
+        guard let node = tree.nodes[press.node] else { return }
+        // Return must activate the visible local row, including after a disclosure changed its ID.
+        if node.type == "keys", press.value == .string("return"), let root = model.tree?.node(node.id) {
+            func selection(_ row: SDUINode) -> ScreenPress? {
+                if row.type == "list", row.bool("keyCursor") == true, let focus = row.string("focus"),
+                   let id = row.id, let op = tree.nodes[id]?.fields["on"]?["select"]?["do"]?.stringValue,
+                   op == "set" || op == "toggle" {
+                    return ScreenPress(node: id, action: "select", item: focus, value: .string(focus))
+                }
+                for child in row.children {
+                    if let press = selection(child) { return press }
+                }
+                return nil
+            }
+            if let local = selection(root) { return send(local) }
+        }
         let picked = node.rowProp == nil ? nil : press.item ?? press.value?.stringValue
         switch press.action {
+        case "reposToggle", "reposShow", "reposRow", "reposKey":
+            let card = switch press.action {
+            case "reposShow": tree.nodes[String(node.id.dropLast("/pill".count))]
+            case "reposKey": node.children.first
+            default: Optional(node)
+            }
+            guard let card, card.type == "repos" else { return }
+            var disclosure = RepoDisclosure(node: card, choices: local.folds[card.id] ?? [:])
+            if let fix = disclosure.press(press) {
+                return send(ScreenPress(node: fix.id, action: "repoFix"))
+            }
+            local.folds[card.id] = disclosure.choices
+            card.touch()
+            changed()
+            if press.action == "reposShow", let keys = card.parent {
+                effect(.scrollTo(keys.id))
+                effect(.focus(keys.id))
+            }
+            return
         case "expand", "collapse":
             guard let row = picked ?? press.value?.stringValue else { break }
             local.folds[node.id, default: [:]][row] = press.action == "expand"
@@ -104,15 +148,23 @@ extension LiveScreen {
         run(step, press, on: node, item: item) { [weak self] in self?.run(steps.dropFirst(), press, on: node, item: item, then: next) }
     }
 
+    func presentedSheet(_ id: String) -> ScreenRef? {
+        guard let node = copy?.tree.nodes[id], let action = ActionPlan.action(for: "tap", on: node),
+              action["do"]?.stringValue == "present" else { return nil }
+        let scope = scope(node, nil)
+        return target(action) { Expression($0)?.value(in: scope) ?? .null }
+    }
+
+    private func target(_ action: JSONValue, _ eval: (JSONValue) -> JSONValue) -> ScreenRef? {
+        guard let route = action["route"]?.stringValue else { return nil }
+        return ref.to(route, ActionPlan.places(action["params"], eval).compactMapValues(Expression.text))
+    }
+
     private func run(_ action: JSONValue, _ press: ScreenPress, on node: ScreenNode, item: String?, then next: @escaping @MainActor @Sendable () -> Void = {}) {
         if action["do"]?.stringValue == "seq" { return run((action["steps"]?.arrayValue ?? [])[...], press, on: node, item: item, then: next) }
         let scope = scope(node, item)
         let eval = { (ast: JSONValue) in Expression(ast)?.value(in: scope) ?? .null }
         func text(_ key: String) -> String? { action[key].flatMap { Expression.text(ActionPlan.place($0, eval)) } }
-        func target() -> ScreenRef? {
-            guard let route = action["route"]?.stringValue else { return nil }
-            return ref.to(route, ActionPlan.places(action["params"], eval).compactMapValues(Expression.text))
-        }
         if action["do"]?.stringValue != "event", action["offline"]?.stringValue == "refuse", workspace.line == nil {
             return effect(.refused(press, .offline(action: node.props["label"]?.stringValue ?? press.action)))
         }
@@ -126,9 +178,9 @@ extension LiveScreen {
             guard let key = action["state"]?.stringValue, let on = scope.state[key]?.boolValue else { break }
             local.state[key] = .bool(!on)
             changed()
-        case "push": target().map { effect(.push($0, title: text("title"))) }
-        case "replace": target().map { effect(.replace($0, title: text("title"))) }
-        case "present": target().map { effect(.present($0, title: text("title"))) }
+        case "push": target(action, eval).map { effect(.push($0, title: text("title"))) }
+        case "replace": target(action, eval).map { effect(.replace($0, title: text("title"))) }
+        case "present": target(action, eval).map { effect(.present($0, title: text("title"))) }
         case "pop": effect(.pop)
         case "dismiss": effect(.dismiss)
         case "copy": text("value").map { effect(.copy($0)) }
@@ -168,24 +220,23 @@ extension LiveScreen {
         )
         let overlay = ActionPlan.overlay(event, eval)
         let object = words("target") ?? "\(ref.address)/\(act.item ?? act.node)"
-        let isQueued = event["offline"]?.stringValue == "queue"
+        let read = event["offline"]?.stringValue == "read"
+        let isQueued = read || event["offline"]?.stringValue == "queue"
         let go: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             if !isQueued, workspace.line == nil { return effect(.refused(press, .offline(action: title))) }
-            let isQuiet = isQueued && press.action == ScreenPress.appear
+            let isQuiet = read || isQueued && press.action == ScreenPress.appear
             if !isQuiet {
-                let pick = isQueued ? event["change"] : nil
-                add(act, of: object, overlay, changes: pick.map { [ActionChange($0, over: self.present($0, of: object, item))].compactMap(\.self) }, queued: isQueued, pressed: workspace.now())
+                add(act, of: object, overlay, queued: isQueued, pressed: workspace.now())
             }
             if isQuiet {
                 let entry = QueuedAction(act: act, computer: ref.workspace.computer, object: object, title: title, at: workspace.now(), quiet: true)
                 Task { [workspace] in try? await workspace.queue.enqueue(entry) }
             } else if isQueued {
-                let sent = onlyChanges(act)
-                Task { await self.enqueue(sent, press, object, title) }
+                Task { await self.enqueue(act, press, object, title) }
             } else {
                 saving = Task { [saving] in
-                    if act.seen != nil { await saving?.value }
+                    if act.seen != nil || node.type == "document" { await saving?.value }
                     await self.act(act, press, title)
                 }
             }
@@ -198,88 +249,27 @@ extension LiveScreen {
         }
     }
 
-    /// The value of a field that the person sees at this moment, in the row that they pressed or on the page.
-    private func present(_ pick: JSONValue, of object: String, _ item: String?) -> JSONValue? {
-        guard let field = pick["field"]?.stringValue else { return nil }
-        guard let row = item.flatMap({ item in copy?.tree.nodes.values.lazy.filter { $0.type == "tree" }.compactMap { ActionPlan.row(item, in: $0) }.first { $0["activity"]?.stringValue == object } }) else {
-            return waited[field] ?? copy?.tree.holder(of: field).flatMap { ScreenField.value(field, on: $0) }
-        }
-        return WaitingEdits.fold(waitingEdits.changes[object] ?? [], over: WaitingEdits.fields(of: row)) { _ in nil }[field]
-    }
-
-    private func add(_ act: ScreenAct, of object: String, _ overlay: [String: [JSONValue]], changes: [ActionChange]? = nil, queued: Bool, pressed: Date?) {
-        let isOwn = act.route == ref.route && (act.params ?? [:]) == ref.params
+    private func add(_ act: ScreenAct, of object: String, _ overlay: [String: [JSONValue]], queued: Bool, pressed: Date?) {
+        let isOwn = isOwn(act)
         let node = isOwn ? copy?.tree.nodes[act.node] : nil
-        let fields = node.map { submitted($0, act.value) } ?? [:]
-        let edits = act.seen != nil && node?.form?.props["needsAny"] == nil
+        // The queue already took these fields. A replay must not claim the next draft.
+        let sheet = queued && node?.form?.cancels == true
+        let fields = node.flatMap { node in
+            pressed == nil && (sheet || ["composer", "document"].contains(node.type)) ? nil : submitted(node, act.value)
+        } ?? [:]
         let new = PendingAct(
-            id: act.requestId, node: isOwn ? act.node : "", source: isOwn ? act.source : "", object: object, isOwn: isOwn, overlay: overlay, fields: fields, changes: changes ?? (queued ? self.changes(fields, over: edits ? waited : [:]) : []),
-            edits: edits, frames: frames, pressed: pressed, opening: pressed == nil ? nil : opening, queued: queued
+            id: act.requestId, node: isOwn ? act.node : "", source: isOwn ? act.source : "", object: object, isOwn: isOwn, overlay: overlay, fields: fields,
+            frames: frames, pressed: pressed, opening: pressed == nil ? nil : opening, queued: queued
         )
         // A field that keeps its text to itself until it is sent can stand over a text that was refused before.
         if queued, pressed != nil {
             for (id, value) in fields where local.fields[id] != nil { local.fields[id] = value }
+            if sheet { waitingSubmit = workspace.line == nil ? nil : act.requestId }
         }
         pending.append(new)
         touch(new)
         if isOwn { tell(nil, in: act.node) }
-        new.changes.isEmpty ? draw() : settleTree()
-    }
-
-    /// The fields that differ from what the person saw: a form sends all its fields.
-    private func changes(_ fields: [String: JSONValue], over waited: [String: JSONValue]) -> [ActionChange] {
-        fields.sorted { $0.key < $1.key }.compactMap { id, mine in
-            guard let field = copy?.tree.holder(of: id), let base = waited[id] ?? local.base(of: id) ?? ScreenField.value(id, on: field), mine != base else { return nil }
-            return ActionChange(field: id, label: field.props["label"]?.stringValue ?? field.props["placeholder"]?.stringValue ?? id, base: base, mine: mine, names: ScreenField.names(of: field))
-        }
-    }
-
-    /// The values that the queued edits give, in their order. An edit made over another value than the present one does not hide it.
-    /// A form that makes a thing or asks a question holds no value of the object: it has no `seen`, or it needs an answer.
-    var waited: [String: JSONValue] { fold(pending) }
-
-    private func fold(_ acts: [PendingAct]) -> [String: JSONValue] {
-        let changes = acts.filter(\.edits).flatMap { act in act.isOwn ? act.changes : act.changes.filter { holds($0.field, of: act.object) } }
-        return WaitingEdits.fold(changes) { [copy] field in copy?.tree.holder(of: field).flatMap { ScreenField.value(field, on: $0) } }
-    }
-
-    /// An edit made on another screen of the same thing goes over the fields of the thing here, and not over a form that asks something.
-    private func holds(_ field: String, of object: String) -> Bool {
-        guard let holder = copy?.tree.holder(of: field), holder.form?.props["needsAny"] == nil else { return false }
-        return WaitingEdits.object(of: holder) == object
-    }
-
-    var waitingEdits: WaitingEdits {
-        WaitingEdits(changes: Dictionary(grouping: pending.filter { $0.edits && !$0.changes.isEmpty }, by: \.object).mapValues { $0.flatMap(\.changes) }, marks: marks)
-    }
-
-    /// Marks the things that an action waits for: "sending" as long as it goes out as usual, and else "queued".
-    func mark() {
-        let online = workspace.line != nil
-        var now: [String: WaitingEdits.Mark] = [:]
-        for entry in workspace.entries where !entry.isQuiet && !entry.needsAnswer {
-            if now[entry.object] != .queued { now[entry.object] = OutboxWords.onTheWay([entry], online: online) ? .sending : .queued }
-        }
-        let old = marks
-        guard old != now else { return }
-        marks = now
-        for object in Set(old.keys).union(now.keys) where old[object] != now[object] { touch(object) }
-    }
-
-    private func touch(_ object: String) {
-        for node in copy?.tree.nodes.values ?? [:].values where waitingEdits.shows(object, on: node) { node.touch() }
-    }
-
-    /// The other fields go with the value under the edits that wait: one of those can still be undone or refused.
-    private func onlyChanges(_ act: ScreenAct) -> ScreenAct {
-        guard let mine = pending.first(where: { $0.id == act.requestId }), mine.edits, case .object(var value)? = act.value else { return act }
-        let landed = fold(pending.filter(\.answered)), changed = Set(mine.changes.map(\.field))
-        for id in mine.fields.keys where !changed.contains(id) {
-            value[id] = landed[id] ?? copy?.tree.holder(of: id).flatMap { ScreenField.value(id, on: $0) } ?? value[id]
-        }
-        var act = act
-        act.value = .object(value)
-        return act
+        if fields.isEmpty { draw() } else { settleTree() }
     }
 
     private func tell(_ problem: String?, in form: String) {
@@ -289,6 +279,38 @@ extension LiveScreen {
     }
 
     private func submitted(_ node: ScreenNode, _ value: JSONValue?) -> [String: JSONValue] {
+        if node.type == "document" {
+            // A single choice and None of these both replace Other. Multi picks can coexist with it.
+            // Capture the old draft now so a newer edit survives a delayed reply.
+            if let raw = value?.stringValue, let event = try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)),
+               let q = event["q"]?.stringValue, let op = event["op"]?.stringValue, op == "pick" || op == "none",
+               let state = node.props["ask"]?.stringValue,
+               let body = try? JSONDecoder().decode(JSONValue.self, from: Data(state.utf8)),
+               let question = body["questions"]?.arrayValue?.first(where: { $0["id"]?.stringValue == q }),
+               question["kind"]?.stringValue == (op == "none" ? "multi" : "single") {
+                return answers(node.id).filter {
+                    let draft = DocumentEdit(node.id, $0.value.stringValue)?.event
+                    return draft?["op"]?.stringValue == "other" && draft?["q"]?.stringValue == q
+                }
+            }
+            guard let edit = DocumentEdit(node.id, value?.stringValue), let value, local.fields[edit.key] == value else { return [:] }
+            return [edit.key: value]
+        }
+        // Stop, a model change and attaching an editor selection must leave the draft alone.
+        if node.type == "composer" {
+            guard let text = value?["text"]?.stringValue,
+                  (local.fields[node.id]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines)
+            else { return [:] }
+            var submitted: [String: JSONValue] = [:]
+            submitted[node.id] = local.fields[node.id]
+            let start = ScreenModel.composerStart(node.id)
+            if value?["session"] != nil { submitted[start] = local.fields[start] }
+            let key = ScreenModel.composerFiles(node.id)
+            if let files = local.fields[key], value?["attachments"] != nil {
+                submitted[key] = files
+            }
+            return submitted
+        }
         if let form = node.form, let values = value?.objectValue {
             let ids = ScreenField.ids(in: form)
             return values.filter { ids.contains($0.key) }
@@ -296,10 +318,35 @@ extension LiveScreen {
         return Dictionary(uniqueKeysWithValues: ScreenField.ids(of: node).compactMap { id in local.fields[id].map { (id, $0) } })
     }
 
+    private func isOwn(_ act: ScreenAct) -> Bool {
+        act.route == ref.route && (act.params ?? [:]) == ref.params
+    }
+
     private func touch(_ act: PendingAct) {
         for id in act.overlay.keys { copy?.tree.nodes[id]?.touch() }
-        for change in act.changes { copy?.tree.holder(of: change.field)?.touch() }
-        if !act.changes.isEmpty { touch(act.object) }
+    }
+
+    private func answers(_ node: String) -> [String: JSONValue] {
+        local.fields.filter { key, value in
+            guard key.hasPrefix(DocumentEdit.prefix(node)),
+                  let edit = DocumentEdit(node, value.stringValue), edit.key == key else { return false }
+            return ["other", "text"].contains(edit.event["op"]?.stringValue)
+        }
+    }
+
+    // The preview can contain answers saved while offline. The final operation
+    // uses the server copy, so first commit those edits in order.
+    private func commitAnswers(_ edits: [String: JSONValue], for act: ScreenAct, on line: ClientLine) async throws -> ScreenActed? {
+        for key in edits.keys.sorted() {
+            guard answers(act.node) == edits else { break }
+            var edit = act
+            edit.requestId = "rq_" + UUID().uuidString.lowercased()
+            edit.value = edits[key]
+            let answer: ScreenActed = try await line.call("ui.act", edit)
+            if !answer.ok { return answer }
+        }
+        guard answers(act.node) == edits else { throw CancellationError() }
+        return nil
     }
 
     private func act(_ act: ScreenAct, _ press: ScreenPress, _ title: String) async {
@@ -308,10 +355,22 @@ extension LiveScreen {
         if act.seen != nil, let seen = local.seen(by: act.source, of: fields) { (act.seen, act.value) = (seen, act.value?.seeing(seen)) }
         guard let line = workspace.line else { return refuse(act.requestId, press, .offline(action: title)) }
         do {
+            let document = act.action == "ask" && copy?.tree.nodes[act.node]?.type == "document"
+            let event = document ? act.value?.stringValue.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) } : nil
+            let final = event?["op"]?.stringValue == "send"
+            let edits = final ? answers(act.node) : fields
+            if final, let failure = try await commitAnswers(edits, for: act, on: line) {
+                return refuse(act.requestId, press, .said(code: failure.code, message: failure.message ?? ""))
+            }
             let answer: ScreenActed = try await line.call("ui.act", act)
             guard answer.ok else {
                 if answer.code == "stale" { changedSince(act, fields, answer) }
                 return refuse(act.requestId, press, .said(code: answer.code, message: answer.message ?? ""))
+            }
+            if document {
+                // Do not resend an already acknowledged edit while waiting for the frame.
+                clear(edits)
+                if !edits.isEmpty { changed() }
             }
             landed(act.requestId, answer)
             effect(.acted(press, answer))
@@ -339,7 +398,8 @@ extension LiveScreen {
     private func refuse(_ id: String, _ press: ScreenPress, _ refusal: ScreenRefusal) {
         if case .said(_, let message) = refusal, !message.isEmpty, let form = copy?.tree.nodes[press.node], form.type == "form", !form.asksApart, form.props["autosave"]?.boolValue != true {
             tell(message, in: form.id)
-            return drop { $0.id == id }
+            drop { $0.id == id }
+            return effect(.inlineRefused(press))
         }
         drop { $0.id == id }
         effect(.refused(press, refusal))
@@ -349,20 +409,21 @@ extension LiveScreen {
         let node = copy?.tree.nodes[act.node]
         guard !workspace.isEnded else { return refuse(act.requestId, press, .notStored) }
         let mine = pending.first { $0.id == act.requestId }
-        let fields = mine?.fields ?? [:], changes = mine?.changes ?? []
-        let words = (act.value?.stringValue).map { [$0] } ?? changes.compactMap(\.mine.stringValue)
+        let fields = mine?.fields ?? [:]
+        let edit = node?.type == "document" ? DocumentEdit(act.node, act.value?.stringValue) : nil
+        let text = edit?.text ?? act.value?.stringValue ?? words(fields)
         let before = local
         var left = local
-        let leaves = ["form", "button"].contains(node?.type) && node?.form?.props["autosave"]?.boolValue != true
+        let leaves = edit != nil || ["form", "button", "composer"].contains(node?.type) && node?.form?.props["autosave"]?.boolValue != true
         if leaves { left.clear(fields) }
         let draft = local.draft.map { ActionDraft(ref: ref, value: $0, left: left.draft) }
         do {
             try await workspace.queue.enqueue(QueuedAction(
                 act: act, computer: ref.workspace.computer, object: object, title: title, at: workspace.now(),
-                text: words.isEmpty ? nil : words.joined(separator: "\n"), check: copy?.tree.meta?["title"]?.stringValue, changes: changes, draft: draft
+                text: text.isEmpty ? nil : text, check: copy?.tree.meta?["title"]?.stringValue, draft: draft
             ))
         } catch {
-            for change in changes where [nil, .string("")].contains(local.fields[change.field]) { set(change.field, change.mine) }
+            for (id, value) in fields where [nil, .string("")].contains(local.fields[id]) && copy?.tree.holder(of: id).map({ ScreenField.value(id, on: $0) != value }) == true { set(id, value) }
             switch error as? OutboxError {
             case .refused(let answer):
                 if answer.code == "stale" { changedSince(act, fields, answer) }
@@ -373,9 +434,25 @@ extension LiveScreen {
         }
         let typed = local != before
         if leaves { clear(fields) }
+        // Once the queue owns the text, even an identical title is a new draft.
+        if leaves, let index = pending.firstIndex(where: { $0.id == act.requestId }) {
+            pending[index].fields = [:]
+        }
         if typed { saveDraft() }
         settleTree()
         if workspace.line == nil, mine?.opening == opening { leave(node) }
+    }
+
+    /// What the person wrote in these fields, in the order of the page.
+    private func words(_ fields: [String: JSONValue]) -> String {
+        var lines: [String] = []
+        copy?.tree.root?.forEach { node in
+            guard ["textField", "header", "choice", "composer"].contains(node.type) else { return }
+            for id in ScreenField.ids(of: node) where node.type != "choice" || id != node.id {
+                if let text = fields[id]?.stringValue, !text.isEmpty, ScreenField.value(id, on: node) != fields[id] { lines.append(text) }
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func leave(_ node: ScreenNode?) {
@@ -383,9 +460,22 @@ extension LiveScreen {
         effect(.pop)
     }
 
+    func reportDraftReturned(_ act: ScreenAct, _ answer: ScreenActed) async {
+        let source = pending.first { $0.id == act.requestId }?.opening
+        await undone(act.requestId)
+        guard uses > 0, source == opening, let target = answer.nav?.replace else { return }
+        let destination = ref.to(target.route, target.params)
+        let press = ScreenPress(node: act.node, action: "submit", value: act.value)
+        effect(.confirm(ScreenQuestion(
+            text: "This report already has a session. Your message and attachments were not sent. They are saved in the report draft.",
+            action: "Open Session", press: press, yes: { [weak self] in
+                self?.effect(.replace(destination, title: nil))
+            }, destructive: false)))
+    }
+
     func settled(_ id: String, _ answer: ScreenActed) {
         guard pending.contains(where: { $0.id == id }) else { return }
-        guard answer.ok else { return drop { $0.id == id } }
+        guard answer.ok else { return end { $0.id == id } }
         landed(id, answer)
     }
 
@@ -394,7 +484,15 @@ extension LiveScreen {
         let late = pending.first { $0.id == id }.flatMap { copy?.tree.nodes[$0.node] }
         if let at = pending.firstIndex(where: { $0.id == id }) {
             isSameOpening = uses > 0 && pending[at].opening == opening
-            follows = isSameOpening && pending[at].pressed.map { workspace.now().timeIntervalSince($0) <= Self.followFor } ?? false
+            if pending[at].queued, late?.form?.cancels == true {
+                // A slow first delivery still belongs to the waiting sheet.
+                // A replay or a superseded submission must not even pop it.
+                isSameOpening = isSameOpening && waitingSubmit == id
+                follows = isSameOpening
+                if waitingSubmit == id { waitingSubmit = nil }
+            } else {
+                follows = isSameOpening && pending[at].pressed.map { workspace.now().timeIntervalSince($0) <= Self.followFor } ?? false
+            }
             (pending[at].answered, pending[at].seen) = (true, answer.seen)
             local.rebase(pending[at].fields, action: pending[at].source, seen: answer.seen)
             if pending[at].frames < frames {
@@ -458,27 +556,29 @@ extension LiveScreen {
         workspace.release(self)
     }
 
+    /// The row of the queue holds the text of an action that ended without a result. The page shows what the thing has.
+    private func end(where gone: (PendingAct) -> Bool) {
+        for act in pending where gone(act) { clear(act.fields) }
+        saveDraft()
+        drop(where: gone)
+    }
+
     func queued(_ entries: [QueuedAction]) {
         guard loaded else { return }
-        defer {
-            mark()
-            draw()
-        }
+        defer { draw() }
         let open: Set<QueuedAction.State> = [.waiting, .sending, .retrying]
+        if let waitingSubmit, entries.contains(where: { $0.id == waitingSubmit && ($0.unanswered || $0.state == .retrying) }) {
+            self.waitingSubmit = nil
+        }
         let ended = Set(entries.filter { !open.contains($0.state) }.map(\.id))
-        if pending.contains(where: { ended.contains($0.id) }) { drop { ended.contains($0.id) } }
+        if pending.contains(where: { ended.contains($0.id) }) { end { ended.contains($0.id) } }
+        if workspace.knowsQueue, !knowsPicks {
+            for entry in entries where ended.contains(entry.id) && isOwn(entry.act) { clear(entry.act.value?.objectValue ?? [:]) }
+        }
         for entry in entries where open.contains(entry.state) && entry.act.workspace == ref.workspace.workspace {
-            if let at = pending.firstIndex(where: { $0.id == entry.id }) {
-                guard pending[at].changes != entry.changes else { continue }
-                pending[at].changes = entry.changes
-                touch(pending[at])
-                settleTree()
-                continue
-            }
+            guard isOwn(entry.act), !pending.contains(where: { $0.id == entry.id }) else { continue }
             var overlay: [String: [JSONValue]] = [:]
-            let isOwn = entry.act.route == ref.route && (entry.act.params ?? [:]) == ref.params
-            guard isOwn || !entry.changes.isEmpty else { continue }
-            if isOwn, let node = copy?.tree.nodes[entry.act.node], let event = ActionPlan.event(entry.act.action, on: node) {
+            if let node = copy?.tree.nodes[entry.act.node], let event = ActionPlan.event(entry.act.action, on: node) {
                 var scope = scope(node, entry.act.item)
                 scope.state = entry.act.state?.objectValue ?? scope.state
                 let values = entry.act.value?.objectValue ?? [:]
@@ -486,7 +586,7 @@ extension LiveScreen {
                 scope.fields = { values[$0] ?? fields($0) }
                 overlay = ActionPlan.overlay(event) { [scope] in Expression($0)?.value(in: scope) ?? .null }
             }
-            add(entry.act, of: entry.object, overlay, changes: entry.changes, queued: true, pressed: nil)
+            add(entry.act, of: entry.object, overlay, queued: true, pressed: nil)
         }
         guard workspace.knowsQueue, !knowsPicks else { return }
         knowsPicks = true
@@ -508,12 +608,14 @@ extension LiveScreen {
 extension ScreenTree {
     func holder(of field: String) -> ScreenNode? {
         if let node = nodes[field], ScreenField.ids(of: node).contains(field) { return node }
+        if let split = field.range(of: DocumentEdit.separator), let node = nodes[String(field[..<split.lowerBound])],
+           node.type == "document", node.props["ask"] != nil { return node }
         return nodes.values.first { ScreenField.ids(of: $0).contains(field) }
     }
 }
 
 extension JSONValue {
-    fileprivate func seeing(_ seen: String) -> JSONValue {
+    func seeing(_ seen: String) -> JSONValue {
         guard case .object(var fields) = self else { return self }
         fields["seen"] = .string(seen)
         return .object(fields)

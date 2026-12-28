@@ -38,6 +38,7 @@ type moveArgs struct {
 }
 
 type cardSetArgs struct {
+	Seen     string  `json:"seen,omitempty"`
 	Card     string  `json:"card"`
 	Title    *string `json:"title"`
 	Text     *string `json:"text"`
@@ -106,10 +107,13 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 	if !isUser(cmd) {
 		return nil, ErrPastGate
 	}
-	return a.moveByHand(ctx, cmd.WorkspaceID, args, nil)
+	return a.moveByHand(ctx, cmd.WorkspaceID, args, actOf(cmd), nil)
 }
 
-func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check cardCheck) (any, error) {
+func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act string, check cardCheck) (any, error) {
+	if c, entries, ok, err := a.repeated(ctx, ws, args.Card, act); ok {
+		return moveReply{Card: a.withColumn(ws, c), Entries: entries}, err
+	}
 	if len([]rune(args.Why)) > maxText {
 		return nil, fmt.Errorf("invalid_params: why is longer than %d characters", maxText)
 	}
@@ -138,6 +142,9 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 	now := a.now()
 	var entries []Entry
 	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
+		if c.acts.state(act) != "" {
+			return errActTwice
+		}
 		if err := check.run(*c); err != nil {
 			return err
 		}
@@ -179,19 +186,22 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 		if was && !final(*c) {
 			reopened(c, now)
 		}
+		c.acts, entries = c.acts.start(act, entries, now)
 		return nil
 	})
+	if errors.Is(err, errActTwice) {
+		c, entries, _, err := a.repeated(ctx, ws, args.Card, act)
+		return moveReply{Card: a.withColumn(ws, c), Entries: entries}, err
+	}
 	if err != nil {
 		return nil, err
 	}
-	stored, err := a.record(ctx, ws, c, entries)
+	stored, err := a.finish(ctx, ws, c, entries)
 	if err != nil {
 		return nil, err
 	}
 	a.closeAsks(ctx, ws, c.ID)
-	if c.State == stateDone {
-		a.cardDone(ctx, ws, c, "", "", false)
-	}
+	a.actDone(ctx, ws, c.ID, act)
 	return moveReply{Card: a.withColumn(ws, c), Entries: stored}, nil
 }
 
@@ -234,6 +244,12 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	now := a.now()
 	var branchMark string
 	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
+		if args.Seen != "" {
+			b, ok := a.store.board(ws, c.Board)
+			if !ok || args.Seen != editRevision(*c, b) {
+				return errFormChanged
+			}
+		}
 		if wontDo && c.Part != nil {
 			if err := a.mayLeaveOut(ws, *c); err != nil {
 				return err

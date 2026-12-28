@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import UserNotifications
 
+import ClubmateClient
 import ClubmateKit
 
 @MainActor
@@ -75,6 +76,48 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
         refreshSystemState()
         updateBadge()
+    }
+
+    @ObservationIgnored private var bell: ScreenModel?
+    @ObservationIgnored private var watchBell: Task<Void, Never>?
+    @ObservationIgnored private var queue: Outbox?
+    @ObservationIgnored private var sent = Set<String>()
+
+    func subscribe(_ space: WorkspaceScreens, queue: Outbox) {
+        guard bell?.ref.workspace != space.ref else { return }
+        watchBell?.cancel()
+        sent.removeAll()
+        self.queue = queue
+        let model = space.client.open(space.screen(NotificationHub.route))
+        bell = model
+        watchBell = Task { [weak self] in
+            for await tree in Observations({ model.tree }) {
+                guard let self, self.bell === model else { return }
+                guard let notices = tree?.props[NotificationHub.notices]?.arrayValue else { continue }
+                hub.mergeNotices(notices, focus: focus())
+                changed()
+            }
+        }
+    }
+
+    private func sendReads() {
+        guard let queue, let ref = bell?.ref else { return }
+        let pending = hub.readsToSend
+        sent.formIntersection(pending)
+        let ids = pending.subtracting(sent)
+        guard !ids.isEmpty else { return }
+        sent.formUnion(ids)
+        let act = ScreenAct(workspace: ref.workspace.workspace, route: ref.route, node: NotificationHub.notices,
+                            action: "opened", value: .object(["ids": .array(ids.sorted().map(JSONValue.string))]),
+                            requestId: "rq_" + UUID().uuidString.lowercased())
+        let entry = QueuedAction(act: act, computer: ref.workspace.computer, object: ref.route, title: "Mark read", at: Date(), quiet: true)
+        Task { [weak self] in
+            do { try await queue.enqueue(entry) }
+            catch {
+                self?.sent.subtract(ids)
+                clientLog.error("cannot keep Inbox read marks: \(error)")
+            }
+        }
     }
 
     func count(_ workspace: String) -> Int {
@@ -363,6 +406,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func changed() {
+        sendReads()
         updateBadge()
         saving?.cancel()
         generation += 1

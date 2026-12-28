@@ -27,8 +27,6 @@ const (
 	afkOn       = "on"
 	afkOff      = "off"
 
-	settingsSlot = "agents.settings"
-
 	finishAskHint   = "In new sessions, Clubmate asks before it commits your changes."
 	finishMergeHint = "After tests pass, the agent merges without asking and removes its worktree."
 
@@ -183,6 +181,9 @@ func (a *app) settingsMoved() <-chan struct{} {
 }
 
 func (a *app) renderSettings(ctx context.Context) error {
+	return a.host.Invalidate(ctx, "", routeSettings, nil)
+}
+func (a *app) settingsTree(ctx context.Context) sdui.Node {
 	options := make([]sdui.Option, 0, len(finishChoices))
 	for _, c := range finishChoices {
 		options = append(options, sdui.Option{Value: c.value, Label: c.label})
@@ -214,11 +215,7 @@ func (a *app) renderSettings(ctx context.Context) error {
 		sdui.SettingsGroup(automaticID, automaticTitle, automaticSummary(a.contextLimit(), ahead, self), automatic...),
 		sdui.SettingsGroup(limitsID, limitsTitle, limitsSummary(slots), a.slotSettingsRows(slots)...),
 	}
-	if sheet, open := a.slotSheet(slots); open && slots.Enabled {
-		page = append(page, sheet)
-	}
-	_, err := a.host.Render(ctx, "", settingsSlot, sdui.VStack(page...))
-	return err
+	return sdui.VStack(page...)
 }
 
 func automaticSummary(limit int, ahead, self bool) string {
@@ -402,4 +399,45 @@ func (a *app) effectiveNotify(rec record) string {
 		rank = max(rank, slices.Index(notifyPolicies, cmp.Or(r.Notify, notifyAll)))
 	}
 	return notifyPolicies[rank]
+}
+
+func (p agentPages) settings(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if key := r.Params["kind"]; key != "" {
+		return p.limitScreen(r, key)
+	}
+	tree := p.a.settingsTree(ctx)
+	pageNodes(&tree, func(n *sdui.Node, name string) {
+		if n.ID == selfResetID {
+			name = selfResetID
+		}
+		switch name {
+		case actSlotAdd, actSlotEdit:
+			delete(n.Props, "action")
+			key := "+"
+			if name == actSlotEdit {
+				key = strings.TrimPrefix(n.ID, actSlotEdit+"/")
+			}
+			n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeSettings, Params: map[string]any{"kind": key}, Offline: sdui.OfflineRefuse}}
+		case "":
+			return
+		default:
+			event := sdui.OnChange
+			if n.Type == "button" {
+				event = sdui.OnTap
+			}
+			action := pageEventAction(name, nil)
+			action.Confirm = n.Props["confirm"]
+			n.On = map[string]sdui.Action{event: action}
+		}
+	})
+	return sdui.Screen{Tree: tree}, nil
+}
+func (p agentPages) settingsPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+	if !e.IsOwnerHere() {
+		return sdui.Result{}, errUserAction
+	}
+	if e.Action == actSlotSave || e.Action == actSlotRemove {
+		return p.saveLimit(ctx, e)
+	}
+	return sdui.Result{}, p.a.settingsEvent(ctx, e)
 }

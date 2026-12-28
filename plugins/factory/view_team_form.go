@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+
 	"slices"
 	"strings"
 
@@ -326,19 +326,17 @@ func (a *app) stayingSentence(ws string, b Board, d roleDraft) string {
 func (a *app) applyRole(ctx context.Context, ev pluginsdk.UIEvent, b Board, r Role, f pageForm) (done bool, err error) {
 	d := a.draftOf(ev.WorkspaceID, b, r, f)
 	if !d.ready() {
-		return false, nil
+		return false, errRoleChanged
 	}
 	expect := append([]Address{}, d.base...)
-	args := fillArgs{Board: b.ID, Role: r.ID, Expect: &expect}
+	args := fillArgs{Board: b.ID, Role: r.ID, Expect: &expect, Edit: &b.Edit}
 	if len(d.draft) == 1 && !isAgentAddress(d.draft[0]) {
 		args.Filler = d.draft[0]
 	} else {
 		args.Agents = addressSet(d.draft)
 	}
 	if _, err := a.run(ctx, ev, cmdid.FactoryFill, args); err != nil {
-		if errors.Is(err, errRoleChanged) {
-			return false, nil
-		}
+
 		return false, err
 	}
 	return true, nil

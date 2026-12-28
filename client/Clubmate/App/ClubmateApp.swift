@@ -143,7 +143,7 @@ private struct WorkspaceCommands: Commands {
     @FocusedValue(\.workspaceSession) private var session
     @FocusedValue(\.workspaceWindowID) private var windowID
 
-    private var store: WorkspaceUIStore? {
+    private var store: WindowShell? {
         session?.store
     }
 
@@ -377,12 +377,12 @@ private struct WorkspaceCommands: Commands {
         NSApplication.shared.orderFrontStandardAboutPanel(options: [.applicationVersion: Bundle.main.clubmateVersion, .version: ""])
     }
 
-    private func show(_ resolve: (WorkspaceUIStore, [Command]) -> CommandInvocation?) {
+    private func show(_ resolve: (WindowShell, [Command]) -> CommandInvocation?) {
         guard let session, let store else { return }
         session.show(resolve(store, app.commands))
     }
 
-    private func run(_ resolve: (WorkspaceUIStore, [Command]) -> CommandInvocation?) {
+    private func run(_ resolve: (WindowShell, [Command]) -> CommandInvocation?) {
         guard let session, let store else { return }
         session.run(resolve(store, app.commands))
     }
@@ -403,7 +403,7 @@ private struct WorkspaceCommands: Commands {
     }
 }
 
-extension WorkspaceUIStore {
+extension WindowShell {
     var mainTree: SDUINode? {
         activity.flatMap(viewSlot(of:)).flatMap { slot($0)?.tree }
     }

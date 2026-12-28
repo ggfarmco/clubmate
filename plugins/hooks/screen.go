@@ -9,29 +9,43 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/editorcall"
 )
 
 const (
+	routeList = "hooks.list"
+	routeEdit = "hooks.edit"
+
+	paramProject = "project"
+	paramEvent   = "event"
+	paramHook    = "hook"
+	paramSearch  = "search"
+	valueSeen    = "seen"
+
 	cmdNew       = "hooks.new"
 	allowWait    = 2 * time.Minute
 	revealWait   = 5 * time.Second
-	renderWait   = 30 * time.Second
+	listFresh    = 2 * time.Second
+	refreshWait  = 30 * time.Second
 	defaultEvent = "PreToolUse"
+	savedKey     = "saved"
 )
 
 var (
+	errHookGone    = pluginsdk.WithReason(contract.ReasonGone, errors.New("this hook is not on the list any more"))
 	errNotEditable = errors.New("this hook cannot be edited here")
 	errTurnOnFirst = errors.New("turn it on first")
-	errNoRow       = errors.New("this hook is not on the list any more")
-	errNoDraft     = errors.New("no form is open")
-	errOffSheet    = errors.New("no hook is waiting to be turned off")
+	errNoHook      = errors.New("invalid_params: the action names no hook, project and seen")
+	errNoTarget    = errors.New("invalid_params: name the project or the event whose scripts to allow, not both")
+	errSaveUnknown = pluginsdk.WithReason(contract.ReasonUnknown, errors.New("Clubmate stopped during this save: look at the list before you save again"))
 )
 
 var reveal = func(ctx context.Context, path string) error {
@@ -40,133 +54,184 @@ var reveal = func(ctx context.Context, path string) error {
 	return exec.CommandContext(ctx, "/usr/bin/open", "-R", path).Run()
 }
 
-type screens struct {
-	views map[string]*viewState
-	last  map[string]ListReply
+type listKey struct{ workspace, project string }
+
+type listing struct {
+	reply ListReply
+	at    time.Time
 }
 
-func (a *app) state(ws string) viewState {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	st, ok := a.screen.views[ws]
-	if !ok {
-		return viewState{Folded: map[string]bool{}}
-	}
-	out := *st
-	out.Folded = maps.Clone(st.Folded)
-	if out.Folded == nil {
-		out.Folded = map[string]bool{}
-	}
-	if st.Form != nil {
-		form := *st.Form
-		form.Values = maps.Clone(st.Form.Values)
-		out.Form = &form
-	}
-	return out
+type listCache struct {
+	mu     sync.Mutex
+	lists  map[listKey]listing
+	reads  map[listKey]*sync.Mutex
+	change map[string]int
 }
 
-func (a *app) update(ws string, fn func(*viewState)) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if a.screen.views == nil {
-		a.screen.views = map[string]*viewState{}
+func (c *listCache) get(key listKey) (got listing, found bool, change int, read *sync.Mutex) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lists == nil {
+		c.lists, c.reads, c.change = map[listKey]listing{}, map[listKey]*sync.Mutex{}, map[string]int{}
 	}
-	st, ok := a.screen.views[ws]
-	if !ok {
-		st = &viewState{Folded: map[string]bool{}}
-		a.screen.views[ws] = st
+	if c.reads[key] == nil {
+		c.reads[key] = &sync.Mutex{}
 	}
-	if st.Folded == nil {
-		st.Folded = map[string]bool{}
-	}
-	fn(st)
+	got, found = c.lists[key]
+	return got, found, c.change[key.workspace], c.reads[key]
 }
 
-func (a *app) remember(ws string, reply ListReply) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if a.screen.last == nil {
-		a.screen.last = map[string]ListReply{}
+func (c *listCache) keep(key listKey, l listing, change int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.change[key.workspace] == change {
+		c.lists[key] = l
 	}
-	a.screen.last[ws] = reply
 }
 
-func (a *app) cached(ws string) ListReply {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return a.screen.last[ws]
+func (c *listCache) drop(workspace string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.change == nil {
+		return
+	}
+	c.change[workspace]++
+	maps.DeleteFunc(c.lists, func(key listKey, _ listing) bool { return key.workspace == workspace })
 }
 
-func (a *app) snapshot(ctx context.Context, ws, project string) (ListReply, error) {
-	raw, err := json.Marshal(listArgs{Project: project})
+func (c *listCache) workspaces() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]bool{}
+	for key := range c.reads {
+		out[key.workspace] = true
+	}
+	return slices.Collect(maps.Keys(out))
+}
+
+// listed gives the last list that was read, so a drawing waits for the files only the first time; an old one is read again behind it.
+func (a *app) listed(ctx context.Context, workspace, project string) (ListReply, error) {
+	key := listKey{workspace, project}
+	got, found, _, _ := a.lists.get(key)
+	if !found {
+		return a.read(ctx, key, time.Now())
+	}
+	if time.Since(got.at) > listFresh {
+		go a.refreshList(context.WithoutCancel(ctx), key, got.reply)
+	}
+	return got.reply, nil
+}
+
+func (a *app) read(ctx context.Context, key listKey, since time.Time) (ListReply, error) {
+	_, _, _, lock := a.lists.get(key)
+	lock.Lock()
+	defer lock.Unlock()
+	got, found, change, _ := a.lists.get(key)
+	if found && got.at.After(since) {
+		return got.reply, nil
+	}
+	reply, err := a.readList(ctx, key.workspace, key.project)
 	if err != nil {
 		return ListReply{}, err
 	}
-	out, err := a.list(ctx, pluginsdk.CommandRun{ID: cmdList, WorkspaceID: ws, Args: raw})
-	if err != nil && project != "" {
-		return a.snapshot(ctx, ws, "")
-	}
-	if err != nil {
-		return ListReply{}, err
-	}
-	reply, _ := out.(ListReply)
-	a.remember(ws, reply)
+	a.lists.keep(key, listing{reply: reply, at: time.Now()}, change)
 	return reply, nil
 }
 
-func resolve(reply ListReply, st viewState) viewState {
-	if _, ok := findEvent(reply, st.Event); ok {
-		return st
+func (a *app) refreshList(ctx context.Context, key listKey, shown ListReply) {
+	ctx, cancel := context.WithTimeout(ctx, refreshWait)
+	defer cancel()
+	reply, err := a.read(ctx, key, time.Now().Add(-listFresh))
+	if err != nil {
+		if pluginsdk.ReasonOf(err) == contract.ReasonGone {
+			a.changed(ctx, key.workspace)
+		}
+		logError("read the hooks", err)
+		return
 	}
-	st.Event, st.Row = "", ""
-	if !hasYours(reply) {
-		return st
+	was, _ := json.Marshal(shown)
+	now, _ := json.Marshal(reply)
+	if string(was) != string(now) {
+		a.redraw(ctx, key.workspace)
+	}
+}
+
+func (a *app) changed(ctx context.Context, workspace string) {
+	a.lists.drop(workspace)
+	a.redraw(ctx, workspace)
+}
+
+func (a *app) redraw(ctx context.Context, workspace string) {
+	for _, route := range []string{routeList, routeEdit} {
+		logError("draw "+route, a.h.Invalidate(ctx, workspace, route, nil))
+	}
+}
+
+func (a *app) redrawAll(ctx context.Context) {
+	for _, workspace := range a.lists.workspaces() {
+		a.redraw(ctx, workspace)
+	}
+}
+
+func (a *app) addRoutes(h *pluginsdk.Host) {
+	h.Route(routeList, a.listScreen)
+	h.Route(routeEdit, a.editScreen)
+	h.On(routeList, actToggle, a.pressToggle)
+	h.On(routeList, actDelete, a.pressDelete)
+	h.On(routeList, actAllow, a.pressAllow)
+	h.On(routeList, actReveal, a.pressReveal)
+	h.On(routeList, actNvim, a.pressOpen)
+	h.On(routeEdit, actSave, a.pressSave)
+}
+
+func (a *app) listScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	reply, err := a.listed(ctx, r.WorkspaceID, r.Params[paramProject])
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	p := page{reply: reply, params: r.Params, event: pickedEvent(reply, r.Params[paramEvent]), now: time.Now()}
+	p.openIn, _ = a.editors.State().FileLabel("Open in")
+	return sdui.Screen{Tree: p.view(), Meta: sdui.ScreenMeta{Title: "Hooks"}}, nil
+}
+
+func (a *app) editScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	reply, err := a.listed(ctx, r.WorkspaceID, r.Params[paramProject])
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	f, err := formOf(reply, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	return sdui.Screen{Tree: f.view(), State: f.state(), Meta: sdui.ScreenMeta{Title: f.title()}}, nil
+}
+
+func pickedEvent(reply ListReply, want string) string {
+	if _, ok := findEvent(reply, want); ok {
+		return want
 	}
 	for _, ev := range reply.Events {
 		if slices.ContainsFunc(ev.Hooks, func(r Row) bool { return yours(r) || r.Source == sourceMac || r.Source == sourceWorkspace }) {
-			st.Event = ev.ID
-			return st
+			return ev.ID
 		}
 	}
-	return st
+	return ""
 }
 
-func (a *app) renderWorkspace(ctx context.Context, ws string) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), renderWait)
-	defer cancel()
-	st := a.state(ws)
-	reply, err := a.snapshot(ctx, ws, st.Project)
-	if err != nil {
-		return fmt.Errorf("render %s: %w", ws, err)
+func findRow(reply ListReply, id string) (EventRow, Row, bool) {
+	for _, ev := range reply.Events {
+		if r, ok := pickedRow(ev.Hooks, id); ok {
+			return ev, r, true
+		}
 	}
-	st = resolve(reply, st)
-	if _, err := a.h.Render(ctx, ws, sidebarSlot, sidebarView(reply, st)); err != nil {
-		return fmt.Errorf("render %s: %w", ws, err)
-	}
-	st.OpenIn, _ = a.editors.State().FileLabel("Open in")
-	if _, err := a.h.Render(ctx, ws, mainSlot, mainView(reply, st, time.Now())); err != nil {
-		return fmt.Errorf("render %s: %w", ws, err)
-	}
-	return nil
-}
-
-func (a *app) renderAll(ctx context.Context, h *pluginsdk.Host) {
-	list, err := h.ListWorkspaces(ctx)
-	if err != nil {
-		logError("list workspaces", err)
-		return
-	}
-	for _, w := range list {
-		logError("render", a.renderWorkspace(ctx, w.ID))
-	}
+	return EventRow{}, Row{}, false
 }
 
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	a.editors.Handle(ev.Topic, ev.Payload)
-	if ev.Workspace == "" {
-		return
+	if ev.Workspace != "" {
+		a.changed(ctx, ev.Workspace)
 	}
-	logError("render", a.renderWorkspace(ctx, ev.Workspace))
 }
 
 func subscribeWorkspaces(ctx context.Context, h *pluginsdk.Host) (since int64, err error) {
@@ -182,353 +247,240 @@ func subscribeWorkspaces(ctx context.Context, h *pluginsdk.Host) (since int64, e
 	return ready.Seq, nil
 }
 
-func decodeString(ev pluginsdk.UIEvent) string {
-	var s string
-	_ = json.Unmarshal(ev.Value, &s)
-	return s
+type press struct {
+	Project *string `json:"project"`
+	Hook    string  `json:"hook"`
+	Event   string  `json:"event"`
+	Seen    string  `json:"seen"`
 }
 
-func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Slot != sidebarSlot && ev.Slot != mainSlot {
-		return nil, nil
+func pressOf(ev pluginsdk.UIEvent) (press, error) {
+	var p press
+	if err := json.Unmarshal(ev.Value, &p); err != nil {
+		return press{}, fmt.Errorf("invalid_params: %s value: %w", ev.Action, err)
 	}
-	if id, ok := strings.CutPrefix(ev.NodeID, actNvim+"/"); ok && ev.Action == actNvim {
-		return a.openRow(ctx, ev, id)
-	}
-	err := a.handle(ctx, ev)
-	logError("render", a.renderWorkspace(ctx, ev.WorkspaceID))
-	return nil, err
+	return p, nil
 }
 
-func (a *app) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
-	ws := ev.WorkspaceID
-	switch ev.Action {
-	case actSearch:
-		a.update(ws, func(st *viewState) { st.Search = decodeString(ev) })
-		return nil
-	case actProject:
-		project := decodeString(ev)
-		a.update(ws, func(st *viewState) { st.Project, st.Row, st.Form, st.Off = project, "", nil, "" })
-		return nil
-	case "select":
-		return a.selectNode(ws, ev)
-	case "expand", "collapse":
-		id := strings.TrimPrefix(decodeString(ev), groupPrefix)
-		a.update(ws, func(st *viewState) { st.Folded[id] = ev.Action == "collapse" })
-		return nil
-	case actNew:
-		return a.openNew(ws)
-	case actDraft:
-		return a.draft(ws, ev)
-	case actCancel:
-		a.update(ws, func(st *viewState) { st.Form = nil })
-		return nil
-	case actSave:
-		return a.saveForm(ctx, ev)
-	case actOffCancel:
-		a.update(ws, func(st *viewState) { st.Off = "" })
-		return nil
-	case actOffOK:
-		return a.confirmOff(ctx, ev)
-	case actAllow:
-		return a.allowEvent(ctx, ev)
-	}
-	for _, action := range []string{actEdit, actToggle, actDelete, actReveal} {
-		if id, ok := strings.CutPrefix(ev.NodeID, action+"/"); ok && ev.Action == action {
-			return a.rowAction(ctx, ev, action, id)
-		}
-	}
-	return nil
-}
-
-func (a *app) selectNode(ws string, ev pluginsdk.UIEvent) error {
-	id := decodeString(ev)
-	if event, ok := strings.CutPrefix(id, eventPrefix); ok && ev.Slot == sidebarSlot {
-		a.update(ws, func(st *viewState) {
-			if st.Event != event {
-				st.Row = ""
-			}
-			st.Event, st.Form, st.Off, st.Notice = event, nil, "", ""
-		})
-		return nil
-	}
-	if ev.Slot == mainSlot && ev.NodeID == tableID {
-		if _, ok := a.findRow(ws, id); ok {
-			a.update(ws, func(st *viewState) { st.Row, st.Notice = id, "" })
-		}
-	}
-	return nil
-}
-
-func (a *app) findRow(ws, id string) (Row, bool) {
-	for _, ev := range a.cached(ws).Events {
-		if i := slices.IndexFunc(ev.Hooks, func(r Row) bool { return r.ID == id }); i >= 0 {
-			return ev.Hooks[i], true
-		}
-	}
-	return Row{}, false
-}
-
-func (a *app) eventOf(ws, rowID string) (EventRow, bool) {
-	for _, ev := range a.cached(ws).Events {
-		if slices.ContainsFunc(ev.Hooks, func(r Row) bool { return r.ID == rowID }) {
-			return ev, true
-		}
-	}
-	return EventRow{}, false
-}
-
-func (a *app) openNew(ws string) error {
-	reply := a.cached(ws)
-	st := resolve(reply, a.state(ws))
-	ev, ok := findEvent(reply, st.Event)
-	if !ok {
-		ev, ok = findEvent(reply, defaultEvent)
-	}
-	if !ok {
-		return errNoRow
-	}
-	draft := newDraft(reply, ev)
-	a.update(ws, func(st *viewState) { st.Form, st.Off, st.Event = draft, "", ev.ID })
-	return nil
-}
-
-func (a *app) draft(ws string, ev pluginsdk.UIEvent) error {
-	var values map[string]any
-	if err := json.Unmarshal(ev.Value, &values); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	var missing bool
-	a.update(ws, func(st *viewState) {
-		if st.Form == nil {
-			missing = true
-			return
-		}
-		st.Form.apply(values)
-		st.Form.Err = ""
-	})
-	if missing {
-		return errNoDraft
-	}
-	return nil
-}
-
-func (a *app) saveForm(ctx context.Context, ev pluginsdk.UIEvent) error {
-	ws := ev.WorkspaceID
-	st := a.state(ws)
-	d := st.Form
-	if d == nil {
-		return errNoDraft
-	}
-	reply := a.cached(ws)
-	args, err := d.saveArgsChecked(reply)
+func hookPress(ev pluginsdk.UIEvent) (idArgs, error) {
+	p, err := pressOf(ev)
 	if err != nil {
-		a.update(ws, func(st *viewState) { st.Form.Err = sentence(err) })
-		return nil
+		return idArgs{}, err
 	}
-	raw, err := json.Marshal(args)
+	if p.Project == nil || p.Hook == "" || p.Seen == "" {
+		return idArgs{}, errNoHook
+	}
+	return idArgs{Project: *p.Project, ID: p.Hook, Seen: p.Seen}, nil
+}
+
+func (a *app) change(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) (any, error) {
+	cmd, err := automation.EventCommand(ev, command, args)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	out, err := a.save(ctx, pluginsdk.CommandRun{ID: cmdSave, WorkspaceID: ws, Args: raw, Agent: ev.Agent, Caller: ev.Caller})
+	out, err := a.command(ctx, nil, cmd)
+	if reason := pluginsdk.ReasonOf(err); reason == contract.ReasonGone || reason == contract.ReasonStale {
+		a.changed(ctx, ev.WorkspaceID)
+	}
+	return out, err
+}
+
+func pickHook(ev pluginsdk.UIEvent, id string) sdui.Result {
+	return sdui.Result{Nav: &sdui.Nav{Replace: &sdui.NavTarget{Route: routeList, Params: withParam(ev.Params, paramHook, id)}}}
+}
+
+func withParam(params sdui.Params, name, value string) sdui.Params {
+	out := maps.Clone(params)
+	if out == nil {
+		out = sdui.Params{}
+	}
+	out[name] = value
+	if value == "" {
+		delete(out, name)
+	}
+	return out
+}
+
+func (a *app) pressToggle(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	args, err := hookPress(ev)
 	if err != nil {
-		a.update(ws, func(st *viewState) {
-			if st.Form != nil {
-				st.Form.Err = sentence(err)
-			}
-		})
-		if ev.Agent || ev.Caller != "" {
-			return err
-		}
-		return nil
+		return sdui.Result{}, err
 	}
-	reply2, _ := out.(saveReply)
-	a.update(ws, func(st *viewState) {
-		st.Form = nil
-		st.Event = d.event()
-		st.Row = reply2.ID
-	})
-	return nil
-}
-
-func (d *formDraft) saveArgsChecked(reply ListReply) (saveArgs, error) {
-	if err := d.check(reply); err != nil {
-		return saveArgs{}, err
-	}
-	return d.saveArgs(reply.Project)
-}
-
-func (a *app) rowAction(ctx context.Context, ev pluginsdk.UIEvent, action, id string) error {
-	ws := ev.WorkspaceID
-	row, ok := a.findRow(ws, id)
-	if !ok {
-		return errNoRow
-	}
-	switch action {
-	case actEdit:
-		return a.editRow(ws, row)
-	case actToggle:
-		if readOnly(row) {
-			return nil
-		}
-		if claudehooks.Source(row.Source) == claudehooks.SourceProject && row.On {
-			a.update(ws, func(st *viewState) { st.Off, st.Row = row.ID, row.ID })
-			return nil
-		}
-		return a.toggleRow(ctx, ev, row)
-	case actDelete:
-		if readOnly(row) {
-			return nil
-		}
-		return a.deleteRow(ctx, ev, row)
-	case actReveal:
-		return a.revealRow(ctx, row)
-	}
-	return nil
-}
-
-func (a *app) editRow(ws string, row Row) error {
-	switch {
-	case readOnly(row):
-		return nil
-	case !row.On && row.Kind != kindAction && row.Source != sourceMac:
-		a.update(ws, func(st *viewState) { st.Notice = "Turn it on first." })
-		return errTurnOnFirst
-	case !row.Editable:
-		a.update(ws, func(st *viewState) { st.Notice = "Edit it in the file." })
-		return errNotEditable
-	}
-	ev, ok := a.eventOf(ws, row.ID)
-	if !ok {
-		return errNoRow
-	}
-	a.update(ws, func(st *viewState) { st.Form, st.Row, st.Notice = editDraft(ev, row), row.ID, "" })
-	return nil
-}
-
-func (a *app) toggleRow(ctx context.Context, ev pluginsdk.UIEvent, row Row) error {
-	raw, err := json.Marshal(idArgs{ID: row.ID, Project: a.cached(ev.WorkspaceID).Project})
+	out, err := a.change(ctx, ev, cmdToggle, args)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
-	out, err := a.toggle(ctx, pluginsdk.CommandRun{ID: cmdToggle, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller})
+	reply, _ := out.(toggleReply)
+	return pickHook(ev, reply.ID), nil
+}
+
+func (a *app) pressDelete(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	args, err := hookPress(ev)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
-	if reply, ok := out.(toggleReply); ok {
-		a.update(ev.WorkspaceID, func(st *viewState) { st.Row = reply.ID })
+	if _, err := a.change(ctx, ev, cmdDelete, args); err != nil {
+		return sdui.Result{}, err
 	}
-	return nil
+	if ev.Params[paramHook] != args.ID {
+		return sdui.Result{}, nil
+	}
+	return pickHook(ev, ""), nil
 }
 
-func (a *app) confirmOff(ctx context.Context, ev pluginsdk.UIEvent) error {
-	ws := ev.WorkspaceID
-	st := a.state(ws)
-	if st.Off == "" {
-		return errOffSheet
-	}
-	row, ok := a.findRow(ws, st.Off)
-	a.update(ws, func(st *viewState) { st.Off = "" })
-	if !ok {
-		return errNoRow
-	}
-	return a.toggleRow(ctx, ev, row)
-}
-
-func (a *app) deleteRow(ctx context.Context, ev pluginsdk.UIEvent, row Row) error {
-	raw, err := json.Marshal(idArgs{ID: row.ID, Project: a.cached(ev.WorkspaceID).Project})
+func (a *app) rowOf(ctx context.Context, ev pluginsdk.UIEvent) (Row, error) {
+	args, err := hookPress(ev)
 	if err != nil {
-		return err
+		return Row{}, err
 	}
-	if _, err := a.remove(ctx, pluginsdk.CommandRun{ID: cmdDelete, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller}); err != nil {
-		return err
-	}
-	a.update(ev.WorkspaceID, func(st *viewState) {
-		if st.Row == row.ID {
-			st.Row = ""
-		}
-	})
-	return nil
-}
-
-func (a *app) revealRow(ctx context.Context, row Row) error {
-	if row.Path == "" {
-		return nil
-	}
-	return reveal(ctx, row.Path)
-}
-
-func (a *app) openRow(ctx context.Context, ev pluginsdk.UIEvent, id string) (any, error) {
-	row, ok := a.findRow(ev.WorkspaceID, id)
-	switch {
-	case !ok:
-		return nil, errNoRow
-	case row.Path == "":
-		return nil, nil
-	}
-	return editorcall.Open(ctx, a.h, ev, editorapi.OpenArgs{Path: row.Path, Focus: true})
-}
-
-func (a *app) allowEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
-	ws := ev.WorkspaceID
-	reply := a.cached(ws)
-	target := strings.TrimPrefix(ev.NodeID, actAllow+"/")
-	args := allowArgs{}
-	switch {
-	case ev.NodeID == tableID:
-		row, ok := a.findRow(ws, decodeString(ev))
-		if !ok || !row.NeedsTrust {
-			return nil
-		}
-		target = allowTarget(reply, row)
-	case strings.HasPrefix(target, macIDPrefix), strings.HasPrefix(target, repoIDPrefix):
-		row, ok := a.findRow(ws, target)
-		if !ok {
-			return errNoRow
-		}
-		target = allowTarget(reply, row)
-	}
-	switch {
-	case strings.HasPrefix(target, "mac/"):
-		args.Event = strings.TrimPrefix(target, "mac/")
-	case strings.HasPrefix(target, "repo/"):
-		args.Project = strings.TrimPrefix(target, "repo/")
-	default:
-		return nil
-	}
-	raw, err := json.Marshal(args)
+	reply, err := a.listed(ctx, ev.WorkspaceID, args.Project)
 	if err != nil {
-		return err
+		return Row{}, err
 	}
-	cmd := pluginsdk.CommandRun{ID: cmdAllow, WorkspaceID: ws, Args: raw, Agent: ev.Agent, Caller: ev.Caller}
-	if err := userOnly(cmd); err != nil {
-		return err
+	_, row, ok := findRow(reply, args.ID)
+	if !ok || row.Path == "" {
+		return Row{}, errHookGone
 	}
-	key := "allow:" + ws + ":" + target
+	return row, nil
+}
+
+func (a *app) pressReveal(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	row, err := a.rowOf(ctx, ev)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	return sdui.Result{}, reveal(ctx, row.Path)
+}
+
+func (a *app) pressOpen(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	row, err := a.rowOf(ctx, ev)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	out, err := editorcall.Open(ctx, a.h, ev, editorapi.OpenArgs{Path: row.Path, Focus: true})
+	return sdui.Result{Value: out}, err
+}
+
+// pressAllow answers before the user does: the dialog can wait for longer than a press may.
+func (a *app) pressAllow(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	p, err := pressOf(ev)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	args := allowArgs{Event: p.Event}
+	if p.Project != nil {
+		args.Project = *p.Project
+	}
+	if (args.Project == "") == (args.Event == "") {
+		return sdui.Result{}, errNoTarget
+	}
+	cmd, err := automation.EventCommand(ev, cmdAllow, args)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	if err := errors.Join(userOnly(cmd), a.checkAllow(ctx, ev.WorkspaceID, args)); err != nil {
+		return sdui.Result{}, err
+	}
+	key := strings.Join([]string{"allow", ev.WorkspaceID, args.Project, args.Event}, "\x00")
 	if !a.claim(key) {
-		return nil
+		return sdui.Result{}, nil
 	}
 	go func() {
 		defer a.release(key)
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), allowWait)
 		defer cancel()
-		_, err := a.allow(ctx, cmd)
+		_, err := a.command(ctx, nil, cmd)
 		logError("allow", err)
-		logError("render", a.renderWorkspace(ctx, ws))
 	}()
-	return nil
+	return sdui.Result{}, nil
+}
+
+func (a *app) checkAllow(ctx context.Context, workspace string, args allowArgs) error {
+	if args.Event != "" {
+		_, err := a.localFile(workspace, args.Event)
+		return err
+	}
+	_, _, err := a.pickProject(ctx, workspace, args.Project)
+	return err
+}
+
+func (a *app) pressSave(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	args, err := formArgs(ev.Value)
+	if err != nil {
+		return sdui.Result{}, sentenceError(err)
+	}
+	err = a.once(ctx, ev.RequestID, func() error {
+		_, err := a.change(ctx, ev, cmdSave, args)
+		return err
+	})
+	if pluginsdk.ReasonOf(err) == contract.ReasonStale {
+		return sdui.Result{}, a.staleForm(ctx, ev, args, err)
+	}
+	if err != nil {
+		return sdui.Result{}, sentenceError(err)
+	}
+	return sdui.Result{Nav: &sdui.Nav{Pop: true}}, nil
+}
+
+func (a *app) staleForm(ctx context.Context, ev pluginsdk.UIEvent, args saveArgs, err error) error {
+	reply, listErr := a.listed(ctx, ev.WorkspaceID, args.Project)
+	event, row, ok := findRow(reply, args.Replace)
+	if listErr != nil || !ok {
+		return sentenceError(err)
+	}
+	current := map[string]any{valueSeen: seenOf(row)}
+	for id, value := range formValues(event, &row) {
+		current[id] = value
+	}
+	return pluginsdk.Stale(sentenceError(err), current)
+}
+
+// once keeps the id of a save next to the hooks: a client that lost the answer sends the same save again.
+func (a *app) once(ctx context.Context, request string, save func() error) error {
+	if request == "" {
+		return save()
+	}
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
+	var list []pluginsdk.Applied
+	if _, err := a.h.StorageGet(ctx, savedKey, &list); err != nil {
+		return err
+	}
+	switch pluginsdk.AppliedState(list, request) {
+	case pluginsdk.AppliedDone:
+		return nil
+	case pluginsdk.AppliedStarted:
+		return errSaveUnknown
+	}
+	if err := a.h.StorageSet(ctx, savedKey, pluginsdk.StartApplied(list, request, time.Now())); err != nil {
+		return err
+	}
+	err := save()
+	if err == nil {
+		list = pluginsdk.FinishApplied(pluginsdk.StartApplied(list, request, time.Now()), request)
+	}
+	ctx, cancel := detached(ctx)
+	defer cancel()
+	logError("keep the save", a.h.StorageSet(ctx, savedKey, list))
+	return err
 }
 
 func (a *app) newHook(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	if err := userOnly(cmd); err != nil {
 		return nil, err
 	}
-	ws := cmd.WorkspaceID
-	if _, err := a.snapshot(ctx, ws, a.state(ws).Project); err != nil {
-		return nil, err
+	params := sdui.Params{}
+	open, err := a.h.ClientScreens(ctx, cmd.By.Device)
+	logError("what the app shows", err)
+	for _, s := range open {
+		if s.Workspace == cmd.WorkspaceID && s.Route == routeList {
+			for _, name := range []string{paramProject, paramEvent} {
+				if v := s.Params[name]; v != "" {
+					params[name] = v
+				}
+			}
+			break
+		}
 	}
-	if err := a.openNew(ws); err != nil {
-		return nil, err
-	}
-	return nil, a.renderWorkspace(ctx, ws)
+	return nil, a.h.ShowPlace(ctx, cmd.WorkspaceID, routeEdit, params)
 }

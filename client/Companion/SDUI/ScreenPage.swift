@@ -21,8 +21,45 @@ final class ScreenSeat {
     private var last: ScreenModel?
     let pictures = ScreenPictures()
     let find = DocumentFind()
+    let sends = SDUISends()
+    let liveFocus = SDUILiveFocus()
+    var material: String?
     var question: ScreenQuestion?
     var problem: String?
+    private(set) var answeredElsewhere = false
+    @ObservationIgnored private var answers = DockAnswers()
+    @ObservationIgnored private var notice: Task<Void, Never>?
+
+    private func resetAnswer() {
+        liveFocus.target = nil
+        answers = DockAnswers()
+        notice?.cancel()
+        answeredElsewhere = false
+    }
+
+    func dockChanged(_ previous: String?) {
+        guard let previous, answers.removed(previous) else { return }
+        checkAnswers([previous], failure: nil)
+    }
+
+    private func checkAnswers(_ targets: [String], failure: String?) {
+        guard let page = drawn else { return }
+        Task { [weak self, screens] in
+            let confirmed = await screens.answered(targets)
+            guard let self, self.drawn === page else { return }
+            if !confirmed {
+                if let failure { self.problem = failure }
+                return
+            }
+            self.notice?.cancel()
+            self.answeredElsewhere = true
+            self.notice = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                self?.answeredElsewhere = false
+            }
+        }
+    }
+
     var sheet: ScreenRef?
     @ObservationIgnored let screens: WorkspaceScreens
     @ObservationIgnored var isVisible = false
@@ -44,6 +81,7 @@ final class ScreenSeat {
 
     func open(_ ref: ScreenRef) {
         guard ref != model?.ref else { return }
+        resetAnswer()
         let old = [model, last].compactMap(\.self)
         let kept = drawn.flatMap { $0.ref.route == ref.route && $0.tree != nil ? $0 : nil }
         model = screens.client.open(ref)
@@ -53,6 +91,7 @@ final class ScreenSeat {
     }
 
     func close() {
+        resetAnswer()
         for model in [model, last].compactMap(\.self) { screens.client.close(model.ref) }
         (model, last) = (nil, nil)
     }
@@ -76,14 +115,36 @@ final class ScreenSeat {
         guard let model = drawn else { return }
         screens.use(self)
         let value = value == .null ? nil : value
-        if let link = value?.stringValue, let place = local(link, action, node, on: model) { return move?(.push(place)) ?? () }
+        if let link = value?.stringValue, model.ref.route.hasPrefix("factory."),
+           let target = Self.factoryMove(link, action: action, node: model.tree?.node(node), ref: model.ref) {
+            move?(target)
+            return
+        }
+        if let link = value?.stringValue {
+            if let place = local(link, action, node, on: model) { return move?(.push(place)) ?? () }
+            // A saved board page may lack a grant for this link. Keep it in its own scope.
+            if action == "openDoc", model.ref.route == CompanionKit.ScreenRoute.doc, screens.computer.line == nil {
+                problem = CopyLine.missing(URL(filePath: DocLink.split(link).path).lastPathComponent, from: screens.computer.status.computer)
+                return
+            }
+        }
         if let line = screens.computer.routes.elsewhere(action, of: model.ref.route, open: model.section, on: screens.computer.status) { return problem = line }
         model.enter(node: node, action: action, value: value)
+        if model.acting == node {
+            sends.follow(node)
+            if let target = ScreenPress.chatAnswer(node, action) { answers.submitted(target) }
+        }
     }
 
     private func local(_ link: String, _ action: String, _ node: String, on model: ScreenModel) -> Destination? {
         if action == "openDoc" {
-            return .numbered(link) ?? (screens.computer.line == nil ? Self.page(of: link, on: model).map(Destination.wiki) : nil)
+            if let numbered = Destination.numbered(link) { return numbered }
+            guard screens.computer.line == nil else { return nil }
+            if model.ref.route == CompanionKit.ScreenRoute.doc {
+                let grants = model.tree?.node(node)?.props["grants"]?.objectValue
+                return DocLink.saved(link, source: model.ref.params, grants: grants)
+            }
+            return Self.page(of: link, on: model).map(Destination.wiki)
         }
         let row = model.tree?.node(node)?.items().first { $0.id == link }
         guard row?.menu.contains(where: { $0.action == action }) != true else { return nil }
@@ -111,6 +172,12 @@ final class ScreenSeat {
             if ref.route != CompanionKit.ScreenRoute.backlogNew, screens.computer.routes.isSheet(ref.route) { sheet = ref } else { move?(.push(Destination(ref))) }
         case .replace(let ref, let title):
             screens.name(ref, title)
+            if ref.route == "agents.beside", model?.ref.route == ref.route {
+                if ref.params["owner"] == "wiki", let page = ref.params["ref"] {
+                    screens.place?.setBeside(ref, of: page)
+                }
+                return open(ref)
+            }
             if CompanionKit.ScreenRoute.isList(ref.route), ref.route == model?.ref.route { open(ref) } else { move?(.replace(Destination(ref))) }
         case .present(let ref, let title):
             screens.name(ref, title)
@@ -123,11 +190,32 @@ final class ScreenSeat {
         case .openURL(let text): URL(string: text).map { UIApplication.shared.open($0) }
         case .confirm(let question): self.question = question
         case .refused(let press, _) where press.action == ScreenPress.appear: break
+        case .inlineRefused(let press):
+            // The form already shows the error. A later remote answer still needs its notice.
+            if let target = ScreenPress.chatAnswer(press.node, press.action), answers.refused(target) {
+                checkAnswers([target], failure: nil)
+            }
         case .refused(let press, let refusal):
+            if let target = ScreenPress.chatAnswer(press.node, press.action) { answers.refused(target) }
             let label = drawn?.tree?.node(press.node)?.string("label")
-            problem = refusal.text(label, on: screens.computer.status)
-        case .acted(_, let answer): acted(answer)
-        case .native, .focus, .scrollTo: break
+            let text = refusal.text(label, on: screens.computer.status)
+            sends.end(press.node, failed: text)
+            if case .said = refusal, let route = drawn?.ref.route,
+               let targets = press.answerTargets(route) {
+                return checkAnswers(targets, failure: text)
+            }
+            // The foot of a decision says it beside the button.
+            if drawn?.tree?.firstNode(type: "decision")?.bool("page") != true { problem = text }
+        case .acted(let press, let answer):
+            if let target = ScreenPress.chatAnswer(press.node, press.action) { answers.accepted(target) }
+            sends.end(press.node)
+            if model?.ref.route == "agents.beside", press.value?["page"] != nil {
+                screens.place?.chatSent()
+            }
+            if model?.ref.route == "agents.materials" { material = answer.current?.stringValue }
+            acted(answer)
+        case .focus(let id): liveFocus.target = id
+        case .native, .scrollTo: break
         }
     }
 
@@ -149,7 +237,6 @@ struct ScreenPage: View {
     @State private var isVisible = false
     @State private var isPushed = false
     @State private var restarting = false
-    @State private var liveFocus = SDUILiveFocus()
     @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.tabShown) private var tabShown
@@ -172,13 +259,22 @@ struct ScreenPage: View {
         _seat = State(initialValue: ScreenSeat(screens))
     }
 
+    private var factoryPosition: FactoryPosition? {
+        guard !isSheet, !isRoot, ref.route.hasPrefix("factory."), let entry, let ownerTab,
+              let workspace = navigation.workspaceKey else { return nil }
+        return navigation.factoryPages.position(entry, in: StackKey(workspace, tab: ownerTab))
+    }
+
     private var isList: Bool { CompanionKit.ScreenRoute.isList(ref.route) }
     private var reads: Bool { Destination(ref).reads }
     private var isShown: Bool { isVisible && tabShown }
     private var status: LinkStatus { screens.computer.status }
 
     var body: some View {
+        let media = model.media(computer: screens.ref.computer, workspace: screens.ref.workspace)
         page
+            .environment(\.imageStore, media)
+            .transcriptViewers(key: screens.ref.workspace, store: media)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { (reads ? Color.plainGround : Color.ground).ignoresSafeArea() }
             .background(PushSettled { isPushed = true })
@@ -190,7 +286,12 @@ struct ScreenPage: View {
                 }
             }
             .presentationDetents(ref.route == CompanionKit.ScreenRoute.backlogAsk ? form?.detents ?? [.medium, .large] : [.large])
-            .environment(liveFocus)
+            .environment(\.factoryPosition, factoryPosition)
+            .environment(seat.liveFocus)
+            .environment(seat.sends)
+            .environment(\.chatSeat, seat)
+            .environment(\.embeds, ScreenEmbeds(screens: screens, move: moved, present: { seat.sheet = $0 }))
+            .onChange(of: seat.drawn?.acting) { _, acting in if acting == nil { seat.sends.follow(nil) } }
             .environment(\.objectQueue, waiting)
             .environment(\.formSends, form != nil && screens.computer.status.state == .online && sent.contains { !$0.needsAnswer })
             .onAppear {
@@ -215,10 +316,12 @@ struct ScreenPage: View {
             .modifier(ScreenAsks(seat: seat))
             .modifier(ScreenChat(on: ref.route == CompanionKit.ScreenRoute.wikiPage, connection: connection, workspace: ref.workspace.workspace, visible: isShown))
             .onChange(of: seat.drawn?.title, initial: true) { _, title in if let seen = seat.drawn { screens.name(seen.ref, title) } }
+            .onChange(of: seat.sheet) { _, sheet in navigation.recordIdea(sheet, over: ref) }
             .sheet(isPresented: Binding(get: { seat.sheet != nil }, set: { if !$0 { seat.sheet = nil } })) {
-                if let ref = seat.sheet {
+                if let ref = seat.sheet, let owner = screens.computer.screens(for: ref.route, in: ref.workspace.workspace) {
                     NavigationStack {
-                        ScreenPage(ref, in: screens, connection: connection)
+                        ScreenPage(ScreenRef(workspace: owner.ref, route: ref.route, params: ref.params), in: owner, connection: connection)
+                            .id(ObjectIdentifier(owner))
                     }
                     .environment(\.screenSheet, true)
                 }
@@ -230,6 +333,7 @@ struct ScreenPage: View {
     private func show() {
         seat.isVisible = true
         seat.open(seat.model?.ref ?? turned ?? ref)
+        if !isSheet, seat.sheet == nil { seat.sheet = navigation.idea(over: ref) }
     }
 
     /// A page that leaves the stack gets no change of `isShown`, only `onDisappear`.
@@ -253,6 +357,8 @@ struct ScreenPage: View {
     /// The task page shows every entry of its task; a form shows the ones that it sent.
     private var waiting: [ClubmateClient.QueuedAction] {
         switch ref.route {
+        case CompanionKit.ScreenRoute.agentsList:
+            return host.waiting(in: screens) { CompanionKit.ScreenRoute.section($0.act.route) == AgentsPluginInfo.id }
         case CompanionKit.ScreenRoute.backlogTask:
             let object = ref.params["id"].flatMap(Int.init).map(Destination.activity)
             return host.waiting(in: screens) { $0.object == object }
@@ -287,14 +393,22 @@ struct ScreenPage: View {
             default: ContentUnavailableView("Not Found", systemImage: "questionmark")
             }
         } else if let model = seat.drawn, let tree = model.tree {
-            let marked = screens.computer.routes.marked(tree, of: model.ref.route, open: model.section, on: status)
+            let marked = screens.computer.routes.marked(tree, on: status)
             let content = content(seat.pictures.fill(marked.tree), model)
             if marked.tree.pageDocument != nil {
                 content.environment(\.pageNote, AnyView(VStack(spacing: 0) { notes(model, marked) }))
             } else {
-                VStack(spacing: 0) {
-                    notes(model, marked)
-                    content
+                ScrollViewReader { proxy in
+                    VStack(spacing: 0) {
+                        VStack(spacing: 0) { notes(model, marked) }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
+                                revealEditor(proxy)
+                            }
+                        content
+                            .onChange(of: ref.route == CompanionKit.ScreenRoute.backlogTask ? waiting : []) {
+                                revealEditor(proxy)
+                            }
+                    }
                 }
             }
         } else {
@@ -304,20 +418,34 @@ struct ScreenPage: View {
 
     @ViewBuilder
     private func content(_ tree: SDUINode, _ model: ScreenModel) -> some View {
-        if model.ref.route == CompanionKit.ScreenRoute.wikiList {
+        if model.ref.route == CompanionKit.ScreenRoute.agentsList, let list = tree.node("sessions"), list.props["phoneGroups"] != nil {
+            PhoneAgentList(node: list, context: context, connection: connection, workspace: screens.ref.workspace, refresh: refresh)
+        } else if model.ref.route == CompanionKit.ScreenRoute.newSession, let start = tree.firstNode(type: "composer") {
+            SessionStartForm(node: start, model: model, online: status.state == .online)
+        } else if model.ref.route == CompanionKit.ScreenRoute.wikiList {
             SidebarList(node: picked(tree), context: context, connection: connection)
         } else if model.ref.route == CompanionKit.ScreenRoute.backlogList {
             SidebarList(node: picked(tree), context: context, connection: connection, page: tabList(model))
+        } else if model.ref.route == "agents.decide" {
+            DecisionScreen(tree: tree, context: context, seat: seat, connection: connection)
+        } else if ChatBody.handles(route: model.ref.route) {
+            ChatBody(tree: tree, context: context, seat: seat)
         } else if let form = FormParts(tree) {
             ScreenForm(parts: form, context: context, cancel: cancel(form))
         } else {
             nodes(tree)
+                .environment(\.livePage, !isList)
                 .environment(\.sduiPage, reads ? SDUIPage(title: title, find: seat.find) : nil)
                 .environment(\.documentHeld, reads && !isPushed)
                 .environment(\.sduiColumn, ref.route == CompanionKit.ScreenRoute.backlogTask ? 760 : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .modifier(PullToRefresh(refresh: pull))
         }
+    }
+
+    // Notices and queued notes can shift a focused field after the keyboard has settled.
+    private func revealEditor(_ proxy: ScrollViewProxy) {
+        if let editor = seat.liveFocus.editor { proxy.scrollTo(editor) }
     }
 
     /// A page that is one row (a process) scrolls as a whole: else each stack in the row takes the height of the page.
@@ -379,11 +507,14 @@ struct ScreenPage: View {
             }
             .font(.footnote)
             .modifier(ScreenNote(id: "screen.stopped"))
-        case .copy(let since) where !isRoot && status.state != .online && !marked.isOffline:
-            Label("\(status.shortPresence.capitalizedFirst) · \(CopyLine.asOf(since))", systemImage: "wifi.slash")
-                .font(.footnote)
-                .foregroundStyle(Color.captionInk)
-                .modifier(ScreenNote(id: "screen.copy"))
+        case .copy(let since) where !isRoot && status.state != .online && marked.line == nil:
+            // The queue already identifies the offline computer. Leave room for Undo and the active line.
+            if !(navigation.typing && ChatBody.handles(route: ref.route) && !waiting.isEmpty) {
+                Label("\(status.shortPresence.capitalizedFirst) · \(CopyLine.asOf(since))", systemImage: "wifi.slash")
+                    .font(.footnote)
+                    .foregroundStyle(Color.captionInk)
+                    .modifier(ScreenNote(id: "screen.copy"))
+            }
         default:
             if let refusal = model.refusal {
                 Text("\(refusedTitle) · \(refusal)")
@@ -477,13 +608,18 @@ struct ScreenPage: View {
             guard !navigation.isTop(destination) else { return }
             if isRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
             navigation.push(destination, from: destination.tab == ownerTab ? nil : navigation.origin(), in: workspace)
+        case .replace(let destination) where isSheet && [CompanionKit.ScreenRoute.newSession, CompanionKit.ScreenRoute.backlogNew].contains(ref.route):
+            dismiss()
+            navigation.follow(destination, in: screens.key)
         case .replace(let destination):
+            if isSheet, ref.route == "factory.idea" {
+                dismiss()
+                navigation.push(destination, in: workspace)
+                return
+            }
             guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination, in: workspace) }
             navigation.pop()
-        case .follow(let destination, let key, let open):
-            let agents = model.agents(computer: key.computer, workspace: key.workspace, settled: false)
-            if case .session(let session, let entry?) = open { agents?.shownEntry[session] = entry }
-            if case .compose(let session) = open { agents?.askFocus = session }
+        case .follow(let destination, let key, _):
             if isSheet { dismiss() }
             navigation.follow(destination, in: key)
         case .pop where isSheet: dismiss()
@@ -493,16 +629,110 @@ struct ScreenPage: View {
     }
 }
 
+/// What a page gives to the screens that it holds.
+struct ScreenEmbeds {
+    let screens: WorkspaceScreens
+    let move: (ScreenSeat.Move) -> Void
+    let present: (ScreenRef) -> Void
+}
+
+/// Another live screen in the place of its node, on a subscription of its own. It shows the fallback until it is drawn, and holds no screen itself.
+struct EmbeddedScreen: View {
+    let node: SDUINode
+    let context: SDUIContext
+    @Environment(\.embeds) private var embeds
+
+    var body: some View {
+        if let embeds, let route = node.string("route"), let owner = embeds.screens.computer.screens(for: route, in: embeds.screens.ref.workspace) {
+            let params = (node.props["params"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+            ScreenPart(ref: ScreenRef(workspace: owner.ref, route: route, params: params), embeds: ScreenEmbeds(screens: owner, move: embeds.move, present: embeds.present), fallback: fallback)
+                .id(ObjectIdentifier(owner))
+        } else {
+            fallback
+        }
+    }
+
+    @ViewBuilder
+    private var fallback: some View {
+        if let node = node.props["fallback"].flatMap(SDUINode.init) { SDUINodeView(node: node, context: context) }
+    }
+}
+
+private struct ScreenPart<Fallback: View>: View {
+    let ref: ScreenRef
+    let embeds: ScreenEmbeds
+    let fallback: Fallback
+    @State private var seat: ScreenSeat
+    @State private var isVisible = false
+    @Environment(\.tabShown) private var tabShown
+
+    init(ref: ScreenRef, embeds: ScreenEmbeds, fallback: Fallback) {
+        self.ref = ref
+        self.embeds = embeds
+        self.fallback = fallback
+        _seat = State(initialValue: ScreenSeat(embeds.screens))
+    }
+
+    private var isShown: Bool { isVisible && tabShown }
+
+    var body: some View {
+        Group {
+            if let tree = seat.drawn?.tree {
+                SDUINodeView(node: seat.pictures.fill(tree), context: SDUIContext(slot: CompanionKit.ScreenRoute.section(ref.route) + ".main", send: { [seat] in seat.send($0, $1, $2) }, open: { _ in }, draft: { [seat] in seat.drawn?.set($0, $1) }))
+            } else {
+                fallback
+            }
+        }
+        .environment(\.embeds, nil)
+        .environment(\.chatSeat, seat)
+        .environment(seat.sends)
+        .onAppear {
+            isVisible = true
+            seat.move = embeds.move
+        }
+        .onDisappear {
+            isVisible = false
+            seat.close()
+        }
+        .onChange(of: seat.sheet) { _, sheet in
+            if let sheet {
+                embeds.present(sheet)
+                seat.sheet = nil
+            }
+        }
+        .onChange(of: isShown ? ref : nil, initial: true) { _, ref in
+            if let ref { seat.open(ref) } else { seat.close() }
+        }
+        .onChange(of: seat.model?.tree != nil) { _, loaded in if loaded { seat.settle() } }
+        .onChange(of: seat.drawn?.acting) { _, acting in if acting == nil { seat.sends.follow(nil) } }
+        .task(id: seat.model?.sight) {
+            guard let client = embeds.screens.client, let model = seat.model, model.sight != nil else { return }
+            seat.appeared()
+            await seat.pictures.load(for: model, from: client) { log.warning("\($0, privacy: .public)") }
+        }
+        .modifier(ScreenAsks(seat: seat))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("screen." + ref.route)
+    }
+}
+
 struct ScreenMissing: View {
     let title: String
     let screens: WorkspaceScreens
     let connection: ComputerConnection
 
+    /// A new try does not help when one of the two apps is too old.
+    private var update: String? {
+        guard case .offline(let reason?) = screens.computer.status.state else { return nil }
+        let computer = screens.computer.status.computer
+        return [LinkFailure.computerTooOld, .appTooOld].map { $0.words(computer: computer, device: ClientHost.device) }.first { $0.reason == reason }.map { [$0.detail, $0.hint].compactMap(\.self).joined(separator: " ") }
+    }
+
     var body: some View {
         ContentUnavailableView {
             Label(CopyLine.missingHeading(on: ClientHost.device.product), systemImage: "icloud.slash")
         } description: {
-            Text(CopyLine.missing(title, from: screens.computer.status.computer))
+            Text(update ?? CopyLine.missing(title, from: screens.computer.status.computer))
         } actions: {
             Button("Try Again") {
                 screens.computer.link.retry()
@@ -523,7 +753,8 @@ struct ScreenRoot: View {
     var body: some View {
         if let workspace = context.navigation.workspace(for: context.connection) {
             if let screens = host.screens(WorkspaceKey(computer: context.connection.computer.id, workspace: workspace.id)) {
-                ScreenPage(ScreenRef(workspace: screens.ref, route: route), in: screens, connection: context.connection, isRoot: true)
+                let params = route == CompanionKit.ScreenRoute.agentsList ? ["history": "summary"] : [:]
+                ScreenPage(ScreenRef(workspace: screens.ref, route: route, params: params), in: screens, connection: context.connection, isRoot: true)
                     .id(ObjectIdentifier(screens))
             } else {
                 ProgressView()
@@ -549,14 +780,10 @@ struct ScreenDestination: View {
         let workspace = context.shownWorkspace?.id ?? context.workspace
         if context.connection.state == .unauthorized {
             ConnectionUnavailableView(connection: context.connection)
-        } else if let workspace, let screens = host.screens(WorkspaceKey(computer: context.connection.computer.id, workspace: workspace)) {
+        } else if let screens = host.computers[context.connection.computer.id]?.screens(for: route, in: workspace) {
             let ref = ScreenRef(workspace: screens.ref, route: route, params: params)
             let shown = Shown(ref: ref, screens: ObjectIdentifier(screens))
-            if Destination(ref).reads {
-                ScreenPage(ref, in: screens, connection: context.connection).readingMode().id(shown)
-            } else {
-                ScreenPage(ref, in: screens, connection: context.connection).id(shown)
-            }
+            ScreenPage(ref, in: screens, connection: context.connection).id(shown)
         } else {
             ProgressView()
         }
@@ -593,8 +820,11 @@ struct ScreenAsks: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .safeAreaInset(edge: .bottom) {
+                if seat.answeredElsewhere, seat.drawn?.ref.route == "agents.open" { AnsweredElsewhereBanner() }
+            }
             .alert(seat.question?.text ?? "", isPresented: Binding(get: { seat.question != nil }, set: { if !$0 { seat.question = nil } }), presenting: seat.question) { question in
-                Button(question.action, role: .destructive) { question.yes() }
+                Button(question.action, role: question.destructive ? .destructive : nil) { question.yes() }
                 Button("Cancel", role: .cancel) {}
             }
             .alert("Couldn't Do That", isPresented: Binding(get: { seat.problem != nil }, set: { if !$0 { seat.problem = nil } })) {
@@ -611,9 +841,56 @@ extension ScreenModel {
 
 extension EnvironmentValues {
     @Entry var screenSheet = false
+    @Entry var embeds: ScreenEmbeds?
+    /// The tree is a page of its own, not a list or a part of another page.
+    @Entry var livePage = false
     @Entry var noteInset: CGFloat = 20
 }
 
 extension String {
     fileprivate var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+extension View {
+    @ViewBuilder
+    func navigationTitle(unless root: Bool, _ title: String) -> some View {
+        if root {
+            self
+        } else {
+            navigationTitle(title)
+        }
+    }
+}
+
+extension ScreenPress {
+    static func chatAnswer(_ node: String, _ action: String) -> String? {
+        switch action {
+        case "elicitation", "permission": return node
+        case "elicitationPick":
+            guard let field = node.range(of: "/f/", options: .backwards) else { return nil }
+            return String(node[..<field.lowerBound])
+        case "elicitationOpen": return String(node.dropLast("/open".count))
+        case "elicitationDecline": return String(node.dropLast("/decline".count))
+        default: return nil
+        }
+    }
+
+    func answerTargets(_ route: String) -> [String]? {
+        if route == CompanionKit.ScreenRoute.session, let target = Self.chatAnswer(node, action) {
+            return [target]
+        }
+        guard route == "agents.open", action == "openSendAll", node == "openQueue/send",
+              let groups = value?["sessions"]?.arrayValue else { return nil }
+        var targets: [String] = []
+        for group in groups {
+            guard let session = group["session"]?.stringValue else { return nil }
+            let answers = group["answers"]?.arrayValue ?? []
+            let offers = group["offers"]?.arrayValue ?? []
+            for item in answers.map({ $0["item"] }) + offers.map({ Optional($0) }) {
+                guard let id = item?.stringValue else { return nil }
+                targets.append(session + "/open/" + id)
+            }
+        }
+        return targets.isEmpty ? nil : targets
+    }
 }

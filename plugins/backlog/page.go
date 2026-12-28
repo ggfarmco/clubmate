@@ -29,24 +29,22 @@ func pageView(t *Task, d detail) sdui.Node {
 	if state == nil {
 		state = &sdui.HeaderState{Place: statusLabels[t.Status], Text: "saved", Idle: true}
 	}
-	state.Field, state.Places = fieldStatus, statusLabels
-	header := sdui.Header(t.Title, sdui.HeaderProps{Number: fmt.Sprintf("#%d", t.ID), Field: fieldTitle, State: state, Fields: valuesOf(t), Menu: pageMenu(t, d.owners[t.ClaimedBy], len(d.boards) > 0)}, wayButtons(t, top)...)
+	header := sdui.Header(t.Title, sdui.HeaderProps{Number: fmt.Sprintf("#%d", t.ID), Field: fieldTitle, State: state, Menu: pageMenu(t, d.owners[t.ClaimedBy], len(d.boards) > 0)}, wayButtons(t, top)...)
 	header.ID = "heading"
 	menu := taskEvent(actionFor(actStatus, statusTodo), "", t, nil, rowFields...)
-	menu.Title = editWords(t)
-	header = withOn(header, sdui.OnMenu, menu)
+	header = sdui.WithOn(header, sdui.OnMenu, menu)
 	fields := append([]sdui.Node{whenPointer(properties(t)), sdui.Divider()}, description(t, d)...)
 	form := []sdui.Node{header, touchFacts(t), sdui.WithGap(sdui.VStack(fields...), sectionGap)}
 	save := taskEvent(actSave, "Edit", t, nil, formFields...)
 	if t.Description == "" {
 		save = sdui.Seq(sdui.Action{Do: sdui.DoSet, State: stateEditing, Value: sdui.X("!empty(field('" + descriptionField + "'))")}, save)
 	}
-	edit := withOn(sdui.WithAutosave(sdui.Form("edit", form...)), sdui.OnSubmit, save)
-	children := append([]sdui.Node{edit}, linksView(t, d)...)
+	edit := sdui.WithOn(sdui.WithAutosave(sdui.Form("edit", form...)), sdui.OnSubmit, save)
+	children := append([]sdui.Node{edit, taskNote(t)}, linksView(t, d)...)
 	children = append(children, cardsView(t, d.cards.OnTask(t.ID))...)
 	children = append(children, attachmentsView(t)...)
 	if n := len(ownerHistory(*t)); n >= minLaneMoves {
-		children = append(children, whenPointer(withOn(ownerLanes(t, d.owners), sdui.OnSelect, sdui.Event(actOpenMove))), ownerRows(t, d.owners))
+		children = append(children, whenPointer(sdui.WithOn(ownerLanes(t, d.owners), sdui.OnSelect, sdui.Event(actOpenMove))), ownerRows(t, d.owners))
 	} else if n > 0 {
 		children = append(children, ownerRows(t, d.owners))
 	}
@@ -60,50 +58,21 @@ func touchFacts(t *Task) sdui.Node {
 	label := map[string]string{statusNotNow: "Move to Todo", statusDone: "Reopen", statusWontDo: "Reopen"}[t.Status]
 	if label != "" {
 		reopen := taskEvent(actionFor(actStatus, statusTodo), "Edit", t, nil, stateFields...)
-		reopen.Change = changeOf(fieldStatus, statusTodo)
-		rows = append(rows, showIf(sdui.HStack(onTap(sdui.WithVariant(sdui.Button("reopen", label, "arrow.uturn.backward"), sdui.VariantSecondary), reopen)), isStatus(t.Status)))
+		rows = append(rows, sdui.HStack(onTap(sdui.WithVariant(sdui.Button("reopen", label, "arrow.uturn.backward"), sdui.VariantSecondary), reopen)))
 	}
 	if len(t.Tags) > 0 {
 		rows = append(rows, sdui.HStack(sdui.MutedText("Tags"), sdui.Text(strings.Join(t.Tags, ", "))))
 	}
-	if t.Note != "" {
-		rows = append(rows, sdui.Card("", "", sdui.Text(t.Note)))
-	}
 	return whenTouch(sdui.VStack(rows...))
 }
 
-// statusFacts has a row for each status that a waiting change can give, and the client shows the one that holds.
 func statusFacts(t *Task) []sdui.Node {
-	var out []sdui.Node
-	for _, status := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(editStatuses), t.Status)))) {
-		words := sdui.Text(statusLabels[status])
-		if status == t.Status {
-			if _, mark := priorityWords(t.Priority); mark != "" {
-				words = sdui.Text(statusLabels[status] + " · " + priorityText[t.Priority])
-			}
-		}
-		field := "field('" + fieldPriority + "') == '"
-		words.Bind = map[string]sdui.Expr{"text": sdui.Expr(fmt.Sprintf(`%s + (%s%s' ? ' · %s' : %s%s' ? ' · %s' : '')`, quoted(statusLabels[status]), field, priorityHigh, priorityText[priorityHigh], field, priorityLow, priorityText[priorityLow]))}
-		out = append(out, showIf(sdui.Icon(statusIcons[status]), isStatus(status)), showIf(words, isStatus(status)))
+	words := statusLabels[t.Status]
+	if _, mark := priorityWords(t.Priority); mark != "" {
+		words += " · " + priorityText[t.Priority]
 	}
-	return out
+	return []sdui.Node{sdui.Icon(statusIcons[t.Status]), sdui.Text(words)}
 }
-
-func isStatus(status string) string {
-	return "field('" + fieldStatus + "') == '" + status + "'"
-}
-
-func statusWaiting(t *Task) sdui.Expr {
-	var src strings.Builder
-	for _, status := range moveTargets {
-		fmt.Fprintf(&src, "%s ? %s : ", isStatus(status), quoted(statusLabels[status]))
-	}
-	return sdui.Expr(src.String() + quoted(statusLabels[t.Status]))
-}
-
-func quoted(text string) string { return "'" + strings.ReplaceAll(text, "'", `\'`) + "'" }
-
-func editWords(t *Task) string { return fmt.Sprintf("Edit #%d", t.ID) }
 
 func ownerRows(t *Task, owners map[string]owner) sdui.Node {
 	history := ownerHistory(*t)
@@ -118,7 +87,7 @@ func ownerRows(t *Task, owners map[string]owner) sdui.Node {
 		}
 		items = append(items, item)
 	}
-	list := withOn(sdui.List("owner-rows", items, ""), sdui.OnSelect, taskEvent(actOpenSession, "Open session", t, map[string]any{"session": sdui.X("item.id")}))
+	list := sdui.WithOn(sdui.List("owner-rows", items, ""), sdui.OnSelect, taskEvent(actOpenSession, "Open session", t, map[string]any{"session": sdui.X("item.id")}))
 	return whenTouch(sdui.VStack(sdui.MutedText(counted("Owners", len(items))), list))
 }
 
@@ -126,28 +95,34 @@ func properties(t *Task) sdui.Node {
 	status := statusControl(t)
 	if status.Type == "select" {
 		status = sdui.WithPlain(sdui.WithShortcut(status, "s"))
-	} else {
-		status.Bind = map[string]sdui.Expr{"text": statusWaiting(t)}
-	}
-	note := sdui.WithPlain(sdui.WithLines(sdui.WithFieldLabel(sdui.TextField(noteField, t.Note, "Note — progress or result, from you or an agent"), "Note"), noteLines))
-	notes := []sdui.Node{sdui.MutedText("Note"), note}
-	if t.Note == "" {
-		start := sdui.Seq(sdui.Action{Do: sdui.DoSet, State: stateNoting, Value: true}, sdui.Action{Do: sdui.DoFocus, Target: noteField})
-		add := onTap(sdui.WithVariant(sdui.Button("noteOpen", "Add a note", "plus"), sdui.VariantGhost), start)
-		notes = []sdui.Node{sdui.MutedText("Note"), showIf(add, "!"+stateNoting), showIf(note, stateNoting)}
 	}
 	return sdui.WithGap(sdui.VStack(
 		sdui.HStack(sdui.MutedText("Status"), status),
 		sdui.HStack(sdui.MutedText("Priority"), sdui.WithPlain(sdui.WithShortcut(sdui.Select(fieldPriority, options(priorities, priorityText), t.Priority), "p"))),
 		sdui.HStack(sdui.MutedText("Tags"), sdui.WithPlain(sdui.WithFieldLabel(sdui.TextField(tagsField, strings.Join(t.Tags, ", "), "Tags — comma-separated words"), "Tags"))),
-		sdui.HStack(notes...),
 	), rowGap)
 }
 
+// Keep Note outside the task edit form. Only the note can wait offline.
+func taskNote(t *Task) sdui.Node {
+	note := sdui.WithPlain(sdui.WithLines(sdui.WithFieldLabel(sdui.TextField(noteField, t.Note, "Note — progress or result, from you or an agent"), "Note"), noteLines))
+	note = sdui.WithOn(sdui.WithAutosave(sdui.Form("noting", note)), sdui.OnSubmit, taskEvent(actNote, "Note", t, nil, fieldNote))
+	notes := []sdui.Node{sdui.MutedText("Note"), note}
+	if t.Note == "" {
+		start := sdui.Seq(sdui.Action{Do: sdui.DoSet, State: stateNoting, Value: true}, sdui.Action{Do: sdui.DoFocus, Target: noteField})
+		add := onTap(sdui.WithVariant(sdui.Button("noteOpen", "Add a note", "plus"), sdui.VariantGhost), start)
+		shown := stateNoting + " || !empty(field('" + noteField + "'))"
+		notes = []sdui.Node{sdui.MutedText("Note"), showIf(add, "!("+shown+")"), showIf(note, shown)}
+	}
+	return sdui.HStack(notes...)
+}
+
 func description(t *Task, d detail) []sdui.Node {
-	field := whenPointer(sdui.HStack(sdui.MutedText("Description"), sdui.WithLines(sdui.WithFieldLabel(sdui.TextField(descriptionField, t.Description, "Description — markdown"), "Description"), formLines)))
+	// Keep the editor at the same position when the first save adds the preview.
+	header := sdui.HStack(sdui.MutedText("Description"), sdui.Spacer())
+	field := whenPointer(sdui.WithLines(sdui.WithFieldLabel(sdui.TextField(descriptionField, t.Description, "Description — markdown"), "Description"), formLines))
 	if t.Description == "" {
-		return []sdui.Node{field}
+		return []sdui.Node{whenPointer(header), field}
 	}
 	toggle := func(id, label, shown string) sdui.Node {
 		steps := []sdui.Action{{Do: sdui.DoToggle, State: stateEditing}}
@@ -157,11 +132,9 @@ func description(t *Task, d detail) []sdui.Node {
 		return whenPointer(showIf(onTap(sdui.WithShortcut(sdui.WithVariant(sdui.Button(id, label, "pencil"), sdui.VariantGhost), "e"), sdui.Seq(steps...)), shown))
 	}
 	html := describe(t.Description, d.linked, d.cards)
-	doc := withOn(sdui.Document("doc", sdui.DocumentProps{HTML: html, Rev: descriptionRev(html), Size: sdui.SizeFit}), sdui.OnSelect, sdui.Event(actOpenDoc))
-	return []sdui.Node{
-		sdui.HStack(sdui.MutedText("Description"), sdui.Spacer(), toggle("describe", "Edit", "!"+stateEditing), toggle("described", "Done editing", stateEditing)),
-		showIf(doc, "!"+stateEditing), showIf(field, stateEditing),
-	}
+	doc := sdui.WithOn(sdui.Document("doc", sdui.DocumentProps{HTML: html, Rev: descriptionRev(html), Size: sdui.SizeFit}), sdui.OnSelect, sdui.Event(actOpenDoc))
+	header.Children = append(header.Children, toggle("describe", "Edit", "!"+stateEditing), toggle("described", "Done editing", stateEditing))
+	return []sdui.Node{header, showIf(field, stateEditing), showIf(doc, "!"+stateEditing)}
 }
 
 func counted(title string, n int) string {
@@ -188,18 +161,18 @@ func linksView(t *Task, d detail) []sdui.Node {
 	add := whenPointer(onTap(sdui.WithVariant(sdui.Button("linkOpen", "Link", "plus"), sdui.VariantGhost), open))
 	out := []sdui.Node{sdui.HStack(sdui.MutedText(counted("Links", len(items)+len(pages)+len(sessions))), sdui.Spacer(), add)}
 	if len(items) > 0 {
-		list := withOn(sdui.List("links", items, ""), sdui.OnSelect, sdui.Push(routeTask, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label")))
-		out = append(out, withOn(list, sdui.OnMenu, taskEvent(actUnlink, "Remove link", t, map[string]any{"link": sdui.X("item.id")})))
+		list := sdui.WithOn(sdui.List("links", items, ""), sdui.OnSelect, sdui.Push(routeTask, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label")))
+		out = append(out, sdui.WithOn(list, sdui.OnMenu, taskEvent(actUnlink, "Remove link", t, map[string]any{"link": sdui.X("item.id")})))
 	}
 	if len(pages) > 0 {
-		out = append(out, withOn(sdui.List("pages", pages, ""), sdui.OnSelect, sdui.Push("wiki.page", map[string]any{"page": sdui.X("item.id")}, sdui.X("item.label"))))
+		out = append(out, sdui.WithOn(sdui.List("pages", pages, ""), sdui.OnSelect, sdui.Push("wiki.page", map[string]any{"page": sdui.X("item.id")}, sdui.X("item.label"))))
 	}
 	if len(sessions) > 0 {
-		out = append(out, withOn(sdui.List("sessions", sessions, ""), sdui.OnSelect, taskEvent(actOpenSession, "Open session", t, map[string]any{"session": sdui.X("item.id")})))
+		out = append(out, sdui.WithOn(sdui.List("sessions", sessions, ""), sdui.OnSelect, taskEvent(actOpenSession, "Open session", t, map[string]any{"session": sdui.X("item.id")})))
 	}
 	form := sdui.Form("link-form", sdui.WithFieldLabel(sdui.TextField(linkField, "", "Link a task — blocks #3, blocked by #5, relates #7"), "Link"))
 	submit := sdui.Seq(taskEvent(actLink, "Link", t, nil), sdui.Action{Do: sdui.DoSet, State: stateLinking, Value: false})
-	view := sdui.VStack(append(out, whenPointer(showIf(withOn(form, sdui.OnSubmit, submit), stateLinking)))...)
+	view := sdui.VStack(append(out, whenPointer(showIf(sdui.WithOn(form, sdui.OnSubmit, submit), stateLinking)))...)
 	if len(items)+len(pages)+len(sessions) == 0 {
 		view = whenPointer(view)
 	}
@@ -217,8 +190,8 @@ func cardsView(t *Task, cards []factoryapi.CardRef) []sdui.Node {
 			at[c.ID] = c.At
 		}
 	}
-	list := withOn(sdui.List("cards", items, "").WithFocus("none"), sdui.OnSelect, taskEvent(actOpenCard, "Open card", t, map[string]any{"card": sdui.X("item.id")}))
-	return []sdui.Node{sdui.VStack(sdui.MutedText(counted("Cards", len(items))), withOn(list, sdui.OnMenu, taskEvent(actDetach, "Detach", t, map[string]any{"card": sdui.X("item.id"), "at": at})))}
+	list := sdui.WithOn(sdui.List("cards", items, "").WithFocus("none"), sdui.OnSelect, taskEvent(actOpenCard, "Open card", t, map[string]any{"card": sdui.X("item.id")}))
+	return []sdui.Node{sdui.VStack(sdui.MutedText(counted("Cards", len(items))), sdui.WithOn(list, sdui.OnMenu, taskEvent(actDetach, "Detach", t, map[string]any{"card": sdui.X("item.id"), "at": at})))}
 }
 
 func attachmentsView(t *Task) []sdui.Node {
@@ -244,14 +217,14 @@ func attachmentsView(t *Task) []sdui.Node {
 		{opensURL, sdui.Action{Do: sdui.DoOpenURL, Value: sdui.X("item.id")}},
 	} {
 		if items := kinds[list.opens]; len(items) > 0 {
-			node := withOn(sdui.List("attachments-"+list.opens, items, ""), sdui.OnSelect, list.open)
-			out = append(out, withOn(node, sdui.OnMenu, taskEvent(actDetach, "Remove attachment", t, map[string]any{"ref": sdui.X("item.id")})))
+			node := sdui.WithOn(sdui.List("attachments-"+list.opens, items, ""), sdui.OnSelect, list.open)
+			out = append(out, sdui.WithOn(node, sdui.OnMenu, taskEvent(actDetach, "Remove attachment", t, map[string]any{"ref": sdui.X("item.id")})))
 		}
 	}
 	drop := sdui.Event(actDrop)
 	drop.Offline = sdui.OfflineRefuse
-	field := withOn(sdui.WithDrop(sdui.WithFieldLabel(sdui.TextField(attachField, "", "Drop files, paste a link, or @ a file"), "Attachment")), sdui.OnDrop, drop)
-	form := withOn(sdui.Form("attach-form", field), sdui.OnSubmit, taskEvent(actAttach, "Attach", t, nil))
+	field := sdui.WithOn(sdui.WithDrop(sdui.WithFieldLabel(sdui.TextField(attachField, "", "Drop files, paste a link, or @ a file"), "Attachment")), sdui.OnDrop, drop)
+	form := sdui.WithOn(sdui.Form("attach-form", field), sdui.OnSubmit, taskEvent(actAttach, "Attach", t, nil))
 	view := sdui.WithGap(sdui.VStack(append(out, whenPointer(form))...), titleGap)
 	if len(t.Attachments) == 0 {
 		view = whenPointer(view)
@@ -283,6 +256,6 @@ func emptyView(home bool) sdui.Node {
 		text = homeEmptyText
 	}
 	empty := sdui.EmptyState(text, sdui.EmptyProps{Title: "Nothing in the backlog", Icon: "checklist", Center: true})
-	empty.Children = []sdui.Node{withOn(form, sdui.OnSubmit, addEvent()), lifecycle()}
+	empty.Children = []sdui.Node{sdui.WithOn(form, sdui.OnSubmit, addEvent()), lifecycle()}
 	return sdui.Scroll(sdui.VStack(empty))
 }

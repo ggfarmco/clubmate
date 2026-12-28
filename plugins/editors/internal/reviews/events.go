@@ -89,7 +89,7 @@ func (s *Service) Gone(instance string) {
 
 func (s *Service) SendAsked(id string) {
 	s.events.add(func() {
-		go func() { logError("review send", s.sends.open(context.Background(), id)) }()
+		go func() { logError("review send", s.sends.open(context.Background(), id, contract.TargetLocal)) }()
 	})
 }
 

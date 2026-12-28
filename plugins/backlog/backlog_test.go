@@ -1,6 +1,8 @@
 package main_test
 
 import (
+	"encoding/json"
+	"strconv"
 	"testing"
 	"time"
 
@@ -135,19 +137,7 @@ func TestTasksAndClaimsSurviveAPluginRestart(t *testing.T) {
 	for _, id := range []int{claimed.ID, done.ID} {
 		before[id] = kept(e.must(e.user("backlog.get", map[string]any{"id": id})))
 	}
-	pid := backlogPID(e)
-	require.NotZero(t, pid)
-
-	require.NoError(t, e.h.Sup.Restart("backlog"))
-
-	testutil.Eventually(t, func() bool {
-		now := backlogPID(e)
-		if now == 0 || now == pid {
-			return false
-		}
-		_, err := e.user("backlog.get", map[string]any{"id": claimed.ID})
-		return err == nil
-	}, 15*time.Second)
+	restartBacklog(t, e, claimed.ID)
 	for id, want := range before {
 		assert.Equal(t, want, kept(e.must(e.user("backlog.get", map[string]any{"id": id}))))
 	}
@@ -177,4 +167,53 @@ func TestUserActionsRefuseASessionOfThisCore(t *testing.T) {
 	assert.Contains(t, press("agt_live").Message, `"add" is the user's`)
 
 	assert.True(t, press("agt_of_another_core").OK)
+}
+
+func TestTouchTaskNoteReplay(t *testing.T) {
+	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest))
+	tk := e.add("Offline note", nil)
+	params := sdui.Params{"id": strconv.Itoa(tk.ID)}
+	client := e.h.ScreenClient(t)
+	client.Env = sdui.Env{Idiom: "phone", Width: "compact", Input: "touch"}
+	sc, err := client.Open(t.Context(), e.p, "backlog.task", params)
+	require.NoError(t, err)
+	var submit sdui.Action
+	sc.Look(func(w *testutil.ScreenWindow) {
+		form, _ := w.Node("noting")
+		submit = form.On[sdui.OnSubmit]
+	})
+	require.Equal(t, sdui.OfflineQueue, submit.Offline)
+	args := submit.Value.(map[string]any)
+	args["note"] = "offline"
+	raw, err := json.Marshal(args)
+	require.NoError(t, err)
+	act := contract.ScreenAct{Workspace: e.p, Route: "backlog.task", Params: params, Node: "noting", Action: "note", Seen: args["seen"].(string), Value: raw, RequestID: "rq_0000000000000065"}
+	send := func(want string) {
+		t.Helper()
+		var reply contract.ScreenActed
+		require.NoError(t, client.Call(t.Context(), "ui.act", act, &reply))
+		require.True(t, reply.OK, reply.Message)
+		require.Equal(t, want, e.must(e.user("backlog.get", map[string]any{"id": tk.ID})).Note)
+	}
+	send("offline")
+	e.must(e.user("backlog.update", map[string]any{"id": tk.ID, "note": "newer"}))
+	restartBacklog(t, e, tk.ID)
+	send("newer")
+}
+
+func restartBacklog(t *testing.T, e env, id int) {
+	t.Helper()
+	pid := backlogPID(e)
+	require.NotZero(t, pid)
+
+	require.NoError(t, e.h.Sup.Restart("backlog"))
+
+	testutil.Eventually(t, func() bool {
+		now := backlogPID(e)
+		if now == 0 || now == pid {
+			return false
+		}
+		_, err := e.user("backlog.get", map[string]any{"id": id})
+		return err == nil
+	}, 15*time.Second)
 }

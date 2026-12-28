@@ -67,19 +67,23 @@ var (
 )
 
 type Event struct {
-	Op      string `json:"op"`
-	Q       string `json:"q,omitempty"`
-	Value   string `json:"value,omitempty"`
-	Text    string `json:"text,omitempty"`
-	B       string `json:"b,omitempty"`
-	Quote   string `json:"quote,omitempty"`
-	Session string `json:"session,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Fig     string `json:"fig,omitempty"`
-	Message string `json:"message,omitempty"`
-	X       string `json:"x,omitempty"`
-	Add     bool   `json:"add,omitempty"`
-	Card    bool   `json:"card,omitempty"`
+	// Key comes from the authenticated action envelope, never the editable value.
+	Key      string `json:"-"`
+	Device   string `json:"-"`
+	Op       string `json:"op"`
+	Q        string `json:"q,omitempty"`
+	Value    string `json:"value,omitempty"`
+	Text     string `json:"text,omitempty"`
+	B        string `json:"b,omitempty"`
+	Quote    string `json:"quote,omitempty"`
+	Session  string `json:"session,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Fig      string `json:"fig,omitempty"`
+	Message  string `json:"message,omitempty"`
+	X        string `json:"x,omitempty"`
+	Previous string `json:"previous,omitempty"`
+	Add      bool   `json:"add,omitempty"`
+	Card     bool   `json:"card,omitempty"`
 }
 
 type Answer struct {
@@ -110,11 +114,13 @@ type Payload struct {
 }
 
 type Picked struct {
+	ID      string `json:"id,omitempty"`
 	Request string `json:"request"`
 	Event   Event  `json:"event"`
 }
 
 type Closed struct {
+	ID        string    `json:"id,omitempty"`
 	Request   string    `json:"request"`
 	State     string    `json:"state"`
 	Prompt    string    `json:"prompt,omitempty"`
@@ -126,6 +132,8 @@ type Closed struct {
 }
 
 type State struct {
+	AnswerID  string
+	Applied   map[string]bool
 	Request   string
 	Title     string
 	Path      string
@@ -155,6 +163,7 @@ type State struct {
 
 func (d *State) Clone() *State {
 	c := *d
+	c.Applied = nil // receipts belong only to the locked log projection
 	c.Answers = maps.Clone(d.Answers)
 	c.Comments = slices.Clone(d.Comments)
 	c.Mermaid = maps.Clone(d.Mermaid)
@@ -241,6 +250,36 @@ func (d *State) Notes() int {
 
 func (d *State) Remarks() int {
 	return len(slices.DeleteFunc(slices.Clone(d.Doc.Blocks), func(b docrender.AskBlock) bool { return b.Kind != BlockRemark }))
+}
+
+// PrepareEdit runs after receipt lookup under the session lock. An empty
+// starting field means an independent addition. Store the resolved operation
+// so log replay never has to guess what was on screen.
+func (d *State) PrepareEdit(ev *Event) error {
+	var current string
+	switch ev.Op {
+	case OpComment:
+		for _, c := range d.Comments {
+			if c.Block == ev.B {
+				current = c.Text
+				break
+			}
+		}
+	case OpNote:
+		current = d.Answers[ev.Q].Note
+	case OpDocNote:
+		current = d.DocNote
+	default:
+		return nil
+	}
+	if !ev.Add && ev.Previous != current {
+		if ev.Previous != "" || strings.TrimSpace(ev.Text) == "" {
+			return errors.New("this note changed on another device. Reopen it before editing")
+		}
+		ev.Add = true
+	}
+	ev.Previous = ""
+	return nil
 }
 
 func (d *State) Check(ev Event) error {
@@ -348,7 +387,7 @@ func (d *State) changeComment(ev Event) error {
 			return nil
 		}
 		d.NextNote++
-		d.Comments = append(slices.Clone(d.Comments), Comment{ID: CommentPrefix + strconv.Itoa(d.NextNote), Block: ev.B, Text: strings.TrimSpace(ev.Text)})
+		d.Comments = append(slices.Clone(d.Comments), Comment{ID: cmp.Or(ev.Key, CommentPrefix+strconv.Itoa(d.NextNote)), Block: ev.B, Text: strings.TrimSpace(ev.Text)})
 		d.Rev++
 		return nil
 	}

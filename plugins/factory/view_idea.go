@@ -1,11 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"slices"
+	"maps"
+	"reflect"
+	"strings"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
@@ -13,60 +14,94 @@ import (
 )
 
 const (
-	actionTalk      = "talk"
-	actionAdd       = "add"
-	actionCancel    = "cancel"
-	actionIdeaBoard = "ideaBoard"
+	actionTalk   = "talk"
+	actionAdd    = "add"
+	actionCancel = "cancel"
+
+	fieldText  = "text"
+	fieldBoard = "board"
+	fieldBase  = "base/"
+	fieldTyped = "typed/"
 )
 
 var errBoardNotOffered = errors.New("the board of this form changed or takes no cards here now: pick a board, then send again")
 
-func (a *app) ideaView(ctx context.Context, ws, id string, mac bool) sdui.Node {
-	form := a.ideaForm(ws, id, mac)
-	if !mac {
-		return pageKeys(id, ideaActions(), sdui.VStack(sdui.Header(nameNewCard, sdui.HeaderProps{Icon: "plus", Large: true}), form))
+func (a *app) ideaScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
+		return sdui.Screen{}, err
 	}
-	if form.Props == nil {
-		form.Props = map[string]any{}
-	}
-	form.Props["sheet"] = true
-	page, _ := a.back(ws, id)
-	under := a.withPlaces(ws, page, a.pageTreeFor(ctx, ws, page, true))
-	if under.Type == "keys" && len(under.Children) == 1 {
-		under = under.Children[0]
-	}
-	if under.Type != "stack" || under.Props["direction"] == "horizontal" {
-		under = sdui.VStack(under)
-	}
-	under.Children = append(slices.Clone(under.Children), form)
-	page = id + "/" + keysNode
-	return sdui.WithKeyEntries(sdui.WithHints(sdui.Keys(page, nil, under), actionHints(ideaActions())), keyEntries(ideaActions()), true)
+	a.warmIdea(r.WorkspaceID)
+	return sdui.Screen{Tree: a.ideaTree(r.WorkspaceID, r.Params[paramBoard]), Meta: sdui.ScreenMeta{Title: nameNewCard}}, nil
 }
 
-func (a *app) ideaForm(ws, id string, mac bool) sdui.Node {
-	var children []sdui.Node
-	if mac {
-		children = append(children, sdui.TitleText(nameNewCard))
-	}
-	b, f, ok := a.ideaPick(ws, a.form(ws, id))
+// ideaTree is the form of a new card. What the person picks and types stays in the client until it is sent.
+func (a *app) ideaTree(ws, asked string) sdui.Node {
+	boards := a.offeredBoards(ws)
+	children := []sdui.Node{forInput(sdui.Header(nameNewCard, sdui.HeaderProps{Icon: "plus", Large: true}), "touch"), forInput(sdui.TitleText(nameNewCard), "pointer")}
+	first, ok := formBoard(asked, boards)
 	if !ok {
-		return sdui.Form(id+"/form", append(children, sdui.Empty(a.noBoardText(ws)))...)
+		return pageKeys(pageIdea, ideaActions(), sdui.Form(pageIdea+"/form", append(children, sdui.Empty(a.noBoardText(ws)))...))
 	}
-	children = append(children, sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should the team do?"), 6))
-	if boards := a.offeredBoards(ws); len(boards) > 1 {
+	children = append(children, sdui.WithLines(sdui.TextField(fieldText, "", "What should the team do?"), 6))
+	picks := len(boards) > 1 || asked != "" && first.ID != asked
+	if picks {
 		options := make([]sdui.Option, 0, len(boards))
 		for _, b := range boards {
 			options = append(options, sdui.Option{Value: b.ID, Label: b.Title})
 		}
-		children = append(children, labeled("Board", sdui.WithAction(sdui.Select(id+"/form/board", options, b.ID), actionIdeaBoard)))
+		children = append(children, labeled("Board", sdui.Select(fieldBoard, options, first.ID)))
 	}
-	if field, show := a.cardField(ws, id, b); show || f.Branch != (branchPick{}) {
-		field.typed = actionBranch
-		children = append(children, field.row(f.Branch))
+	for _, b := range boards {
+		row, show := a.ideaBranch(ws, b)
+		if !show || !picks && b.ID != first.ID {
+			continue
+		}
+		if picks {
+			row.ShowIf = fieldIs(fieldBoard, b.ID)
+		}
+		children = append(children, row)
 	}
-	talk := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/form/talk", "Talk to Analyst", "bubble.left"), actionTalk))
-	add := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/add", "Add card", ""), actionAdd), sdui.VariantPrimary), keySend))
-	return sdui.WithNeedsAny(sdui.Form(id+"/form", append(children, sdui.HStack(talk, add))...), []string{id + "/form/text"})
+	talk := sdui.WithForm(sdui.WithAction(sdui.Button(pageIdea+"/talk", "Talk to Analyst", "bubble.left"), actionTalk))
+	add := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(pageIdea+"/add", "Add card", ""), actionAdd), sdui.VariantPrimary), keySend))
+	form := sdui.WithNeedsAny(sdui.Form(pageIdea+"/form", append(children, sdui.HStack(talk, add))...), []string{fieldText})
+	return pageKeys(pageIdea, ideaActions(), form)
+}
+
+func fieldIs(field, value string) sdui.Expr {
+	return sdui.Expr("field('" + field + "') == '" + value + "'")
+}
+
+func (a *app) ideaBranch(ws string, b Board) (sdui.Node, bool) {
+	rows, show := a.branchRows(ws, b)
+	pick := branchField{id: fieldBase + b.ID, board: baseOf(b), quiet: true, rows: rows}
+	return pick.localRow(branchPick{}, fieldTyped+b.ID), show
+}
+
+// warmIdea reads the branches of the boards beside the draw, and draws the form again when they changed.
+func (a *app) warmIdea(ws string) {
+	if a.exec == nil || a.ui == nil || a.uiHost == nil {
+		return
+	}
+	a.ui.warms.Go(ws, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+		defer cancel()
+		was, read := a.branchLists(ws), map[string]bool{}
+		for _, b := range a.offeredBoards(ws) {
+			if !read[b.Repo] {
+				read[b.Repo] = true
+				a.warmBranches(ctx, ws, b.Repo)
+			}
+		}
+		if !reflect.DeepEqual(was, a.branchLists(ws)) {
+			logUI("draw "+screenIdea, a.uiHost.Invalidate(ctx, ws, screenIdea, nil))
+		}
+	})
+}
+
+func (a *app) branchLists(ws string) map[string]BranchList {
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	return maps.Clone(a.ui.pages(ws).branches)
 }
 
 func (a *app) noBoardText(ws string) string {
@@ -76,140 +111,54 @@ func (a *app) noBoardText(ws string) string {
 	return "Make a board first: New board in the list of boards."
 }
 
-func (a *app) openIdea(ws, from string) {
-	if from == pageIdea {
-		return
+// ideaTarget is the board that the form names. It never falls to another board than the person saw.
+func (a *app) ideaTarget(ws, sent, asked string) (Board, error) {
+	boards := a.offeredBoards(ws)
+	if len(a.store.boards(ws)) == 0 {
+		return Board{}, errNoBoard
 	}
-	open := liveBoard(a.pageBoard(ws, from))
-	if f := a.form(ws, pageIdea); f.Kind == pageIdea && f.Open == open {
-		return
+	want := cmp.Or(sent, asked)
+	if want == "" && len(boards) == 1 {
+		return boards[0], nil
 	}
-	a.setForm(ws, pageIdea, pageForm{Kind: pageIdea, Open: open})
+	if i := boardIndex(boards, want); i >= 0 {
+		return boards[i], nil
+	}
+	return Board{}, errBoardNotOffered
 }
 
-func (a *app) pinIdea(ws, id string) (Board, bool) {
-	was := a.form(ws, id)
-	b, f, ok := a.ideaPick(ws, was)
-	if !ok || was.Board == b.ID || a.seat == "" && !a.dialogOpen(ws) {
-		return b, ok
+func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	ctx, ws := withAction(ctx), ev.WorkspaceID
+	if err := a.ensureScreens(ctx, ws); err != nil {
+		return sdui.Result{}, err
 	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	if forms := a.here(ws).forms; forms[id].Board == was.Board {
-		forms[id] = f
+	fields := fieldsValue(ev.Value)
+	b, err := a.ideaTarget(ws, fields[fieldBoard], ev.Params[paramBoard])
+	if err != nil {
+		return sdui.Result{}, err
 	}
-	return b, true
-}
-
-func (a *app) frontPage(ws string) string {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	return a.here(ws).front
-}
-
-func (a *app) dialogOpen(ws string) bool {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	return a.here(ws).hist.index(pageIdea) >= 0
-}
-
-func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
-	ws := ev.WorkspaceID
-	action := ev.Action
-	if action == actionKey {
-		combo, err := stringValue(ev.Value)
-		if err != nil {
-			return nil, err
-		}
-		if combo != "esc" {
-			return nil, nil
-		}
-		action = actionCancel
+	base := fields[fieldBase+b.ID]
+	if base == anotherBranch {
+		base = fields[fieldTyped+b.ID]
 	}
-	f := a.form(ws, id)
-	switch action {
-	case actionCancel:
-		if mac && !a.dialogOpen(ws) {
-			return nil, nil
-		}
-		a.setForm(ws, id, pageForm{})
-		if !mac {
-			return a.show(ctx, ws, pageNeeds, false)
-		}
-		page, _ := a.back(ws, id)
-		if _, err := a.goBack(ctx, ws, id); err != nil {
-			return nil, err
-		}
-		return nil, a.focusKeys(ctx, ws, page)
-	case actionIdeaBoard:
-		board, err := stringValue(ev.Value)
-		if err != nil {
-			return nil, err
-		}
-		if boardIndex(a.offeredBoards(ws), board) < 0 {
-			return nil, errBoardNotOffered
-		}
-		if _, f, _ = a.ideaPick(ws, f); f.Board != board {
-			was, _ := a.store.board(ws, f.Board)
-			b, _ := a.store.board(ws, board)
-			f.Board, f.Branch = board, f.Branch.carried(was, b)
-		}
-		a.setForm(ws, id, f)
-		return nil, a.store.noteBoard(ctx, ws, board, func() bool { return true })
-	case actionBranch:
-		value, err := choiceValue(ev.Value)
-		if err != nil {
-			return nil, err
-		}
-		b, f, ok := a.ideaPick(ws, f)
-		if !ok {
-			return nil, errNoBoard
-		}
-		field, _ := a.cardField(ws, id, b)
-		return nil, a.pickBranch(ctx, ws, id, f, field, value, mac)
-	case actionTalk, actionAdd:
-		fields := fieldsValue(ev.Value)
-		b, f, ok := a.ideaPick(ws, f)
-		if !ok {
-			return nil, errNoBoard
-		}
-		if sent := fields[id+"/form/board"]; sent != "" && sent != b.ID {
-			boards := a.offeredBoards(ws)
-			i := boardIndex(boards, sent)
-			if i < 0 {
-				return nil, errBoardNotOffered
-			}
-			f.Board, f.Branch, b = sent, f.Branch.carried(b, boards[i]), boards[i]
-		}
-		field, _ := a.cardField(ws, id, b)
-		was := f.Branch.Typing
-		f.Branch = field.read(f.Branch, fields)
-		if f.Branch.Typing && !was {
-			return nil, a.pickBranch(ctx, ws, id, f, field, anotherBranch, mac)
-		}
-		out, err := a.run(ctx, ev, cmdid.FactoryIdea, ideaArgs{Text: fields[id+"/form/text"], Board: b.ID, Talk: action == actionTalk, Base: f.Branch.Value})
-		if err != nil {
-			return nil, a.refuseBranch(ctx, ws, id, f, field, err, mac)
-		}
-		a.setForm(ws, id, pageForm{})
-		c, ok := out.(Card)
-		if !ok {
-			return nil, nil
-		}
-		shown, err := a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
-		if err != nil || action != actionTalk {
-			return shown, err
-		}
-		cl, ok := a.store.claim(ws, c.ID)
-		if !ok || cl.Run == "" {
-			return shown, nil
-		}
-		opened, err := a.exec.OpenSession(ctx, cl.Run, !mac)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "factory: open the Analyst of card %s: %v\n", c.ID, err)
-			return shown, nil
-		}
-		return opened, nil
+	out, err := a.run(ctx, ev, cmdid.FactoryIdea, ideaArgs{Text: fields[fieldText], Board: b.ID, Talk: ev.Action == actionTalk, Base: strings.TrimSpace(base)})
+	if bad, ok := errors.AsType[baseError](err); ok {
+		return sdui.Result{}, errors.New(bad.words())
 	}
-	return nil, fmt.Errorf("unknown action %q", ev.Action)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	c, ok := out.(Card)
+	if !ok {
+		return sdui.Result{}, nil
+	}
+	if cl, ok := a.store.claim(ws, c.ID); ok && ev.Action == actionTalk && cl.Run != "" {
+		nav, err := a.sessionOf(cl.Run)
+		if err == nil {
+			return sdui.Result{Nav: &sdui.Nav{Replace: nav.Push}}, nil
+		}
+		logUI("open the Analyst of card "+c.ID, err)
+	}
+	at, _ := a.routeOf(ws, a.cardTarget(ws, c.ID))
+	return sdui.Result{Nav: navInstead(at)}, nil
 }

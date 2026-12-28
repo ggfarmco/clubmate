@@ -357,11 +357,9 @@ func (f *fixture) workspace(t *testing.T, repo string) string {
 
 func (f *fixture) subscribe(t *testing.T, workspace string) {
 	t.Helper()
-	var out struct {
-		Subscription string `json:"subscription"`
-	}
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": workspace}, &out))
-	f.subs[workspace] = out.Subscription
+	_, err := f.h.ScreenClient(t).Open(t.Context(), workspace, "agents.list", nil)
+	require.NoError(t, err)
+	f.subs[workspace] = workspace
 }
 
 func (f *fixture) run(t *testing.T, workspace, command string, args, out any) error {
@@ -376,7 +374,15 @@ func (f *fixture) runAs(t *testing.T, workspace, caller, command string, args, o
 
 func (f *fixture) answerPermission(t *testing.T, workspace, session, request string) {
 	t.Helper()
-	f.h.Event(t, workspace, "agents.main", session+"/permission/"+request, "permission", map[string]any{"request": request, "option": "allow"})
+	f.pickPermission(t, workspace, session, request, "allow")
+}
+func (f *fixture) pickPermission(t *testing.T, workspace, session, request, option string) {
+	t.Helper()
+	chat := f.openChat(t, workspace, session)
+	node := session + "/permission/" + request
+	chat.Wait(t, showsID(node))
+	got := act(t, chat, node, "permission", map[string]string{"session": session, "request": request, "option": option})
+	require.True(t, got.OK, got.Message)
 }
 
 func (f *fixture) newSession(t *testing.T, workspace string) string {

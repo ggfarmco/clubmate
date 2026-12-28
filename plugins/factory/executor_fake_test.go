@@ -15,29 +15,30 @@ import (
 )
 
 type fakeExecutor struct {
-	mu        sync.Mutex
-	Starts    []StepStart
-	Delivers  []Delivery
-	Reopens   []string
-	OnReopen  func()
-	OnDeliver func()
-	OpenErr   error
-	Answers   []fakeAnswer
-	Lands     []string
-	LandMore  []string
-	Needs     map[string][]Need
-	NeedSets  int
-	StartErr  error
-	Stops     []string
-	StopErr   error
-	Caps      map[string]CapacityState
-	Rts       []RuntimeInfo
-	RtsCold   bool
-	Opens     []string
-	Links     map[string]Link
-	Diffs     map[string]DiffStat
-	Callers   map[string]string
-	Tells     []string
+	mu         sync.Mutex
+	Starts     []StepStart
+	Delivers   []Delivery
+	Reopens    []string
+	OnReopen   func()
+	OnDeliver  func()
+	DeliverErr error
+	OpenErr    error
+	Answers    []fakeAnswer
+	Lands      []string
+	LandMore   []string
+	Needs      map[string][]Need
+	NeedSets   int
+	StartErr   error
+	Stops      []string
+	StopErr    error
+	Caps       map[string]CapacityState
+	Rts        []RuntimeInfo
+	RtsCold    bool
+	Opens      []string
+	Links      map[string]Link
+	Diffs      map[string]DiffStat
+	Callers    map[string]string
+	Tells      []string
 
 	Turns     map[string]int
 	TurnsOver map[string]bool
@@ -225,7 +226,9 @@ func (f *fakeExecutor) Deliver(_ context.Context, d Delivery) error {
 	if then != nil {
 		then()
 	}
-	return nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.DeliverErr
 }
 
 func (f *fakeExecutor) Reopen(_ context.Context, run string) error {

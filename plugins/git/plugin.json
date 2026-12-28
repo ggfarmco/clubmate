@@ -9,7 +9,7 @@
     "commands": [
       {
         "id": "git.worktrees",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "readOnly": true,
         "title": "List worktrees",
         "hidden": true,
@@ -18,7 +18,7 @@
       },
       {
         "id": "git.worktree-switch",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Switch worktree",
         "hidden": true,
         "agent": true,
@@ -33,7 +33,7 @@
       },
       {
         "id": "git.branches",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "List branches",
         "hidden": true,
         "agent": false,
@@ -41,7 +41,7 @@
       },
       {
         "id": "git.branch-switch",
-        "right": "land",
+        "right": "land", "needs": ["local"],
         "title": "Switch branch",
         "hidden": true,
         "agent": false,
@@ -58,7 +58,7 @@
       },
       {
         "id": "git.worktree-new",
-        "right": "agent.prompt",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "New worktree",
         "hidden": true,
         "agent": true,
@@ -79,7 +79,7 @@
       },
       {
         "id": "git.repo-facts",
-        "right": "owner", "repeat": "safe",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Repo facts",
         "hidden": true,
         "agent": false,
@@ -94,7 +94,7 @@
       },
       {
         "id": "git.repos-in",
-        "right": "owner", "repeat": "safe",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Repos in a folder",
         "hidden": true,
         "agent": false,
@@ -110,7 +110,7 @@
       },
       {
         "id": "git.clone",
-        "right": "owner",
+        "right": "owner", "needs": ["local"],
         "title": "Clone repo",
         "hidden": true,
         "agent": false,
@@ -125,7 +125,7 @@
       },
       {
         "id": "git.worktree-index",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Worktree index",
         "hidden": true,
         "agent": false,
@@ -133,12 +133,12 @@
       },
       {
         "id": "git.worktree-state",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Worktree state",
         "hidden": true,
         "agent": false,
         "timeout": 60,
-        "description": "What removing these worktrees could lose, read with git status in each, at most 8 at a time. Runs nothing the repo's config names. Returns [{path, dirty, unpushed, ignored, secrets?, orphans, nested, tip, merged, landed, remote, locked?, lockWhy?, error?}] in the order of paths: dirty counts changed and untracked files, ignored the ignored files, secrets the secret-looking ignored files (.env, .env.*, *.pem, *.key, .npmrc, .netrc) not inside an ignored folder, relative to the worktree, unpushed the commits on no remote and not in the local default branch, orphans the commits on no ref, nested the initialised submodules and repos inside it, whose work the other numbers can't see, tip and merged are read now rather than from the index, remote whether a remote-tracking branch of that name exists, landed (only with proof) whether the change is in the default branch by ancestry or an exact git merge-tree, locked and lockWhy whether git holds it, error why a path has no numbers.",
+        "description": "What removing these worktrees could lose, read with git status in each, at most 8 at a time. Runs nothing the repo's config names. Returns [{path, dirty, changes?, unpushed, ignored, secrets?, orphans, nested, tip, merged, landed, remote, locked?, lockWhy?, error?}] in the order of paths: dirty counts changed and untracked files, changes fingerprints staged and local edits and secret files for removal, ignored the ignored files, secrets the secret-looking ignored files (.env, .env.*, *.pem, *.key, .npmrc, .netrc) not inside an ignored folder, relative to the worktree, unpushed the commits on no remote and not in the local default branch, orphans the commits on no ref, nested the initialised submodules and repos inside it, whose work the other numbers can't see, tip and merged are read now rather than from the index, remote whether a remote-tracking branch of that name exists, landed (only with proof) whether the change is in the default branch by ancestry or an exact git merge-tree, locked and lockWhy whether git holds it, error why a path has no numbers.",
         "args": {
           "properties": {
             "paths": {"type": "array", "items": {"type": "string"}, "description": "Worktree roots, as listed by git.worktree-index."},
@@ -149,7 +149,7 @@
       },
       {
         "id": "git.worktree-unpushed",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Worktrees with unpushed commits",
         "hidden": true,
         "agent": false,
@@ -158,7 +158,7 @@
       },
       {
         "id": "git.branch-delete",
-        "right": "land",
+        "right": "land", "needs": ["local"],
         "title": "Delete a local branch",
         "hidden": true,
         "agent": false,
@@ -175,7 +175,7 @@
       },
       {
         "id": "git.push-branch",
-        "right": "owner",
+        "right": "owner", "needs": ["local"],
         "title": "Push a card's branch",
         "hidden": true,
         "agent": false,
@@ -193,7 +193,7 @@
       },
       {
         "id": "git.worktree-op-status",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Worktree operation status",
         "hidden": true,
         "agent": true,
@@ -207,7 +207,7 @@
       },
       {
         "id": "git.worktree-sessions",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Worktree sessions",
         "hidden": true,
         "agent": false,
@@ -221,7 +221,7 @@
       },
       {
         "id": "git.worktree-remove-prompt",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"], "repeat": "safe",
         "title": "Worktree remove prompt",
         "hidden": true,
         "agent": false,
@@ -236,7 +236,7 @@
       },
       {
         "id": "git.land",
-        "right": "land",
+        "right": "land", "needs": ["local"],
         "title": "Land a change",
         "hidden": true,
         "agent": true,
@@ -255,7 +255,7 @@
       },
       {
         "id": "git.test",
-        "right": "agent.prompt",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Test a change before landing",
         "hidden": true,
         "agent": true,
@@ -288,7 +288,7 @@
       },
       {
         "id": "git.test-runs",
-        "right": "owner", "repeat": "safe",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Open test runs",
         "hidden": true,
         "scope": "app",
@@ -297,7 +297,7 @@
       },
       {
         "id": "git.test-state",
-        "right": "owner", "repeat": "safe",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Test state of a worktree",
         "hidden": true,
         "agent": false,
@@ -322,7 +322,7 @@
       },
       {
         "id": "git.gate-tree",
-        "right": "owner",
+        "right": "owner", "needs": ["local"],
         "title": "Gate worktree",
         "hidden": true,
         "agent": false,
@@ -342,7 +342,7 @@
       },
       {
         "id": "git.hooks-state",
-        "right": "owner", "repeat": "safe",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Hooks state",
         "hidden": true,
         "agent": false,
@@ -381,7 +381,7 @@
       },
       {
         "id": "git.worktree-base",
-        "right": "owner", "repeat": "safe",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Worktree base",
         "hidden": true,
         "agent": false,
@@ -396,7 +396,7 @@
       },
       {
         "id": "git.worktree-remove",
-        "right": "agent.prompt",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Remove worktree",
         "hidden": true,
         "agent": true,
@@ -410,6 +410,7 @@
             "force": {"type": "boolean", "description": "Passed to git.worktree.removing handlers: the editor stops the worktree's Neovim even with unsaved buffers, discarding their changes."},
             "discard": {"type": "boolean", "agentHidden": true, "description": "Only the agents plugin, for the user's tick on the Remove folder sheet: remove the worktree with its uncommitted changes. Anyone else gets an error."},
             "left": {"type": "boolean", "agentHidden": true, "description": "Only the agents plugin: repo has just left the workspace, so it is opened directly. Anyone else gets an error."},
+            "seenChanges": {"type": "string", "agentHidden": true, "description": "Fingerprint of changes at confirmation."},
             "seenDirty": {"type": "integer", "agentHidden": true, "description": "With discard or left: the changed and untracked files the user saw. More than these, or than seenSecrets or seenOrphans, or any submodule or repo inside it, before teardown keeps the worktree and fails the operation."},
             "seenSecrets": {"type": "integer", "agentHidden": true, "description": "The secret-looking ignored files the user saw: with discard or left, secrets on git.worktree-state; without, the ones git.worktree-remove-prompt listed, and only the app may pass it then. Other ignored files don't count."},
             "seenOrphans": {"type": "integer", "agentHidden": true, "description": "The commits on no ref the user saw; without discard or left only the app may pass it."}

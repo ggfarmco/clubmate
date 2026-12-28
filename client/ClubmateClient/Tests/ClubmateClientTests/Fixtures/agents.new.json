@@ -1,0 +1,79 @@
+{
+  "children": [
+    {
+      "id": "start",
+      "on": {
+        "submit": {
+          "action": "start",
+          "do": "event",
+          "offline": "queue",
+          "title": "New Session"
+        }
+      },
+      "props": {
+        "agent": "claude",
+        "agents": {
+          "/demo": [
+            {
+              "agent": "claude",
+              "label": "Claude",
+              "state": "ready",
+              "models": [],
+              "efforts": [],
+              "modes": [],
+              "default": "",
+              "word": "default",
+              "isDefault": true
+            },
+            {
+              "agent": "codex",
+              "label": "Codex",
+              "state": "not installed",
+              "models": [],
+              "efforts": [],
+              "modes": [],
+              "default": "",
+              "word": "install · about 400 MB",
+              "note": "Codex installs when you send, about 400 MB. It may ask you to sign in on your Mac."
+            }
+          ]
+        },
+        "attach": [
+          "file"
+        ],
+        "folders": [
+          "/demo"
+        ],
+        "placeholder": "Describe the task",
+        "places": {
+          "repos": [
+            {
+              "repo": "/demo",
+              "name": "008",
+              "label": "Worktrees",
+              "phoneLabel": "In"
+            }
+          ],
+          "worktrees": [
+            {
+              "path": "/demo",
+              "repo": "/demo",
+              "branch": "main",
+              "label": "main",
+              "word": "home",
+              "phoneWord": "home",
+              "current": true,
+              "listGroupKey": "0"
+            }
+          ],
+          "branches": [],
+          "more": {}
+        },
+        "root": "/demo"
+      },
+      "type": "composer"
+    }
+  ],
+  "id": "new",
+  "type": "form"
+}

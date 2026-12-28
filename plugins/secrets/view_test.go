@@ -13,18 +13,21 @@ import (
 
 const pastedValue = "ghp_dummyvalue1234567890"
 
-func (e *testEnv) ui(action, node string, value any) error {
+func (e *testEnv) press(act pluginsdk.ActionFunc, value any) error {
 	e.t.Helper()
 	raw, err := json.Marshal(value)
 	require.NoError(e.t, err)
-	_, err = e.p.uiEvent(e.t.Context(), pluginsdk.UIEvent{Slot: settingsSlot, NodeID: node, Action: action, Value: raw})
+	_, err = act(e.t.Context(), pluginsdk.UIEvent{Route: routeSettings, Value: raw})
 	return err
 }
 
 func (e *testEnv) tree() string {
-	e.h.mu.Lock()
-	defer e.h.mu.Unlock()
-	return string(e.h.trees["/"+settingsSlot])
+	e.t.Helper()
+	s, err := e.p.settingsScreen(e.t.Context(), pluginsdk.ScreenRequest{Route: routeSettings})
+	require.NoError(e.t, err)
+	raw, err := json.Marshal(s.Tree)
+	require.NoError(e.t, err)
+	return string(raw)
 }
 
 func (e *testEnv) shows(text string) {

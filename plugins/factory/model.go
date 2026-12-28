@@ -273,6 +273,7 @@ type Card struct {
 	held    *hold
 	council *council
 	ballot  *council
+	acts    acts
 
 	waitsOut, awaitedOut int
 }
@@ -547,7 +548,7 @@ func (c Card) clone() Card {
 		c.YesGone = &gone
 	}
 	c.SkipExperts = slices.Clone(c.SkipExperts)
-	c.council, c.ballot = c.council.clone(), c.ballot.clone()
+	c.council, c.ballot, c.acts = c.council.clone(), c.ballot.clone(), c.acts.clone()
 	c.Conditions = slices.Clone(c.Conditions)
 	c.Loops = maps.Clone(c.Loops)
 	c.Attachments = slices.Clone(c.Attachments)

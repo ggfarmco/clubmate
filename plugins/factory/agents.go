@@ -50,7 +50,7 @@ var (
 	errInstructionLen = fmt.Errorf("invalid_params: instructions are longer than %d characters", maxText)
 	errFallbacks      = errors.New(`invalid_params: fallbacks must be strings kind=address, each kind once; the kind is question or limit; the address is user:…, agent:<id> or model:<runtime>/<model> (limit: only model:<runtime>/<model>), or empty to clear the kind`)
 	errFallbackLimit  = errors.New("invalid_params: the limit fallback must be model:<runtime>/<model> on another runtime than the agent's, since a usage limit holds the whole runtime")
-	errFallbackLive   = errors.New("only the user changes the fallbacks of an agent that fills a role of a live board")
+	errFallbackLive   = errors.New("only the user changes the fallbacks of an agent that fills a role of a live board; an agent session asks them with factory_fallbacks_set")
 )
 
 var fallbackKinds = []string{fallbackQuestion, fallbackLimit}
@@ -654,6 +654,9 @@ func (s *store) putAgent(ctx context.Context, ws string, ag Agent, create bool) 
 	}
 	defer s.lock(ws)()
 	old, ok := s.agent(ws, ag.ID)
+	if expected, yes := ctx.Value(profileVersion{}).(string); yes && (!ok || revisionOf(old) != expected) {
+		return Agent{}, errRoomChanged
+	}
 	for _, to := range ag.Fallbacks {
 		if kind, ref, err := ParseAddress(string(to)); err == nil && kind == addrAgent && !slices.Contains(slices.Collect(maps.Values(old.Fallbacks)), to) {
 			if _, found := s.agent(ws, ref); !found {

@@ -56,8 +56,12 @@ func (f *fixture) pushNotification(t *testing.T, payload string) pushResult {
 
 func (f *fixture) setPushToken(t *testing.T, token, push, env string) {
 	t.Helper()
-	_, reply := f.call(t, token, "pushToken", pushTokenRequest{Token: push, Environment: env})
-	require.Nil(t, reply.Error)
+	d, ok := f.srv.devices.authenticate(t.Context(), token)
+	require.True(t, ok)
+	raw, err := json.Marshal(pushTokenRequest{Token: push, Environment: env})
+	require.NoError(t, err)
+	_, err = deviceCommands[devicePushTokenCommand](f.srv, t.Context(), d, raw)
+	require.NoError(t, err)
 }
 
 func (r *fakeRelay) ServeHTTP(w http.ResponseWriter, req *http.Request) {

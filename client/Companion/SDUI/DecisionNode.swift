@@ -131,6 +131,8 @@ struct DecisionPage: View {
     private static let step = 60.0
 
     private var pad: Bool { PadLayout.on(sizeClass) }
+    /// A page of the iPad takes the whole width; a request that comes over the work keeps its column.
+    private var wide: Bool { pad && decision.page }
     private var takes: Bool { desk?.takes != false }
     private var typing: Bool { desk?.typingIn != nil }
     private var commands: [String] {
@@ -214,6 +216,7 @@ struct DecisionPage: View {
                     .padding(.vertical, 16)
                     .frame(maxWidth: .infinity, minHeight: viewHeight)
             }
+            .readingScroll(on: decision.page)
             .onGeometryChange(for: Double.self) { $0.size.height - $0.safeAreaInsets.top - $0.safeAreaInsets.bottom } action: { viewHeight = $0 }
             .safeAreaInset(edge: .bottom, spacing: 0) { actions }
         } else {
@@ -223,6 +226,7 @@ struct DecisionPage: View {
                     .padding(.bottom, 24)
                     .onGeometryChange(for: Double.self) { $0.size.height } action: { bodyHeight = $0 }
             }
+            .readingScroll(on: decision.page)
             .scrollPosition($position)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, now in offset = now }
@@ -233,8 +237,8 @@ struct DecisionPage: View {
 
     private func column<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12, content: content)
-            .frame(maxWidth: Self.columnWidth, alignment: .leading)
-            .padding(.horizontal, 20)
+            .frame(maxWidth: wide ? .infinity : Self.columnWidth, alignment: .leading)
+            .padding(.horizontal, wide ? PadLayout.margin : 20)
             .frame(maxWidth: .infinity)
     }
 
@@ -372,8 +376,8 @@ struct DecisionPage: View {
             DecisionFoot(decision: decision, buttons: buttons, failed: failed, context: context, pad: pad, room: room)
                 .allowsHitTesting(takes)
                 .opacity(takes ? 1 : Self.palePart)
-                .frame(maxWidth: Self.columnWidth)
-                .padding(.horizontal, 16)
+                .frame(maxWidth: wide ? .infinity : Self.columnWidth)
+                .padding(.horizontal, wide ? PadLayout.margin : 16)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
         }

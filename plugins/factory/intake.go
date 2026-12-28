@@ -76,10 +76,13 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	case len([]rune(args.Text)) > maxText:
 		return nil, errTextLong
 	}
-	ws := cmd.WorkspaceID
+	ws, made := cmd.WorkspaceID, madeBy(cardIDPrefix, cmd)
 	at, ok := a.store.board(ws, args.Board)
 	if !ok {
 		return nil, errBoardNotFound
+	}
+	if c, ok := a.store.card(ws, made); ok {
+		return c, nil
 	}
 	base := strings.TrimSpace(args.Base)
 	if err := a.checkBase(ctx, ws, at.Repo, base, at.Ends == endsPR); err != nil {
@@ -114,6 +117,7 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		}
 	}
 	card := Card{
+		ID:           made,
 		Board:        b.ID,
 		Title:        title,
 		Text:         args.Text,

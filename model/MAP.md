@@ -5,14 +5,14 @@
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
 | [Storage](core/storage.roots2) | each plugin's own keys and JSON values, in plugins.db | 1 | 3 | — | — | — |
-| [Workspaces](core/workspaces.roots2) | workspaces, their folders and the worktree each folder shows, in clubmate.db | 2 | 13 | Clients (show); Processes (end_workspace); Sessions (clear); Ui (workspace_gone) | — | `workspace.created`, `workspace.deleted`, `workspace.folder.added`, `workspace.updated` |
+| [Workspaces](core/workspaces.roots2) | workspaces and their folders in clubmate.db | 2 | 12 | Clients (show); Processes (end_workspace); Sessions (clear); Ui (workspace_gone) | — | `workspace.created`, `workspace.deleted`, `workspace.folder.added`, `workspace.updated` |
 | [Clients](core/clients.roots2) | the connections: what each can do, who approves, and the stop of the core | 1 | 8 | Bus (forget); Plugins (stop_all); Processes (above); Ui (forget, watchers); Workspaces (require) | — | — |
 | [Bus](core/bus.roots2) | the durable event log in bus.db: who may publish, cursors and live subscriptions | 2 | 7 | — | — | — |
 | [Plugins](core/plugins.roots2) | plugin processes: how a dead or silent one comes back, and the calls passed to them | 1 | 6 | — | — | `plugin.changed` |
 | [Commands](core/commands.roots2) | the commands of the core and of plugins: who may run one, and what is approved | 1 | 2 | Clients (approve, guard); Plugins (call, must_be_on); Processes (must_run); Workspaces (require) | — | — |
 | [Sessions](core/sessions.roots2) | terminal sessions: each has a host process of its own, which outlives the core | 1 | 9 | Workspaces (require) | — | `session.created`, `session.exited`, `session.killed`, `session.removed` |
 | [Processes](core/processes.roots2) | which processes belong to which session or registered root, and how they end | 1 | 9 | Workspaces (require) | `Plugins.plugin.changed` | — |
-| [Ui](core/ui.roots2) | what plugins show, who watches it, what the user does there, what a window remembers | 7 | 17 | Clients (approve); Plugins (call, must_be_on); Workspaces (require) | `Plugins.plugin.changed` | `ui.idle`, `ui.needs`, `ui.opened`, `ui.screen`, `ui.section`, `ui.updated` |
+| [Ui](core/ui.roots2) | live subscriptions, actions and focus requests | 4 | 9 | Clients (approve); Plugins (call, must_be_on); Workspaces (require) | `Plugins.plugin.changed` | `ui.idle`, `ui.needs`, `ui.opened` |
 | [Notify](core/notify.roots2) | notifications: a post is checked, counted against a budget and published | 1 | 1 | Workspaces (require) | — | `notify.posted` |
 
 ## plugin AwakePlugin
@@ -35,7 +35,7 @@
 | [Asides](agents/asides.roots2) | a side question about a session, answered apart from it | 2 | 6 | Agents (delete, may_prompt); AskDocs (ask_doc_event); Turns (pass_on) | `Agents.agents.changed` | — |
 | [OpenItems](agents/open_items.roots2) | what an agent leaves for the user: open items and offers | 2 | 14 | Agents (card_waits, facts); Backlog (add); SecretStore (request_open); Turns (pass_on) | `Agents.agents.changed`, `Turns.agents.turn` | — |
 | [SecretCards](agents/secret_cards.roots2) | the agents' part of a secret: who a session is, and the card that asks the user | 2 | 7 | Agents (facts); Requests (asked, withdrawn); SecretAudit (leak_seen); SecretStore (mask_values); Turns (pass_on) | `SecretStore.secrets.changed`, `SecretStore.secrets.ready` | `agents.secret_answer` |
-| [AskDocs](agents/ask_docs.roots2) | documents an agent shows: pages, also with questions and their evidence | 3 | 7 | Agents (card_waits, facts); Docs (open); Turns (pass_on) | `Agents.agents.changed`, `Docs.docs.opened` | — |
+| [AskDocs](agents/ask_docs.roots2) | documents an agent shows: pages, also with questions and their evidence | 3 | 6 | Agents (card_waits, facts); Turns (pass_on) | `Agents.agents.changed`, `Docs.docs.opened` | — |
 | [Tasks](agents/tasks.roots2) | one change over several repositories, and the repositories of a workspace | 4 | 11 | Agents (card_waits, facts); Turns (pass_on, tell); Workspaces (add_folder, get, remove_folder) | `Agents.agents.changed`, `Agents.agents.session_started` | — |
 | [Gates](agents/gates.roots2) | reviews that must pass before a turn is done or a change lands | 3 | 15 | Agents (card_waits, facts, unreview); Landing (gate_deleted); Turns (cancel, released, tell) | `Agents.agents.changed` | — |
 | [Landing](agents/landing.roots2) | how a change of an agent lands: the gate, the queue, the answer of the user | 5 | 13 | Agents (card_waits, facts); Gates (for_landing, gate_answer, note, verdict); Tasks (land_answered); Turns (tell); Worktrees (worktree_base) | `Agents.agents.changed`, `Agents.agents.successor` | `agents.landed` |
@@ -63,7 +63,7 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [Worktrees](git/worktrees.roots2) | worktrees, branches and repositories of a workspace | 3 | 19 | RepoScripts (clean_up, prepare); Workspaces (set_worktree) | — | `git.outcome`, `git.worktree.created`, `git.worktree.teardown` |
+| [Worktrees](git/worktrees.roots2) | worktrees, branches and repositories of a workspace | 3 | 19 | RepoScripts (clean_up, prepare) | — | `git.outcome`, `git.worktree.created`, `git.worktree.teardown` |
 | [RepoScripts](git/repo_scripts.roots2) | the scripts a repo keeps in .clubmate/, run once the user trusts them | 4 | 4 | Hooks (run_local); Notify (post); Ui (approve) | `Agents.agents.session_started`, `GitLand.git.landed`, `Turns.agents.turn`, `Workspaces.workspace.folder.added` | — |
 | [GitLand](git/land.roots2) | a change lands as one commit, after its tests and the gate | 5 | 4 | Agents (stop_root); Landing (land_check, land_done, land_gate); SecretAccess (caller_end, caller_token); Slots (test_slot); Worktrees (branch_gone, lands_on) | `Sessions.session.exited`, `Sessions.session.killed`, `Sessions.session.removed`, `Ui.ui.idle`, `Ui.ui.opened` | `git.landed`, `git.ready` |
 
@@ -169,7 +169,7 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [MacWindow](clients/mac_window.roots2) | the window of a workspace: its sidebar, its screens, what is selected | 2 | 28 | Agents (busy, close, discard, new); MacBrowser (take_over); Nvim (close, start); OpenItems (offer_take); Terminals (busy, close, new); Ui (screen_set); Workspaces (delete, home, open, touch) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `window.left`, `window.looked`, `window.turned` |
+| [MacWindow](clients/mac_window.roots2) | the window of a workspace: its sidebar, its screens, what is selected | 2 | 28 | Agents (busy, close, discard, new); MacBrowser (take_over); Nvim (close, start); OpenItems (offer_take); Terminals (busy, close, new); Workspaces (delete, home, open, touch) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `window.left`, `window.looked`, `window.turned` |
 | [MacPalette](clients/mac_palette.roots2) | the palette, the pickers and the shortcuts of the Mac app | 3 | 10 | Commands (run); Docs (list, open); MacWindow (go_screen); Search (files) | `MacWindow.window.turned` | — |
 | [MacNotices](clients/mac_notices.roots2) | what the Mac tells a user who looks elsewhere: banners, the Dock, the inbox | 4 | 6 | MacWindow (reveal, shows) | `Agents.agents.changed`, `MacWindow.window.left`, `MacWindow.window.looked`, `Notify.notify.posted`, `Workspaces.workspace.deleted` | — |
 | [MacBrowser](clients/mac_browser.roots2) | the browser window an agent drives and the user can take over | 2 | 12 | Notify (post); OpenItems (offer, offer_end) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `browser.handoff_ended` |
@@ -179,8 +179,8 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [CompanionLink](clients/companion_link.roots2) | how a phone or a tablet reaches the Mac and what it keeps while it cannot | 4 | 18 | CompanionNotices (forget); CompanionScreens (forget, paired); Devices (close_stream, hello, open_stream, run, set_identity_colour, set_identity_name, set_macs, set_push_token, take_code); Reports (report) | `Devices.remote.identity` | — |
-| [CompanionScreens](clients/companion_screens.roots2) | which screens of the phone are native and which a plugin draws | 7 | 12 | Ui (event) | — | — |
+| [CompanionLink](clients/companion_link.roots2) | how a phone or a tablet reaches the Mac and what it keeps while it cannot | 4 | 17 | CompanionNotices (forget); CompanionScreens (forget, paired); Devices (close_stream, hello, open_stream, run, set_identity_colour, set_identity_name, set_macs, set_push_token, take_code); Reports (report) | `Devices.remote.identity` | — |
+| [CompanionScreens](clients/companion_screens.roots2) | which screens of the phone are native and which a plugin draws | 7 | 12 | Ui (act) | — | — |
 | [CompanionNotices](clients/companion_notices.roots2) | pushes, the live activity and the inbox on the phone | 4 | 11 | CompanionLink (registered, woken); CompanionScreens (push); Conversation (conversation_mic, conversation_set) | `Notify.notify.posted` | — |
 
 ## app CommandLine: `clubmate` and `cm`

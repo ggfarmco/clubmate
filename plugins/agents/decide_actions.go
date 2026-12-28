@@ -14,16 +14,11 @@ import (
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
-	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorcall"
 )
 
 const (
-	flowPanel      = "panel"
-	flowPanelOpen  = "open"
-	flowPanelClose = "close"
-
 	verdictApprove  = "approve"
 	verdictSendBack = "sendBack"
 	verdictAsk      = "ask"
@@ -45,6 +40,7 @@ type flowEvent struct {
 	id   asking.FlowID
 	step flowStep
 	part string
+	pass asking.Pass
 }
 
 type flowReply struct {
@@ -61,81 +57,22 @@ type flowOpens struct {
 	Doc       string `json:"doc,omitempty"`
 }
 
-func (a *app) flowEvent(ctx context.Context, ev pluginsdk.UIEvent, client string) (any, error) {
-	if !flowUser(ev) {
-		return nil, errFlowUser
-	}
-	id := asking.FlowID{Workspace: ev.WorkspaceID, Client: client}
-	if err := a.flows.Load(ctx, a.saved(), id); err != nil {
-		return nil, err
-	}
-	if client == flowPhone && ev.NodeID == flowPanel {
-		switch ev.Action {
-		case flowPanelOpen:
-			request, err := panelRequest(ev.Value)
-			if err != nil {
-				return nil, err
-			}
-			a.flows.StartAt(id, cardStepKey(flowSteps(a.infos(id.Workspace), ""), request))
-			return nil, a.render(ctx, id.Workspace)
-		case flowPanelClose:
-			a.flows.End(id)
-		}
-		return nil, nil
-	}
-	reply, err := a.flowAct(ctx, id, ev)
-	if rerr := a.render(ctx, ev.WorkspaceID); err == nil {
-		err = rerr
-	}
-	return reply, err
-}
-
-func panelRequest(value json.RawMessage) (string, error) {
-	var at struct {
-		Request string `json:"request"`
-	}
-	if len(value) == 0 {
-		return "", nil
-	}
-	err := json.Unmarshal(value, &at)
-	return at.Request, err
-}
-
-func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEvent) (any, error) {
-	if ws, ok := strings.CutPrefix(ev.NodeID, flowOtherNode); ok {
-		return flowReply{Open: flowOpens{Workspace: ws, Page: decidePage}}, nil
-	}
-	switch ev.Action {
-	case actFlowAgain:
-		a.flows.Again(id)
-		return nil, nil
-	case actFlowItems:
-		a.flows.OpenItems(id)
-		return nil, nil
-	}
-	p, st, _ := a.flowNow(id)
-	fe := flowEvent{UIEvent: ev, id: id, step: st}
+func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEvent, p asking.Pass, st flowStep) (any, error) {
+	fe := flowEvent{UIEvent: ev, id: id, step: st, pass: p}
 	switch {
+	case ev.NodeID == flowNode(st.Key) && st.Key != "":
 	case strings.HasPrefix(ev.NodeID, decideLead):
 		hash, part, _ := strings.Cut(strings.TrimPrefix(ev.NodeID, decideLead), "/")
 		fe.part = "/" + part
 		if p.Current == "" || flowHash(p.Current) != hash {
-			if flowMoves(ev.Action) {
-				return nil, nil
-			}
 			return nil, asking.ErrStale
 		}
 	case st.Kind == flowAskDoc && ev.NodeID == askNodeID(st.Session, st.Request):
 		return a.flowDoc(ctx, fe)
-	case st.Kind == flowOpenItems && strings.HasPrefix(ev.NodeID, openFormNode(st.Session)):
-		return nil, a.flowOpenItem(ctx, fe)
 	default:
 		return nil, asking.ErrStale
 	}
 	switch ev.Action {
-	case actFlowNext:
-		a.flows.Next(id, p.Current)
-		return nil, nil
 	case actFlowOpen:
 		return a.flowReveal(ctx, fe, p)
 	}
@@ -143,26 +80,8 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		return nil, asking.ErrStale
 	}
 	switch ev.Action {
-	case actFlowLater:
-		a.flows.PutOff(id, st.Key, st.mark())
-		return nil, nil
-	case actFlowForm:
-		form, draft := strings.TrimPrefix(fe.part, flowFormNode), asking.Draft{}
-		if form == flowFormBack && st.Kind == flowGate {
-			d, _, _ := a.readDecision(id.Workspace, st)
-			draft = backDraft(d)
-		}
-		a.flows.ShowForm(id, st.Key, form, draft)
-		return nil, nil
-	case agentpick.DraftAction:
-		return nil, a.pickTalkAgent(fe)
 	case actFlowTalk:
 		return a.openFlowTalk(ctx, fe, st.Row.talkSession())
-	case actFlowBack:
-		return nil, fe.pickBack(&a.flows)
-	case actFlowWhole:
-		a.flows.ShowWhole(id, st.Key)
-		return nil, nil
 	case actFlowRead:
 		a.flows.StaleRead(asking.ReadKey{Workspace: id.Workspace, Step: st.Key})
 		return nil, nil
@@ -188,17 +107,14 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		case id.Client == flowPhone:
 			return flowReply{Open: flowOpens{Card: card}}, nil
 		}
-		return nil, a.revealCard(ctx, id.Workspace, card)
+		goesTo(ctx, cmdid.FactoryCard, sdui.Params{"card": card})
+		return nil, nil
 	case actFlowReview:
 		if err := reviewRefused(fe); err != nil {
 			return nil, err
 		}
 		if st.Kind == flowLand {
 			return nil, a.landAct(ctx, id.Workspace, editorcall.From(ev), landAnswerArgs{Request: st.Request, Action: landActionReview})
-		}
-		if d, _, _ := a.readDecision(id.Workspace, st); id.Client != flowPhone && d.Reviews != nil {
-			a.flows.ToggleForm(id, st.Key, flowFormList)
-			return nil, nil
 		}
 		return nil, a.openCardReview(ctx, id.Workspace, editorcall.From(ev), st, "")
 	case actFlowView:
@@ -222,10 +138,6 @@ func (a *app) openCardReview(ctx context.Context, workspace, from string, st flo
 	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, workspace, map[string]string{"card": st.Entry.ID, "view": view, "request": st.Request, "from": from}, nil)
 }
 
-func flowMoves(action string) bool {
-	return slices.Contains([]string{actFlowNext, actFlowLater, actFlowForm, actFlowRead, actFlowBack, actFlowWhole, actFlowTalk, agentpick.DraftAction}, action)
-}
-
 func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
 	return flowClaimed(ctx, &a.flows, ev, func(ctx context.Context) (flowOutcome, any, error) {
 		var s *session
@@ -236,7 +148,7 @@ func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
 			}
 		}
 		if ev.readsDecision() {
-			f.Pass = a.flows.Pass(ev.id)
+			f.Pass = ev.pass
 			f.Decision, f.DecisionErr = decisionOf(ctx, a.host, ev.id.Workspace, ev.step.Entry.ID, ev.step.Request)
 		}
 		plan, err := planFlow(ev, f)
@@ -244,9 +156,6 @@ func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
 			return flowOutcome{}, nil, err
 		}
 		out, err := a.flowApply(ctx, ev, s, plan)
-		if talk := f.Decision.Discuss; err != nil && ev.sendsBack() && talk != nil {
-			a.flows.SeeNote(ev.id, ev.step.Key, talk.Rev)
-		}
 		return out, plan.Reply, err
 	})
 }
@@ -298,21 +207,25 @@ func (a *app) flowApply(ctx context.Context, ev flowEvent, s *session, plan flow
 }
 
 func flowClaimed(ctx context.Context, flows *asking.Flows, ev flowEvent, answer func(context.Context) (flowOutcome, any, error)) (any, error) {
-	ok, err := flows.Claim(ev.id, ev.step.Key)
-	if err != nil || !ok {
-		return flowReply{Kept: true}, err
+	release, ok := flows.Claim(ev.id.Workspace, ev.step.Key)
+	if !ok {
+		return nil, pluginsdk.ErrGone
 	}
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, flowAnswerLimit)
 	defer cancel()
 	out, reply, err := answer(ctx)
 	if errors.Is(err, errLandMoved) || err != nil && ev.step.Kind == flowGate {
 		flows.StaleRead(asking.ReadKey{Workspace: ev.id.Workspace, Step: ev.step.Key})
 	}
-	result := out.result(err)
-	result.Mark = ev.step.mark()
-	flows.Finish(ev.id, ev.step.Key, result)
-	if result.Err != "" || result.Elsewhere {
-		return flowReply{Kept: true}, nil
+	if flowElsewhere(err) {
+		return nil, pluginsdk.ErrGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	if reply == nil {
+		return out, nil
 	}
 	return reply, nil
 }
@@ -348,21 +261,6 @@ func (ev flowEvent) text() (string, error) {
 	return text, nil
 }
 
-func (ev flowEvent) pickBack(flows *asking.Flows) error {
-	values, err := ev.values()
-	if err != nil {
-		return err
-	}
-	switch step, _ := values[ev.NodeID].(string); step {
-	case "":
-	case agentsapi.ReturnMore:
-		flows.ShowMore(ev.id, ev.step.Key)
-	default:
-		flows.PickBack(ev.id, ev.step.Key, step)
-	}
-	return nil
-}
-
 func (a *app) tellFactory(ctx context.Context, ev flowEvent, call flowCall) error {
 	e := ev.step.Entry
 	err, closes := a.host.RunCommand(ctx, call.Command, ev.id.Workspace, call.Args, nil), call.Closes
@@ -388,14 +286,18 @@ func (a *app) flowDoc(ctx context.Context, ev flowEvent) (any, error) {
 	switch ev.Action {
 	case actOpenDoc:
 		return nil, a.askDocLink(ctx, ev.UIEvent)
-	case actAsk:
+	case actAsk, sendComment, sendNote:
 	default:
-		return nil, nil
+		return nil, askdoc.ErrOp
 	}
 	var ae askEventText
 	if err := json.Unmarshal(ev.Value, &ae); err != nil {
 		return nil, err
 	}
+	if agentsapi.AskAction(ae.Op) != ev.Action || ev.RequestID == "" {
+		return nil, askdoc.ErrOp
+	}
+	ae.Key, ae.Device = ev.RequestID, ev.By.Device
 	session, request := ev.step.Session, ev.step.Request
 	switch ae.Op {
 	case askdoc.OpBack, askdoc.OpNext:
@@ -425,68 +327,6 @@ func (a *app) flowDoc(ctx context.Context, ev flowEvent) (any, error) {
 	return nil, nil
 }
 
-func (a *app) flowOpenItem(ctx context.Context, ev flowEvent) error {
-	s, err := a.lookup(ev.id.Workspace, ev.step.Session)
-	if err != nil {
-		return err
-	}
-	st := a.sessionState(ev.id.Workspace, ev.step.Session)
-	combo := ""
-	if ev.Action == actOpenKey {
-		if err := decode(ev.Value, &combo); err != nil {
-			return err
-		}
-	}
-	if ev.Action == actOpenLater || combo == "l" {
-		a.flows.PutOff(ev.id, ev.step.Key, ev.step.mark())
-		return nil
-	}
-	picked := func() int {
-		items := s.openList()
-		a.uiMu.Lock()
-		defer a.uiMu.Unlock()
-		return st.open.args(ev.step.Session, items).picked()
-	}
-	if ev.Action == actOpenSend {
-		values, err := ev.values()
-		if err != nil {
-			return err
-		}
-		a.withDraft(st, func(d *openDraft) { d.fill(ev.step.Session, s.openList(), values) })
-	}
-	sends := ev.Action == actOpenSend || combo == flowSendKey
-	if sends && picked() == 0 {
-		return nil
-	}
-	if !sends && (!openCloses(ev.Action, combo)) {
-		if ev.Action == actOpenKey {
-			return a.openKey(ctx, ev.UIEvent)
-		}
-		return a.openAct(ctx, ev.UIEvent, s, st)
-	}
-	_, err = flowClaimed(ctx, &a.flows, ev, func(ctx context.Context) (flowOutcome, any, error) {
-		out := flowOutcome{Done: "You closed the open items of " + flowName(ev.step)}
-		var err error
-		switch {
-		case sends:
-			out.Done = "You sent " + counted(picked(), "answer") + " to " + flowName(ev.step)
-			err = a.sendOpen(ctx, ev.id.Workspace, s, st)
-		case ev.Action == actOpenKey:
-			err = a.openKey(ctx, ev.UIEvent)
-		default:
-			err = a.openAct(ctx, ev.UIEvent, s, st)
-		}
-		out.Later = err == nil && s.snapshot().OpenCount > 0
-		out.Stay = out.Later && combo == "delete"
-		return out, nil, err
-	})
-	return err
-}
-
-func openCloses(action, combo string) bool {
-	return slices.Contains([]string{actOpenBacklog, actOpenNoAll}, action) || slices.Contains([]string{openBacklogKey, "delete", "shift+delete"}, combo)
-}
-
 func openFlowDoc(ctx context.Context, h *pluginsdk.Host, ev flowEvent, asked []sdui.DocCard, decided []agentsapi.DecisionDoc) (any, error) {
 	path, err := flowDocPath(ev, asked, decided)
 	if err != nil {
@@ -499,18 +339,16 @@ func openFlowDoc(ctx context.Context, h *pluginsdk.Host, ev flowEvent, asked []s
 }
 
 func (a *app) flowReveal(ctx context.Context, ev flowEvent, p asking.Pass) (any, error) {
-	workspace := ev.id.Workspace
 	to, err := flowTarget(ev.step, p.Shown, ev.id.Client == flowPhone)
 	switch {
 	case err != nil || to.Reply != nil:
 		return to.Reply, err
 	case to.Card != "":
-		return nil, a.revealCard(ctx, workspace, to.Card)
+		goesTo(ctx, cmdid.FactoryCard, sdui.Params{"card": to.Card})
 	case to.Session != "":
-		return nil, a.reveal(ctx, workspace, to.Session, a.openSession)
+		goesTo(ctx, routeSession, sdui.Params{paramSession: to.Session})
+	default:
+		goesToPage(ctx, to.Page)
 	}
-	if err := a.open(ctx, workspace, to.Page); err != nil {
-		return nil, err
-	}
-	return nil, a.host.Focus(ctx, workspace, sectionID, pageViewSlot(to.Page))
+	return nil, nil
 }

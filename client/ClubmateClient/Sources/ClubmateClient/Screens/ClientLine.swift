@@ -9,7 +9,10 @@ public final class ClientLine {
     public let signedIn: ClientSignedIn
     public private(set) var isUp = true
     public private(set) var plugins: [String: ClientPlugin]
+    public var onPluginChange: (() -> Void)?
     public var onNav: ((ScreenRef, String?) -> Void)?
+    /// The events of the topics that `listen` asked for.
+    public var onEvent: ((BusEvent) -> Void)?
 
     private let channel: any CoreChannel
     private var screens: [String: (ScreenFrame) -> Void] = [:]
@@ -27,6 +30,7 @@ public final class ClientLine {
         case frame(ScreenFrame)
         case plugin(ClientPlugin)
         case nav(ClientPlace)
+        case event(BusEvent)
     }
 
     private struct BusNews: Decodable {
@@ -68,7 +72,8 @@ public final class ClientLine {
         case "ui.frame": return (try? note.params.decode(ScreenFrame.self)).map(News.frame)
         case ClientProtocol.nav: return (try? note.params.decode(ClientPlace.self)).map(News.nav)
         case "bus.event":
-            guard note.params["event"]?["topic"]?.stringValue == "plugin.changed", let plugin = try? note.params.decode(BusNews.self).event.payload else { return nil }
+            guard note.params["event"]?["topic"]?.stringValue == "plugin.changed" else { return (try? note.params["event"]?.decode(BusEvent.self)).map(News.event) }
+            guard let plugin = try? note.params.decode(BusNews.self).event.payload else { return nil }
             return .plugin(ClientPlugin(id: plugin.id, state: plugin.state, lastError: plugin.lastError ?? ""))
         default: return nil
         }
@@ -86,14 +91,22 @@ public final class ClientLine {
             var plugin = plugins[changed.id] ?? changed
             (plugin.state, plugin.lastError) = (changed.state, changed.lastError)
             plugins[plugin.id] = plugin
+            onPluginChange?()
             for watcher in watchers.values { watcher.workspace?.pluginChanged(plugin) }
         case .nav(let place):
             onNav?(ScreenRef(place, on: signedIn.computer.id), place.node)
+        case .event(let event):
+            onEvent?(event)
         }
     }
 
     private func watchPlugins() async {
         _ = try? await channel.call("bus.subscribe", .object(["pattern": .string("plugin.changed"), "after": .number(Self.onlyNew)]))
+    }
+
+    /// Without `after` only what comes from now on.
+    public func listen(to topic: String, after: Int? = nil) async {
+        _ = try? await channel.call("bus.subscribe", .object(["pattern": .string(topic), "after": .number(after.map(Double.init) ?? Self.onlyNew)]))
     }
 
     public func end() {

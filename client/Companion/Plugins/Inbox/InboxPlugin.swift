@@ -1,6 +1,7 @@
 import SwiftUI
 
 import CompanionKit
+import ClubmateClient
 
 struct InboxPlugin: CompanionPluginUI {
     let id = InboxPluginInfo.id
@@ -49,6 +50,7 @@ struct InboxPlugin: CompanionPluginUI {
 struct InboxListView: View {
     let context: PluginContext
 
+    @Environment(ClientHost.self) private var host
     @State private var unfolded: Set<String> = []
 
     var body: some View {
@@ -56,11 +58,14 @@ struct InboxListView: View {
         let all = model.needsYou()
         let needs = all.filter { !$0.offline }
         let away = model.awayPages()
-        let trail = context.navigation.trail
+        let trail = context.navigation.trail.resolving { item in
+            guard let row = item.row, let connection = model.connection(item.computer),
+                  connection.word(for: row, workspace: item.workspace.id) == WaitingAnswer.here else { return nil }
+            return WaitingAnswer.here
+        }
         let rows = needs.isEmpty ? [] : trail.rows(needs)
         let split = model.inboxSplit(answered: trail.gone)
         let days = InboxDay.list(split.past, now: Date())
-        let stores = Set(model.inbox.items.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
         List {
             if !rows.isEmpty || !split.asks.isEmpty {
                 Section {
@@ -105,7 +110,7 @@ struct InboxListView: View {
                         Text("Stuck")
                         Text(String(split.stuck.count)).monospacedDigit()
                         Spacer()
-                        Button("Mark read") { model.inbox.markStuckRead() }
+                        Button("Mark read") { read(model.inbox.items.filter { $0.kind == .stuck }) }
                             .font(.subheadline)
                             .accessibilityIdentifier("inbox.stuck.read")
                     }
@@ -132,12 +137,6 @@ struct InboxListView: View {
                 ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your Macs land here while the app is open."))
             }
         }
-        .task(id: stores) {
-            for key in stores {
-                guard let store = model.agents(computer: key.computer, workspace: key.workspace, settled: false), !store.fetched else { continue }
-                await store.refresh()
-            }
-        }
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
         .navigationSubtitle(model.computers.count > 1 ? "All Macs" : "")
@@ -145,7 +144,8 @@ struct InboxListView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Clear", systemImage: "trash", role: .destructive) {
-                        model.inbox.clear()
+                        read(model.inbox.items)
+                        model.inbox.clear(in: .standard)
                         context.navigation.setPath(context.navigation.path.filter { !InboxPlugin.isEntry($0.destination) }, tab: context.navigation.tab)
                     }
                 }
@@ -204,7 +204,7 @@ struct InboxListView: View {
             .columnRow(selected: picked(destination(item), in: place(item)))
             .swipeActions(edge: .leading) {
                 if tone == .stuck {
-                    Button("Mark as Read", systemImage: "envelope.open") { context.model.inbox.markRead(item) }
+                    Button("Mark as Read", systemImage: "envelope.open") { read([item]) }
                         .tint(Color.accent)
                 }
             }
@@ -244,12 +244,26 @@ struct InboxListView: View {
     }
 
     private func open(_ item: NeedsYouItem) {
+        read(context.model.inbox.items.filter { $0.computerID == item.computer && $0.workspace == item.workspace.id && $0.session == item.session.id && $0.kind.asks })
         context.model.read(item)
         context.navigation.pushFromInbox(item.destination, in: item.place)
     }
 
+    private func read(_ items: [InboxItem]) {
+        let unread = items.filter(context.model.inbox.isUnread)
+        for (mac, rows) in Dictionary(grouping: unread, by: \.computerID) {
+            guard let screens = host.computers[mac]?.screens(for: CompanionKit.ScreenRoute.inbox, in: nil) else { continue }
+            let ref = ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.inbox)
+            let page = screens.client.open(ref)
+            defer { screens.client.close(ref) }
+            guard let id = page.tree?.id else { continue }
+            page.send(node: id, action: "select", value: .object(["ids": .array(rows.map { .string($0.notificationID) })]))
+            for row in rows { context.model.inbox.markRead(row) }
+        }
+    }
+
     private func open(_ item: InboxItem) {
-        context.model.inbox.markRead(item)
+        read([item])
         context.navigation.pushFromInbox(destination(item), in: place(item))
     }
 }

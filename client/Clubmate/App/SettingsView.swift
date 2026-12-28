@@ -57,6 +57,10 @@ struct SettingsView: View {
             if inset > 0, inset != titlebar { Task { @MainActor in titlebar = inset } }
         } onClose: { [navigator] in navigator.closed() })
         .background { WorkspaceSettingsWatch(navigator: navigator, workspace: workspace) }
+        .background { SectionSheet(screens: workspace?.screens, slot: ScreenSlot.settingsSheet) }
+        .background { SectionSheet(screens: app.client.screens(""), slot: ScreenSlot.settingsSheet) }
+        .onChange(of: drawnPlugins, initial: true) { _, drawn in app.client.screens("")?.settings(of: drawn) }
+        .onDisappear { app.client.screens("")?.settings(of: []) }
         .onAppear { navigator.opened(in: app.windows.activeWorkspace) }
         .onChange(of: app.workspaceStore?.workspaces.map(\.id)) { if workspace == nil { navigator.opened(in: app.windows.activeWorkspace) } }
         .keyMonitor(active: true, fallback: true, handle: handle)
@@ -69,6 +73,15 @@ struct SettingsView: View {
             guard appearsActive else { return }
             await app.remoteDevices.load()
         }
+    }
+
+    /// The plugins whose settings are open: all of them while the user searches.
+    private var drawnPlugins: Set<String> {
+        guard app.client.online || app.client.screens("") != nil else { return [] }
+        let running = plugins.sorted.filter { $0.isEnabled && $0.declaresSettings }.map(\.id)
+        if navigator.searching { return Set(running) }
+        let page = navigator.page
+        return Set(running.filter { page == .plugins ? SettingsPage.topic(plugin: $0) == nil : page.plugins.contains($0) })
     }
 
     private var workspace: SettingsWorkspace? {
@@ -103,7 +116,7 @@ struct SettingsView: View {
         case .privacy: TopicPage(page: .privacy, plugins: plugins) { EmptyView() }
         case .code: CodeSettings(plugins: plugins)
         case .text: TextSettings(settings: settings, facts: facts)
-        case .phone: DevicesSettings(model: app.remoteDevices, plugins: plugins)
+        case .phone: ConnectedDevicesSettings(model: app.remoteDevices, plugins: plugins)
         case .shortcuts: ShortcutsSettings(plugins: plugins)
         case .plugins: PluginsSettings(plugins: plugins)
         case .workspace: WorkspaceSettings(workspace: workspace, plugins: plugins, searching: searchFocused)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -21,7 +22,7 @@ const (
 
 var (
 	watchedKinds   = []string{kindBoard, kindCard, kindGate, kindTeam, kindHowto, kindJournal, kindTimeline, kindText, kindSteps, kindSpend}
-	watchedActions = []string{actionOpen, actionBack, actionView, actionOpenCard, actionOpenDoc, actionEntry, actionJournalAgent, actionJournalCard, actionJournalKind, actionKey, actionDecided, actionMoreRows, actionShowThread, actionTimelineMoves}
+	watchedActions = []string{actionOpen, actionBack, actionView, actionOpenCard, actionOpenDoc, actionEntry, actionJournalAgent, actionJournalCard, actionJournalKind, actionKey, actionMoreRows, actionShowThread, actionTimelineMoves}
 	watchedMoves   = map[string][]string{
 		kindBoard:   {"j", "k", "h", "l", keyReturn},
 		kindCard:    cardRowKeys,
@@ -38,7 +39,7 @@ var (
 
 func (a *app) root() *app {
 	if a.guest != nil {
-		return a.guest.main.at(a.seat)
+		return a.guest.main
 	}
 	return a
 }
@@ -91,19 +92,19 @@ func (a *app) watchedCard(ws, card string) (*watched, *app) {
 
 func (a *app) viewerOf(ws, page string) *app {
 	if w := a.linkOf(ws, page); w != nil {
-		return w.viewer().at(a.seat)
+		return w.viewer()
 	}
 	return nil
 }
 
-func (a *app) watchedTree(ctx context.Context, ws, id string, w *watched, mac bool) (n sdui.Node) {
+func (a *app) watchedTree(ws, id string, w *watched, v *app, draw func() sdui.Node) (n sdui.Node) {
 	defer func() {
 		if r := recover(); r != nil {
 			fmt.Fprintf(os.Stderr, "factory: draw %s of a shared board: %v\n", id, r)
 			n = sdui.Empty(textCannotShow)
 		}
 	}()
-	st, v := w.status(), w.viewer().at(a.seat)
+	st := w.status()
 	status, line := a.watcherStatus(st)
 	if v == nil || status == statusRemoved {
 		return a.linkedView(ws, id, st)
@@ -112,7 +113,7 @@ func (a *app) watchedTree(ctx context.Context, ws, id string, w *watched, mac bo
 	if !slices.Contains(watchedKinds, kind) {
 		return sdui.Empty(textGone)
 	}
-	tree, ok := prune(v.pageTreeFor(ctx, ws, id, mac))
+	tree, ok := prune(draw())
 	if !ok {
 		return sdui.Empty(textCannotShow)
 	}
@@ -177,6 +178,25 @@ func (a *app) watchedAct(ctx context.Context, ev pluginsdk.UIEvent, id string, m
 	return a.act(ctx, ev, id, mac)
 }
 
+// watchedPress says whether a reader of a shared board may do this on a live page.
+func watchedPress(kind string, ev pluginsdk.UIEvent) bool {
+	if ev.Action != actionKey {
+		return slices.Contains(watchedActions, ev.Action)
+	}
+	combo, _ := stringValue(ev.Value)
+	return watchedKey(kind, combo)
+}
+
+// watchedOn keeps the actions that only move the client, and the events that a reader may send.
+func watchedOn(on map[string]sdui.Action) map[string]sdui.Action {
+	moves := []string{sdui.DoPush, sdui.DoReplace, sdui.DoPresent, sdui.DoPop, sdui.DoSet, sdui.DoToggle, sdui.DoCopy}
+	kept := maps.Clone(on)
+	maps.DeleteFunc(kept, func(_ string, act sdui.Action) bool {
+		return !slices.Contains(moves, act.Do) && !(act.Do == sdui.DoEvent && slices.Contains(watchedActions, act.Action))
+	})
+	return kept
+}
+
 func watchedKey(kind, combo string) bool {
 	return slices.Contains(watchedKeys, combo) || slices.Contains(watchedMoves[kind], combo)
 }
@@ -192,7 +212,7 @@ func watchedEntries(kind string, entries []sdui.KeyEntry) ([]sdui.KeyEntry, stri
 }
 
 func prune(n sdui.Node) (sdui.Node, bool) {
-	n.On, n.Bind = nil, nil
+	n.On = watchedOn(n.On)
 	action, _ := n.Props["action"].(string)
 	allowed := action == "" || slices.Contains(watchedActions, action)
 	props := make(map[string]any, len(n.Props))
@@ -222,7 +242,7 @@ func prunePicked(n sdui.Node, action string, allowed bool) (sdui.Node, bool) {
 	switch n.Type {
 	case "list":
 		items, _ := n.Props["items"].([]sdui.Item)
-		still := !allowed || action == ""
+		still := !allowed || action == "" && len(n.On) == 0
 		kept := make([]sdui.Item, 0, len(items))
 		for _, it := range items {
 			it.Menu, it.Shortcut = nil, ""
@@ -248,7 +268,7 @@ func prunePicked(n sdui.Node, action string, allowed bool) (sdui.Node, bool) {
 		}
 		return n, len(kept) > 0
 	case "button":
-		return n, allowed && action != ""
+		return n, allowed && (action != "" || len(n.On) > 0 || len(n.Children) > 0)
 	case "graph":
 		return readOnlyRoute(n), true
 	case "tabs", "select":

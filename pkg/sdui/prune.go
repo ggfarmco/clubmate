@@ -11,28 +11,21 @@ const (
 	fieldRight      = "right"
 )
 
-type newerNode struct {
-	Type     string                     `json:"type"`
-	Props    map[string]json.RawMessage `json:"props"`
-	Children []json.RawMessage          `json:"children,omitempty"`
-}
-
 func ForEnv(k *Keyed, env Env, caps *Caps) *Keyed {
 	return prune(k, pruner{env: env, caps: caps})
 }
 
 type View struct {
-	Env    Env      `json:"env"`
-	Caps   *Caps    `json:"caps,omitempty"`
-	Rights []string `json:"rights"`
+	Device       string   `json:"device,omitempty"`
+	Env          Env      `json:"env"`
+	Caps         *Caps    `json:"caps,omitempty"`
+	Rights       []string `json:"rights"`
+	HiddenRoutes []string `json:"hiddenRoutes,omitempty"`
+	Hides        []string `json:"hides,omitempty"`
 }
 
 func (v View) Of(k *Keyed) *Keyed {
-	return prune(k, pruner{env: v.Env, caps: v.Caps, rights: v.Rights, guarded: true})
-}
-
-func ForLegacy(k *Keyed, env Env) *Keyed {
-	return prune(k, pruner{env: env, slot: true})
+	return prune(k, pruner{device: v.Device, env: v.Env, caps: v.Caps, rights: v.Rights, hides: v.Hides, hiddenRoutes: v.HiddenRoutes, guarded: true})
 }
 
 func prune(k *Keyed, p pruner) *Keyed {
@@ -43,6 +36,12 @@ func prune(k *Keyed, p pruner) *Keyed {
 	}
 	out, err := Apply(k, p.ops())
 	if err != nil {
+		if p.guarded {
+			// A failed patch must never disclose the unfiltered screen.
+			hidden, _ := replacement(k.nodes[0].id, nil)
+			safe, _ := IndexKeyed(hidden)
+			return safe
+		}
 		return k
 	}
 	return out
@@ -54,16 +53,18 @@ type swap struct {
 }
 
 type pruner struct {
-	tree    *Keyed
-	env     Env
-	caps    *Caps
-	slot    bool
-	rights  []string
-	guarded bool
-	gone    map[string]string
-	removes []string
-	swaps   []swap
-	sets    []Op
+	device       string
+	tree         *Keyed
+	env          Env
+	caps         *Caps
+	rights       []string
+	hides        []string
+	hiddenRoutes []string
+	guarded      bool
+	gone         map[string]string
+	removes      []string
+	swaps        []swap
+	sets         []Op
 }
 
 func (p *pruner) ops() []Op {
@@ -92,7 +93,7 @@ func (p *pruner) survivor(id string) string {
 }
 
 func (p *pruner) inner() pruner {
-	return pruner{env: p.env, caps: p.caps, slot: p.slot, rights: p.rights, guarded: p.guarded}
+	return pruner{device: p.device, env: p.env, caps: p.caps, rights: p.rights, hides: p.hides, hiddenRoutes: p.hiddenRoutes, guarded: p.guarded}
 }
 
 func (p *pruner) mayGet(n KeyedNode) bool {
@@ -105,13 +106,9 @@ func (p *pruner) mayGet(n KeyedNode) bool {
 }
 
 func (p *pruner) visit(n KeyedNode) bool {
-	if n.Parent != "" && !(p.mayGet(n) && p.whenMatches(n.Fields["when"])) {
+	if n.Parent != "" && !(p.mayGet(n) && !p.hidden(n) && p.whenMatches(n.Fields["when"])) {
 		p.removes = append(p.removes, n.ID)
 		p.gone[n.ID] = n.Next
-		return false
-	}
-	if older, ok := p.olderForm(n); ok {
-		p.swap(n, older)
 		return false
 	}
 	if p.caps != nil {
@@ -126,36 +123,6 @@ func (p *pruner) visit(n KeyedNode) bool {
 	}
 	p.tidy(n)
 	return true
-}
-
-func (p *pruner) olderForm(n KeyedNode) (json.RawMessage, bool) {
-	if !p.slot || !AfterStore(n.Type) {
-		return nil, false
-	}
-	var older map[string]json.RawMessage
-	var props map[string]json.RawMessage
-	if json.Unmarshal(n.Fields["fallback"], &older) != nil || older == nil {
-		return nil, false
-	}
-	if raw := older["props"]; len(raw) > 0 && json.Unmarshal(raw, &props) != nil {
-		return nil, false
-	}
-	props = ensure(props)
-	children := p.tree.ChildrenJSON(n.ID)
-	for i, c := range children {
-		if k, err := IndexKeyed(c); err == nil {
-			children[i] = prune(k, p.inner()).JSONWithoutAutoIDs()
-		}
-	}
-	var err error
-	if props[NewerProp], err = json.Marshal(newerNode{Type: n.Type, Props: ensure(n.Props), Children: children}); err != nil {
-		return nil, false
-	}
-	if older["props"], err = json.Marshal(props); err != nil {
-		return nil, false
-	}
-	out, err := json.Marshal(older)
-	return out, err == nil
 }
 
 func (p *pruner) knownType(typ string) bool {
@@ -234,7 +201,12 @@ func (p *pruner) tidy(n KeyedNode) {
 			drop(field)
 		}
 	}
+	if raw := n.Props["returned"]; p.guarded && len(raw) > 0 {
+		set.Props = ensure(set.Props)
+		set.Props["returned"] = returnedFor(raw, p.device)
+	}
 	p.tidyRowMenu(n, &set)
+	p.tidyHidden(n, &set)
 	if p.caps != nil {
 		if raw, ok := n.Fields["showIf"]; ok && !p.supported(raw) {
 			drop("showIf")
@@ -247,6 +219,25 @@ func (p *pruner) tidy(n KeyedNode) {
 	}
 }
 
+// Keep values intact, including numeric picks that cannot round-trip through float64.
+func returnedFor(raw json.RawMessage, device string) json.RawMessage {
+	var items []json.RawMessage
+	if device == "" || json.Unmarshal(raw, &items) != nil {
+		return json.RawMessage("null")
+	}
+	kept := slices.DeleteFunc(items, func(item json.RawMessage) bool {
+		var target struct {
+			Device string `json:"device"`
+		}
+		return json.Unmarshal(item, &target) != nil || target.Device != "" && target.Device != device
+	})
+	if len(kept) == 0 {
+		return json.RawMessage("null")
+	}
+	out, _ := json.Marshal(kept)
+	return out
+}
+
 func (p *pruner) tidyRowMenu(n KeyedNode, set *Op) {
 	var entries []map[string]json.RawMessage
 	if json.Unmarshal(n.Props["rowMenu"], &entries) != nil {
@@ -255,9 +246,10 @@ func (p *pruner) tidyRowMenu(n KeyedNode, set *Op) {
 	marked := false
 	kept := slices.DeleteFunc(entries, func(entry map[string]json.RawMessage) bool {
 		when, ok := entry["when"]
-		marked = marked || ok
+		hides := p.hidesEntry(entry)
+		marked = marked || ok || hides
 		delete(entry, "when")
-		return !p.whenMatches(when)
+		return hides || !p.whenMatches(when)
 	})
 	if marked {
 		set.Props = ensure(set.Props)
@@ -309,6 +301,76 @@ func (p *pruner) tidyOn(n KeyedNode, set *Op) {
 		return
 	}
 	set.Fields["on"], _ = json.Marshal(kept)
+}
+
+var controls = []string{"button", "form", "textField", "select", "toggle", "choice"}
+
+// hidden tells of a control whose action this client may not run. A page with links stays: a press on such a link says why.
+func (p *pruner) hidden(n KeyedNode) bool {
+	if (len(p.hides) == 0 && len(p.hiddenRoutes) == 0) || !slices.Contains(controls, n.Type) {
+		return false
+	}
+	var on map[string]Action
+	_ = json.Unmarshal(n.Fields["on"], &on)
+	return slices.ContainsFunc(slices.Collect(maps.Values(on)), p.hidesAction)
+}
+
+func (p *pruner) hidesAction(a Action) bool {
+	switch a.Do {
+	case DoPush, DoReplace, DoPresent:
+		if slices.Contains(p.hiddenRoutes, a.Route) {
+			return true
+		}
+	case DoEvent:
+		if slices.Contains(p.hides, a.Action) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(a.Steps, p.hidesAction) || a.Then != nil && p.hidesAction(*a.Then)
+}
+
+func (p *pruner) hidesEntry(entry map[string]json.RawMessage) bool {
+	var action string
+	return len(p.hides) > 0 && json.Unmarshal(entry["action"], &action) == nil && slices.Contains(p.hides, action)
+}
+
+// tidyHidden takes the entries that this client may not run out of the menus of a header and of rows.
+func (p *pruner) tidyHidden(n KeyedNode, set *Op) {
+	if len(p.hides) == 0 {
+		return
+	}
+	for _, prop := range []string{"menu", RowProps[n.Type]} {
+		var rows []map[string]json.RawMessage
+		if prop == "" || json.Unmarshal(n.Props[prop], &rows) != nil {
+			continue
+		}
+		if kept, changed := p.withoutHidden(rows); changed {
+			set.Props = ensure(set.Props)
+			set.Props[prop], _ = json.Marshal(kept)
+		}
+	}
+}
+
+func (p *pruner) withoutHidden(rows []map[string]json.RawMessage) ([]map[string]json.RawMessage, bool) {
+	changed := false
+	kept := slices.DeleteFunc(rows, func(row map[string]json.RawMessage) bool {
+		if _, isRow := row["id"]; !isRow && p.hidesEntry(row) {
+			changed = true
+			return true
+		}
+		for _, name := range []string{"menu", "children"} {
+			var inner []map[string]json.RawMessage
+			if json.Unmarshal(row[name], &inner) != nil {
+				continue
+			}
+			if left, less := p.withoutHidden(inner); less {
+				changed = true
+				row[name], _ = json.Marshal(left)
+			}
+		}
+		return false
+	})
+	return kept, changed
 }
 
 func ensure(m map[string]json.RawMessage) map[string]json.RawMessage {

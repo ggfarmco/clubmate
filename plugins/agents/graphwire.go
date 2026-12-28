@@ -18,7 +18,7 @@ import (
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/automation"
+
 	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/editorapi"
 )
@@ -26,11 +26,11 @@ import (
 const (
 	graphCommandPrefix = "agents.graph-"
 	graphStartCommand  = "agents.graph-start"
-	graphsSlotPrefix   = "agents.graphs."
-	graphPrefix        = "graph:"
-	gatePrefix         = "gate:"
-	openGraph          = "graph"
-	openGate           = "gate"
+
+	graphPrefix = "graph:"
+	gatePrefix  = "gate:"
+	openGraph   = "graph"
+	openGate    = "gate"
 )
 
 func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
@@ -87,12 +87,9 @@ func graphCommand(id string) bool {
 
 func openPageCommand(page string) func(*app, context.Context, pluginsdk.CommandRun, struct{}) (any, error) {
 	return func(a *app, ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
-		return nil, a.host.Focus(ctx, cmd.WorkspaceID, sectionID, pageViewSlot(page))
+		route, params := linkPlace(page)
+		return nil, a.host.ShowPlace(ctx, cmd.WorkspaceID, route, params)
 	}
-}
-
-func graphsSlot(slot string) bool {
-	return strings.HasPrefix(slot, graphsSlotPrefix)
 }
 
 type graphState struct {
@@ -175,7 +172,7 @@ func (a *app) shownPage(workspace string) (string, bool) {
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	return p.selected, pageID(p.selected) && !p.queue
+	return p.selected, pageID(p.selected)
 }
 
 func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
@@ -198,16 +195,15 @@ func pageID(id string) bool {
 }
 
 func (a *app) selectPage(ctx context.Context, workspace, id string) error {
+	if goesToPage(ctx, id) {
+		return nil
+	}
 	if strings.HasPrefix(id, runPrefix) {
 		id = runPrefix + runOf(id)
 	}
 	row := id
 	if run, ok := strings.CutPrefix(id, runPrefix); ok {
-		if gate, pick, ok := a.gateRunLanding(workspace, run); ok {
-			p := a.workspaceState(workspace)
-			a.uiMu.Lock()
-			p.gate, p.gatePick = gate, pick
-			a.uiMu.Unlock()
+		if gate, _, ok := a.gateRunLanding(workspace, run); ok {
 			id = gatePrefix + gate
 		}
 	}
@@ -235,20 +231,17 @@ func (a *app) selectPage(ctx context.Context, workspace, id string) error {
 }
 
 const (
-	actBack       = "back"
-	backNode      = "back"
-	graphsMainOld = graphsSlotPrefix + "main"
+	actBack  = "back"
+	backNode = "back"
 )
 
 func (a *app) showRun(ctx context.Context, workspace, run string) error {
-	if pluginsdk.ViewerFrom(ctx) != "" {
-		return nil
+	for _, r := range a.graphs.Runs(workspace) {
+		if r.ID == run {
+			return a.host.ShowPlace(ctx, workspace, routeGraphsPage, sdui.Params{"graph": r.Graph, "run": run})
+		}
 	}
-	if err := a.selectPage(ctx, workspace, runPrefix+run); err != nil {
-		return err
-	}
-	a.kick(workspace)
-	return a.host.Focus(ctx, workspace, sectionID, pageViewSlot(runPrefix+run))
+	return pluginsdk.ErrGone
 }
 
 func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo, crumbRow func(...sdui.Node) sdui.Node) sdui.Node {
@@ -258,83 +251,14 @@ func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []
 	if id == startPage {
 		return a.startPageView(ctx, workspace)
 	}
-	if id == awayPageID {
-		return a.awayPageOf(workspace, false, back, infos).view()
-	}
-	var page sdui.Node
-	crumb := "Agents"
-	switch {
-	case strings.HasPrefix(id, gatePrefix), id == dockGateHelp:
-		p := a.workspaceState(workspace)
-		a.uiMu.Lock()
-		picked := p.gatePick
-		a.uiMu.Unlock()
-		node, err := a.gatePage(ctx, workspace, strings.TrimPrefix(id, gatePrefix), picked)
-		if err != nil {
-			return sdui.Empty(err.Error())
-		}
-		page, crumb = node, crumb+" / Gates"+a.gateCrumb(ctx, strings.TrimPrefix(id, gatePrefix))
-	default:
-		engineID := id
-		if run, ok := strings.CutPrefix(id, runPrefix); ok {
-			engineID = run
-			for _, r := range a.graphs.Runs(workspace) {
-				if r.ID == run {
-					if branch := a.runBranch(ctx, workspace, r); branch != "" {
-						crumb += " / " + branch
-					}
-					crumb += " / " + cmp.Or(r.Title, r.Graph)
-					if r.Number > 0 {
-						crumb += " · #" + strconv.Itoa(r.Number)
-					}
-				}
-			}
-		} else {
-			crumb += " / Graphs"
-		}
-		if id == dockGraphHelp {
-			engineID = automation.HelpID
-		}
-		page = a.graphs.Page(ctx, workspace, engineID)
-	}
-	bar := []sdui.Node{sdui.MutedText(crumb)}
-	if back != "" {
-		bar = append([]sdui.Node{sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, "Back to the session", "chevron.left"), actBack), "cmd+[")}, bar...)
-	}
-	if page.Type == "stack" && page.Props["direction"] == "vertical" {
-		return sdui.VStack(append([]sdui.Node{crumbRow(bar...)}, page.Children...)...)
-	}
-	return sdui.VStack(crumbRow(bar...), page)
+	return sdui.Node{}
 }
 
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {
-	if selected == decidePage {
-		return a.flowEvent(ctx, ev, flowMac)
-	}
 	if strings.HasPrefix(selected, askPrefix) {
 		return a.askPageEvent(ctx, ev)
 	}
-	if selected == awayPageID {
-		return a.awayEvent(ctx, ev, false)
-	}
-	if timesPageOf(selected) {
-		return a.timesEvent(ctx, ev, timesPlace{page: selected})
-	}
-	if strings.HasPrefix(selected, gatePrefix) || selected == dockGateHelp {
-		ev.Slot = gatesMainSlot
-		if ev.Agent || a.session(ev.Caller) != nil {
-			return nil, errUserAction
-		}
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		p.gate = strings.TrimPrefix(selected, gatePrefix)
-		a.uiMu.Unlock()
-		err := a.gatesAct(ctx, ev)
-		a.kick(ev.WorkspaceID)
-		return nil, err
-	}
-	ev.Slot = graphsMainOld
-	return a.graphs.PageEvent(ctx, ev)
+	return nil, pluginsdk.ErrGone
 }
 
 func (a *app) runBranch(ctx context.Context, workspace string, r graphs.RunSnapshot) string {
@@ -352,6 +276,7 @@ func (a *app) runBranch(ctx context.Context, workspace string, r graphs.RunSnaps
 }
 
 func (a *app) graphsChanged(workspace string) {
+	go agentPages{a}.refreshGates(workspace)
 	a.kick(workspace)
 	a.news.RunsChanged(workspace)
 	sigs := map[string]string{dockGraphs: strconv.Itoa(a.graphs.Refused(workspace))}

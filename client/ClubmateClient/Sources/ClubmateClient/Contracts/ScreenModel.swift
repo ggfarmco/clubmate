@@ -59,8 +59,15 @@ public final class ScreenModel {
     public internal(set) var goneReason: String?
     /// The page went away while a press of its own had no answer: the answer tells the result.
     public internal(set) var goneOnPress = false
+    /// The node whose press on this page waits for its answer.
+    public internal(set) var acting: String?
     public internal(set) var title: String?
     public internal(set) var defaultParam: String?
+
+    @ObservationIgnored public var readingRows: [String: String] = [:]
+
+    nonisolated public static func composerStart(_ id: String) -> String { id + "/draftStart" }
+    nonisolated public static func composerFiles(_ id: String) -> String { id + "/draftFiles" }
 
     @ObservationIgnored let onSet: (String, JSONValue) -> Void
     @ObservationIgnored let onSend: (ScreenPress) -> Void
@@ -85,6 +92,11 @@ public final class ScreenModel {
 
     /// A press that carries what was typed in a field outside a form: a text field is empty again after it.
     public func enter(node: String, action: String, value: JSONValue?) {
+        // The queue button sits outside the individual session forms.
+        if ref.route == "agents.open", node == "openQueue/send", let tree {
+            send(node: node, action: "openSendAll", value: OpenAnswers(tree).batch)
+            return
+        }
         let field = tree?.freeField(node)
         if field != nil, let value { set(node, value) }
         send(node: node, action: action, value: value)

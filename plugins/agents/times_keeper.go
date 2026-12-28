@@ -65,7 +65,6 @@ type timesKeeper struct {
 	dir   string
 	after time.Duration
 	wake  chan struct{}
-	shown func(key reportKey) bool
 
 	mu      sync.Mutex
 	due     map[string]time.Time
@@ -152,11 +151,11 @@ type timesRows struct {
 
 func newTimesKeeper(a *app) *timesKeeper {
 	return &timesKeeper{
-		a:       a,
-		dir:     filepath.Join(a.stateDir, timesDirName),
-		after:   envDelay(timesAfterEnv, timesAfter),
-		wake:    make(chan struct{}, 1),
-		shown:   a.timesShown,
+		a:     a,
+		dir:   filepath.Join(a.stateDir, timesDirName),
+		after: envDelay(timesAfterEnv, timesAfter),
+		wake:  make(chan struct{}, 1),
+
 		due:     map[string]time.Time{},
 		cache:   map[reportKey]*timesReport{},
 		gens:    map[string]int{},
@@ -580,7 +579,7 @@ func (k *timesKeeper) stepStale(now time.Time) bool {
 	key := k.stale[i]
 	k.stale = slices.Delete(k.stale, i, i+1)
 	c := k.cache[key]
-	if c == nil || c.ready && now.Sub(c.used) > timesFresh && !k.shownUnlocked(key) {
+	if c == nil || c.ready && now.Sub(c.used) > timesFresh {
 		if c != nil {
 			c.queued = false
 		}
@@ -604,19 +603,12 @@ func (k *timesKeeper) stepStale(now time.Time) bool {
 		logError("compute times", err)
 		return true
 	}
-	if every := againAfter(r, k.works(key)); every > 0 && k.shown(key) {
-		k.mu.Lock()
-		c.again = now.Add(every)
-		k.mu.Unlock()
+	// A subscribed client calls report on refresh and schedules the next live sample.
+	if k.a.host != nil {
+		logError("refresh times", k.a.host.Invalidate(context.Background(), key.Workspace, routeTimesPage, nil))
 	}
 	k.a.kick(key.Workspace)
 	return true
-}
-
-func (k *timesKeeper) shownUnlocked(key reportKey) bool {
-	k.mu.Unlock()
-	defer k.mu.Lock()
-	return k.shown(key)
 }
 
 func (k *timesKeeper) stepOld(now time.Time) bool {

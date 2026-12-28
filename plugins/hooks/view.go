@@ -14,31 +14,19 @@ import (
 )
 
 const (
-	sidebarSlot = "hooks.sidebar"
-	mainSlot    = "hooks.main"
-
 	treeID      = "events"
 	tableID     = "hooks"
 	searchID    = "search"
 	projectID   = "project"
 	groupPrefix = "group:"
-	eventPrefix = "ev:"
 
-	actSearch    = "search"
-	actProject   = "project"
-	actNew       = "new"
-	actEdit      = "edit"
-	actToggle    = "toggle"
-	actDelete    = "delete"
-	actReveal    = "reveal"
-	actNvim      = "nvim"
-	actAllow     = "allow"
-	actDraft     = "draft"
-	actSave      = "save"
-	actCancel    = "cancel"
-	actOffOK     = "offConfirm"
-	actOffCancel = "offCancel"
-	actSelect    = "select"
+	actEdit   = "edit"
+	actToggle = "toggle"
+	actDelete = "delete"
+	actReveal = "reveal"
+	actNvim   = "nvim"
+	actAllow  = "allow"
+	actSave   = "save"
 
 	keyNew    = "cmd+n"
 	keyEdit   = "e"
@@ -58,7 +46,6 @@ const (
 	wordNoneElse = "None from plugins, managed settings or Clubmate."
 	wordNoYours  = "No hooks of yours here."
 	wordCommand  = "command"
-	wordPrompt   = "prompt"
 
 	colOn      = "on"
 	colMatcher = "matcher"
@@ -72,16 +59,12 @@ const (
 	stripGap = 8
 )
 
-type viewState struct {
-	OpenIn  string
-	Event   string
-	Row     string
-	Search  string
-	Folded  map[string]bool
-	Form    *formDraft
-	Off     string
-	Notice  string
-	Project string
+type page struct {
+	reply  ListReply
+	params sdui.Params
+	event  string
+	openIn string
+	now    time.Time
 }
 
 var claudeCaptions = map[string]string{
@@ -136,8 +119,6 @@ var clubHints = map[string]string{
 var claudeHints = map[string]string{
 	"UserPromptSubmit": "A hook here runs each time you send a prompt: a command or a prompt, saved to user, project or local.",
 }
-
-func eventKey(id string) string { return eventPrefix + id }
 
 func readOnly(r Row) bool { return !r.Manageable }
 
@@ -242,24 +223,6 @@ func findEvent(reply ListReply, id string) (EventRow, bool) {
 	return reply.Events[i], true
 }
 
-func currentEvent(reply ListReply, st viewState) (EventRow, bool) {
-	if ev, ok := findEvent(reply, st.Event); ok {
-		return ev, true
-	}
-	return EventRow{}, false
-}
-
-func hasYours(reply ListReply) bool {
-	for _, ev := range reply.Events {
-		for _, r := range ev.Hooks {
-			if yours(r) || r.Source == sourceMac || r.Source == sourceWorkspace || r.Source == sourceRepo {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func builtinEvents(reply ListReply) []string {
 	var out []string
 	for _, ev := range reply.Events {
@@ -270,32 +233,64 @@ func builtinEvents(reply ListReply) []string {
 	return out
 }
 
-func sidebarView(reply ListReply, st viewState) sdui.Node {
-	parts := []sdui.Node{
-		sdui.WithAction(sdui.WithLive(sdui.TextField(searchID, st.Search, "Search hooks")), actSearch),
-		projectLine(reply),
-	}
-	if box := trustBox(reply); box.Type != "" {
-		parts = append(parts, box)
-	}
-	selected := ""
-	if _, ok := currentEvent(reply, st); ok {
-		selected = eventKey(st.Event)
-	}
-	parts = append(parts, sdui.Tree(treeID, groupItems(reply, st), selected))
-	return sdui.VStack(parts...)
+func withOn(n sdui.Node, event string, a sdui.Action) sdui.Node {
+	n.On = map[string]sdui.Action{event: a}
+	return n
 }
 
-func projectLine(reply ListReply) sdui.Node {
+func showIf(n sdui.Node, expr string) sdui.Node {
+	n.ShowIf = sdui.Expr(expr)
+	return n
+}
+
+// place is this page with one thing of it changed: what is picked is in the address of the page, so each window has its own.
+func (p page) place(change map[string]any) sdui.Action {
+	params := map[string]any{}
+	for name, value := range p.params {
+		params[name] = value
+	}
+	for name, value := range change {
+		params[name] = value
+	}
+	return sdui.Action{Do: sdui.DoReplace, Route: routeList, Params: params}
+}
+
+func (p page) edit(params map[string]any) sdui.Action {
+	params[paramProject] = p.reply.Project
+	return sdui.Action{Do: sdui.DoPresent, Route: routeEdit, Params: params}
+}
+
+func (p page) press(action string, r Row) sdui.Action {
+	a := sdui.Event(action)
+	a.Value = map[string]any{paramProject: p.reply.Project, paramHook: r.ID, valueSeen: seenOf(r)}
+	return a
+}
+
+func (p page) view() sdui.Node {
+	return sdui.Split("horizontal", p.sidebar(), p.main())
+}
+
+func (p page) sidebar() sdui.Node {
+	search := withOn(sdui.WithLive(sdui.TextField(searchID, p.params[paramSearch], "Search hooks")), sdui.OnChange, p.place(map[string]any{paramSearch: sdui.X("field('" + searchID + "')")}))
+	parts := []sdui.Node{search, p.projectLine()}
+	if box := trustBox(p.reply); box.Type != "" {
+		parts = append(parts, box)
+	}
+	tree := withOn(sdui.Tree(treeID, p.groups(), p.event), sdui.OnSelect, p.place(map[string]any{paramEvent: sdui.X("item.id"), paramHook: ""}))
+	return sdui.VStack(append(parts, tree)...)
+}
+
+func (p page) projectLine() sdui.Node {
 	switch {
-	case len(reply.Projects) > 1:
-		options := make([]sdui.Option, 0, len(reply.Projects))
-		for _, p := range reply.Projects {
-			options = append(options, sdui.Option{Value: p, Label: filepath.Base(p)})
+	case len(p.reply.Projects) > 1:
+		options := make([]sdui.Option, 0, len(p.reply.Projects))
+		for _, folder := range p.reply.Projects {
+			options = append(options, sdui.Option{Value: folder, Label: filepath.Base(folder)})
 		}
-		return sdui.HStack(sdui.MutedText("Project"), sdui.WithAction(sdui.Select(projectID, options, reply.Project), actProject))
-	case reply.Project != "":
-		return sdui.HStack(sdui.MutedText("Project"), sdui.Text(filepath.Base(reply.Project)))
+		pick := withOn(sdui.Select(projectID, options, p.reply.Project), sdui.OnChange, p.place(map[string]any{paramProject: sdui.X("field('" + projectID + "')"), paramHook: ""}))
+		return sdui.HStack(sdui.MutedText("Project"), pick)
+	case p.reply.Project != "":
+		return sdui.HStack(sdui.MutedText("Project"), sdui.Text(filepath.Base(p.reply.Project)))
 	}
 	return sdui.MutedText("This workspace has no project folder.")
 }
@@ -314,7 +309,7 @@ func trustBox(reply ListReply) sdui.Node {
 				if ev, ok := clubEventByID(event); ok {
 					name = ev.Name
 				}
-				rows = append(rows, trustRow(allowNode("mac/"+event), "Script changed", "this Mac · "+name))
+				rows = append(rows, trustRow(allowNode("box", allowArgs{Event: event}), "Script changed", "this Mac · "+name))
 			}
 			continue
 		}
@@ -327,7 +322,7 @@ func trustBox(reply ListReply) sdui.Node {
 		if len(names) > 0 {
 			label += " · " + strings.Join(names, " · ")
 		}
-		rows = append(rows, trustRow(allowNode("repo/"+tr.Repo), ".clubmate/ changed", label))
+		rows = append(rows, trustRow(allowNode("box", allowArgs{Project: tr.Repo}), ".clubmate/ changed", label))
 	}
 	head := sdui.HStack(sdui.WithTone(sdui.StrongText("Needs trust"), "warning"), sdui.WithTone(sdui.Text(strconv.Itoa(count)), "warning"))
 	return sdui.Card("warning", "exclamationmark.triangle", append([]sdui.Node{head}, rows...)...)
@@ -337,24 +332,32 @@ func trustRow(allow sdui.Node, head, label string) sdui.Node {
 	return sdui.VStack(sdui.Text(head), sdui.MutedText(label), sdui.HStack(sdui.Spacer(), allow))
 }
 
-func allowNode(target string) sdui.Node {
-	return sdui.WithAction(sdui.WithVariant(sdui.Button(actAllow+"/"+target, "Allow…", ""), sdui.VariantSecondary), actAllow)
+func allowAction(target allowArgs) sdui.Action {
+	a := sdui.Event(actAllow)
+	a.Value = map[string]any{paramProject: target.Project, paramEvent: target.Event}
+	return a
 }
 
-func groupItems(reply ListReply, st viewState) []sdui.TreeItem {
+func allowNode(place string, target allowArgs) sdui.Node {
+	id := strings.Join([]string{actAllow, place, target.Project, target.Event}, "/")
+	return withOn(sdui.WithVariant(sdui.Button(id, "Allow…", ""), sdui.VariantSecondary), sdui.OnTap, allowAction(target))
+}
+
+func (p page) groups() []sdui.TreeItem {
+	reply, search := p.reply, p.params[paramSearch]
 	trust := trustEvents(reply)
 	groups := []struct{ id, label string }{{groupClaude, "Claude Code"}, {groupClubmate, "Clubmate"}}
 	var out []sdui.TreeItem
 	for _, g := range groups {
-		item := sdui.TreeItem{ID: groupPrefix + g.id, Label: g.label, Action: true, HasChildren: true, Expanded: !st.Folded[g.id]}
+		item := sdui.TreeItem{ID: groupPrefix + g.id, Label: g.label, HasChildren: true, Expanded: true}
 		total := 0
 		for _, ev := range reply.Events {
-			if ev.Group != g.id || !eventShown(ev, st.Search) {
+			if ev.Group != g.id || !eventShown(ev, search) {
 				continue
 			}
-			n := len(shownRows(ev, st.Search))
+			n := len(shownRows(ev, search))
 			total += n
-			child := sdui.TreeItem{ID: eventKey(ev.ID), Label: ev.Name, Faint: n == 0}
+			child := sdui.TreeItem{ID: ev.ID, Label: ev.Name, Faint: n == 0}
 			if n > 0 {
 				child.Detail = strconv.Itoa(n)
 			}
@@ -364,7 +367,7 @@ func groupItems(reply ListReply, st viewState) []sdui.TreeItem {
 			}
 			item.Children = append(item.Children, child)
 		}
-		if len(item.Children) == 0 && strings.TrimSpace(st.Search) != "" {
+		if len(item.Children) == 0 && strings.TrimSpace(search) != "" {
 			continue
 		}
 		item.Detail = plural(total, "hook")
@@ -374,76 +377,65 @@ func groupItems(reply ListReply, st viewState) []sdui.TreeItem {
 	return out
 }
 
-func mainView(reply ListReply, st viewState, now time.Time) sdui.Node {
+func (p page) main() sdui.Node {
 	var parts []sdui.Node
-	if len(reply.Errors) > 0 {
-		parts = append(parts, sdui.WithTone(sdui.MutedText(strings.Join(reply.Errors, " · ")), "danger"))
+	if len(p.reply.Errors) > 0 {
+		parts = append(parts, sdui.WithTone(sdui.MutedText(strings.Join(p.reply.Errors, " · ")), "danger"))
 	}
-	if st.Form != nil {
-		parts = append(parts, formView(reply, st))
-		return sdui.VStack(parts...)
-	}
-	ev, ok := currentEvent(reply, st)
+	ev, ok := findEvent(p.reply, p.event)
 	if !ok {
-		parts = append(parts, firstOpenView(reply))
-		return sdui.VStack(parts...)
+		return sdui.VStack(append(parts, p.firstOpen())...)
 	}
-	parts = append(parts, eventHeader(ev))
+	parts = append(parts, p.eventHeader(ev))
 	var body []sdui.Node
-	if line := disabledLine(reply, ev); line != "" {
+	if line := disabledLine(p.reply, ev); line != "" {
 		body = append(body, sdui.WithTone(sdui.MutedText(line), "warning"))
 	}
-	rows := shownRows(ev, st.Search)
-	if card := trustCard(reply, ev, rows); card.Type != "" {
+	rows := shownRows(ev, p.params[paramSearch])
+	if card := trustCard(p.reply, rows); card.Type != "" {
 		body = append(body, card)
 	}
+	picked, found := pickedRow(rows, p.params[paramHook])
 	switch {
 	case len(rows) == 0:
-		body = append(body, emptyEvent(reply, ev, st.Search))
+		body = append(body, p.emptyEvent(ev))
 	case ev.Group == groupClaude:
-		body = append(body, agentTable(rows, st.Row))
+		body = append(body, p.agentTable(rows, picked.ID))
 	default:
-		body = append(body, clubTable(rows, st.Row, now))
+		body = append(body, p.clubTable(rows, picked.ID))
 	}
-	if row, ok := pickedRow(rows, st.Row); ok {
-		body = append(body, detailView(ev, row, st, now))
+	if found {
+		body = append(body, p.detail(ev, picked))
 	}
-	if st.Notice != "" {
-		body = append(body, sdui.MutedText(st.Notice))
-	}
-	parts = append(parts, sdui.Scroll(sdui.VStack(body...)))
-	if sheet := offSheet(rows, st); sheet.Type != "" {
-		parts = append(parts, sheet)
-	}
-	return sdui.VStack(parts...)
+	return sdui.VStack(append(parts, sdui.Scroll(sdui.VStack(body...)))...)
 }
 
-func firstOpenView(reply ListReply) sdui.Node {
+func (p page) firstOpen() sdui.Node {
 	text := "No hooks of yours yet."
-	if own := builtinEvents(reply); len(own) > 0 {
+	if own := builtinEvents(p.reply); len(own) > 0 {
 		text += " Clubmate’s own are on " + texts.And(own) + "."
 	}
-	return sdui.EmptyState(text, sdui.EmptyProps{Icon: "bolt", Center: true, Action: ptr(newButton("new-empty", true))})
+	return sdui.EmptyState(text, sdui.EmptyProps{Icon: "bolt", Center: true, Action: ptr(p.newButton("new-empty", defaultEvent, true))})
 }
 
 func ptr[T any](v T) *T { return &v }
 
-func newButton(id string, key bool) sdui.Node {
-	n := sdui.WithVariant(sdui.WithAction(sdui.Button(id, "New hook", "plus"), actNew), sdui.VariantPrimary)
+func (p page) newButton(id, event string, key bool) sdui.Node {
+	n := withOn(sdui.WithVariant(sdui.Button(id, "New hook", "plus"), sdui.VariantPrimary), sdui.OnTap, p.edit(map[string]any{paramEvent: event}))
 	if key {
 		n = sdui.WithShortcut(n, keyNew)
 	}
 	return n
 }
 
-func eventHeader(ev EventRow) sdui.Node {
+func (p page) eventHeader(ev EventRow) sdui.Node {
 	group := "Claude Code"
 	caption := claudeCaptions[ev.ID]
 	if ev.Group == groupClubmate {
 		group = "Clubmate"
 		caption = clubCaptions[ev.ID]
 	}
-	return sdui.Header(ev.Name, sdui.HeaderProps{Meta: cmp.Or(caption, group+" event")}, newButton("new", true))
+	return sdui.Header(ev.Name, sdui.HeaderProps{Meta: cmp.Or(caption, group+" event")}, p.newButton("new", ev.ID, true))
 }
 
 func disabledLine(reply ListReply, ev EventRow) string {
@@ -453,7 +445,7 @@ func disabledLine(reply ListReply, ev EventRow) string {
 	return "Hooks are off in " + texts.And(reply.Disabled) + " settings (disableAllHooks)."
 }
 
-func trustCard(reply ListReply, ev EventRow, rows []Row) sdui.Node {
+func trustCard(reply ListReply, rows []Row) sdui.Node {
 	var needs []Row
 	for _, r := range rows {
 		if r.NeedsTrust {
@@ -464,7 +456,7 @@ func trustCard(reply ListReply, ev EventRow, rows []Row) sdui.Node {
 		return sdui.Node{}
 	}
 	var lines []sdui.Node
-	seen := map[string]bool{}
+	seen := map[allowArgs]bool{}
 	for _, r := range needs {
 		target := allowTarget(reply, r)
 		if seen[target] {
@@ -475,16 +467,16 @@ func trustCard(reply ListReply, ev EventRow, rows []Row) sdui.Node {
 		if r.Source == sourceMac {
 			text = "The script of this Mac changed since you saved it. Until you allow it, it does not run."
 		}
-		lines = append(lines, sdui.HStack(sdui.Text(text), allowNode(target)))
+		lines = append(lines, sdui.HStack(sdui.Text(text), allowNode("card", target)))
 	}
 	return sdui.Card("warning", "exclamationmark.triangle", lines...)
 }
 
-func allowTarget(reply ListReply, r Row) string {
+func allowTarget(reply ListReply, r Row) allowArgs {
 	if r.Source == sourceMac {
-		return "mac/" + strings.TrimPrefix(r.ID, macIDPrefix)
+		return allowArgs{Event: strings.TrimPrefix(r.ID, macIDPrefix)}
 	}
-	return "repo/" + reply.Project
+	return allowArgs{Project: reply.Project}
 }
 
 func pickedRow(rows []Row, id string) (Row, bool) {
@@ -495,21 +487,22 @@ func pickedRow(rows []Row, id string) (Row, bool) {
 	return rows[i], true
 }
 
-func emptyEvent(reply ListReply, ev EventRow, search string) sdui.Node {
+func (p page) emptyEvent(ev EventRow) sdui.Node {
+	search := p.params[paramSearch]
 	if strings.TrimSpace(search) != "" {
 		return sdui.EmptyState("No hook on “"+ev.Name+"” matches “"+strings.TrimSpace(search)+"”.", sdui.EmptyProps{Icon: "magnifyingglass"})
 	}
 	hint := claudeHints[ev.ID]
 	if ev.Group == groupClubmate {
 		hint = clubHints[ev.ID]
-		if (ev.ID == eventCreated || ev.ID == eventRemoving) && reply.Project != "" {
-			hint = filepath.Base(reply.Project) + " has no .clubmate/ folder. " + hint
+		if (ev.ID == eventCreated || ev.ID == eventRemoving) && p.reply.Project != "" {
+			hint = filepath.Base(p.reply.Project) + " has no .clubmate/ folder. " + hint
 		}
 	}
 	if hint == "" {
 		hint = "A hook here runs when " + ev.Name + " happens: a command or a prompt, saved to user, project or local."
 	}
-	return sdui.EmptyState("No hook on "+ev.Name+".", sdui.EmptyProps{Icon: "bolt", Hint: hint, Action: ptr(newButton("new-empty", false))})
+	return sdui.EmptyState("No hook on "+ev.Name+".", sdui.EmptyProps{Icon: "bolt", Hint: hint, Action: ptr(p.newButton("new-empty", ev.ID, false))})
 }
 
 func agentColumns() []sdui.Column {
@@ -544,7 +537,7 @@ func noteRow(id, text string, cols, at int) sdui.TableRow {
 	return sdui.TableRow{ID: id, Muted: true, Cells: cells}
 }
 
-func agentTable(rows []Row, selected string) sdui.Node {
+func (p page) agentTable(rows []Row, selected string) sdui.Node {
 	var own, other []Row
 	for _, r := range rows {
 		if yours(r) {
@@ -567,11 +560,11 @@ func agentTable(rows []Row, selected string) sdui.Node {
 	for _, r := range other {
 		out = append(out, agentRow(r))
 	}
-	return tableNode(agentColumns(), out, selected)
+	return p.table(agentColumns(), out, selected)
 }
 
-func tableNode(cols []sdui.Column, rows []sdui.TableRow, selected string) sdui.Node {
-	return sdui.WithAction(sdui.Table(tableID, cols, rows, selected, sdui.Sort{}), actSelect)
+func (p page) table(cols []sdui.Column, rows []sdui.TableRow, selected string) sdui.Node {
+	return withOn(sdui.Table(tableID, cols, rows, selected, sdui.Sort{}), sdui.OnSelect, p.place(map[string]any{paramEvent: p.event, paramHook: sdui.X("item.id")}))
 }
 
 func agentRow(r Row) sdui.TableRow {
@@ -631,7 +624,7 @@ func clubRank(r Row) int {
 	return 3
 }
 
-func clubTable(rows []Row, selected string, now time.Time) sdui.Node {
+func (p page) clubTable(rows []Row, selected string) sdui.Node {
 	sorted := slices.Clone(rows)
 	slices.SortStableFunc(sorted, func(a, b Row) int { return cmp.Compare(clubRank(a), clubRank(b)) })
 	out := make([]sdui.TableRow, 0, len(sorted))
@@ -641,10 +634,10 @@ func clubTable(rows []Row, selected string, now time.Time) sdui.Node {
 			{Text: r.Kind},
 			{Text: cut(whatText(r), maxCellRunes)},
 			{Text: sourceWord(r)},
-			lastRunCell(r, now),
+			lastRunCell(r, p.now),
 		}})
 	}
-	return tableNode(clubColumns(), out, selected)
+	return p.table(clubColumns(), out, selected)
 }
 
 func whatText(r Row) string {
@@ -691,7 +684,7 @@ func actionWords(r Row) string {
 func lastRunCell(r Row, now time.Time) sdui.Cell {
 	switch {
 	case r.NeedsTrust:
-		return sdui.Cell{Text: "needs trust", Tone: "warn", Action: actAllow, Label: "Allow…"}
+		return sdui.Cell{Text: "needs trust", Tone: "warn"}
 	case r.Kind == kindCopy:
 		return sdui.Cell{}
 	case r.Kind == kindAction && !r.On:
@@ -762,7 +755,7 @@ func who(r Row) string {
 	return ""
 }
 
-func detailView(ev EventRow, r Row, st viewState, now time.Time) sdui.Node {
+func (p page) detail(ev EventRow, r Row) sdui.Node {
 	rows := []sdui.Node{prop("From", strings.TrimSpace(sourceWord(r)+" · "+who(r)))}
 	if r.Kind == kindAction {
 		rows = append(rows, prop("Does", actionWords(r)))
@@ -785,7 +778,7 @@ func detailView(ev EventRow, r Row, st viewState, now time.Time) sdui.Node {
 		rows = append(rows, prop("Also in", dup.Path+" · "+dup.Source+": the same hook, so it runs once"))
 	}
 	if r.LastRun != nil {
-		rows = append(rows, sdui.HStack(sdui.MutedText("Last run"), sdui.WithTone(sdui.Text(r.LastRun.Status+" · "+ago(r.LastRun.At, now)), runInk(r.LastRun.Status))))
+		rows = append(rows, sdui.HStack(sdui.MutedText("Last run"), sdui.WithTone(sdui.Text(r.LastRun.Status+" · "+ago(r.LastRun.At, p.now)), runInk(r.LastRun.Status))))
 		if r.LastRun.Tail != "" && r.LastRun.Status != statusOK {
 			rows = append(rows, propMono("Output", r.LastRun.Tail))
 		}
@@ -802,7 +795,7 @@ func detailView(ev EventRow, r Row, st viewState, now time.Time) sdui.Node {
 	if !readOnly(r) && !r.Editable && r.On && r.Kind != kindAction {
 		rows = append(rows, sdui.MutedText("Edit it in the file."))
 	}
-	rows = append(rows, buttonStrip(r, st.OpenIn))
+	rows = append(rows, p.buttons(r))
 	return sdui.Card("", "", rows...)
 }
 
@@ -834,40 +827,49 @@ func propMono(label, value string) sdui.Node {
 	return sdui.HStack(sdui.MutedText(label), sdui.MonoText(cut(value, 600)))
 }
 
-func rowButton(action, id, label, icon, variant string) sdui.Node {
-	return sdui.WithAction(sdui.WithVariant(sdui.Button(action+"/"+id, label, icon), variant), action)
+func rowButton(action, label, icon, variant string) sdui.Node {
+	return sdui.WithVariant(sdui.Button(action, label, icon), variant)
 }
 
-func buttonStrip(r Row, openIn string) sdui.Node {
+func (p page) button(action, label, icon, variant string, r Row) sdui.Node {
+	return withOn(rowButton(action, label, icon, variant), sdui.OnTap, p.press(action, r))
+}
+
+func (p page) buttons(r Row) sdui.Node {
 	var strip []sdui.Node
 	if r.NeedsTrust {
-		strip = append(strip, rowButton(actAllow, r.ID, "Allow…", "checkmark.shield", sdui.VariantPrimary))
+		strip = append(strip, withOn(rowButton(actAllow, "Allow…", "checkmark.shield", sdui.VariantPrimary), sdui.OnTap, allowAction(allowTarget(p.reply, r))))
 	}
 	if !readOnly(r) {
-		edit := rowButton(actEdit, r.ID, "Edit", "pencil", sdui.VariantSecondary)
+		edit := rowButton(actEdit, "Edit", "pencil", sdui.VariantSecondary)
 		if r.Editable && r.On {
-			edit = sdui.WithShortcut(edit, keyEdit)
+			edit = withOn(sdui.WithShortcut(edit, keyEdit), sdui.OnTap, p.edit(map[string]any{paramHook: r.ID}))
 		} else {
 			edit = sdui.WithDisabled(edit)
 		}
-		label := "Turn off"
-		if !r.On {
-			label = "Turn on"
-		}
-		strip = append(strip, edit, sdui.WithShortcut(rowButton(actToggle, r.ID, label, "power", sdui.VariantSecondary), keyToggle))
+		strip = append(strip, edit, sdui.WithShortcut(p.toggle(r), keyToggle))
 	}
 	if r.Path != "" {
-		if openIn != "" {
-			strip = append(strip, rowButton(actNvim, r.ID, openIn, "chevron.left.forwardslash.chevron.right", sdui.VariantGhost))
+		if p.openIn != "" {
+			strip = append(strip, p.button(actNvim, p.openIn, "chevron.left.forwardslash.chevron.right", sdui.VariantGhost, r))
 		}
-		strip = append(strip, sdui.WithShortcut(rowButton(actReveal, r.ID, "Reveal in Finder", "folder", sdui.VariantGhost), keyReveal))
+		strip = append(strip, sdui.WithShortcut(p.button(actReveal, "Reveal in Finder", "folder", sdui.VariantGhost, r), keyReveal))
 	}
 	if !readOnly(r) {
-		del := rowButton(actDelete, r.ID, "Delete", "trash", sdui.VariantDanger)
-		del = sdui.WithConfirm(sdui.WithShortcut(del, keyDelete), deleteConfirm(r))
-		strip = append(strip, sdui.Spacer(), del)
+		del := p.button(actDelete, "Delete", "trash", sdui.VariantDanger, r)
+		strip = append(strip, sdui.Spacer(), sdui.WithConfirm(sdui.WithShortcut(del, keyDelete), deleteConfirm(r)))
 	}
 	return sdui.WithGap(sdui.HStack(strip...), stripGap)
+}
+
+func (p page) toggle(r Row) sdui.Node {
+	if !r.On {
+		return p.button(actToggle, "Turn on", "power", sdui.VariantSecondary, r)
+	}
+	if claudehooks.Source(r.Source) != claudehooks.SourceProject {
+		return p.button(actToggle, "Turn off", "power", sdui.VariantSecondary, r)
+	}
+	return sdui.WithPopover(rowButton(actToggle, "Turn off", "power", sdui.VariantSecondary), p.offForm(r))
 }
 
 func deleteConfirm(r Row) string {
@@ -880,24 +882,18 @@ func deleteConfirm(r Row) string {
 	return "Delete this hook?"
 }
 
-func offSheet(rows []Row, st viewState) sdui.Node {
-	if st.Off == "" {
-		return sdui.Node{}
-	}
-	r, ok := pickedRow(rows, st.Off)
-	if !ok {
-		return sdui.Node{}
-	}
+func (p page) offForm(r Row) sdui.Node {
 	path := cmp.Or(r.Path, ".claude/settings.json")
 	short := filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))
-	cancel := sdui.WithAction(sdui.Button(actOffCancel, "Cancel", ""), actOffCancel)
-	confirm := sdui.WithShortcut(sdui.WithAction(sdui.WithVariant(sdui.Button(actOffOK, "Turn off", ""), sdui.VariantDanger), actOffOK), keySave)
-	return sdui.Sheet("offSheet", sdui.SheetProps{Title: "Turn off in " + short + "?", Icon: "exclamationmark.triangle", Tone: "warning", Cancel: actOffCancel},
+	cancel := withOn(sdui.Button("offCancel", "Cancel", ""), sdui.OnTap, sdui.Action{Do: sdui.DoDismiss})
+	confirm := sdui.WithShortcut(sdui.WithVariant(sdui.Button("offConfirm", "Turn off", ""), sdui.VariantDanger), keySave)
+	return withOn(sdui.Form("offForm",
+		sdui.StrongText("Turn off in "+short+"?"),
 		sdui.Text("Your team loses this hook when you commit the change."),
 		sdui.WithTone(sdui.MutedText("in git"), "warning"),
 		sdui.DiffLines("offDiff", []sdui.DiffLine{{Sign: sdui.DiffRemoved, Text: hookLine(r)}}, false),
-		sdui.HStack(sdui.Spacer(), cancel, confirm),
-	)
+		sdui.HStack(cancel, confirm),
+	), sdui.OnSubmit, p.press(actToggle, r))
 }
 
 func hookLine(r Row) string {

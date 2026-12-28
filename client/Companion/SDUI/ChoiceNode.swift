@@ -128,9 +128,18 @@ struct ChoiceNode: View {
                     if index > 0 { line }
                     if option.more {
                         link(option.label, key: option.shortcut) { form.pick(option.value, in: node) }
+                            .disabled(node.bool("disabled") == true)
                     } else {
                         row(option.label, option.description, key: option.shortcut ?? option.hint, on: form.picks(node).contains(option.value)) { form.pick(option.value, in: node) }
                             .comboShortcut(tiles ? option.shortcut : nil)
+                            .disabled(node.bool("disabled") == true)
+                            .contextMenu {
+                                if let action = node.string("asideAction") {
+                                    Button("Ask aside", systemImage: "bubble.left") {
+                                        context.run { await $0.fire(node, .named(action, .string(option.value))) }
+                                    }
+                                }
+                            }
                     }
                 }
                 if let typingFold {
@@ -254,6 +263,7 @@ struct ChoiceNode: View {
     private func type(_ text: String, in other: SDUIChoiceOther) {
         guard otherText != nil else { return }
         form.values[other.id] = .string(text)
+        context.draft?(other.id, .string(text))
         form.typed(other.id)
         form.typed(node.id)
     }

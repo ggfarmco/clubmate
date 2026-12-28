@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -92,6 +93,17 @@ func openJournal(store *kv.Store, logger *slog.Logger) (*journal, error) {
 	return &journal{db: store.DB(), logger: logger, live: map[requestKey]*attempt{}}, nil
 }
 
+// A plugin ledger may serve many devices. Reserve a namespace for their
+// keys while keeping existing local receipts and the client journal intact.
+func (r request) pluginID() string {
+	if r.id == "" || (r.by.Local && r.by.Session == "" && r.by.Person == contract.PersonOwner && !strings.HasPrefix(r.id, "dev_")) {
+		return r.id
+	}
+	raw, _ := json.Marshal([4]string{r.by.Person, r.by.Device, r.by.Session, r.id})
+	digest := sha256.Sum256(raw)
+	return fmt.Sprintf("dev_%x", digest[:30])
+}
+
 func (s *Server) once(ctx context.Context, r request, run func(ctx context.Context) (json.RawMessage, error)) (json.RawMessage, error) {
 	if r.check == nil {
 		r.check = func(context.Context, bool) error { return nil }
@@ -99,7 +111,7 @@ func (s *Server) once(ctx context.Context, r request, run func(ctx context.Conte
 	switch {
 	case r.id == "":
 		if err := r.check(ctx, false); err != nil {
-			return nil, err
+			return nil, nothingRan(err)
 		}
 		return run(ctx)
 	case !requestIDPattern.MatchString(r.id):
@@ -120,6 +132,14 @@ func (s *Server) once(ctx context.Context, r request, run func(ctx context.Conte
 		key.device += "/" + r.by.Session
 	}
 	return s.journal.do(ctx, key, sha256.Sum256(body), r, run)
+}
+
+// nothingRan is the error of the check before the first run: a check that got no answer leaves no doubt about the outcome.
+func nothingRan(err error) error {
+	if errors.Is(err, ErrOutcomeUnknown) {
+		return fmt.Errorf("%w: it did not answer in time, and nothing was done", ErrPluginUnavailable)
+	}
+	return err
 }
 
 func (j *journal) do(ctx context.Context, key requestKey, body [sha256.Size]byte, r request, run func(ctx context.Context) (json.RawMessage, error)) (json.RawMessage, error) {
@@ -161,7 +181,7 @@ func (j *journal) attempt(ctx context.Context, key requestKey, body [sha256.Size
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := r.check(ctx, false); err != nil {
-			return nil, err
+			return nil, nothingRan(err)
 		}
 		if _, err := j.db.ExecContext(ctx, `INSERT INTO requests(person, device, id, body, done, answer, at) VALUES(?, ?, ?, ?, 0, '', ?)`, key.person, key.device, key.id, body[:], time.Now().Unix()); err != nil {
 			return nil, fmt.Errorf("record the request: %w", err)

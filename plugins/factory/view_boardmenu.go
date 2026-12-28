@@ -108,11 +108,7 @@ func (a *app) boardMenuAct(ctx context.Context, ev pluginsdk.UIEvent, id, action
 		if err != nil {
 			return nil, true, err
 		}
-		line := "Exported."
-		if w, ok := out.(exportWritten); ok {
-			line = fmt.Sprintf("Exported to %s (%d bytes).", w.Path, w.Bytes)
-		}
-		return result("Export", line)
+		return result("Export", exportLine(out))
 	case actionSwitchOff:
 		if _, err := a.run(ctx, ev, cmdid.FactoryBoardOff, boardArgs{Board: b.ID}); err != nil {
 			return nil, true, err
@@ -120,6 +116,13 @@ func (a *app) boardMenuAct(ctx context.Context, ev pluginsdk.UIEvent, id, action
 		return result("Switched off", switchedOffText)
 	}
 	return nil, false, nil
+}
+
+func exportLine(out any) string {
+	if w, ok := out.(exportWritten); ok {
+		return fmt.Sprintf("Exported to %s (%d bytes).", w.Path, w.Bytes)
+	}
+	return "Exported."
 }
 
 func automationAsked(ev pluginsdk.UIEvent) (bool, error) {

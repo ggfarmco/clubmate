@@ -511,11 +511,3 @@ public enum AskEvent {
 extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
 }
-
-extension AgentsStore {
-    public func asideAnswers(_ aside: String) -> Bool {
-        guard transcripts[aside]?.asidePanel?.answer == true else { return false }
-        let anchor = session(aside)?.aside?.anchor
-        return anchor?.askDoc == nil || anchor?.option != nil
-    }
-}

@@ -38,7 +38,7 @@ public enum ClubmateError: Error, Equatable {
     }
 
     static func commandText(_ message: String) -> String {
-        if message.hasPrefix("plugin "), let range = message.range(of: " command.run: ") ?? message.range(of: " ui.event: ") {
+        if message.hasPrefix("plugin "), let range = message.range(of: " command.run: ") ?? message.range(of: " ui.act: ") {
             return String(message[range.upperBound...])
         }
         return message

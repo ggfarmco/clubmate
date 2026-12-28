@@ -18,6 +18,8 @@ import (
 	"clubmate/plugins/internal/gitrepo"
 )
 
+const noticeTopic = "notify.posted"
+
 const (
 	gitLandedTopic  = "git.landed"
 	returnedTopic   = "remote.returned"
@@ -97,7 +99,7 @@ func (a *app) startNews(ctx context.Context, h *pluginsdk.Host, head int64) erro
 	if err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, gitLandedTopic+","+returnedTopic, after); err != nil {
+	if _, err := h.Subscribe(ctx, gitLandedTopic+","+returnedTopic+","+noticeTopic, after); err != nil {
 		return err
 	}
 	a.news.Again()
@@ -112,6 +114,9 @@ func (a *app) newsBatch() {
 	if batch.Spaces && !batch.Pass {
 		newsSpaces(ctx, a.host, a.news)
 		for _, ws := range a.openSpaces() {
+			if a.host != nil {
+				logError("refresh away", a.host.Invalidate(context.Background(), ws, routeAwayPage, nil))
+			}
 			a.kick(ws)
 		}
 	}
@@ -166,6 +171,9 @@ func (a *app) newsChanged(ctx context.Context, touched map[string]bool) {
 		logError("publish the news", err)
 	}
 	for _, ws := range a.openSpaces() {
+		if a.host != nil {
+			logError("refresh away", a.host.Invalidate(context.Background(), ws, routeAwayPage, nil))
+		}
 		a.kick(ws)
 	}
 }
@@ -192,6 +200,16 @@ func newsSpaces(ctx context.Context, h *pluginsdk.Host, wire *newsWire) []string
 }
 
 func (a *app) newsEvent(ctx context.Context, ev pluginsdk.Event, touched map[string]bool) error {
+	if ev.Topic == noticeTopic {
+		changed, err := a.news.Store.Post(ctx, ev.Payload, ev.Time)
+		if err != nil {
+			return err
+		}
+		if changed {
+			logError("refresh inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
+		}
+		return a.news.Store.Seen(ctx, ev.Seq)
+	}
 	if ev.Source != newsSources[ev.Topic] {
 		return a.news.Store.Seen(ctx, ev.Seq)
 	}

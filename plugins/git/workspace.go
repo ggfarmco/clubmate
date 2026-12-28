@@ -183,7 +183,6 @@ func (a *app) schedule(h *pluginsdk.Host, id string, s *state, delay time.Durati
 		s.running = true
 		s.mu.Unlock()
 		for {
-			a.checkMissing(context.Background(), h, id, s)
 			a.publishHead(context.Background(), h, id, s)
 			s.mu.Lock()
 			if !s.dirty {
@@ -195,31 +194,6 @@ func (a *app) schedule(h *pluginsdk.Host, id string, s *state, delay time.Durati
 			s.mu.Unlock()
 		}
 	})
-}
-
-func (a *app) checkMissing(ctx context.Context, h *pluginsdk.Host, id string, s *state) {
-	p, err := h.GetWorkspace(ctx, id)
-	if err != nil {
-		logError("workspace "+id, err)
-		return
-	}
-	s.mu.Lock()
-	if s.busy {
-		s.mu.Unlock()
-		return
-	}
-	missing := p.MissingWorktrees()
-	fresh := slices.DeleteFunc(slices.Clone(missing), func(m string) bool { return slices.Contains(s.missing, m) })
-	s.missing = missing
-	s.busy = len(fresh) > 0
-	s.mu.Unlock()
-	if len(fresh) == 0 {
-		return
-	}
-	defer s.release()
-	for _, m := range fresh {
-		logError("fall back "+id, fallBack(ctx, h, id, m))
-	}
 }
 
 func (a *app) publishHead(ctx context.Context, h *pluginsdk.Host, id string, s *state) {

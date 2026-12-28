@@ -2,10 +2,27 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateClient
+
+struct ChatScreen {
+    let client: ClientWorkspace
+    let model: ScreenModel
+
+    @MainActor func key(_ id: String) -> String {
+        let ref = model.ref
+        return [ref.workspace.computer, ref.workspace.workspace, ref.route, id]
+            .map { "\($0.utf8.count):" + $0 }.joined()
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var chatScreen: ChatScreen?
+}
 
 struct TranscriptNodeView: View {
     let node: SDUINode
 
+    @Environment(\.chatScreen) private var screen
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.composerDrafts) private var drafts
@@ -13,23 +30,29 @@ struct TranscriptNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.agentsFocus) private var agentsFocus
     @Environment(\.transcriptHost) private var paneHost
-    @Environment(\.transcriptStores) private var stores
     @FocusState private var focused: Bool
     @State private var inside = false
     @State private var cursor: String?
     @State private var revealOwner = TranscriptRevealOwner()
     @State private var shared = TranscriptRowShared()
     @State private var ownHost = TranscriptHost()
-    @State private var ownStore = TranscriptStore(id: "")
+    @State private var ownStore: TranscriptLayout
+
+    init(node: SDUINode) {
+        self.node = node
+        _ownStore = State(initialValue: TranscriptLayout(id: node.id ?? ""))
+    }
     @Environment(\.paneFocus) private var panes
 
     private var column: AgentsColumn? { agentsFocus == nil ? nil : AgentsColumn(slot: focusSlot) }
     private var reading: Bool { column != nil && (focused || inside) }
     private var host: TranscriptHost { paneHost ?? ownHost }
 
-    private var store: TranscriptStore {
-        guard let stores, let id = node.id else { return ownStore }
-        return stores.store(id)
+    private var store: TranscriptLayout {
+        if let screen, let id = node.id {
+            ownStore.restorePosition(key: "chat.position." + screen.key(id), defaults: TestMode.defaults)
+        }
+        return ownStore
     }
 
     private var list: TranscriptListView? {
@@ -47,7 +70,7 @@ struct TranscriptNodeView: View {
     }
 
     private var foldCombos: [KeyCombo] {
-        guard node.string("foldAction") != nil else { return [] }
+        guard node.string("foldShortcut") != nil else { return [] }
         return ShortcutOverrides.shared.combos(node.string("foldShortcut"), slot: dispatch.slot)
     }
 
@@ -84,13 +107,14 @@ struct TranscriptNodeView: View {
                         LoadingGate(key: store.id, ready: false, probe: (node.id ?? "transcript") + ".loading") { EmptyView() }
                     }
                 }
-            if shared.away == store.id {
-                ToTheLatest { list?.bottom() }
+            if shared.away == store.id || node.bool("hasAfter") == true {
+                ToTheLatest { latest() }
             }
         }
             .onChange(of: TranscriptInput(node: node, theme: TranscriptRowPreparer(theme: theme).key, tools: ToolExpansion.shared.state), initial: true) {
                 submit()
             }
+            .task(id: TranscriptJump.shared.target) { await findMaterial() }
             .onChange(of: store.applied) {
                 applied()
             }
@@ -102,11 +126,7 @@ struct TranscriptNodeView: View {
             .onChange(of: reached, initial: true) { shared.offerFromPrompt = reached }
             .onAppear {
                 bind()
-                stores?.show(store.id)
                 if store.ready { scrollToAnchor() }
-            }
-            .onDisappear {
-                stores?.hide(store.id)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
@@ -127,8 +147,8 @@ struct TranscriptNodeView: View {
                 return true
             }
             .keyMonitor(active: !foldCombos.isEmpty) { event in
-                guard let action = node.string("foldAction"), foldCombos.contains(where: { $0.fires(on: event) }) else { return false }
-                dispatch(node, .named(action, .null))
+                guard foldCombos.contains(where: { $0.fires(on: event) }) else { return false }
+                dispatch(node, .named(node.string("foldAction") ?? "collapse", .null))
                 return true
             }
             .focusable(column != nil)
@@ -158,7 +178,27 @@ struct TranscriptNodeView: View {
             }
     }
 
+    private func latest() {
+        if let screen, node.bool("hasAfter") == true {
+            store.position = TranscriptPosition()
+            screen.client.latest(screen.model.ref)
+        }
+        list?.bottom()
+    }
+
+    private func more(_ older: Bool) {
+        guard let screen, let id = node.id, node.bool(older ? "hasBefore" : "hasAfter") == true else { return }
+        Task { await screen.client.more(screen.model.ref, list: id, older ? .older : .newer) }
+    }
+
     private func bind() {
+        if let screen, let id = node.id {
+            shared.readingRow = { [weak model = screen.model] row in
+                model?.readingRows[id] = row
+            }
+            shared.readingRow(store.position?.row)
+        }
+        shared.edge = { older in more(older) }
         shared.pick = { id in pick(id) }
         shared.follows = { old in follow(from: old?.children ?? []) }
         shared.reveal = TranscriptReveal(owner: revealOwner) { [host, store] id in
@@ -206,7 +246,7 @@ struct TranscriptNodeView: View {
 
     private func copy(_ event: NSEvent) -> Bool {
         guard CopyKey.matches(event), let cursor else { return false }
-        if let text = event.window?.firstResponder as? NSTextView, text.selectedRange().length > 0 { return false }
+        guard !CopyKey.hasSelection(in: event.window) else { return false }
         guard let markdown = TranscriptBlocks.markdown(cursor, in: node, docked: docked) else { return false }
         Clipboard.copy(markdown)
         panes?.flash(CopyKey.note, for: .seconds(2))
@@ -233,17 +273,20 @@ struct TranscriptNodeView: View {
                 ToolOffer.take(card, store: agentsFocus.store, panes: panes)
             }
         case .top(let id, let earlier):
+            more(true)
             if let earlier, let button = node.transcriptChild(earlier) { dispatch(button, .click) }
             cursor = id
             list?.reveal(id, .top)
         case .bottom(let id):
             cursor = id
-            list?.bottom()
+            latest()
         }
     }
 
     private func reveal(_ id: String) {
         cursor = id
+        if id == blocks.first?.id { more(true) }
+        if id == blocks.last?.id { more(false) }
         guard id != docked?.id else { return }
         list?.reveal(id, .nearest)
     }
@@ -290,15 +333,37 @@ struct TranscriptNodeView: View {
         return true
     }
 
+    private var material: String? {
+        guard let target = TranscriptJump.shared.target,
+              target.session == ComposerDrafts.session(of: node.id ?? "") else { return nil }
+        return target.row
+    }
+
+    private func findMaterial() async {
+        guard let row = material, let screen, let id = node.id else { return }
+        // The client can have dropped newer rows after a long scroll up.
+        for older in [false, true] {
+            while !Task.isCancelled, material == row, let tree = screen.model.tree?.node(id) {
+                if tree.node(row) != nil { return scrollToAnchor() }
+                guard tree.bool(older ? "hasBefore" : "hasAfter") == true,
+                      let edge = (older ? tree.children.first : tree.children.last)?.id else { break }
+                await screen.client.more(screen.model.ref, list: id, older ? .older : .newer)
+                let children = screen.model.tree?.node(id)?.children
+                if (older ? children?.first : children?.last)?.id == edge { break }
+            }
+        }
+        if !Task.isCancelled, material == row { TranscriptJump.shared.forget() }
+    }
+
     private func scrollToAnchor() {
         let store = store
-        guard let anchor = TranscriptAnchor(node) else {
+        guard let anchor = TranscriptAnchor(node, material: material) else {
             store.anchorSeen = nil
             return
         }
         let key = "\(anchor.id)#\(anchor.rev)"
         guard store.anchorSeen != key, let list else { return }
-        guard node.bool("anchorPinned") != true || list.following else {
+        guard material != nil || node.bool("anchorPinned") != true || list.following else {
             store.anchorSeen = key
             return
         }
@@ -307,7 +372,7 @@ struct TranscriptNodeView: View {
             return
         }
         guard list.reveal(anchor.id, .top) else { return }
-        store.anchorSeen = key
+        store.anchorSeen = material == nil ? key : nil
         if TranscriptJump.shared.land(in: ComposerDrafts.session(of: node.id ?? ""), on: list.row(of: anchor.id)) { shared.away = store.id }
     }
 }
@@ -316,23 +381,26 @@ struct TranscriptNodeView: View {
 final class TranscriptJump {
     static let shared = TranscriptJump()
     static let shown = Duration.milliseconds(1500)
-    static let patience: TimeInterval = 10
 
     private(set) var lit: String?
-    @ObservationIgnored private var wanted: (session: String, since: Date)?
+    struct Target: Equatable {
+        let session: String
+        let row: String
+    }
+    private(set) var target: Target?
     @ObservationIgnored private var fade: Task<Void, Never>?
 
-    func expect(_ session: String) {
-        wanted = (session, Date())
+    func expect(_ session: String, row: String) {
+        target = Target(session: session, row: row)
     }
 
     func forget() {
-        wanted = nil
+        target = nil
     }
 
     func land(in session: String, on row: String?) -> Bool {
-        guard let row, let wanted, wanted.session == session, Date().timeIntervalSince(wanted.since) < Self.patience else { return false }
-        self.wanted = nil
+        guard let row, target?.session == session else { return false }
+        target = nil
         lit = row
         fade?.cancel()
         fade = Task {
@@ -405,7 +473,7 @@ struct TranscriptItemView: View, Equatable {
         let _ = TranscriptCounters.bodies += 1
         switch item {
         case let .node(child):
-            if child.node.newest.flushRow {
+            if child.node.flushRow {
                 SDUINodeView(node: child.node).equatable()
                     .environment(\.sduiGutter, false)
                     .environment(\.sduiFlush, true)
@@ -441,8 +509,8 @@ private struct TranscriptAnchor: Equatable {
     let id: String
     let rev: Int
 
-    init?(_ node: SDUINode) {
-        guard let id = node.string("anchor") else { return nil }
+    init?(_ node: SDUINode, material: String?) {
+        guard let id = material ?? node.string("anchor") else { return nil }
         self.id = id
         rev = node.props["anchorRev"]?.numberValue.flatMap { Int(exactly: $0) } ?? 0
     }
@@ -475,6 +543,18 @@ extension EnvironmentValues {
 
 enum CopyKey {
     static let note = "Copied as Markdown"
+
+    @MainActor
+    static func hasSelection(in window: NSWindow?) -> Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if let text = responder as? NSTextView { return text.selectedRange().length > 0 }
+        // Selectable SwiftUI Text exposes its selection through AppKit Services.
+        guard let source = responder.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor else { return false }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        guard source.writeSelection?(to: board, types: [.string]) == true else { return false }
+        return board.string(forType: .string)?.isEmpty == false
+    }
 
     static func matches(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])

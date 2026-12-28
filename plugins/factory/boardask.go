@@ -44,14 +44,16 @@ var (
 )
 
 type boardAsk struct {
-	ID      string                  `json:"id"`
-	Kind    string                  `json:"kind"`
-	Session string                  `json:"session"`
-	Board   Board                   `json:"board"`
-	Edit    int                     `json:"edit,omitempty"`
-	Unknown []string                `json:"unknown,omitempty"`
-	At      time.Time               `json:"at"`
-	Card    agentsapi.PluginAskArgs `json:"card"`
+	ID        string                  `json:"id"`
+	Kind      string                  `json:"kind"`
+	Session   string                  `json:"session"`
+	Board     Board                   `json:"board"`
+	Edit      int                     `json:"edit,omitempty"`
+	Unknown   []string                `json:"unknown,omitempty"`
+	Fallbacks []fallbackChange        `json:"fallbacks,omitempty"`
+	Result    string                  `json:"result,omitempty"`
+	At        time.Time               `json:"at"`
+	Card      agentsapi.PluginAskArgs `json:"card"`
 }
 
 type askReply struct {
@@ -201,6 +203,8 @@ func (a *app) settleAsk(ctx context.Context, ws, askID string) (done bool) {
 func (a *app) useAnswer(ctx context.Context, ws string, ask boardAsk, reply agentsapi.PluginAskReply) string {
 	yes := reply.Answer == askYes
 	switch {
+	case ask.Kind == askKindFallbacks:
+		return a.fallbacksAsked(ctx, ws, ask, yes)
 	case !yes && ask.Kind == askKindNew:
 		return fmt.Sprintf("The user said no: the board %q was not created. Do not ask again until the user writes about it.", ask.Board.Title)
 	case !yes:

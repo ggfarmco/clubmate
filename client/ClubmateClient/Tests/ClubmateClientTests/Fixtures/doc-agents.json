@@ -1,0 +1,86 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "id": "ask:agt_b376aaee1cf61ebf/ask-1/reject",
+          "props": {
+            "clientAction": "docReject",
+            "hint": "opt+x",
+            "icon": "xmark.circle",
+            "label": "Not this approach…",
+            "variant": "ghost"
+          },
+          "type": "button"
+        },
+        {
+          "id": "ask:agt_b376aaee1cf61ebf/ask-1/skipRest",
+          "props": {
+            "clientAction": "docSkipRest",
+            "label": "Skip the rest",
+            "overflow": true,
+            "variant": "ghost"
+          },
+          "type": "button"
+        }
+      ],
+      "id": "$/header#0",
+      "props": {
+        "back": {
+          "id": "back",
+          "label": "New session",
+          "action": "back",
+          "shortcut": "cmd+[",
+          "altShortcut": "opt+q"
+        },
+        "badges": [
+          {
+            "text": "needs you",
+            "tone": "warning",
+            "outline": true
+          }
+        ],
+        "meta": "Claude · asked 05:27 · 2 questions",
+        "title": "How the shop syncs"
+      },
+      "type": "header"
+    },
+    {
+      "id": "ask:agt_b376aaee1cf61ebf/ask-1",
+      "on": {
+        "change": {
+          "action": "ask",
+          "do": "event"
+        },
+        "select": {
+          "action": "openDoc",
+          "do": "event"
+        },
+        "submit": {
+          "action": "comment",
+          "do": "event",
+          "offline": "queue"
+        },
+        "tap": {
+          "action": "note",
+          "do": "event",
+          "offline": "queue"
+        }
+      },
+      "props": {
+        "action": "ask",
+        "ask": "{\"v\":1,\"request\":\"ask-1\",\"rev\":1,\"state\":\"waiting\",\"readOnly\":false,\"title\":\"How the shop syncs\",\"badge\":{\"text\":\"needs you\",\"tone\":\"warning\"},\"meta\":\"Claude · asked 05:27 · 2 questions\",\"status\":null,\"labels\":{\"addNote\":\"Add a note to your answer\",\"anyThatApply\":\"any that apply\",\"asideMark\":\"aside\",\"askAside\":\"Ask aside\",\"askAsideTip\":\"Ask Claude about this; the doc waits.\",\"cancel\":\"Cancel\",\"comment\":\"Comment\",\"commentNew\":\"You · new comment\",\"comments\":\"Comments\",\"copyImage\":\"Copy image\",\"copyPath\":\"Copy path\",\"copySource\":\"Copy source\",\"copyText\":\"Copy text\",\"couldntDraw\":\"Couldn't draw this diagram\",\"enlarge\":\"Enlarge\",\"excerptNotSent\":\"the excerpt is not sent with your answers\",\"hideSource\":\"Hide source\",\"inThisDoc\":\"In this doc\",\"none\":\"None of these\",\"noneHint\":\"clears the others · added by Clubmate\",\"noteHead\":\"Note on your answer · sent with it, keeps the pick\",\"notePlaceholder\":\"Type a note…\",\"other\":\"Other…\",\"otherPrefix\":\"Other:\",\"pick\":\"Pick\",\"recommended\":\"recommended\",\"remark\":\"Claude · note\",\"save\":\"Save\",\"showSource\":\"Show source\",\"tapToEnlarge\":\"Tap to enlarge\",\"tick\":\"Tick\",\"typeAnswer\":\"Type the sentence…\",\"typeOther\":\"Type your own answer…\",\"typedCode\":\"typed in the doc · no line numbers\"},\"questions\":[{\"id\":\"question-0\",\"number\":1,\"header\":\"Store\",\"text\":\"Which store?\",\"kind\":\"single\",\"about\":null,\"block\":\"b2\",\"options\":[{\"value\":\"1\",\"label\":\"Postgres\",\"description\":\"Relational\",\"recommended\":true,\"picked\":false,\"aside\":null},{\"value\":\"2\",\"label\":\"Redis\",\"description\":\"Fast\",\"recommended\":false,\"picked\":false,\"aside\":null}],\"none\":null,\"other\":{\"picked\":false,\"text\":\"\"},\"answer\":null,\"answered\":false,\"skipped\":false,\"folded\":null,\"note\":\"\",\"aside\":null,\"mark\":null},{\"id\":\"other\",\"number\":2,\"header\":\"Cache\",\"text\":\"Which cache?\",\"kind\":\"single\",\"about\":null,\"block\":\"b4\",\"options\":[{\"value\":\"1\",\"label\":\"None\",\"description\":\"None\",\"recommended\":true,\"picked\":false,\"aside\":null},{\"value\":\"2\",\"label\":\"Redis\",\"description\":\"Fast\",\"recommended\":false,\"picked\":false,\"aside\":null}],\"none\":null,\"other\":{\"picked\":false,\"text\":\"\"},\"answer\":null,\"answered\":false,\"skipped\":false,\"folded\":null,\"note\":\"\",\"aside\":null,\"mark\":null}],\"blocks\":{},\"figures\":{},\"excerpts\":{},\"docNote\":{\"label\":\"Note for Claude · sent with your answers, optional\",\"placeholder\":\"A note for the whole doc…\",\"text\":\"\"},\"outline\":[{\"kind\":\"question\",\"text\":\"Store\",\"target\":\"b2\",\"state\":\"open\",\"number\":1},{\"kind\":\"question\",\"text\":\"Cache\",\"target\":\"b4\",\"state\":\"open\",\"number\":2}],\"fold\":\"In this doc · 0 of 2 answered\",\"footer\":{\"bars\":[\"open\",\"open\"],\"count\":\"0 of 2 answered\",\"comments\":\"\",\"next\":{\"label\":\"Next: 1 Store\",\"short\":\"Next\",\"target\":\"b2\"},\"left\":\"2 left\",\"leftUrgent\":\"↑ 2 left\",\"moved\":\"⌘↩ moved you to question 1 · 2 left\",\"skip\":\"Skip the rest\",\"send\":{\"label\":\"Send answers\",\"ready\":false,\"a11y\":\"Send, 2 questions left\"},\"all\":null,\"skipped\":null,\"sent\":null},\"menu\":[{\"op\":\"reject\",\"label\":\"Not this approach…\"},{\"op\":\"skipRest\",\"label\":\"Skip the rest\"}],\"dismiss\":{\"title\":\"Dismiss the doc?\",\"body\":\"The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.\",\"field\":\"Reason · required\",\"cancel\":\"Cancel\",\"confirm\":\"Dismiss the doc\"},\"asides\":{\"count\":0,\"label\":\"\",\"next\":null},\"reject\":{\"label\":\"Not this approach…\",\"key\":\"⌥X\"},\"bar\":true}",
+        "html": "<p data-b=\"b1\">The sync keeps its state in a store.</p>\n<section class=\"cm-ask\" data-q=\"question-0\" data-b=\"b2\"></section>\n<p data-b=\"b3\">A cache makes reads fast.</p>\n<section class=\"cm-ask\" data-q=\"other\" data-b=\"b4\"></section>\n",
+        "kind": "ask",
+        "path": "/tmp/ask.html",
+        "size": "fill"
+      },
+      "type": "document"
+    }
+  ],
+  "id": "$",
+  "props": {
+    "direction": "vertical"
+  },
+  "type": "stack"
+}

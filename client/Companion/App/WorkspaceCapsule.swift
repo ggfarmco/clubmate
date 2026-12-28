@@ -4,6 +4,13 @@ import CompanionKit
 
 struct WorkspaceCapsule: View {
     let context: PluginContext
+    let compactLabel: Bool
+
+    // Reserve room for the inline title and the trailing toolbar buttons.
+    private var nameWidth: CGFloat? {
+        guard compactLabel else { return nil }
+        return min(96, max(44, context.navigation.windowWidth - 306))
+    }
 
     var body: some View {
         let model = context.model
@@ -49,24 +56,21 @@ struct WorkspaceCapsule: View {
                     .foregroundStyle(model.tag(context.connection.computer.id)?.color ?? Color.accentColor)
                 Text(navigation.workspace(for: context.connection)?.name ?? context.connection.computer.name)
                     .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.captionInk)
+                    .frame(maxWidth: nameWidth, alignment: .leading)
+                if !compactLabel {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.captionInk)
+                }
             }
         }
         .buttonStyle(.glass)
         .accessibilityIdentifier("workspace.capsule")
         .accessibilityValue(online ? "" : context.connection.shortPresence)
-        .task(id: stores) {
-            for key in stores {
-                guard let store = context.model.agents(computer: key.computer, workspace: key.workspace, settled: false), !store.fetched else { continue }
-                await store.refresh()
-            }
-        }
     }
 
     private var online: Bool {
-        context.connection.state == .online
+        context.connection.link.state == .online
     }
 
     private var otherMacs: [ComputerConnection] {
@@ -105,13 +109,6 @@ struct WorkspaceCapsule: View {
             if let subtitle = state.subtitle(now: now, asOf: connection.lastSeen, offline: connection.isOffline) {
                 Text(subtitle)
             }
-        }
-    }
-
-    private var stores: [WorkspaceKey] {
-        context.model.computers.flatMap { computer -> [WorkspaceKey] in
-            guard let connection = context.model.connection(computer.id), connection.state == .online else { return [] }
-            return connection.workspaces.map { WorkspaceKey(computer: computer.id, workspace: $0.id) }
         }
     }
 }

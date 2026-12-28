@@ -11,7 +11,7 @@ enum SectionCommand {
     private static let withRoot: Set<String> = [NvimRestart.command, "editor-nvim.reveal", "editor-nvim.terminal"]
 
     @MainActor
-    init(_ id: String, store: WorkspaceUIStore, screens: WorkspaceScreens?, confirm: String?) {
+    init(_ id: String, store: WindowShell, screens: WorkspaceScreens?, confirm: String?) {
         let question = confirm.flatMap { $0.isEmpty ? nil : $0 }
         switch id {
         case _ where Self.withRoot.contains(id):
@@ -42,7 +42,7 @@ enum SectionCommand {
     }
 
     @MainActor
-    private static func name(_ session: String, _ store: WorkspaceUIStore) -> String {
+    private static func name(_ session: String, _ store: WindowShell) -> String {
         if AgentsSection.isSession(session) { return store.title(of: ActivityID.session(session)) }
         return store.terminals.first { $0.session == session || $0.id == session }?.title ?? session
     }

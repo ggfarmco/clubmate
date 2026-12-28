@@ -42,6 +42,20 @@ public enum LaunchRule {
     public static let away: Duration = .seconds(30 * 60)
     public static let deadline: Duration = .seconds(1)
 
+    /// Only the page that would be covered can prevent automatic navigation.
+    public static func restoredPage(_ entry: StackEntry?, in workspace: WorkspaceKey?) -> ScreenRef? {
+        guard let entry, let key = entry.workspace ?? workspace else { return nil }
+        let place = entry.destination.place
+        return ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: place.route, params: place.params)
+    }
+
+    public static func hasInput(_ draft: JSONValue?) -> Bool {
+        draft?["fields"]?.objectValue?.contains { key, value in
+            // The new-session picker stores its configuration separately from the message.
+            !key.hasSuffix("/draftStart") && UIForm.holds(value)
+        } == true
+    }
+
     public static func decide(_ state: LaunchState) -> Opening {
         if let away = state.away, away < Self.away { return .stay("away less than 30 min") }
         if let why = state.stays { return .stay(why) }

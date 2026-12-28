@@ -10,6 +10,8 @@ struct ScreenPane<Absent: View>: View {
     var keyed = false
     var hold: TreeHold?
     var sent: ((UIEvent) -> Void)?
+    var drafts: ComposerDrafts?
+    var opens: (@MainActor @Sendable () -> OpeningSession)?
     var change: (SDUINode) -> SDUINode = { $0 }
     var own: @MainActor (UIEvent) -> Bool = { _ in false }
     @ViewBuilder let absent: Absent
@@ -17,6 +19,7 @@ struct ScreenPane<Absent: View>: View {
     @Environment(AppModel.self) private var app
     @Environment(EventBanner.self) private var banner: EventBanner?
 
+    @Environment(\.focusRouter) private var router
     @Environment(\.theme) private var theme
 
     private static var refused: String { "Can't load this page" }
@@ -32,12 +35,17 @@ struct ScreenPane<Absent: View>: View {
         let model = seat.drawn
         VStack(spacing: 0) {
             if let model, let tree = model.tree {
+                let marked = screens.routes.marked(change(contentTree(seat, tree)), on: screens.status())
                 if stopShown, case .stopped(let stop) = model.status {
                     ScreenStopStrip(stop: stop, name: name(stop)) { restart(stop) }
                 } else if let refusal = seat.refusal {
                     ScreenStrip(id: "screen.refused", text: Self.refused + " · " + refusal, tone: theme.dangerInk, action: ("Try again", { screens.retry(slot) }))
+                } else if let reason = marked.line {
+                    ScreenStrip(id: "screen.offline", text: reason, tone: theme.muted, action: nil)
                 }
-                SDUIView(node: change(seat.dressed(tree)), slot: SectionRoute.slot(slot, drawing: model.ref), workspaceID: screens.ref.workspace, rev: model.revision, drafts: seat.drafts) { @MainActor [screens, slot, own, hold, sent] event in
+                // While the new page loads, the old tree still belongs to its own address.
+                let address = seat.ref == model.ref ? slot : seat.slot
+                SDUIView(node: marked.tree, slot: SectionRoute.slot(address, drawing: model.ref), workspaceID: screens.ref.workspace, rev: model.revision, drafts: drafts ?? seat.drafts, opens: opens) { @MainActor [screens, slot, own, hold, sent] event in
                     await hold?.act()
                     if !own(event) { screens.send(event, from: slot) }
                     sent?(event)
@@ -45,17 +53,26 @@ struct ScreenPane<Absent: View>: View {
                     return .success(.null)
                 }
                 .equatable()
-                .id(RoutedSlots.seat(slot) == nil ? nil : ScreenSeat.bare(model.ref))
+                .id(SectionRoute.of(ScreenRoute.section(slot)) == nil ? nil : ScreenSeat.bare(model.ref))
             } else if stopShown, let model, case .stopped(let stop) = model.status {
                 PaneStateView(icon: "exclamationmark.triangle", text: stop.title(name(stop)), detail: stop.detail(), action: stop.canRestart ? "Restart" : nil, running: stop.isRestarting, keyed: keyed) { restart(stop) }
             } else if let refusal = seat.refusal {
                 PaneStateView(icon: "exclamationmark.triangle", text: Self.refused, detail: refusal, action: "Try again", keyed: keyed) { screens.retry(slot) }
+            } else if stopShown, let model, model.status == .missing, screens.status().state != .connecting {
+                PaneStateView(icon: "wifi.slash", text: CopyLine.missingHeading(on: "Mac"), detail: CopyLine.missing("this page", from: screens.status().computer), action: "Try again", keyed: keyed) { app.retry() }
+                    .testNode("screen.missing", role: "state", label: model.ref.route)
             } else {
                 absent
             }
         }
         .screenFields(screens, slot)
         .onAppear { seat.banner = banner }
+        // The previous page can take the pane focus while its replacement loads.
+        .onChange(of: model?.ref.route == "factory.card" ? model?.tree?.paneFocusOwner : nil, initial: true) { _, id in
+            guard keyed, let model, model.ref == seat.ref, let id,
+                  router?.pending?.node == nil else { return }
+            router?.request(SectionRoute.slot(slot, drawing: model.ref), node: id)
+        }
         .onChange(of: model?.tree == nil ? nil : model?.revision, initial: true) { _, drawn in
             if drawn != nil { Interactions.mark("slot " + slot) }
         }
@@ -76,6 +93,15 @@ struct ScreenPane<Absent: View>: View {
 
     private func restart(_ stop: PluginStop) {
         app.client.restart(plugin: stop.plugin, banner: banner)
+    }
+
+    private func contentTree(_ seat: ScreenSeat, _ tree: SDUINode) -> SDUINode {
+        var result = seat.dressed(tree)
+        if seat.drawn?.ref.route == "agents.list" {
+            // Settings renders the folder tree. The main pane renders setup.
+            result.children.removeAll { $0.type == "empty" && $0.id != "noSessions" || $0.node(type: "tree", id: "folders") != nil }
+        }
+        return result
     }
 
     private static func words(_ model: ScreenModel) -> String {
@@ -107,6 +133,9 @@ extension View {
     func screenFields(_ screens: WorkspaceScreens?, _ slot: String) -> some View {
         let type: (@MainActor (String, JSONValue) -> Void)? = if let screens { { screens.seat(slot).drawn?.set($0, $1) } } else { nil }
         return environment(\.screenField, type)
+            .environment(\.chatScreen, screens.flatMap { space in
+                space.seat(slot).drawn.map { ChatScreen(client: space.client, model: $0) }
+            })
     }
 }
 
@@ -131,7 +160,7 @@ struct ScreenStopStrip: View {
     }
 }
 
-private struct ScreenStrip: View {
+struct ScreenStrip: View {
     let id: String
     let text: String
     var label: String?

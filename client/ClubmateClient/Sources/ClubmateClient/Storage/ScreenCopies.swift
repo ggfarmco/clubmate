@@ -69,9 +69,44 @@ final class ScreenCopies {
     func read(_ ref: ScreenRef, now: Date) throws -> StoredScreen? {
         try healing {
             try db.transaction {
-                guard let head = try head(ref.key) else { return nil }
-                try db.run("UPDATE screens SET used=? WHERE key=?", .real(now.timeIntervalSince1970), .text(ref.key))
-                return try folded(ref.key, head)
+                try read(ref.key, now: now)
+            }
+        }
+    }
+
+    private func read(_ key: String, now: Date) throws -> StoredScreen? {
+        guard let head = try head(key) else { return nil }
+        try db.run("UPDATE screens SET used=? WHERE key=?", .real(now.timeIntervalSince1970), .text(key))
+        return try folded(key, head)
+    }
+
+    // Existing keys are JSON arrays of computer, workspace, route, then sorted
+    // name/value pairs. Restrict the search to that route before decoding keys.
+    func documentCopy(_ ref: ScreenRef, now: Date) throws -> (screen: StoredScreen, exact: Bool)? {
+        guard ref.route == "docs.doc", ref.params["path"] != nil else { return nil }
+        let prefix = ScreenRef(workspace: ref.workspace, route: ref.route).key.dropLast()
+        let exact = ref.key
+        var base = ref
+        base.params["anchor"] = nil
+        let plain = base.key
+        return try healing {
+            try db.transaction {
+                // The next byte after the comma in the binary key order is a dash.
+                let keys = try db.rows("SELECT key FROM screens WHERE key>=? AND key<? ORDER BY at DESC, key=? DESC",
+                                       .text(prefix + ","), .text(prefix + "-"), .text(exact)) { $0.text(0) }
+                for key in keys {
+                    let same = key.utf8.elementsEqual(exact.utf8)
+                    if !same && !key.utf8.elementsEqual(plain.utf8) {
+                        guard let parts = try? StorageCoding.value(Data(key.utf8)) as [String],
+                              parts.count == 5 + base.params.count * 2,
+                              let index = stride(from: 3, to: parts.count, by: 2).first(where: { parts[$0] == "anchor" }) else { continue }
+                        var candidate = base
+                        candidate.params["anchor"] = parts[index + 1]
+                        guard candidate.key.utf8.elementsEqual(key.utf8) else { continue }
+                    }
+                    if let screen = try read(key, now: now) { return (screen, same) }
+                }
+                return nil
             }
         }
     }

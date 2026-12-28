@@ -70,6 +70,9 @@ func stepView(sc screen, recs []*record) sdui.Node {
 	}
 	open := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+actOpenGraphs, openGraphs, ""), actOpenGraphs), "secondary")
 	chat := sdui.WithVariant(sdui.WithAction(sdui.Button(chatNewNode+"/step", newChat, ""), actChatNew), "ghost")
+	if sc.Live != nil {
+		chat = sdui.Spacer()
+	}
 	nodes = append(nodes, sdui.HStack(open, chat))
 	return sdui.CenteredTranscript(sid+"/transcript", nodes...)
 }

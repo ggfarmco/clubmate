@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -15,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/tunnel"
 )
 
 var errValueTooLarge = errors.New("value too large")
@@ -53,16 +52,6 @@ type fakeBackend struct {
 	lists       int
 	headEntered chan struct{}
 	headRelease chan struct{}
-	subs        []pluginsdk.UISubscribe
-	unsubs      []string
-	subEntered  chan struct{}
-	subRelease  chan error
-	pairErr     error
-	forgetErr   error
-	forgetHold  chan struct{}
-	viewerCalls []string
-	uiEvents    []pluginsdk.UIEvent
-	views       []pluginsdk.SlotView
 	sessions    json.RawMessage
 	activity    json.RawMessage
 	boards      func(context.Context) (json.RawMessage, error)
@@ -103,30 +92,6 @@ type reply struct {
 	Error  *apiError       `json:"error"`
 }
 
-func TestRPCNeedsAKnownToken(t *testing.T) {
-	f := newFixture(t)
-	for _, token := range []string{"", "cmt_unknown"} {
-		status, body := f.call(t, token, "hello", nil)
-		assert.Equal(t, http.StatusUnauthorized, status)
-		assert.Equal(t, codeUnauthorized, body.Error.Code)
-	}
-}
-
-func TestCommandRunsOnlyRemoteCommands(t *testing.T) {
-	f := newFixture(t)
-	f.srv.identity.comp.Model = modelLaptop
-	token := f.pair(t, "phone")
-
-	_, hello := f.call(t, token, "hello", nil)
-	_, ok := f.call(t, token, "command", map[string]any{"id": "agents.sessions", "workspace": "prj_1", "args": map[string]any{"x": 1}})
-	_, denied := f.call(t, token, "command", map[string]any{"id": "agents.delete", "workspace": "prj_1"})
-
-	assert.JSONEq(t, `{"computer":{"id":"cmp","name":"Mac","colour":"","model":"laptop"},"version":"1.2.3","commands":["agents.sessions"],"topics":["agents.changed","agents.usage","awake.changed","backlog.changed","docs.changed","docs.opened","factory.board.changed","notify.posted","plugin.changed","remote.identity","voice.changed","voice.conversation-changed","voice.settings-changed"],"ui":true,"requests":true,"reports":true,"rename":true}`, string(hello.Result))
-	assert.JSONEq(t, `{"ran":"agents.sessions"}`, string(ok.Result))
-	assert.Equal(t, []runCall{{id: "agents.sessions", workspace: "prj_1", args: `{"x":1}`}}, f.backend.calls())
-	assert.Equal(t, codeNotAllowed, denied.Error.Code)
-}
-
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{backend: &fakeBackend{}, kv: &memKV{data: map[string][]byte{}}, clock: &clock{now: time.Unix(1_800_000_000, 0)}, topics: &topicLog{}, watched: &watchLog{}}
@@ -164,22 +129,11 @@ func (f *fixture) pairDevice(t *testing.T, d deviceInfo) pairResponse {
 	t.Helper()
 	code, _, _ := f.srv.pairing.issueWithTicket()
 	var out pairResponse
-	res := f.post(t, "/v1/pair", "", pairRequest{Code: code, Device: d})
+	res := f.post(t, tunnel.PairPath, "", pairRequest{Code: code, Device: d})
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
 	return out
-}
-
-func (f *fixture) call(t *testing.T, token, method string, params any) (int, reply) {
-	t.Helper()
-	raw, err := json.Marshal(params)
-	require.NoError(t, err)
-	res := f.post(t, "/v1/rpc", token, rpcRequest{Method: method, Params: raw})
-	defer res.Body.Close()
-	var out reply
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
-	return res.StatusCode, out
 }
 
 func (f *fixture) post(t *testing.T, path, token string, body any) *http.Response {
@@ -213,6 +167,9 @@ func (b *fakeBackend) Commands(context.Context) ([]commandInfo, error) {
 }
 
 func (b *fakeBackend) Run(ctx context.Context, id, workspace string, args json.RawMessage) (json.RawMessage, error) {
+	if (id == cmdid.FactoryPresence || id == activityCommand) && pluginsdk.RemoteApp(ctx) {
+		return nil, errors.New(id + " works only on the Mac itself")
+	}
 	if id == cmdid.FactoryPresence {
 		if b.boards == nil {
 			return nil, errTriggersDown
@@ -261,7 +218,7 @@ func (b *fakeBackend) Workspaces(context.Context) ([]pluginsdk.Workspace, error)
 	if b.workspaces != nil {
 		return b.workspaces, nil
 	}
-	return []pluginsdk.Workspace{{ID: "prj_1", Name: "demo", Folders: []pluginsdk.Folder{{Path: "/tmp/demo", Seen: true, Worktree: "/tmp/demo-wt"}}}}, nil
+	return []pluginsdk.Workspace{{ID: "prj_1", Name: "demo", Folders: []pluginsdk.Folder{{Path: "/tmp/demo", Seen: true}}}}, nil
 }
 
 func (b *fakeBackend) Events(_ context.Context, after int64) ([]pluginsdk.Event, error) {
@@ -294,79 +251,13 @@ func (b *fakeBackend) Version(context.Context) (string, error) {
 	return "1.2.3", nil
 }
 
-func (b *fakeBackend) UISections(context.Context) ([]json.RawMessage, error) {
-	return []json.RawMessage{json.RawMessage(`{"id":"cron","scope":"workspace"}`), json.RawMessage(`{"id":"settings","scope":"app"}`)}, nil
-}
-
-func (b *fakeBackend) UIGet(context.Context, string, string, ...string) ([]pluginsdk.SlotView, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return slices.Clone(b.views), nil
-}
-
-func (b *fakeBackend) UIEvent(_ context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.uiEvents = append(b.uiEvents, ev)
-	return json.RawMessage(`{"ok":true}`), nil
-}
-
-func (b *fakeBackend) UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error) {
-	if b.subRelease != nil {
-		b.subEntered <- struct{}{}
-		select {
-		case err := <-b.subRelease:
-			if err != nil {
-				return "", err
-			}
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.subs = append(b.subs, p)
-	return "uisub_" + strconv.Itoa(len(b.subs)), nil
-}
-
-func (b *fakeBackend) ForgetViewer(_ context.Context, viewer string, pairing int64) error {
-	if b.forgetHold != nil {
-		b.forgetHold <- struct{}{}
-		<-b.forgetHold
-	}
-	return b.noteViewer("forget", viewer, pairing, b.forgetErr)
-}
-
-func (b *fakeBackend) PairViewer(_ context.Context, viewer string, pairing int64) error {
-	return b.noteViewer("pair", viewer, pairing, b.pairErr)
-}
-
-func (b *fakeBackend) Grant(context.Context, string) (string, error) { return "ticket", nil }
+func (b *fakeBackend) Grant(context.Context, string, string) (string, error) { return "ticket", nil }
 
 func (b *fakeBackend) PinDevice(_ context.Context, _ string, key []byte) ([]byte, error) {
 	return key, nil
 }
 
 func (b *fakeBackend) ForgetDevice(context.Context, string) error { return nil }
-
-func (b *fakeBackend) noteViewer(call, viewer string, pairing int64, err error) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if err == nil {
-		b.viewerCalls = append(b.viewerCalls, fmt.Sprintf("%s %s %d", call, viewer, pairing))
-	}
-	return err
-}
-
-func (b *fakeBackend) UIUnsubscribe(ctx context.Context, sub string) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.unsubs = append(b.unsubs, sub)
-	return nil
-}
 
 func (m *memKV) StorageGet(_ context.Context, key string, out any) (bool, error) {
 	m.mu.Lock()
@@ -456,4 +347,17 @@ func (c *clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
+}
+
+func TestOldMacPathsAlwaysAskForUpdate(t *testing.T) {
+	for path, status := range map[string]int{"/v1/pair": 403, "/v1/rpc": 200, "/v1/events": 426, "/v1/unknown": 426} {
+		r := httptest.NewRequest(http.MethodPost, path, nil)
+		r = r.WithContext(context.WithValue(r.Context(), pairingKey{}, pairingSpent))
+		w := httptest.NewRecorder()
+		(&server{}).handler().ServeHTTP(w, r)
+		require.Equal(t, status, w.Code)
+		var body errorBody
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		require.Equal(t, "Update Clubmate on this device", body.Error.Message)
+	}
 }

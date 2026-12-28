@@ -86,6 +86,7 @@ type poster struct {
 	from    string
 	run     string
 	outside bool
+	tracked bool
 }
 
 type wakeTarget struct {
@@ -125,18 +126,27 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if role, seated := a.seatOfRun(ws, c.ID, p.run); seated && c.atWork().seat(role) != nil {
 		return nil, errSeatPost
 	}
+	post := madeBy(entryPrefix, cmd)
+	if old, ok, err := a.postedBefore(ctx, ws, c, post, post); ok {
+		return old, err
+	}
 	if args.Over {
 		if err := a.sayWhyOver(ctx, ws, c, p, strings.TrimSpace(args.Text)); err != nil {
 			return nil, err
 		}
 	}
 	if user {
-		return a.postByUser(ctx, ws, c, b, args)
+		reply, err := a.postByUser(ctx, ws, c, b, post, args)
+		if err != nil {
+			return nil, err
+		}
+		a.actDone(ctx, ws, c.ID, post)
+		return reply, nil
 	}
 	targets := a.mentions(ws, c, b, args.Text, p.by)
 	cl, held := a.store.claim(ws, c.ID)
 	aside := p.run != "" && (!held || cl.Run != p.run)
-	entry, err := a.tl.append(ctx, ws, c.ID, Entry{Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run, Aside: aside})
+	entry, err := a.tl.append(ctx, ws, c.ID, Entry{ID: post, Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run, Aside: aside})
 	if err != nil {
 		return nil, err
 	}
@@ -151,10 +161,11 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		targets = targets[:taken]
 	}
 	reply.Queued = a.queueFor(ctx, ws, c.ID, targets, p.by)
-	wakes, err := a.holdWakes(ctx, ws, c, p, args.Text, "", targets)
+	wakes, err := a.holdWakes(ctx, ws, c, p, entry, "", targets)
 	if err != nil {
 		return nil, err
 	}
+	a.actDone(ctx, ws, c.ID, post)
 	return reply, a.tryWakes(ctx, ws, wakes, reply)
 }
 
@@ -193,7 +204,7 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 			fmt.Fprintf(os.Stderr, "factory: tell card %s of the board change: %v\n", i.Card, err)
 			continue
 		}
-		w := heldWake{ID: id.New("fw"), Card: i.Card, Run: cl.Run, Agent: cl.Agent, Text: text, At: a.now()}
+		w := heldWake{ID: id.New(heldPrefix), Card: i.Card, Run: cl.Run, Agent: cl.Agent, Text: text, At: a.now()}
 		if err := a.store.putWake(ctx, ws, w); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: hold the board change for card %s: %v\n", i.Card, err)
 		}
@@ -499,7 +510,7 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 			return err
 		}
 	}
-	err := a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
+	err := a.exec.Deliver(ctx, Delivery{Key: w.ID, Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
 	if err != nil && rested {
 		return errors.Join(err, a.turnIsOver(context.WithoutCancel(ctx), ws, w.Card, w.Run))
 	}
@@ -553,7 +564,7 @@ func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string)
 		return
 	}
 	if cl, held := a.store.claim(ws, c.ID); held && cl.Run == w.From {
-		told := heldWake{ID: id.New("fw"), Card: c.ID, Run: cl.Run, Agent: cl.Agent, Text: unansweredWake(c, a.whoName(ws, w.Agent), text), At: a.now()}
+		told := heldWake{ID: id.New(heldPrefix), Card: c.ID, Run: cl.Run, Agent: cl.Agent, Text: unansweredWake(c, a.whoName(ws, w.Agent), text), At: a.now()}
 		if err := a.store.putWake(ctx, ws, told); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: tell run %s of an unanswered mention: %v\n", cl.Run, err)
 		}

@@ -16,11 +16,10 @@ import (
 )
 
 const (
-	reviewSlot      = nvimSection + ".review"
 	gitChangedTopic = "git.changed"
 )
 
-var reviewTopics = []string{gitChangedTopic, contract.TopicUIScreen, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted, cmdid.TerminalsInstances}
+var reviewTopics = []string{gitChangedTopic, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted, cmdid.TerminalsInstances}
 
 type importArgs struct {
 	Reviews map[string]json.RawMessage `json:"reviews"`
@@ -58,15 +57,6 @@ func (a *app) startReviews(ctx context.Context, h *pluginsdk.Host) error {
 			return err
 		}
 	}
-	present, err := h.Presence(ctx)
-	if err != nil {
-		return err
-	}
-	for _, id := range present {
-		if screen, err := h.UIScreen(ctx, id); err == nil {
-			a.reviews.Screen(id, screen.OnScreen)
-		}
-	}
 	go pluginsdk.Every(ctx, reviews.SweepEvery, func() { a.reviews.Sweep(ctx) })
 	go pluginsdk.Every(ctx, reviews.ToolEvery, a.reviews.CheckRunning)
 	go a.reviews.WatchDisk(ctx)
@@ -78,15 +68,12 @@ func (a *app) reviewEvent(ctx context.Context, ev pluginsdk.Event) bool {
 		return false
 	}
 	var at struct {
-		Workspace string   `json:"workspace"`
-		OnScreen  []string `json:"onScreen"`
+		Workspace string `json:"workspace"`
 	}
 	if err := json.Unmarshal(ev.Payload, &at); err != nil {
 		return true
 	}
 	switch ev.Topic {
-	case contract.TopicUIScreen:
-		a.reviews.Screen(at.Workspace, at.OnScreen)
 	case contract.TopicWorkspaceUpdated:
 		a.reviews.Follow(at.Workspace)
 	case contract.TopicWorkspaceDeleted:
@@ -129,6 +116,8 @@ func (a *app) reviewCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any,
 		return handled(cmd, func(args importArgs) (any, error) {
 			return nil, a.reviews.Import(ctx, reviews.Import{Workspace: cmd.WorkspaceID, Who: whoOf(cmd), Reviews: args.Reviews})
 		})
+	case cmdid.EditorsReviewLayout:
+		return handled(cmd, func(args reviews.Layout) (any, error) { return nil, a.reviews.SetLayout(ctx, args, whoOf(cmd)) })
 	case cmdid.EditorsReviewSendOpen:
 		return handled(cmd, func(args reviewArgs) (any, error) {
 			return nil, a.reviews.OpenSend(ctx, cmd.WorkspaceID, args.Review, whoOf(cmd))

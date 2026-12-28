@@ -124,6 +124,7 @@ type openAnswerArgs struct {
 	Answers []openAnswer `json:"answers"`
 	Offers  []string     `json:"offers"`
 	Note    string       `json:"note"`
+	request string
 }
 
 type openAnswer struct {
@@ -224,7 +225,7 @@ func (a *app) answerOpen(ctx context.Context, s *session, workspaceID string, ar
 	if s.snapshot().closed() {
 		return a.answerClosed(ctx, s, picks, args.Note)
 	}
-	if err := a.prompt(workspaceID, promptArgs{Session: args.Session, Text: picks.prompt(args.Note), Attachments: attachments, Queued: true, Answered: picks.ids(), User: true}); err != nil {
+	if err := a.prompt(workspaceID, promptArgs{Session: args.Session, Text: picks.prompt(args.Note), Attachments: attachments, Queued: true, Answered: picks.ids(), User: true, ID: args.request}); err != nil {
 		return nil, err
 	}
 	s.resolveOpen(openChange{Resolved: picks.resolved()})
@@ -239,14 +240,9 @@ func (a *app) openLaterCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	entry := s.openCard().Entry
-	st := a.sessionState(cmd.WorkspaceID, s.snapshot().ID)
 	s.openMu.Lock()
 	s.resolveOpen(openChange{Later: true})
 	s.openMu.Unlock()
-	a.uiMu.Lock()
-	delete(st.expanded, entry)
-	a.uiMu.Unlock()
 	return nil, nil
 }
 

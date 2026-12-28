@@ -19,11 +19,6 @@ const (
 	PresentSettings = "settings"
 	PresentStatus   = "status"
 
-	LegacyAlways  = "always"
-	LegacyWatched = "watched"
-
-	VaryViewer = "viewer"
-
 	maxParamBytes = 1024
 	maxRowBytes   = 256
 )
@@ -31,33 +26,27 @@ const (
 var ErrScreenParams = errors.New("invalid screen params")
 
 type ScreenDef struct {
-	ID           string     `json:"id"`
-	Params       []string   `json:"params,omitempty"`
-	Parent       string     `json:"parent,omitempty"`
-	DetailOf     string     `json:"detailOf,omitempty"`
-	Presentation string     `json:"presentation,omitempty"`
-	Native       string     `json:"native,omitempty"`
-	Vary         string     `json:"vary,omitempty"`
-	Legacy       *LegacyDef `json:"legacy,omitempty"`
-	Right        string     `json:"right,omitempty"`
-	Needs        []string   `json:"needs,omitempty"`
-	OfflineIndex string     `json:"offlineIndex,omitempty"`
+	ID           string   `json:"id"`
+	Params       []string `json:"params,omitempty"`
+	Parent       string   `json:"parent,omitempty"`
+	DetailOf     string   `json:"detailOf,omitempty"`
+	Presentation string   `json:"presentation,omitempty"`
+	Scope        string   `json:"scope,omitempty"`
+	PerPerson    bool     `json:"perPerson,omitempty"`
+	Native       string   `json:"native,omitempty"`
+	Right        string   `json:"right,omitempty"`
+	Needs        []string `json:"needs,omitempty"`
+	OfflineIndex string   `json:"offlineIndex,omitempty"`
 
 	Actions map[string]ActionDef `json:"actions,omitempty"`
 }
 
 type ActionDef struct {
-	Right  string   `json:"right,omitempty"`
-	Needs  []string `json:"needs,omitempty"`
-	Repeat string   `json:"repeat,omitempty"`
-}
-
-type LegacyDef struct {
-	Slot   string `json:"slot"`
-	Param  string `json:"param,omitempty"`
-	From   string `json:"from,omitempty"`
-	Mode   string `json:"mode,omitempty"`
-	AnyRow bool   `json:"anyRow,omitempty"`
+	Right   string   `json:"right,omitempty"`
+	Needs   []string `json:"needs,omitempty"`
+	Repeat  string   `json:"repeat,omitempty"`
+	Offline string   `json:"offline,omitempty"`
+	Secret  bool     `json:"secret,omitempty"`
 }
 
 type ScreenRoute struct {
@@ -108,13 +97,6 @@ func (r *Routes) Known(route string) bool {
 
 func (r *Routes) List() []ScreenRoute {
 	return slices.Clone(r.list)
-}
-
-func (d ScreenDef) ViewerOf(viewer string) string {
-	if d.Vary != VaryViewer {
-		return ""
-	}
-	return viewer
 }
 
 func (d ScreenDef) CheckParams(p sdui.Params) error {

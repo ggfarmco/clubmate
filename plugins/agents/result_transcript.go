@@ -15,7 +15,6 @@ type transcriptResult struct {
 	Turns    int                    `json:"turns"`
 	Current  bool                   `json:"current,omitempty"`
 	Foldable bool                   `json:"foldable,omitempty"`
-	Shown    bool                   `json:"shown,omitempty"`
 	Node     *sdui.Node             `json:"node,omitempty"`
 	Full     *sdui.Node             `json:"full,omitempty"`
 	Earlier  *sdui.Node             `json:"earlier,omitempty"`
@@ -52,7 +51,7 @@ func (st resultState) transcript(rec record) *transcriptResult {
 		return nil
 	}
 	newest := ended[len(ended)-1]
-	out := &transcriptResult{Turn: newest.Turn, Turns: st.Turns, Current: st.Last && !st.Running, Foldable: st.Foldable, Shown: rec.ResultFold != nil && rec.ResultFold.Shown == newest.Turn}
+	out := &transcriptResult{Turn: newest.Turn, Turns: st.Turns, Current: st.Last && !st.Running, Foldable: st.Foldable}
 	older := ended
 	if out.Current {
 		older = ended[:len(ended)-1]

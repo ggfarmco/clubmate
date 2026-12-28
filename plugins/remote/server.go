@@ -32,6 +32,7 @@ const (
 	maxHeaderBytes    = 64 << 10
 	jsonContentType   = "application/json; charset=utf-8"
 	jsonrpcInvalid    = -32602
+	oldPairPath       = "/v1/pair"
 )
 
 const (
@@ -70,6 +71,7 @@ type server struct {
 
 	relayAlert relayAlert
 	pushBudget time.Duration
+	lineWait   time.Duration
 
 	pairMu   sync.Mutex
 	uiMu     sync.Mutex
@@ -180,18 +182,27 @@ type authedHandler func(w http.ResponseWriter, r *http.Request, d device)
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/pair", gzipped(s.pair))
-	mux.HandleFunc("POST /v1/rpc", gzipped(s.authed(s.rpc)))
-	mux.HandleFunc("GET /v1/events", s.authed(s.events))
+	mux.HandleFunc("POST "+tunnel.PairPath, gzipped(s.pair))
 	mux.HandleFunc("GET "+tunnel.StreamPath, s.stream)
 	mux.HandleFunc("POST "+tunnel.StreamUpPath, s.lineUp)
 	mux.HandleFunc("GET "+tunnel.HostKeyPath, s.hostKey)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/v1" {
+			status := http.StatusUpgradeRequired
+			switch r.URL.Path {
+			case oldPairPath:
+				status = http.StatusForbidden
+			case "/v1/rpc":
+				status = http.StatusOK
+			}
+			writeError(w, status, "update_required", "Update Clubmate on this device")
+			return
+		}
 		switch mode := pairingMode(r.Context()); {
 		case mode == pairingSpent:
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "a pairing channel takes one request")
 			return
-		case mode == pairingOpen && (r.Method != http.MethodPost || r.URL.Path != "/v1/pair"):
+		case mode == pairingOpen && (r.Method != http.MethodPost || r.URL.Path != tunnel.PairPath):
 			writeError(w, http.StatusUnauthorized, codeUnauthorized, "this relay ticket is for pairing only")
 			return
 		}
@@ -261,10 +272,7 @@ func (s *server) pairDevice(ctx context.Context, info deviceInfo) (token, ticket
 	}
 	tell, cancel := context.WithTimeout(ctx, pairWait)
 	defer cancel()
-	err = s.backend.PairViewer(tell, info.ID, pairing)
-	if err == nil {
-		err = s.backend.ForgetDevice(tell, info.ID)
-	}
+	err = s.backend.ForgetDevice(tell, info.ID)
 	if err == nil {
 		token, ticket, err = s.devices.add(ctx, info, pairing)
 	}
@@ -326,7 +334,7 @@ func (s *server) revoke(ctx context.Context, id string) error {
 	s.hub.revoke(id)
 	err := s.devices.persist(ctx, id)
 	if err == nil {
-		if err := s.forgetViewer(ctx, id); err != nil {
+		if err := s.forgetDevice(ctx, id); err != nil {
 			logEvent("forget device", "device", logID(id), "err", err.Error())
 		}
 	}
@@ -340,202 +348,7 @@ func (s *server) finishRevoke(ctx context.Context, id string) error {
 	if err := s.devices.persist(ctx, id); err != nil {
 		return err
 	}
-	return s.forgetViewer(ctx, id)
-}
-
-func (s *server) authed(next authedHandler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || token == "" {
-			logEvent("auth", "device", "-", "path", r.URL.Path, "err", "missing")
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "missing device token")
-			return
-		}
-		d, ok := s.devices.authenticate(r.Context(), token)
-		if !ok {
-			logEvent("auth", "device", "-", "path", r.URL.Path, "err", "unknown")
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "unknown or revoked device token")
-			return
-		}
-		next(w, r.WithContext(pluginsdk.WithViewer(withDevice(r.Context(), d), d.ID)), d)
-	}
-}
-
-func (s *server) rpc(w http.ResponseWriter, r *http.Request, d device) {
-	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(requestTimeout))
-	_ = rc.SetWriteDeadline(time.Now().Add(requestTimeout))
-	var req rpcRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		api := &apiError{Code: codeInvalidParams, Message: "invalid request body"}
-		s.logRPC(d, rpcRequest{Method: "-"}, 0, api)
-		writeJSON(w, http.StatusOK, errorBody{Error: *api})
-		return
-	}
-	started := s.now()
-	result, err := s.call(r.Context(), d, req)
-	s.logRPC(d, req, s.now().Sub(started), err)
-	if err != nil {
-		writeJSON(w, http.StatusOK, errorBody{Error: toAPIError(err)})
-		return
-	}
-	writeJSON(w, http.StatusOK, resultBody{Result: result})
-}
-
-func (s *server) call(ctx context.Context, d device, req rpcRequest) (any, error) {
-	switch req.Method {
-	case "hello":
-		var p helloRequest
-		if decodeParams(req.Params, &p) != nil || !validApp(p.App) {
-			p.App = nil
-		}
-		if err := s.devices.setApp(ctx, d.ID, p.App); err != nil {
-			logEvent("save device", "device", logID(d.ID), "err", err.Error())
-		}
-		return s.hello(ctx)
-	case "workspaces":
-		return s.workspaces(ctx)
-	case "command":
-		var p commandRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.command(ctx, p)
-	case "macs":
-		var p macsRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return nil, s.macs(ctx, d, p.Macs)
-	case "setIdentityColour":
-		var p colourRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.setIdentityColour(ctx, p.Colour)
-	case "setIdentityName":
-		var p nameRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.setIdentityName(ctx, p.Name)
-	case "pushToken":
-		var p pushTokenRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.pushToken(ctx, d, p)
-	case "uiSections":
-		return s.uiSections(ctx)
-	case "uiGet":
-		var p uiGetRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.uiGet(ctx, d, p)
-	case "uiEvent":
-		var p uiEventRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.uiEvent(ctx, d, p)
-	case "uiWatch":
-		var p uiWatchRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return nil, s.uiWatch(ctx, d, p)
-	case "report":
-		var p phoneReportRequest
-		if err := decodeParams(req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.report(ctx, d, p)
-	}
-	return nil, &apiError{Code: codeNotAllowed, Message: "unknown method: " + req.Method}
-}
-
-func (s *server) hello(ctx context.Context) (helloResult, error) {
-	cmds, err := s.remoteCommands(ctx)
-	if err != nil {
-		return helloResult{}, err
-	}
-	version, err := s.coreVersion(ctx)
-	if err != nil {
-		return helloResult{}, err
-	}
-	res := helloResult{Computer: s.identity.get(), Version: version, Commands: cmds, Topics: slices.Clone(forwardedTopics), UI: true, Requests: true, Reports: true, Rename: true}
-	if s.tun != nil {
-		res.Tunnel = s.tun.info()
-	}
-	return res, nil
-}
-
-func (s *server) workspaces(ctx context.Context) ([]workspaceInfo, error) {
-	workspaces, err := s.backend.Workspaces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	boards := make(chan map[string]factoryapi.Presence, 1)
-	go func() { boards <- s.boards.read(ctx, s.backend) }()
-	activity := s.activity(ctx)
-	counts := <-boards
-	out := make([]workspaceInfo, 0, len(workspaces))
-	for _, p := range workspaces {
-		folders := p.Folders
-		if folders == nil {
-			folders = []pluginsdk.Folder{}
-		}
-		info := workspaceInfo{ID: p.ID, Name: p.Name, Folders: folders, Roots: p.Roots(), Home: p.Home, Activity: activity[p.ID]}
-		if counts != nil {
-			n := counts[p.ID]
-			info.Factory = &n
-		}
-		out = append(out, info)
-	}
-	return out, nil
-}
-
-func (s *server) activity(ctx context.Context) map[string]json.RawMessage {
-	raw, err := s.backend.Run(ctx, activityCommand, "", nil)
-	if err != nil {
-		return nil
-	}
-	var out map[string]json.RawMessage
-	if json.Unmarshal(raw, &out) != nil {
-		return nil
-	}
-	return out
-}
-
-func (s *server) command(ctx context.Context, p commandRequest) (json.RawMessage, error) {
-	cmds, err := s.remoteCommands(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !slices.Contains(cmds, p.ID) {
-		return nil, &apiError{Code: codeNotAllowed, Message: "command is not available remotely: " + p.ID}
-	}
-	if p.RequestID == "" {
-		return s.run(ctx, p)
-	}
-	if !validRequestID(p.RequestID) {
-		return nil, &apiError{Code: codeInvalidParams, Message: "requestId must be at most 64 letters, digits, '-' or '_'"}
-	}
-	return s.requests.do(ctx, p.RequestID, func(ctx context.Context) (json.RawMessage, error) {
-		return s.run(ctx, p)
-	})
-}
-
-func (s *server) run(ctx context.Context, p commandRequest) (json.RawMessage, error) {
-	out, err := s.backend.Run(ctx, p.ID, p.Workspace, p.Args)
-	if err != nil {
-		return nil, err
-	}
-	if len(out) == 0 {
-		out = json.RawMessage("null")
-	}
-	return out, nil
+	return s.forgetDevice(ctx, id)
 }
 
 func (s *server) macs(ctx context.Context, d device, macs []macInfo) error {
@@ -577,39 +390,6 @@ func (s *server) setIdentityName(ctx context.Context, name string) (identityResu
 	return identityResult{Computer: c}, nil
 }
 
-func (s *server) remoteCommands(ctx context.Context) ([]string, error) {
-	s.cacheMu.Lock()
-	cached, gen := s.cmds, s.gen
-	s.cacheMu.Unlock()
-	if cached != nil {
-		return cached, nil
-	}
-	all, err := s.backend.Commands(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(all))
-	for _, c := range all {
-		if c.Remote && c.Running {
-			out = append(out, c.ID)
-			out = append(out, c.Aliases...)
-		}
-	}
-	s.cacheMu.Lock()
-	if s.gen == gen {
-		s.cmds = out
-	}
-	s.cacheMu.Unlock()
-	return out, nil
-}
-
-func (s *server) forgetCommands() {
-	s.cacheMu.Lock()
-	s.gen++
-	s.cmds = nil
-	s.cacheMu.Unlock()
-}
-
 func (s *server) coreVersion(ctx context.Context) (string, error) {
 	s.cacheMu.Lock()
 	version := s.version
@@ -625,25 +405,6 @@ func (s *server) coreVersion(ctx context.Context) (string, error) {
 	s.version = version
 	s.cacheMu.Unlock()
 	return version, nil
-}
-
-func (s *server) logRPC(d device, req rpcRequest, took time.Duration, err error) {
-	if err == nil && took < slowRPC {
-		return
-	}
-	kv := []string{"device", logID(d.ID), "method", req.Method}
-	if req.Method == "command" {
-		var p struct {
-			ID string `json:"id"`
-		}
-		_ = json.Unmarshal(req.Params, &p)
-		kv = append(kv, "id", p.ID)
-	}
-	kv = append(kv, "ms", logMillis(took))
-	if err != nil {
-		kv = append(kv, "err", toAPIError(err).Code)
-	}
-	logEvent("rpc", kv...)
 }
 
 func withDevice(ctx context.Context, d device) context.Context {
@@ -728,4 +489,46 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", jsonContentType)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+func (s *server) forgetDevice(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pairWait)
+	defer cancel()
+	if err := s.backend.ForgetDevice(ctx, id); err != nil {
+		return err
+	}
+	return s.devices.kv.StorageDelete(ctx, forgetPrefix+id)
+}
+
+func (s *server) forgetRevoked(ctx context.Context) error {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	keys, err := s.devices.kv.StorageList(ctx, forgetPrefix)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, key := range keys {
+		errs = append(errs, s.finishRevoke(ctx, strings.TrimPrefix(key, forgetPrefix)))
+	}
+	return errors.Join(errs...)
+}
+
+const pairWait = 5 * time.Second
+
+func (s *server) authed(next authedHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			logEvent("auth", "device", "-", "path", r.URL.Path, "err", "missing")
+			writeError(w, http.StatusUnauthorized, codeUnauthorized, "missing device token")
+			return
+		}
+		d, ok := s.devices.authenticate(r.Context(), token)
+		if !ok {
+			logEvent("auth", "device", "-", "path", r.URL.Path, "err", "unknown")
+			writeError(w, http.StatusUnauthorized, codeUnauthorized, "unknown or revoked device token")
+			return
+		}
+		next(w, r.WithContext(withDevice(r.Context(), d)), d)
+	}
 }

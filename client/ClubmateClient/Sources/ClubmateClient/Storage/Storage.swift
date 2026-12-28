@@ -67,6 +67,10 @@ public actor Storage: ClientStorage {
         try screens.read(ref, now: now())
     }
 
+    public func documentCopy(_ ref: ScreenRef) throws -> (screen: StoredScreen, exact: Bool)? {
+        try screens.documentCopy(ref, now: now())
+    }
+
     public func keep(_ screen: StoredScreen, for ref: ScreenRef) throws {
         guard !isForgotten(ref.workspace.computer) else { return }
         try screens.keep(screen, for: ref, now: now())
@@ -204,6 +208,11 @@ public actor Storage: ClientStorage {
         try kept.write(entry)
     }
 
+    /// Only a committed dismissal or removal of a computer releases its old report files.
+    public func dismissedLegacyIDs() throws -> [String] {
+        try kept.dismissedLegacyIDs()
+    }
+
     func dismissLegacy(_ id: String) throws {
         try kept.dismissLegacy(id)
     }
@@ -271,6 +280,9 @@ private struct PairingStorage: ClientStorage {
     let number: Int
 
     func screen(_ ref: ScreenRef) async throws -> StoredScreen? { try await storage.screen(ref) }
+    func documentCopy(_ ref: ScreenRef) async throws -> (screen: StoredScreen, exact: Bool)? {
+        try await storage.documentCopy(ref)
+    }
     func draft(_ ref: ScreenRef) async throws -> JSONValue? { try await storage.draft(ref) }
     func flush() async throws { try await storage.flush() }
     func queued(of computer: String) async throws -> [QueuedAction] { try await storage.queued(of: computer) }

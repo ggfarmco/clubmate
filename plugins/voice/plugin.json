@@ -6,20 +6,23 @@
   "protocol": 1,
   "command": ["voice"],
   "contributes": {
-    "views": [{"slot": "voice.settings"}],
+    "screens": [
+      {"id": "voice.settings", "scope": "app", "presentation": "settings", "right": "admin", "needs": ["local"],
+       "actions": {"enabled": {"right": "admin", "repeat": "safe"}, "microphone": {"right": "admin", "repeat": "safe"}, "voice": {"right": "admin", "repeat": "safe"}, "speechSpeed": {"right": "admin", "repeat": "safe"}, "dictationSend": {"right": "admin", "repeat": "safe"}, "endOfPhrase": {"right": "admin", "repeat": "safe"}, "sendAfter": {"right": "admin", "repeat": "safe"}, "workSpeech": {"right": "admin", "repeat": "safe"}, "speakerBarge": {"right": "admin", "repeat": "safe"}, "sounds": {"right": "admin", "repeat": "safe"}, "model": {"right": "admin", "repeat": "safe"}, "keepTurnAudio": {"right": "admin", "repeat": "safe"}, "scribeKey": {"right": "owner", "secret": true}}}
+    ],
     "commands": [
       {
         "id": "voice.start",
+        "right": "agent.prompt",
         "title": "Start voice input",
         "hidden": true,
-        "remote": true,
-        "description": "Start an utterance: args {pointer: {device: \"mac\"|\"phone\", section, selection: {session?, task?, file?, line?}}, lang?: \"ru\"|\"auto\", mode?: \"assistant\"|\"dictation\"|\"conversation\", format?: \"pcm\"|\"opus\", gate?: \"client\", insertOnly?: bool} (default ru, assistant, pcm). dictation goes to no session: voice.end tidies the text with Claude Haiku and the utterance ends done with it as text; its state has send: true when the setting Send dictation at once is on, unless insertOnly is true. conversation is the answer in voice mode: only while voice mode is on in this workspace (else \"voice mode is not on in this workspace\"); it cancels no other utterance and returns {busy: true} while one is open on any device; fails with \"voice mode is paused while Clubmate is not the active app\" while paused; the client streams the microphone for the whole open turn; a local turn detector keeps silence away from the recognizer, ends the turn by itself after a pause when it sounds finished (or only on voice.end when endOfPhrase is key), holds a 1.5 s undo window (sendAt in voice.conversation; speech in it goes on with the same turn), cuts a turn at 5 min, and after 2 min with no speech while the agent waits for the user (while it works the timer starts again) cancels the utterance and puts the mode asleep; voice.start wakes it. gate: \"client\" (only a phone that owns the mode, conversation only) means the phone runs the speech gate: it sends audio only from 0.35 s before each stretch of speech until the end of that stretch and reports the pauses with voice.audio silenceMs; the plugin then does not run its own voice detector on that utterance. A call from the side that does not own the mode fails with \"voice mode is on another device\". The tidied text goes to the voice mode's session. Returns {utterance, format}: format is what voice.audio takes for this utterance, opus when asked for, else pcm. Phase is loading while the recognizer loads its model (audio is kept; for conversation, while the turn detector loads, and that audio is not used), else listening. An assistant or dictation utterance fails with \"voice needs uv (https://docs.astral.sh/uv/)\" when uv is not installed and the model is local (Scribe needs no uv). A conversation utterance does not fail at start for this: the mode's error shows a turn detector or speech engine that cannot start, and a local recognizer that cannot start fails voice.audio with the same text at the first speech."
+        "description": "Start an utterance: args {pointer: {device: \"mac\"|\"phone\", section, page?: {route, params?}, selection: {session?, task?, file?, line?}}, lang?: \"ru\"|\"auto\", mode?: \"assistant\"|\"dictation\"|\"conversation\", format?: \"pcm\"|\"opus\", gate?: \"client\", insertOnly?: bool} (default ru, assistant, pcm). page is the page open on the speaking device: its words go to the assistant as the view, read with the rights of the person who speaks; without it there is no view. dictation goes to no session: voice.end tidies the text with Claude Haiku and the utterance ends done with it as text; its state has send: true when the setting Send dictation at once is on, unless insertOnly is true. conversation is the answer in voice mode: only while voice mode is on in this workspace (else \"voice mode is not on in this workspace\"); it cancels no other utterance and returns {busy: true} while one is open on any device; fails with \"voice mode is paused while Clubmate is not the active app\" while paused; the client streams the microphone for the whole open turn; a local turn detector keeps silence away from the recognizer, ends the turn by itself after a pause when it sounds finished (or only on voice.end when endOfPhrase is key), holds a 1.5 s undo window (sendAt in voice.conversation; speech in it goes on with the same turn), cuts a turn at 5 min, and after 2 min with no speech while the agent waits for the user (while it works the timer starts again) cancels the utterance and puts the mode asleep; voice.start wakes it. gate: \"client\" (only a phone that owns the mode, conversation only) means the phone runs the speech gate: it sends audio only from 0.35 s before each stretch of speech until the end of that stretch and reports the pauses with voice.audio silenceMs; the plugin then does not run its own voice detector on that utterance. A call from the side that does not own the mode fails with \"voice mode is on another device\". The tidied text goes to the voice mode's session. Returns {utterance, format}: format is what voice.audio takes for this utterance, opus when asked for, else pcm. Phase is loading while the recognizer loads its model (audio is kept; for conversation, while the turn detector loads, and that audio is not used), else listening. An assistant or dictation utterance fails with \"voice needs uv (https://docs.astral.sh/uv/)\" when uv is not installed and the model is local (Scribe needs no uv). A conversation utterance does not fail at start for this: the mode's error shows a turn detector or speech engine that cannot start, and a local recognizer that cannot start fails voice.audio with the same text at the first speech."
       },
       {
         "id": "voice.audio",
+        "right": "agent.prompt",
         "title": "Send voice audio",
         "hidden": true,
-        "remote": true,
         "description": "Feed audio to an utterance: pcm (16 kHz mono PCM s16le, base64, 320 ms chunks recommended, at most 64 KiB raw per call) or, when voice.start replied format opus, opus (16 kHz mono Opus packets, each 1-1275 bytes, at most 512 packets and 64 KiB per call; a packet that does not decode ends the utterance in error). The field must match the utterance's format. Returns the partial text heard so far. After 60 s of audio (decoded PCM; 5 min with an ElevenLabs Scribe model) the rest is dropped; the utterance still waits for voice.end. A conversation utterance has no 60 s cut: it takes audio for the whole open turn, also in the undo window. A client-gated utterance (voice.start gate client) is fed from speech and silenceMs and not from a detector of the plugin: speech true marks the audio as speech, a call with no audio and silenceMs adds that silence (the end-of-turn waits count it). Fails with unknown utterance once it ended or was cancelled.",
         "args": {
           "properties": {
@@ -40,9 +43,9 @@
       },
       {
         "id": "voice.end",
+        "right": "agent.prompt",
         "title": "End voice input",
         "hidden": true,
-        "remote": true,
         "timeout": 60,
         "description": "Stop listening and return the final text with the user dictionary applied; the assistant then routes it in the background (follow voice.changed and voice.state). A conversation utterance is sent at once (end key), also from the undo window. With no word, or under 0.5 s of audio, nothing is sent and the utterance ends in error: \"nothing heard\", or \"No sound from the microphone. Check that it works or choose another one.\" when the audio was silent or none came.",
         "args": {
@@ -60,9 +63,9 @@
       },
       {
         "id": "voice.cancel",
+        "right": "agent.prompt",
         "title": "Cancel voice input",
         "hidden": true,
-        "remote": true,
         "description": "Cancel an utterance at any phase; a pending confirmation is declined, and while the Voice session works on it (thinking or confirm) its turn is cancelled.",
         "args": {
           "properties": {
@@ -73,9 +76,9 @@
       },
       {
         "id": "voice.state",
+        "right": "work.see",
         "title": "Voice input state",
         "hidden": true,
-        "remote": true,
         "description": "Current state of an utterance: {utterance, mode, phase, partial?, heard?, text?, sendAt?, plan?, result?, error?, confirm?: {id, title, command, args}, session?, send?, rev}. phase is loading, listening, sending, thinking, confirm, done, error or cancelled. sendAt is when a sending utterance goes out (RFC 3339). A dictation goes listening, thinking (tidying), done with text; send true (from the setting dictationSend when the utterance started) tells the client to send the message after it puts text into the field, absent: only put it in.",
         "args": {
           "properties": {
@@ -86,9 +89,9 @@
       },
       {
         "id": "voice.confirm",
+        "right": "agent.prompt",
         "title": "Confirm voice action",
         "hidden": true,
-        "remote": true,
         "description": "Answer the confirmation an utterance waits for (phase confirm): approve runs the action, decline ends the utterance with result cancelled.",
         "args": {
           "properties": {
@@ -101,6 +104,7 @@
       },
       {
         "id": "voice.plan",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Voice plan",
         "hidden": true,
         "agent": true,
@@ -115,6 +119,7 @@
       },
       {
         "id": "voice.answer",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Voice answer",
         "hidden": true,
         "agent": true,
@@ -145,6 +150,7 @@
       },
       {
         "id": "voice.run",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Voice run",
         "hidden": true,
         "agent": true,
@@ -162,6 +168,7 @@
       },
       {
         "id": "voice.done",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Voice done",
         "hidden": true,
         "agent": true,
@@ -176,17 +183,17 @@
       },
       {
         "id": "voice.conversation",
+        "right": "work.see",
         "title": "Voice mode state",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "The voice mode (one per Mac): {session?, workspace?, title?, phase, speech?: {id, text}, utterance?, error?, chime, paused?, sendAt?, turn?, end?, mic, hold?, working?, barge?, sent?, asleepWhy?, confirm?, input?, microphone?, route?, echo?, cancelEcho?, speakerBarge?, loading?: {got, total, left?}, firstRun?, owner?, ownerDevice?, muted?, quiet?, callQuiet?, undoMs?, rev}. phase is off, loading (the speech engine or the turn detector starts), waiting (the session works), speaking, listening, sending or asleep (2 min with no speech while the agent waits for the user, or another app records from the microphone; the microphone is closed until voice.start). mic is true when the client streams the microphone into a conversation utterance (it is open the whole time the mode is on, also while the agent works; while the agent speaks only when barge is true); hold is true while a speech is paused by a possible interruption (the client pauses with a 40 ms fade and resumes when it goes false); working is true while the agent runs a turn; barge is true when voice barge-in is on (headphones, a Bluetooth headset as the microphone, the speakers with echo cancellation running and speakerBarge on, or a mode the phone owns); sent goes up each time a prompt went out; asleepWhy is silence or call; confirm is cancel while the voice mode waits for a spoken yes to stop the agent; microphone is the id of the microphone the Mac records from (absent: the system default); input is headphones when that microphone is a Bluetooth headset, else mac; route is headphones, speaker or empty (the output route the client reported); firstRun is true while the mode runs after the first turn-on on this Mac (the Mac shows the open-microphone card once). sendAt (RFC 3339, ms) is set only in the undo window of sending (Settings › Voice › Send after: 0.5, 1 (default) or 1.5 s), and undoMs is the length of that window in ms; turn goes up for each new user turn; end is why the last user turn ended: key, auto or limit. utterance is the open conversation utterance; error is a line to show (the speech engine or the turn detector failed); chime goes up each time a done turn ended that gets no speech and was not stopped by the user, and, while quiet, for each answer or card that is not spoken; paused is true while Clubmate is not the active app (no speech, no microphone); loading is the download of the speech model while phase is loading (bytes got and total, left in seconds); cancelEcho is true when the Mac should run echo cancellation (route speaker, the Mac's microphone, speakerBarge on, the Mac owns the mode); echo is true while the Mac client reports that it runs it, and barge is then true on the speakers too; speakerBarge is the Settings › Voice choice \"Interrupt by voice on speakers\"; owner is mac or phone (the device that plays, records and shows the mode; the other side is refused) and ownerDevice is the phone's id; muted is true while the user closed the microphone (mic is false; also by a spoken mute phrase such as «выключи микрофон» or \"mute\"); quiet is true while the mode is text only (nothing is spoken; voice.conversation-quiet, or the spoken «только текстом» / \"text only\", and «говори» / \"speak\" to end it); callQuiet is true while another app records from the microphone (busy): the mode is text only until busy: false, apart from quiet. Changes publish voice.conversation-changed {workspace, rev}."
       },
       {
         "id": "voice.conversation-set",
+        "right": "agent.prompt",
         "title": "Turn voice mode on or off",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Only the user: turn the voice mode on for one agent session, move it to another session, or turn it off (on: false). While it is on, the microphone stays open and only the local voice detector hears it until speech starts; each turn end of that session that waits for the user is spoken, and with workSpeech says also what the agent is about to do while it works. A call from the phone (through remote) takes the mode for the phone (owner phone, device is the phone's id), a call from the Mac takes it for the Mac; turning it on from the other side takes it from the current owner (its open utterance and speech are stopped), also for the same session. Returns the voice.conversation state. Fails with \"only the user turns voice mode on\" for an agent caller, \"voice mode needs a device\" for a phone call with no device, \"voice mode needs a session\" for on: true with no workspace or no valid session id, and \"voice is off; turn it on in Settings › Voice\" while voice input is off.",
         "args": {
@@ -201,6 +208,7 @@
       },
       {
         "id": "voice.conversation-active",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Voice mode app activity",
         "hidden": true,
         "scope": "app",
@@ -214,9 +222,9 @@
       },
       {
         "id": "voice.speech",
+        "right": "work.see",
         "title": "Voice mode audio",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "The audio of a voice mode speech: args {speech, offset}; returns {pcm (base64 s16le, 24 kHz mono, at most 64 KiB), next, done}. Waits up to 2 s for new audio. offset and next are byte offsets. Fails with \"unknown speech\", and with \"voice mode is on another device\" for the side that does not own the mode.",
         "args": {
@@ -229,9 +237,9 @@
       },
       {
         "id": "voice.spoken",
+        "right": "work.see",
         "title": "Voice mode speech played",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "The client played the speech to its end, or the user stopped it (stopped: true). The phase goes listening (waiting when the agent still works and it was not stopped). positionMs is the playout position of the speech; the plugin keeps it to tell the agent which sentences the user heard after an interruption. held: true only reports the position of a speech paused by hold and changes no phase. Any other speech id changes nothing. Only the device that owns the mode may call it (else \"voice mode is on another device\").",
         "args": {
@@ -246,9 +254,9 @@
       },
       {
         "id": "voice.conversation-route",
+        "right": "agent.prompt",
         "title": "Voice mode output route",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Only the user's client that owns the mode (the Mac, or the phone through remote): tell the voice mode whether the default output device is headphones (wired or Bluetooth). With headphones, or with the headphones' microphone picked in Settings, the user can interrupt the agent's speech by voice (barge: true); with speakers the microphone stays closed while the agent speaks unless the Mac client reports echo: true (Apple echo cancellation is running), and then voice onset interrupts only after 1.0 s of each speech and after 0.4 s of speech, while the stop words interrupt at once (echo is dropped when the route is headphones); for a mode the phone owns barge is true on every route. The side that does not own the mode gets \"voice mode is on another device\". Returns the voice.conversation state; an agent caller gets \"only the user turns voice mode on\".",
         "args": {
@@ -261,9 +269,9 @@
       },
       {
         "id": "voice.conversation-mic",
+        "right": "agent.prompt",
         "title": "Voice mode microphone in use",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Only the user's client that owns the mode: tell the voice mode that another app records from the microphone, or a phone call took the audio (busy: true), or close and open the microphone (muted). busy: true puts the mode to phase asleep (asleepWhy call), stops its speech and utterance and makes it text only (callQuiet) until busy: false; ⌥Space or the status-bar mic wakes it on the Mac, muted: false on both. busy: false ends callQuiet and changes nothing else. muted: true closes the microphone (mic false, muted true in the state; the open utterance is cancelled, but a phrase in the undo window still goes out (a spoken mute phrase drops it); the mode does not sleep while muted); muted: false opens it again and also wakes an asleep mode; only a user action sends it (a control, a key or the AirPods stem). The side that does not own the mode gets \"voice mode is on another device\". Returns the voice.conversation state; an agent caller gets \"only the user turns voice mode on\".",
         "args": {
@@ -275,9 +283,9 @@
       },
       {
         "id": "voice.conversation-quiet",
+        "right": "agent.prompt",
         "title": "Voice mode text only",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Only the user's client that owns the mode: quiet: true makes the voice mode text only: nothing is spoken (answers, cards, progress, the acknowledgement), a speech that plays stops, and a finished turn or a card raises chime; the microphone follows its own mute state. quiet: false speaks again from the next speech. Stored; survives a restart and a move to the other device; a new turn-on starts not quiet. Returns the voice.conversation state (field quiet); the side that does not own the mode gets \"voice mode is on another device\"; an agent caller gets \"only the user turns voice mode on\".",
         "args": {
@@ -288,6 +296,7 @@
       },
       {
         "id": "voice.microphones",
+        "right": "work.see", "needs": ["local"],
         "title": "Report the microphones",
         "hidden": true,
         "scope": "app",
@@ -301,17 +310,17 @@
       },
       {
         "id": "voice.dictionary",
+        "right": "work.see",
         "title": "Voice dictionary",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "The user dictionary of replacements applied to recognized text: {entries: [{from, to}]}. Matching is whole-word, case-insensitive, longest from first."
       },
       {
         "id": "voice.dictionary-set",
+        "right": "admin",
         "title": "Set voice dictionary",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Replace the user dictionary; returns it as stored.",
         "args": {
@@ -334,9 +343,9 @@
       },
       {
         "id": "voice.settings",
+        "right": "work.see",
         "title": "Voice settings",
         "hidden": true,
-        "remote": true,
         "scope": "app",
         "description": "Whether voice input is on and which recognizer model it uses: {enabled, model, endOfPhrase, keepTurnAudio?, workSpeech, microphone?, microphoneName?, voice?, voiceName?, speechSpeed, sounds, speakerBarge, sendAfter, dictationSend, models: [{id, title, detail}], scribeKey, privacy}. privacy is one sentence that says where the audio goes with the chosen model. dictationSend (default true): a dictation into a message field sends the message when it is done; false only puts the text in. speakerBarge (default true) lets the user interrupt the agent by voice on the Mac's speakers while echo cancellation runs. sounds (default true) turns the voice mode sounds on or off. workSpeech is says (the voice mode speaks what the agent is about to do while it works) or sounds (sounds only); microphone is the id of the picked microphone, absent for the system default; voice is the id of the picked ElevenLabs voice, absent for the local voice; speechSpeed is 1, 1.25 or 1.5; sendAfter is how long a finished voice-mode phrase waits before it is sent: 0.5, 1 (default) or 1.5 seconds. endOfPhrase is auto (the voice mode ends a phrase after a pause) or key (only ⌥Space); keepTurnAudio keeps each voice-mode turn's audio on this Mac. scribeKey is \"set\" or \"none\": whether an ElevenLabs key is stored for the cloud models scribe and scribe-v2; the key itself is never returned. Off by default; while off no recognizer runs and voice.start fails with \"voice is off\". Changes publish voice.settings-changed with the same shape.",
         "result": {
@@ -372,6 +381,7 @@
       },
       {
         "id": "voice.settings-set",
+        "right": "admin", "needs": ["local"],
         "title": "Set voice settings",
         "hidden": true,
         "scope": "app",

@@ -1,0 +1,684 @@
+action agents.archive submit
+action agents.aside archive
+action agents.aside asideAsk
+action agents.aside asideBeside
+action agents.aside asideClose
+action agents.aside asideFull
+action agents.aside asideHide
+action agents.aside asideKeep
+action agents.aside asideNext
+action agents.aside asideParent
+action agents.aside asidePick
+action agents.aside asideQuote
+action agents.aside ask
+action agents.aside askOp
+action agents.aside askOpen
+action agents.aside askReopen
+action agents.aside askSend
+action agents.aside backToCard
+action agents.aside close
+action agents.aside config
+action agents.aside connectAnswer
+action agents.aside context
+action agents.aside continue
+action agents.aside discussBoard
+action agents.aside discussTask
+action agents.aside discussWay
+action agents.aside elicitation
+action agents.aside elicitationAnswerHere
+action agents.aside elicitationAskAgain
+action agents.aside elicitationAskDoc
+action agents.aside elicitationDecline
+action agents.aside elicitationDoc
+action agents.aside elicitationOpen
+action agents.aside elicitationPick
+action agents.aside folderRemove
+action agents.aside handoff
+action agents.aside landAnswer
+action agents.aside limitCancel
+action agents.aside mode
+action agents.aside notifyAll
+action agents.aside notifyMuted
+action agents.aside notifyNeedsInput
+action agents.aside openBacklog
+action agents.aside openConvert
+action agents.aside openDoc
+action agents.aside openGraphs
+action agents.aside openHandoff
+action agents.aside openHeldReview
+action agents.aside openLandReview
+action agents.aside openLater
+action agents.aside openLaterDoc
+action agents.aside openNoAll
+action agents.aside openSend
+action agents.aside openSession
+action agents.aside openShow
+action agents.aside openSlotHolder
+action agents.aside opened
+action agents.aside permission
+action agents.aside repoFix
+action agents.aside repoLeave
+action agents.aside repoSession
+action agents.aside reposRow
+action agents.aside reposShow
+action agents.aside reposToggle
+action agents.aside restore
+action agents.aside retry
+action agents.aside reviewed
+action agents.aside rewind
+action agents.aside send
+action agents.aside sendAgain
+action agents.aside sendBackCancel
+action agents.aside sendBackDraft
+action agents.aside sendBackFrom
+action agents.aside sendBackOpen
+action agents.aside sendBackSend
+action agents.aside sendNow
+action agents.aside sendQueued
+action agents.aside showAll
+action agents.aside showSession
+action agents.aside sibling
+action agents.aside stop
+action agents.aside stopSubagent
+action agents.aside talkCard
+action agents.aside talkReview
+action agents.aside talkSend
+action agents.aside talkStep
+action agents.aside talkSteps
+action agents.aside talkWay
+action agents.aside talkWhole
+action agents.aside times
+action agents.aside took
+action agents.aside unqueue
+action agents.askdoc ask
+action agents.askdoc back
+action agents.askdoc comment
+action agents.askdoc note
+action agents.askdoc openDoc
+action agents.beside archive
+action agents.beside asideAsk
+action agents.beside asideBeside
+action agents.beside asideClose
+action agents.beside asideFull
+action agents.beside asideHide
+action agents.beside asideKeep
+action agents.beside asideNext
+action agents.beside asideParent
+action agents.beside asidePick
+action agents.beside asideQuote
+action agents.beside ask
+action agents.beside askOp
+action agents.beside askOpen
+action agents.beside askReopen
+action agents.beside askSend
+action agents.beside backToCard
+action agents.beside chatBack
+action agents.beside chatNew
+action agents.beside chatPick
+action agents.beside close
+action agents.beside config
+action agents.beside connectAnswer
+action agents.beside context
+action agents.beside continue
+action agents.beside discussBoard
+action agents.beside discussTask
+action agents.beside discussWay
+action agents.beside elicitation
+action agents.beside elicitationAnswerHere
+action agents.beside elicitationAskAgain
+action agents.beside elicitationAskDoc
+action agents.beside elicitationDecline
+action agents.beside elicitationDoc
+action agents.beside elicitationOpen
+action agents.beside elicitationPick
+action agents.beside folderRemove
+action agents.beside handoff
+action agents.beside landAnswer
+action agents.beside limitCancel
+action agents.beside mode
+action agents.beside notifyAll
+action agents.beside notifyMuted
+action agents.beside notifyNeedsInput
+action agents.beside openBacklog
+action agents.beside openConvert
+action agents.beside openDoc
+action agents.beside openGraphs
+action agents.beside openHandoff
+action agents.beside openHeldReview
+action agents.beside openLandReview
+action agents.beside openLater
+action agents.beside openLaterDoc
+action agents.beside openNoAll
+action agents.beside openSend
+action agents.beside openSession
+action agents.beside openShow
+action agents.beside openSlotHolder
+action agents.beside opened
+action agents.beside permission
+action agents.beside repoFix
+action agents.beside repoLeave
+action agents.beside repoSession
+action agents.beside reposRow
+action agents.beside reposShow
+action agents.beside reposToggle
+action agents.beside restore
+action agents.beside retry
+action agents.beside reviewed
+action agents.beside rewind
+action agents.beside send
+action agents.beside sendAgain
+action agents.beside sendBackCancel
+action agents.beside sendBackDraft
+action agents.beside sendBackFrom
+action agents.beside sendBackOpen
+action agents.beside sendBackSend
+action agents.beside sendNow
+action agents.beside sendQueued
+action agents.beside showAll
+action agents.beside showSession
+action agents.beside sibling
+action agents.beside starter
+action agents.beside stop
+action agents.beside stopSubagent
+action agents.beside talkCard
+action agents.beside talkReview
+action agents.beside talkSend
+action agents.beside talkStep
+action agents.beside talkSteps
+action agents.beside talkWay
+action agents.beside talkWhole
+action agents.beside times
+action agents.beside took
+action agents.beside unqueue
+action agents.code openDoc
+action agents.code openSlotHolder
+action agents.code showAll
+action agents.code stopSubagent
+action agents.decide agentDraft
+action agents.decide ask
+action agents.decide flowAgain
+action agents.decide flowAnswer
+action agents.decide flowCard
+action agents.decide flowDoc
+action agents.decide flowForm
+action agents.decide flowItems
+action agents.decide flowLater
+action agents.decide flowNext
+action agents.decide flowOpen
+action agents.decide flowOption
+action agents.decide flowOther
+action agents.decide flowPick
+action agents.decide flowRead
+action agents.decide flowReject
+action agents.decide flowReview
+action agents.decide flowReviewView
+action agents.decide flowTalk
+action agents.decide flowWhole
+action agents.decide openBacklog
+action agents.decide openConvert
+action agents.decide openDoc
+action agents.decide openKey
+action agents.decide openLater
+action agents.decide openNoAll
+action agents.decide openReveal
+action agents.decide openSend
+action agents.decide openSession
+action agents.decide took
+action agents.discuss discussBoard
+action agents.discuss discussTask
+action agents.discuss discussWay
+action agents.discuss talkCard
+action agents.discuss talkReview
+action agents.discuss talkSend
+action agents.discuss talkStep
+action agents.discuss talkSteps
+action agents.discuss talkWay
+action agents.discuss talkWhole
+action agents.folders submit
+action agents.gates.page approve
+action agents.gates.page continue
+action agents.graphs.list stop
+action agents.graphs.page approve
+action agents.graphs.page continue
+action agents.graphs.page resume
+action agents.graphs.page stop
+action agents.inbox opened
+action agents.list archive
+action agents.list asideNext
+action agents.list backToCard
+action agents.list close
+action agents.list context
+action agents.list handoff
+action agents.list notifyAll
+action agents.list notifyMuted
+action agents.list notifyNeedsInput
+action agents.list restore
+action agents.list search
+action agents.list showSession
+action agents.list stop
+action agents.list times
+action agents.materials material
+action agents.new continue
+action agents.new start
+action agents.open openBacklog
+action agents.open openConvert
+action agents.open openKey
+action agents.open openLater
+action agents.open openNoAll
+action agents.open openReveal
+action agents.open openSend
+action agents.open openSendAll
+action agents.open openSession
+action agents.open took
+action agents.session archive
+action agents.session asideAsk
+action agents.session asideBeside
+action agents.session asideClose
+action agents.session asideFull
+action agents.session asideHide
+action agents.session asideKeep
+action agents.session asideNext
+action agents.session asideParent
+action agents.session asidePick
+action agents.session asideQuote
+action agents.session ask
+action agents.session askOp
+action agents.session askOpen
+action agents.session askReopen
+action agents.session askSend
+action agents.session backToCard
+action agents.session close
+action agents.session config
+action agents.session connectAnswer
+action agents.session context
+action agents.session continue
+action agents.session discussBoard
+action agents.session discussTask
+action agents.session discussWay
+action agents.session elicitation
+action agents.session elicitationAnswerHere
+action agents.session elicitationAskAgain
+action agents.session elicitationAskDoc
+action agents.session elicitationDecline
+action agents.session elicitationDoc
+action agents.session elicitationOpen
+action agents.session elicitationPick
+action agents.session folderRemove
+action agents.session handoff
+action agents.session landAnswer
+action agents.session limitCancel
+action agents.session mode
+action agents.session notifyAll
+action agents.session notifyMuted
+action agents.session notifyNeedsInput
+action agents.session openBacklog
+action agents.session openConvert
+action agents.session openDoc
+action agents.session openGraphs
+action agents.session openHandoff
+action agents.session openHeldReview
+action agents.session openLandReview
+action agents.session openLater
+action agents.session openLaterDoc
+action agents.session openNoAll
+action agents.session openSend
+action agents.session openSession
+action agents.session openShow
+action agents.session openSlotHolder
+action agents.session opened
+action agents.session permission
+action agents.session repoFix
+action agents.session repoLeave
+action agents.session repoSession
+action agents.session reposRow
+action agents.session reposShow
+action agents.session reposToggle
+action agents.session restore
+action agents.session retry
+action agents.session reviewed
+action agents.session rewind
+action agents.session send
+action agents.session sendAgain
+action agents.session sendBackCancel
+action agents.session sendBackDraft
+action agents.session sendBackFrom
+action agents.session sendBackOpen
+action agents.session sendBackSend
+action agents.session sendNow
+action agents.session sendQueued
+action agents.session showAll
+action agents.session showSession
+action agents.session sibling
+action agents.session stop
+action agents.session stopSubagent
+action agents.session talkCard
+action agents.session talkReview
+action agents.session talkSend
+action agents.session talkStep
+action agents.session talkSteps
+action agents.session talkWay
+action agents.session talkWhole
+action agents.session times
+action agents.session took
+action agents.session unqueue
+action backlog.ask close
+action backlog.ask delete
+action backlog.ask done
+action backlog.ask keep
+action backlog.ask return
+action backlog.ask send
+action backlog.discuss discuss
+action backlog.edit save
+action backlog.list ask.delete
+action backlog.list ask.done
+action backlog.list ask.end-discussion
+action backlog.list ask.return
+action backlog.list ask.send
+action backlog.list ask.wont-do
+action backlog.list close
+action backlog.list delete
+action backlog.list discuss
+action backlog.list done
+action backlog.list keep
+action backlog.list open.card
+action backlog.list open.discussion
+action backlog.list open.session
+action backlog.list priority.high
+action backlog.list priority.low
+action backlog.list priority.normal
+action backlog.list release
+action backlog.list return
+action backlog.list start
+action backlog.list startNow
+action backlog.list status.idea
+action backlog.list status.not-now
+action backlog.list status.todo
+action backlog.list takeback
+action backlog.list workHere
+action backlog.new add
+action backlog.start start
+action backlog.task add
+action backlog.task ask.delete
+action backlog.task ask.done
+action backlog.task ask.end-discussion
+action backlog.task ask.return
+action backlog.task ask.send
+action backlog.task ask.wont-do
+action backlog.task attach
+action backlog.task close
+action backlog.task delete
+action backlog.task detach
+action backlog.task discuss
+action backlog.task done
+action backlog.task drop
+action backlog.task keep
+action backlog.task link
+action backlog.task note
+action backlog.task open.card
+action backlog.task open.discussion
+action backlog.task open.session
+action backlog.task openCard
+action backlog.task openDoc
+action backlog.task openFile
+action backlog.task openMove
+action backlog.task openSession
+action backlog.task priority.high
+action backlog.task priority.low
+action backlog.task priority.normal
+action backlog.task release
+action backlog.task return
+action backlog.task save
+action backlog.task send
+action backlog.task start
+action backlog.task status.idea
+action backlog.task status.not-now
+action backlog.task status.todo
+action backlog.task takeback
+action backlog.task unlink
+action backlog.task workHere
+action cron.edit save
+action cron.job agentPick
+action cron.job ask
+action cron.job delete
+action cron.job duplicate
+action cron.job missed
+action cron.job open
+action cron.job pause
+action cron.job resume
+action cron.job reveal
+action cron.job run
+action cron.job runMissed
+action cron.job showLog
+action cron.job showRun
+action cron.list delete
+action cron.list duplicate
+action cron.list edit
+action cron.list pause
+action cron.list resume
+action cron.list run
+action cron.run open
+action docs.doc openDoc
+action factory.agent noteAccept
+action factory.agent noteRemove
+action factory.agent noteSave
+action factory.agent noteUndo
+action factory.agent notesAccept
+action factory.agent retro
+action factory.agent save
+action factory.board automation
+action factory.board engineTake
+action factory.board export
+action factory.board forget
+action factory.board leave
+action factory.board prCheck
+action factory.board switchOff
+action factory.board trial
+action factory.card attachPick
+action factory.card post
+action factory.card waitSave
+action factory.council apply
+action factory.council automation
+action factory.council connect
+action factory.council engineTake
+action factory.council forget
+action factory.council leave
+action factory.council make
+action factory.council newRole
+action factory.council switchOff
+action factory.council textsApply
+action factory.council trial
+action factory.day bringBack
+action factory.day dayRun
+action factory.day dayUndo
+action factory.gate approve
+action factory.gate ask
+action factory.gate sendBack
+action factory.history automation
+action factory.history engineTake
+action factory.history export
+action factory.history forget
+action factory.history leave
+action factory.history switchOff
+action factory.history trial
+action factory.howto changeSend
+action factory.idea add
+action factory.idea talk
+action factory.journal automation
+action factory.journal engineTake
+action factory.journal export
+action factory.journal forget
+action factory.journal leave
+action factory.journal switchOff
+action factory.journal trial
+action factory.people apply
+action factory.people automation
+action factory.people connect
+action factory.people engineTake
+action factory.people forget
+action factory.people inviteCancel
+action factory.people inviteMake
+action factory.people joinLet
+action factory.people joinRefuse
+action factory.people leave
+action factory.people make
+action factory.people newRole
+action factory.people personRemove
+action factory.people switchOff
+action factory.people textsApply
+action factory.people trial
+action factory.team apply
+action factory.team automation
+action factory.team connect
+action factory.team engineTake
+action factory.team forget
+action factory.team leave
+action factory.team make
+action factory.team newRole
+action factory.team switchOff
+action factory.team textsApply
+action factory.team trial
+action factory.workflow apply
+action factory.workflow automation
+action factory.workflow changeSend
+action factory.workflow engineTake
+action factory.workflow forget
+action factory.workflow leave
+action factory.workflow ruleAdd
+action factory.workflow switchOff
+action factory.workflow switchOn
+action factory.workflow trial
+action processes.list autokill
+action processes.list orphanKill
+action processes.list select
+action processes.process kill
+action triggers.list delete
+action triggers.list pause
+action triggers.list resume
+action triggers.list run
+action triggers.run openSession
+action triggers.trigger agentPick
+action triggers.trigger ask
+action triggers.trigger delete
+action triggers.trigger graph
+action triggers.trigger open
+action triggers.trigger openEdge
+action triggers.trigger openMove
+action triggers.trigger openSession
+action triggers.trigger pause
+action triggers.trigger resume
+action triggers.trigger run
+action triggers.trigger showRun
+action wiki.cards copyPath
+action wiki.cards delete
+action wiki.cards detach
+action wiki.cards openCard
+action wiki.history copyPath
+action wiki.history delete
+action wiki.history restore
+action wiki.list copyPath
+action wiki.list delete
+action wiki.page copyPath
+action wiki.page delete
+action wiki.page openDoc
+action wiki.page opened
+command agents.answer-status
+command agents.image
+command agents.land-commits
+command agents.sessions
+command agents.usage
+command awake.set
+command awake.settings-set
+command awake.state
+command capture.look
+command capture.propose
+command docs.list
+command docs.read
+command remote.device-colour
+command remote.device-name
+command remote.device-push-token
+command remote.device-report
+command remote.macs
+command search.workspace
+command voice.audio
+command voice.cancel
+command voice.confirm
+command voice.conversation
+command voice.conversation-mic
+command voice.conversation-quiet
+command voice.conversation-route
+command voice.conversation-set
+command voice.dictionary
+command voice.dictionary-set
+command voice.end
+command voice.settings
+command voice.speech
+command voice.spoken
+command voice.start
+command voice.state
+command wiki.locate
+screen agents.archive
+screen agents.aside
+screen agents.askdoc
+screen agents.away.page
+screen agents.beside
+screen agents.code
+screen agents.context
+screen agents.decide
+screen agents.discuss
+screen agents.folders
+screen agents.gates.list
+screen agents.gates.page
+screen agents.graphs.list
+screen agents.graphs.page
+screen agents.inbox
+screen agents.list
+screen agents.materials
+screen agents.new
+screen agents.offline
+screen agents.open
+screen agents.session
+screen agents.times.page
+screen backlog.ask
+screen backlog.discuss
+screen backlog.edit
+screen backlog.list
+screen backlog.new
+screen backlog.offline
+screen backlog.start
+screen backlog.task
+screen cron.edit
+screen cron.job
+screen cron.list
+screen cron.run
+screen docs.doc
+screen docs.recent
+screen factory.agent
+screen factory.board
+screen factory.card
+screen factory.council
+screen factory.day
+screen factory.doc
+screen factory.gate
+screen factory.history
+screen factory.home
+screen factory.howto
+screen factory.idea
+screen factory.journal
+screen factory.link
+screen factory.needs
+screen factory.people
+screen factory.team
+screen factory.teamreply
+screen factory.workflow
+screen processes.list
+screen processes.process
+screen secrets.audit.list
+screen secrets.audit.record
+screen triggers.list
+screen triggers.run
+screen triggers.trigger
+screen wiki.cards
+screen wiki.history
+screen wiki.list
+screen wiki.offline
+screen wiki.page

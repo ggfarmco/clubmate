@@ -494,3 +494,9 @@ func appendQuoted(dst []byte, s string) []byte {
 	}
 	return out
 }
+func newTreeDecoder(b []byte) *jsontext.Decoder {
+	return jsontext.NewDecoder(bytes.NewReader(b), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+}
+
+var treeSeed = maphash.MakeSeed()
+var errNotNode = errors.New("tree node is not an object")

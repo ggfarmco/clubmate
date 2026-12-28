@@ -21,7 +21,35 @@ func (a *app) wire() {
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
 	a.grants = hub.NewGrants(a.host)
+	a.chatRoutes = chatRoutes{core: a, ui: &a.uiState, loaded: a.loaded, stateDir: a.stateDir, frames: map[string]*chatFrame{}}
+	a.chatRoutes.add(a.host)
+	h := a.host
+	l := listRoutes{chat: &a.chatRoutes, inFolders: a.inFolders, refs: a.refs, closedIndex: a.closedIndex, infosOf: a.infosOf, graphState: a.graphState, spaceFolders: a.spaceFolders, rowTools: a.rowTools, sessionRow: a.sessionRow, objectFacts: a.objectFacts, firstScreen: a.firstScreen, search: a.search, pickFirst: a.pickFirst, firstAct: a.firstAct, runSetupFix: a.setupChecks.runShownFix, host: a.host, graphs: a.graphs, news: a.news}
+	s := startPart(a)
+	i := impactRoutes{lookup: a.lookup, folderImpact: a.folderImpact, proveWorktrees: a.proveWorktrees, dropFolder: a.dropFolder, archivePlan: a.archivePlan, archive: a.archive, cleanupPlan: a.cleanupPlan, proveRows: a.proveRows, reposIn: a.reposIn, kick: a.kick, host: a.host, cleanupOps: cleanupOps{a.pauseJobs, a.resumeJobs, a.removeRows}}
+
+	h.Route(routeList, l.sessionsScreen)
+	h.On(routeList, actSearch, l.searchList)
+	h.On(routeList, actFirst, l.firstPress)
+	for _, action := range listMenuActions {
+		h.On(routeList, action, l.menu)
+	}
+	h.Route(routeNew, s.newScreen)
+	h.Route(routeOffline, s.offlineScreen)
+	h.On(routeNew, "start", s.startScreenSession)
+	h.On(routeNew, "continue", s.startScreenSession)
+	for _, route := range []string{routeFolders, routeArchive, routeRepos, routeCleanup} {
+		h.Route(route, i.impactScreen)
+		h.On(route, "submit", i.submitImpact)
+	}
+	bell := inboxRoutes{app: a, store: a.news.Store, host: h}
+	h.Route(routeInbox, bell.screen)
+	h.On(routeInbox, "opened", bell.opened)
 	a.nightShift = nightShift{core: a, quit: a.quit, host: a.host, self: a.self, stateDir: a.stateDir, notes: a.notes}
+}
+
+func startPart(a *app) startRoutes {
+	return startRoutes{pick: a.pick, places: a.places, agentList: a.agentList, lookup: a.lookup, refs: a.refs, session: a.session, saveStart: a.saveStart, newSession: a.newSession, host: a.host, starts: &a.starts, chatRoutes: &a.chatRoutes}
 }
 
 func setupPart(a *app) *setupChecks { return &a.setupChecks }

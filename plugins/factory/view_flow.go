@@ -262,7 +262,7 @@ func (a *app) pickRow(ws, id, row string) {
 }
 
 func (a *app) showStep(ctx context.Context, ws string, b Board, step string, mac bool) (any, error) {
-	if !mac {
+	if !mac || a.visit != nil {
 		return openPage(stepPage(b.ID, step)), nil
 	}
 	page := howtoPage(b.ID)

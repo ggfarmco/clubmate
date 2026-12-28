@@ -35,7 +35,6 @@ import (
 	"clubmate/plugins/agents/internal/selfrepo"
 	"clubmate/plugins/agents/internal/starts"
 	"clubmate/plugins/agents/internal/textsearch"
-	"clubmate/plugins/agents/internal/uistate"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
@@ -72,8 +71,6 @@ type app struct {
 	host         *pluginsdk.Host
 	envDrop      envDrop
 	masks        masking.Book
-	savedOnce    sync.Once
-	savedUI      *uistate.Store
 	folders      repocache.Folders
 	stateDir     string
 	catalog      *catalog
@@ -127,23 +124,23 @@ type app struct {
 	inbox       inboxMemo
 	starts      starts.Book
 
-	spawnMu        sync.Mutex
-	hubMu          sync.Mutex
-	hubFeedMu      sync.Mutex
-	hubExcluded    sync.Map
-	asideMu        sync.Mutex
-	leaving        map[string]int
-	worktreeMu     sync.Mutex
-	connectMu      sync.Mutex
-	askRefs        askRefCache
-	askHolds       askHoldTimers
-	cloners        map[string]bool
-	landMu         sync.Mutex
-	gateMu         sync.Mutex
-	gatePrep       map[string]bool
-	queues         landQueues
-	resources      resources.Board
-	slotEdit       slotEditor
+	spawnMu     sync.Mutex
+	hubMu       sync.Mutex
+	hubFeedMu   sync.Mutex
+	hubExcluded sync.Map
+	asideMu     sync.Mutex
+	leaving     map[string]int
+	worktreeMu  sync.Mutex
+	connectMu   sync.Mutex
+	askRefs     askRefCache
+	askHolds    askHoldTimers
+	cloners     map[string]bool
+	landMu      sync.Mutex
+	gateMu      sync.Mutex
+	gatePrep    map[string]bool
+	queues      landQueues
+	resources   resources.Board
+
 	gateTreeRun    func(ctx context.Context, workspaceID string, args map[string]any, out any) error
 	gateStart      func(ctx context.Context, gr graphs.GateRun) (string, string, error)
 	classify       func(ctx context.Context, prompt string) (string, error)
@@ -175,7 +172,6 @@ type app struct {
 	hookMu         sync.Mutex
 	hookPrimaries  sync.Map
 	landWork       coalesced
-	onceLocks      onceLocks
 	archiving      archiveClaims
 	stopOnce       sync.Once
 
@@ -185,6 +181,7 @@ type app struct {
 	firstSteps  firstSteps
 	secretAsks  secretAsks
 	nightShift  nightShift
+	chatRoutes  chatRoutes
 	registry
 	uiState
 	waiters
@@ -239,7 +236,7 @@ func main() {
 	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState()}
 	a.classify = a.setupChecks.classify
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
-	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
+	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
 	a.stopAll()
 	flush()
 	if err != nil {
@@ -255,6 +252,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	done := startStages()
 	a.masks.Open()
 	a.host, a.taskLookups.cards.Host = h, h
+	addRoutes(h, a)
 	a.sessionRevs.Store = h
 	a.stateDir = pluginsdk.StateDir()
 	if a.stateDir == "" {
@@ -291,6 +289,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.self = selfrepo.New(a.stateDir)
 	a.repairs = repairs.New(filepath.Join(a.stateDir, outcomesDirName), logError)
 	a.graphs = a.newGraphs(h)
+	agentPages{a}.register(h)
 	a.wire()
 	installHooks(a.stateDir)
 	a.loadSlots(ctx)
@@ -348,7 +347,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		if rec.Making != nil && !rec.closed() {
 			ready = newSetup(*rec.Making)
 		}
+		oldDraft := rec.returnOldDraft(rec.UpdatedAt)
 		s := a.addSession(rec, false, ready)
+		if oldDraft {
+			a.notes.mark(s, changeUpdate, true)
+		}
 		if ready != nil {
 			making = append(making, s)
 		}
@@ -370,7 +373,8 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			stored := slices.Clone(queue)
 			queue, unsent = restoredQueue(a.stateDir, rec.ID, queue)
 			s.restoreQueue(queue)
-			if rec.BacklogTask != 0 && rec.Turns == 0 && !stale && len(queue) > 0 {
+			queue = s.queued()
+			if rec.durableStart() && rec.Turns == 0 && !stale && len(queue) > 0 {
 				cut[s] = ""
 			}
 			if s.settleDelivered(stored, queue) {
@@ -511,13 +515,15 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.closeDoneLoop()
 	go a.times.run()
 	go a.deleteOldLoop(envDelay(deleteAfterEnv, deleteAfter))
+	go func() { // up to 0.9 the plugin kept there which chats a Mac showed; now each client keeps it
+		logError("forget the shown sessions", a.host.StorageDeletePrefix(context.Background(), "shownSessions/"))
+	}()
 	go a.pruneVerdictsLoop(envDelay(verdictKeepEnv, verdictKeep))
 	go a.prCheckLoop(envDelay(prCheckEnv, prCheckEvery))
 	go a.landQueueLoop(envDelay(queueLoopEnv, queueLoopEvery))
 	go a.ageOpenLoop(envDelay(openAfterEnv, openAfter))
 	go a.roundResetLoop(a.roundAfter)
 	a.settleAllGatedDocs()
-	go a.openAllOnSelect()
 	for _, s := range making {
 		a.makeStartWorktree(s)
 	}
@@ -592,7 +598,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 		go a.envDrop.refreshStoredNames()
 		go a.masks.Refresh(a.host, logError)
-	case gitLandedTopic, returnedTopic:
+	case gitLandedTopic, returnedTopic, noticeTopic:
 		a.news.Event(ev)
 	case factoryapi.TopicReady, factoryapi.TopicRefsChanged:
 		a.cardsEvent(ev)
@@ -646,7 +652,6 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 	case docsReadyTopic:
 		a.settleAllGatedDocs()
-		go a.openAllOnSelect()
 	case remoteChangedTopic:
 		go a.firstSteps.loadCompanion(context.Background())
 	case contract.TopicRemoteWatching:
@@ -659,12 +664,14 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		var p contract.WorkspaceChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.kick(p.Workspace)
+			go agentPages{a}.refreshRepos(p.Workspace)
 			a.news.SpacesChanged()
 		}
 	case contract.TopicWorkspaceDeleted:
 		var p contract.WorkspaceDeleted
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.forgetWorkspace(p.Workspace)
+			logError("refresh Inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 			go forgetNews(a.news, p.Workspace)
 			go a.grants.DropWorkspace(p.Workspace)
 			logError("forget sessions", a.sessionRevs.Forget(ctx, sessionsTracker(p.Workspace)))
@@ -674,7 +681,10 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		var p contract.WorkspaceChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.kick(p.Workspace)
+			go agentPages{a}.refreshRepos(p.Workspace)
 			a.news.SpacesChanged()
+			refreshNew(ctx, a.host, p.Workspace)
+			logError("refresh Inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 			go a.dropWorkspace(p.Workspace, a.worktreeGone, false)
 			go a.offerRepos(p.Workspace)
 			go a.cleanupOnSeen(p.Workspace)
@@ -846,7 +856,7 @@ func (a *app) presentRecord(rec *record) {
 }
 
 func (r *record) presentsLive() bool {
-	return r.AsksParent || r.Status == statusWaiting || r.Status == statusDone || len(r.OpenOnSelect) > 0
+	return r.AsksParent || r.Status == statusWaiting || r.Status == statusDone || len(r.UnreadDocs) > 0
 }
 
 func (a *app) refs(workspaceID string) []*record {
@@ -988,7 +998,7 @@ func (a *app) needRows(workspaceID string, recs []*record) []sessionInfo {
 }
 
 func baseInfo(rec *record, nest map[string]reviewerNest) sessionInfo {
-	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), Service: rec.restricted()}
+	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), Service: rec.restricted(), ComposerDraft: rec.oldDraft()}
 	if n, ok := nest[rec.ID]; ok {
 		info.applyNest(n)
 	}

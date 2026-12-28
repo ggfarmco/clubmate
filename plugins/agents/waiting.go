@@ -166,9 +166,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 	case kindCard:
 		e := info.entry
 		row.NeedTitleFirst, row.Talk = agentsapi.NeedTitleFirst(e.Kind), e.Talk
-		if e.Page != "" {
-			row.Target = &contract.NotificationOpen{Section: info.Home, Page: e.Page}
-		}
+		row.Target = needTarget(info.Home, *e)
 		if e.Deadline != nil {
 			row.NeedDeadline = &waitingDeadline{At: *e.Deadline, By: e.DeadlineBy}
 		}

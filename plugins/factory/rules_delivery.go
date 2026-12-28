@@ -47,6 +47,17 @@ func (d *delivery) to(run string) *recipient {
 	return nil
 }
 
+// waiting are the runs that did not get the post yet: a repeat of a post that was cut asks only them.
+func (d delivery) waiting() []wakeTarget {
+	var out []wakeTarget
+	for _, r := range d.To {
+		if r.Outcome == "" {
+			out = append(out, wakeTarget{agent: r.Agent, run: r.Run})
+		}
+	}
+	return out
+}
+
 func (d *delivery) ask(t wakeTarget, now time.Time) {
 	r := recipient{Run: t.run, Agent: t.agent, At: now}
 	if old := d.to(t.run); old != nil {

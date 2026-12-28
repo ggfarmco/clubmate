@@ -2,7 +2,7 @@ value FolderKey { workspace: WorkspaceId; path: FolderPath }
 
 [partial("workspace.list: every workspace, the last opened first")]
 [partial("an answer holds each folder's record in place of its path; the events carry that as `info`")]
-module Workspaces "workspaces, their folders and the worktree each folder shows, in clubmate.db" in core {
+module Workspaces "workspaces and their folders in clubmate.db" in core {
   code at "internal/workspace/store.go", "internal/core/service.go", "internal/core/home.go",
     "internal/rpc/methods_core.go"
   tests at "internal/workspace/store_test.go", "internal/core/service_test.go"
@@ -116,20 +116,6 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
     emit workspace.updated(workspace = workspace.id)
   }
 
-  command set_worktree(workspace: Workspace, repo: FolderPath,
-      path: FolderPath? "none or the folder itself clears it"): Workspace by client, plugin {
-    let key = FolderKey(workspace = workspace.id, path = repo)
-    let folder = Folder of key
-    reject invalid if folder = none
-    if path = none or path = repo {
-      set folder.worktree = none
-    } else {
-      do must_be_folder(path)
-      set folder.worktree = path
-    }
-    emit workspace.updated(workspace = workspace.id)
-  }
-
   command check_worktrees(workspace: Workspace): Workspace "tells of a lost worktree" by client, plugin {
     emit workspace.updated(workspace = workspace.id) if any(f in Folder where owner = workspace.id: f.missing)
     never set workspace.folders
@@ -190,7 +176,6 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
   call "workspace.folder.add" -> add_folder { workspace from body "id" }
   call "workspace.folder.remove" -> remove_folder { workspace from body "id" }
   call "workspace.folder.seen" -> mark_seen { workspace from body "id" }
-  call "workspace.worktree.set" -> set_worktree { workspace from body "id" }
   call "workspace.worktree.check" -> check_worktrees { workspace from body "id" }
   call "workspace.delete" -> delete { workspace from body "id" }
 

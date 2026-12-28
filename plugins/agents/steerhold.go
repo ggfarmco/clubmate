@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -45,27 +46,6 @@ type steerState struct {
 	injected  int
 	toolsFree func()
 	steerCut  func(steerCut)
-}
-
-func (a *app) holdSteer(s *session, args promptArgs) bool {
-	if args.From == "" && !args.User {
-		return false
-	}
-	s.mu.Lock()
-	s.loadLocked()
-	p := s.proc
-	hold := s.running && !s.cancelRequested && !s.rec.closed() && p != nil && p.steering && len(s.openCallsLocked()) > 0
-	if hold {
-		q := s.queuedLocked(args)
-		q.AfterTool = true
-		s.queue = append(s.queue, q)
-	}
-	s.mu.Unlock()
-	if hold {
-		s.changed(changeUpdate, true)
-		a.wakeWaiters()
-	}
-	return hold
 }
 
 func (a *app) sendNow(s *session, id string) {
@@ -270,27 +250,20 @@ func (a *app) sendAfterTool(s *session) {
 	for {
 		s.mu.Lock()
 		i := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.AfterTool })
-		if i < 0 || s.steeringLocked() || len(s.openCallsLocked()) > 0 {
+		if i < 0 || s.queue[i].Steering || len(s.openCallsLocked()) > 0 {
 			s.mu.Unlock()
 			break
 		}
 		s.queue[i].Steering = true
-		q := s.queue[i]
+		id := s.queue[i].ID
 		s.mu.Unlock()
+		logError("save the prompt that goes to the agent", a.notes.save(context.Background(), s))
 		s.changed(changeUpdate, true)
 		tried = true
-		ok := a.steered(s, q.args())
-		s.mu.Lock()
-		if ok {
-			s.queue = slices.DeleteFunc(s.queue, func(o queuedPrompt) bool { return o.ID == q.ID })
-		} else {
-			for j := range s.queue {
-				s.queue[j].AfterTool, s.queue[j].Steering = false, false
-			}
-		}
-		s.steerAnsweredLocked()
-		s.mu.Unlock()
-		if !ok {
+		if !a.steerQueued(s, id) {
+			s.mu.Lock()
+			s.clearAfterToolLocked()
+			s.mu.Unlock()
 			break
 		}
 	}
@@ -302,7 +275,7 @@ func (a *app) sendAfterTool(s *session) {
 }
 
 func (q queuedPrompt) args() promptArgs {
-	return promptArgs{Text: q.Text, Attachments: q.Attachments, From: q.From, Voice: q.Voice, Review: q.Review, Answered: q.Answered, Land: q.Land, QueueEntry: q.QueueEntry, Gate: q.Gate, Message: q.Message, User: !q.Relayed, Lead: q.Lead, Notice: q.Notice, At: q.At, Answers: q.Answers}
+	return promptArgs{ID: q.ID, Text: q.Text, Attachments: q.Attachments, From: q.From, Voice: q.Voice, Review: q.Review, Answered: q.Answered, Land: q.Land, QueueEntry: q.QueueEntry, Gate: q.Gate, Message: q.Message, User: !q.Relayed, Lead: q.Lead, Notice: q.Notice, At: q.At, Answers: q.Answers}
 }
 
 func (a *app) tellSteerCut(s *session, c steerCut) {

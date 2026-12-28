@@ -37,14 +37,8 @@ var (
 	errResultCard   = errors.New("the result of a card's step goes to the board: pass changed, check, notDone and shots with factory_step_done at the end of the developer's step")
 	errResultNone   = errors.New("this session has no result page")
 	errNoChanged    = errors.New("changed is required: what is different now, in the user's words")
-	errResultUser   = errors.New("only the user shows or hides a transcript")
 	errResultNoTurn = errors.New("the session has no turn yet")
 )
-
-type resultFold struct {
-	Opened int `json:"opened,omitempty"`
-	Shown  int `json:"shown,omitempty"`
-}
 
 type resultArgs struct {
 	Session string      `json:"session"`
@@ -91,11 +85,6 @@ type landingSummary struct {
 	Commit  string `json:"commit"`
 	Into    string `json:"into"`
 	Subject string `json:"subject,omitempty"`
-}
-
-type resultFoldArgs struct {
-	Session string `json:"session"`
-	Open    bool   `json:"open"`
 }
 
 type shotFile struct {
@@ -169,18 +158,6 @@ func (a *app) resultGetCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 		reply.Landed = reply.Landed || l.Default
 	}
 	return reply, nil
-}
-
-func (a *app) resultFoldCommand(_ context.Context, cmd pluginsdk.CommandRun, args resultFoldArgs) (any, error) {
-	if !a.userWord(cmd) {
-		return nil, errResultUser
-	}
-	s, err := a.lookup(cmd.WorkspaceID, args.Session)
-	if err != nil {
-		return nil, err
-	}
-	s.showTranscript(args.Open, false)
-	return nil, nil
 }
 
 func (args resultArgs) words() (transcript.Words, error) {

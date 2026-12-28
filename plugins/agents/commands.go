@@ -34,6 +34,7 @@ const (
 var (
 	commandTable = map[string]commandFunc{
 		"agents.new":                   withArgs((*app).newCommand),
+		"agents.continue":              partArgs(startPart, startRoutes.continueCommand),
 		cmdid.AgentsDecide:             withArgs((*app).decideCommand),
 		"agents.aside":                 withArgs((*app).asideCommand),
 		"agents.aside-summary":         withArgs((*app).asideSummaryCommand),
@@ -81,6 +82,7 @@ var (
 		"agents.material-open":         withArgs((*app).materialOpenCommand),
 		"agents.doc-gate":              withArgs((*app).docGateCommand),
 		"agents.doc-seen":              withArgs((*app).docSeenCommand),
+		"agents.answer-status":         withArgs((*app).answerStatus),
 		"agents.image":                 withArgs((*app).imageCommand),
 		toolCallCmd:                    withArgs((*app).toolCallCommand),
 		"agents.export":                withArgs((*app).exportCommand),
@@ -118,7 +120,6 @@ var (
 		"agents.open-items":            withArgs((*app).openItemsCommand),
 		"agents.result":                withArgs((*app).resultCommand),
 		"agents.result-get":            withArgs((*app).resultGetCommand),
-		"agents.result-fold":           withArgs((*app).resultFoldCommand),
 		contract.CommandAgentsOffer:    withArgs((*app).offerCommand),
 		contract.CommandAgentsOfferEnd: withArgs((*app).offerEndCommand),
 		"agents.offer-take":            withArgs((*app).offerTakeCommand),
@@ -194,6 +195,7 @@ var (
 	errRenameTitle    = fmt.Errorf("invalid_params: title must be 1 to %d characters with no line breaks or other control characters", renameRunes)
 	errHeldByGate     = errors.New("a Done gate holds this session's turn; only the user can stop it")
 	errVoiceOnly      = errors.New("invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode")
+	errPromptKey      = errors.New("invalid_params: only the factory plugin may set key")
 	errCardLandOrigin = errors.New("invalid_params: only the factory plugin may set cardLand, on a card session")
 	errOriginOnly     = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger and only the factory plugin may set card or handoff")
 	errFinishUser     = errors.New("invalid_params: only the user may set finish")
@@ -288,10 +290,10 @@ type newArgs struct {
 	review          *reviewSent
 	via             string
 	root            string
-	atSelected      bool
 	byUser          bool
 	gate            *gateFor
 	startedBy       string
+	clientStart     *clientStart
 }
 
 func (n newArgs) tuned() bool {
@@ -315,6 +317,7 @@ type promptArgs struct {
 	Text        string       `json:"text"`
 	Attachments []attachment `json:"attachments"`
 	CardLand    bool         `json:"cardLand"`
+	Key         string       `json:"key"`
 	From        string       `json:"-"`
 	Voice       bool         `json:"-"`
 	Review      *reviewSent  `json:"-"`
@@ -330,6 +333,7 @@ type promptArgs struct {
 	Lead        string       `json:"-"`
 	At          time.Time    `json:"-"`
 	Answers     bool         `json:"-"`
+	ID          string       `json:"-"`
 	question    string
 }
 
@@ -512,7 +516,6 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	}
 	args.via = cmd.Via
 	args.byUser = cmd.IsOwner() || args.UserStart && !cmd.Agent && cmd.Caller == ""
-	args.atSelected = args.Worktree == "" && !restricted && args.Run == "" && !args.Background && cmd.Via == "" && a.userWord(cmd)
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)
 	if err != nil {
 		if args.Session == "" || fromBacklog {
@@ -533,17 +536,8 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		a.kick(cmd.WorkspaceID)
 		return res, nil
 	}
-	if !a.shownScreen(cmd.WorkspaceID).HasViews() {
-		if err := a.render(ctx, cmd.WorkspaceID); err != nil {
-			return nil, err
-		}
-		return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
-	}
-	if err := a.renderSessionView(ctx, cmd.WorkspaceID, res.Session); err != nil {
-		return nil, err
-	}
 	a.kick(cmd.WorkspaceID)
-	return res, a.focusComposer(ctx, cmd.WorkspaceID, res.Session)
+	return res, a.focusChat(ctx, cmd.WorkspaceID, res.Session, composerNode)
 }
 
 func (a *app) agentSessionCall(cmd pluginsdk.CommandRun) bool {
@@ -563,25 +557,13 @@ func fromAway(cmd pluginsdk.CommandRun) bool {
 }
 
 func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) {
-	if ui := a.shownScreen(workspaceID); ui.HasViews() {
-		return slices.ContainsFunc(ui.ViewLocals(sectionID), func(local string) bool {
-			if id, ok := strings.CutPrefix(local, sessionLocal); ok {
-				return id == sid
-			}
-			id, ok := strings.CutPrefix(local, pageLocal)
-			return ok && askPageID(id) && askOwner(id) == sid
-		}), nil
-	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	restored, selected := p.restored, p.selected
-	a.uiMu.Unlock()
-	if !restored {
-		if _, err := a.saved().Get(ctx, selectedKey+workspaceID, &selected); err != nil {
-			return false, err
+	screens, err := a.host.ClientScreens(ctx, "")
+	for _, s := range screens {
+		if s.Workspace == workspaceID && s.Params[paramSession] == sid {
+			return true, nil
 		}
 	}
-	return askOwner(selected) == sid, nil
+	return false, err
 }
 
 func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args promptArgs) (any, error) {
@@ -595,6 +577,10 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
+	if args.Key != "" && !byFactory(cmd) {
+		return nil, errPromptKey
+	}
+	args.ID = args.Key
 	if args.CardLand {
 		if !a.factoryCard(cmd, s) {
 			return nil, errCardLandOrigin
@@ -667,6 +653,10 @@ func (a *app) configCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return nil, a.setConfig(ctx, cmd.WorkspaceID, args)
 }
 
+func composerOwner(by contract.Subject, owner bool) bool {
+	return owner && by.Person == contract.PersonOwner && (by.Kind == contract.KindApp || by.Kind == contract.KindCLI)
+}
+
 func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsArgs) (any, error) {
 	if args.SkipClosed && args.Since != nil {
 		return nil, errSkipClosed
@@ -679,9 +669,19 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	l, index, tree := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, args.leftOut)
+	l, index, _ := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, args.leftOut)
 	infos := l.infos
 	setWorkCard(infos, args.Session, a.cardOf)
+	// Strip the old client draft after computing the common delta.
+	visible := func(rows []sessionInfo) []sessionInfo {
+		rows = onlyCard(onlySession(visibleInfos(cmd, rows), args.Session), args.Card)
+		if !composerOwner(cmd.By, cmd.IsOwner()) {
+			for i := range rows {
+				rows[i].ComposerDraft = nil
+			}
+		}
+		return rows
+	}
 	if args.Since == nil {
 		if args.SkipClosed {
 			infos = slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind == "" && info.closed() })
@@ -689,22 +689,19 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if args.Session != "" && !cmd.Agent {
 			setClosedRows(infos, index)
 		}
-		return onlyCard(onlySession(visibleInfos(cmd, infos), args.Session), args.Card), nil
+		return visible(infos), nil
 	}
 	st := a.graphState(ctx, cmd.WorkspaceID, l, runs)
 	count := len(index.OldAll.seen(cmd))
 	setClosedRows(infos, index)
-	tree.setRuns(st.runs)
-	groups := tree.groups(infos)
-	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), tree.closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
+
+	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), st, *args.Since, args.Lean, args.Older || args.Session != "")
 	if cmd.Agent {
 		page.withoutClosed()
 	}
-	page.Sessions = onlyCard(onlySession(visibleInfos(cmd, page.Sessions), args.Session), args.Card)
+	page.Sessions = visible(page.Sessions)
 	page.OlderCount = count
-	if !cmd.Agent {
-		page.Groups = groups
-	}
+
 	if args.Session != "" {
 		page.Removed = slices.DeleteFunc(page.Removed, func(id string) bool { return id != args.Session })
 	}
@@ -874,6 +871,10 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	}
 	v := s.viewSince(args.FromTurn, since, always)
 	v.Cursor = v.pos.format(key)
+	if !composerOwner(cmd.By, cmd.IsOwner()) {
+		v.Session.Returned = nil
+		v.Session.ComposerDraft = nil
+	}
 	if !cmd.Agent {
 		withPermissionContent(v.Session, v.Entries, w.Name, a.firstSteps.firstRun.get().NeedsYou)
 		withCallContent(&v, s, lives, slot, cmd.WorkspaceID)
@@ -1054,7 +1055,7 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	if cmd.Viewer != "" {
+	if cmd.By.RemoteApp() {
 		return nil, nil
 	}
 	if args.Call != "" {
@@ -1107,3 +1108,12 @@ func (a *app) searchCommand(_ context.Context, cmd pluginsdk.CommandRun, args se
 	}
 	return out, nil
 }
+
+var (
+	errTurnChanged = errors.New("the session's turn changed since you saw it")
+
+	refusals = map[string][]error{
+		contract.ReasonAnswered: {errConnectStale, errLandStale},
+		contract.ReasonStale:    {errConnectSeen, errArchiveSeen, errArchiveHeld, errNoTask, errNoSession, errTurnChanged},
+	}
+)

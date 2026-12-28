@@ -101,20 +101,13 @@ func (f *Flows) StaleReads(workspace string) {
 	}
 }
 
-func (f *Flows) KeepReads(workspace string) {
-	var keep []string
-	f.mu.Lock()
-	for id, p := range f.passes {
-		if id.Workspace == workspace && p.Open {
-			keep = append(keep, p.Current)
-		}
-	}
-	f.mu.Unlock()
+func (f *Flows) KeepReads(workspace string, keep []string) {
 	r := &f.reads
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for key := range r.byKey {
-		shared := key.Step == "" && len(keep) > 0
+		// An empty page still reads other workspaces. Only nil closes the workspace.
+		shared := key.Step == "" && keep != nil
 		if key.Workspace == workspace && !shared && !slices.Contains(keep, key.Step) {
 			delete(r.byKey, key)
 		}

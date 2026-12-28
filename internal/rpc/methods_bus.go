@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/internal/access"
 	"clubmate/internal/bus"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/lists"
@@ -72,8 +72,11 @@ func (s *Server) busMethods() map[string]handlerFunc {
 			return headResult{Seq: b.Head(), Oldest: oldest}, err
 		}),
 		"bus.subscribe": method(func(ctx context.Context, p contract.SubscribeParams) (contract.Subscription, error) {
-			if fromFar(ctx) && !slices.Contains(farTopics, p.Pattern) {
-				return contract.Subscription{}, fmt.Errorf("%w: topic %q is not open to another device", ErrDenied, p.Pattern)
+			if fromFar(ctx) {
+				right, open := farTopics[p.Pattern]
+				if !open || access.Check(lineFrom(ctx).who(), right, nil) != nil {
+					return contract.Subscription{}, fmt.Errorf("%w: topic %q is not open to another device", ErrDenied, p.Pattern)
+				}
 			}
 			sub, err := b.Subscribe(p.Pattern, p.After)
 			if err != nil {

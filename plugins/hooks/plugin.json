@@ -12,19 +12,27 @@
       {"keys": "e", "action": "Edit the hook"},
       {"keys": "p", "action": "Turn the hook off or on"},
       {"keys": "cmd+delete", "action": "Delete the hook (confirmed)"},
-      {"keys": "cmd+return", "action": "Save the hook's form; Turn off in the sheet"},
+      {"keys": "cmd+return", "action": "Save the hook's form; Turn off in the question"},
       {"keys": "cmd+shift+r", "action": "Reveal the hook's file in Finder"}
     ],
     "sections": [{"id": "hooks", "title": "Hooks", "icon": "link", "order": 38, "phone": false}],
+    "screens": [
+      {"id": "hooks.list", "params": ["event", "hook", "project", "search"], "presentation": "root", "right": "admin", "needs": ["local"],
+       "actions": {"toggle": {"right": "admin"}, "delete": {"right": "admin"}, "allow": {"right": "admin"}, "reveal": {"right": "admin", "repeat": "safe"}, "nvim": {"right": "admin", "repeat": "safe"}}},
+      {"id": "hooks.edit", "params": ["event", "hook", "project"], "parent": "hooks.list", "presentation": "sheet", "right": "admin", "needs": ["local"],
+       "actions": {"save": {"right": "admin", "repeat": "keyed"}}}
+    ],
     "commands": [
       {
         "id": "hooks.new",
+        "right": "admin", "needs": ["local"],
         "title": "New hook",
         "hidden": true,
-        "description": "Only the user: open the New hook form on the Hooks screen for the picked event. Refused for an agent session."
+        "description": "Only the user: open the New hook form in the app that calls, for the project and the event picked there. Refused for an agent session."
       },
       {
         "id": "hooks.list",
+        "right": "admin", "needs": ["local"],
         "title": "List hooks",
         "readOnly": true,
         "hidden": true,
@@ -42,6 +50,7 @@
       },
       {
         "id": "hooks.save",
+        "right": "admin", "needs": ["local"],
         "title": "Save hook",
         "hidden": true,
         "description": "Only the user: add a hook, or replace one with replace. source user, project or local writes a Claude Code settings file (kinds command and prompt); mac saves a script of this Mac for a Clubmate event and allows it; workspace adds or changes an action as a trigger. Refused for an agent session. Returns {id?, path?}.",
@@ -49,7 +58,7 @@
           "properties": {
             "project": {
               "type": "string",
-              "description": "The folder whose project or local settings file is written; default the first folder of the workspace."
+              "description": "The folder whose project or local settings file is written; required for the sources project and local."
             },
             "source": {
               "type": "string",
@@ -102,6 +111,10 @@
             "replace": {
               "type": "string",
               "description": "The id of the hook this save replaces; empty adds a new one."
+            },
+            "seen": {
+              "type": "string",
+              "description": "The version of the replaced hook that the user saw; a hook that changed since is refused as stale."
             }
           },
           "required": [
@@ -113,6 +126,7 @@
       },
       {
         "id": "hooks.delete",
+        "right": "admin", "needs": ["local"],
         "title": "Delete hook",
         "hidden": true,
         "description": "Only the user: delete a hook from its settings file, a script of this Mac, an action trigger or a turned-off hook. Repo scripts and read-only hooks cannot be deleted here. Refused for an agent session.",
@@ -125,6 +139,10 @@
             "id": {
               "type": "string",
               "description": "The row's id."
+            },
+            "seen": {
+              "type": "string",
+              "description": "The version of the hook that the user saw; a hook that changed since is refused as stale."
             }
           },
           "required": [
@@ -134,6 +152,7 @@
       },
       {
         "id": "hooks.toggle",
+        "right": "admin", "needs": ["local"],
         "title": "Turn hook on or off",
         "hidden": true,
         "description": "Only the user: turn a hook off or back on. A settings hook that goes off leaves its file and waits in the plugin's store, exactly as it was, until it is turned on; a script of this Mac skips its runs while off; an action trigger pauses. Returns {id, on}: the id changes when a settings hook goes off. Refused for an agent session.",
@@ -146,6 +165,10 @@
             "id": {
               "type": "string",
               "description": "The row's id."
+            },
+            "seen": {
+              "type": "string",
+              "description": "The version of the hook that the user saw; a hook that changed since is refused as stale."
             }
           },
           "required": [
@@ -155,6 +178,7 @@
       },
       {
         "id": "hooks.allow",
+        "right": "admin", "needs": ["local"],
         "title": "Allow scripts",
         "hidden": true,
         "timeout": 120,
@@ -174,6 +198,7 @@
       },
       {
         "id": "hooks.run-local",
+        "right": "admin", "needs": ["local"],
         "title": "Run this Mac's scripts",
         "hidden": true,
         "timeout": 600,
@@ -201,6 +226,7 @@
       },
       {
         "id": "hooks.run-secret",
+        "right": "admin", "needs": ["local"],
         "title": "Run this Mac's script on a secret",
         "hidden": true,
         "timeout": 15,

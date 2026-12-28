@@ -113,6 +113,14 @@ func TestCardSessionAsksInADoc(t *testing.T) {
 	event := func(ev string, out any) error {
 		return f.asFactory(t, ws, "agents.ask-doc-event", map[string]any{"session": session, "request": doc, "event": ev}, out)
 	}
+	comment := map[string]any{"session": session, "request": doc, "requestId": "rq_1234567890abcdef", "event": `{"op":"comment","b":"b1","text":"only once","previous":""}`}
+	require.NoError(t, f.asFactory(t, ws, "agents.ask-doc-event", comment, nil))
+	f.restartPlugin(t, ws)
+	comment["event"] = `{"op":"comment","b":"b1","text":"duplicate","previous":""}`
+	require.NoError(t, f.asFactory(t, ws, "agents.ask-doc-event", comment, nil))
+	check := openQuestions(t, f.h.ScreenClient(t), ws, session, doc)
+	require.Contains(t, string(check.Tree()), "only once")
+	require.NotContains(t, string(check.Tree()), "duplicate")
 	require.NoError(t, event(`{"op":"pick","q":"question-0","value":"1"}`, nil))
 	require.NoError(t, event(`{"op":"pick","q":"other","value":"1"}`, nil))
 	require.NoError(t, event(`{"op":"send"}`, nil))

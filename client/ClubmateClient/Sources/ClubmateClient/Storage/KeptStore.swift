@@ -154,6 +154,10 @@ final class KeptStore {
         try !db.rows("UPDATE legacy SET body=? WHERE id=? AND body IS NOT NULL RETURNING seq", .blob(try StorageCoding.data(entry)), .text(entry.id)) { $0.int(0) }.isEmpty
     }
 
+    func dismissedLegacyIDs() throws -> [String] {
+        try db.rows("SELECT id FROM legacy WHERE body IS NULL") { $0.text(0) }
+    }
+
     func dismissLegacy(_ id: String) throws {
         try db.run("UPDATE legacy SET body=NULL WHERE id=?", .text(id))
     }

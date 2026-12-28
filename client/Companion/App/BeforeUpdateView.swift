@@ -6,7 +6,6 @@ import CompanionKit
 struct BeforeUpdateView: View {
     let before: BeforeUpdate
     @Environment(CompanionModel.self) private var model
-    @Environment(ClientHost.self) private var host
     @Environment(\.dismiss) private var dismiss
     @State private var asked: Asked?
     @State private var failure: String?
@@ -33,14 +32,20 @@ struct BeforeUpdateView: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                 }
                 ForEach(places, id: \.self) { place in
-                    let blocked = blocked(place.computer)
                     let entries = before.entries.filter { $0.computer == place.computer && $0.workspace == place.workspace }
                     Section {
-                        ForEach(entries) { row($0, blocked: blocked != nil) }
+                        ForEach(entries) { entry in
+                            row(entry)
+                            ForEach(entry.reportFiles ?? [], id: \.self) { name in
+                                if let file = model.queue.attachment(name, of: entry) {
+                                    ShareLink(item: file) { Label(file.lastPathComponent, systemImage: "square.and.arrow.up") }
+                                } else {
+                                    Text("Attachment unavailable · \(name)").foregroundStyle(Color.captionInk)
+                                }
+                            }
+                        }
                     } header: {
                         Text(heading(place)).textCase(nil)
-                    } footer: {
-                        if let blocked, entries.contains(where: before.canSend) { Text(blocked) }
                     }
                 }
             }
@@ -62,17 +67,16 @@ struct BeforeUpdateView: View {
         .accessibilityIdentifier("before.update")
     }
 
-    private func row(_ entry: LegacyEntry, blocked: Bool) -> some View {
-        let sending = before.sending.contains(entry.id)
-        let mayHaveRun = entry.sent && !sending
+    private func row(_ entry: LegacyEntry) -> some View {
+        let mayHaveRun = entry.sent
         return QueueRowLayout(
             icon: mayHaveRun ? "exclamationmark.circle" : entry.kind == .action ? "clock" : "pencil",
             ink: mayHaveRun ? .warningInk : .captionInk,
-            title: LegacyWords.heading(entry, sending: sending),
-            line: LegacyWords.line(entry, computer: name(entry.computer), sending: sending),
+            title: LegacyWords.heading(entry),
+            line: LegacyWords.line(entry, computer: name(entry.computer)),
             details: LegacyWords.change(entry).map { [$0] } ?? [],
             text: entry.text,
-            buttons: buttons(entry, blocked: blocked)
+            buttons: buttons(entry)
         )
         .alert(asked?.question.title ?? "", isPresented: Binding(get: { asked?.id == entry.id }, set: { if !$0 { asked = nil } })) {
             if let asked {
@@ -82,24 +86,13 @@ struct BeforeUpdateView: View {
         }
     }
 
-    private func buttons(_ entry: LegacyEntry, blocked: Bool) -> [QueueButton] {
-        let busy = before.sending.contains(entry.id)
+    private func buttons(_ entry: LegacyEntry) -> [QueueButton] {
         var buttons: [QueueButton] = []
         if let text = entry.text, !text.isEmpty {
             buttons.append(QueueButton(title: OutboxWords.copy) { UIPasteboard.general.string = text })
         }
-        if before.canSend(entry) || busy {
-            buttons.append(QueueButton(title: LegacyWords.send(entry), isOff: blocked || busy) {
-                let send: @MainActor @Sendable () async throws -> Void = { try await host.send(entry) }
-                if let question = LegacyWords.question(beforeSending: entry, computer: name(entry.computer)) {
-                    asked = Asked(id: entry.id, question: question, run: send)
-                } else {
-                    attempt($failure, send)
-                }
-            })
-        }
-        return buttons + [QueueButton(title: OutboxWords.dismiss, isQuiet: true, isOff: busy) {
-            asked = Asked(id: entry.id, question: LegacyWords.question(entry)) { try await before.dismiss(entry.id) }
+        return buttons + [QueueButton(title: OutboxWords.dismiss, isQuiet: true) {
+            asked = Asked(id: entry.id, question: LegacyWords.question(entry)) { try await model.queue.dismiss(entry, from: before) }
         }]
     }
 
@@ -117,10 +110,6 @@ struct BeforeUpdateView: View {
         return [connection.computer.name, workspace].compactMap(\.self).joined(separator: " · ")
     }
 
-    private func blocked(_ computer: String) -> String? {
-        guard let screens = host.computers[computer] else { return "Pair this device with the Mac again to send." }
-        return screens.status.blockedSince("send")
-    }
 }
 
 /// Opens "Before the update" once, when nothing else is on screen.

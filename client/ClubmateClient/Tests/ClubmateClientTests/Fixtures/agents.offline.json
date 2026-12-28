@@ -1,0 +1,18 @@
+{
+  "id": "offline",
+  "props": {
+    "items": [
+      {
+        "id": "agents.new",
+        "label": "New Session",
+        "detail": "459e877f00d4a987"
+      },
+      {
+        "id": "agents.new?root=%2Fdemo",
+        "label": "008",
+        "detail": "459e877f00d4a987"
+      }
+    ]
+  },
+  "type": "list"
+}

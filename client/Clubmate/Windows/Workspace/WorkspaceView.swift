@@ -11,6 +11,7 @@ struct WorkspaceView: View {
     @Environment(WorkspaceActions.self) private var actions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openSettings) private var openSettings
+    @State private var factoryViews = FactoryViews()
     @State private var focus = FocusRouter()
     @State private var rowWidth: CGFloat = 0
     @State private var handOver: StartupHandOver
@@ -27,6 +28,12 @@ struct WorkspaceView: View {
             .testSurfaces()
             .slotPopup(session)
             .background { VisibleSlotsWatch(store: session.store) { [app] in app.notifications.focusChanged() } }
+            .background {
+                if let screens = app.client.screens(""), screens.reviewOwner == session.workspaceID {
+                    SectionSheet(screens: screens, slot: CodeSection.reviewSlot)
+                }
+            }
+            .environment(factoryViews)
             .environment(\.surfaceDeck, session.deck)
             .environment(\.focusRouter, focus)
             .environment(\.paneFocus, session.panes)
@@ -334,7 +341,7 @@ private struct WorkspaceWatch: View {
 }
 
 private struct VisibleSlotsWatch: View {
-    let store: WorkspaceUIStore?
+    let store: WindowShell?
     let changed: () -> Void
 
     private var revs: [Int64?] {

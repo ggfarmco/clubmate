@@ -82,6 +82,7 @@ struct RowGroup<Header: View, Row: View>: View {
     let selected: String?
     @ViewBuilder let header: (String) -> Header
     @ViewBuilder let row: (String) -> Row
+    @Environment(\.journalTargets) private var journalTargets
     @Environment(\.sduiInScroll) private var inScroll
     @Environment(\.sduiInset) private var inset
 
@@ -104,6 +105,7 @@ struct RowGroup<Header: View, Row: View>: View {
                                     .background(background(id))
                             }
                         }
+                        .scrollTargetLayout(isEnabled: journalTargets)
                         .background(Color.surface1)
                         .clipShape(.rect(cornerRadius: 22))
                         .padding(.horizontal, inset)
@@ -250,7 +252,7 @@ private struct ItemMenu: ViewModifier {
     }
 }
 
-/// The entries of a row menu or of a page menu, with their submenus. The present value of a submenu has a check and cannot be picked.
+/// The entries of a row menu or of a page menu, with their submenus. The present value of a submenu has a check and cannot be picked. A submenu that is off is one entry with its reason.
 struct MenuEntries: View {
     let entries: [SDUIMenuEntry]
     let choose: (SDUIMenuEntry) -> Void
@@ -258,7 +260,7 @@ struct MenuEntries: View {
     var body: some View {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
             if entry.divider, index > 0 { Divider() }
-            if entry.children.isEmpty {
+            if entry.children.isEmpty || entry.disabled {
                 Button(role: entry.red ? .destructive : nil) { choose(entry) } label: {
                     Text(entry.label)
                     if let detail = entry.detail { Text(detail) }

@@ -12,7 +12,7 @@ import (
 )
 
 func TestTheCoreRefusesBrokenFrames(t *testing.T) {
-	def := internalsdui.ScreenRoute{ScreenDef: internalsdui.ScreenDef{ID: "a.b", Actions: map[string]internalsdui.ActionDef{"ok": {Repeat: "safe"}, "once": {}}}, Plugin: "a"}
+	def := internalsdui.ScreenRoute{ScreenDef: internalsdui.ScreenDef{ID: "a.b", Actions: map[string]internalsdui.ActionDef{"ok": {Repeat: "safe", Offline: "queue"}, "once": {}, "sign": {Secret: true}}}, Plugin: "a"}
 	store := internalsdui.NewLiveStore(internalsdui.NewRoutes([]internalsdui.ScreenRoute{def}), func(string, string) {})
 	var sent []string
 	sub, err := store.Join(def, sdui.ScreenAt{Route: "a.b"}, sdui.View{Rights: []string{"work.see"}}, func(f json.RawMessage) { sent = append(sent, string(f)) })
@@ -25,6 +25,7 @@ func TestTheCoreRefusesBrokenFrames(t *testing.T) {
 		"a right in a set":         `[{"op":"set","id":"x","fields":{"right":"admin"}}]`,
 		"an unknown screen":        `[{"op":"set","id":"x","fields":{"on":{"tap":{"do":"seq","steps":[{"do":"push","route":"no.where"}]}}}}]`,
 		"a queue without a repeat": `[{"op":"set","id":"x","fields":{"on":{"tap":{"do":"event","action":"once","offline":"queue"}}}}]`,
+		"a secret with no mark":    `[{"op":"set","id":"x","fields":{"on":{"tap":{"do":"event","action":"sign"}}}}]`,
 		"no ops":                   ``,
 	} {
 		sent = nil

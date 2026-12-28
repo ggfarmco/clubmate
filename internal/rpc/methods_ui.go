@@ -3,13 +3,10 @@ package rpc
 import (
 	"context"
 	"encoding/json"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sourcegraph/jsonrpc2"
@@ -19,19 +16,14 @@ import (
 	"clubmate/internal/workspace"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/lists"
-	pubsdui "clubmate/pkg/sdui"
 )
 
 const (
-	notifyUIUpdated = "ui.updated"
-	notifyUIFocus   = "ui.focus"
-
-	parsedExprs = 4096
+	notifyUIFocus = "ui.focus"
 )
 
 var (
 	errNoUI           = errors.New("ui not configured")
-	errUnknownSection = errors.New("unknown section")
 	errUnknownCommand = errors.New("unknown command")
 )
 
@@ -43,8 +35,6 @@ type Router interface {
 	Available(pluginID string) bool
 	Capabilities() map[string]string
 	Pprof(ctx context.Context, pluginID string, params json.RawMessage, timeout time.Duration) (json.RawMessage, error)
-	ScreenOpened(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error
-	ScreenClosed(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error
 	ScreenCall(ctx context.Context, pluginID, method string, params json.RawMessage) (json.RawMessage, error)
 	ScreenLeft(ctx context.Context, pluginID, view string) error
 }
@@ -59,7 +49,6 @@ type CommandDef struct {
 	Args        *schema.Object `json:"args,omitempty"`
 	Result      *schema.Object `json:"result,omitempty"`
 	Agent       bool           `json:"agent"`
-	Remote      bool           `json:"remote"`
 	Scope       string         `json:"scope,omitempty"`
 	Destructive bool           `json:"destructive"`
 	ReadOnly    bool           `json:"readOnly"`
@@ -81,23 +70,10 @@ type Command struct {
 }
 
 type uiState struct {
-	store    *sdui.Store
 	sections *sdui.Sections
 	routes   *sdui.Routes
-	screens  *sdui.ScreenStore
 	live     *sdui.LiveStore
-	legacy   *sdui.Adapter
-	exprs    *pubsdui.ParseCache
 	router   Router
-}
-
-type uiSubscribeParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Viewer      string `json:"viewer,omitempty"`
-	Delta       bool   `json:"delta,omitempty"`
-	Append      bool   `json:"append,omitempty"`
-	Presence    *bool  `json:"presence,omitempty"`
-	Keep        bool   `json:"keep,omitempty"`
 }
 
 type uiFocusParams struct {
@@ -115,28 +91,6 @@ type deliveredResult struct {
 	Offered   bool `json:"offered,omitempty"`
 }
 
-type revResult struct {
-	Rev int64 `json:"rev"`
-}
-
-type uiEventParams struct {
-	WorkspaceID string          `json:"workspaceId"`
-	Slot        string          `json:"slot"`
-	NodeID      string          `json:"nodeId"`
-	Action      string          `json:"action"`
-	Value       json.RawMessage `json:"value"`
-	Agent       bool            `json:"agent,omitempty"`
-	Caller      string          `json:"caller,omitempty"`
-	Modifiers   []string        `json:"modifiers,omitempty"`
-	Front       string          `json:"front,omitempty"`
-	Route       string          `json:"route,omitempty"`
-	Params      pubsdui.Params  `json:"params,omitempty"`
-	Via         string          `json:"via,omitempty"`
-	Viewer      string          `json:"viewer,omitempty"`
-	Pairing     int64           `json:"pairing,omitempty"`
-	passedOn
-}
-
 type capabilitiesResult struct {
 	Capabilities map[string]string `json:"capabilities"`
 }
@@ -149,18 +103,12 @@ type commandRunParams struct {
 	Caller      string          `json:"caller,omitempty"`
 	Terminal    string          `json:"terminal,omitempty"`
 	Via         string          `json:"via,omitempty"`
-	Viewer      string          `json:"viewer,omitempty"`
 	RequestID   string          `json:"requestId,omitempty"`
 	passedOn
 }
 
-func (s *Server) SetUI(store *sdui.Store, sections *sdui.Sections, routes *sdui.Routes, screens *sdui.ScreenStore, router Router) {
-	screens.OnLifecycle(s.screenLifecycle(router))
-	legacy := sdui.NewAdapter(store, screens, sections, routes, s.kv, s.logger)
-	store.OnWatch(legacy.Sync)
-	s.ui.Store(&uiState{store: store, sections: sections, routes: routes, screens: screens, live: sdui.NewLiveStore(routes, s.viewLeft(router)), legacy: legacy, exprs: pubsdui.NewParseCache(parsedExprs), router: router})
-	s.dropMoved(legacy, routes)
-	s.keepLegacy(legacy)
+func (s *Server) SetUI(sections *sdui.Sections, routes *sdui.Routes, router Router) {
+	s.ui.Store(&uiState{sections: sections, routes: routes, live: sdui.NewLiveStore(routes, s.viewLeft(router)), router: router})
 }
 
 func (s *Server) viewLeft(router Router) func(plugin, view string) {
@@ -175,17 +123,11 @@ func (s *Server) viewLeft(router Router) func(plugin, view string) {
 
 func (s *Server) uiMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
-		"ui.sections":          method(s.uiSections),
-		"ui.get":               method(s.uiGet),
-		"ui.subscribe":         method(s.uiSubscribe),
-		"ui.unsubscribe":       method(s.uiUnsubscribe),
+		"ui.sections":          catalogMethod(s.uiSections),
 		"ui.presence":          method(s.uiPresence),
 		"ui.focus":             method(s.uiFocus),
-		"ui.render":            method(s.uiRender),
-		"ui.drop":              method(s.uiDrop),
 		"ui.approve":           method(s.uiApprove),
-		"ui.event":             method(s.uiEvent),
-		"command.list":         method(s.commandList),
+		"command.list":         catalogMethod(s.commandList),
 		"command.run":          method(s.commandRun),
 		"command.capabilities": method(s.commandCapabilities),
 		"command.broadcast":    method(s.commandBroadcast),
@@ -198,56 +140,6 @@ func (s *Server) uiSections(context.Context, empty) ([]sdui.Section, error) {
 		return nil, err
 	}
 	return lists.NonNil(slices.DeleteFunc(u.sections.List(), func(sec sdui.Section) bool { return !s.pluginEnabled(sec.Plugin) })), nil
-}
-
-func (s *Server) uiGet(ctx context.Context, p contract.UIGetParams) ([]sdui.SlotView, error) {
-	u, err := s.uiState()
-	if err != nil {
-		return nil, err
-	}
-	if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {
-		return nil, err
-	}
-	viewer := viewerOf(ctx, p.Viewer, "", false)
-	u.legacy.Await(ctx, p.WorkspaceID, viewer, p.Slots)
-	return lists.NonNil(u.store.Get(p.WorkspaceID, viewer)), nil
-}
-
-func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (contract.Subscription, error) {
-	u, err := s.uiState()
-	if err != nil {
-		return contract.Subscription{}, err
-	}
-	if p.WorkspaceID != "" {
-		if err := s.requireWorkspace(ctx, p.WorkspaceID); err != nil {
-			return contract.Subscription{}, err
-		}
-	}
-	if err := checkViewer(p.Viewer); err != nil {
-		return contract.Subscription{}, err
-	}
-	sub, err := u.store.Subscribe(p.WorkspaceID, viewerOf(ctx, p.Viewer, "", false))
-	if err != nil {
-		return contract.Subscription{}, err
-	}
-	leave := func() {}
-	target := &focusTarget{conn: connFrom(ctx)}
-	present := countsAsPresence(p.WorkspaceID, p.Presence)
-	if present {
-		leaveCount := s.presence.join(s.bus, s.logger, p.WorkspaceID)
-		leave = func() {
-			s.presence.dropTarget(p.WorkspaceID, target)
-			leaveCount()
-		}
-	}
-	sid, err := subscriptionsFrom(ctx).add(kindUI, sync.OnceFunc(func() {
-		sub.Close()
-		leave()
-	}), forwardUI(ctx, connFrom(ctx), sub, p.Delta, sdui.DeltaOptions{Appends: p.Append, Keeps: p.Keep}))
-	if err == nil && present {
-		s.presence.addTarget(p.WorkspaceID, target, sid)
-	}
-	return contract.Subscription{Subscription: sid}, err
 }
 
 func (s *Server) uiPresence(context.Context, empty) ([]string, error) {
@@ -272,10 +164,10 @@ func (s *Server) uiFocus(ctx context.Context, p contract.FocusParams) (delivered
 	if !s.pluginEnabled(owner) {
 		return deliveredResult{}, fmt.Errorf("%w: %s", ErrPluginDisabled, owner)
 	}
-	if scope, _ := u.sections.SlotScope(p.Section + ".main"); scope == sdui.ScopeApp {
+	if scope, _ := u.sections.Scope(p.Section); scope == sdui.ScopeApp {
 		return deliveredResult{}, invalidParams(fmt.Sprintf("section %q is app-scope", p.Section))
 	}
-	if !slices.Contains(focusSlots(u.sections, p.Section), p.Slot) && !u.sections.OwnsView(p.Section, p.Slot) {
+	if !slices.Contains(focusSlots(u.sections, p.Section), p.Slot) {
 		return deliveredResult{}, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
 	}
 	if p.Field && p.Slot != p.Section+".sidebar" {
@@ -290,128 +182,35 @@ func (s *Server) uiFocus(ctx context.Context, p contract.FocusParams) (delivered
 	if isAgentCall(ctx) || originFrom(ctx).caller != "" {
 		return s.offerPlace(ctx, u, p)
 	}
-	if viewerFrom(ctx) != "" || viewerOf(ctx, p.Viewer, "", false) != "" {
+	if fromFar(ctx) {
 		return deliveredResult{}, nil
 	}
-	token, err := s.expectSection(ctx, p.WorkspaceID, p.Section, p.OpenedFor)
-	if err != nil {
-		return deliveredResult{}, err
+	if s.focusRoute(ctx, u, p) {
+		return deliveredResult{Delivered: 1}, nil
 	}
-	direct := !CallerFrom(ctx).IsPlugin()
-	var wg sync.WaitGroup
-	var delivered atomic.Int32
-	for _, t := range s.presence.focusTargets(p.WorkspaceID) {
-		wg.Go(func() {
-			params := uiFocusParams{Subscription: t.sid, Section: p.Section, Slot: p.Slot, Field: p.Field, Node: p.Node, Root: p.Root, Direct: direct}
-			if t.conn.Notify(ctx, notifyUIFocus, params) == nil {
-				delivered.Add(1)
-			}
-		})
-	}
-	wg.Wait()
-	if delivered.Load() == 0 && token != 0 {
-		s.forgetSection(p.WorkspaceID, token)
-	}
-	return deliveredResult{Delivered: int(delivered.Load())}, nil
+	return deliveredResult{}, nil
 }
 
-func (s *Server) uiUnsubscribe(ctx context.Context, p contract.Subscription) (empty, error) {
-	return empty{}, subscriptionsFrom(ctx).cancel(kindUI, p.Subscription)
+// focusRoute shows the first page of the section on a Mac that has live screens and no slots.
+func (s *Server) focusRoute(ctx context.Context, u *uiState, p contract.FocusParams) bool {
+	if p.Root != "" && p.Section == "editor-nvim" {
+		return s.deliverNav(ctx, s.computer.Get().ID, contract.Place{Workspace: p.WorkspaceID, Route: "editor-nvim.pane", Params: map[string]string{"root": p.Root}, Node: p.Node}).Delivered
+	}
+	for _, route := range []string{p.Section + ".list", p.Section + ".home"} {
+		if _, ok := u.routes.Def(route); ok {
+			return s.deliverNav(ctx, s.computer.Get().ID, contract.Place{Workspace: p.WorkspaceID, Route: route, Node: p.Node}).Delivered
+		}
+	}
+	return false
 }
 
-func (s *Server) uiRender(ctx context.Context, p contract.RenderParams) (revResult, error) {
-	caller := CallerFrom(ctx)
-	if !caller.IsPlugin() {
-		return revResult{}, invalidParams("ui.render requires a plugin caller")
-	}
-	u, err := s.uiState()
-	if err != nil {
-		return revResult{}, err
-	}
-	if !u.sections.Known(p.Slot) {
-		return revResult{}, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
-	}
-	if owner, _ := u.sections.SlotOwner(p.Slot); owner != caller.PluginID {
-		return revResult{}, invalidParams(fmt.Sprintf("slot %q is not owned by plugin %q", p.Slot, caller.PluginID))
-	}
-	if err := s.requireSlotScope(ctx, u, p.Slot, p.WorkspaceID); err != nil {
-		return revResult{}, err
-	}
-	if p.Delta == nil {
-		rev, err := u.store.RenderJSON(ctx, p.WorkspaceID, p.Slot, p.Viewer, caller.PluginID, p.Tree)
-		return revResult{Rev: rev}, err
-	}
-	if p.Tree != nil || p.Base <= 0 {
-		return revResult{}, invalidParams("ui.render takes either tree or base with delta")
-	}
-	rev, err := u.store.RenderDelta(ctx, p.WorkspaceID, p.Slot, p.Viewer, caller.PluginID, p.Base, p.Delta)
-	return revResult{Rev: rev}, err
-}
-
-func (s *Server) uiDrop(ctx context.Context, p contract.SlotParams) (empty, error) {
-	caller := CallerFrom(ctx)
-	if !caller.IsPlugin() {
-		return empty{}, invalidParams("ui.drop requires a plugin caller")
-	}
-	u, err := s.uiState()
-	if err != nil {
-		return empty{}, err
-	}
-	if !u.sections.Known(p.Slot) {
-		return empty{}, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
-	}
-	if owner, _ := u.sections.SlotOwner(p.Slot); owner != caller.PluginID {
-		return empty{}, invalidParams(fmt.Sprintf("slot %q is not owned by plugin %q", p.Slot, caller.PluginID))
-	}
-	if err := s.requireSlotScope(ctx, u, p.Slot, p.WorkspaceID); err != nil {
-		return empty{}, err
-	}
-	u.store.Drop(p.WorkspaceID, p.Slot, p.Viewer)
-	return empty{}, nil
-}
-
-func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage, error) {
+func (s *Server) commandList(ctx context.Context, _ empty) ([]Command, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
 	}
-	if p.Action == "" {
-		return nil, invalidParams("action is required")
-	}
-	p.Route, p.Params = "", nil
-	p.Via = viaOf(ctx)
-	p.passedOn = s.passOn(ctx, asked{By: p.By, Viewer: p.Viewer, Caller: p.Caller, Agent: p.Agent})
-	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
-	if !u.sections.Known(p.Slot) {
-		return nil, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
-	}
-	owner, ok := u.sections.SlotOwner(p.Slot)
-	if !ok {
-		section, _ := u.sections.SlotSection(p.Slot)
-		return nil, fmt.Errorf("%w: %s", errUnknownSection, section)
-	}
-	if err := s.requireSlotScope(ctx, u, p.Slot, p.WorkspaceID); err != nil {
-		return nil, err
-	}
-	if p.Agent && confirmGated(u.store.Get(p.WorkspaceID, ""), p.Slot, p.Action) {
-		return nil, needsConfirmation(p.Action)
-	}
-	if u.legacy.Backs(p.Slot) {
-		return s.legacyEvent(ctx, u, owner, p)
-	}
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return nil, err
-	}
-	return u.router.UIEvent(ctx, owner, raw)
-}
-
-func (s *Server) commandList(context.Context, empty) ([]Command, error) {
-	u, err := s.uiState()
-	if err != nil {
-		return nil, err
-	}
-	return append(primitiveCommands(), u.router.Commands()...), nil
+	commands := append(primitiveCommands(), u.router.Commands()...)
+	return slices.DeleteFunc(commands, func(c Command) bool { return !catalogRight(ctx, c.Right) }), nil
 }
 
 func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMessage, error) {
@@ -430,7 +229,7 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 	if fromFar(ctx) {
 		p.Agent, p.Caller, p.Terminal = false, "", ""
 	}
-	p.passedOn = s.passOn(ctx, asked{By: p.By, Viewer: p.Viewer, Caller: p.Caller, Agent: p.Agent})
+	p.passedOn = s.passOn(ctx, asked{By: p.By, Caller: p.Caller, Agent: p.Agent})
 	if err := s.mayRun(ctx, *p.By, p.Through, p.ID, c.Right, c.Needs); err != nil {
 		return nil, err
 	}
@@ -489,9 +288,7 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 			return nil, err
 		}
 	}
-	p.Viewer = viewerOf(ctx, p.Viewer, p.Caller, p.Agent)
 	if isPrimitive {
-		ctx = withViewer(ctx, p.Viewer)
 		if p.Agent {
 			ctx = withAgentCall(ctx)
 		}
@@ -502,11 +299,13 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 	}
 	p.ID = c.ID
 	p.Via = viaOf(ctx)
+	req := commandRequest(p, c.ID, c.Repeat)
+	p.RequestID = req.pluginID()
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	return s.once(ctx, commandRequest(p, c.ID, c.Repeat), func(ctx context.Context) (json.RawMessage, error) {
+	return s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) {
 		return u.router.Command(ctx, c, raw)
 	})
 }
@@ -537,17 +336,6 @@ func (s *Server) uiState() (*uiState, error) {
 	return u, nil
 }
 
-func (s *Server) requireSlotScope(ctx context.Context, u *uiState, slot, workspaceID string) error {
-	scope, _ := u.sections.SlotScope(slot)
-	if scope != sdui.ScopeApp {
-		return s.requireWorkspace(ctx, workspaceID)
-	}
-	if workspaceID != "" {
-		return invalidParams(fmt.Sprintf("slot %q is app-scope and takes an empty workspaceId", slot))
-	}
-	return nil
-}
-
 func (s *Server) requireWorkspace(ctx context.Context, workspaceID string) error {
 	if err := requireID(workspacePrefix, workspaceID); err != nil {
 		return err
@@ -556,69 +344,25 @@ func (s *Server) requireWorkspace(ctx context.Context, workspaceID string) error
 	return err
 }
 
-func countsAsPresence(workspaceID string, presence *bool) bool {
-	return workspaceID != "" && (presence == nil || *presence)
-}
-
 func focusSlots(sections *sdui.Sections, section string) []string {
-	var slots []string
-	rail := sections.InRail(section)
-	if rail {
-		slots = append(slots, "", section+".sidebar", section+".main", section+".chat")
+	if !sections.InRail(section) {
+		return nil
 	}
-	for _, sec := range sections.List() {
-		if sec.ID != section {
-			continue
-		}
-		for _, name := range sec.Slots {
-			if rail || name == "popup" {
-				slots = append(slots, section+"."+name)
-			}
-		}
-	}
-	return slots
+	return []string{"", section + ".sidebar", section + ".main", section + ".chat"}
 }
-
-func forwardUI(ctx context.Context, conn *jsonrpc2.Conn, sub *sdui.Subscription, delta bool, opts sdui.DeltaOptions) forwardFunc {
-	return func(sid string, done <-chan struct{}) {
-		var tracker *sdui.DeltaTracker
-		if delta {
-			tracker = sdui.NewDeltaTracker(opts)
-		}
-		for {
-			select {
-			case <-done:
-				return
-			case <-sub.Ready():
-				views, ok := sub.Take()
-				if !ok {
-					return
-				}
-				for _, view := range views {
-					if tracker != nil {
-						view = tracker.Frame(view)
-					}
-					if !queueFrom(ctx).notify(ctx, done, conn, notifyUIUpdated, uiUpdatedFrame(sid, view)) {
-						return
-					}
-				}
-				if !queueFrom(ctx).awaitSent(done) {
-					return
-				}
-			}
-		}
-	}
-}
-
-func uiUpdatedFrame(sid string, view sdui.SlotView) json.RawMessage {
-	b := make([]byte, 0, len(view.Tree)+len(view.Delta)+len(sid)+224)
-	b = append(b, `{"subscription":`...)
-	b, _ = jsontext.AppendQuote(b, sid)
-	b = append(b, `,"view":`...)
-	b = view.AppendJSON(b)
-	return append(b, '}')
-}
-
 func invalidParams(msg string) error {
 	return &jsonrpc2.Error{Code: codeInvalidParams, Message: msg}
+}
+
+func needsConfirmation(action string) error {
+	return &jsonrpc2.Error{Code: codeDenied, Message: fmt.Sprintf("action %q needs the user's confirmation", action)}
+}
+
+const viewerPlugin = "remote"
+
+func viaOf(ctx context.Context) string {
+	if farDevice(ctx) != "" {
+		return viewerPlugin
+	}
+	return CallerFrom(ctx).PluginID
 }

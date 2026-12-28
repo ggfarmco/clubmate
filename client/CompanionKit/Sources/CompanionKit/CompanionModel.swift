@@ -14,12 +14,17 @@ public final class CompanionModel {
     public private(set) var computers: [Computer] = []
     public private(set) var connections: [String: ComputerConnection] = [:]
     public var inbox = Inbox()
-    @ObservationIgnored public let queue: ActionQueue
+    @ObservationIgnored public let queue: PreviousQueue
+    @ObservationIgnored public let reports: ReportDrafts
     @ObservationIgnored public let hold = AnswerHold()
     @ObservationIgnored public let lists: ListCache
     @ObservationIgnored public let transcripts: TranscriptCache
     /// Keeps the wish to forget before anything goes, so a stop in between is finished at the next start.
     @ObservationIgnored public var willForget: (@MainActor (Computer) throws -> Void)?
+    /// The line of the new protocol, when it is up.
+    @ObservationIgnored public var line: (@MainActor (String) -> (any CoreChannel)?)?
+    /// Its state, while it is down for longer than a short break.
+    @ObservationIgnored public var lineStatus: (@MainActor (String) -> LinkStatus?)?
     /// True while the work of a forgotten computer may still be on the disk: nothing is asked of that computer or sent to it.
     @ObservationIgnored public var isHeld: (@MainActor (String) -> Bool)? {
         didSet {
@@ -48,9 +53,7 @@ public final class CompanionModel {
     @ObservationIgnored let folds: UserDefaults?
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let bannerGrace: Duration
-    @ObservationIgnored private var agents: [String: AgentsStore] = [:]
-    @ObservationIgnored private var backlogs: [String: BacklogStore] = [:]
-    @ObservationIgnored var captures: [String: CaptureSender] = [:]
+    @ObservationIgnored private var media: [String: SessionMedia] = [:]
     @ObservationIgnored private var docsLists: [String: DocsListStore] = [:]
     @ObservationIgnored private var observers: [String: UUID] = [:]
     @ObservationIgnored private var lastSignal = ContinuousClock.now
@@ -59,12 +62,12 @@ public final class CompanionModel {
     @ObservationIgnored private var attempts = 0
     @ObservationIgnored private var settling: Set<String> = []
     @ObservationIgnored private var resolvedAt: [String: Int] = [:]
-    @ObservationIgnored private var retrying: [String: Task<Void, Never>] = [:]
     @ObservationIgnored public private(set) var pushToken: PushToken?
 
     public init(store: ComputerStore, transport: any HTTPTransport, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, folds: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace, now: @escaping @MainActor () -> Date = { Date.now }) {
         self.bannerGrace = bannerGrace
-        queue = ActionQueue(file: queueFile, reports: reportsDir, now: now)
+        queue = PreviousQueue(file: queueFile, reports: reportsDir)
+        reports = ReportDrafts(folder: reportsDir?.deletingLastPathComponent().appending(path: "report-drafts"))
         lists = ListCache(dir: listsDir)
         transcripts = TranscriptCache(lists: lists)
         self.store = store
@@ -77,21 +80,6 @@ public final class CompanionModel {
         computers = store.computers
         for computer in computers {
             attach(computer)
-        }
-        queue.isHeld = { [weak self] in self?.holds($0) ?? false }
-        queue.onLanded = { [weak self] landed in
-            let key = landed.item.computer + "|" + landed.item.workspace
-            self?.agents[key]?.landed(landed)
-            if landed.item.isCaptured { self?.captures[key]?.landed(landed) }
-        }
-        queue.onCancelled = { [weak self] item in
-            if item.isCaptured { self?.capture(computer: item.computer, workspace: item.workspace)?.cancelled(item) }
-        }
-        queue.onFailed = { [weak self] item in
-            if item.isCaptured { self?.captures[CaptureSender.key(item.computer, item.workspace)]?.adopt() }
-        }
-        queue.onEvent = { [weak self] item, line in
-            self?.connections[item.computer]?.note(.outbox, line)
         }
     }
 
@@ -114,24 +102,6 @@ public final class CompanionModel {
         }
         life?(.started)
         settleReplaced()
-    }
-
-    /// The old queue could be read at last.
-    public func openedQueue() {
-        for connection in connections.values where connection.state == .online {
-            queue.reconnected(computer: connection.computer.id)
-            flushQueue(connection)
-        }
-        giveBack()
-    }
-
-    /// The app stopped between an Undo and the return of the text.
-    private func giveBack() {
-        for item in queue.returned where !holds(item.computer) {
-            guard let sender = capture(computer: item.computer, workspace: item.workspace) else { continue }
-            sender.returned(item)
-            queue.gaveBack(item.id)
-        }
     }
 
     public func enteredBackground() {
@@ -170,7 +140,7 @@ public final class CompanionModel {
     public func registered(_ token: PushToken) {
         guard token != pushToken else { return }
         pushToken = token
-        for connection in connections.values where connection.state == .online {
+        for connection in connections.values where connection.state == .online || line?(connection.computer.id) != nil {
             Task { await connection.sendPushToken(token) }
         }
     }
@@ -323,14 +293,14 @@ public final class CompanionModel {
     }
 
     /// `again` ends an earlier Forget: a pairing that began after that one goes on.
-    public func remove(_ id: String, again: Bool = false) throws {
+    public func remove(_ id: String, again: Bool = false) async throws {
         // When this fails nothing is forgotten, and a pairing goes on too.
         if let computer = computers.first(where: { $0.id == id }) { try willForget?(computer) }
         if !again { pairing[id] = nil }
         if let connection = connections[id] {
-            Task { await connection.leave() }
+            await connection.leave()
+            guard connections[id] === connection else { return }
         }
-        for (key, sender) in captures where CaptureSender.belongs(key, to: id) { sender.end() }
         detach(id, forgotten: true)
         life?(.removed(id))
         let left = Result { try clear(id) }
@@ -344,13 +314,13 @@ public final class CompanionModel {
         let next = connections[id] == nil ? nil : computers.first { $0.id == id }
         if next == nil {
             // Before the pairing goes: while it is there, a stop in between leads back to here.
-            forgetCaptures(computer: id)
             Task { [transcripts] in await transcripts.forget(computer: id) }
             cursors?.removeObject(forKey: Self.cursorKey(id))
-            FoldList.forget(prefix: AgentsStore.foldsKey(computer: id), in: folds)
+            FoldList.forget(prefix: "listFolds/" + id + "/", in: folds)
         }
         let steps: [() throws -> Void] = [
             { [self] in try queue.forget(computer: id, since: next?.pairedAt) },
+            { [self] in if next == nil { try reports.clear(id) } },
             { [self] in try lists.forget(computer: id) },
             { [self] in if next == nil { try store.remove(id) } },
         ]
@@ -360,13 +330,11 @@ public final class CompanionModel {
         for end in ends { try end.get() }
     }
 
-    /// Nothing of a forgotten pairing with this computer is left: the present one may start, and the old queue goes out again.
+    /// Start the current pairing after all data of the forgotten pairing is gone.
     public func released(_ id: String) {
         guard !holds(id), let connection = connections[id] else { return }
         lists.allow(computer: id)
         connection.release()
-        giveBack()
-        if connection.state == .online { flushQueue(connection) }
     }
 
     public var claudeAccounts: ClaudeAccounts {
@@ -427,27 +395,19 @@ public final class CompanionModel {
     }
 
     private func sendMacs(excluding id: String?) {
-        for connection in connections.values where connection.computer.id != id && connection.state == .online {
+        for connection in connections.values where connection.computer.id != id && connection.link.state == .online {
             let list = macs(excluding: connection.computer.id)
             Task { await connection.sendMacs(list) }
         }
     }
 
-    public func agents(computer: String, workspace: String, settled: Bool = true) -> AgentsStore? {
-        let store = agentsStore(computer: computer, workspace: workspace)
-        if settled { store?.settle() }
-        return store
-    }
-
-    private func agentsStore(computer: String, workspace: String) -> AgentsStore? {
+    public func media(computer: String, workspace: String) -> SessionMedia? {
         let key = computer + "|" + workspace
-        if let existing = agents[key] { return existing }
+        if let existing = media[key] { return existing }
         guard let connection = connections[computer] else { return nil }
-        let store = AgentsStore(workspace: workspace, runner: connection, queue: queue, computer: computer, cache: lists, transcriptCache: transcripts, defaults: folds, queues: { [weak connection] in connection?.queues ?? false }, retry: { [weak self, weak connection] in
-            if let self, let connection { self.flushQueue(connection) }
-        })
-        agents[key] = store
-        return store
+        let value = SessionMedia(workspace: workspace, runner: connection)
+        media[key] = value
+        return value
     }
 
     public func needsYou() -> [NeedsYouItem] {
@@ -456,10 +416,7 @@ public final class CompanionModel {
         return NeedsYouItem.collect(known.flatMap { connection in
             connection.workspaces.compactMap { workspace -> NeedsYouItem.Source? in
                 let computer = connection.computer.id
-                guard !connection.listsWaiting else {
-                    return NeedsYouItem.Source(computer: computer, mac: tag(computer), workspace: workspace, rows: connection.waiting(workspace))
-                }
-                return agentsStore(computer: computer, workspace: workspace.id).map { NeedsYouItem.Source(computer: computer, mac: tag(computer), workspace: workspace, sessions: $0.fetched ? $0.sessions : []) }
+                return NeedsYouItem.Source(computer: computer, mac: tag(computer), workspace: workspace, rows: connection.waiting(workspace))
             }
         }, offline: offline)
     }
@@ -468,8 +425,7 @@ public final class CompanionModel {
         let items = Dictionary(inbox.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return InboxSplit(rows: needsYou(), answered: answered, notes: inbox.notes) { note in
             guard let item = items[note.id], let connection = connections[item.computerID] else { return nil }
-            guard !connection.listsWaiting else { return connection.listedDate }
-            return agents[item.computerID + "|" + item.workspace]?.fetched == true ? .distantFuture : nil
+            return connection.listedDate
         }
     }
 
@@ -487,28 +443,8 @@ public final class CompanionModel {
     }
 
     public func waitingCount(computer: String, workspace: String, excluding session: String? = nil) -> Int {
-        if let connection = connections[computer], connection.listsWaiting {
-            return connection.workspaces.first { $0.id == workspace }.map { connection.waiting($0).count { $0.session.id != session } } ?? 0
-        }
-        guard let store = agentsStore(computer: computer, workspace: workspace), store.fetched else { return 0 }
-        return NeedsYouItem.own(store.sessions).count { $0.id != session }
-    }
-
-    public func backlog(computer: String, workspace: String, settled: Bool = true) -> BacklogStore? {
-        let store = backlogStore(computer: computer, workspace: workspace)
-        if settled { store?.settle() }
-        return store
-    }
-
-    private func backlogStore(computer: String, workspace: String) -> BacklogStore? {
-        let key = computer + "|" + workspace
-        if let existing = backlogs[key] { return existing }
-        guard let connection = connections[computer] else { return nil }
-        let store = BacklogStore(workspace: workspace, runner: connection, queue: queue, cache: lists, computer: computer, queues: { [weak connection] in connection?.queues ?? false }, retry: { [weak self, weak connection] in
-            if let self, let connection { self.flushQueue(connection) }
-        })
-        backlogs[key] = store
-        return store
+        guard let connection = connections[computer] else { return 0 }
+        return connection.workspaces.first { $0.id == workspace }.map { connection.waiting($0).count { $0.session.id != session } } ?? 0
     }
 
     public func docs(computer: String, workspace: String, session: String? = nil) -> DocsListStore? {
@@ -526,12 +462,39 @@ public final class CompanionModel {
         let connection = ComputerConnection(computer: computer, token: nil, transport: transport, policy: policy, lastEventID: saved, cache: lists, device: device, sleep: sleep, bannerGrace: bannerGrace, recalls: false, keys: { [store] in store.keys(for: computer.id) })
         connection.hold = hold
         connection.isHeld = { [weak self] in self?.holds(computer.id) == true }
+        connection.line = { [weak self] in self?.line?(computer.id) }
+        connection.lineStatus = { [weak self] in self?.lineStatus?(computer.id) }
         connection.replacing = { [store] in store.replacing(computer.id) }
+        connection.onTunnel = { [weak self, weak connection] tunnel in
+            if let connection, self?.connections[computer.id] === connection {
+                self?.tunnelChanged(tunnel, connection: connection)
+            }
+        }
         connection.onList = { [weak self] in self?.learn(computer.id) }
         if isHeld != nil { connection.recall() }
         connections[computer.id] = connection
         observers[computer.id] = connection.observe { [weak self] signal in
             self?.route(signal, from: computer.id)
+        }
+    }
+
+    /// What the line of the screens brought.
+    public func heard(_ event: BusEvent, from computer: String) {
+        connections[computer]?.heard(event)
+    }
+
+    /// Repeat registration whenever the device opens a new channel.
+    public func joined(_ computer: String) {
+        guard let connection = connections[computer] else { return }
+        introduce(connection)
+    }
+
+    private func introduce(_ connection: ComputerConnection) {
+        let list = macs(excluding: connection.computer.id)
+        let token = pushToken
+        Task {
+            await connection.sendMacs(list)
+            if let token { await connection.sendPushToken(token) }
         }
     }
 
@@ -547,10 +510,8 @@ public final class CompanionModel {
             connections[id]?.removeObserver(observer)
         }
         connections[id] = nil
-        agents = agents.filter { !$0.key.hasPrefix(id + "|") }
-        backlogs = backlogs.filter { !$0.key.hasPrefix(id + "|") }
+        media = media.filter { !$0.key.hasPrefix(id + "|") }
         docsLists = docsLists.filter { !$0.key.hasPrefix(id + "|") }
-        captures = captures.filter { !CaptureSender.belongs($0.key, to: id) }
     }
 
     private static let resolvedKind = "resolved"
@@ -575,22 +536,13 @@ public final class CompanionModel {
         if let connection = connections[computer] {
             switch signal {
             case .online:
-                queue.reconnected(computer: computer)
-                forgetCaptures(computer: computer, keeping: connection.workspaces.map(\.id))
                 identified(connection.computer)
                 if let tunnel = connection.hello?.tunnel { tunnelChanged(tunnel, connection: connection) }
-                let list = macs(excluding: computer)
-                let token = pushToken
-                Task {
-                    await connection.sendMacs(list)
-                    if let token { await connection.sendPushToken(token) }
-                }
             case .event(let event) where event.topic == ComputerConnection.identityTopic:
                 identified(connection.computer)
             case .event:
                 break
             }
-            flushQueue(connection)
         }
         if case .event(let event) = signal, event.topic == Topic.agentsChanged, event.payload["kind"]?.stringValue == Self.resolvedKind,
            let session = event.payload["session"]?.stringValue {
@@ -610,12 +562,6 @@ public final class CompanionModel {
                 lastSignal = .now
             }
         }
-        for (key, store) in agents where key.hasPrefix(computer + "|") {
-            store.handle(signal)
-        }
-        for (key, store) in backlogs where key.hasPrefix(computer + "|") {
-            store.handle(signal)
-        }
         for (key, store) in docsLists where key.hasPrefix(computer + "|") {
             store.handle(signal)
         }
@@ -624,49 +570,19 @@ public final class CompanionModel {
 
     public func reportFiles(computer: String, screenshot: Data?) -> [ReportFile] {
         guard let connection = connections[computer] else { return [] }
-        return ProblemReport.files(connection: connection, queue: queue, device: device, appVersion: connection.appVersion, screenshot: screenshot)
+        return ProblemReport.files(connection: connection, device: device, appVersion: connection.appVersion, screenshot: screenshot)
     }
 
-    @discardableResult
-    public func sendReport(computer: String, text: String, files: [ReportFile], mac: Bool) throws -> QueuedAction {
-        let item = try queue.enqueueReport(computer: computer, text: text, files: files, mac: mac)
-        if let connection = connections[computer], connection.state == .online { flushQueue(connection) }
-        return item
-    }
-
-    public func resendReport(_ item: QueuedAction) throws {
-        try queue.resendReport(item)
-        if let connection = connections[item.computer], connection.state == .online { flushQueue(connection) }
-    }
-
-    func flushQueue(_ connection: ComputerConnection) {
-        let computer = connection.computer.id
-        guard isPresent(connection), queue.isDue(computer: computer) else { return }
-        Task {
-            let flushed = await queue.flush(computer: computer, runner: connection, pairing: connection.instance, supports: connection.supports, online: connection.state == .online, isCurrent: { isPresent(connection) })
-            guard isPresent(connection) else { return }
-            for workspace in flushed.touched {
-                await agents(computer: computer, workspace: workspace)?.refreshAll()
-                await backlogs[computer + "|" + workspace]?.refresh()
-            }
-            retryLater(connection)
+    public func sendReport(computer: String, draft: ReportDraft) async throws {
+        guard let connection = connections[computer], connection.state == .online else {
+            throw RemoteError.notSent("Connect to the Mac to send this report.")
         }
+        _ = try await connection.report(text: draft.text, mac: draft.mac, files: draft.files.filter(\.checked).map { ($0.name, $0.data) }, requestId: draft.id)
+        if isPresent(connection) { try reports.clear(computer, matching: draft.id) }
     }
 
     private func isPresent(_ connection: ComputerConnection) -> Bool {
         connections[connection.computer.id] === connection
-    }
-
-    private func retryLater(_ connection: ComputerConnection) {
-        let computer = connection.computer.id
-        retrying.removeValue(forKey: computer)?.cancel()
-        guard let wait = queue.nextWait(computer: computer) else { return }
-        retrying[computer] = Task { [sleep] in
-            try? await sleep(.seconds(wait + 1))
-            guard !Task.isCancelled else { return }
-            retrying[computer] = nil
-            flushQueue(connection)
-        }
     }
 
     /// What a pairing that is over still sent does not reach the Inbox.

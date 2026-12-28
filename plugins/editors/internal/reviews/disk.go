@@ -20,12 +20,18 @@ const (
 	diskCeil  = 10 * time.Second
 	diskWait  = 5 * time.Second
 	diskShare = 20
+
+	routeNeovim  = "editor-nvim.pane"
+	routeSession = "agents.session"
+	paramRoot    = "root"
+	paramSession = "session"
 )
 
 func (s *Service) WatchDisk(ctx context.Context) {
 	seen := map[string]uint64{}
 	for wait := diskFloor; pluginsdk.Sleep(ctx, wait); {
 		started := time.Now()
+		s.look(ctx)
 		seen = s.checkDisk(ctx, seen)
 		wait = min(max(diskFloor, diskShare*time.Since(started)), diskCeil)
 	}
@@ -58,8 +64,8 @@ func (s *Service) onNeovimScreen(rec Record) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(link.Roots, func(root string) bool {
-		return slices.Contains(s.onScreen[rec.Workspace], contract.ScreenNvim+root)
+	return slices.ContainsFunc(s.onScreen, func(at contract.ClientScreen) bool {
+		return at.Workspace == rec.Workspace && at.Route == routeNeovim && slices.Contains(link.Roots, at.Params[paramRoot])
 	})
 }
 

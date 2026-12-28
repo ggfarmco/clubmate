@@ -64,42 +64,14 @@ func (r taskRepo) fixText() string {
 	return text + repoFixRule
 }
 
-func isReposAction(action string) bool {
-	switch action {
-	case actReposToggle, actReposRow, actReposShow, actReposKey, actRepoFix, actRepoSession, actRepoCode, actRepoLeave:
-		return true
-	}
-	return false
-}
+var reposActions = []string{actRepoFix, actRepoSession, actRepoCode, actRepoLeave}
 
-func (a *app) reposAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, st *sessionUI, node string) error {
+func (a *app) reposAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
 	rec := s.snapshot()
 	if rec.Task == nil {
 		return nil
 	}
 	task := *rec.Task
-	switch ev.Action {
-	case actReposToggle:
-		a.uiMu.Lock()
-		st.repos.toggleCard(task)
-		a.uiMu.Unlock()
-		return nil
-	case actReposShow:
-		return a.showRepos(ctx, ev, rec, st, s.currentTurn())
-	case actReposRow:
-		id, err := itemID(ev)
-		if err != nil {
-			return err
-		}
-		a.toggleRepoRow(st, task, id)
-		return nil
-	case actReposKey:
-		key, err := itemID(ev)
-		if err != nil {
-			return err
-		}
-		return a.reposKey(ctx, ev, s, st, task, key)
-	}
 	i := task.rowIndex(repoRowOf(node))
 	if i < 0 {
 		return nil
@@ -139,51 +111,6 @@ func (a *app) openRepoInCode(ctx context.Context, workspaceID string, r taskRepo
 		return errRepoNoChild
 	}
 	return openNvim(ctx, a.host, workspaceID, kid.snapshot().Worktree)
-}
-
-func (a *app) showRepos(ctx context.Context, ev pluginsdk.UIEvent, rec record, st *sessionUI, turn int) error {
-	a.uiMu.Lock()
-	st.repos.openCard(*rec.Task)
-	st.anchor, st.anchorTurn, st.anchorBy = reposKeysID(rec.ID), turn, anchoredByJump
-	st.anchorRev++
-	a.uiMu.Unlock()
-	return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, sessionViewSlot(rec.ID), reposKeysID(rec.ID))
-}
-
-func (u *uiState) toggleRepoRow(st *sessionUI, task taskRecord, id string) {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	st.repos.cursor = id
-	if i := task.rowIndex(id); i >= 0 {
-		st.repos.toggleRow(task.Repos[i])
-	}
-}
-
-func (a *app) reposKey(ctx context.Context, ev pluginsdk.UIEvent, s *session, st *sessionUI, task taskRecord, key string) error {
-	a.uiMu.Lock()
-	cursor := st.repos.current(task)
-	switch key {
-	case "up", "k":
-		cursor = max(cursor-1, 0)
-	case "down", "j":
-		cursor = min(cursor+1, len(task.Repos)-1)
-	}
-	st.repos.cursor = repoRowID(task.Repos[cursor].Path)
-	a.uiMu.Unlock()
-	if key != "return" {
-		return nil
-	}
-	r := task.Repos[cursor]
-	if r.State == landFailed && !r.FixAsked && a.repoChild(r) {
-		return a.repoAction(ctx, ev, actRepoFix, s, r)
-	}
-	a.toggleRepoRow(st, task, repoRowID(r.Path))
-	return nil
-}
-
-func (a *app) repoChild(r taskRepo) bool {
-	kid := a.session(r.Session)
-	return kid != nil && !kid.snapshot().closed()
 }
 
 func (a *app) repoKids(rec record) map[string]record {

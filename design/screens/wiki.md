@@ -8,7 +8,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 |---|---|---|
 | **Tree: head** | | |
 | Screen title and the button **New page** (+) | list header | all; ⌘N on the Mac only |
-| The + is grey: a new page opens in the editor of the computer. A tap says "Open Wiki on ‹computer› to add a page." | list header | iPhone, iPad |
+| No +: a new page opens in the editor of the computer | list header | iPhone, iPad |
 | "‹N› pages" (agent notes are not counted): sent to the phone, not drawn there | head of the tree | none |
 | Search field, placeholder "Search wiki", searches as you type | top of the tree | all; system search field on iPhone and iPad, ⇧⌘F puts the keys in it there |
 | **Tree: groups and folds** | | |
@@ -30,7 +30,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | Selected row | row | all |
 | **Tree: row menu** (right click or M on the Mac, long press on iPhone and iPad) | | |
 | "Copy path": copies on the device itself | row menu | all |
-| "Reveal in Finder": on iPhone and iPad grey, with "Open Wiki on ‹computer› to use Finder." | row menu | all |
+| "Reveal in Finder" | row menu | Mac |
 | "Delete", with the question "Delete this page? It stays in the wiki's git history."; off on a report page | row menu | all; the phone alert has "Delete" and "Cancel" |
 | Swipe left: Copy path | row | iPhone, iPad |
 | ↩ opens the page and moves the keys to it; on a folder with a page it also unfolds; h l and ← → fold; ⌘3 opens Wiki; ⌃⌘S hides the list | keys | Mac |
@@ -46,10 +46,10 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | Project name | header | Mac |
 | "updated ‹15:04 / Jan 2 15:04› by ‹who›"; a report: "Updated daily by Clubmate · ‹time›" | header | iPhone (under the title), iPad (title column); on the Mac it is at the top of the page text |
 | Badge "stale" | header | all |
-| "Edit in ‹editor›": opens the file in the editor on the computer; on iPhone and iPad grey, and the line "Open Wiki on ‹computer› to edit this page." is under the title (over it on iPad). Hidden when no editor is chosen and on a report | header | all; key E on the Mac. In ••• on iPhone and iPad when the page was opened from another tab or a back chip shows |
+| "Edit in ‹editor›": opens the file in the editor on the computer; hidden when no editor is chosen and on a report | header | Mac; key E |
 | "History" | header; ••• on iPhone and iPad | all; ⌘Y |
 | "Cards", or "Cards · ‹N›" on an HTML or mermaid page; only when the page has cards | header; ••• on iPhone and iPad | all; key C |
-| "Copy path" (copies on the device itself), "Reveal in Finder" (grey, as in the tree), "Delete" (red, asks first; not on a report) | ••• | iPhone, iPad |
+| "Copy path" (copies on the device itself), "Delete" (red, asks first; not on a report) | ••• | iPhone, iPad |
 | "Show in ‹tab›", when the page was opened from another tab | ••• | iPhone, iPad |
 | "Find in Page" | ••• | iPhone, iPad; ⌘F |
 | Voice button | bar | iPhone, iPad |
@@ -102,7 +102,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | "Filter cards" from 10 cards; no hit "No match for “‹query›”"; empty "No cards yet" | list | all; ↑ ↓ ↩ and `/` on the Mac |
 | **Old phone app**: "this version of the app cannot open a card here: open it in the Factory tab" | alert | iPhone, iPad |
 | **New page** | | |
-| No form. It writes `untitled.md` (then `untitled-2.md`) with "# Untitled" and opens it in the editor and on the page | + | Mac; on iPhone and iPad + is grey, with "Open Wiki on ‹computer› to add a page." |
+| No form. It writes `untitled.md` (then `untitled-2.md`) with "# Untitled" and opens it in the editor and on the page | + | Mac |
 | **States** | | |
 | **No pages**: "No wiki pages yet", "Agents write here as they work: how things work, why they were decided, examples. You can add a page too.", button "New page"; the tree says "No pages yet" | page, tree | all |
 | **No pages, home workspace**: "Agents write here as they work: plans, lists and notes for your life outside projects." | page | all |
@@ -152,3 +152,5 @@ On the iPhone and the iPad each device has its own: the open page and its Back l
 - ⌘N does nothing on Wiki.
 - Chat is missing on the iPhone.
 - Scroll place is not kept.
+
+On Mac, open a page and press ⌘B. If the page has no chosen chat, the session picker takes focus. Dismiss the first-use hint and press J to move in the picker.

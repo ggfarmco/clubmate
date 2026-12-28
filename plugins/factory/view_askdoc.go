@@ -38,8 +38,7 @@ const (
 	docIcon     = "doc.text"
 	docLines    = 3
 
-	docBackLabel = "Back to the card"
-	docCrumb     = "Ask doc"
+	docCrumb = "Ask doc"
 )
 
 type askDocSeen struct {
@@ -129,18 +128,17 @@ func (a *app) docView(ws, id string, mac bool) sdui.Node {
 	if !ok || !found || !mac {
 		return sdui.Empty(textGone)
 	}
-	b, _ := a.store.board(ws, c.Board)
-	crumb := strings.Join([]string{b.Title, cardTitle(c), docCrumb}, " / ")
-	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(id+backSuffix, docBackLabel, "chevron.left"), actionBack), docBackKey), docOpenKey)
-	head := sdui.HStack(back, sdui.WithLines(sdui.MutedText(crumb), 1), sdui.Spacer())
+	back := sdui.HeaderBack{ID: id + backSuffix, Label: cardTitle(c), Action: actionBack}
 	a.ui.mu.Lock()
 	seen := a.ui.pages(ws).docs[id]
 	a.ui.mu.Unlock()
-	if seen.page.HTML == "" {
-		return sdui.VStack(head, sdui.Empty(cmp.Or(seen.err, textGone)))
+	head, err := agentsapi.AskDocHeader(id, back, seen.page.State)
+	if seen.page.HTML == "" || err != nil {
+		back.Shortcut, back.AltShortcut = docBackKey, docOpenKey
+		return sdui.VStack(sdui.Header(docCrumb, sdui.HeaderProps{Back: &back}), sdui.Empty(cmp.Or(seen.err, textGone)))
 	}
 	doc := sdui.Document(id, sdui.DocumentProps{HTML: seen.page.HTML, Path: cmp.Or(seen.page.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(seen.page.State), Action: actionAsk})
-	return pageKeys(id, docPageActions(), sdui.VStack(head, doc))
+	return pageKeys(id, docPageActions(), sdui.VStack(head, agentsapi.AskDocument(doc)))
 }
 
 func (a *app) prepareDoc(ctx context.Context, ws, id string) {
@@ -181,7 +179,7 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	switch ev.Action {
 	case actionOpenFile:
 		return a.openCardFile(ctx, ev, card, value)
-	case actionAsk:
+	case actionAsk, "comment", "note":
 	default:
 		return nil, errAskOp
 	}
@@ -189,6 +187,9 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 		Op string `json:"op"`
 	}
 	if err := json.Unmarshal([]byte(value), &event); err != nil {
+		return nil, errAskOp
+	}
+	if ev.Action != agentsapi.AskAction(event.Op) || ev.NodeID != id || ev.Action != actionAsk && ev.RequestID == "" {
 		return nil, errAskOp
 	}
 	after := afterAskOp(event.Op)
@@ -208,39 +209,13 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 		}
 		moved := reply.Request
 		if after == askThenMoved && moved != "" && moved != request {
-			return nil, a.swapPage(ctx, ev.WorkspaceID, id, agentsapi.AskDocPage(card, run, moved))
+			return nil, a.visit.open(a, ev.WorkspaceID, agentsapi.AskDocPage(card, run, moved), true)
 		}
 	}
 	if after == askThenCard {
-		return nil, a.toCard(ctx, ev.WorkspaceID, card)
+		return nil, a.visit.open(a, ev.WorkspaceID, cardPage(card), true)
 	}
 	return nil, nil
-}
-
-func (a *app) toCard(ctx context.Context, ws, card string) error {
-	target := cardPage(card)
-	a.push(ws, target, target)
-	return a.display(ctx, ws, target)
-}
-
-func (a *app) swapPage(ctx context.Context, ws, old, next string) error {
-	a.ui.mu.Lock()
-	h := &a.here(ws).hist
-	if i := h.index(old); i >= 0 {
-		h.pages = append(h.pages[:i], next)
-	}
-	a.ui.mu.Unlock()
-	return a.display(ctx, ws, next)
-}
-
-func (a *app) openDocPage(ctx context.Context, ws, card, run, request string) error {
-	from, _ := ctx.Value(originKey{}).(string)
-	target := agentsapi.AskDocPage(card, run, request)
-	if from != cardPage(card) {
-		a.push(ws, from, cardPage(card))
-	}
-	a.push(ws, cardPage(card), target)
-	return a.display(ctx, ws, target)
 }
 
 func (a *app) openCardFile(ctx context.Context, ev pluginsdk.UIEvent, card, path string) (any, error) {
@@ -308,7 +283,7 @@ func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 	if !mac {
 		return a.openRun(run, map[string]any{"askDoc": map[string]string{"request": request}})
 	}
-	return nil, a.openDocPage(ctx, ev.WorkspaceID, c.ID, run, request)
+	return nil, a.visit.open(a, ev.WorkspaceID, agentsapi.AskDocPage(c.ID, run, request), false)
 }
 
 func (a *app) openRun(run string, more map[string]any) (any, error) {

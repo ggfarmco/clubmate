@@ -81,12 +81,16 @@ public final class ComputerConnection: CommandRunner {
     public static let usageTopic = "agents.usage"
     public static let backoff: [Duration] = [1, 2, 5, 10, 30].map { .seconds($0) }
     public static let pingInterval: Duration = .seconds(15)
+    private static let reportTimeout: Duration = .seconds(180)
     public static let bannerGrace: Duration = .seconds(5)
     public nonisolated static let workspaceRefreshEvery: Duration = .milliseconds(2500)
 
     public private(set) var computer: Computer
     public private(set) var state: State = .offline(nil)
+    @ObservationIgnored public var boardCount: ((String) -> Int?)?
+    @ObservationIgnored public var sample = false
     public private(set) var hello: Hello?
+    private(set) var sections: [SectionInfo]?
     public private(set) var workspaces: [Workspace] = []
     public private(set) var lastEventID: Int?
     public private(set) var lastSeen: Date?
@@ -96,6 +100,7 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var answers = WaitingAnswers()
     public private(set) var listedAt: ContinuousClock.Instant?
     public private(set) var listedDate: Date?
+    var onTunnel: (@MainActor (RelayRoute) -> Void)?
     var onList: (@MainActor () -> Void)?
     public private(set) var log = ConnectionLog()
     public private(set) var events = EventLog()
@@ -104,23 +109,18 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var revokedBy: RemoteError?
     public private(set) var showsBanner = false
     @ObservationIgnored public internal(set) var background = false
-    @ObservationIgnored public private(set) var streamID: String?
 
     @ObservationIgnored public private(set) var client: RemoteClient
     @ObservationIgnored public private(set) var clients: [NetworkPath: RemoteClient] = [:]
     @ObservationIgnored private var answered: NetworkPath?
-    @ObservationIgnored private var probeFrom: ContinuousClock.Instant?
-    @ObservationIgnored private var probeTask: Task<Void, Never>?
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored let now: @Sendable () -> ContinuousClock.Instant
     @ObservationIgnored private var heardAt: ContinuousClock.Instant?
-    @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     @ObservationIgnored private let bannerGrace: Duration
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshQueued = false
     @ObservationIgnored private var refreshRun = 0
-    @ObservationIgnored private var pending: PendingAttempt?
     @ObservationIgnored private var listeners: [UUID: @MainActor (ConnectionSignal) -> Void] = [:]
     @ObservationIgnored private var interfaces: [String: WeakInterface] = [:]
     @ObservationIgnored private(set) var cache: ListCache
@@ -137,13 +137,16 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored public var hold: AnswerHold?
     /// The work of a forgotten computer may still be here, so nothing is asked of it yet.
     @ObservationIgnored var isHeld: (@MainActor () -> Bool)?
+    @ObservationIgnored var line: (@MainActor () -> (any CoreChannel)?)?
+    /// The channel of the screens, except during the reconnect grace period.
+    @ObservationIgnored var lineStatus: (@MainActor () -> LinkStatus?)?
     @ObservationIgnored var replacing: (@MainActor () -> Replacing?)?
     /// A start that waits for the hold to end, and if it was one in the background.
     @ObservationIgnored private var waiting: Bool?
     @ObservationIgnored public private(set) var isForgotten = false
     @ObservationIgnored private var isEnded = false
     @ObservationIgnored private var isRecalled = false
-    @ObservationIgnored private var acted: Set<String> = []
+    private var accepted: [String: Set<String>] = [:]
     @ObservationIgnored private var loggedState: String?
     @ObservationIgnored private var awakeSeq = 0
     @ObservationIgnored private var voiceSeq = 0
@@ -287,27 +290,6 @@ public final class ComputerConnection: CommandRunner {
         guard choice != computer.path else { return }
         computer.path = choice
         note(.state, "path choice=" + choice.rawValue)
-        guard task != nil, let first = selector.order.first, first != activePath else { return }
-        restart("the path changed")
-    }
-
-    private func record(_ step: ConnectionAttempt.Step, started: ContinuousClock.Instant, trace: HostTrace, path: NetworkPath? = nil, error: String? = nil, lived: ContinuousClock.Instant? = nil, cancelled: Bool = false) {
-        pending = nil
-        let elapsed = now() - started
-        let milliseconds = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
-        let livedFor = lived.map { Int((now() - $0).components.seconds) }
-        log.record(ConnectionAttempt(at: .now, step: step, ok: error == nil, milliseconds: milliseconds, error: error, tries: trace.values, background: background, lived: livedFor, cancelled: cancelled, path: path))
-        cache.save(log, logKey)
-    }
-
-    private func advance(to step: ConnectionAttempt.Step) {
-        guard !Task.isCancelled else { return }
-        pending?.step = step
-    }
-
-    private func abandon(_ why: String) {
-        guard let pending else { return }
-        record(pending.step, started: pending.started, trace: pending.trace, path: pending.path, error: why, cancelled: true)
     }
 
     private func save() {
@@ -316,12 +298,12 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func start(background: Bool = false) {
+        guard !sample else { return }
         readKeys()
-        guard task == nil, state != .unauthorized, !isEnded else { return }
+        guard state != .unauthorized, !isEnded else { return }
         guard isHeld?() != true else { return waiting = background }
         recall()
         self.background = background
-        task = Task { await run() }
     }
 
     /// The hold ended: a start that came meanwhile goes on.
@@ -341,15 +323,11 @@ public final class ComputerConnection: CommandRunner {
 
     public func stop() {
         waiting = nil
-        abandon("the app stopped it")
-        task?.cancel()
-        task = nil
         endRun()
         refreshTask?.cancel()
         refreshTask = nil
         refreshQueued = false
         refreshRun &+= 1
-        streamID = nil
         leavePath()
         if state != .unauthorized {
             move(to: .offline(nil))
@@ -389,28 +367,12 @@ public final class ComputerConnection: CommandRunner {
         holdBanner()
     }
 
-    public func reconnectNow() {
-        readKeys()
-        guard state != .unauthorized else { return }
-        if state == .online {
-            guard let heardAt, now() - heardAt > Self.pingInterval * 2 else { return }
-            streamID = nil
-        }
-        abandon("the app restarted it")
-        task?.cancel()
-        task = nil
-        endRun()
-        start()
-    }
+    public func reconnectNow() { readKeys() }
+    public func networkReturned() { readKeys() }
 
-    private func restart(_ why: String) {
-        streamID = nil
-        abandon(why)
-        task?.cancel()
-        task = nil
-        endRun()
-        endProbe()
-        start(background: background)
+    public func disconnected(revoked: Bool) {
+        guard !isEnded, state != .unauthorized else { return }
+        if revoked { revoke() } else { endRun(); move(to: .offline(nil)) }
     }
 
     private func endRun() {
@@ -421,57 +383,8 @@ public final class ComputerConnection: CommandRunner {
 
     private func leavePath() {
         activePath = nil
-        endProbe()
     }
 
-    private func endProbe() {
-        probeTask?.cancel()
-        probeTask = nil
-        probeFrom = nil
-    }
-
-    private func remember(_ path: NetworkPath) {
-        activePath = path
-        probeFrom = path == .relay ? now() : nil
-        guard answered != path else { return }
-        answered = path
-        cache.store(SavedPath(path: path), pathKey)
-    }
-
-    private func probeIfDue() {
-        guard probeTask == nil, let from = probeFrom, selector.probeDue(active: activePath, elapsed: now() - from), let tailnet = clients[.tailnet] else { return }
-        probeFrom = now()
-        note(.state, "probe path=tailnet")
-        probeTask = Task { [weak self] in
-            let answers = await CompanionTalker.answers(tailnet)
-            guard let self, !Task.isCancelled else { return }
-            probeTask = nil
-            guard answers, activePath == .relay else { return }
-            answered = .tailnet
-            cache.store(SavedPath(path: .tailnet), pathKey)
-            note(.state, "probe ok path=tailnet")
-            restart("the app moved to Tailscale")
-        }
-    }
-
-    private func hello(_ trace: HostTrace) async throws -> (NetworkPath, RemoteClient, Hello) {
-        let order = selector.order
-        for (index, path) in order.enumerated() {
-            guard let candidate = clients[path] else { continue }
-            pending?.path = path
-            do {
-                return (path, candidate, try await candidate.hello(trace: trace, quick: index < order.count - 1))
-            } catch {
-                guard !Task.isCancelled, index < order.count - 1, PathSelector.fallsOver(error) else { throw error }
-            }
-        }
-        throw RemoteError.hostNotAllowed
-    }
-
-    public func networkReturned() {
-        guard task != nil else { return }
-        reconnectNow()
-    }
 
     @discardableResult
     public func observe(_ handler: @escaping @MainActor (ConnectionSignal) -> Void) -> UUID {
@@ -484,25 +397,70 @@ public final class ComputerConnection: CommandRunner {
         listeners[id] = nil
     }
 
-    public func refreshWorkspaces() async {
-        let started = now()
-        let date = Date()
-        guard asks, let list = try? await client.workspaces(), !Task.isCancelled, !isEnded else { return }
-        show(list, from: started, date: date)
-    }
-
-    private func show(_ list: [Workspace], from started: ContinuousClock.Instant, date: Date) {
-        defer { onList?() }
-        listedAt = started
-        listedDate = date
-        answers.listed(from: started)
-        guard list != workspaces else { return }
-        workspaces = list
+    /// The shell can start before any native page has opened a stream.
+    public func received(_ signedIn: ClientSignedIn, commands: [String], sections: [SectionInfo], workspaces list: [Workspace]) {
+        guard asks, computer.id == signedIn.computer.id, state != .unauthorized else { return }
+        self.sections = sections
+        for ui in interfaces.values.compactMap(\.value) { ui.received(sections) }
+        let joined = state != .online
+        do {
+            let info = ComputerInfo(id: computer.id, name: signedIn.computer.name, colour: computer.colour, model: computer.model)
+            hello = Hello(computer: info, version: signedIn.core.version, commands: commands, topics: [], ui: true, requests: true,
+                          reports: commands.contains("remote.device-report"), rename: commands.contains("remote.device-name"))
+            lastSeen = .now
+            move(to: .online)
+        }
+        // The catalog and the Inbox page can arrive in either order.
+        let prior = Dictionary(workspaces.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let rows = list.map { row in
+            Workspace(id: row.id, name: row.name, folders: row.folders, home: row.home,
+                      activity: row.activity ?? prior[row.id]?.activity, factory: row.factory ?? prior[row.id]?.factory)
+        }
+        // workspace.list carries no waiting rows. It cannot confirm an answer.
+        let current = listedAt == nil && activity.isEmpty ? rows : withActivity(rows)
+        if current != workspaces {
+            workspaces = current
+            onList?()
+        }
         save()
+        if joined { emit(.online); loadSettings() }
     }
 
-    public var listsWaiting: Bool {
-        hello?.topics.contains(Topic.factoryBoardChanged) ?? false
+    public func refreshWorkspaces() async {
+        guard asks, let line = line?(), let list = try? await line.call("workspace.list", .object([:])).decode([Workspace].self), !Task.isCancelled, !isEnded else { return }
+        let rows = withActivity(list)
+        if rows != workspaces {
+            workspaces = rows
+            save()
+            onList?()
+        }
+    }
+
+    private var activity: [String: Workspace.Activity] = [:]
+
+    public func inboxActivity(_ value: JSONValue, live: Bool) {
+        guard !isEnded, state != .unauthorized,
+              let next = try? value.decode([String: Workspace.Activity].self) else { return }
+        activity = next
+        if live {
+            let at = now()
+            listedAt = at
+            listedDate = Date()
+            answers.listed(from: at)
+        }
+        let current = withActivity(workspaces)
+        if current != workspaces {
+            workspaces = current
+            save()
+        }
+        onList?()
+    }
+
+    private func withActivity(_ list: [Workspace]) -> [Workspace] {
+        list.map { row in
+            Workspace(id: row.id, name: row.name, folders: row.folders, home: row.home,
+                      activity: activity[row.id], factory: row.factory)
+        }
     }
 
     public func waiting(_ workspace: Workspace) -> [WaitingRow] {
@@ -528,13 +486,16 @@ public final class ComputerConnection: CommandRunner {
         hold?.holds(session: session, in: WorkspaceKey(computer: computer.id, workspace: workspace)) ?? false
     }
 
-    public func acted(on page: String) {
-        acted.insert(page)
+    /// The chat node includes the kind. Inbox keys are session/request.
+    public func acceptedAnswer(_ target: String, workspace: String) {
+        let parts = target.split(separator: "/", maxSplits: 2)
+        guard parts.count == 3, parts[1] == "elicitation" || parts[1] == "permission" else { return }
+        accepted[workspace, default: []].insert(String(parts[0]) + "/" + parts[2])
     }
 
-    public func word(for row: WaitingRow) -> String {
+    public func word(for row: WaitingRow, workspace: String) -> String {
         if let answer = answers[row.key] { return answer.word }
-        return acted.contains(row.key) || row.target.map { acted.contains($0.page) } == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
+        return accepted[workspace]?.contains(row.key) == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
     }
 
     public func refreshWorkspacesSoon() {
@@ -558,11 +519,27 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func command(_ id: String, workspace: String?, args: JSONValue?) async throws -> JSONValue {
-        try await authorized("id=" + id) { try await $0.command(id, workspace: workspace, args: args) }
+        try await command(id, workspace: workspace, args: args, requestId: nil)
     }
 
     public func command(_ id: String, workspace: String?, args: JSONValue?, requestId: String?) async throws -> JSONValue {
-        try await authorized("id=" + id) { try await $0.command(id, workspace: workspace, args: args, requestId: requestId) }
+        try await authorized("id=" + id) { _ in
+            guard let line = line?() else { throw RemoteError.notSent(link.offlineSince(id)) }
+            return try await Self.overLine { try await line.command(id, workspace: workspace, args: args, requestId: requestId) }
+        }
+    }
+
+    private static func overLine<T>(_ call: () async throws -> T) async throws -> T {
+        do { return try await call() } catch let error as ChannelError { throw RemoteError(error) }
+    }
+
+    /// Device commands share the channel of the screens.
+    private func tell<T: Sendable>(_ id: String, _ args: JSONValue, timeout: Duration? = nil, read: (JSONValue) throws -> T) async throws -> T {
+        guard let line = line?() else { throw RemoteError.notSent(link.offlineSince(id)) }
+        return try await read(Self.overLine {
+            guard let timeout, let core = line as? CoreLine else { return try await line.command(id, workspace: nil, args: args) }
+            return try await core.call("command.run", .object(["id": .string(id), "args": args]), timeout: timeout)
+        })
     }
 
     public var dedupes: Bool {
@@ -580,11 +557,18 @@ public final class ComputerConnection: CommandRunner {
     public func report(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String) async throws -> String {
         let device = device
         let appVersion = appVersion
-        return try await authorized("method=report") { try await $0.report(text: text, mac: mac, files: files, requestId: requestId, device: device, appVersion: appVersion) }
+        let args = RemoteClient.reportParams(text: text, mac: mac, files: files, requestId: requestId, device: device, appVersion: appVersion)
+        return try await authorized("method=report") { _ in
+            try await tell("remote.device-report", args, timeout: Self.reportTimeout) { answer in
+                if let refused = answer["refused"]?.stringValue, !refused.isEmpty { throw RemoteError.server(code: "refused", message: refused) }
+                guard let id = answer["id"]?.stringValue else { throw RemoteError.badResponse }
+                return id
+            }
+        }
     }
 
     public func command<T: Decodable & Sendable>(_ id: String, workspace: String?, args: JSONValue?, as type: T.Type) async throws -> T {
-        try await authorized("id=" + id) { try await $0.command(id, workspace: workspace, args: args, as: type) }
+        try await command(id, workspace: workspace, args: args).decode(type)
     }
 
     public var supportsUI: Bool {
@@ -600,19 +584,10 @@ public final class ComputerConnection: CommandRunner {
     }
 
     func uiSections() async throws -> [SectionInfo] {
-        try await authorized("method=uiSections") { try await $0.uiSections() }
-    }
-
-    func uiGet(workspace: String, slots: [String]) async throws -> [SlotView] {
-        try await authorized("method=uiGet") { try await $0.uiGet(workspace: workspace, slots: slots) }
-    }
-
-    func uiWatch(stream: String, workspace: String, slots: [String]) async throws {
-        try await authorized("method=uiWatch") { try await $0.uiWatch(stream: stream, workspace: workspace, slots: slots) }
-    }
-
-    func uiEvent(workspace: String, slot: String, nodeId: String, action: String, value: JSONValue?) async throws -> JSONValue {
-        try await authorized("method=uiEvent slot=\(slot) action=\(action)") { try await $0.uiEvent(workspace: workspace, slot: slot, nodeId: nodeId, action: action, value: value) }
+        try await authorized("method=uiSections") { _ in
+            guard let line = line?() else { throw RemoteError.notSent(link.offlineSince("ui.sections")) }
+            return try await Self.overLine { try await line.call("ui.sections", .object([:])).decode([SectionInfo].self) }
+        }
     }
 
     private func authorized<T: Sendable>(_ what: String, _ call: (RemoteClient) async throws -> T) async throws -> T {
@@ -639,7 +614,9 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func sendMacs(_ macs: [MacTag]) async {
-        if asks { try? await client.macs(macs) }
+        guard asks, let list = try? JSONValue.encoding(macs) else { return }
+        guard let result = try? await tell("remote.macs", .object(["macs": list]), read: { $0 }), asks else { return }
+        if let route = try? result["tunnel"]?.decode(RelayRoute.self) { onTunnel?(route) }
     }
 
     private var asks: Bool { !isEnded && isHeld?() != true }
@@ -654,43 +631,53 @@ public final class ComputerConnection: CommandRunner {
         if revokedBy == .unauthorized { return .revoked }
         readKeys()
         guard token != nil else { return .unknown }
-        for client in selector.order.compactMap({ clients[$0] }) {
-            guard asks else { return .unknown }
-            do {
-                _ = try await client.hello(quick: true)
-                return asks ? .valid : .unknown
-            } catch RemoteError.unauthorized {
-                return asks && replacing?() == nil ? .revoked : .unknown
-            } catch {}
-        }
-        return .unknown
+        guard asks, line?() != nil else { return .unknown }
+        do {
+            _ = try await uiSections()
+            return asks ? .valid : .unknown
+        } catch { return revokedBy == .unauthorized ? .revoked : .unknown }
     }
 
-    /// The one call of a pairing that is over: the Mac sends no more notifications.
+    @ObservationIgnored private var leaving = false
+    @ObservationIgnored private var registration: Task<Void, Never>?
+
     func leave() async {
-        _ = try? await client.pushToken(PushToken(token: "", environment: ""))
+        leaving = true
+        guard let channel = line?() else { return }
+        await registration?.value
+        try? await Self.push(PushToken(token: "", environment: ""), on: channel)
+    }
+
+    private static func push(_ token: PushToken, on channel: any CoreChannel) async throws {
+        let args = JSONValue.object(["token": .string(token.token), "environment": .string(token.environment)])
+        _ = try await channel.command("remote.device-push-token", workspace: nil, args: args)
     }
 
     public func sendPushToken(_ token: PushToken) async {
-        guard asks else { return }
-        _ = try? await client.pushToken(token)
+        guard asks, !leaving, let channel = line?() else { return }
+        let task = Task { [registration] in
+            await registration?.value
+            do { try await Self.push(token, on: channel) } catch {}
+        }
+        registration = task
+        await task.value
     }
 
     public func setColour(_ colour: MacColour) async throws -> Computer {
-        try await setIdentity { try await $0.setIdentityColour(colour.rawValue) }
+        try await setIdentity("remote.device-colour", ["colour": .string(colour.rawValue)])
     }
 
     public func setName(_ name: String) async throws -> Computer {
-        try await setIdentity { try await $0.setIdentityName(name) }
+        try await setIdentity("remote.device-name", ["name": .string(name)])
     }
 
     public var renames: Bool {
         hello?.rename ?? false
     }
 
-    private func setIdentity(_ call: (RemoteClient) async throws -> ComputerInfo) async throws -> Computer {
+    private func setIdentity(_ id: String, _ args: [String: JSONValue]) async throws -> Computer {
         do {
-            identify(try await call(client))
+            identify(try await tell(id, .object(args)) { try ($0["computer"] ?? $0).decode(ComputerInfo.self) })
             return computer
         } catch let error as RemoteError where error == .unauthorized || error == .relayRevoked {
             revoke(error)
@@ -698,7 +685,14 @@ public final class ComputerConnection: CommandRunner {
         }
     }
 
+    /// The workspace dot, the offline row and More all use this status.
     public var link: LinkStatus {
+        guard state != .unauthorized, let line = lineStatus?() else { return feed }
+        return line
+    }
+
+    /// The old stream alone: the pages that it feeds act by it.
+    private var feed: LinkStatus {
         let state: LinkStatus.State = switch state {
         case .online: .online
         case .connecting: .connecting
@@ -717,7 +711,7 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public var isOffline: Bool {
-        if case .offline = state { return true }
+        if case .offline = link.state { return true }
         return false
     }
 
@@ -734,35 +728,20 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func blocked(_ action: String) -> String? {
-        link.blockedSince(action)
+        feed.blockedSince(action)
     }
 
     public func failure(_ error: any Error, action: String) -> String {
         switch error as? RemoteError {
-        case .notSent?: link.offlineSince(action)
+        case .notSent?: feed.offlineSince(action)
         case .unreachable?: "\(computer.name) stopped answering — it may have gone through, check before trying again"
         case let remote?: remote.message
         case nil: error.localizedDescription
         }
     }
 
-    public var queues: Bool {
-        switch state {
-        case .offline, .connecting: true
-        case .online, .unauthorized: false
-        }
-    }
-
     public var canWrite: Bool {
         state != .unauthorized
-    }
-
-    public var queueNote: String? {
-        queues ? "\(computer.name) is offline · this goes out when it's back" : nil
-    }
-
-    public var queuedLine: String {
-        state == .online ? "\(computer.name) · sending" : "\(computer.name) is offline · queued"
     }
 
     public func supports(_ command: String) -> Bool {
@@ -779,131 +758,29 @@ public final class ComputerConnection: CommandRunner {
         return supports(Self.voiceModeCommand) && voiceAvailable
     }
 
-    private func run() async {
-        var failures = 0
-        while !Task.isCancelled {
-            readKeys()
-            guard state != .unauthorized else { return task = nil }
-            guard token != nil else {
-                do { try await sleep(Self.backoff[min(failures, Self.backoff.count - 1)]) } catch { return }
-                failures += 1
-                continue
-            }
-            if state != .online { move(to: .connecting) }
-            let started = now()
-            let trace = HostTrace()
-            var step = ConnectionAttempt.Step.hello
-            var connectedAt: ContinuousClock.Instant?
-            var path: NetworkPath?
-            pending = PendingAttempt(started: started, step: step, trace: trace)
-            do {
-                let (answeredPath, active, hello) = try await hello(trace)
-                if Task.isCancelled { return }
-                path = answeredPath
-                client = active
-                remember(answeredPath)
-                step = .workspaces
-                advance(to: step)
-                let asked = now()
-                let askedDate = Date()
-                let list = try await client.workspaces(trace: trace)
-                if Task.isCancelled { return }
-                self.hello = hello
-                show(list, from: asked, date: askedDate)
-                save()
-                identify(hello.computer)
-                let fromStart = lastEventID == nil
-                step = .events
-                advance(to: step)
-                for try await item in try await client.events(after: lastEventID, trace: trace) {
-                    if Task.isCancelled { return }
-                    failures = 0
-                    lastSeen = .now
-                    heardAt = now()
-                    probeIfDue()
-                    switch item {
-                    case .alive:
-                        move(to: .online)
-                        connectedAt = now()
-                        record(.events, started: started, trace: trace, path: path)
-                        emit(.online)
-                        loadSettings()
-                        if fromStart { refreshWorkspacesSoon() }
-                    case .ping:
-                        break
-                    case .event(let event):
-                        lastEventID = event.seq
-                        if event.topic == Topic.pluginChanged {
-                            note(.stream, "plugin.changed id=" + (event.payload["id"]?.stringValue ?? "-"))
-                            for ui in interfaces.values.compactMap(\.value) {
-                                ui.reloadSections()
-                            }
-                        }
-                        if event.topic == Topic.pluginChanged, let fresh = try? await client.hello() {
-                            if Task.isCancelled { return }
-                            self.hello = fresh
-                            save()
-                            identify(fresh.computer)
-                            loadSettings()
-                        }
-                        if [Topic.agentsChanged, Topic.pluginChanged, Topic.factoryBoardChanged].contains(event.topic) {
-                            refreshWorkspacesSoon()
-                        }
-                        if event.topic == Self.voiceSettingsTopic {
-                            voiceSeq += 1
-                            voiceEnabled = event.payload["enabled"]?.boolValue
-                        }
-                        if event.topic == Self.awakeTopic, supports(Self.awakeState), let state = try? event.payload.decode(AwakeState.self) {
-                            show(awake: state)
-                        }
-                        if event.topic == Self.usageTopic, supports(Self.usageCommand), let state = try? event.payload.decode(ClaudeUsage.self) {
-                            usageSeq += 1
-                            usage = state
-                        }
-                        if event.topic == Self.identityTopic, let info = try? event.payload["computer"]?.decode(ComputerInfo.self) {
-                            identify(info)
-                        }
-                        emit(.event(event))
-                    case .stream(let id):
-                        streamID = id
-                        for ui in interfaces.values.compactMap(\.value) {
-                            ui.reload()
-                        }
-                    case .ui(let view):
-                        interfaces[view.workspaceId]?.value?.receive(view)
-                    case .reset(let seq):
-                        note(.stream, "reset seq=\(seq)")
-                        lastEventID = seq
-                        refreshWorkspacesSoon()
-                    }
-                }
-                if Task.isCancelled { return }
-                endRun()
-                record(step, started: started, trace: trace, path: path, error: connectedAt == nil ? "stream closed before it said connected" : "stream closed by the Mac", lived: connectedAt)
-                streamID = nil
-                leavePath()
-                move(to: .offline(nil), error: RemoteError.unreachable(connectedAt == nil ? "stream closed before it said connected" : "stream closed by the Mac"))
-            } catch let error as RemoteError where error == .unauthorized || error == .relayRevoked {
-                if Task.isCancelled { return }
-                record(step, started: started, trace: trace, path: path ?? pending?.path, error: ConnectionAttempt.describe(error), lived: connectedAt)
-                revoke(error)
-                return
-            } catch {
-                if Task.isCancelled { return }
-                endRun()
-                record(step, started: started, trace: trace, path: path ?? pending?.path, error: ConnectionAttempt.describe(error), lived: connectedAt)
-                streamID = nil
-                leavePath()
-                move(to: .offline(error is CancellationError ? nil : (error as? RemoteError)?.message ?? error.localizedDescription), error: error)
-            }
-            let delay = Self.backoff[min(failures, Self.backoff.count - 1)]
-            failures += 1
-            do {
-                try await sleep(delay)
-            } catch {
-                return
-            }
+    func heard(_ event: BusEvent) {
+        guard !isEnded, state != .unauthorized else { return }
+        lastSeen = .now
+        lastEventID = event.seq
+        take(event)
+    }
+
+    private func take(_ event: BusEvent) {
+        switch event.topic {
+        case Self.voiceSettingsTopic:
+            voiceSeq += 1
+            voiceEnabled = event.payload["enabled"]?.boolValue
+        case Self.awakeTopic:
+            if supports(Self.awakeState), let state = try? event.payload.decode(AwakeState.self) { show(awake: state) }
+        case Self.usageTopic:
+            guard supports(Self.usageCommand), let state = try? event.payload.decode(ClaudeUsage.self) else { break }
+            usageSeq += 1
+            usage = state
+        case Self.identityTopic:
+            if let info = try? event.payload["computer"]?.decode(ComputerInfo.self) { identify(info) }
+        default: break
         }
+        emit(.event(event))
     }
 
     private func identify(_ info: ComputerInfo) {
@@ -928,7 +805,7 @@ public final class ComputerConnection: CommandRunner {
             return
         }
         let seq = voiceSeq
-        guard let settings = try? await client.command(Self.voiceSettings, workspace: nil), !Task.isCancelled, seq == voiceSeq else { return }
+        guard let settings = try? await command(Self.voiceSettings, workspace: nil, args: nil), !Task.isCancelled, seq == voiceSeq else { return }
         voiceEnabled = settings["enabled"]?.boolValue
     }
 
@@ -939,7 +816,7 @@ public final class ComputerConnection: CommandRunner {
         }
         let seq = awakeSeq
         do {
-            let state = try await client.command(Self.awakeState, workspace: nil, as: AwakeState.self)
+            let state = try await command(Self.awakeState, workspace: nil, args: nil, as: AwakeState.self)
             guard !Task.isCancelled, seq == awakeSeq else { return }
             show(awake: state)
         } catch RemoteError.server {
@@ -955,7 +832,7 @@ public final class ComputerConnection: CommandRunner {
             return
         }
         let seq = usageSeq
-        guard let state = try? await client.command(Self.usageCommand, workspace: nil, as: ClaudeUsage.self), !Task.isCancelled, seq == usageSeq else { return }
+        guard let state = try? await command(Self.usageCommand, workspace: nil, args: nil, as: ClaudeUsage.self), !Task.isCancelled, seq == usageSeq else { return }
         usage = state
     }
 
@@ -983,16 +860,13 @@ public final class ComputerConnection: CommandRunner {
         leavePath()
         move(to: .unauthorized)
         saveEvents()
-        streamID = nil
         hello = nil
         voiceEnabled = nil
         awake = nil
         usage = nil
         workspaces = []
         answers.clear()
-        pending = nil
-        task?.cancel()
-        task = nil
+        accepted.removeAll()
         endRun()
         refreshTask?.cancel()
         refreshTask = nil
@@ -1007,12 +881,6 @@ public final class ComputerConnection: CommandRunner {
     }
 }
 
-private struct PendingAttempt {
-    let started: ContinuousClock.Instant
-    var step: ConnectionAttempt.Step
-    let trace: HostTrace
-    var path: NetworkPath?
-}
 
 private struct WeakInterface {
     weak var value: WorkspaceUI?

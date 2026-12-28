@@ -16,6 +16,7 @@ const (
 	MethodDeviceDrop = "client.device.forget"
 	MethodWhere      = "client.where"
 	MethodClientOpen = "client.open"
+	MethodState      = "client.state"
 	MethodComputer   = "core.computer"
 	NotifyNav        = "nav"
 
@@ -54,6 +55,9 @@ type Subject struct {
 	Session string   `json:"session,omitempty"`
 	Rights  []string `json:"rights"`
 }
+
+// RemoteApp reports whether an app on another device initiated the call.
+func (s Subject) RemoteApp() bool { return s.Kind == KindApp && !s.Local }
 
 type ClientApp struct {
 	Build    string   `json:"build"`
@@ -108,11 +112,23 @@ type ComputerParams struct {
 
 type GrantParams struct {
 	Device string `json:"device"`
+	// Line is the name that the plugin gives to the line: client.state comes back to it with this name.
+	Line   string `json:"line,omitempty"`
 	Person string `json:"person,omitempty"`
 }
 
 type GrantResult struct {
 	Ticket string `json:"ticket"`
+}
+
+type ClientStateParams struct {
+	Front bool `json:"front"`
+}
+
+type ClientState struct {
+	Device string `json:"device"`
+	Line   string `json:"line"`
+	Front  bool   `json:"front"`
 }
 
 type DeviceParams struct {
@@ -210,6 +226,8 @@ type ReadParams struct {
 	Env       sdui.Env     `json:"env"`
 	Caps      *sdui.Caps   `json:"caps,omitempty"`
 	Screens   []ReadScreen `json:"screens"`
+	// By is read from the plugin voice only: the person who speaks. Any other caller reads as itself.
+	By *Subject `json:"by,omitempty"`
 }
 
 type ReadAnswer struct {

@@ -3,7 +3,7 @@ import SwiftUI
 import ClubmateKit
 
 struct NvimPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let root: String
     let slot: String
     let keyed: Bool

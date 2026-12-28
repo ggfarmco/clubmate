@@ -14,7 +14,11 @@ struct LocalState: Sendable, Equatable {
     var fields: [String: JSONValue] = [:]
     var folds: [String: [String: Bool]] = [:]
     var sort: [String: JSONValue] = [:]
+    /// Ids of the texts that came back from the server and are in the fields already.
+    var taken: Set<String> = []
     private(set) var bases: [String: Base] = [:]
+    /// Fields with a typed secret. Their values stay in memory; an id stays here after its field left the page.
+    private var secrets: Set<String> = []
 
     init() {}
 
@@ -22,20 +26,24 @@ struct LocalState: Sendable, Equatable {
         state = draft["state"]?.objectValue ?? [:]
         fields = draft["fields"]?.objectValue ?? [:]
         sort = draft["sort"]?.objectValue ?? [:]
+        taken = Set((draft["taken"]?.arrayValue ?? []).compactMap(\.stringValue))
         folds = (draft["folds"]?.objectValue ?? [:]).mapValues { ($0.objectValue ?? [:]).compactMapValues(\.boolValue) }
         bases = (draft["bases"]?.objectValue ?? [:]).mapValues {
             Base(seen: ($0["seen"]?.objectValue ?? [:]).compactMapValues(\.stringValue), fields: $0["fields"]?.objectValue ?? [:])
         }
     }
 
+    /// What may be written down.
     var draft: JSONValue? {
         var out: [String: JSONValue] = [:]
+        let fields = fields.filter { !secrets.contains($0.key) }
         if !state.isEmpty { out["state"] = .object(state) }
         if !fields.isEmpty { out["fields"] = .object(fields) }
         if !sort.isEmpty { out["sort"] = .object(sort) }
+        if !taken.isEmpty { out["taken"] = .array(taken.sorted().map(JSONValue.string)) }
         if !folds.isEmpty { out["folds"] = .object(folds.mapValues { .object($0.mapValues(JSONValue.bool)) }) }
         if !bases.isEmpty {
-            out["bases"] = .object(bases.mapValues { .object(["seen": .object($0.seen.mapValues(JSONValue.string)), "fields": .object($0.fields)]) })
+            out["bases"] = .object(bases.mapValues { .object(["seen": .object($0.seen.mapValues(JSONValue.string)), "fields": .object($0.fields.filter { !secrets.contains($0.key) })]) })
         }
         return out.isEmpty ? nil : .object(out)
     }
@@ -46,6 +54,8 @@ struct LocalState: Sendable, Equatable {
         out.fields.merge(fields) { $1 }
         out.bases.merge(bases) { older, _ in older }
         out.sort.merge(sort) { $1 }
+        out.taken.formUnion(taken)
+        out.secrets.formUnion(secrets)
         for (node, folds) in folds { out.folds[node, default: [:]].merge(folds) { $1 } }
         return out
     }
@@ -64,7 +74,7 @@ struct LocalState: Sendable, Equatable {
 
     /// What a person typed and picked, in the order of the page.
     func text(on page: ScreenTree?) -> String {
-        var lines: [String] = [], left = fields
+        var lines: [String] = [], left = fields.filter { !secrets.contains($0.key) }
         func add(_ value: JSONValue, _ node: ScreenNode?) {
             guard let node, ["select", "toggle", "choice"].contains(node.type) else { return lines.append(value.stringValue ?? "") }
             let names = ScreenField.names(of: node), label = node.props["label"]?.stringValue ?? node.id
@@ -101,6 +111,17 @@ struct LocalState: Sendable, Equatable {
             bases[group, default: Base(seen: seen)].fields[field] = base ?? .null
         }
         fields[field] = value
+    }
+
+    mutating func hide(_ field: String) {
+        secrets.insert(field)
+    }
+
+    mutating func forgetSecrets(in tree: ScreenTree?) {
+        guard !secrets.isEmpty else { return }
+        let typed = fields.filter { secrets.contains($0.key) }
+        for id in typed.keys { tree?.holder(of: id)?.touch() }
+        clear(typed)
     }
 
     mutating func clear(_ sent: [String: JSONValue]) {
@@ -152,13 +173,14 @@ extension ScreenActed {
 enum ScreenField {
     static func value(_ id: String, on node: ScreenNode) -> JSONValue? {
         if id == node.id { return value(of: node) }
-        if node.type == "header" { return node.props["fields"]?[id] ?? .string(node.props["title"]?.stringValue ?? "") }
+        if node.type == "header" { return .string(node.props["title"]?.stringValue ?? "") }
         return .string(node.props["other"]?["value"]?.stringValue ?? "")
     }
 
     static func value(of node: ScreenNode) -> JSONValue? {
         switch node.type {
         case "textField", "select": .string(node.props["value"]?.stringValue ?? "")
+        case "composer": .string("")
         case "toggle": .bool(node.props["value"]?.boolValue ?? false)
         case "choice": choice(node)
         default: nil
@@ -186,24 +208,48 @@ enum ScreenField {
     static func ids(of node: ScreenNode) -> [String] {
         switch node.type {
         case "textField", "select", "toggle": [node.id]
+        case "composer": [node.id, ScreenModel.composerFiles(node.id), ScreenModel.composerStart(node.id)]
         case "choice": [node.id, node.props["other"]?["id"]?.stringValue].compactMap { $0 }
-        case "header": [node.props["field"]?.stringValue].compactMap { $0 }.filter { !$0.isEmpty } + (node.props["fields"]?.objectValue?.keys.sorted() ?? [])
+        case "header": [node.props["field"]?.stringValue].compactMap { $0 }.filter { !$0.isEmpty }
         default: []
         }
     }
 
+    /// Whether this form holds words that the core did not take yet.
+    static func typed(_ fields: [String: JSONValue], in form: ScreenNode) -> Bool {
+        !fields.isEmpty && ids(in: form).contains { fields[$0] != nil }
+    }
+
     static func put(_ fields: [String: JSONValue], on node: ScreenNode, into props: inout [String: JSONValue]) {
         switch node.type {
+        case "text" where node.id.hasSuffix("/cancelled") && node.id.contains("/elicitation/"):
+            // The old request owns its answers even if the agent repeats the exact question.
+            let prefix = node.id.dropLast("cancelled".count) + "f/"
+            let answers = fields.filter { $0.key.hasPrefix(prefix) }
+                .sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+                .flatMap { $0.value.arrayValue ?? [$0.value] }
+                .compactMap { $0.stringValue ?? $0.boolValue.map { $0 ? "Yes" : "No" } }
+                .filter { !$0.isEmpty }
+            if !answers.isEmpty, let summary = props["text"]?.stringValue {
+                props["style"] = .string("block")
+                props["text"] = .string(summary + "\nDraft on this device\n" + answers.joined(separator: "\n"))
+            }
         case "textField", "select", "toggle":
             if let value = fields[node.id] { props["value"] = value }
+        case "document":
+            let edits = fields.filter { $0.key.hasPrefix(DocumentEdit.prefix(node.id)) }
+            if !edits.isEmpty { props["draftEdits"] = .object(edits) }
+        case "composer":
+            if let value = fields[node.id] { props["text"] = value }
+            props["draftStart"] = fields[ScreenModel.composerStart(node.id)]
+            props["draftFiles"] = fields[ScreenModel.composerFiles(node.id)]
         case "header":
             if let value = props["field"]?.stringValue.flatMap({ fields[$0] }) { props["title"] = value }
-            if let own = props["fields"]?.objectValue { props["fields"] = .object(own.merging(fields.filter { own[$0.key] != nil }) { $1 }) }
         case "choice":
             if let value = fields[node.id] { pick(value, in: &props) }
             if case .object(var other)? = props["other"], let id = other["id"]?.stringValue, let value = fields[id] {
-                other["value"] = value
-                other["on"] = .bool(value.stringValue?.isEmpty == false || other["on"]?.boolValue == true)
+                other["value"] = value == .null ? nil : value
+                other["on"] = .bool(value != .null)
                 props["other"] = .object(other)
             }
         default: break
@@ -224,5 +270,91 @@ enum ScreenField {
         var out = Set(ids(of: form))
         for child in form.children where child.type != "form" { out.formUnion(ids(in: child)) }
         return out
+    }
+}
+
+/// Web document edits share one node but each question or block has its own draft.
+public struct DocumentEdit {
+    public let key: String
+    public let text: String
+    public let event: JSONValue
+
+    static let separator = "/$edit/"
+    static func prefix(_ node: String) -> String { node + separator }
+
+    public init?(_ node: String, _ json: String?) {
+        guard let json, let event = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)),
+              let op = event["op"]?.stringValue, let text = event["text"]?.stringValue else { return nil }
+        let target: String
+        switch op {
+        case "comment": guard let block = event["b"]?.stringValue else { return nil }; target = block
+        case "note", "other", "text": guard let question = event["q"]?.stringValue else { return nil }; target = question
+        case "docNote": target = ""
+        default: return nil
+        }
+        key = Self.prefix(node) + op + "/" + target
+        self.text = text
+        self.event = event
+    }
+}
+
+/// Repositories can appear both in a result and in its transcript.
+/// The server's fold keys change when the landing state changes.
+struct RepoDisclosure {
+    let node: ScreenNode
+    var choices: [String: Bool]
+
+    private var card: String { "card/" + (node.props["foldKey"]?.stringValue ?? "") }
+    private var rows: [JSONValue] { node.props["rows"]?.arrayValue ?? [] }
+    private func key(_ row: JSONValue) -> String {
+        "row/" + (row["id"]?.stringValue ?? "") + "/" + (row["foldKey"]?.stringValue ?? "")
+    }
+    private var collapsed: Bool { choices[card] ?? (node.props["collapsed"]?.boolValue == true) }
+    private var index: Int {
+        rows.firstIndex { choices["cursor/" + ($0["id"]?.stringValue ?? "")] == true }
+            ?? rows.firstIndex { $0["cursor"]?.boolValue == true } ?? 0
+    }
+
+    func draw(_ props: inout [String: JSONValue]) {
+        props["collapsed"] = .bool(collapsed)
+        let selected = index
+        props["rows"] = .array(rows.enumerated().map { i, row in
+            guard case .object(var fields) = row else { return row }
+            fields["cursor"] = .bool(i == selected)
+            if let open = choices[key(row)] { fields["open"] = .bool(open) }
+            return .object(fields)
+        })
+    }
+
+    mutating func press(_ press: ScreenPress) -> ScreenNode? {
+        let value = press.value?.stringValue ?? press.item
+        switch press.action {
+        case "reposShow": choices[card] = false
+        case "reposToggle": choices[card] = !collapsed
+        case "reposRow", "reposKey":
+            guard !rows.isEmpty else { return nil }
+            var i = index
+            if press.action == "reposRow" {
+                guard let clicked = rows.firstIndex(where: { $0["id"]?.stringValue == value }) else { return nil }
+                i = clicked
+            } else {
+                switch value {
+                case "up", "k": i = max(0, i - 1)
+                case "down", "j": i = min(rows.count - 1, i + 1)
+                case "return":
+                    if let bar = node.children.first(where: { $0.id == rows[i]["actions"]?.stringValue }),
+                       let fix = bar.children.first(where: { $0.props["action"]?.stringValue == "repoFix" }) { return fix }
+                default: return nil
+                }
+            }
+            choices = choices.filter { !$0.key.hasPrefix("cursor/") }
+            let row = rows[i]
+            if let id = row["id"]?.stringValue { choices["cursor/" + id] = true }
+            if row["opens"]?.boolValue == true && (press.action == "reposRow" || value == "return") {
+                choices[key(row)] = !(choices[key(row)] ?? (row["open"]?.boolValue == true))
+            }
+        default: break
+        }
+        return nil
     }
 }

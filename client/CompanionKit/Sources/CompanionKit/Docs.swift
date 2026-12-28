@@ -1,7 +1,22 @@
 import Foundation
 import Observation
+import ClubmateProtocol
 
 public enum DocLink {
+    // The renderer resolves relative links against the source file on the Mac.
+    // Keep the full path and never fall back from a board to a workspace file.
+    public static func saved(_ link: String, source: [String: String], grants: [String: JSONValue]?) -> Destination? {
+        let (path, anchor) = split(link)
+        guard path.hasPrefix("/") else { return nil }
+        var params = ["path": path]
+        if let anchor, !anchor.isEmpty { params["anchor"] = anchor }
+        if let sourceGrant = source["grant"] {
+            guard let grant = source["path"] == path ? sourceGrant : grants?[path]?.stringValue, !grant.isEmpty else { return nil }
+            params["grant"] = grant
+        }
+        return .screen(route: ScreenRoute.doc, params: params)
+    }
+
     public static func split(_ link: String) -> (path: String, anchor: String?) {
         guard let hash = link.lastIndex(of: "#"), [".md", ".markdown", ".mmd", ".html", ".htm"].contains(where: { link[..<hash].lowercased().hasSuffix($0) }) else { return (link, nil) }
         return (String(link[..<hash]), String(link[link.index(after: hash)...]))

@@ -131,7 +131,7 @@ func (h *Host) refreshLive(ctx context.Context, workspaceID, route string, param
 		}
 	}
 	l.mu.Unlock()
-	now := recorderFrom(ctx) != nil
+	now := ctx.Value(revsKey{}) != nil
 	for _, sc := range hit {
 		if now {
 			h.drawLive(ctx, sc)
@@ -309,7 +309,7 @@ func (h *Host) sendFrame(ctx context.Context, f sdui.ViewFrame) {
 }
 
 func (l *live) join(p sdui.ViewOpen) {
-	ref := screenRef{workspace: p.Workspace, route: p.Route, params: sdui.ParamsKey(p.Params)}
+	ref := placeOf(p.ScreenAt)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.views[p.View] != nil {
@@ -327,7 +327,7 @@ func (l *live) join(p sdui.ViewOpen) {
 }
 
 func requestAt(at sdui.ScreenAt) ScreenRequest {
-	return ScreenRequest{WorkspaceID: at.Workspace, Route: at.Route, Params: at.Params}
+	return ScreenRequest{WorkspaceID: at.Workspace, Route: at.Route, Params: at.Params, Person: at.Person}
 }
 
 func (rt *runtime) leaveView(ctx context.Context, req *jsonrpc2.Request) {
@@ -484,7 +484,11 @@ func (h *Host) peek(ctx context.Context, at sdui.ScreenAt) (drawnScreen, error) 
 func (l *live) at(at sdui.ScreenAt) *liveScreen {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.open[screenRef{workspace: at.Workspace, route: at.Route, params: sdui.ParamsKey(at.Params)}]
+	return l.open[placeOf(at)]
+}
+
+func placeOf(at sdui.ScreenAt) screenRef {
+	return screenRef{workspace: at.Workspace, route: at.Route, params: sdui.ParamsKey(at.Params), person: at.Person}
 }
 
 func (h *Host) viewAction(ctx context.Context, p sdui.ViewAction) (sdui.ViewActionFound, error) {

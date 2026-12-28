@@ -153,15 +153,6 @@ public struct Workspace: Codable, Sendable, Equatable, Identifiable, Hashable {
     }
 }
 
-public enum EventStreamItem: Sendable, Equatable {
-    case alive
-    case ping
-    case event(BusEvent)
-    case stream(String)
-    case ui(SlotView)
-    case reset(Int)
-}
-
 struct PairFailure: Error {
     let cause: any Error
     /// The Mac surely did not replace the token of this device.
@@ -189,10 +180,7 @@ public actor RemoteClient {
     public private(set) var preferredHost: String?
 
     private static let rpcTimeout: TimeInterval = 20
-    private static let archiveTimeout: TimeInterval = 120
-    private static let reportTimeout: TimeInterval = 180
     public static let probeTimeout: TimeInterval = 4
-    private static let streamIdleTimeout: TimeInterval = 45
     private static let unsentErrors: Set<URLError.Code> = [
         .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet,
         .appTransportSecurityRequiresSecureConnection, .secureConnectionFailed, .badURL,
@@ -293,62 +281,7 @@ public actor RemoteClient {
         }
     }
 
-    public func rpc(_ method: String, params: JSONValue? = nil) async throws -> JSONValue {
-        try await rpc(method, params: params, as: JSONValue.self) ?? .null
-    }
-
-    public func rpc<T: Decodable & Sendable>(_ method: String, params: JSONValue? = nil, as type: T.Type, trace: HostTrace? = nil, quick: Bool = false) async throws -> T? {
-        let body = try JSONEncoder().encode(RPCRequest(method: method, params: params))
-        let slow = params?["id"]?.stringValue == TaskCommand.archive
-        let timeout = method == "report" ? Self.reportTimeout : slow ? Self.archiveTimeout : Self.rpcTimeout
-        let (data, response, _) = try await exchange(path: "/v1/rpc", method: "POST", body: body, probe: method == "hello", quick: quick, timeout: timeout, trace: trace)
-        if response.statusCode == 401 { throw RemoteError.unauthorized }
-        guard let envelope = try? JSONDecoder.clubmate.decode(Envelope<T>.self, from: data) else {
-            if let failure = (try? JSONDecoder().decode(Envelope<JSONValue>.self, from: data))?.error {
-                throw RemoteError.server(code: failure.code, message: failure.message)
-            }
-            throw response.statusCode == 200 ? RemoteError.badResponse : RemoteError.http(response.statusCode)
-        }
-        if let error = envelope.error { throw RemoteError.server(code: error.code, message: error.message) }
-        guard response.statusCode == 200 else { throw RemoteError.http(response.statusCode) }
-        return envelope.result
-    }
-
-    public func hello(trace: HostTrace? = nil, quick: Bool = false) async throws -> Hello {
-        guard let hello = try await rpc("hello", params: .object(["app": PhoneApp.current.json]), as: Hello.self, trace: trace, quick: quick) else { throw RemoteError.badResponse }
-        return hello
-    }
-
-    public func workspaces(trace: HostTrace? = nil) async throws -> [Workspace] {
-        try await rpc("workspaces", as: [Workspace].self, trace: trace) ?? []
-    }
-
-    public func macs(_ macs: [MacTag]) async throws {
-        _ = try await rpc("macs", params: .object(["macs": try JSONValue.encoding(macs)]))
-    }
-
-    public func pushToken(_ token: PushToken) async throws -> Bool {
-        try await rpc("pushToken", params: .object(["token": .string(token.token), "environment": .string(token.environment)]))["push"]?.boolValue ?? false
-    }
-
-    public func setIdentityColour(_ colour: String) async throws -> ComputerInfo {
-        try await rpc("setIdentityColour", params: .object(["colour": .string(colour)])).decode(IdentityReply.self).computer
-    }
-
-    public func setIdentityName(_ name: String) async throws -> ComputerInfo {
-        try await rpc("setIdentityName", params: .object(["name": .string(name)])).decode(IdentityReply.self).computer
-    }
-
-    public func command(_ id: String, workspace: String?, args: JSONValue? = nil, requestId: String? = nil) async throws -> JSONValue {
-        try await rpc("command", params: Self.commandParams(id, workspace: workspace, args: args, requestId: requestId))
-    }
-
-    public func command<T: Decodable & Sendable>(_ id: String, workspace: String?, args: JSONValue? = nil, as type: T.Type) async throws -> T {
-        guard let value = try await rpc("command", params: Self.commandParams(id, workspace: workspace, args: args), as: type) else { throw RemoteError.badResponse }
-        return value
-    }
-
-    public func report(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String, device: DeviceIdentity?, appVersion: String) async throws -> String {
+    static func reportParams(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String, device: DeviceIdentity?, appVersion: String) -> JSONValue {
         var params: [String: JSONValue] = [
             "requestId": .string(requestId),
             "text": .string(text),
@@ -360,107 +293,13 @@ public actor RemoteClient {
             params["device"] = .string(device.name)
             params["model"] = .string(device.model)
         }
-        guard let id = try await rpc("report", params: .object(params))["id"]?.stringValue else { throw RemoteError.badResponse }
-        return id
-    }
-
-    public func uiSections() async throws -> [SectionInfo] {
-        try await rpc("uiSections", as: [SectionInfo].self) ?? []
-    }
-
-    public func uiGet(workspace: String, slots: [String]) async throws -> [SlotView] {
-        let params = JSONValue.object(["workspace": .string(workspace), "slots": .array(slots.map(JSONValue.string))])
-        return (try await rpc("uiGet", params: params, as: [UIFrame].self) ?? []).map(\.view)
-    }
-
-    public func uiWatch(stream: String, workspace: String, slots: [String]) async throws {
-        _ = try await rpc("uiWatch", params: .object(["stream": .string(stream), "workspace": .string(workspace), "slots": .array(slots.map(JSONValue.string))]))
-    }
-
-    public func uiEvent(workspace: String, slot: String, nodeId: String, action: String, value: JSONValue?) async throws -> JSONValue {
-        try await rpc("uiEvent", params: .object(["workspace": .string(workspace), "slot": .string(slot), "nodeId": .string(nodeId), "action": .string(action), "value": value ?? .null, "requestId": .string(UUID().uuidString)]))
-    }
-
-    private static func commandParams(_ id: String, workspace: String?, args: JSONValue?, requestId: String? = nil) -> JSONValue {
-        var params: [String: JSONValue] = ["id": .string(id)]
-        if let workspace { params["workspace"] = .string(workspace) }
-        if let args { params["args"] = args }
-        if let requestId { params["requestId"] = .string(requestId) }
         return .object(params)
-    }
-
-    public func events(after seq: Int?, probe: Bool = false, trace: HostTrace? = nil) async throws -> AsyncThrowingStream<EventStreamItem, any Error> {
-        var (response, chunks): (HTTPURLResponse?, AsyncThrowingStream<Data, any Error>?) = (nil, nil)
-        var lastError: (any Error)?
-        guard token != nil else { throw Self.noKey }
-        for host in orderedHosts() {
-            var request = URLRequest(url: try url(host: host, path: "/v1/events", query: probe ? "probe=1" : nil), timeoutInterval: Self.streamIdleTimeout)
-            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-            authorize(&request)
-            if let seq { request.setValue(String(seq), forHTTPHeaderField: "Last-Event-ID") }
-            let started = ContinuousClock.now
-            do {
-                (response, chunks) = try await transport.stream(request)
-                trace?.add(Self.tried(label(host), since: started, status: response?.statusCode ?? 0))
-                preferredHost = host
-                break
-            } catch {
-                trace?.add(Self.tried(label(host), since: started, error: error))
-                lastError = error
-                guard canFallBack(error, probe: false) || Self.lost(error) else { throw Self.mapped(error, reached: !Self.unsent(error)) }
-            }
-        }
-        guard let response, let chunks else { throw Self.mapped(lastError ?? RemoteError.hostNotAllowed) }
-        if response.statusCode == 401 { throw RemoteError.unauthorized }
-        guard response.statusCode == 200 else { throw RemoteError.http(response.statusCode) }
-        let opened = ContinuousClock.now
-        let host = label(preferredHost ?? "")
-        return AsyncThrowingStream { continuation in
-            let task = Task {
-                var parser = SSEParser()
-                let decoder = JSONDecoder.clubmate
-                var alive = false
-                do {
-                    for try await chunk in chunks {
-                        let events = parser.feed(chunk)
-                        if !chunk.isEmpty {
-                            if !alive {
-                                alive = true
-                                continuation.yield(.alive)
-                            } else if events.isEmpty, chunk.first == UInt8(ascii: ":") {
-                                continuation.yield(.ping)
-                            }
-                        }
-                        for event in events {
-                            let data = Data(event.data.utf8)
-                            switch event.event {
-                            case "bus":
-                                if let bus = try? decoder.decode(BusEvent.self, from: data) { continuation.yield(.event(bus)) }
-                            case "stream":
-                                if let frame = try? decoder.decode(StreamFrame.self, from: data) { continuation.yield(.stream(frame.id)) }
-                            case "ui":
-                                if let frame = try? decoder.decode(UIFrame.self, from: data) { continuation.yield(.ui(frame.view)) }
-                            case "reset":
-                                if let frame = try? decoder.decode(ResetFrame.self, from: data) { continuation.yield(.reset(frame.seq)) }
-                            default:
-                                break
-                            }
-                        }
-                    }
-                    continuation.finish()
-                } catch {
-                    trace?.add(Self.tried(host, since: opened, error: error))
-                    continuation.finish(throwing: Self.mapped(error))
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
     }
 
     /// A request can have reached the Mac, and no answer came to it.
     private(set) var isUnanswered = false
 
-    private static let pairPath = "/v1/pair"
+    private static let pairPath = "/v2/pair"
     /// Without a token the Mac answers as to a revoked one, so it is not asked.
     private static let noKey = RemoteError.notSent("This device can't use its access key.")
 
@@ -572,40 +411,10 @@ private struct PairDevice: Encodable {
     let model: String
 }
 
-private struct IdentityReply: Decodable {
-    let computer: ComputerInfo
-}
-
 private struct PairReply: Decodable {
     let token: String
     let computer: ComputerInfo
     let relayTicket: String?
-}
-
-private struct StreamFrame: Decodable {
-    let id: String
-}
-
-private struct ResetFrame: Decodable {
-    let seq: Int
-}
-
-private struct UIFrame: Decodable {
-    let workspace: String?
-    let workspaceId: String?
-    let slot: String
-    let owner: String?
-    let rev: Int64
-    let tree: SDUINode
-
-    var view: SlotView {
-        SlotView(workspaceId: workspace ?? workspaceId ?? "", slot: slot, owner: owner ?? "", rev: rev, tree: tree)
-    }
-}
-
-private struct RPCRequest: Encodable {
-    let method: String
-    let params: JSONValue?
 }
 
 private struct Envelope<Result: Decodable>: Decodable {

@@ -107,10 +107,6 @@ func startEditorIn(t *testing.T, s setup) *editor {
 	}
 	e := &editor{h: h, workspaceID: p.ID, top: top, repo: repo, repo2: repo2}
 	t.Cleanup(func() { e.killAll(t) })
-	var sub struct {
-		Subscription string `json:"subscription"`
-	}
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, &sub))
 	if s.idle {
 		return e
 	}

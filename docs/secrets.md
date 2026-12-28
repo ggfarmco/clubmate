@@ -36,15 +36,27 @@ A secret has a name (upper case letters, digits and `_`, 2 to 64 characters), a 
 
 ## Settings page
 
-Settings › Secrets is where the user adds, changes and deletes secrets (`secrets.settings`, drawn by the plugin). An event from an agent session, another plugin or the phone is refused.
+Settings › Secrets is where the user adds, changes and deletes secrets (drawn by the plugin). An action from an agent session, another plugin or another device is refused.
+
+Each page has an address, and what is picked, filtered or typed is on the client, so two windows do not share it:
+
+| Route | Shows |
+|---|---|
+| `secrets.settings {tab, secret, session, decision, limit, note}` | the list, or the audit with its filters |
+| `secrets.edit {name}`, `{request}`, `{env}`, or none of them | one secret; a new one for the request of an agent, from the environment, or empty |
+| `secrets.import {file}` | the `.env` file: without `file`, the choice of one |
+| `secrets.rules {name}`, `secrets.profile {profile}`, `secrets.record {record}` | the rules of a key, a profile, one audit record |
+| `secrets.audit.list {tab, limit}`, `secrets.audit.record {record}` | the audit on the phone and the iPad, read-only |
+
+A press names its secret, profile or job, and a save brings the whole form. A save of an edit, of rules or of an import also brings `seen`, the mark of what the form was drawn from: when the thing changed since then, the save is refused as `stale` and nothing changes. The mark comes from times, names and sizes, never from a value. `save` of `secrets.edit` is `secret` ([Typed secrets](sdui-protocol.md#typed-secrets)): the client keeps the value in memory only and the core does not write it down. Clubmate also has no value, and no hash of one, in a tree, in the storage or in a log.
 
 - **Secrets:** each secret with its kind, programs, workspaces, policy and last use. ↩ or a click opens Edit; the row menu has Edit…, Show in Audit and Delete….
 - **Needs you** and **Jobs with a grant** are about [jobs that run by themselves](#jobs-that-run-by-themselves).
-- **Add and Edit** save like `secrets.set`: ⌘↩ saves, ⎋ cancels. The value field only writes. After a save the page shows "set" and the date, and Replace…; no page holds a value or its length. A failed save keeps the sheet open with the reason; the value must be pasted again.
+- **Add and Edit** save like `secrets.set`: ⌘↩ saves, ⎋ cancels. The value field only writes. After a save the page shows "set" and the date, and Replace…; no page holds a value or its length. A failed save keeps the sheet open with the reason and the name of the field; the value must be pasted again.
 - **SSH key and File** come from a file: drop it or type its path. The plugin copies the content; the file stays where it is. A key with a passphrase is refused.
 - **Name only** (kind `reference`) offers the code-signing identities and the `notarytool` profiles of this Mac. The plugin reads their names with `security find-identity` and `security dump-keychain` without `-d`, which gives no value and asks nothing.
 - **Signing key:** Make a new key, or Import a private key in hex, a PEM file or a recovery phrase. After Add the page shows the address and the public key, each with Copy, and Export key….
-- **Found in the environment** lists the well-known names (`GH_TOKEN`, `GITHUB_TOKEN`, `ASC_KEY_ID`, `ASC_KEY_PATH`, `CLOUDFLARE_API_TOKEN`, `LINEAR_API_KEY`) that Clubmate was started with and that are not stored. Import… opens the Add sheet; the plugin reads the value at the save, and the page never holds it. An imported name is dropped from the agents' environment, see below.
+- **Found in the environment** lists the well-known names (`GH_TOKEN`, `GITHUB_TOKEN`, `ASC_KEY_ID`, `ASC_KEY_PATH`, `CLOUDFLARE_API_TOKEN`, `LINEAR_API_KEY`) that Clubmate was started with and that are not stored. Import… opens the Add sheet, for an env value or an API token; the plugin reads the value at the save, and the page never holds it. An imported name is dropped from the agents' environment, see below.
 - **Import .env…** makes secrets and a profile from a `.env` file, and **.env profiles** lists them; a click shows the variables, the command to copy and Delete profile…. The secrets of a deleted profile stay. See [.env profiles](#env-profiles).
 - **Audit:** the records with filters for the secret, the session and the decision, 50 at a time (at most 1,000; Export has all). A click shows one record. Export… writes what the filters show. Keep sets how many days the log stays: 30, 90 or 365; older files go at the next daily clean-up.
 

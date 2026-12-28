@@ -25,12 +25,6 @@ const (
 	textEndsLands   = "Merge settings changed: approving merges the card now."
 )
 
-type gateSeen struct {
-	Card  string
-	First string
-	Mark  string
-}
-
 func (a *app) boardWords(ws string, b Board) prWords {
 	st, _ := a.prs.repo(boardRef(ws, b.ID))
 	return wordsOf(st.access.Kind)
@@ -320,50 +314,12 @@ func (a *app) heldLines(b Board, c Card, w prWords) []agentsapi.DecisionLine {
 
 func (a *app) endsNote(ws, page string, c Card, end cardEnd) string {
 	switch {
-	case !a.seeEnds(ws, page, c, end):
+	case a.visit == nil || a.visit.First == "" || a.visit.First == end.Ends:
 		return ""
 	case end.Ends != endsPR:
 		return textEndsLands
 	}
 	return textEndsChanged
-}
-
-func (a *app) seeEnds(ws, page string, c Card, end cardEnd) (changed bool) {
-	if a.ui == nil {
-		return false
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	seen := a.here(ws).ends
-	was, ok := seen[page]
-	if !ok || was.Card != c.ID {
-		was = gateSeen{Card: c.ID, First: end.Ends}
-	}
-	was.Mark = end.mark()
-	seen[page] = was
-	return was.First != end.Ends
-}
-
-func (a *app) seenEnds(ws, page string, c Card) string {
-	if a.ui == nil {
-		return ""
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	seen, ok := a.here(ws).ends[page]
-	if !ok || seen.Card != c.ID {
-		return ""
-	}
-	return seen.Mark
-}
-
-func (a *app) forgetEnds(ws, page string) {
-	if a.ui == nil {
-		return
-	}
-	a.ui.mu.Lock()
-	delete(a.here(ws).ends, page)
-	a.ui.mu.Unlock()
 }
 
 func suggested(b Board) *EndsProposal {

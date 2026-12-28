@@ -3,13 +3,17 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
 const (
+	routeSettings = "awake.settings"
 	actionChoice  = "choice"
 	actionHours   = "hours"
 	actionBattery = "battery"
@@ -27,13 +31,64 @@ const (
 	nowGap        = 6
 )
 
-func (a *awake) render(ctx context.Context, v stateView) error {
-	a.mu.Lock()
-	last := a.k.lastHours()
-	a.mu.Unlock()
-	_, err := a.h.Render(ctx, "", settingsSlot, settingsPage(v, last))
-	return err
+type pressed struct {
+	Mode  string `json:"mode"`
+	Hours any    `json:"hours"`
+	On    *bool  `json:"on"`
 }
+
+func (a *awake) addRoutes(h *pluginsdk.Host) {
+	h.Route(routeSettings, a.settingsScreen)
+	for _, name := range []string{actionChoice, actionHours, actionBattery, actionDisplay, actionLid} {
+		h.On(routeSettings, name, a.press)
+	}
+}
+
+func (a *awake) settingsScreen(context.Context, pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	a.mu.Lock()
+	v, last := a.k.view(), a.k.lastHours()
+	a.mu.Unlock()
+	return sdui.Screen{Tree: settingsPage(v, last), Meta: sdui.ScreenMeta{Title: "Keep Awake"}}, nil
+}
+
+func (a *awake) press(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	var in pressed
+	if err := json.Unmarshal(ev.Value, &in); err != nil {
+		return sdui.Result{}, fmt.Errorf("%s: %w", ev.Action, err)
+	}
+	switch ev.Action {
+	case actionChoice, actionHours:
+		hours, err := in.hours()
+		if err != nil {
+			return sdui.Result{}, err
+		}
+		_, err = a.choose(ctx, in.Mode, hours)
+		return sdui.Result{}, err
+	}
+	if in.On == nil {
+		return sdui.Result{}, fmt.Errorf("%s: want {on}", ev.Action)
+	}
+	a.setSettings(ctx, map[string]settingsArgs{actionBattery: {Battery: in.On}, actionDisplay: {Display: in.On}, actionLid: {Lid: in.On}}[ev.Action])
+	return sdui.Result{}, nil
+}
+
+func (p pressed) hours() (int, error) {
+	if p.Mode != modeHours {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(fmt.Sprint(p.Hours))
+	if err != nil {
+		return 0, fmt.Errorf("hours: %w", err)
+	}
+	return n, nil
+}
+
+func changes(n sdui.Node, action string, value map[string]any) sdui.Node {
+	n.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoEvent, Action: action, Value: value}}
+	return n
+}
+
+func valueOf(id string) map[string]sdui.Expr { return sdui.X("field('" + id + "')") }
 
 func settingsPage(v stateView, last int) sdui.Node {
 	rows := []sdui.Node{
@@ -52,7 +107,7 @@ func settingsPage(v stateView, last int) sdui.Node {
 }
 
 func switchRow(label, hint, action string, on bool) sdui.Node {
-	return sdui.SettingRow(label, hint, sdui.WithAction(sdui.Toggle(action, on), action))
+	return sdui.SettingRow(label, hint, changes(sdui.Toggle(action, on), action, map[string]any{"on": valueOf(action)}))
 }
 
 func nowBlock(v stateView) sdui.Node {
@@ -87,7 +142,7 @@ func choices(v stateView, last int) []sdui.Node {
 	}
 	hoursRow := []sdui.Node{
 		radio(modeHours, "For", v.Mode == modeHours),
-		sdui.WithAction(sdui.Select(actionHours, options, strconv.Itoa(hours)), actionHours),
+		changes(sdui.Select(actionHours, options, strconv.Itoa(hours)), actionHours, map[string]any{"mode": modeHours, "hours": valueOf(actionHours)}),
 	}
 	if v.Ends != "" {
 		hoursRow = append(hoursRow, sdui.MutedText(v.Ends))
@@ -106,5 +161,9 @@ func choices(v stateView, last int) []sdui.Node {
 }
 
 func radio(value, label string, on bool, children ...sdui.Node) sdui.Node {
-	return sdui.WithAction(sdui.Radio("choice-"+value, value, label, on, children...), actionChoice)
+	chosen := map[string]any{"mode": value}
+	if value == modeHours {
+		chosen["hours"] = valueOf(actionHours)
+	}
+	return changes(sdui.Radio("choice-"+value, value, label, on, children...), actionChoice, chosen)
 }

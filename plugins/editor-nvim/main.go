@@ -87,12 +87,6 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 	if ev.Topic == gitChangedTopic {
 		return
 	}
-	if ev.Topic == contract.TopicUIScreen {
-		var screen contract.UIScreen
-		if err := json.Unmarshal(ev.Payload, &screen); err == nil {
-			go a.screenShown(h, screen)
-		}
-	}
 	if a.host.BusEvent(ctx, h, ev) {
 		if ev.Topic == contract.TopicWorkspaceDeleted {
 			var p contract.WorkspaceDeleted

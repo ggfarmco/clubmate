@@ -150,9 +150,6 @@ func run(logger *slog.Logger) error {
 	}
 	srv := rpc.NewServer(svc, eventBus, rpc.WithKV(pluginKV), rpc.WithLogger(logger), rpc.WithDirs(dirs), rpc.WithCrashDirs(crashDirs),
 		rpc.WithComputer(computer), rpc.WithPluginPIDs(func() []int { return sup.PIDs() }))
-	if err := srv.MigrateUIState(context.Background()); err != nil {
-		logger.Error("migrate ui state", "err", err)
-	}
 	if err := srv.RemoveStaleReports(); err != nil {
 		logger.Error("remove stale reports", "err", err)
 	}
@@ -163,14 +160,7 @@ func run(logger *slog.Logger) error {
 	if _, err := svc.EnsureHome(context.Background()); err != nil {
 		logger.Error("ensure home workspace", "err", err)
 	}
-	uiStore := sdui.NewStore()
-	uiStore.PerViewer(plugin.ViewerSlots(manifests)...)
-	screens := sdui.NewScreenStore()
-	onStop := func(id string) {
-		uiStore.ClearOwner(id)
-		screens.ClearOwner(id)
-	}
-	sup = plugin.NewSupervisor(srv, dirs, logger, plugin.WithOnStop(onStop), plugin.WithOnRunning(screens.MarkRunning), plugin.WithBus(eventBus), plugin.WithResourcesDir(filepath.Dir(filepath.Dir(exe))), plugin.WithEnabled(control.StartEnabled))
+	sup = plugin.NewSupervisor(srv, dirs, logger, plugin.WithBus(eventBus), plugin.WithResourcesDir(filepath.Dir(filepath.Dir(exe))), plugin.WithEnabled(control.StartEnabled))
 	router := plugin.NewRouter(sup)
 	if err := control.Attach(sup, router); err != nil {
 		return err
@@ -179,8 +169,8 @@ func run(logger *slog.Logger) error {
 	srv.SetPluginStates(sup.States)
 	srv.SetPluginRestart(sup.Restart)
 	srv.SetPluginControl(control)
-	srv.SetUI(uiStore, sdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, logger)...),
-		sdui.NewRoutes(plugin.ScreenDefs(manifests)), screens, router)
+	srv.SetUI(sdui.NewSections(plugin.SectionDefs(manifests)),
+		sdui.NewRoutes(plugin.ScreenDefs(manifests)), router)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

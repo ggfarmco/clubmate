@@ -27,7 +27,6 @@ import (
 )
 
 const (
-	chatKey         = "chat/"
 	codeChatPrefix  = "code:"
 	wikiChatContext = "wiki"
 
@@ -370,56 +369,13 @@ func newSessionNote(branch, file string, rev *reviewRef) string {
 }
 
 func (a *app) chatState(ctx context.Context, workspaceID, key string) (chatEntry, error) {
-	all, err := a.chatStates(ctx, workspaceID)
-	return all[key], err
-}
-
-func (a *app) chatStates(ctx context.Context, workspaceID string) (map[string]chatEntry, error) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	read, chat := p.chatRead, maps.Clone(p.chat)
-	a.uiMu.Unlock()
-	if read {
-		return chat, nil
-	}
-	found, err := a.host.StorageGet(ctx, chatKey+workspaceID, &chat)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		if chat, err = a.legacyChat(ctx, workspaceID); err != nil {
-			return nil, err
-		}
-	}
-	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	if !p.chatRead {
-		p.chat, p.chatRead = chat, true
-	}
-	return maps.Clone(p.chat), nil
-}
-
-func (a *app) legacyChat(ctx context.Context, workspaceID string) (map[string]chatEntry, error) {
-	var old map[string]string
-	found, err := a.host.StorageGet(ctx, codeKey+workspaceID, &old)
-	if err != nil || !found {
-		return nil, err
-	}
-	chat := make(map[string]chatEntry, len(old))
-	for root, sid := range old {
-		key := codeChatPrefix + root
-		if root == wikiChatContext {
-			key = wikiChatContext
-		}
-		chat[key] = chatEntry{Session: sid}
-	}
-	return chat, a.host.StorageSet(ctx, chatKey+workspaceID, chat)
+	return p.chat[key], nil
 }
 
 func (a *app) setChatState(ctx context.Context, workspaceID, key string, change func(*chatEntry)) error {
-	if _, err := a.chatStates(ctx, workspaceID); err != nil {
-		return err
-	}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	e := p.chat[key]
@@ -432,9 +388,8 @@ func (a *app) setChatState(ctx context.Context, workspaceID, key string, change 
 		p.chat = map[string]chatEntry{}
 	}
 	p.chat[key] = e
-	chat := maps.Clone(p.chat)
 	a.uiMu.Unlock()
-	return a.host.StorageSet(ctx, chatKey+workspaceID, chat)
+	return nil
 }
 
 func (a *app) chatContextFor(ctx context.Context, workspaceID, slot string) (chatContext, error) {
@@ -622,17 +577,36 @@ func (a *app) contextChips(workspaceID string, cc chatContext, rec record, branc
 	}
 	var chips []contextChip
 	if file := a.editorFile(workspaceID, cc.Root); file != "" {
-		chips = append(chips, contextChip{
-			chip: sdui.Attachment{ID: ctxChipPrefix + "file", Kind: "file", Path: relPath(file, rec.Worktree), Context: true, Removable: true},
-			att:  attachment{Kind: "file", Path: file},
-		})
+		chips = append(chips, fileChip(file, rec.Worktree))
 	}
 	if rev := a.panelReview(workspaceID, cc); rev != nil {
-		label := reviewChipLabel(*rev, branch)
-		chips = append(chips, contextChip{
-			chip: sdui.Attachment{ID: ctxChipPrefix + "review", Kind: "review", Path: label, Context: true, Removable: true},
-			att:  attachment{Kind: "review", Path: label, Text: fmt.Sprintf(reviewNote, rev.Base, cmp.Or(rev.Head, branch), rev.Worktree)},
-		})
+		chips = append(chips, reviewChip(*rev, branch))
+	}
+	return chips
+}
+
+func reviewChip(rev reviewRef, branch string) contextChip {
+	label := reviewChipLabel(rev, branch)
+	return contextChip{
+		chip: sdui.Attachment{ID: ctxChipPrefix + "review", Kind: "review", Path: label, Context: true, Removable: true},
+		att:  attachment{Kind: "review", Path: label, Text: fmt.Sprintf(reviewNote, rev.Base, cmp.Or(rev.Head, branch), rev.Worktree)},
+	}
+}
+
+func columnReview(p sdui.Params, root string) *reviewRef {
+	if p["owner"] != "editor-nvim" || p["base"] == "" {
+		return nil
+	}
+	return &reviewRef{Base: p["base"], Head: cmp.Or(p["head"], "HEAD"), Worktree: root}
+}
+
+func columnChips(p sdui.Params, rec record) []contextChip {
+	var chips []contextChip
+	if file := columnFile(p, rec); file != "" {
+		chips = append(chips, fileChip(file, rec.Worktree))
+	}
+	if rev := columnReview(p, rec.Worktree); rev != nil {
+		chips = append(chips, reviewChip(*rev, ""))
 	}
 	return chips
 }
@@ -652,19 +626,16 @@ func (a *app) shownChips(workspaceID string, cc chatContext, rec record, branch 
 	})
 }
 
-func (a *app) chipContext(ctx context.Context, ev pluginsdk.UIEvent, rec record) (chatContext, bool) {
+func (a *app) chipContext(ctx context.Context, ev pluginsdk.UIEvent) (chatContext, bool) {
 	if chatSlot(ev.Slot) {
 		cc, err := a.chatContextFor(ctx, ev.WorkspaceID, ev.Slot)
 		return cc, err == nil
-	}
-	if kind, _, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivitySession {
-		return viewChatContext(a.shownScreen(ev.WorkspaceID), rec.Worktree)
 	}
 	return chatContext{}, false
 }
 
 func (a *app) panelChips(ctx context.Context, ev pluginsdk.UIEvent, rec record, shown bool) []contextChip {
-	cc, ok := a.chipContext(ctx, ev, rec)
+	cc, ok := a.chipContext(ctx, ev)
 	if !ok {
 		return nil
 	}
@@ -689,58 +660,10 @@ func (a *app) branchOf(ctx context.Context, rec record) string {
 	return repocache.Label(a.branches.Name(ctx, rec.Workspace, rec.Worktree))
 }
 
-func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string, shown *screen, slot string) (string, error) {
-	cc, err := chatContextOf(slot, workspace, a.shownScreen(workspace.ID))
-	if err != nil {
-		return "", a.push(ctx, p, workspace.ID, slot, sdui.Empty(err.Error()))
-	}
-	st, err := a.chatState(ctx, workspace.ID, cc.Key)
-	if err != nil {
-		return "", err
-	}
-	rec, ok := openRecord(all, st.Session)
-	ok = ok && !st.Picking
-	if cc.Scratch {
-		rec, ok = columnPick(all, cc, st)
-	}
-	if s := a.session(rec.ID); ok && s != nil {
-		if err := a.setChatState(ctx, workspace.ID, cc.Key, func(e *chatEntry) {
-			if *e == st {
-				e.Session = rec.ID
-			}
-		}); err != nil {
-			return "", err
-		}
-		return rec.ID, a.push(ctx, p, workspace.ID, slot, a.panelChat(ctx, workspace, cc, all, s, children, shown))
-	}
-	recs := all
-	if cc.Scratch {
-		recs = cc.sessions(all)
-	}
-	rev := a.panelReview(workspace.ID, cc)
-	sid, reason := suggestChat(recs, cc, st, rev)
-	branch := repocache.Label(a.branches.Name(ctx, workspace.ID, cc.Root))
-	pk := chatPicker{
-		Wiki: cc.wiki(), Workspace: workspace.Name, Root: cc.Root, Recs: recs, Children: children,
-		Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote(branch, a.panelFile(workspace.ID, cc), rev), Now: time.Now(),
-	}
-	if cc.Scratch {
-		pk.Branch = cmp.Or(branch, filepath.Base(cc.Root))
-	}
-	if rev != nil {
-		pk.NewLabel = newReviewLabel
-	}
-	return "", a.push(ctx, p, workspace.ID, slot, pickerView(pk))
-}
-
-func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc chatContext, recs []record, s *session, children map[string]string, shown *screen) sdui.Node {
+func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc chatContext, recs []record, s *session, children map[string]string) sdui.Node {
 	rec := s.snapshot()
-	sc := shown
-	if sc == nil || sc.View.Session.ID != rec.ID {
-		v := a.screen(ctx, workspace.ID, s, children[rec.ID])
-		v.Workspace, v.Folders = workspace.Name, workspace
-		sc = &v
-	}
+	sc := a.screen(ctx, workspace.ID, s, children[rec.ID])
+	sc.Workspace, sc.Folders = workspace.Name, workspace
 	branch := a.branchOf(ctx, rec)
 	panel := codePanel{
 		Wiki:     cc.wiki(),
@@ -754,7 +677,7 @@ func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc c
 	if sameTree(rec.Worktree, cc.Root) {
 		panel.File = a.panelFile(workspace.ID, cc)
 	}
-	return codeView(recordRefs(recs), *sc, panel)
+	return codeView(recordRefs(recs), sc, panel)
 }
 
 func backButton() sdui.Node {
@@ -766,4 +689,243 @@ func (u *uiState) panelFile(workspaceID string, cc chatContext) string {
 		return ""
 	}
 	return u.editorFile(workspaceID, cc.Root)
+}
+
+// Columns share the live transcript, row paging, attachments and rights with
+// agents.session. The subscription retains its original address. Only the
+// internal chat lookup uses the resolved child session.
+func (d documentRoutes) addColumns(h *pluginsdk.Host) {
+	c := &d.a.chatRoutes
+	for _, route := range []string{routeAside, routeBeside, routeDiscuss} {
+		h.Route(route, d.column)
+		if route == routeDiscuss {
+			h.OnClose(route, c.closed)
+			for _, act := range discussActions {
+				h.On(route, act, d.columnAction(c.act))
+			}
+			continue
+		}
+		c.registerChat(h, route, d.columnAction)
+		h.OnClose(route, c.closed)
+		h.Rows(route, func(ctx context.Context, r pluginsdk.RowsRequest) (pluginsdk.Rows, error) {
+			p, err := d.columnSession(ctx, r.ScreenRequest)
+			if err != nil {
+				return pluginsdk.Rows{}, err
+			}
+			r.Params = p
+			return c.rows(ctx, r)
+		})
+		h.Blob(route, func(ctx context.Context, r pluginsdk.ScreenRequest, ref string) (pluginsdk.Blob, error) {
+			p, err := d.columnSession(ctx, r)
+			if err != nil {
+				return pluginsdk.Blob{}, err
+			}
+			r.Params = p
+			return c.blob(ctx, r, ref)
+		})
+	}
+	for _, act := range []string{actChatNew, actChatPick, actChatBack} {
+		h.On(routeBeside, act, d.pickColumn)
+	}
+	h.On(routeBeside, actStarter, d.columnAction(c.act))
+}
+
+func (d documentRoutes) columnSession(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Params, error) {
+	p := maps.Clone(r.Params)
+	if r.Route == routeAside && p["aside"] != "" {
+		p[paramSession] = p["aside"]
+	}
+	s, err := d.a.chatRoutes.find(ctx, r.WorkspaceID, p)
+	if err != nil {
+		return nil, err
+	}
+	rec := s.snapshot()
+	switch r.Route {
+	case routeAside:
+		if !rec.isAside() || rec.closed() || r.Params["aside"] != "" && rec.ParentSession != r.Params[paramSession] {
+			return nil, errNotAside
+		}
+	case routeDiscuss:
+		if discussionItem(rec) == "" || discussionItem(rec) != p[paramItem] {
+			return nil, errDiscussOver
+		}
+	case routeBeside:
+		switch p["owner"] {
+		case "factory":
+			if p["ref"] == "" || !worksOnCard(d.a.refs(r.WorkspaceID), p["ref"], rec.ID) {
+				return nil, pluginsdk.ErrGone
+			}
+		case "wiki", "editor-nvim":
+			if p["ref"] == "" || p["root"] != "" && !sameTree(rec.Worktree, p["root"]) {
+				return nil, pluginsdk.ErrGone
+			}
+		default:
+			return nil, pluginsdk.ErrGone
+		}
+	}
+	return p, nil
+}
+
+func (d documentRoutes) columnAction(fn pluginsdk.ActionFunc) pluginsdk.ActionFunc {
+	return func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+		if !composerOwner(ev.By, ev.IsOwner()) {
+			return sdui.Result{}, errUserAction
+		}
+		p, err := d.columnSession(ctx, pluginsdk.ScreenRequest{WorkspaceID: ev.WorkspaceID, Route: ev.Route, Params: ev.Params})
+		if err != nil {
+			return sdui.Result{}, err
+		}
+		ev.Params = p
+		return fn(ctx, ev)
+	}
+}
+
+func (d documentRoutes) column(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if r.Route == routeBeside && r.Params[paramSession] == "" {
+		return d.picker(ctx, r)
+	}
+	p, err := d.columnSession(ctx, r)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	s, err := d.a.lookup(r.WorkspaceID, p[paramSession])
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	sc, w, err := d.a.chatRoutes.screenAt(ctx, r, s, p[paramSession])
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	rec := sc.View.Session
+	switch r.Route {
+	case routeAside:
+		sc.Beside, sc.Pinned = true, nil
+		if p["form"] == sendBackNode {
+			sc.SendBack = d.a.returnForm(rec, sc.View, p)
+		}
+	case routeDiscuss:
+		sc.DiscussBoard, sc.TalkDock = p["board"], columnDock(p, rec)
+		node, ok := discussCard(sc, false)
+		if !ok {
+			return sdui.Screen{}, pluginsdk.ErrGone
+		}
+		return sdui.Screen{Tree: discussionEvents(node)}, nil
+	case routeBeside:
+		panel := codePanel{}
+		switch p["owner"] {
+		case "factory":
+			entry := d.a.cardNeeds.asking(r.WorkspaceID, p["ref"])
+			if entry.Session == rec.ID {
+				sc.OnCard, sc.NoDocOnCard = entry.Request, entry.Doc == agentsapi.AskWaitNone
+				sc.View = sc.View.onCard(entry.Request)
+			}
+		case "wiki":
+			panel.Wiki, panel.Back = true, backButton()
+		case "editor-nvim":
+			panel.Back = backButton()
+			panel.File = columnFile(p, rec)
+			cc := chatContext{Root: rec.Worktree, Scratch: p["root"] != ""}
+			refs := d.a.refs(r.WorkspaceID)
+			panel.Sessions = columnMenu(recordValues(refs), cc, rec.ID, childStatuses(refs, d.a.gateRunOpen))
+			panel.Chips = columnChips(p, rec)
+		}
+		sc.Code = &panel
+	}
+	return d.a.chatRoutes.drawChat(r, sc, w)
+}
+
+func columnFile(p sdui.Params, rec record) string {
+	if p["owner"] != "editor-nvim" || p["ref"] == p["root"] {
+		return ""
+	}
+	file, err := fileInside(rec.Worktree, p["ref"])
+	if err != nil {
+		return ""
+	}
+	return file
+}
+
+func (a *app) starterPath(ev pluginsdk.UIEvent, rec record) string {
+	if ev.Route == routeBeside {
+		return columnFile(ev.Params, rec)
+	}
+	return a.editorFile(ev.WorkspaceID, rec.Worktree)
+}
+
+func fileChip(file, root string) contextChip {
+	return contextChip{chip: sdui.Attachment{ID: ctxChipPrefix + "file", Kind: "file", Path: relPath(file, root), Context: true, Removable: true}, att: attachment{Kind: "file", Path: file}}
+}
+
+func (d documentRoutes) picker(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	p := r.Params
+	if p["owner"] == "factory" {
+		return sdui.Screen{Tree: sdui.Empty("")}, nil
+	}
+	if p["ref"] == "" || p["owner"] != "wiki" && p["owner"] != "editor-nvim" {
+		return sdui.Screen{}, pluginsdk.ErrGone
+	}
+	ws, err := d.a.host.GetWorkspace(ctx, r.WorkspaceID)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	refs := d.a.refs(r.WorkspaceID)
+	cc := chatContext{Root: p["root"], Scratch: p["root"] != ""}
+	recs := cc.sessions(recordValues(refs))
+	rev := columnReview(p, cc.Root)
+	sid, reason := suggestChat(recs, cc, chatEntry{}, rev)
+	file := ""
+	if p["owner"] == "editor-nvim" && p["ref"] != cc.Root {
+		file = p["ref"]
+	}
+	pk := chatPicker{Wiki: p["owner"] == "wiki", Workspace: ws.Name, Root: cc.Root, Recs: recs, Children: childStatuses(refs, d.a.gateRunOpen), Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote("", file, rev), Now: time.Now()}
+	tree := onEach(pickerView(pk), func(n sdui.Node) sdui.Node {
+		switch n.ID {
+		case chatSessionsNode:
+			return onEvent(n, sdui.OnSelect, sdui.Event(actChatPick))
+		case chatNewNode, chatPickerNode:
+			return onTap(n, sdui.Event(actChatNew))
+		}
+		return n
+	})
+	return sdui.Screen{Tree: tree}, nil
+}
+
+func (d documentRoutes) pickColumn(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !composerOwner(ev.By, ev.IsOwner()) {
+		return sdui.Result{}, errUserAction
+	}
+	p := maps.Clone(ev.Params)
+	if p["owner"] != "wiki" && p["owner"] != "editor-nvim" || p["ref"] == "" {
+		return sdui.Result{}, pluginsdk.ErrGone
+	}
+	switch ev.Action {
+	case actChatNew:
+		var v startForm
+		if json.Unmarshal(ev.Value, &v) == nil && v.Session != "" {
+			v.Root = p["root"]
+			res, err := startPart(d.a).startOnce(ctx, ev, v)
+			if err != nil {
+				return sdui.Result{}, err
+			}
+			p[paramSession] = res.Nav.Replace.Params[paramSession]
+			return replaceColumn(routeBeside, p), nil
+		}
+		return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: routeNew, Params: sdui.Params{"root": p["root"]}}}}, nil
+	case actChatPick:
+		id, err := itemID(ev)
+		if err != nil {
+			return sdui.Result{}, err
+		}
+		p[paramSession] = id
+		if _, err = d.columnSession(ctx, pluginsdk.ScreenRequest{WorkspaceID: ev.WorkspaceID, Route: ev.Route, Params: p}); err != nil {
+			return sdui.Result{}, err
+		}
+	case actChatBack:
+		delete(p, paramSession)
+	}
+	return replaceColumn(routeBeside, p), nil
+}
+
+func replaceColumn(route string, p sdui.Params) sdui.Result {
+	return sdui.Result{Nav: &sdui.Nav{Replace: &sdui.NavTarget{Route: route, Params: p}}}
 }

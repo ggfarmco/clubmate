@@ -17,7 +17,7 @@ struct StatusName: Equatable {
 }
 
 struct StatusBar<Slot: View>: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     var voice: VoiceController?
     let connection: ConnectionStatus
     let usage: SubscriptionUsage?

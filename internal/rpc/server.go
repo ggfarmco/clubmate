@@ -50,14 +50,9 @@ type Server struct {
 	pluginRestart     atomic.Pointer[func(id string) error]
 	pluginControl     atomic.Pointer[PluginControl]
 	ui                atomic.Pointer[uiState]
-	presence          presence
-	uiStateMu         sync.Mutex
-	screenMu          sync.Mutex
-	screens           map[string]shownScreen
 	needsMu           sync.Mutex
 	needs             map[string]map[string]sectionNeeds
-	openedFor         map[string]openedFor
-	openedSeq         uint64
+	presence          presence
 	logger            *slog.Logger
 	shutdown          atomic.Pointer[func()]
 	clientsMu         sync.Mutex
@@ -130,7 +125,6 @@ func WithPluginPIDs(pids func() []int) ServerOption {
 func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
 	s := &Server{svc: svc, bus: b, clients: map[*jsonrpc2.Conn]*client{}, started: time.Now(), logger: slog.New(slog.DiscardHandler), notifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), pluginNotifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), testAppRoot: "/tmp", writeTimeout: clientWriteTimeout, fsOverflow: fswatch.OverflowOver, reportTimeout: reportTimeout, browserResolve: systemResolver, isApp: appLookup(), pluginPIDs: func() []int { return nil }}
 	s.browserGuard = s.guardBrowserURL
-	s.presence.idle = s.clearScreen
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -146,16 +140,13 @@ func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
 	maps.Copy(s.methods, s.clientMethods())
 	maps.Copy(s.methods, s.busMethods())
 	maps.Copy(s.methods, s.storageMethods())
-	maps.Copy(s.methods, s.viewerMethods())
-	maps.Copy(s.methods, s.uiStateMethods())
 	maps.Copy(s.methods, s.pluginMethods())
 	maps.Copy(s.methods, s.uiMethods())
+	maps.Copy(s.methods, s.needsMethods())
 	maps.Copy(s.methods, s.screenMethods())
 	maps.Copy(s.methods, s.rowMethods())
 	maps.Copy(s.methods, s.blobMethods())
-	maps.Copy(s.methods, s.legacyMethods())
 	maps.Copy(s.methods, s.actMethods())
-	maps.Copy(s.methods, s.windowMethods())
 	maps.Copy(s.methods, s.fsMethods())
 	maps.Copy(s.methods, s.diagnosticsMethods())
 	maps.Copy(s.methods, s.reportMethods())
@@ -249,8 +240,8 @@ func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller 
 		defer close(done)
 		<-conn.DisconnectNotify()
 		s.untrackClient(conn)
+		s.dropNeeds(conn)
 		subs.closeAll()
-		s.dropScreens(conn)
 		if caller.IsPlugin() {
 			s.svc.DropProcesses(caller.rootOwner())
 		}

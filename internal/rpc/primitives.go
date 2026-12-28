@@ -43,18 +43,6 @@ var primitives = browserPrimitives(map[string]primitive{
 		cmd:    coreCommand("workspace.home", "Open Home Workspace", "Open the Home workspace in its own folder in the app.", nil),
 		method: "workspace.home",
 	},
-	"workspace.worktree.set": {
-		cmd: userOnly(coreCommand("workspace.worktree.set", "Set Folder Worktree", "Point a workspace folder at a git worktree directory; an empty path, or the folder itself, goes back to the folder.", &schema.Object{
-			Properties: map[string]schema.Prop{
-				"id":   {Type: "string", Description: "Workspace id."},
-				"repo": {Type: "string", Description: "The workspace folder, exactly as listed in its repos."},
-				"path": {Type: "string", Description: "Absolute path of an existing directory, usually a git worktree of the folder; empty to clear."},
-			},
-			Required: []string{"id", "repo", "path"},
-		})),
-		method: "workspace.worktree.set",
-		params: passArgs,
-	},
 	"diagnostics.collect": {
 		cmd:    userOnly(coreCommand("diagnostics.collect", "Collect Diagnostics", "Pack versions, log tails, plugin, workspace, session and UI state into a zip in the core's state dir.", nil)),
 		method: "diagnostics.collect",
@@ -147,7 +135,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		params:         withWorkspace,
 	},
 	"testapp.call": {
-		cmd: coreCommand("testapp.call", "Call Test Instance", "Call a method on an isolated Clubmate test instance started with scripts/test-app.sh: ui.snapshot {out?, png?, width?, height?} draws its windows to png plus a flagged layout dump (out defaults to /tmp/clubmate-test-<instance>/snapshots and must stay inside that instance dir), ui.present {target, shown} opens a popover or sheet or, with target card:<node id>, expands a transcript tool card, ui.key {keys, focus?, post?} focuses a node and sends key combos such as opt+return or cmd+n to its key monitors, view shortcuts, the app menu or first responder of the key window (post: true puts them into the app's event queue as real key events), ui.pointer {action: click|hover|drag|menu|scroll|drop, node, at?, count?, to?, keys?, context?, item?, file?, activity?, dy?} clicks, hovers, drags between nodes, opens and picks a menu item, turns the wheel dy lines or drops a file (inside the instance dir) or an activity id on a node, ui.latency {} returns and clears the app's input latency samples (docs/ui-latency.md), ui.get/ui.act/ui.event/command.list/command.run/workspace.list/workspace.open drive it (command.run, ui.act and ui.event always as an agent call; ui.act {workspaceId, route, params?, action, value?} is the action of an SDUI v2 screen, refused for an agent when it has a confirmation or the screen is not open).", &schema.Object{
+		cmd: coreCommand("testapp.call", "Call Test Instance", "Call a method on an isolated Clubmate test instance started with scripts/test-app.sh: ui.snapshot {out?, png?, width?, height?} draws its windows to png plus a flagged layout dump (out defaults to /tmp/clubmate-test-<instance>/snapshots and must stay inside that instance dir), ui.present {target, shown} opens a popover or sheet or, with target card:<node id>, expands a transcript tool card, ui.key {keys, focus?, post?} focuses a node and sends key combos such as opt+return or cmd+n to its key monitors, view shortcuts, the app menu or first responder of the key window (post: true puts them into the app's event queue as real key events), ui.pointer {action: click|hover|drag|menu|scroll|drop, node, at?, count?, to?, keys?, context?, item?, file?, activity?, dy?} clicks, hovers, drags between nodes, opens and picks a menu item, turns the wheel dy lines or drops a file (inside the instance dir) or an activity id on a node, ui.latency {} returns and clears the app's input latency samples (docs/ui-latency.md), ui.read/ui.rows/ui.act/command.list/command.run/workspace.list/workspace.open drive it (command.run and ui.act always as an agent call; ui.act {workspaceId, route, params?, action, value?} is the action of an SDUI v2 screen, refused for an agent when it has a confirmation or the screen is not open).", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"instance": {Type: "string", Description: "Test instance name, as printed by scripts/test-app.sh start or listed by testapp.list."},
 				"method":   {Type: "string", Enum: testAppMethodList(), Description: "Method to call on the instance's core."},

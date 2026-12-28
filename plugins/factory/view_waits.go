@@ -7,14 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
 const (
 	actionEachBoard = "eachBoard"
-	actionPickCards = "pickCards"
-	actionPickPer   = "pickPer"
 	eachSuffix      = "/each/"
 	maxWaitRows     = 10
 )
@@ -108,39 +105,22 @@ func (a *app) cardsFields(ws, id string, ag Agent, f pageForm, mac bool) []sdui.
 		n := strconv.Itoa(i + 1)
 		options[i] = sdui.Option{Value: n, Label: n}
 	}
-	number := sdui.WithAction(sdui.Select(id+"/form/cards", options, strconv.Itoa(c.Cards)), actionPickCards)
+	number := sdui.Select(id+"/form/cards", options, strconv.Itoa(c.Cards))
 	if len(c.Boards) < 2 {
 		return []sdui.Node{labeled("Cards at once", number)}
 	}
-	each := c.Per == cardsPerBoard
-	rows := sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/form/per", []sdui.Item{
-		choiceRow(cardsPerAll, "On all its boards together", c.allText(), !each, false),
-		choiceRow(cardsPerBoard, "On each board", c.eachText(), each, false),
-	}, ""), actionPickPer))
+	per := sdui.Select(id+"/form/per", []sdui.Option{{Value: cardsPerAll, Label: "On all its boards together"}, {Value: cardsPerBoard, Label: "On each board"}}, cmp.Or(c.Per, cardsPerAll))
+	rows := sdui.VStack(per)
+	for i, option := range options {
+		c.Cards = i + 1
+		hint := sdui.VStack(sdui.MutedText(c.allText()), sdui.MutedText(c.eachText()))
+		hint.ShowIf = fieldIs(number.ID, option.Value)
+		rows.Children = append(rows.Children, hint)
+	}
 	if !mac {
 		return []sdui.Node{labeled("Cards at once", number), rows}
 	}
 	return []sdui.Node{sdui.WithAlign(labeled("Cards at once", sdui.VStack(number, rows)), "top")}
-}
-
-func (a *app) pickCards(ev pluginsdk.UIEvent, id string) error {
-	value, err := stringValue(ev.Value)
-	if err != nil {
-		return err
-	}
-	if ev.Action == actionPickPer {
-		if perArg(value) == nil {
-			return errCardsPer
-		}
-		a.editForm(ev.WorkspaceID, id, func(f *pageForm) { f.Per = value })
-		return nil
-	}
-	cards, err := strconv.Atoi(value)
-	if err != nil || cards < 1 || cards > maxCardsAtOnce {
-		return errCardsAtOnce
-	}
-	a.editForm(ev.WorkspaceID, id, func(f *pageForm) { f.Cards = cards })
-	return nil
 }
 
 func perArg(per string) *string {

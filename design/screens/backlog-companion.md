@@ -10,7 +10,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 |---|---|
 | Tab Backlog, when the workspace has the section; it stays while the plugin restarts. iPad: the tabs are buttons at the end of the list column | tab bar |
 | Workspace capsule; Inbox tray; voice button when a voice target exists | header |
-| Title "Backlog". iPhone: large title. iPad: no title | header |
+| Title "Backlog". iPhone: the large title moves into the top bar on scroll. At accessibility text sizes the workspace menu, Inbox and + remain available. iPad: no title | header |
 | + "New Task": the sheet New; off when no workspace is open or the access is revoked | header |
 | Usage line of the Claude account, when there is one | top of the list |
 | Offline row: "Offline" or "Connecting…" with "‹reason› · as of ‹time›"; a tap connects again; stethoscope "Check connection" | top of the list |
@@ -22,7 +22,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 | Group header: "‹name› · ‹count›" with a chevron; a tap folds or unfolds; Done and Won't do start folded; while a search is on each group is open | group |
 | Sort comes from the plugin: priority, then number; closed tasks newest first | list |
 | Row: round status icon; title in at most two lines | row |
-| Row, second line: "Queued" while an action waits, also with the status that was picked, and the row stays in its group; "discuss" or "board" (amber when it asks the user); "!!" or "↓"; "#‹n›"; then for In progress the owner ("you", "‹agent› · ‹session title›"), else the first line of the note | row |
+| Row, second line: "discuss" or "board" (amber when it asks the user); "!!" or "↓"; "#‹n›"; then for In progress the owner ("you", "‹agent› · ‹session title›"), else the first line of the note | row |
 | iPad: the open task is marked. iPhone: chevron | row |
 | Pull to refresh | list, task page |
 | Number in the search: group "Task #‹n›" with the task, a ring round it; footer "Return opens #‹n›"; the text matches stay below | list |
@@ -52,7 +52,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 | Status with its icon, "!! High" or "↓ Low"; "Edit" at the right | under the ways |
 | "Reopen" on Done and Won't do, "Move to Todo" on Not now | under the status |
 | "Tags" and the tags, only to read | page |
-| Note in a card, only to read | page |
+| Tap "Add a note" once to open the empty field and start typing, online or offline. You can also edit an existing note. Note saves separately from Edit. Undo returns the text to this task, also after a restart. When the queue row appears or disappears, the page scrolls only as needed to keep the focused note above the keyboard. | task page after the description |
 | Description, drawn from the HTML of the plugin; `#n` opens the task; `card #n` opens the card; web links open the browser; a link to a document opens it in the app | page |
 | "Links · ‹N›": tasks ("#‹n› ‹title›", "blocked by · done"), wiki pages and sessions; a tap opens each | page |
 | "Cards · ‹N›": icon, "#‹n› ‹title›", state; a tap opens the card | page |
@@ -68,9 +68,9 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 | Today | Place |
 |---|---|
 | Sheet New (+ in Backlog): `docs/capture.md` § On the phone; "Options" opens New Task with the text | sheet |
-| New Task (from Options, from "New Task" of the empty list, ⌘N): "Title" with the cursor in it, "Description (Markdown)", Priority, Status (Todo, Idea, Not now), "Agents pick up Todo tasks; Idea and Not now wait for you.", "Add". After Add it shows the new task. The text stays after Back and after a restart of the app, the plugin or the core | page of the tab |
+| New Task (from Options, from "New Task" of the empty list, ⌘N): "Title" with the cursor in it, "Description (Markdown)", Priority, Status (Todo, Idea, Not now), "Agents pick up Todo tasks; Idea and Not now wait for you.", "Add". After Add it shows the new task. The same open form follows a slow reply while the connection stays up. Leaving, reopening, starting another draft or replaying after reconnect does not move the page. The text stays after Back and after a restart of the app, the plugin or the core | page of the tab |
+| New Task and Edit at accessibility text sizes | The description hint wraps. Priority and Status show their values below their labels. Scroll with the keyboard open to reach Status and read Not now in full. |
 | Edit: the same fields; Status also has Done; "Cancel", "Save". The text stays after a restart | sheet |
-| Edit, changed in the meantime: which field changed, with its text on the Mac; "Copy", "Send again" (asks first), "Keep current" | top of the sheet, More › Queued |
 | Start agent: Agent, Model, Effort, Mode, Where, Prompt with a summary and "Edit"; the line about the owner; "Cancel", "Start" | sheet |
 | Discuss: Agent, Model, Effort, Where, "What would you like to discuss? (Optional)"; "Cancel", "Discuss". Then the new chat opens | sheet |
 | Send to board: each board with its first step; "Includes"; what the card does not get; "Cancel", "Send" | sheet |
@@ -109,7 +109,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 
 ## Offline
 
-The list, every open task and the newest closed ones are in the copy on the device, also a task that nobody opened there. A waiting row says "‹action› · ‹task›", "‹Mac› is offline · queued · ‹when›" and "Undo"; the list, the task page, its form and More › Queued show it, and the row of the task says "Queued". Undo is there until the first try. The order of the rows does not change while an action waits.
+The list, every open task and the newest closed ones are in the copy on the device, also a task that nobody opened there. Only a new task and a changed Note wait in the queue. A waiting row says "‹action› · ‹task›", "‹Mac› is offline · queued · ‹when›" and "Undo"; the list, the form New Task and More › Queued show it. Undo is there until the first try.
 
 | Today | Place: what happens with no connection |
 |---|---|
@@ -117,24 +117,24 @@ The list, every open task and the newest closed ones are in the copy on the devi
 | A task that is not in the copy | "Page Not Saved on This ‹device›"; no buttons. Its row menu works |
 | Tag filter, folds | Work |
 | Search | The last list stays, with "Search needs ‹Mac›. This is the last list." |
-| New Task, Edit | Open for an open task; Add and Save wait in the queue |
-| Status, Priority, Reopen, Move to Todo | Queued "Edit #‹n›"; the list and the task page show the new value at once, from whichever of them it was picked |
-| Done, Release, Take back, Keep in backlog, Start work here, Detach, Remove attachment | Queued |
-| Start agent of a row (swipe, menu) | Queued "Start agent · ‹task›"; the row stays in its group with "Queued" |
-| Send to board, Return to backlog, End discussion | From the page: queued, with the form of the copy. From a row: refused, because the form comes from the Mac |
-| Won't do | From the page: queued. From a row: refused, because its form comes from the Mac |
+| New Task | Open; Add waits in the queue |
+| Edit | Opens for an open task; Save is grey with "Can't save — ‹Mac› is offline · as of ‹time›", and the text stays as a draft |
+| Status, Priority, Reopen, Move to Todo, the title in place | Grey, with the reason in the menu |
+| Done, Won't do, Release, Take back, Keep in backlog, Start work here, Detach, Remove attachment | Grey, with the reason in the menu |
+| Start agent of a row (swipe, menu) | Grey, with the reason |
+| Send to board, Return to backlog, End discussion | Grey, with the reason |
 | Start agent and Discuss of the page, Delete, Open discussion, Open session, Open card | Grey on the page and on the card over the composer; a form that is open keeps its fields and says "Can't ‹action› — ‹Mac› is offline"; refused from a row: "Can't do “‹action› · ‹task›” — ‹Mac› is offline · as of ‹time›" |
 | A form is open again when its earlier action goes out | The form stays open |
-| Order | The actions of one task go out in the order of the taps |
+| Order | A new Note of the same task takes the place of the one that waits |
 | The answer was lost | The same request goes out again and runs once |
-| Changed on the Mac before it went out | "Changed on ‹Mac›" with "Send again" and "Keep current"; the newer value stays until the user chooses |
+| The Note changed on the Mac before it went out | The row says "Note #‹n› didn't go through" and that the task changed, with the text, "Copy" and "Dismiss"; the newer Note stays |
 | The card was attached again before Detach went out | The new attachment stays |
 
 ## Differs between Mac and Companion
 
 | Today | Place |
 |---|---|
-| Not on Companion: edit tags and note in place, add links and attachments | page |
+| Not on Companion: edit tags in place, add links and attachments | page |
 | Not on Companion: keys for the actions of a task | – |
 | Not on the Mac: swipes, pull to refresh, "Reopen" and "Move to Todo" as buttons | row, page |
 | Not on the Mac: owner or note in the row | row |

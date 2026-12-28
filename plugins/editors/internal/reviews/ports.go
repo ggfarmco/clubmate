@@ -48,6 +48,7 @@ type Host interface {
 	StorageDeletePrefix(ctx context.Context, prefix string) error
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	RunCommand(ctx context.Context, id, workspaceID string, args, out any) error
+	ClientScreens(ctx context.Context, device string) ([]contract.ClientScreen, error)
 }
 
 type Watch interface {

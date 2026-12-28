@@ -10,7 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -385,4 +387,64 @@ func cardInboxItem(entry inboxEntry, now time.Time) sdui.TreeItem {
 		}
 	}
 	return item
+}
+
+type inboxRoutes struct {
+	app   *app
+	store *news.Store
+	host  *pluginsdk.Host
+}
+
+func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if r.Person == "" {
+		return sdui.Screen{}, errUserAction
+	}
+	spaces, err := b.host.ListWorkspaces(ctx)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	names := map[string]string{}
+	for _, w := range spaces {
+		names[w.ID] = w.Name
+	}
+	rows := slices.DeleteFunc(b.store.Notices(r.Person), func(n news.Notice) bool { _, ok := names[n.Workspace]; return !ok })
+	items := make([]sdui.Item, 0, len(rows))
+	for _, n := range rows {
+		item := sdui.Item{ID: n.ID, Label: cmp.Or(n.Title, n.Kind), Detail: n.Message, Caption: names[n.Workspace], Faint: n.Read}
+		items = append(items, item)
+	}
+	list := sdui.List("notices", items, "")
+	list.Props["notices"] = rows
+	activity := b.app.workspaceActivities(func(rec record) string { return b.app.branchOf(ctx, rec) })
+	for id := range activity {
+		if _, ok := names[id]; !ok {
+			delete(activity, id)
+		}
+	}
+	list.Props["activity"] = activity
+	list.On = map[string]sdui.Action{sdui.OnSelect: {Do: sdui.DoEvent, Action: "opened", Offline: sdui.OfflineRead}}
+	return sdui.Screen{Tree: list, Meta: sdui.ScreenMeta{Title: "Inbox"}}, nil
+}
+
+func (b inboxRoutes) opened(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !ownerDevice(ev.IsOwner(), ev.By.Person, ev.By.Device) {
+		return sdui.Result{}, errUserAction
+	}
+	var value struct {
+		ID  string   `json:"id"`
+		IDs []string `json:"ids"`
+	}
+	if len(ev.Value) > 0 {
+		if err := decode(ev.Value, &value); err != nil {
+			return sdui.Result{}, err
+		}
+	}
+	if id := cmp.Or(value.ID, ev.Item); id != "" {
+		value.IDs = append(value.IDs, id)
+	}
+	changed, err := b.store.Opened(ctx, ev.By.Person, value.IDs)
+	if changed {
+		err = b.host.Invalidate(ctx, "", routeInbox, nil)
+	}
+	return sdui.Result{}, err
 }

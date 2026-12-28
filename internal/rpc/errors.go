@@ -169,7 +169,6 @@ func errorCode(err error) int64 {
 		errors.Is(err, session.ErrNoSnapshot),
 		errors.Is(err, errUnknownSubscription),
 		errors.Is(err, sdui.ErrNotOpen),
-		errors.Is(err, errUnknownSection),
 		errors.Is(err, errUnknownCommand),
 		errors.Is(err, ErrUnknownPlugin):
 		return codeNotFound
@@ -181,8 +180,6 @@ func errorCode(err error) int64 {
 		return codeDenied
 	case errors.Is(err, ErrRateLimited):
 		return codeRateLimited
-	case errors.Is(err, sdui.ErrStaleBase):
-		return codeStaleBase
 	case errors.Is(err, core.ErrNotTracked):
 		return codeNotTracked
 	case errors.Is(err, session.ErrRunning):
@@ -208,8 +205,7 @@ func errorCode(err error) int64 {
 		errors.Is(err, kv.ErrInvalidValue),
 		errors.Is(err, kv.ErrValueTooLarge),
 		errors.Is(err, errEmptyConsumer),
-		errors.Is(err, sdui.ErrInvalidTree),
-		errors.Is(err, sdui.ErrUnknownWorkspace):
+		errors.Is(err, sdui.ErrInvalidTree):
 		return codeInvalidParams
 	}
 	return codeInternal

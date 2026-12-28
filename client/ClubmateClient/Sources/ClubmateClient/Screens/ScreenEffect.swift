@@ -17,6 +17,7 @@ public enum ScreenEffect: Sendable {
     case confirm(ScreenQuestion)
     case acted(ScreenPress, ScreenActed)
     case refused(ScreenPress, ScreenRefusal)
+    case inlineRefused(ScreenPress)
 }
 
 public struct NativeCall: Sendable, Equatable {
@@ -30,6 +31,7 @@ public struct ScreenQuestion: Sendable {
     public let action: String
     public let press: ScreenPress
     public let yes: @MainActor @Sendable () -> Void
+    public internal(set) var destructive = true
 }
 
 public enum ScreenRefusal: Sendable, Equatable {

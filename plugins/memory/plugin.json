@@ -10,6 +10,7 @@
     "commands": [
       {
         "id": "memory.search",
+        "right": "work.see", "needs": ["local"],
         "title": "Search memory",
         "hidden": true,
         "agent": true,
@@ -87,6 +88,7 @@
       },
       {
         "id": "memory.get",
+        "right": "work.see", "needs": ["local"],
         "title": "Read a memory fact",
         "hidden": true,
         "agent": true,
@@ -111,6 +113,7 @@
       },
       {
         "id": "memory.write",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Write a memory fact",
         "hidden": true,
         "agent": true,
@@ -158,6 +161,7 @@
       },
       {
         "id": "memory.forget",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Forget a memory fact",
         "hidden": true,
         "agent": true,
@@ -182,6 +186,7 @@
       },
       {
         "id": "memory.export",
+        "right": "work.see", "needs": ["local"],
         "title": "Export memory",
         "hidden": true,
         "agent": true,
@@ -210,6 +215,7 @@
       },
       {
         "id": "memory.import",
+        "right": "admin", "needs": ["local"],
         "title": "Import Claude Code memory",
         "hidden": true,
         "scope": "app",
@@ -269,6 +275,7 @@
       },
       {
         "id": "memory.engine",
+        "right": "admin", "needs": ["local"],
         "title": "Memory engine",
         "hidden": true,
         "scope": "app",
@@ -292,6 +299,7 @@
       },
       {
         "id": "memory.block",
+        "right": "work.see", "needs": ["local"],
         "title": "Memory block",
         "hidden": true,
         "scope": "app",
@@ -320,6 +328,7 @@
       },
       {
         "id": "memory.paths",
+        "right": "work.see", "needs": ["local"],
         "title": "Memory path facts",
         "hidden": true,
         "scope": "app",
@@ -356,6 +365,7 @@
       },
       {
         "id": "memory.tidy-candidates",
+        "right": "work.see", "needs": ["local"],
         "title": "Memory tidy candidates",
         "hidden": true,
         "agent": true,
@@ -367,6 +377,7 @@
       },
       {
         "id": "memory.report",
+        "right": "work.see", "needs": ["local"],
         "title": "Memory report",
         "hidden": true,
         "scope": "app",
@@ -389,6 +400,7 @@
       },
       {
         "id": "memory.notes",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Factory agent notes",
         "hidden": true,
         "scope": "app",
@@ -415,6 +427,7 @@
       },
       {
         "id": "memory.apply",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Apply Factory note changes",
         "hidden": true,

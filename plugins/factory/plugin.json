@@ -14,7 +14,6 @@
         "title": "Factory",
         "icon": "square.grid.3x2",
         "order": 28,
-        "views": true,
         "home": "page/needs"
       }
     ],
@@ -22,25 +21,33 @@
       {
         "id": "factory.home",
         "presentation": "root",
-        "legacy": {
-          "slot": "factory.sidebar"
-        }
+        "perPerson": true,
+        "right": "board.watch"
       },
-      {
-        "id": "factory.page",
-        "params": [
-          "id"
-        ],
-        "parent": "factory.home",
-        "detailOf": "factory.home",
-        "vary": "viewer",
-        "legacy": {
-          "slot": "factory.main",
-          "param": "id",
-          "from": "factory.sidebar",
-          "anyRow": true
-        }
-      }
+      {"id": "factory.board", "params": ["board", "at", "said"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch",
+       "actions": {"prCheck": {"right": "board.act", "repeat": "safe"}, "automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "export": {"right": "board.watch"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}}},
+      {"id": "factory.journal", "params": ["board", "agent", "card", "events", "period", "more", "filter"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch",
+       "actions": {"automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "export": {"right": "board.watch"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}}},
+      {"id": "factory.history", "params": ["board", "agent", "card", "events", "period", "view", "filter"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch",
+       "actions": {"automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "export": {"right": "board.watch"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}}},
+      {"id": "factory.team", "params": ["board", "form", "role", "step", "subject", "picks", "seen", "reply"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch", "actions": {"automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}, "newRole": {"right": "board.build"}, "make": {"right": "board.build"}, "apply": {"right": "board.build"}, "textsApply": {"right": "board.build"}, "connect": {"right": "admin"}}},
+      {"id": "factory.workflow", "params": ["board", "form", "role", "step", "picks", "seen"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch", "actions": {"automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}, "changeSend": {"right": "board.build"}, "switchOn": {"right": "board.build"}, "ruleAdd": {"right": "board.build"}, "apply": {"right": "board.build"}}},
+      {"id": "factory.people", "params": ["board", "form", "role", "step", "subject", "picks", "seen", "reply"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch", "actions": {"automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}, "newRole": {"right": "board.build"}, "make": {"right": "board.build"}, "apply": {"right": "board.build"}, "textsApply": {"right": "board.build"}, "connect": {"right": "admin"}, "inviteMake": {"right": "admin"}, "inviteCancel": {"right": "admin"}, "joinLet": {"right": "admin"}, "joinRefuse": {"right": "admin"}, "personRemove": {"right": "admin"}}},
+      {"id": "factory.idea", "params": ["board"], "parent": "factory.home", "presentation": "sheet", "right": "board.watch",
+       "actions": {"add": {"right": "board.watch", "repeat": "keyed"}, "talk": {"right": "board.watch", "repeat": "keyed"}}},
+      {"id": "factory.council", "params": ["board", "form", "role", "step", "subject", "picks", "seen", "reply"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch", "actions": {"automation": {"right": "board.build"}, "trial": {"right": "board.build"}, "switchOff": {"right": "board.build"}, "engineTake": {"right": "admin"}, "forget": {"right": "admin"}, "leave": {"right": "admin"}, "newRole": {"right": "board.build"}, "make": {"right": "board.build"}, "apply": {"right": "board.build"}, "textsApply": {"right": "board.build"}, "connect": {"right": "admin"}}},
+      {"id": "factory.card", "params": ["card", "session", "view", "query", "form"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch",
+       "actions": {"post": {"right": "board.act", "repeat": "keyed", "offline": "queue"}, "waitSave": {"right": "board.act", "repeat": "keyed"}, "attachPick": {"right": "board.act", "repeat": "safe"}}},
+      {"id": "factory.gate", "params": ["card", "request", "form", "first"], "parent": "factory.card", "right": "board.watch", "actions": {"approve": {"right": "board.act"}, "sendBack": {"right": "board.act"}, "ask": {"right": "board.act"}}},
+      {"id": "factory.doc", "params": ["card", "doc", "version", "form"], "parent": "factory.card", "right": "board.watch",
+       "actions": {"ask": {"right": "board.act", "needs": ["local"]}, "comment": {"right": "board.act", "repeat": "keyed", "offline": "queue", "needs": ["local"]}, "note": {"right": "board.act", "repeat": "keyed", "offline": "queue", "needs": ["local"]}}},
+      {"id": "factory.needs", "params": ["at", "form"], "parent": "factory.home", "detailOf": "factory.home", "perPerson": true, "right": "board.watch"},
+      {"id": "factory.agent", "params": ["agent", "board", "form", "role", "step", "seen", "picks"], "parent": "factory.team", "right": "board.watch", "actions": {"noteSave": {"right": "board.build"}, "noteUndo": {"right": "board.build"}, "noteAccept": {"right": "board.build"}, "notesAccept": {"right": "board.build"}, "noteRemove": {"right": "board.build"}, "retro": {"right": "board.build"}, "save": {"right": "board.build"}}},
+      {"id": "factory.day", "params": ["day", "view", "role", "problem", "agent", "picks"], "parent": "factory.home", "detailOf": "factory.home", "right": "board.watch", "actions": {"dayRun": {"right": "board.build"}, "dayUndo": {"right": "board.build"}, "bringBack": {"right": "board.build"}}},
+      {"id": "factory.link", "params": ["link", "reply"], "parent": "factory.home", "presentation": "sheet", "right": "admin"},
+      {"id": "factory.server", "params": ["board", "view", "reply", "picks"], "parent": "factory.home", "presentation": "sheet", "right": "admin", "needs": ["local"]},
+      {"id": "factory.howto", "parent": "factory.home", "presentation": "sheet", "right": "board.watch", "params": ["form", "role", "picks", "seen"], "actions": {"changeSend": {"right": "board.build"}}},
+      {"id": "factory.teamreply", "params": ["reply"], "parent": "factory.home", "right": "admin"}
     ],
     "shortcuts": [
       {
@@ -257,6 +264,7 @@
     "commands": [
       {
         "id": "factory.boards",
+        "right": "board.watch", "needs": ["local"],
         "title": "List boards",
         "hidden": true,
         "agent": true,
@@ -266,6 +274,7 @@
       },
       {
         "id": "factory.refs",
+        "right": "board.watch", "needs": ["local"],
         "title": "Cards for links and lists",
         "hidden": true,
         "readOnly": true,
@@ -275,6 +284,7 @@
       },
       {
         "id": "factory.attach",
+        "right": "board.watch", "needs": ["local"],
         "title": "Attach cards to a page, a task or a card",
         "hidden": true,
         "timeout": 20,
@@ -312,7 +322,7 @@
         "id": "factory.detach",
         "title": "Detach a card",
         "hidden": true,
-        "remote": true,
+        "needs": ["local"],
         "right": "board.act",
         "timeout": 20,
         "description": "Take a card off a wiki page, a backlog task or another card. Only the user.",
@@ -342,6 +352,7 @@
       },
       {
         "id": "factory.presence",
+        "right": "board.watch", "needs": ["local"],
         "title": "Workspaces that have boards",
         "hidden": true,
         "scope": "app",
@@ -350,6 +361,7 @@
       },
       {
         "id": "factory.board-new",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "New board",
         "hidden": true,
@@ -386,6 +398,7 @@
       },
       {
         "id": "factory.board",
+        "right": "board.watch", "needs": ["local"],
         "title": "Show a board",
         "hidden": true,
         "agent": true,
@@ -406,6 +419,7 @@
       },
       {
         "id": "factory.card-add",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Add a card",
         "hidden": true,
@@ -478,6 +492,7 @@
       },
       {
         "id": "factory.card-wait",
+        "right": "board.watch", "needs": ["local"],
         "timeout": 30,
         "title": "Wait for another card",
         "hidden": true,
@@ -522,6 +537,7 @@
       },
       {
         "id": "factory.automation",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Board automation",
         "hidden": true,
@@ -549,6 +565,7 @@
       },
       {
         "id": "factory.card",
+        "right": "board.watch", "needs": ["local"],
         "title": "Show a card",
         "hidden": true,
         "agent": true,
@@ -577,6 +594,7 @@
       },
       {
         "id": "factory.cards",
+        "right": "board.watch", "needs": ["local"],
         "title": "List cards",
         "hidden": true,
         "agent": true,
@@ -606,6 +624,7 @@
       },
       {
         "id": "factory.move",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Move a card",
         "hidden": true,
@@ -634,6 +653,7 @@
       },
       {
         "id": "factory.review-card",
+        "right": "board.watch", "needs": ["local"],
         "title": "Read a card for its review",
         "hidden": true,
         "readOnly": true,
@@ -658,6 +678,7 @@
       },
       {
         "id": "factory.review-open",
+        "right": "board.watch", "needs": ["local"],
         "timeout": 30,
         "title": "Review changes",
         "hidden": true,
@@ -691,6 +712,7 @@
       },
       {
         "id": "factory.review-send",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Send a review",
         "hidden": true,
@@ -766,6 +788,7 @@
       },
       {
         "id": "factory.card-set",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Change a card",
         "hidden": true,
@@ -805,6 +828,7 @@
       },
       {
         "id": "factory.board-write",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Write a board",
         "hidden": true,
@@ -1076,6 +1100,7 @@
       },
       {
         "id": "factory.board-on",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Switch a board on",
         "hidden": true,
@@ -1100,6 +1125,7 @@
       },
       {
         "id": "factory.board-withdraw",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Withdraw a pending change",
         "hidden": true,
@@ -1124,6 +1150,7 @@
       },
       {
         "id": "factory.board-off",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Switch a board off",
         "hidden": true,
@@ -1143,6 +1170,7 @@
       },
       {
         "id": "factory.pr-open",
+        "right": "board.act", "needs": ["local"],
         "title": "Open a card's pull request",
         "hidden": true,
         "agent": true,
@@ -1176,6 +1204,7 @@
       },
       {
         "id": "factory.pr-act",
+        "right": "board.act", "needs": ["local"],
         "title": "Act on a card's pull request",
         "hidden": true,
         "timeout": 30,
@@ -1208,6 +1237,7 @@
       },
       {
         "id": "factory.pr-check",
+        "right": "board.act", "needs": ["local"],
         "title": "Read the pull requests now",
         "hidden": true,
         "timeout": 30,
@@ -1224,6 +1254,7 @@
       },
       {
         "id": "factory.instructions-set",
+        "right": "board.build", "needs": ["local"],
         "title": "Set the instructions of a board",
         "hidden": true,
         "timeout": 30,
@@ -1298,6 +1329,7 @@
       },
       {
         "id": "factory.merge-set",
+        "right": "board.build", "needs": ["local"],
         "title": "Set the merge settings",
         "hidden": true,
         "timeout": 30,
@@ -1387,6 +1419,7 @@
       },
       {
         "id": "factory.council-set",
+        "right": "board.build", "needs": ["local"],
         "title": "Set the experts of a step",
         "hidden": true,
         "timeout": 30,
@@ -1447,6 +1480,7 @@
       },
       {
         "id": "factory.branches-set",
+        "right": "board.build", "needs": ["local"],
         "title": "Set the branches of a board",
         "hidden": true,
         "timeout": 30,
@@ -1484,6 +1518,7 @@
       },
       {
         "id": "factory.trial",
+        "right": "board.build", "needs": ["local"],
         "title": "Check a board",
         "hidden": true,
         "agent": true,
@@ -1504,6 +1539,7 @@
       },
       {
         "id": "factory.decision",
+        "right": "board.act", "needs": ["local"],
         "title": "Read a decision",
         "hidden": true,
         "readOnly": true,
@@ -1528,10 +1564,11 @@
       },
       {
         "id": "factory.discuss",
+        "right": "board.act",
         "timeout": 60,
         "title": "Discuss a card at a gate",
         "hidden": true,
-        "remote": true,
+        "needs": ["local"],
         "description": "Open a chat with a new agent about a card that waits for the user at a gate. The card and its timer stand still while they talk. Only the user.",
         "details": "Starts a new Claude or Codex session that reads the card, its thread, its documents and its diff and talks with the user; Clubmate refuses its file edits, git_land and agents_new. The gate stays open and its fallback timer stops (paused, pausedLeft) until the talk ends: nobody else decides meanwhile, also after a restart. about is the first message of the user. While a discussion of this gate is open, a second call starts nothing and returns the open one. Only a gate that waits for the user can be discussed, else \"only a gate that waits for the user can be discussed\"; a decided gate fails with who decided it. When the session does not start, the call fails with \"The discussion didn't open: ‹cause›. #‹number› waits as before.\" and the timer goes on. An agent session or another plugin gets \"only the user starts, decides or ends a discussion of a card\"; the agents plugin passes the user's press from its decision flow, only with request. Returns {card, request, run, session}.",
         "args": {
@@ -1572,6 +1609,7 @@
       },
       {
         "id": "factory.discuss-result",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Write the note of a discussion",
         "hidden": true,
@@ -1597,10 +1635,11 @@
       },
       {
         "id": "factory.discussion-answer",
+        "right": "board.act",
         "timeout": 30,
         "title": "Decide in a discussion",
         "hidden": true,
-        "remote": true,
+        "needs": ["local"],
         "description": "Answer the gate from the chat that discusses the card, or end the discussion. Only the user.",
         "details": "way approve and way return answer the gate request as factory.gate-answer does, with the note of the discussion as the notes, and close the chat; return needs step. notes is the note as the user changed it. rev is the rev of the note that the buttons showed: another one fails with \"Claude updated the note. Your draft is unchanged.\" and approve or return before the first note fails with \"there is no note yet: ask the agent to write what you agreed\". shown is the mark of what an approval at the final gate does (cardDiscussion.shown of the session row); when it is different now the call fails with \"Merge settings changed: look at the buttons again. Nothing was sent.\" way end ends the talk with no decision: the note goes to the thread, the gate stays open and its timer goes on with the time that was left, at least 10 minutes or the whole wait of a shorter rule. A decided gate fails with who decided it, a closed discussion with \"this discussion is closed: decide on the gate page\"; then nothing changes. An agent session or another plugin gets \"only the user starts, decides or ends a discussion of a card\". Returns {card, request, entries}.",
         "args": {
@@ -1653,6 +1692,7 @@
       },
       {
         "id": "factory.rules",
+        "right": "board.watch", "needs": ["local"],
         "title": "Factory rules",
         "hidden": true,
         "agent": true,
@@ -1674,6 +1714,7 @@
       },
       {
         "id": "factory.export",
+        "right": "board.watch", "needs": ["local"],
         "timeout": 30,
         "title": "Export a board",
         "hidden": true,
@@ -1698,6 +1739,7 @@
       },
       {
         "id": "factory.import",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Import a board",
         "hidden": true,
@@ -1727,6 +1769,7 @@
       },
       {
         "id": "factory.gate-answer",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Answer a gate",
         "hidden": true,
@@ -1782,6 +1825,7 @@
       },
       {
         "id": "factory.close-answer",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Answer a suggestion to close",
         "hidden": true,
@@ -1819,6 +1863,7 @@
       },
       {
         "id": "factory.verdict",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Give a verdict",
         "hidden": true,
@@ -1859,6 +1904,7 @@
       },
       {
         "id": "factory.give-back",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Give a gate back to me",
         "hidden": true,
@@ -1878,6 +1924,7 @@
       },
       {
         "id": "factory.may-handoff",
+        "right": "board.build", "needs": ["local"],
         "title": "Ask if a card's session may be handed off",
         "hidden": true,
         "timeout": 30,
@@ -1894,6 +1941,7 @@
       },
       {
         "id": "factory.may-land",
+        "right": "board.build", "needs": ["local"],
         "title": "Ask if a card may land",
         "hidden": true,
         "timeout": 30,
@@ -1912,10 +1960,11 @@
       },
       {
         "id": "factory.reveal",
+        "right": "board.watch", "needs": ["local"],
         "title": "Show a card or a page",
         "hidden": true,
         "description": "Show a Factory card or page on the user's Mac. Only the user, or a plugin that acts for the user's own click.",
-        "details": "Moves the Mac's focus to the page's view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>, spend:<board>, timeline:<card>, text:<card>, steps:<card>; a query as in the page ids, e.g. gate:<board>:<step>?card=<card>; the older ids morning, morning?group=… and mine open needs). Back on the card is Needs you when the card waits for the user, else its board. Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
+        "details": "Opens the page on the user's Mac, on its route when it has one, else in its view slot (factory.view/page/<id>): the card page card:<id> for card, or a page id for page (needs, idea, board:<id>, card:<id>, gate:<board>:<step>, team:<id>, agent:<id>, howto:<id>, journal:<id>, spend:<board>, timeline:<card>, text:<card>, steps:<card>; a query as in the page ids, e.g. gate:<board>:<step>?card=<card>; the older ids morning, morning?group=… and mine open needs). Back on the card is Needs you when the card waits for the user, else its board. Give exactly one of card and page. An unknown card fails with \"card not found\". An agent session gets \"only the user can reveal a page\". The agents plugin runs it for Back to the card on a card session and for a Needs you entry of a card. Returns nothing.",
         "args": {
           "properties": {
             "card": {
@@ -1931,6 +1980,7 @@
       },
       {
         "id": "factory.agents",
+        "right": "board.watch", "needs": ["local"],
         "title": "List the team's agents",
         "hidden": true,
         "agent": true,
@@ -1942,13 +1992,46 @@
         }
       },
       {
+        "id": "factory.fallbacks-set",
+        "right": "board.build", "needs": ["local"],
+        "timeout": 30,
+        "title": "Change who takes over for agents",
+        "hidden": true,
+        "agent": true,
+        "description": "Ask the user to change the fallbacks of one or more Factory agents: which model takes an agent's steps while its runtime is on a usage limit, and who answers its question when the user does not. One call for all agents gives one card. You never change them yourself: the user gets the card and Clubmate prompts you with the answer, so end your turn.",
+        "details": "agents is 1 to 50 agent ids (factory_agents lists them); fallbacks is a list of strings kind=address for all of them, with the kinds and addresses of factory_agent_write: limit=model:<runtime>/<model> on another runtime than the agent's, question=user:local, agent:<id> or model:<runtime>/<model>; kind= clears the kind. A kind you leave out stays as it is (factory_agent_write replaces all). The user's own call changes the agents at once and returns {changed}, the number of agents. An agent session gets {status: \"pending\", next}, also for agents on no live board: the user has a card in that session with each agent, who takes over now and who would; it has no deadline and survives a restart. After yes the Factory changes exactly these agents and prompts the session; when the fallbacks of one of them changed since, one was deleted or a model cannot be used any more, nothing is changed and the prompt says why. After no the next call of that session fails with no card until the user writes in the session. The sessions that factory_board_new refuses are refused here too. Refusals: agent not found; a bad address, kind or runtime (invalid_params); nothing to change (these agents have these fallbacks already). A plugin gets \"only the user can change these fallbacks; an agent session of Clubmate asks them with factory_fallbacks_set\".",
+        "args": {
+          "properties": {
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Agent ids, as in fa_…, 1 to 50."
+            },
+            "fallbacks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Fallbacks as strings kind=address, such as limit=model:codex/gpt-6.3-astra; kind= clears it."
+            }
+          },
+          "required": [
+            "agents",
+            "fallbacks"
+          ]
+        }
+      },
+      {
         "id": "factory.agent-write",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Write an agent",
         "hidden": true,
         "agent": true,
         "description": "Add a Factory agent, or change one with agent: its name, roles, runtime, model, effort, instructions, steps, cards at once (in all or on each board), wiki knowledge pages and fallbacks. The runtime must be one this Mac lists. Returns the agent.",
-        "details": "Without agent it adds an agent (id fa_…, runtime claude and cardsAtOnce 1 by default); with agent it changes that agent and keeps the fields you leave out. name (1 to 80 characters) and roles (1 to 10 names of 1 to 40 characters) are required each time. runtime is an open string checked against the runtimes this Mac lists (claude, codex, …); model, when the runtime lists models, must be one of them. effort is at most 20 characters; instructions at most 20000. steps limits the steps the agent takes (at most 64 step ids). cardsAtOnce is 1 to 10. cardsPer says what it counts: all (default) is the cards of all boards together, board is the cards of each board, never more than 10 in all; use board only when the user wants the agent to work on several boards at the same time, since it spends the usage limit faster. knowledge is at most 20 wiki page paths of 1 to 300 characters without ..: their text (4000 characters per page, 12000 in all) goes into each step prompt. fallbacks is a list of strings kind=address that replaces the agent's fallbacks (the kind is question: who answers this agent's questions when the user does not answer in time, or limit: the model a step starts on while the agent's runtime has a usage limit, with the agent's instructions, memory and knowledge; the address is user:local, agent:<id> or model:<runtime>/<model>, each checked like a filler, and for limit only model:<runtime>/<model> on another runtime than the agent's; kind= with an empty address clears the kind; an empty list clears all); leave it out to keep them. Only the user changes the fallbacks of an agent that fills a role of a live board. Memory is not changed here. Refusals: agent not found; an unknown runtime or model (invalid_params with the known ones); a cardsPer that is not all or board (invalid_params); a bad fallback (invalid_params); a limit fallback that is no model or is on the agent's own runtime, also after a runtime change (invalid_params); fallbacks of an agent on a live board from an agent session: only the user changes the fallbacks of an agent that fills a role of a live board, and an agent session also cannot give a role of a live board to an agent that has fallbacks (same refusal). An agent session may give an agent without fallbacks a role that a live board uses: that agent then takes the cards of the role when no user or model fills it. Also refused: a call from a plugin: only the user and agent sessions change the team.",
+        "details": "Without agent it adds an agent (id fa_…, runtime claude and cardsAtOnce 1 by default); with agent it changes that agent and keeps the fields you leave out. name (1 to 80 characters) and roles (1 to 10 names of 1 to 40 characters) are required each time. runtime is an open string checked against the runtimes this Mac lists (claude, codex, …); model, when the runtime lists models, must be one of them. effort is at most 20 characters; instructions at most 20000. steps limits the steps the agent takes (at most 64 step ids). cardsAtOnce is 1 to 10. cardsPer says what it counts: all (default) is the cards of all boards together, board is the cards of each board, never more than 10 in all; use board only when the user wants the agent to work on several boards at the same time, since it spends the usage limit faster. knowledge is at most 20 wiki page paths of 1 to 300 characters without ..: their text (4000 characters per page, 12000 in all) goes into each step prompt. fallbacks is a list of strings kind=address that replaces the agent's fallbacks (the kind is question: who answers this agent's questions when the user does not answer in time, or limit: the model a step starts on while the agent's runtime has a usage limit, with the agent's instructions, memory and knowledge; the address is user:local, agent:<id> or model:<runtime>/<model>, each checked like a filler, and for limit only model:<runtime>/<model> on another runtime than the agent's; kind= with an empty address clears the kind; an empty list clears all); leave it out to keep them. Only the user changes the fallbacks of an agent that fills a role of a live board: ask them with factory_fallbacks_set. Memory is not changed here. Refusals: agent not found; an unknown runtime or model (invalid_params with the known ones); a cardsPer that is not all or board (invalid_params); a bad fallback (invalid_params); a limit fallback that is no model or is on the agent's own runtime, also after a runtime change (invalid_params); fallbacks of an agent on a live board from an agent session: only the user changes the fallbacks of an agent that fills a role of a live board, and an agent session also cannot give a role of a live board to an agent that has fallbacks (same refusal). An agent session may give an agent without fallbacks a role that a live board uses: that agent then takes the cards of the role when no user or model fills it. Also refused: a call from a plugin: only the user and agent sessions change the team.",
         "args": {
           "properties": {
             "agent": {
@@ -2021,6 +2104,7 @@
       },
       {
         "id": "factory.agent-delete",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Delete an agent",
         "hidden": true,
@@ -2043,6 +2127,7 @@
       },
       {
         "id": "factory.fill",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Fill a board role",
         "hidden": true,
@@ -2091,6 +2176,7 @@
       },
       {
         "id": "factory.step-done",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "End a card step",
         "hidden": true,
@@ -2322,6 +2408,7 @@
       },
       {
         "id": "factory.opinion",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Give an expert's opinion",
         "hidden": true,
@@ -2366,6 +2453,7 @@
       },
       {
         "id": "factory.council-answer",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Speak in a discussion",
         "hidden": true,
@@ -2484,6 +2572,7 @@
       },
       {
         "id": "factory.council-skip",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Go on without an expert",
         "hidden": true,
@@ -2513,6 +2602,7 @@
       },
       {
         "id": "factory.memory-note",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Write a memory note",
         "hidden": true,
@@ -2547,6 +2637,7 @@
       },
       {
         "id": "factory.day",
+        "right": "board.watch", "needs": ["local"],
         "timeout": 30,
         "title": "Answer for the daily retro",
         "hidden": true,
@@ -2662,6 +2753,7 @@
       },
       {
         "id": "factory.day-run",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Run the daily retro now",
         "hidden": true,
@@ -2681,6 +2773,7 @@
       },
       {
         "id": "factory.tidy-run",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Clean up the lessons now",
         "hidden": true,
@@ -2692,6 +2785,7 @@
       },
       {
         "id": "factory.tidy-undo",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Take back a cleanup",
         "hidden": true,
@@ -2718,6 +2812,7 @@
       },
       {
         "id": "factory.retro",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Run a retro",
         "hidden": true,
@@ -2738,6 +2833,7 @@
       },
       {
         "id": "factory.retro-apply",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Apply a retro",
         "hidden": true,
@@ -2787,6 +2883,7 @@
       },
       {
         "id": "factory.retro-undo",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Undo a retro note",
         "hidden": true,
@@ -2811,6 +2908,7 @@
       },
       {
         "id": "factory.retro-accept",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Mark retro notes read",
         "hidden": true,
@@ -2838,6 +2936,7 @@
       },
       {
         "id": "factory.thread-post",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Post to a card thread",
         "hidden": true,
@@ -2872,6 +2971,7 @@
       },
       {
         "id": "factory.thread-ask",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Ask an agent about a comment",
         "hidden": true,
@@ -2906,6 +3006,7 @@
       },
       {
         "id": "factory.thread",
+        "right": "board.watch", "needs": ["local"],
         "title": "Read a card thread",
         "hidden": true,
         "agent": true,
@@ -2930,10 +3031,11 @@
       },
       {
         "id": "factory.idea",
+        "right": "board.watch",
         "timeout": 30,
         "title": "New idea",
         "hidden": true,
-        "remote": true,
+        "needs": ["local"],
         "description": "Bring a new idea to a board. talk true makes a draft card and starts the board's Analyst on it; talk false adds it as a card at the board's first step. Only the user.",
         "details": "text is 1 to 20000 characters; the card's title is its first line (200 characters at most). board defaults to the first live board, else the first board. talk true: the card is a draft on the analyst step (Requester user:local) and the first free agent that fills the Analyst role starts a run with the idea (a spike, size S); its questions wait for you with no fallback. A board with no agent in the Analyst role refuses it. While no Analyst is free the draft waits for one, also on a board that is not live. talk false: the card is queued at the board's first step, as factory.card-add from the user. base is the branch that the card starts from and lands in, checked as in factory.card-add. Returns the card.",
         "args": {
@@ -2963,6 +3065,7 @@
       },
       {
         "id": "factory.places",
+        "right": "board.watch", "needs": ["local"],
         "title": "Where a new card starts",
         "hidden": true,
         "readOnly": true,
@@ -2979,6 +3082,7 @@
       },
       {
         "id": "factory.card-write",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Write a draft card",
         "hidden": true,
@@ -3033,6 +3137,7 @@
       },
       {
         "id": "factory.board-talk",
+        "right": "board.build", "needs": ["local"],
         "timeout": 30,
         "title": "Talk a board through",
         "hidden": true,
@@ -3053,6 +3158,7 @@
       },
       {
         "id": "factory.card-from-backlog",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Send a backlog task to a board",
         "hidden": true,
@@ -3077,6 +3183,7 @@
       },
       {
         "id": "factory.card-end",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "End the card of a backlog task",
         "hidden": true,
@@ -3115,6 +3222,7 @@
       },
       {
         "id": "factory.answer",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Answer a card's question",
         "hidden": true,
@@ -3163,6 +3271,7 @@
       },
       {
         "id": "factory.away-act",
+        "right": "board.act", "needs": ["local"],
         "title": "Act from the \"While you were away\" page",
         "hidden": true,
         "description": "Runs one action of a card's row on the \"While you were away\" page. Only that page of the agents plugin calls it.",
@@ -3178,6 +3287,7 @@
       },
       {
         "id": "factory.revert",
+        "right": "board.act", "needs": ["local"],
         "timeout": 120,
         "title": "Revert a card",
         "hidden": true,
@@ -3198,6 +3308,7 @@
       },
       {
         "id": "factory.broken",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Act on a broken card",
         "hidden": true,
@@ -3237,6 +3348,7 @@
       },
       {
         "id": "factory.gate-apply",
+        "right": "board.act", "needs": ["local"],
         "timeout": 30,
         "title": "Make this gate apply",
         "hidden": true,
@@ -3261,6 +3373,7 @@
       },
       {
         "id": "factory.names",
+        "right": "board.watch", "needs": ["local"],
         "title": "Name cards",
         "hidden": true,
         "readOnly": true,
@@ -3289,6 +3402,7 @@
       },
       {
         "id": "factory.runs-here",
+        "right": "board.watch", "needs": ["local"],
         "timeout": 30,
         "title": "Ask where a card runs",
         "hidden": true,
@@ -3308,6 +3422,7 @@
       },
       {
         "id": "factory.team-link",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Open a team link…",
         "description": "Open the page for the link of a team: an invitation to a board, or the link that a team server printed. Only the user.",
@@ -3323,6 +3438,7 @@
       },
       {
         "id": "factory.team-connect",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Connect a team server",
         "hidden": true,
@@ -3347,6 +3463,7 @@
       },
       {
         "id": "factory.share",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Move a board to a team server",
         "hidden": true,
@@ -3382,6 +3499,7 @@
       },
       {
         "id": "factory.share-cancel",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Cancel the move",
         "hidden": true,
@@ -3401,6 +3519,7 @@
       },
       {
         "id": "factory.share-return",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Take a board back",
         "hidden": true,
@@ -3424,6 +3543,7 @@
       },
       {
         "id": "factory.engine-take",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Run a board on this Mac",
         "hidden": true,
@@ -3444,6 +3564,7 @@
       },
       {
         "id": "factory.board-forget",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Hide a stopped board",
         "hidden": true,
@@ -3467,6 +3588,7 @@
       },
       {
         "id": "factory.invite",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Invite a person",
         "hidden": true,
@@ -3486,6 +3608,7 @@
       },
       {
         "id": "factory.invite-cancel",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Cancel an invitation",
         "hidden": true,
@@ -3510,6 +3633,7 @@
       },
       {
         "id": "factory.join-answer",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Let a person in or refuse",
         "hidden": true,
@@ -3543,6 +3667,7 @@
       },
       {
         "id": "factory.person-remove",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Remove a person",
         "hidden": true,
@@ -3568,6 +3693,7 @@
       },
       {
         "id": "factory.doc-share",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Share a document",
         "hidden": true,
@@ -3600,6 +3726,7 @@
       },
       {
         "id": "factory.team-join",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Open a shared board",
         "hidden": true,
@@ -3624,6 +3751,7 @@
       },
       {
         "id": "factory.team-leave",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Remove a shared board",
         "hidden": true,
@@ -3644,6 +3772,7 @@
       },
       {
         "id": "factory.team-show",
+        "right": "admin", "needs": ["local"],
         "timeout": 30,
         "title": "Move a shared board to a workspace",
         "hidden": true,

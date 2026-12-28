@@ -125,6 +125,11 @@ public final class FormState {
         !autosave && touched.contains(id)
     }
 
+    /// The person changed this field, and the core did not take it yet.
+    public func typed(_ id: String) -> Bool {
+        touched.contains(id) || sending.contains(id)
+    }
+
     public func submit() {
         guard !unanswered else { return }
         pending?.cancel()

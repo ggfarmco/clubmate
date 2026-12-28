@@ -103,7 +103,7 @@ Off by default. The switch is in Settings › Privacy, and only the user can tur
 
 ### Settings › Privacy
 
-The slot `metrics.settings` (`plugins/metrics/view.go`), drawn from memory only.
+The screen `metrics.settings` (`plugins/metrics/view.go`), drawn from memory only.
 
 - **Send speed data:** the switch and one line of state: off, when the first day goes, when the last day went, how many days wait since when, or what was not saved.
 - **What is sent**, a fold: the five facts.

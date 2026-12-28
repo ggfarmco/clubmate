@@ -52,7 +52,7 @@ func usedFields(a Action) []string {
 		set  bool
 	}{
 		{"action", a.Action != ""}, {"value", a.Value != nil}, {"target", a.Target != nil}, {"offline", a.Offline != ""},
-		{"title", a.Title != nil}, {"confirm", a.Confirm != nil}, {"optimistic", len(a.Optimistic) > 0}, {"change", a.Change != nil},
+		{"title", a.Title != nil}, {"confirm", a.Confirm != nil}, {"secret", a.Secret}, {"optimistic", len(a.Optimistic) > 0},
 		{"state", a.State != ""}, {"route", a.Route != ""}, {"params", len(a.Params) > 0}, {"kind", a.Kind != ""},
 		{"then", a.Then != nil}, {"steps", len(a.Steps) > 0},
 	} {
@@ -90,7 +90,7 @@ func (c *compiler) event(a Action, item bool, out map[string]any) error {
 		}
 		out["value"] = vals
 	}
-	if err := c.offline(a, out, OfflineQueue, OfflineRefuse); err != nil {
+	if err := c.offline(a, out, OfflineQueue, OfflineRefuse, OfflineRead); err != nil {
 		return err
 	}
 	for _, p := range []struct {
@@ -101,11 +101,11 @@ func (c *compiler) event(a Action, item bool, out map[string]any) error {
 			return err
 		}
 	}
-	if a.Change != nil {
-		if a.Change.Field == "" || a.Change.Value == "" || a.Change.Label == "" {
-			return c.fail("change needs field, value and label")
+	if a.Secret {
+		if a.Offline == OfflineQueue {
+			return c.fail("a secret action does not wait offline")
 		}
-		out["change"] = *a.Change
+		out["secret"] = true
 	}
 	return c.optimistic(a.Optimistic, item, out)
 }

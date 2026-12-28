@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/internal/testutil/storecontract"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -83,8 +82,6 @@ func TestCompanionFixtures(t *testing.T) {
 	scrub := strings.NewReplacer(repo, fixtureWorktree, workspace, fixtureWorkspace)
 	normalized := normalize(t, scrub, sessions)
 	checkFixture(t, "agents-sessions.json", normalized)
-	storecontract.Check(t, "./plugins/agents -run Companion", "agents-sessions.json", normalize(t, scrub, withCard))
-	storecontract.Check(t, "./plugins/agents -run Companion", "agents-activity.json", normalize(t, scrub, activity))
 	checkFixture(t, "agents-transcript.json", normalize(t, scrub, transcript))
 }
 

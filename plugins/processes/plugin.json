@@ -12,14 +12,14 @@
     "sections": [{"id": "processes", "title": "Processes", "icon": "cpu", "order": 30}],
     "screens": [
       {"id": "processes.list", "params": ["session", "filter"], "presentation": "root", "right": "work.see",
-       "actions": {"select": {"repeat": "safe"}, "orphanKill": {"right": "owner"}, "autokill": {"right": "owner", "repeat": "keyed"}}},
+       "actions": {"select": {"right": "work.see", "repeat": "safe"}, "orphanKill": {"right": "owner"}, "autokill": {"right": "owner", "repeat": "keyed"}}},
       {"id": "processes.process", "params": ["pid", "start"], "parent": "processes.list", "detailOf": "processes.list", "right": "work.see",
-       "actions": {"kill": {"right": "owner"}, "reveal": {"needs": ["local"], "repeat": "safe"}}}
+       "actions": {"kill": {"right": "owner"}, "reveal": {"right": "work.see", "needs": ["local"], "repeat": "safe"}}}
     ],
     "commands": [
       {
         "id": "processes.kill-orphans",
-        "right": "owner",
+        "right": "owner", "needs": ["local"],
         "title": "Kill orphan processes",
         "confirm": "Kill the orphan processes that the call names?",
         "agent": true,

@@ -27,8 +27,8 @@ struct BacklogPlugin: CompanionPluginUI {
     func makeDestination(_ destination: Destination, context: PluginContext) -> AnyView? {
         switch destination {
         case .task(let id): AnyView(ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogTask, params: ["id": String(id)]))
-        case .screen(CompanionKit.ScreenRoute.backlogNew, _): AnyView(NewTaskPage(context: context))
-        case .section(BacklogPluginInfo.newTask, _) where context.navigation.tab == .backlog: AnyView(NewTaskPage(context: context))
+        case .screen(CompanionKit.ScreenRoute.backlogNew, _): AnyView(ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogNew, params: [:]))
+        case .section(BacklogPluginInfo.newTask, _) where context.navigation.tab == .backlog: AnyView(ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogNew, params: [:]))
         default: nil
         }
     }
@@ -64,56 +64,6 @@ private struct BacklogRoot: View {
 }
 
 /// The page of a new task: the words that the sheet New hands over go into its form.
-private struct NewTaskPage: View {
-    let context: PluginContext
-    @Environment(ClientHost.self) private var host
-    @State private var form: ScreenModel?
-    @State private var captured: String?
-
-    private var workspace: WorkspaceKey? { context.shownWorkspace.map { WorkspaceKey(computer: context.connection.computer.id, workspace: $0.id) } }
-    private var screens: WorkspaceScreens? { workspace.flatMap(host.screens) }
-    private var sender: CaptureSender? { workspace.flatMap { context.model.capture(computer: $0.computer, workspace: $0.workspace) } }
-
-    private var adding: String? {
-        guard let screens else { return nil }
-        return host.outbox?.entries(in: screens.ref).last { $0.act.route == CompanionKit.ScreenRoute.backlogNew }?.id
-    }
-
-    var body: some View {
-        ScreenDestination(context: context, route: CompanionKit.ScreenRoute.backlogNew, params: [:])
-            .onAppear(perform: open)
-            .onDisappear(perform: close)
-            .onChange(of: form?.tree != nil) { take() }
-            .onChange(of: sender?.handed) { take() }
-            .onChange(of: adding) { _, id in
-                guard id != nil, let captured else { return }
-                sender?.clear(captured)
-                self.captured = nil
-            }
-    }
-
-    private func open() {
-        guard form == nil, let screens else { return }
-        form = screens.client.open(ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.backlogNew))
-        take()
-    }
-
-    private func close() {
-        if let form { screens?.client.close(form.ref) }
-        form = nil
-    }
-
-    private func take() {
-        guard let form, let tree = form.tree, let text = sender?.takeHanded() else { return }
-        captured = text
-        func typed(_ field: String) -> String { tree.node(field)?.string("value") ?? "" }
-        let description = typed("description")
-        guard !description.contains(text) else { return }
-        if typed("title").isEmpty { form.set("title", .string(CaptureText.title(text))) }
-        form.set("description", .string(CaptureText.joined(description, text)))
-    }
-}
-
 private struct BacklogEmptyDetail: View {
     let context: PluginContext
     @Environment(ClientHost.self) private var host

@@ -10,7 +10,6 @@ import (
 
 	"clubmate/internal/buildinfo"
 	"clubmate/internal/diagnostics"
-	"clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/workspace"
 	"clubmate/pkg/lists"
@@ -119,19 +118,6 @@ func (s *Server) diagnosticsEntries(ctx context.Context, p diagnosticsParams, no
 	if err := errors.Join(add("workspaces.json", workspaces), add("sessions.json", sessions)); err != nil {
 		return nil, err
 	}
-	u, err := s.uiState()
-	if err != nil {
-		return entries, nil
-	}
-	open := s.presence.workspaces()
-	if p.WorkspaceID != "" {
-		open = []string{p.WorkspaceID}
-	}
-	for _, id := range open {
-		if err := add("ui/"+id+".json", redactViews(u.store.Get(id, ""))); err != nil {
-			return nil, err
-		}
-	}
 	return entries, nil
 }
 
@@ -197,14 +183,4 @@ func (s *Server) diagnosticsSessions(ctx context.Context, only string) ([]diagno
 		out = append(out, diagnosticsSession{ID: x.ID, Workspace: x.WorkspaceID, Title: x.Title, Owner: x.Owner, Cwd: x.Cwd, State: x.State, ExitCode: x.ExitCode, Created: x.StartedAt})
 	}
 	return out, nil
-}
-
-func redactViews(views []sdui.SlotView) []sdui.SlotView {
-	out := append([]sdui.SlotView{}, views...)
-	for i := range out {
-		if out[i].Owner == secretsPlugin {
-			out[i].Tree = nil
-		}
-	}
-	return out
 }

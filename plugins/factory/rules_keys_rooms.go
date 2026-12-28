@@ -198,8 +198,6 @@ func newBoardActions() []pageAction {
 
 type journalKeyFacts struct {
 	Board     string
-	Mac       bool
-	Rows      bool
 	Posts     bool
 	OnlyPosts bool
 	History   bool
@@ -207,16 +205,11 @@ type journalKeyFacts struct {
 }
 
 func journalActions(f journalKeyFacts) []pageAction {
-	var out []pageAction
+	out := []pageAction{held("card", stepCombos...), held("open", keyReturn), press("history", "h").on(historySuffix)}
 	leave := press("board", "esc")
-	switch {
-	case f.History:
-		out = append(out, press("the cards", "h").on(rowsSuffix), held("visit", "left", "right"), held("open the card", keyReturn))
+	if f.History {
+		out = []pageAction{press("the cards", "h").on(rowsSuffix), held("visit", "left", "right"), held("open the card", keyReturn)}
 		leave = press("the cards", "esc")
-	case f.Rows:
-		out = append(out, press("card", stepCombos...), press("open", keyReturn), press("history", "h").on(historySuffix))
-	default:
-		out = append(out, held("open", keyReturn), press("history", "h").on(historySuffix))
 	}
 	switch {
 	case f.History || f.OnlyPosts:
@@ -228,13 +221,7 @@ func journalActions(f journalKeyFacts) []pageAction {
 	if f.Spend {
 		out = append(out, press("time and cost", "t").on(spendButton))
 	}
-	out = append(out, press("period", "p"))
-	out = append(out, viewActions(f.Board)...)
-	out = append(out, newCardAction())
-	if f.Mac {
-		out = append(out, leave)
-	}
-	return out
+	return slices.Concat(out, []pageAction{press("period", "p")}, viewActions(f.Board), []pageAction{newCardAction(), leave})
 }
 
 func spendActions(own bool) []pageAction {

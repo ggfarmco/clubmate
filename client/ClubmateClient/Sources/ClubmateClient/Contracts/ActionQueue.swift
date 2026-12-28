@@ -2,26 +2,6 @@ import Foundation
 
 import ClubmateProtocol
 
-public struct ActionChange: Codable, Sendable, Equatable, Identifiable {
-    public var field: String
-    public var label: String
-    public var base: JSONValue
-    public var mine: JSONValue
-    public var theirs: JSONValue?
-    public var names: [String: String]
-
-    public var id: String { field }
-
-    public init(field: String, label: String, base: JSONValue, mine: JSONValue, theirs: JSONValue? = nil, names: [String: String] = [:]) {
-        self.field = field
-        self.label = label
-        self.base = base
-        self.mine = mine
-        self.theirs = theirs
-        self.names = names
-    }
-}
-
 public struct ActionDraft: Codable, Sendable, Equatable {
     public var ref: ScreenRef
     public var value: JSONValue
@@ -36,7 +16,7 @@ public struct ActionDraft: Codable, Sendable, Equatable {
 
 public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
     public enum State: String, Codable, Sendable {
-        case waiting, sending, retrying, refused, changed, mayHaveRun, tooOld, asks
+        case waiting, sending, retrying, refused, mayHaveRun, tooOld, asks
     }
 
     public var act: ScreenAct
@@ -48,7 +28,6 @@ public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
     public var answer: ScreenActed?
     public var text: String?
     public var check: String?
-    public var changes: [ActionChange]
     public var draft: ActionDraft?
     public var tries = 0
     public var failures = 0
@@ -61,7 +40,7 @@ public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
     public var id: String { act.requestId }
     public var isQuiet: Bool { quiet == true }
 
-    public init(act: ScreenAct, computer: String, object: String, title: String, at: Date, state: State = .waiting, answer: ScreenActed? = nil, text: String? = nil, check: String? = nil, changes: [ActionChange] = [], draft: ActionDraft? = nil, quiet: Bool? = nil) {
+    public init(act: ScreenAct, computer: String, object: String, title: String, at: Date, state: State = .waiting, answer: ScreenActed? = nil, text: String? = nil, check: String? = nil, draft: ActionDraft? = nil, quiet: Bool? = nil) {
         self.act = act
         self.computer = computer
         self.object = object
@@ -71,7 +50,6 @@ public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
         self.answer = answer
         self.text = text
         self.check = check
-        self.changes = changes
         self.draft = draft
         self.quiet = quiet
     }

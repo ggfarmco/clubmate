@@ -63,7 +63,7 @@ final class PopupWindowHost: NSObject, NSWindowDelegate {
         guard let session else { return hide() }
         session.popupPoppedOut = false
         hide()
-        if let slot = session.popup { session.closePopup(slot) }
+        session.closePopup()
     }
 }
 
@@ -100,6 +100,6 @@ private struct PopupWindowRoot: View {
     }
 
     private func heading(_ slot: String) -> String {
-        session.popupTree(slot)?.firstHeader?.string("title") ?? (slot == ScreenSlot.doc ? "Docs" : session.store?.popupTitle(slot) ?? "")
+        session.popupTree(slot)?.firstHeader?.string("title") ?? "Docs"
     }
 }

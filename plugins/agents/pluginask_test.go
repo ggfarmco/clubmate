@@ -1,13 +1,11 @@
 package main_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/testutil/storecontract"
 	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -43,7 +41,6 @@ func TestOnlyTheUserAnswersAPluginAsk(t *testing.T) {
 	f.waitStatus(t, workspace, session, "done")
 
 	assert.Equal(t, agentsapi.AskWaiting, f.pluginAsk(t, workspace, session, "ba_1").State)
-	storecontract.Check(t, "./plugins/agents -run PluginAsk", "agents-transcript-plugin-ask.json", normalize(t, strings.NewReplacer(repo, fixtureWorktree, workspace, fixtureWorkspace), f.rawTranscript(t, workspace, session)))
 
 	request := f.session(t, workspace, session).Pending[0]
 	yes := map[string]any{"session": session, "request": request, "option": "create"}

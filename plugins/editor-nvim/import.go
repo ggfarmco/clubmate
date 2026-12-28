@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -101,28 +100,14 @@ func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
 	}
 }
 
-func (a *app) screenShown(h *pluginsdk.Host, screen contract.UIScreen) {
-	for _, item := range screen.OnScreen {
-		root, ok := strings.CutPrefix(item, contract.ScreenNvim)
-		if !ok {
-			continue
-		}
-		if e := a.host.Lookup(screen.Workspace, root); e != nil {
-			if c := connected(e); c != nil {
-				a.offerImport(h, c)
-			}
-		}
-	}
-}
-
 func (a *app) attachedShown(h *pluginsdk.Host, e *editor, c *client) {
-	screen, err := h.UIScreen(context.Background(), e.ID)
+	screens, err := h.ClientScreens(context.Background(), "")
 	if err != nil {
 		logError(importEvent, err)
 		return
 	}
-	for _, item := range screen.OnScreen {
-		if root, ok := strings.CutPrefix(item, contract.ScreenNvim); ok && a.host.Lookup(e.ID, root) == e {
+	for _, s := range screens {
+		if s.Workspace == e.ID && s.Route == routePane && a.host.Lookup(e.ID, s.Params[paramRoot]) == e {
 			a.offerImport(h, c)
 			return
 		}

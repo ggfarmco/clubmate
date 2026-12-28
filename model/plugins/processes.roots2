@@ -76,7 +76,7 @@ module ProcessList "the process tree of a workspace, and how the user kills what
   }
 
   call "processes.{command}"
-  call "ui.event processes kill" -> kill
-  call "ui.event processes autokill" -> auto_kill_set
+  call "ui.act processes kill" -> kill
+  call "ui.act processes autokill" -> auto_kill_set
   storage choices stores Choice
 }

@@ -195,21 +195,36 @@ func (a *app) bringBackInNeeds(ctx context.Context, ev pluginsdk.UIEvent) error 
 }
 
 func (a *app) keepAnswered(ws string, n answeredNeed) {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s := a.here(ws)
-	s.answered = append(slices.DeleteFunc(slices.Clone(s.answered), func(old answeredNeed) bool { return old.ID == n.ID }), n)
+	if a.visit == nil {
+		return
+	}
+	a.visit.Answered = append(slices.DeleteFunc(a.visit.Answered, func(id string) bool { return id == n.Closing }), n.Closing)
 }
-
-func (a *app) answeredNeeds(ws string) []answeredNeed {
-	if a.ui == nil {
+func (a *app) answeredNeeds(ws string) (out []answeredNeed) {
+	if a.visit == nil {
 		return nil
 	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	return slices.Clone(a.here(ws).answered)
+	for _, id := range a.visit.Answered {
+		r, ok := a.store.request(ws, id)
+		if !ok || r.Kind != requestClose || r.Verdict == nil {
+			continue
+		}
+		c, ok := a.store.card(ws, r.Card)
+		if !ok {
+			continue
+		}
+		word := wordKept
+		if r.Verdict.Kind == verdictClose {
+			word = wordClosed
+			if c.State != stateWontDo {
+				word = wordBroughtBack
+			}
+		}
+		b, _ := a.store.board(ws, c.Board)
+		out = append(out, answeredNeed{Need: Need{ID: c.ID, Title: cardTitle(c), Label: b.Title, Question: r.Ask, Page: cardPage(c.ID), Since: r.Created}, Closing: id, Word: word})
+	}
+	return out
 }
-
 func (a *app) listedNeeds(ws string, needs []Need) []sdui.Item {
 	words := map[string]string{}
 	all := slices.Clone(needs)

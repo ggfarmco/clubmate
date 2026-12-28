@@ -1,16 +1,13 @@
 package pluginsdk
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"slices"
 	"sync"
 
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/pkg/contract"
-	"clubmate/pkg/sdui"
 )
 
 type (
@@ -35,10 +32,6 @@ type Host struct {
 	conn     *jsonrpc2.Conn
 	pluginID func() string
 	screens  *screens
-
-	renderMu   sync.Mutex
-	rendered   map[slotRef]renderedTree
-	renderTick uint64
 
 	*activityCache
 }
@@ -86,12 +79,6 @@ func (h *Host) RemoveFolder(ctx context.Context, workspaceID, path string) (Work
 	return out, err
 }
 
-func (h *Host) SetWorktree(ctx context.Context, workspaceID, repo, path string) (Workspace, error) {
-	var out Workspace
-	err := h.Call(ctx, "workspace.worktree.set", contract.SetWorktreeParams{ID: workspaceID, Repo: repo, Path: path}, &out)
-	return out, err
-}
-
 func (h *Host) CheckWorktrees(ctx context.Context, workspaceID string) (Workspace, error) {
 	var out Workspace
 	err := h.Call(ctx, "workspace.worktree.check", contract.IDParams{ID: workspaceID}, &out)
@@ -103,7 +90,7 @@ func (h *Host) DeleteWorkspace(ctx context.Context, id string) error {
 }
 
 func (h *Host) OpenWorkspace(ctx context.Context, id string) error {
-	if ViewerFrom(ctx) != "" {
+	if RemoteApp(ctx) {
 		return nil
 	}
 	return h.Call(ctx, "workspace.show", contract.IDParams{ID: id}, nil)
@@ -130,7 +117,9 @@ func (h *Host) FocusField(ctx context.Context, workspaceID, section string) erro
 }
 
 func (h *Host) focus(ctx context.Context, p contract.FocusParams) error {
-	p.Viewer = ViewerFrom(ctx)
+	if RemoteApp(ctx) {
+		return nil
+	}
 	return h.Call(ctx, "ui.focus", p, nil)
 }
 
@@ -146,30 +135,16 @@ func (h *Host) Presence(ctx context.Context) ([]string, error) {
 	return out, err
 }
 
-func (h *Host) SelectedSection(ctx context.Context, workspaceID string) (string, error) {
-	var out struct {
-		Section string `json:"section"`
-	}
-	err := h.Call(ctx, "ui.state.section", map[string]string{"workspaceId": workspaceID}, &out)
-	return out.Section, err
-}
-
-func (h *Host) UIScreen(ctx context.Context, workspaceID string) (contract.UIScreen, error) {
-	var out contract.UIScreen
-	err := h.Call(ctx, "ui.state.screen", map[string]string{"workspaceId": workspaceID}, &out)
-	return out, err
-}
-
 func (h *Host) SetNeedsYou(ctx context.Context, workspaceID, section string, count int) error {
 	return h.Call(ctx, "ui.needs.set", map[string]any{"workspaceId": workspaceID, "section": section, "count": count}, nil)
 }
 
 func (h *Host) RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Viewer: ViewerFrom(ctx), By: passedBy(ctx)}, out)
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, By: passedBy(ctx)}, out)
 }
 
 func (h *Host) RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, Viewer: ViewerFrom(ctx), By: passedBy(ctx)}, out)
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, By: passedBy(ctx)}, out)
 }
 
 func (h *Host) Broadcast(ctx context.Context, topic, workspaceID string, args any) error {
@@ -294,75 +269,6 @@ func (h *Host) UnwatchFS(ctx context.Context, watch string) error {
 	return h.Call(ctx, "fs.unwatch", contract.WatchParams{Watch: watch}, nil)
 }
 
-func (h *Host) Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error) {
-	tree, err := json.Marshal(n.ForSlot())
-	if err != nil {
-		return 0, err
-	}
-	return h.renderOwned(ctx, workspaceID, slot, tree)
-}
-
-func (h *Host) RenderJSON(ctx context.Context, workspaceID, slot string, tree json.RawMessage) (int64, error) {
-	return h.renderOwned(ctx, workspaceID, slot, slices.Clone(tree))
-}
-
-func (h *Host) renderOwned(ctx context.Context, workspaceID, slot string, tree json.RawMessage) (int64, error) {
-	key := slotRef{workspace: workspaceID, slot: slot}
-	next, err := sdui.IndexTree(tree)
-	if prev, ok := h.lastRender(key); ok && err == nil {
-		if delta, ok := next.DeltaFrom(prev.index, sdui.DeltaOptions{Appends: true, Keeps: true}); ok {
-			if rev, err := h.render(ctx, contract.RenderParams{WorkspaceID: workspaceID, Slot: slot, Base: prev.rev, Delta: delta}); err == nil {
-				h.remember(key, renderedTree{rev: rev, index: next})
-				return rev, nil
-			}
-		}
-	}
-	rev, err := h.render(ctx, contract.RenderParams{WorkspaceID: workspaceID, Slot: slot, Tree: tree})
-	if err == nil && next != nil {
-		h.remember(key, renderedTree{rev: rev, index: next})
-	}
-	return rev, err
-}
-
-func (h *Host) DropSlot(ctx context.Context, workspaceID, slot string) error {
-	h.renderMu.Lock()
-	delete(h.rendered, slotRef{workspace: workspaceID, slot: slot})
-	h.renderMu.Unlock()
-	return h.Call(ctx, "ui.drop", contract.SlotParams{WorkspaceID: workspaceID, Slot: slot}, nil)
-}
-
-func (h *Host) UISections(ctx context.Context) ([]json.RawMessage, error) {
-	var out []json.RawMessage
-	err := h.Call(ctx, "ui.sections", struct{}{}, &out)
-	return out, err
-}
-
-func (h *Host) UIGet(ctx context.Context, workspaceID, viewer string, slots ...string) ([]SlotView, error) {
-	var out []SlotView
-	err := h.Call(ctx, "ui.get", contract.UIGetParams{WorkspaceID: workspaceID, Viewer: viewer, Slots: slots}, &out)
-	return out, err
-}
-
-func (h *Host) UISubscribe(ctx context.Context, p UISubscribe) (string, error) {
-	var out contract.Subscription
-	err := h.Call(ctx, "ui.subscribe", p, &out)
-	return out.Subscription, err
-}
-
-func (h *Host) UIUnsubscribe(ctx context.Context, subscription string) error {
-	return h.Call(ctx, "ui.unsubscribe", contract.Subscription{Subscription: subscription}, nil)
-}
-
-func (h *Host) UIEvent(ctx context.Context, ev UIEvent) (json.RawMessage, error) {
-	ev.Viewer = cmp.Or(ev.Viewer, ViewerFrom(ctx))
-	if by, ok := SubjectFrom(ctx); ok {
-		ev.By = by
-	}
-	var out json.RawMessage
-	err := h.Call(ctx, "ui.event", ev, &out)
-	return out, err
-}
-
 func (h *Host) Approve(ctx context.Context, workspaceID, title, command string, args map[string]string, body string) error {
 	return h.Call(ctx, "ui.approve", contract.ApproveParams{WorkspaceID: workspaceID, Title: title, Command: command, Args: args, Body: body}, nil)
 }
@@ -401,12 +307,6 @@ type processTreeParams struct {
 	SessionID   string `json:"sessionId"`
 }
 
-type UISubscribe struct {
-	WorkspaceID string `json:"workspaceId"`
-	Viewer      string `json:"viewer,omitempty"`
-	Presence    bool   `json:"presence"`
-}
-
 type SessionRequest struct {
 	WorkspaceID string   `json:"workspaceId"`
 	Title       string   `json:"title"`
@@ -422,7 +322,6 @@ type runCommandParams struct {
 	WorkspaceID string   `json:"workspaceId"`
 	Args        any      `json:"args"`
 	Caller      string   `json:"caller,omitempty"`
-	Viewer      string   `json:"viewer,omitempty"`
 	By          *Subject `json:"by,omitempty"`
 }
 
@@ -438,63 +337,7 @@ type publishParams struct {
 	Payload any    `json:"payload"`
 }
 
-type slotRef struct {
-	workspace, slot string
-}
-
-type renderedTree struct {
-	rev   int64
-	index *sdui.TreeIndex
-	used  uint64
-}
-
-type renderResult struct {
-	Rev int64 `json:"rev"`
-}
-
 type storageSetParams struct {
 	Key   string `json:"key"`
 	Value any    `json:"value"`
-}
-
-func (h *Host) render(ctx context.Context, p contract.RenderParams) (int64, error) {
-	var out renderResult
-	err := h.Call(ctx, "ui.render", p, &out)
-	return out.Rev, err
-}
-
-func (h *Host) lastRender(key slotRef) (renderedTree, bool) {
-	h.renderMu.Lock()
-	defer h.renderMu.Unlock()
-	r, ok := h.rendered[key]
-	if ok {
-		h.renderTick++
-		r.used = h.renderTick
-		h.rendered[key] = r
-	}
-	return r, ok
-}
-
-func (h *Host) remember(key slotRef, r renderedTree) {
-	h.renderMu.Lock()
-	defer h.renderMu.Unlock()
-	if h.rendered == nil {
-		h.rendered = map[slotRef]renderedTree{}
-	}
-	if r.rev <= h.rendered[key].rev {
-		return
-	}
-	h.renderTick++
-	r.used = h.renderTick
-	h.rendered[key] = r
-	if len(h.rendered) <= renderCacheCap {
-		return
-	}
-	oldest := key
-	for k, v := range h.rendered {
-		if v.used < h.rendered[oldest].used {
-			oldest = k
-		}
-	}
-	delete(h.rendered, oldest)
 }

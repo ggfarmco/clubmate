@@ -118,11 +118,16 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 	if len(b.Steps) == 0 {
 		return nil, errNoSteps
 	}
+	made := madeBy(cardIDPrefix, cmd)
+	if c, ok := a.store.card(ws, made); ok {
+		return a.ideaMade(ctx, ws, b, c)
+	}
 	base := strings.TrimSpace(args.Base)
 	if err := a.checkBase(ctx, ws, b.Repo, base, b.Ends == endsPR); err != nil {
 		return nil, err
 	}
 	c := Card{
+		ID:           made,
 		Board:        b.ID,
 		Title:        clip(strings.TrimSpace(strings.SplitN(text, "\n", 2)[0]), maxTitle),
 		Text:         text,
@@ -146,7 +151,12 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 	if err != nil {
 		return nil, err
 	}
-	if args.Talk {
+	return a.ideaMade(ctx, ws, b, c)
+}
+
+// ideaMade gives the draft of a talk to the Analyst. A repeat of the idea comes here with the card it made: a draft that somebody has is left alone.
+func (a *app) ideaMade(ctx context.Context, ws string, b Board, c Card) (any, error) {
+	if _, held := a.store.claim(ws, c.ID); c.Draft && !held && len(a.store.pastRuns(ws, c.ID)) == 0 {
 		if _, err := a.take(ctx, ws, pullItem{Board: b, Card: c}, a.runtimeReader(ctx, ws), false); err != nil {
 			return nil, err
 		}

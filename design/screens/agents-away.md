@@ -1,0 +1,9 @@
+# Agents · Away
+
+Source: plugins/agents/away_view.go, away_events.go, rules_away.go
+
+| Today | Place |
+|---|---|
+| Absence intervals, last read, empty state, Mark all read (Shift M), waiting item and Open it | Report header on Mac and phone |
+| Groups, days, time, expand and collapse, select and open | Mac tree with keys and action bar. Phone has actions under each item |
+| Open session, run, card, cron, diff or report, apply item actions, back to session | Selected row. Destination depends on source and available editor. Stale actions require a refresh |

@@ -197,9 +197,9 @@ The core sets `Through` from the plugin that calls; the forwarded subject never 
 | cli on this computer | the app on this computer |
 | agent, cron | nobody: `offered`, as `offerPlace` today; `OfferArgs` gets `route` and `params` beside `section` and `slot` |
 | a plugin alone (a goroutine, a bus event) | refused with an error |
-| the plugin `agents`, `editor-nvim` or `docs` with `target: "local"` | the app on this computer, whatever the forwarded subject is |
+| the plugin `agents`, `editor-nvim`, `editors` or `docs` with `target: "local"` | the app on this computer, whatever the forwarded subject is |
 
-- The list of the three plugins stands in the core and not in a manifest. The core knows the plugin by its pipe. Any other caller with `target` is refused.
+- The list of the four plugins stands in the core and not in a manifest. The core knows the plugin by its pipe. Any other caller with `target` is refused.
 - The Mac has two lines until #65 (the old `CoreClient`, the new channel); both have one device id, and `nav` goes to the new one.
 - `delivered: false` = no app of the target is there. It is never a silent success: `docs.open` returns it to its caller.
 - **When the Mac follows a `nav`.** A page (section, pane, Settings page): only within 2 s of an act of the user, as `userActed` today (`WorkspaceUIStore.swift:690`, `:1503`); `direct` for a `cm` call stays. **The document popup has no such limit today**: it opens when its slot gets a document (`WorkspaceUIStore.swift:981`), not by `ui.focus`. So a `nav` to `docs.doc` always opens the popup; with the limit, the queued document and the document of an agent would stay closed.

@@ -8,32 +8,36 @@ struct BoardNode: View {
 
     private static let gap = 8.0
     private static let railWidth = 44.0
-    private static let widest = 340.0
 
-    @State private var opened: Set<String> = []
-    @State private var position = ScrollPosition(idType: String.self)
+    @Environment(\.factoryPosition) private var saved
+    @State private var fallback = FactoryPosition()
+    private var page: FactoryPosition { saved ?? fallback }
     @State private var width = 0.0
-    @Environment(\.pageScroll) private var scroll
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
-    private var columnWidth: Double {
-        guard !pad else { return Self.widest }
-        let whole = max(width - 2 * Self.gap, 0)
-        return typeSize > .xLarge ? whole : min(whole - Self.railWidth - Self.gap, Self.widest)
+    private func columnWidth(_ board: SDUIBoard) -> Double {
+        let rails = board.columns.count { $0.rail && !page.opened.contains($0.id) }
+        let count = board.columns.count
+        let available = width - Double(count + 1) * Self.gap - Double(rails) * Self.railWidth
+        let share = available / Double(max(1, count - rails))
+        let target = share >= 260 && !typeSize.isAccessibilitySize ? share : 320
+        return min(target, max(0, width - 2 * Self.gap))
     }
 
     var body: some View {
+        let position = page.anchor("horizontal")
         let board = node.board() ?? SDUIBoard(columns: [])
+        let columnWidth = columnWidth(board)
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: Self.gap) {
-                ForEach(board.columns) { column in
-                    if column.rail, !opened.contains(column.id) {
-                        BoardRail(column: column, width: Self.railWidth) { opened.insert(column.id) }
+                ForEach(width > 0 ? board.columns : []) { column in
+                    if column.rail, !page.opened.contains(column.id) {
+                        BoardRail(column: column, width: Self.railWidth) { page.opened.insert(column.id) }
                     } else {
-                        BoardColumn(column: column, selected: pad ? board.selected : nil, fold: column.rail ? { opened.remove(column.id) } : nil, open: open)
+                        BoardColumn(column: column, position: page.anchor("column/" + column.id), selected: pad ? board.selected : nil, fold: column.rail ? { page.opened.remove(column.id) } : nil, open: open)
                             .frame(width: max(columnWidth, 0))
                     }
                 }
@@ -43,21 +47,14 @@ struct BoardNode: View {
         .contentMargins(.horizontal, Self.gap, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned)
         .scrollIndicators(.hidden)
-        .scrollPosition($position, anchor: .leading)
-        .onScrollGeometryChange(for: Double.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, now in
-            if !pad { scroll?.roams(now, room: .infinity) }
-        }
+        .modifier(FactoryScroll(saved: position, edge: .leading, ready: width > 0, focus: board.focusColumn))
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-        .onChange(of: board.focusColumn, initial: true) { _, column in
-            if let column { position.scrollTo(id: column, anchor: .leading) }
-        }
-        .animation(.easeOut(duration: 0.2), value: opened)
+        .animation(.easeOut(duration: 0.2), value: page.opened)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.board.columns")
     }
 
     private func open(_ card: SDUIBoardCard) {
-        context.openPage(card.activity)
         context.run { await $0.fire(node, .named(node.string("action") ?? "open", .string(card.id))) }
     }
 }
@@ -119,17 +116,10 @@ private struct Upright: ViewModifier {
 
 private struct BoardColumn: View {
     let column: SDUIBoardColumn
+    @Binding var position: String?
     let selected: String?
     let fold: (() -> Void)?
     let open: (SDUIBoardCard) -> Void
-
-    @Environment(\.pageScroll) private var scroll
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    private struct Reach: Equatable {
-        let offset: Double
-        let room: Double
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -148,19 +138,19 @@ private struct BoardColumn: View {
                         ForEach(section.cards) { card in
                             Button { open(card) } label: { BoardTile(card: card, selected: card.id == selected) }
                                 .buttonStyle(.plain)
+                                .id(card.id)
                                 .accessibilityIdentifier("sdui.board.card.\(card.id)")
                         }
                     }
                     if column.more > 0 { caption("\(column.more) more") }
                     if column.cards.isEmpty { caption("No cards") }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
             }
+            .modifier(FactoryScroll(saved: $position))
             .scrollIndicators(.hidden)
-            .onScrollGeometryChange(for: Reach.self) { Reach(offset: $0.contentOffset.y + $0.contentInsets.top, room: $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height) } action: { _, now in
-                if !PadLayout.on(sizeClass) { scroll?.roams(now.offset, room: now.room) }
-            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background {

@@ -68,6 +68,7 @@ html.ask kbd.k {
   padding: 8px var(--inset, 24px);
 }
 
+#ask-top[hidden] { display: none; }
 html.native-chrome #ask-top {
   position: static;
   background: none;

@@ -33,6 +33,32 @@ extension NotifyOpen {
     }
 }
 
+/// What a press on a notice opens. The Mac names the place; an older Mac sends only the session or the page of a section.
+public struct NoticeTap: Sendable, Equatable {
+    public let computer: String
+    public let workspace: String?
+    public let destination: Destination
+    /// A page that goes on top of what is open, also when the press starts the app.
+    public let stacks: Bool
+
+    public init?(userInfo: [AnyHashable: Any]) {
+        guard let computer = userInfo["computer"] as? String else { return nil }
+        self.init(computer: computer, workspace: userInfo["workspace"] as? String, session: userInfo["session"] as? String, target: NotifyOpen(userInfo: userInfo), place: userInfo["place"] as? [AnyHashable: Any])
+    }
+
+    public init(computer: String, workspace: String?, session: String? = nil, target: NotifyOpen? = nil, place: [AnyHashable: Any]? = nil) {
+        self.computer = computer
+        let route = (place?["route"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        self.workspace = [route == nil ? nil : place?["workspace"] as? String, workspace].compactMap(\.self).first { !$0.isEmpty }
+        if let route {
+            destination = Destination(route: route, params: place?["params"] as? [String: String] ?? [:])
+        } else {
+            destination = target != nil || session != nil ? .of(entry: session ?? "", target: target) : .inbox
+        }
+        stacks = target != nil || route != nil && route != ScreenRoute.session
+    }
+}
+
 public struct DeliveredNotice: Sendable, Equatable {
     public let identifier: String
     public let id: String?

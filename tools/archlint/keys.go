@@ -13,7 +13,7 @@ import (
 
 const storageWrite = "StorageSet"
 
-var screenKey = regexp.MustCompile(`^(selected|selection|cursor|focus|viewer|device|phone|scroll|layout|sort|shown|view)([/A-Z@._-]|$)`)
+var screenKey = regexp.MustCompile(`^(selected|previous|askleft|collapsed|chat|code|shownSessions|flow/(mac|phone)|once|graph/selected|lastboard|historyperiod|selection|cursor|focus|viewer|device|phone|scroll|layout|sort|shown|view)([/A-Z@._-]|$)`)
 
 type keyFinder struct {
 	named map[string][]ast.Node

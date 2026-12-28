@@ -12,7 +12,7 @@ import (
 	"clubmate/pkg/contract"
 )
 
-var localOpeners = []string{"agents", "editor-nvim", "docs"}
+var localOpeners = []string{"agents", "editor-nvim", "editors", "docs"}
 
 type clientOpenParams struct {
 	contract.ClientOpenParams
@@ -27,6 +27,7 @@ func (s *Server) clientMethods() map[string]handlerFunc {
 		contract.MethodDeviceDrop: method(s.deviceForget),
 		contract.MethodWhere:      method(s.clientWhere),
 		contract.MethodClientOpen: method(s.clientOpen),
+		contract.MethodState:      method(s.clientState),
 		contract.MethodComputer:   method(s.computerNamed),
 	}
 }
@@ -83,9 +84,8 @@ func (s *Server) deliverNav(ctx context.Context, device string, at contract.Plac
 		if !l.handlesNav(device) {
 			return
 		}
-		shows := present[conn] || slices.ContainsFunc(l.subs.places(), func(p contract.Place) bool { return p.Workspace == at.Workspace })
-		if best == nil || shows || !shown {
-			best, shown = conn, shows
+		if best == nil || present[conn] || !shown {
+			best, shown = conn, present[conn]
 		}
 	})
 	return contract.ClientOpenResult{Delivered: best != nil && best.Notify(ctx, contract.NotifyNav, at) == nil}

@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	checkedPrefixes = []string{agentSessionPrefix, "gt_", "gr_"}
+	checkedPrefixes = []string{agentSessionPrefix, gatePrefix, runPrefix}
 	unseenKinds     = []string{"done", stuckKind}
 	resolvedKinds   = map[string][]string{
 		requestPermission: {"permission"},
@@ -240,20 +240,6 @@ func resolvedChange(ev pluginsdk.Event) (agentsapi.Changed, bool) {
 	return c, true
 }
 
-func (s *server) quietEvent(ctx context.Context, ev pluginsdk.Event) pluginsdk.Event {
-	if ev.Topic != notifyTopic {
-		return ev
-	}
-	var n notifyPayload
-	if !s.relay.configured() {
-		return ev
-	}
-	if err := json.Unmarshal(ev.Payload, &n); err != nil || !s.quietHere(ctx, n) {
-		return ev
-	}
-	return markPayload(ev, "quiet")
-}
-
 func markPayload(ev pluginsdk.Event, keys ...string) pluginsdk.Event {
 	if len(keys) == 0 {
 		return ev
@@ -332,7 +318,7 @@ func (s *server) releaseUnseen(ctx context.Context, enabled, present bool, e qui
 	if present || e.Next.After(s.now()) {
 		return
 	}
-	if s.presence.inputSince(e.At) || s.hub.openedSince(e.At) || s.now().Sub(e.At) > pushMaxAge || s.held(ctx, n.Workspace, enabled, n) != "" {
+	if s.presence.inputSince(e.At) || s.hub.openedSince(e.At) || s.hub.anyHeardSince(e.At) || s.now().Sub(e.At) > pushMaxAge || s.held(ctx, n.Workspace, enabled, n) != "" {
 		s.quiet.drop(ctx, n.ID)
 		return
 	}

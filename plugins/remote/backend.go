@@ -17,14 +17,7 @@ type backend interface {
 	Events(ctx context.Context, after int64) ([]pluginsdk.Event, error)
 	Head(ctx context.Context) (int64, error)
 	Version(ctx context.Context) (string, error)
-	UISections(ctx context.Context) ([]json.RawMessage, error)
-	UIGet(ctx context.Context, workspace, viewer string, slots ...string) ([]pluginsdk.SlotView, error)
-	UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error)
-	UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error)
-	UIUnsubscribe(ctx context.Context, sub string) error
-	ForgetViewer(ctx context.Context, viewer string, pairing int64) error
-	PairViewer(ctx context.Context, viewer string, pairing int64) error
-	Grant(ctx context.Context, device string) (string, error)
+	Grant(ctx context.Context, device, line string) (string, error)
 	PinDevice(ctx context.Context, device string, key []byte) ([]byte, error)
 	ForgetDevice(ctx context.Context, device string) error
 	SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error)
@@ -90,37 +83,9 @@ func (b hostBackend) Version(ctx context.Context) (string, error) {
 	return out.Version, err
 }
 
-func (b hostBackend) UISections(ctx context.Context) ([]json.RawMessage, error) {
-	return b.host.UISections(ctx)
-}
-
-func (b hostBackend) UIGet(ctx context.Context, workspace, viewer string, slots ...string) ([]pluginsdk.SlotView, error) {
-	return b.host.UIGet(ctx, workspace, viewer, slots...)
-}
-
-func (b hostBackend) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error) {
-	return b.host.UIEvent(ctx, ev)
-}
-
-func (b hostBackend) UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error) {
-	return b.host.UISubscribe(ctx, p)
-}
-
-func (b hostBackend) UIUnsubscribe(ctx context.Context, sub string) error {
-	return b.host.UIUnsubscribe(ctx, sub)
-}
-
-func (b hostBackend) ForgetViewer(ctx context.Context, viewer string, pairing int64) error {
-	return b.host.Call(ctx, "ui.viewer.forget", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
-}
-
-func (b hostBackend) PairViewer(ctx context.Context, viewer string, pairing int64) error {
-	return b.host.Call(ctx, "ui.viewer.pair", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
-}
-
-func (b hostBackend) Grant(ctx context.Context, device string) (string, error) {
+func (b hostBackend) Grant(ctx context.Context, device, line string) (string, error) {
 	var out contract.GrantResult
-	err := b.host.Call(ctx, contract.MethodGrant, contract.GrantParams{Device: device}, &out)
+	err := b.host.Call(ctx, contract.MethodGrant, contract.GrantParams{Device: device, Line: line}, &out)
 	return out.Ticket, err
 }
 

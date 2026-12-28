@@ -3,7 +3,6 @@ package testutil
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -26,7 +25,6 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/workspace"
-	"clubmate/pkg/sdui"
 )
 
 const (
@@ -41,9 +39,7 @@ type PluginHarness struct {
 	Bus     *bus.Bus
 	Srv     *rpc.Server
 	Sup     *plugin.Supervisor
-	Store   *internalsdui.Store
 	Routes  *internalsdui.Routes
-	Screens *internalsdui.ScreenStore
 	KV      *kv.Store
 	KVPath  string
 	Control *plugin.Control
@@ -66,7 +62,7 @@ func NewPluginHarness(t *testing.T, pluginDirs ...string) *PluginHarness {
 
 func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	t.Helper()
-	h := &PluginHarness{Store: internalsdui.NewStore(), Routes: internalsdui.NewRoutes(nil), Screens: internalsdui.NewScreenStore(), Dirs: ShortDirs(t)}
+	h := &PluginHarness{Routes: internalsdui.NewRoutes(nil), Dirs: ShortDirs(t)}
 	h.Svc, h.Bus = NewServiceWithBusIn(t, h.Dirs, core.WithExcludePIDs(func() []int { return h.Sup.PIDs() }))
 	h.KVPath = filepath.Join(t.TempDir(), "plugins.db")
 	store, err := kv.Open(h.KVPath)
@@ -77,7 +73,7 @@ func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	require.NoError(t, err)
 	h.Srv = rpc.NewServer(h.Svc, h.Bus, rpc.WithKV(store), rpc.WithDirs(h.Dirs), rpc.WithComputer(computer), rpc.WithPluginPIDs(h.pluginPIDs),
 		rpc.WithAppLookup(func(pid int) bool { return h.IsApp != nil && h.IsApp(pid) }))
-	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithOnStop(h.clearOwner), plugin.WithOnRunning(h.Screens.MarkRunning), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
+	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
 	h.Sup = plugin.NewSupervisor(h.Srv, h.Dirs, slog.New(slog.NewTextHandler(&h.logs, nil)), opts...)
 	h.Srv.SetPluginRestart(h.Sup.Restart)
 	return h
@@ -91,11 +87,6 @@ func (h *PluginHarness) pluginPIDs() []int {
 	return pids
 }
 
-func (h *PluginHarness) clearOwner(id string) {
-	h.Store.ClearOwner(id)
-	h.Screens.ClearOwner(id)
-}
-
 func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
 	t.Helper()
 	manifests, errs := plugin.Discover(searchPath)
@@ -106,9 +97,8 @@ func (h *PluginHarness) Start(t *testing.T, searchPath ...string) {
 	router := plugin.NewRouter(h.Sup, plugin.WithTimeScale(Timeout))
 	require.NoError(t, control.Attach(h.Sup, router))
 	h.Srv.SetPluginControl(control)
-	h.Store.PerViewer(plugin.ViewerSlots(manifests)...)
 	h.Routes = internalsdui.NewRoutes(plugin.ScreenDefs(manifests))
-	h.Srv.SetUI(h.Store, internalsdui.NewSections(plugin.SectionDefs(manifests), plugin.ViewDefs(manifests, slog.New(slog.DiscardHandler))...), h.Routes, h.Screens, router)
+	h.Srv.SetUI(internalsdui.NewSections(plugin.SectionDefs(manifests)), h.Routes, router)
 	h.Sup.Start(context.Background(), manifests)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), Timeout(harnessStopTimeout))
@@ -165,47 +155,6 @@ func (h *PluginHarness) CreateWorkspace(t *testing.T, name string) workspace.Wor
 	p, err := h.Svc.CreateWorkspace(t.Context(), name, nil)
 	require.NoError(t, err)
 	return p
-}
-
-func (h *PluginHarness) WaitSlot(t *testing.T, workspaceID, slot string, cond func(sdui.Node) bool) sdui.Node {
-	t.Helper()
-	return h.WaitSlotWithin(t, workspaceID, slot, harnessWait, cond)
-}
-
-func (h *PluginHarness) WaitSlotWithin(t *testing.T, workspaceID, slot string, timeout time.Duration, cond func(sdui.Node) bool) sdui.Node {
-	t.Helper()
-	var found sdui.Node
-	Eventually(t, func() bool {
-		n, ok := h.SlotNode(t, workspaceID, slot, cond)
-		found = n
-		return ok
-	}, timeout)
-	return found
-}
-
-func (h *PluginHarness) SlotNode(t *testing.T, workspaceID, slot string, cond func(sdui.Node) bool) (sdui.Node, bool) {
-	t.Helper()
-	var views []internalsdui.SlotView
-	if err := h.Client(t).Call(t.Context(), "ui.get", map[string]string{"workspaceId": workspaceID}, &views); err != nil {
-		return sdui.Node{}, false
-	}
-	for _, v := range views {
-		if v.Slot != slot {
-			continue
-		}
-		if n, err := v.Node(); err == nil && cond(n) {
-			return n, true
-		}
-	}
-	return sdui.Node{}, false
-}
-
-func (h *PluginHarness) Event(t *testing.T, workspaceID, slot, nodeID, action string, value any) {
-	t.Helper()
-	raw, err := json.Marshal(value)
-	require.NoError(t, err)
-	params := map[string]any{"workspaceId": workspaceID, "slot": slot, "nodeId": nodeID, "action": action, "value": json.RawMessage(raw)}
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.event", params, nil))
 }
 
 func (h *PluginHarness) GetSession(t *testing.T, id string) session.Session {

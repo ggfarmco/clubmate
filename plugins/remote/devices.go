@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clubmate/internal/tunnelrelay"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -44,6 +45,8 @@ type device struct {
 	PushEnvironment string `json:"pushEnvironment,omitempty"`
 
 	App *phoneApp `json:"app,omitempty"`
+	// Caps is what the app said it can do when it signed in on its line.
+	Caps []string `json:"caps,omitempty"`
 
 	Pairing int64 `json:"-"`
 }
@@ -134,12 +137,17 @@ func (s *deviceStore) renumber(id string, pairing int64) {
 }
 
 func (s *deviceStore) tokenHash(id string) string {
+	d, _ := s.byID(id)
+	return d.TokenHash
+}
+
+func (s *deviceStore) byID(id string) (device, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-		return s.devices[i].TokenHash
+		return s.devices[i], true
 	}
-	return ""
+	return device{}, false
 }
 
 func (s *deviceStore) add(ctx context.Context, info deviceInfo, pairing int64) (string, string, error) {
@@ -245,6 +253,32 @@ func (s *deviceStore) revoking(ctx context.Context, id string) (bool, error) {
 }
 
 func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (bool, error) {
+	return s.edit(ctx, id, func(d *device) bool {
+		same := slices.Equal(d.Macs, macs)
+		d.Macs = slices.Clone(macs)
+		return !same
+	})
+}
+
+func (s *deviceStore) setApp(ctx context.Context, id string, app *phoneApp) error {
+	_, err := s.edit(ctx, id, func(d *device) bool {
+		same := sameApp(d.App, app)
+		d.App = app
+		return !same
+	})
+	return err
+}
+
+func (s *deviceStore) setCaps(ctx context.Context, id string, caps []string) error {
+	_, err := s.edit(ctx, id, func(d *device) bool {
+		same := slices.Equal(d.Caps, caps)
+		d.Caps = caps
+		return !same
+	})
+	return err
+}
+
+func (s *deviceStore) edit(ctx context.Context, id string, change func(*device) bool) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
@@ -253,17 +287,18 @@ func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (b
 		s.mu.Unlock()
 		return false, errUnknownDevice
 	}
-	prev := s.devices[i].Macs
-	if slices.Equal(prev, macs) {
+	prev := s.devices[i]
+	next := prev
+	if !change(&next) {
 		s.mu.Unlock()
 		return false, nil
 	}
-	s.devices[i].Macs = slices.Clone(macs)
+	s.devices[i].Macs, s.devices[i].App, s.devices[i].Caps = next.Macs, next.App, next.Caps
 	s.mu.Unlock()
 	if err := s.persist(ctx, id); err != nil {
 		s.mu.Lock()
 		if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-			s.devices[i].Macs = prev
+			s.devices[i].Macs, s.devices[i].App, s.devices[i].Caps = prev.Macs, prev.App, prev.Caps
 		}
 		s.mu.Unlock()
 		return false, err
@@ -271,35 +306,12 @@ func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (b
 	return true, nil
 }
 
-func (s *deviceStore) setApp(ctx context.Context, id string, app *phoneApp) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	s.mu.Lock()
-	i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id })
-	if i < 0 {
-		s.mu.Unlock()
-		return errUnknownDevice
-	}
-	prev := s.devices[i].App
-	if sameApp(prev, app) {
-		s.mu.Unlock()
-		return nil
-	}
-	s.devices[i].App = app
-	s.mu.Unlock()
-	if err := s.persist(ctx, id); err != nil {
-		s.mu.Lock()
-		if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-			s.devices[i].App = prev
-		}
-		s.mu.Unlock()
-		return err
-	}
-	return nil
-}
-
 func (p *phoneApp) has(feature string) bool {
 	return p != nil && slices.Contains(p.Features, feature)
+}
+
+func (d device) opensPages() bool {
+	return d.App.has(featureOpensPages) || slices.Contains(d.Caps, contract.CapNav)
 }
 
 func sameApp(a, b *phoneApp) bool {

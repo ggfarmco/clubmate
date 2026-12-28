@@ -32,46 +32,47 @@ const (
 )
 
 type appState struct {
-	h        *pluginsdk.Host
-	pub      publisher
-	titles   sessionTitles
-	exec     Executor
-	local    *localExecutor
-	store    *store
-	tl       *timeline
-	now      func() time.Time
-	loaded   time.Time
-	runOf    func(ctx context.Context, ws, session string) (string, bool)
-	folders  func(ctx context.Context, ws string) []string
-	docDirs  func(ctx context.Context, ws string) []string
-	host     hostCalls
-	pl       *puller
-	engines  *engines
-	teams    *teams
-	feeds    *feeds
-	people   *rosters
-	links    *links
-	prs      *prs
-	reviews  *reviewReads
-	papers   *papers
-	dossiers *dossier.Module
-	guest    *watching
-	notes    *noteCache
-	spends   *dueWorkspaces
-	refs     *refsFeed
-	names    *placeNames
-	pins     pins
-	days     *dayretro.Module
-	seats    *councils.Runner
-	dayTalk  *councils.Runner
-	answers  sync.Map
-	landing  sync.Map
-	waking   sync.Map
-	unsized  sync.Map
-	sending  sync.Map
-	posting  sync.Map
-	asking   sync.Map
-	writers  sync.Mutex
+	h           *pluginsdk.Host
+	pub         publisher
+	titles      sessionTitles
+	exec        Executor
+	local       *localExecutor
+	store       *store
+	tl          *timeline
+	now         func() time.Time
+	loaded      time.Time
+	runOf       func(ctx context.Context, ws, session string) (string, bool)
+	folders     func(ctx context.Context, ws string) []string
+	docDirs     func(ctx context.Context, ws string) []string
+	host        hostCalls
+	pl          *puller
+	engines     *engines
+	teams       *teams
+	feeds       *feeds
+	people      *rosters
+	links       *links
+	prs         *prs
+	reviews     *reviewReads
+	papers      *papers
+	dossiers    *dossier.Module
+	guest       *watching
+	notes       *noteCache
+	spends      *dueWorkspaces
+	refs        *refsFeed
+	names       *placeNames
+	pins        pins
+	days        *dayretro.Module
+	seats       *councils.Runner
+	dayTalk     *councils.Runner
+	answers     sync.Map
+	landing     sync.Map
+	waking      sync.Map
+	unsized     sync.Map
+	sending     sync.Map
+	posting     sync.Map
+	asking      sync.Map
+	teamReplies sync.Map
+	writers     sync.Mutex
 
 	talks    sync.Map
 	talkMu   sync.Mutex
@@ -85,6 +86,11 @@ type appState struct {
 	editors    *editorcall.Watcher
 
 	allLoaded atomic.Bool
+}
+
+type app struct {
+	visit *cardVisit
+	*appState
 }
 
 type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
@@ -114,6 +120,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryImport:        withArgs(importCommand),
 	cmdid.FactoryAgents:        typed(agentsCommand),
 	cmdid.FactoryAgentWrite:    withArgs(agentWriteCommand),
+	cmdid.FactoryFallbacksSet:  withArgs(fallbacksSetCommand),
 	cmdid.FactoryAgentDelete:   withArgs(agentDeleteCommand),
 	cmdid.FactoryFill:          withArgs(fillCommand),
 	cmdid.FactoryStepDone:      withArgs(stepDoneCommand),
@@ -175,7 +182,7 @@ var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.Fa
 
 func main() {
 	a := &app{appState: &appState{now: time.Now, loaded: time.Now()}}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, UIEvent: a.uiEvent, Shutdown: a.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, Shutdown: a.shutdown})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -202,7 +209,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged, backlogapi.TopicChanged, wikiapi.TopicChanged, topicWikiReady, editorapi.TopicReview} {
+	for _, topic := range []string{contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged, backlogapi.TopicChanged, wikiapi.TopicChanged, topicWikiReady, editorapi.TopicReview} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -212,9 +219,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.editors.Start(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	h.Screen(routeHome, a.homeScreen)
-	h.Screen(routePage, a.pageScreen)
-	h.OnClose(routePage, a.pageClosed)
+	a.addLiveRoutes(h)
 	a.startLoop()
 	a.resumeAsks()
 	return nil
@@ -304,7 +309,6 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if a.guest != nil {
 		return nil, errWatchOnly
 	}
-	a = a.at(cmd.Viewer)
 	fn, ok := commands[cmd.ID]
 	if !ok {
 		fn, ok = teamCommands[cmd.ID]

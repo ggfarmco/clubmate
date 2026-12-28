@@ -71,7 +71,7 @@ func (d *docs) named(ctx context.Context, workspaceID string, p sdui.Params) (op
 }
 
 func (d *docs) recentScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	if err := d.shows(ctx, r, ""); err != nil {
+	if err := d.shows(ctx, r, "", nil); err != nil {
 		return sdui.Screen{}, err
 	}
 	res, err := d.collect(ctx, d.h, r.WorkspaceID, listArgs{}, maxRecent)
@@ -90,7 +90,7 @@ func (d *docs) docScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	if err != nil && !errors.Is(err, errNotFound) {
 		return sdui.Screen{}, err
 	}
-	if err := d.shows(ctx, r, abs); err != nil {
+	if err := d.shows(ctx, r, abs, src); err != nil {
 		return sdui.Screen{}, err
 	}
 	v := docView{path: abs, anchor: r.Params["anchor"], from: o.board, gone: err != nil}
@@ -99,10 +99,22 @@ func (d *docs) docScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		if o.board == "" {
 			o.refs = d.cards.Draw(o.ws.ID, func() { d.redraw(context.Background(), o.ws.ID, routeDoc) })
 		}
-		doc, kind := render(src, abs, o.allow, o.refs, blobRef)
+		doc, kind := render(src, abs, o.allow, o.refs, blobRef, d.linkGrants(&v, o.ws.ID))
 		v.html, v.kind, meta.Title = doc.HTML, kind, doc.Title
 	}
 	return sdui.Screen{Tree: v.tree(), Meta: meta}, nil
+}
+
+// Only links accepted by the renderer get a destination grant. A source
+// grant cannot authorize a different file when a saved page reconnects.
+func (d *docs) linkGrants(v *docView, workspace string) func(string) {
+	if v.from == "" {
+		return nil
+	}
+	v.grants = make(map[string]string)
+	return func(path string) {
+		v.grants[path] = d.grant(workspace, path, v.from)
+	}
 }
 
 func blobRef(_ string, data []byte) string {

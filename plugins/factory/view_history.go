@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -58,71 +57,8 @@ func (p historyPeriod) next() string {
 	return historyPeriods[(i+1)%len(historyPeriods)].id
 }
 
-func (a *app) period(ws string) historyPeriod {
-	stored := a.store.period(ws)
-	if a.seat == "" || a.ui == nil {
-		return stored
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s := a.here(ws)
-	s.period = cmp.Or(s.period, stored.id)
-	return periodOf(s.period)
-}
-
-func (a *app) setPeriod(ctx context.Context, ws, id string) error {
-	if a.seat == "" {
-		return a.store.setPeriod(ctx, ws, id)
-	}
-	if !knownPeriod(id) {
-		return errPeriod
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	a.here(ws).period = id
-	return nil
-}
-
 func knownPeriod(id string) bool {
 	return slices.ContainsFunc(historyPeriods, func(p historyPeriod) bool { return p.id == id })
-}
-
-func periodKey(ws string) string { return "historyperiod/" + ws }
-
-func (s *store) period(ws string) historyPeriod {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if st := s.state[ws]; st != nil {
-		return periodOf(st.period)
-	}
-	return periodOf("")
-}
-
-func (s *store) setPeriod(ctx context.Context, ws, id string) error {
-	if !knownPeriod(id) {
-		return errPeriod
-	}
-	if err := s.ensure(ctx, ws); err != nil {
-		return err
-	}
-	defer s.lock(ws)()
-	if err := s.h.StorageSet(ctx, periodKey(ws), id); err != nil {
-		return fmt.Errorf("save the period: %w", err)
-	}
-	s.mu.Lock()
-	s.state[ws].period = id
-	s.mu.Unlock()
-	for _, b := range s.boards(ws) {
-		s.touched(ws, "", b.ID)
-	}
-	return nil
-}
-
-func (s *store) loadPeriod(ctx context.Context, ws string, st *workspaceState) error {
-	if _, err := s.h.StorageGet(ctx, periodKey(ws), &st.period); err != nil {
-		return fmt.Errorf("read the period: %w", err)
-	}
-	return nil
 }
 
 type pathDraft struct {
@@ -164,7 +100,7 @@ func (h cardHistory) tabled() []pathDraft {
 
 func (a *app) historyOf(ws string, b Board, f journalFilter) cardHistory {
 	var out cardHistory
-	cut := a.periodCut(a.period(ws), f)
+	cut := a.periodCut(periodOf(f.Period), f)
 	for _, c := range a.store.cards(ws, b.ID) {
 		if c.Draft || f.Card != "" && c.ID != f.Card {
 			continue
@@ -232,7 +168,7 @@ func (h cardHistory) sum(b Board) periodSpend {
 }
 
 func (a *app) spendTable(ws, id string, b Board, f journalFilter, h cardHistory, sum periodSpend) sdui.Node {
-	period, all := a.period(ws), h.cards()
+	period, all := periodOf(f.Period), h.cards()
 	steps, row := pathRows(b, h.removed(b))
 	p := sdui.CardPathsProps{Title: "Cards", Count: countNoun(len(all), "card"), Steps: steps, Open: actionOpen, Tail: h.tail()}
 	if f.Card == "" {
@@ -772,7 +708,7 @@ func someTags(tags []string) string {
 }
 
 func (a *app) cardPaths(ws, page string, b Board, f journalFilter, rows []journalRow) (sdui.Node, int) {
-	h := a.historyOf(ws, b, f).of(f.cardsOf(rows, a.periodCut(a.period(ws), f)))
+	h := a.historyOf(ws, b, f).of(f.cardsOf(rows, a.periodCut(periodOf(f.Period), f)))
 	all := h.cards()
 	picked := drawnCards(all, rows)
 	if len(picked) == 0 {

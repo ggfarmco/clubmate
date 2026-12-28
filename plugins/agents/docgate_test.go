@@ -29,7 +29,7 @@ func startGatedDocs(t *testing.T, sessions []string, steps ...map[string]any) ga
 	g.ws = g.workspace(t, repo)
 	g.gate = g.doneGate(t, g.ws, repo, map[string]any{"sessions": sessions})
 	g.sid = g.newSession(t, g.ws)
-	g.keys(t, g.ws, g.sid, false)
+	g.openChat(t, g.ws, g.sid)
 	g.prompt(t, g.ws, g.sid, "write")
 	testutil.Eventually(t, func() bool { return len(g.calls(t, "run")) > 0 }, wait)
 	return g
@@ -72,10 +72,4 @@ func (g gatedDocs) kept(t *testing.T, list string) bool {
 	return strings.Contains(string(raw), `"`+list+`"`)
 }
 
-const queuedNote = "queued: shown when this turn is reviewed"
-
-func (f *fixture) keys(t *testing.T, ws, sid string, typing bool) {
-	t.Helper()
-	item := "session:" + sid
-	require.NoError(t, f.h.Client(t).Call(t.Context(), "ui.screen.set", map[string]any{"workspaceId": ws, "onScreen": []string{item}, "keys": item, "typing": typing}, nil))
-}
+const queuedNote = "queued: after release the user can open the document from the chat or Materials"

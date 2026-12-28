@@ -57,7 +57,10 @@ var (
 	errWaitNothing  = errors.New("this card waits for no other card now")
 )
 
+func waitsRevision(c Card) string { return revisionOf(c.ID, c.openWaits()) }
+
 type cardWaitArgs struct {
+	Seen   string   `json:"seen,omitempty"`
 	Card   string   `json:"card"`
 	On     []string `json:"on"`
 	Step   string   `json:"step"`
@@ -170,7 +173,7 @@ func cardWaitCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		asks = append(asks, waitAsk{On: c.ID, Step: strings.TrimSpace(args.Step), Why: why})
 	}
 	if args.Remove {
-		return a.dropWaits(ctx, ws, args.Card, who, asks, why)
+		return a.dropWaits(ctx, ws, args.Card, who, asks, why, args.Seen)
 	}
 	return a.addWaits(ctx, ws, args.Card, who, asks)
 }
@@ -415,10 +418,13 @@ func (a *app) waitReply(ws string, c Card, b Board, who waitCaller, done []CardW
 	return reply
 }
 
-func (a *app) dropWaits(ctx context.Context, ws, cardID string, who waitCaller, asks []waitAsk, why string) (cardWaitReply, error) {
+func (a *app) dropWaits(ctx context.Context, ws, cardID string, who waitCaller, asks []waitAsk, why, seen string) (cardWaitReply, error) {
 	var gone []CardWait
 	var b Board
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, _ func(Request) Request) error {
+		if seen != "" && seen != waitsRevision(*c) {
+			return errFormChanged
+		}
 		gone = nil
 		var ok bool
 		if b, ok = a.store.board(ws, c.Board); !ok {

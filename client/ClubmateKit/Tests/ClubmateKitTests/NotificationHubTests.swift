@@ -90,3 +90,52 @@ final class NotificationHubTests: XCTestCase {
         hub.split.past.map(\.name)
     }
 }
+
+extension NotificationHubTests {
+    private func notice(read: Bool = false) -> JSONValue {
+        .object(["id": .string("ntf_1"), "workspace": .string("ws"), "session": .string("agt_a"),
+                 "message": .string("Ready"), "ts": .string(start.formatted(.iso8601)), "read": .bool(read)])
+    }
+
+    func testBellAndBusInEitherOrder() throws {
+        let note = try XCTUnwrap(HubNotification.posted(notice()))
+        for screenFirst in [false, true] {
+            for active in [true, false] {
+                for workspace in ["ws", "other", nil] {
+                    var hub = NotificationHub()
+                    let front = active && workspace == "ws"
+                    let focus = HubFocus(appActive: active, workspace: workspace, onScreen: [ShellItem.session("agt_a")])
+                    if screenFirst { hub.mergeNotices([notice()], focus: focus, now: start) }
+                    XCTAssertEqual(hub.receive(note, focus: focus, now: start), !front)
+                    hub.mergeNotices([notice()], focus: focus, now: start)
+                    XCTAssertFalse(hub.receive(note, focus: focus, now: start))
+                    XCTAssertEqual(hub.inbox.entries.count, 1)
+                    XCTAssertEqual(hub.readsToSend, front ? ["ntf_1"] : [])
+                    hub.inbox.handle(note.id)
+                    XCTAssertEqual(hub.readsToSend, ["ntf_1"])
+                    hub.mergeNotices([notice(read: true)], focus: focus, now: start)
+                    XCTAssertTrue(hub.readsToSend.isEmpty)
+                }
+            }
+        }
+    }
+
+    func testRemoteReadBeforeLiveEvent() throws {
+        let focus = HubFocus(appActive: false, workspace: nil)
+        var hub = NotificationHub()
+        hub.mergeNotices([notice(read: true)], focus: focus, now: start)
+        XCTAssertFalse(hub.receive(try XCTUnwrap(HubNotification.posted(notice())), focus: focus, now: start))
+        XCTAssertTrue(hub.inbox.entries[0].handled)
+        XCTAssertTrue(hub.readsToSend.isEmpty)
+    }
+
+    func testLocalNotificationTargets() {
+        XCTAssertEqual(HubReveal(session: "agt_a", owner: nil), .session("agt_a"))
+        XCTAssertEqual(HubReveal(session: "sec_a", owner: nil), .secrets)
+        XCTAssertNil(HubReveal(session: "", owner: "agents"))
+        for (id, route, key) in [("gr_a", "agents.graphs.page", "run"), ("gt_a", "agents.gates.page", "gate"), ("fc_a", "factory.card", "card")] {
+            guard case .page(let page) = HubReveal(session: id, owner: nil) else { return XCTFail(id) }
+            XCTAssertEqual(PageAddress.route(of: page.activity), PageRoute(route, [key: id]))
+        }
+    }
+}

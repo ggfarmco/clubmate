@@ -2,7 +2,14 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateClient
 import ClubmateShared
+
+extension ScreenModel {
+    func attach(_ value: JSONValue, to editor: ComposerModel, node: String) {
+        editor.attach(value) { set(Self.composerFiles(node), $0) }
+    }
+}
 
 struct FilePicker {
     let pick: @MainActor (@escaping @MainActor (String) -> Void) -> Void
@@ -56,6 +63,7 @@ private struct SubmitRequest: Equatable {
 struct ComposerNodeView: View {
     let node: SDUINode
 
+    @State private var startOptions: [String: String] = [:]
     @State private var selection: TextSelection?
     @FocusState private var focused: Bool
     @Environment(\.sduiDispatch) private var dispatch
@@ -66,6 +74,9 @@ struct ComposerNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.undoManager) private var undoManager
     @State private var local = ComposerDrafts()
+    @State private var keeping: Task<Void, Never>?
+    @Environment(\.chatScreen) private var screen
+    @Environment(\.screenField) private var screenField
 
     private var drafts: ComposerDrafts { shared ?? local }
     private var model: ComposerModel { drafts.model(for: node.id ?? "") }
@@ -91,6 +102,11 @@ struct ComposerNodeView: View {
         .onChange(of: running, initial: true) { _, running in model.running = running }
         .onChange(of: (node.string("continue").map { !$0.isEmpty } ?? false) && node.attachments().isEmpty, initial: true) { _, continues in model.continues = continues }
         .onChange(of: disabled ? nil : suggestion, initial: true) { _, suggestion in model.prompt = suggestion }
+        .onChange(of: node.string("text"), initial: true) { _, value in
+            guard screen != nil, model.text != (value ?? "") else { return }
+            model.text = value ?? ""
+            selection = TextSelection(insertionPoint: model.text.endIndex)
+        }
         .onChange(of: node.composerDraft(), initial: true) { _, draft in
             guard let draft, model.apply(draft: draft.text, rev: draft.rev) else { return }
             undoManager?.removeAllActions()
@@ -102,20 +118,23 @@ struct ComposerNodeView: View {
             send(text)
         }
         .onChange(of: DraftText(id: node.id, text: model.text)) { old, new in
-            guard old.id == new.id, node.attachKinds().contains("file") else { return }
-            let model = model
-            let undoManager = undoManager
-            Task { @MainActor in
-                guard model.text == new.text else { return }
-                let paths = model.takePastedImages(after: old.text)
-                guard !paths.isEmpty else { return }
-                undoManager?.removeAllActions()
-                if let caret = model.caret { selection = TextSelection(insertionPoint: model.text.index(model.text.startIndex, offsetBy: caret)) }
-                for path in paths { dispatch(node, .attachFile(path)) }
-            }
+            if old.id == new.id { keep(new) }
+        }
+        .onChange(of: node.props["draftFiles"], initial: true) { _, value in
+            if screen != nil { model.files = value?.arrayValue ?? [] }
         }
         .onChange(of: selection) { model.caret = caret.map { model.text.distance(from: model.text.startIndex, to: min($0, model.text.endIndex)) } }
-        .onDisappear { drafts.focus(node.id ?? "", false) }
+        .onChange(of: node.id, initial: true) {
+            guard model.text.isEmpty, let kept = node.string("text"), !kept.isEmpty else { return }
+            model.text = kept
+            selection = TextSelection(insertionPoint: model.text.endIndex)
+        }
+        .onDisappear {
+            drafts.focus(node.id ?? "", false)
+            guard let keeping, !keeping.isCancelled, let id = node.id else { return }
+            keeping.cancel()
+            screenField?(id, .string(model.text))
+        }
         .onFocusPending(router, initial: true) { claim() }
         .onChange(of: node.id) { claim() }
         .onChange(of: node.id, initial: true) { drafts.shown(node.id ?? "") }
@@ -125,6 +144,25 @@ struct ComposerNodeView: View {
             focused = true
         }
     }
+
+    /// The device keeps the text after a pause: each write draws the page again.
+    private func keep(_ draft: DraftText) {
+        guard let screenField, let id = draft.id else { return }
+        if let screen {
+            if (screen.model.tree?.node(id)?.string("text") ?? "") != draft.text {
+                screen.model.set(id, .string(draft.text))
+            }
+            return
+        }
+        keeping?.cancel()
+        keeping = Task { @MainActor in
+            guard (try? await Task.sleep(for: Self.keepDelay)) != nil else { return }
+            screenField(id, .string(draft.text))
+            keeping = nil
+        }
+    }
+
+    private static let keepDelay = Duration.milliseconds(300)
 
     private func claim() {
         guard let focusSlot, shows(focusSlot), router?.take(focusSlot, node: node.id) == true, !disabled else { return }
@@ -138,7 +176,7 @@ struct ComposerNodeView: View {
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
-            let attachments = node.attachments()
+            let attachments = node.attachments() + model.chips
             if !attachments.isEmpty || contextLabel != nil || lead != nil {
                 FlowLayout(spacing: theme.spacing.m) {
                     if let lead { leadChip(lead) }
@@ -156,11 +194,21 @@ struct ComposerNodeView: View {
                 .padding(.horizontal, theme.spacing.m)
                 .opacity(0)
                 .overlay {
-                    TextEditor(text: Bindable(model).text, selection: $selection)
+                    TextEditor(text: Binding(get: { model.text }, set: { text in
+                        model.text = text
+                        if let screen, let id = node.id { screen.model.set(id, .string(text)) }
+                    }), selection: $selection)
                         .font(theme.ui)
                         .foregroundStyle(theme.foreground)
                         .tint(theme.accentInk)
                         .scrollContentBackground(.hidden)
+                        .dropDestination(for: URL.self) { urls, _ in
+                            guard !disabled, node.attachKinds().contains("file"), !urls.isEmpty,
+                                  urls.allSatisfy({ $0.isFileURL && ComposerPaste.imageExtensions.contains($0.pathExtension.lowercased()) })
+                            else { return false }
+                            for url in urls { attach(url.path) }
+                            return true
+                        }
                         .autocorrectionDisabled(false)
                         .focused($focused)
                         .disabled(disabled)
@@ -224,6 +272,17 @@ struct ComposerNodeView: View {
     private var lead: ComposerLead? {
         guard let object = node.props["lead"]?.objectValue, let text = object["text"]?.stringValue, let action = object["action"]?.stringValue else { return nil }
         return ComposerLead(text: text, action: action, help: object["help"]?.stringValue ?? "")
+    }
+
+    private var stopOffline: Bool {
+        guard let screen else { return false }
+        return screen.model.status != .live || screen.client.line == nil
+    }
+
+    private func stopAgent() {
+        guard !stopOffline else { dispatch.banner?.show("Connect to stop the agent."); return }
+        if let screen, let id = node.id { screen.model.send(node: id, action: "tap") }
+        else { dispatch(node, .named("stop", .null)) }
     }
 
     private var stop: SDUINode? {
@@ -315,7 +374,12 @@ struct ComposerNodeView: View {
             }
             if let key = attachment.key, !attachment.context || attachment.removable {
                 Button {
-                    dispatch(node, .named("detach", .object(["id": .string(key)])))
+                    if model.chips.contains(where: { $0.id == key }) {
+                        model.files.removeAll { $0["id"]?.stringValue == key }
+                        if let screen, let id = node.id { screen.model.set(ScreenModel.composerFiles(id), .array(model.files)) }
+                    } else {
+                        dispatch(node, .named("detach", .object(["id": .string(key)])))
+                    }
                 } label: {
                     Image(systemName: "xmark")
                         .font(theme.glyph)
@@ -425,7 +489,16 @@ struct ComposerNodeView: View {
 
     @ViewBuilder private var settings: some View {
         let parts = chipParts
-        if disabled || parts.isEmpty {
+        if let screen, screen.model.ref.route == ScreenRoute.newSession {
+            let ref = screen.model.ref
+            let key = "agents.new." + screen.key(ref.params["root"] ?? "") + screen.key(ref.params["from"] ?? "")
+            if let reason = startBlock ?? node.string("note") { Text(reason).font(theme.uiSmall) }
+            NewSessionOptions(node: node, choices: $startOptions)
+                .onChange(of: key, initial: true) { _, key in
+                    startOptions = TestMode.defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+                }
+                .onChange(of: startOptions) { _, options in TestMode.defaults.set(options, forKey: key) }
+        } else if disabled || parts.isEmpty {
             Text(chipHelp)
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.faint)
@@ -438,12 +511,17 @@ struct ComposerNodeView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if let stop {
+        if node.bool("stops") == true, screen != nil {
+            CardButton(label: "Stop", icon: "stop.fill", tone: .plain, disabled: stopOffline) { stopAgent() }
+                .keyboardShortcut(".", modifiers: .command)
+                .help(stopOffline ? "Connect to stop the agent." : "Stop")
+                .fixedSize()
+        } else if let stop {
             SDUINodeView(node: stop)
                 .equatable()
                 .fixedSize()
         }
-        CardButton(label: sendLabel, icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        CardButton(label: sendLabel, icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || startBlock != nil || model.uploads > 0 || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             if case .send(let text) = model.handle(.send) { send(text) }
         }
         .fixedSize()
@@ -471,7 +549,38 @@ struct ComposerNodeView: View {
         }
     }
 
+    private var startBlock: String? {
+        guard screen?.model.ref.route == ScreenRoute.newSession else { return nil }
+        return node.string("blocked")
+    }
+
     private func send(_ text: String) {
+        if let startBlock {
+            dispatch.banner?.show(startBlock)
+            return
+        }
+        guard model.uploads == 0 else {
+            dispatch.banner?.show("Wait for the attachments to finish uploading.")
+            return
+        }
+        if let screen, let id = node.id {
+            var fields: [String: JSONValue] = ["text": .string(text)]
+            if !model.files.isEmpty { fields["attachments"] = .array(model.submittedFiles) }
+            if screen.model.ref.route == ScreenRoute.newSession {
+                fields["session"] = .string(CaptureThought(text: text, kind: .session).session)
+                fields["root"] = node.props["root"]
+                fields["agent"] = node.props["agent"]
+                for (key, value) in startOptions { fields[key] = .string(value) }
+            }
+            screen.model.set(id, .string(model.text))
+            if ["agents.session", ScreenRoute.newSession].contains(screen.model.ref.route) {
+                screen.model.send(node: id, action: "submit", value: .object(fields))
+            } else {
+                dispatch(node, .named("send", .object(fields)))
+            }
+            undoManager?.removeAllActions()
+            return
+        }
         let session = ComposerFocus.session(of: node.id)
         let drafts = drafts
         let id = node.id ?? ""
@@ -494,11 +603,9 @@ struct ComposerNodeView: View {
 
     private func pickFile() {
         guard let filePicker else { return }
-        let node = node
-        let dispatch = dispatch
         let focus = $focused
         filePicker.pick { path in
-            dispatch(node, .attachFile(path))
+            attach(path)
             focus.wrappedValue = true
         }
     }
@@ -520,11 +627,45 @@ struct ComposerNodeView: View {
         return model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .idle : .typed
     }
 
+    private func attach(_ path: String, done: @escaping @MainActor () -> Void = {}) {
+        guard let screen else {
+            dispatch(node, .attachFile(path)) { _ in done() }
+            return
+        }
+        guard let line = screen.client.line else {
+            dispatch.banner?.show("Connect to upload a file.")
+            done()
+            return
+        }
+        guard let id = node.id else { done(); return }
+        let editor = model
+        editor.uploads += 1
+        Task {
+            defer {
+                editor.uploads -= 1
+                done()
+            }
+            let url = URL(fileURLWithPath: path)
+            do {
+                let data = try await Task.detached {
+                    try Data(contentsOf: url, options: .mappedIfSafe)
+                }.value
+                let ref = try await Upload.send(data, on: line)
+                let image = ComposerPaste.imageExtensions.contains(url.pathExtension.lowercased())
+                let file = JSONValue.object(["name": .string(url.lastPathComponent), "ref": .string(ref),
+                                             "kind": .string(image ? "image" : "file")])
+                screen.model.attach(file, to: editor, node: id)
+            } catch {
+                dispatch.banner?.show("Could not attach \(url.lastPathComponent). \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func pasteImages(_ event: NSEvent) -> Bool {
         guard event.keyCode == 9, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
               node.attachKinds().contains("file"), let pasted = ComposerPaste.images(on: Clipboard.board) else { return false }
         for (index, path) in pasted.paths.enumerated() {
-            dispatch(node, .attachFile(path)) { _ in
+            attach(path) {
                 if index == pasted.paths.count - 1, let scratch = pasted.scratch { try? FileManager.default.removeItem(at: scratch) }
             }
         }
@@ -541,7 +682,7 @@ struct ComposerNodeView: View {
         switch model.handle(key, before: model.character(before: caret)) {
         case .send(let text): send(text)
         case .continueStep: dispatch(node, .named("send", .object(["text": .string("")])))
-        case .stop: dispatch(node, .named("stop", .null))
+        case .stop: stopAgent()
         case .attachFile: pickFile()
         case .handled: break
         case nil: return false

@@ -22,6 +22,7 @@ const (
 	TopicUIScreen         = "ui.screen"
 	TopicUINeeds          = "ui.needs"
 	TopicRemoteWatching   = "remote.watching"
+	TopicClientState      = "client.state"
 	TopicFolderAdded      = "workspace.folder.added"
 )
 

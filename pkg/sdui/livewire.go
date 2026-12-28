@@ -19,10 +19,12 @@ const (
 	liveRows = "rows"
 )
 
+// ScreenAt names one screen. The core sets Person, only for a route that the manifest marks perPerson.
 type ScreenAt struct {
 	Workspace string `json:"workspace"`
 	Route     string `json:"route"`
 	Params    Params `json:"params,omitempty"`
+	Person    string `json:"person,omitempty"`
 }
 
 type ViewOpen struct {

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ReportFile: Sendable, Equatable, Identifiable {
+public struct ReportFile: Codable, Sendable, Equatable, Identifiable {
     public let name: String
     public let data: Data
     public var checked: Bool
@@ -28,15 +28,13 @@ public enum ProblemReport {
     }
 
     @MainActor
-    public static func files(connection: ComputerConnection, queue: ActionQueue, device: DeviceIdentity, appVersion: String, screenshot: Data?) -> [ReportFile] {
+    public static func files(connection: ComputerConnection, device: DeviceIdentity, appVersion: String, screenshot: Data?) -> [ReportFile] {
         let computer = connection.computer
         let info = Info(app: appVersion, os: ProcessInfo.processInfo.operatingSystemVersionString, model: device.model, mac: Info.Mac(name: computer.name, colour: computer.colour, port: computer.port, state: connection.presence, version: connection.hello?.version))
-        let outbox = Outbox(items: queue.items.filter { $0.computer == computer.id }, notes: queue.notes(computer: computer.id))
         var files = [
             ReportFile(name: "phone/info.json", data: encode(info)),
             ReportFile(name: "phone/events.log", data: Data(connection.events.text.utf8)),
             ReportFile(name: "phone/connection.log", data: Data(connection.log.text.utf8)),
-            ReportFile(name: "phone/outbox.json", data: encode(outbox), checked: false, note: outboxNote),
         ]
         if let screenshot { files.append(ReportFile(name: screenshotName, data: screenshot)) }
         return files
@@ -65,15 +63,58 @@ public enum ProblemReport {
         let mac: Mac
     }
 
-    private struct Outbox: Encodable {
-        let items: [QueuedAction]
-        let notes: [QueueNote]
-    }
-
     private static func encode(_ value: some Encodable) -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return (try? encoder.encode(value)) ?? Data()
+    }
+}
+
+public struct ReportDraft: Codable, Equatable, Sendable {
+    public let id: String
+    public let text: String
+    public let files: [ReportFile]
+    public let mac: Bool
+
+    public init(text: String, files: [ReportFile], mac: Bool) {
+        id = UUID().uuidString
+        self.text = text
+        self.files = files
+        self.mac = mac
+    }
+}
+
+@MainActor
+public final class ReportDrafts {
+    private let folder: URL?
+    private var memory: [String: ReportDraft] = [:]
+    init(folder: URL?) { self.folder = folder }
+
+    private func url(_ id: String) -> URL? {
+        folder?.appendingPathComponent(Data(id.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") + ".json")
+    }
+
+    public func load(_ computer: String) throws -> ReportDraft? {
+        guard let file = url(computer) else { return memory[computer] }
+        do { return try JSONDecoder().decode(ReportDraft.self, from: Data(contentsOf: file)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
+    }
+
+    @discardableResult
+    public func save(_ draft: ReportDraft, for computer: String) throws -> ReportDraft {
+        if let prior = try load(computer), prior.text == draft.text, prior.files == draft.files, prior.mac == draft.mac { return prior }
+        guard let file = url(computer), let folder else { memory[computer] = draft; return draft }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(draft).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return draft
+    }
+
+    func clear(_ computer: String, matching id: String? = nil) throws {
+        if let id, try load(computer)?.id != id { return }
+        memory[computer] = nil
+        guard let file = url(computer) else { return }
+        do { try FileManager.default.removeItem(at: file) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile {}
     }
 }

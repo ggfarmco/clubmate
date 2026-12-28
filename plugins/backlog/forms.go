@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -9,20 +8,10 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentpick"
-	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/backlogapi"
 )
 
-func onTap(n sdui.Node, a sdui.Action) sdui.Node { return withOn(n, sdui.OnTap, a) }
-
-func withOn(n sdui.Node, event string, a sdui.Action) sdui.Node {
-	on := map[string]sdui.Action{event: a}
-	for name, other := range n.On {
-		on[name] = other
-	}
-	n.On = on
-	return n
-}
+func onTap(n sdui.Node, a sdui.Action) sdui.Node { return sdui.WithOn(n, sdui.OnTap, a) }
 
 func whenPointer(n sdui.Node) sdui.Node {
 	n.When = &sdui.When{Input: "pointer"}
@@ -53,14 +42,10 @@ func taskEvent(action, title string, t *Task, more map[string]any, seen ...strin
 }
 
 func offlineOf(action string) string {
-	switch action {
-	case actDelete, actOpenDoc, actOpenFile, actOpenSession, actOpenCard, actOpenMove, actDrop:
-		return sdui.OfflineRefuse
+	if action == actAdd || action == actNote {
+		return sdui.OfflineQueue
 	}
-	if strings.HasPrefix(action, askPrefix) || strings.HasPrefix(action, openPrefix) {
-		return sdui.OfflineRefuse
-	}
-	return sdui.OfflineQueue
+	return sdui.OfflineRefuse
 }
 
 func present(route string, t *Task) sdui.Action {
@@ -131,7 +116,7 @@ func wayForm(t *Task, w backlogapi.Way) sdui.Node {
 	if w.Send != nil {
 		draw = func() sdui.Node { return sendForm(t, *w.Send) }
 	}
-	return withOn(draw(), sdui.OnSubmit, taskEvent(wayActions[w.ID], shortLabel(w), t, nil, stateFields...))
+	return sdui.WithOn(draw(), sdui.OnSubmit, taskEvent(wayActions[w.ID], shortLabel(w), t, nil, stateFields...))
 }
 
 func confirmForm(t *Task, w backlogapi.Way) sdui.Node {
@@ -202,12 +187,12 @@ func newForm() sdui.Node {
 		sdui.HStack(sdui.MutedText("Status"), sdui.Select(fieldStatus, options(moveTargets, statusLabels), statusTodo)),
 		sdui.MutedText("Agents pick up Todo tasks; Idea and Not now wait for you."),
 		footer("new", "Add", sdui.VariantPrimary))
-	return withOn(sdui.WithNeedsAny(form, []string{fieldTitle}), sdui.OnSubmit, addEvent())
+	return sdui.WithOn(sdui.WithNeedsAny(form, []string{fieldTitle}), sdui.OnSubmit, addEvent())
 }
 
 func addEvent() sdui.Action {
 	a := sdui.Event(actAdd)
-	a.Offline, a.Title, a.Target = sdui.OfflineQueue, sdui.X("'Add “' + field('title') + '”'"), sdui.X("field('title')")
+	a.Offline, a.Title, a.Target = offlineOf(actAdd), sdui.X("'Add “' + field('title') + '”'"), sdui.X("field('title')")
 	return a
 }
 
@@ -220,7 +205,7 @@ func editForm(t *Task) sdui.Node {
 		sdui.HStack(sdui.MutedText("Status"), statusControl(t)),
 		footer("edit", "Save", sdui.VariantPrimary),
 	}
-	return withOn(sdui.Form("edit", rows...), sdui.OnSubmit, taskEvent(actSave, "Edit", t, nil, formFields...))
+	return sdui.WithOn(sdui.Form("edit", rows...), sdui.OnSubmit, taskEvent(actSave, "Edit", t, nil, formFields...))
 }
 
 func statusControl(t *Task) sdui.Node {
@@ -257,10 +242,10 @@ func allEntries() []sdui.MenuEntry {
 	}
 	var moves, order []sdui.MenuEntry
 	for _, s := range moveTargets {
-		moves = append(moves, sdui.MenuEntry{Action: actionFor(actStatus, s), Label: statusLabels[s], Change: changeOf(fieldStatus, s)})
+		moves = append(moves, sdui.MenuEntry{Action: actionFor(actStatus, s), Label: statusLabels[s]})
 	}
 	for _, p := range priorities {
-		order = append(order, sdui.MenuEntry{Action: actionFor(actPriority, p), Label: priorityNames[p], Change: changeOf(fieldPriority, p)})
+		order = append(order, sdui.MenuEntry{Action: actionFor(actPriority, p), Label: priorityNames[p]})
 	}
 	all := []sdui.MenuEntry{
 		{Action: actStart, Label: "Start agent", Key: "cmd+return", When: &sdui.When{Input: "pointer"}},
@@ -282,35 +267,11 @@ func allEntries() []sdui.MenuEntry {
 	for i := range all {
 		all[i].Swipe = swipes[all[i].Action]
 		all[i].Offline = offlineOf(all[i].Action)
-		if all[i].Action == actStart || all[i].Action == actDiscuss {
-			all[i].Offline = sdui.OfflineRefuse
-		}
 		for j := range all[i].Children {
-			all[i].Children[j].Offline = sdui.OfflineQueue
+			all[i].Children[j].Offline = sdui.OfflineRefuse
 		}
 	}
 	return all
-}
-
-func changeOf(field, value string) *sdui.Change {
-	names := map[string]map[string]string{fieldStatus: statusLabels, fieldPriority: priorityNames}[field]
-	return &sdui.Change{Field: field, Value: value, Label: automation.Capitalize(field), Names: names}
-}
-
-func rowLooks() map[string]map[string]sdui.Look {
-	looks := map[string]map[string]sdui.Look{fieldStatus: {}, fieldPriority: {}}
-	for status, icon := range statusIcons {
-		look := sdui.Look{Icon: icon, Word: statusLabels[status], Touch: statusLabels[status]}
-		if status == statusInProgress {
-			look.Tone = "accent"
-		}
-		looks[fieldStatus][status] = look
-	}
-	for _, priority := range priorities {
-		word, touch := priorityWords(priority)
-		looks[fieldPriority][priority] = sdui.Look{Word: word, Touch: touch}
-	}
-	return looks
 }
 
 func priorityWords(priority string) (string, string) {
@@ -318,10 +279,6 @@ func priorityWords(priority string) (string, string) {
 		return "", ""
 	}
 	return priorityNames[priority], strings.Fields(priorityText[priority])[0]
-}
-
-func valuesOf(t *Task) map[string]string {
-	return map[string]string{fieldStatus: t.Status, fieldPriority: cmp.Or(t.Priority, priorityNormal)}
 }
 
 func menuActions(t *Task, cur owner, boards bool) []string {

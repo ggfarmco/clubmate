@@ -134,7 +134,7 @@ func (a *app) settleBallot(ctx context.Context, ws, card string) error {
 		}
 		return cur, nil
 	}
-	_, err := a.settle(ctx, ws, card, pick, func(cur Request) Verdict {
+	_, err := a.settle(ctx, ws, card, "", pick, func(cur Request) Verdict {
 		return Verdict{Kind: kind, Notes: k.summary(), By: cur.To, At: a.now()}
 	})
 	if errors.Is(err, ErrNotAllowed) {

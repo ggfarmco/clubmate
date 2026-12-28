@@ -27,7 +27,7 @@ func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.N
 	}
 	id := kindGate + ":" + ref
 	_, q := pageQuery(ref)
-	want := cmp.Or(q.Get("card"), a.shownCard(ws, id))
+	want := q.Get("card")
 	if want == "" || want == picked.ID {
 		if picked.ID == "" {
 			return older
@@ -157,17 +157,13 @@ func (a *app) gateButtons(ws, id string, b Board, c Card, r Request, d agentsapi
 	case f.Kind == formAskRun && len(d.AskRuns) > 0:
 		return form(false, append(a.askRunHead(ws, b, c, f.Step), agentsapi.RunChoice(id+runsNode, d.AskRuns), send("askRun", "Ask", actionAskRun))...)
 	case f.Kind == formBack && len(d.BackSteps) > 0:
-		rows := a.returnRows(ws, id, b, c, r)
-		return form(true, append(rows, append(agentsapi.NoteField(notes(holderBack), f.Note), send("send", agentsapi.SendBack, actionSendBack))...)...)
+		rows := a.returnRows(ws, id, b, c, r, false)
+		return form(true, append(rows, append(agentsapi.NoteField(notes(holderBack), r.backNote(f)), send("send", agentsapi.SendBack, actionSendBack))...)...)
 	case f.Kind == formDiscuss:
 		p.Typing = true
 		return form(false, append(a.talkForm(ws, id, c, r, false).Rows(), send("discuss", agentsapi.LabelDiscuss, actionDiscuss))...)
 	}
-	mark := ""
-	if d.End != nil {
-		mark = d.End.Shown
-	}
-	yes := sdui.WithSending(button("/approve/"+r.ID, label, actionApprove+agentsapi.ApproveMark(mark, r.noteRev()), "a", sdui.VariantPrimary), "Approving…")
+	yes := sdui.WithSending(button("/approve/"+r.ID, label, actionApprove, "a", sdui.VariantPrimary), "Approving…")
 	out := a.approveAndTalk(ws, id, c, yes, sdui.WithShortcut)
 	if len(d.BackSteps) > 0 {
 		out = append(out, button("/backOpen", agentsapi.SendBack, actionBackOpen, "b", sdui.VariantSecondary))

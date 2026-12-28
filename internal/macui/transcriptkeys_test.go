@@ -32,8 +32,13 @@ func TestTranscriptBlockKeys(t *testing.T) {
 	in := start(t, "macui-transcript-keys", transcriptKeysScript)
 	in.focusPlugin("agents", "agents.sidebar")
 	sid := in.idleSession("Edit")
+	// The completed edit opens on its result page.
+	show := "page:" + sid + "/result/1/show"
+	in.eventually("the result offers the transcript", func() bool { return in.snapshot().main().has(show) })
+	in.pointer("click", show)
+	in.eventually("the transcript opens", func() bool { return in.snapshot().main().list(sid) != nil })
 	group, edit := sid+"/tool/r1/actions", sid+"/tool/e1"
-	in.pointer("click", sid+"/composer/0")
+	in.pointer("click", sid+"/composer")
 	in.focusIn(sid)
 	in.stepOut("opt+cmd+up")
 	in.mode("READ")

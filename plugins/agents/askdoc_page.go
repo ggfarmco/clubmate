@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -36,11 +35,8 @@ const (
 	askOpenRecord = "record"
 	askPromptNode = "prompt"
 
-	askBackLabel    = "Back to the session"
 	askSendWord     = "Send answers"
-	askCrumbLeaf    = "Ask doc"
 	askToggleKey    = "opt+q"
-	askBackKey      = "cmd+["
 	askDocIcon      = "doc.text"
 	askAskingIcon   = "questionmark.bubble"
 	askPromptIcon   = "text.quote"
@@ -112,18 +108,27 @@ func (a *app) askPageDead(workspace, id string) bool {
 }
 
 func (a *app) askPage(ctx context.Context, workspace, id string, infos []sessionInfo) sdui.Node {
-	doc, d, err := a.askDocument(ctx, workspace, id, infos)
+	return a.askPageAt(ctx, workspace, id, infos, a.askFocusOf(workspace, id))
+}
+func (a *app) askPageAt(ctx context.Context, workspace, id string, infos []sessionInfo, focus askFocusAt) sdui.Node {
+	doc, d, err := a.askDocument(ctx, workspace, id, infos, true)
+	if err == nil && focus.block != "" {
+		doc.Props["anchor"], doc.Props["anchorRev"] = focus.block, focus.rev
+	}
 	if err != nil {
 		return sdui.Empty(err.Error())
 	}
 	s := a.session(askOwner(id))
-	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
-	crumb := strings.Join([]string{"Agents", cmp.Or(texts.FirstLine(s.snapshot().Title), "New session"), leaf}, " / ")
-	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey), askToggleKey)
-	return sdui.VStack(sdui.HStack(back, sdui.MutedText(crumb), sdui.Spacer()), doc)
+	back := sdui.HeaderBack{ID: backNode, Label: cmp.Or(texts.FirstLine(s.snapshot().Title), newSessionLabel), Action: actBack}
+	state, _ := doc.Props["ask"].(string)
+	header, err := agentsapi.AskDocHeader(id, back, []byte(state), askWhich(d, askMany(s.askAll()))...)
+	if err != nil {
+		return sdui.Empty(err.Error())
+	}
+	return sdui.VStack(header, doc)
 }
 
-func (a *app) askDocument(ctx context.Context, workspace, id string, infos []sessionInfo) (sdui.Node, *askDocState, error) {
+func (a *app) askDocument(ctx context.Context, workspace, id string, infos []sessionInfo, bar bool) (sdui.Node, *askDocState, error) {
 	sid, request, ok := parseAskNode(id)
 	s := a.session(sid)
 	if !ok || s == nil {
@@ -136,12 +141,12 @@ func (a *app) askDocument(ctx context.Context, workspace, id string, infos []ses
 	state := a.askStateOf(ctx, s, d, infos)
 	ui := s.askUIView()
 	state.Toast, _ = ui.notice(d.Request)
+	state.Bar = bar
 	raw, err := json.Marshal(state)
 	if err != nil {
 		return sdui.Node{}, nil, err
 	}
-	focus := a.askFocusOf(workspace, id)
-	return sdui.Document(id, sdui.DocumentProps{HTML: d.Doc.Body, Path: cmp.Or(d.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(raw), Action: actAsk, Anchor: focus.block, AnchorRev: focus.rev}), d, nil
+	return sdui.Document(id, sdui.DocumentProps{HTML: d.Doc.Body, Path: cmp.Or(d.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(raw), Action: actAsk}), d, nil
 }
 
 func (a *app) askPageEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
@@ -189,6 +194,13 @@ func fileInside(wt, path string) (string, error) {
 }
 
 func (a *app) openAskPage(ctx context.Context, workspace, sid, request, focus string) error {
+	params := sdui.Params{paramSession: sid, "doc": request}
+	if focus != "" {
+		params["anchor"] = focus
+	}
+	if goesTo(ctx, routeAskDoc, params) {
+		return nil
+	}
 	p := a.workspaceState(workspace)
 	a.uiMu.Lock()
 	rev := p.askFocus.rev
@@ -256,7 +268,7 @@ func (a *app) askOpAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		return a.openAskPage(ctx, ev.WorkspaceID, sid, copyID, "")
 	}
-	if err := a.askDispatch(ctx, s, request, askdoc.Event{Op: op}); err != nil {
+	if err := a.askDispatch(ctx, s, request, askdoc.Event{Op: op, Key: ev.RequestID, Device: ev.By.Device}); err != nil {
 		return err
 	}
 	switch op {
@@ -282,7 +294,11 @@ func askOpNode(sid, request, op string) string {
 }
 
 func (a *app) askComposerSend(ctx context.Context, workspace string, s *session, request string) error {
-	err := a.askSend(s, request)
+	return a.submitDocument(ctx, workspace, s, request, "")
+}
+
+func (a *app) submitDocument(ctx context.Context, workspace string, s *session, request, key string) error {
+	err := a.holdAnswers(s, request, key)
 	if !errors.Is(err, errAskOpen) {
 		return err
 	}
@@ -485,21 +501,6 @@ func askComposerProps(p *sdui.ComposerProps, c *askComposerView) {
 	}
 }
 
-func (a *app) askLeftLoad(ctx context.Context, p *workspaceUI, workspace string) error {
-	if p.askLeftSet {
-		return nil
-	}
-	var stored map[string]string
-	if _, err := a.host.StorageGet(ctx, askLeftKey+workspace, &stored); err != nil {
-		return err
-	}
-	if stored == nil {
-		stored = map[string]string{}
-	}
-	p.askLeft, p.askLeftSet = stored, true
-	return nil
-}
-
 func (a *app) askWaits(workspace, id string) bool {
 	sid, request, ok := parseAskNode(id)
 	if !ok || a.askPageDead(workspace, id) {
@@ -509,46 +510,109 @@ func (a *app) askWaits(workspace, id string) bool {
 	return err == nil && d.Waits()
 }
 
-func (a *app) resumeAskPage(ctx context.Context, workspace, sid string) (string, error) {
-	p := a.workspaceState(workspace)
-	p.askLeftMu.Lock()
-	defer p.askLeftMu.Unlock()
-	if err := a.askLeftLoad(ctx, p, workspace); err != nil {
-		return sid, err
-	}
-	a.uiMu.Lock()
-	restored, old := p.restored, p.selected
-	a.uiMu.Unlock()
-	if !restored {
-		if _, err := a.saved().Get(ctx, selectedKey+workspace, &old); err != nil {
-			return sid, err
+type documentRoutes struct{ a *app }
+
+func (d documentRoutes) add(h *pluginsdk.Host) {
+	h.Route(routeAskDoc, d.document)
+	for _, route := range []string{routeSession, routeAside, routeBeside} {
+		fn := d.a.chatRoutes.pressed(d.submit)
+		if route != routeSession {
+			fn = d.columnAction(fn)
 		}
+		h.On(route, actAskSend, fn)
 	}
-	before := maps.Clone(p.askLeft)
-	if owner, _, ok := parseAskNode(old); ok && sid != old && askOwner(sid) != owner {
-		p.askLeft[owner] = old
-	} else if ok && sid == owner {
-		delete(p.askLeft, owner)
+	for _, op := range []string{actAsk, askdoc.OpComment, askdoc.OpNote, actOpenDoc, actBack} {
+		h.On(routeAskDoc, op, d.a.chatRoutes.pressed(d.press))
 	}
-	for owner, page := range p.askLeft {
-		if !a.askWaits(workspace, page) {
-			delete(p.askLeft, owner)
+	h.Route(routeMaterials, d.materials)
+	h.On(routeMaterials, "material", d.a.chatRoutes.pressed(d.openMaterial))
+	d.addColumns(h)
+}
+
+func (d documentRoutes) submit(ctx context.Context, e chatAct) (sdui.Result, error) {
+	if !composerOwner(e.By, e.IsOwner()) {
+		return sdui.Result{}, errAskUser
+	}
+	sid, doc, ok := parseAskOpen(e.NodeID)
+	if !ok || sid != e.Params[paramSession] || e.RequestID == "" {
+		return sdui.Result{}, errAskNoDoc
+	}
+	return sdui.Result{}, d.a.submitDocument(ctx, e.WorkspaceID, e.s, doc, e.RequestID)
+}
+
+func (d documentRoutes) document(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	s, err := d.a.chatRoutes.find(ctx, r.WorkspaceID, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	doc := r.Params["doc"]
+	if _, err = s.askSnapshot(doc); err != nil {
+		return sdui.Screen{}, pluginsdk.ErrGone
+	}
+	id := askNodeID(r.Params[paramSession], doc)
+	tree := d.a.askPageAt(ctx, r.WorkspaceID, id, nil, askFocusAt{block: r.Params["anchor"], rev: 1})
+	tree = onEach(tree, func(n sdui.Node) sdui.Node {
+		if n.ID == id && n.Type == "document" {
+			n = agentsapi.AskDocument(n)
+			n = onEvent(n, sdui.OnSelect, sdui.Event(actOpenDoc))
 		}
+		return n
+	})
+	return sdui.Screen{Tree: tree}, nil
+}
+
+func (d documentRoutes) press(ctx context.Context, e chatAct) (sdui.Result, error) {
+	if !composerOwner(e.By, e.IsOwner()) {
+		return sdui.Result{}, errAskUser
 	}
-	resume := ""
-	if !pageID(sid) {
-		resume = p.askLeft[sid]
+	sid, doc := e.Params[paramSession], e.Params["doc"]
+	if e.Action == actBack {
+		return sdui.Result{Nav: &sdui.Nav{Pop: true}}, nil
 	}
-	if resume != "" {
-		a.uiMu.Lock()
-		p.back = sid
-		a.uiMu.Unlock()
+	if e.NodeID != askNodeID(sid, doc) {
+		return sdui.Result{}, errAskNoDoc
 	}
-	if maps.Equal(before, p.askLeft) {
-		return cmp.Or(resume, sid), nil
+	if e.Action == actOpenDoc {
+		return d.a.chatRoutes.openDoc(ctx, e)
 	}
-	if err := a.host.StorageSet(ctx, askLeftKey+workspace, p.askLeft); err != nil {
-		return sid, err
+	var value askEventText
+	if err := decode(e.Value, &value); err != nil {
+		return sdui.Result{}, err
 	}
-	return cmp.Or(resume, sid), nil
+	ev := askdoc.Event(value)
+	action := agentsapi.AskAction(ev.Op)
+	if e.Action != action || e.RequestID == "" {
+		return sdui.Result{}, askdoc.ErrOp
+	}
+	ev.Key, ev.Device = e.RequestID, e.By.Device
+	switch ev.Op {
+	case askdoc.OpBack:
+		return sdui.Result{Nav: &sdui.Nav{Pop: true}}, nil
+	case askdoc.OpOpenFile:
+		snap, err := e.s.askSnapshot(doc)
+		if err != nil {
+			return sdui.Result{}, err
+		}
+		file, err := excerptFile(snap, ev.X)
+		return sdui.Result{Value: file}, err
+	}
+	res, err := d.a.askHandle(ctx, e.WorkspaceID, sid, doc, ev)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	if err = d.a.host.Invalidate(ctx, e.WorkspaceID, routeAskDoc, nil); err != nil {
+		return sdui.Result{}, err
+	}
+	if res.Request != "" {
+		goesToPage(ctx, askNodeID(sid, res.Request))
+	}
+	switch ev.Op {
+	case askdoc.OpSend, askdoc.OpSendNow, askdoc.OpReject, askdoc.OpCancelChange, askdoc.OpDismiss:
+		d.a.flowNeedsMoved(e.WorkspaceID)
+	}
+	switch ev.Op {
+	case askdoc.OpSend, askdoc.OpReject, askdoc.OpCancelChange:
+		return sdui.Result{Nav: &sdui.Nav{Pop: true}}, nil
+	}
+	return sdui.Result{}, nil
 }

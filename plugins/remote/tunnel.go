@@ -786,12 +786,17 @@ type liveReader struct {
 	r    io.Reader
 	live *time.Timer
 	d    time.Duration
+	// heard is told of each read that brought something.
+	heard func()
 }
 
 func (l *liveReader) Read(p []byte) (int, error) {
 	n, err := l.r.Read(p)
 	if n > 0 {
 		l.live.Reset(l.d)
+		if l.heard != nil {
+			l.heard()
+		}
 	}
 	return n, err
 }

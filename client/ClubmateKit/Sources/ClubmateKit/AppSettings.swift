@@ -11,15 +11,6 @@ public enum SidebarSide: String, Sendable, CaseIterable {
 public enum CodeSection {
     public static let id = "editor-nvim"
     public static let reviewSlot = "editor-nvim.review"
-    public static let narrowBelow: Double = 900
-
-    public static func reviewLayout(width: Double) -> String {
-        width > 0 && width < narrowBelow ? "inline" : "split"
-    }
-
-    public static func reviewsStarted(_ change: JSONValue) -> Bool {
-        change["id"]?.stringValue == "editors" && change["running"]?.boolValue == true
-    }
 }
 
 public enum SectionSidebar {
@@ -61,7 +52,6 @@ public enum SidebarDrawer {
 
 public enum FactorySection {
     public static let id = "factory"
-    public static let newCardActivity = "factory:page/idea"
     public static let readingMin: Double = 560
     public static let readingMax: Double = 720
     public static let asideMin: Double = 212
@@ -76,6 +66,11 @@ public enum FactorySection {
     public static func sideWidth(main: Double, gap: Double, saved: Double?) -> Double? {
         let room = main - gap - readingMin
         return room < ChatColumn.defaultWidth ? nil : ChatColumn.width(saved: saved, limit: room)
+    }
+
+    /// The form of a new card, for the board on screen.
+    public static func newCard(on activity: String?) -> String {
+        "factory:page/idea" + (activity.flatMap(PageAddress.route(of:))?.params["board"].map { ":" + $0 } ?? "")
     }
 }
 

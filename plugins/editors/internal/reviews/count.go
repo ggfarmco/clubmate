@@ -103,24 +103,38 @@ func (s *Service) FSChanged(ev pluginsdk.FSChange) {
 	}
 }
 
-func (s *Service) Screen(workspace string, onScreen []string) {
-	s.mu.Lock()
-	was, sessions := sessionsOf(s.onScreen[workspace]), sessionsOf(onScreen)
-	s.onScreen[workspace] = onScreen
-	s.mu.Unlock()
-	if slices.Equal(was, sessions) {
+// look asks the clients what they show, and counts the files of the reviews whose session a window has just opened.
+func (s *Service) look(ctx context.Context) {
+	if len(s.records.list()) == 0 {
 		return
 	}
-	for _, rec := range s.countedOf(workspace) {
-		if !slices.Contains(was, rec.Opener) && !slices.Contains(was, rec.Recipient) {
-			s.countLater(rec.ID)
+	ctx, cancel := context.WithTimeout(ctx, storeWait)
+	defer cancel()
+	now, err := s.ports.Host.ClientScreens(ctx, "")
+	if err != nil {
+		logError("read what the clients show", err)
+		return
+	}
+	s.mu.Lock()
+	was := s.onScreen
+	s.onScreen = now
+	s.mu.Unlock()
+	for _, ws := range workspacesOf(now) {
+		before, sessions := sessionsOf(was, ws), sessionsOf(now, ws)
+		if slices.Equal(before, sessions) {
+			continue
+		}
+		for _, rec := range s.countedOf(ws) {
+			if !slices.Contains(before, rec.Opener) && !slices.Contains(before, rec.Recipient) {
+				s.countLater(rec.ID)
+			}
 		}
 	}
 }
 
 func (s *Service) countedOf(workspace string) []Record {
 	s.mu.Lock()
-	sessions := sessionsOf(s.onScreen[workspace])
+	sessions := sessionsOf(s.onScreen, workspace)
 	s.mu.Unlock()
 	all := slices.DeleteFunc(s.records.list(), func(r standing) bool { return r.rec.Workspace != workspace || r.inTool() })
 	return counted(all, sessions)
@@ -197,14 +211,24 @@ func (s *Service) marksOf(rec Record) marks {
 	return marks{count: rec.Count, comments: comments}
 }
 
-func sessionsOf(onScreen []string) []string {
+func sessionsOf(screens []contract.ClientScreen, workspace string) []string {
 	var out []string
-	for _, id := range onScreen {
-		if session, ok := strings.CutPrefix(id, contract.ScreenSession); ok {
-			out = append(out, session)
+	for _, at := range screens {
+		if at.Workspace == workspace && at.Route == routeSession {
+			out = append(out, at.Params[paramSession])
 		}
 	}
-	return out
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func workspacesOf(screens []contract.ClientScreen) []string {
+	var out []string
+	for _, at := range screens {
+		out = append(out, at.Workspace)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func worktrees(records []Record) []string {

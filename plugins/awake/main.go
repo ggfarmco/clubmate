@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +22,6 @@ import (
 
 const (
 	changedTopic = "awake.changed"
-	settingsSlot = "awake.settings"
 	holdPrefix   = "ah"
 	tickEvery    = 5 * time.Second
 	reseedEvery  = time.Minute
@@ -40,7 +38,7 @@ type host interface {
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
 	ListWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error)
 }
@@ -95,15 +93,13 @@ func main() {
 			return a.command(ctx, cmd)
 		},
 		BusEvent: func(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) { a.busEvent(ctx, ev) },
-		UIEvent: func(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-			return a.uiEvent(ctx, ev)
-		},
 		Shutdown: func(context.Context, *pluginsdk.Host) { a.shutdown() },
 	})
 }
 
 func (a *awake) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.h = h
+	a.addRoutes(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -429,49 +425,6 @@ func (a *awake) seed(ctx context.Context, workspace string) bool {
 	return a.k.started
 }
 
-func (a *awake) uiEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	if ev.Slot != settingsSlot {
-		return nil, fmt.Errorf("unknown slot %q", ev.Slot)
-	}
-	switch ev.Action {
-	case "choice":
-		var mode string
-		if err := json.Unmarshal(ev.Value, &mode); err != nil {
-			return nil, fmt.Errorf("choice: %w", err)
-		}
-		hours := 0
-		if mode == modeHours {
-			a.mu.Lock()
-			hours = a.k.lastHours()
-			a.mu.Unlock()
-		}
-		return a.choose(ctx, mode, hours)
-	case "hours":
-		var n json.Number
-		if err := json.Unmarshal(ev.Value, &n); err != nil {
-			return nil, fmt.Errorf("hours: %w", err)
-		}
-		hours, err := strconv.Atoi(n.String())
-		if err != nil {
-			return nil, fmt.Errorf("hours: %w", err)
-		}
-		return a.choose(ctx, modeHours, hours)
-	case actionBattery, actionDisplay, actionLid:
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return nil, fmt.Errorf("%s: %w", ev.Action, err)
-		}
-		switch ev.Action {
-		case actionBattery:
-			return a.setSettings(ctx, settingsArgs{Battery: &on}), nil
-		case actionDisplay:
-			return a.setSettings(ctx, settingsArgs{Display: &on}), nil
-		}
-		return a.setSettings(ctx, settingsArgs{Lid: &on}), nil
-	}
-	return nil, fmt.Errorf("unknown action %q", ev.Action)
-}
-
 func (a *awake) changed(ctx context.Context) stateView {
 	a.pubMu.Lock()
 	defer a.pubMu.Unlock()
@@ -495,7 +448,7 @@ func (a *awake) changed(ctx context.Context) stateView {
 	}
 	_, err := a.h.Publish(ctx, changedTopic, v)
 	logError("publish "+changedTopic, err)
-	logError("render settings", a.render(ctx, v))
+	logError("draw the settings", a.h.Invalidate(ctx, "", routeSettings, nil))
 	return v
 }
 

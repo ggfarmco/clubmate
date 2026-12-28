@@ -72,7 +72,7 @@ struct PaneStateView: View {
 }
 
 struct TerminalPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let id: String
     let slot: String
 

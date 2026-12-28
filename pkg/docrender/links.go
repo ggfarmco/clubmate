@@ -39,6 +39,9 @@ func (s *state) href(dest string) (string, bool) {
 	if !s.opts.IsDoc(abs) {
 		return "clubmate-file:" + abs, true
 	}
+	if s.opts.Linked != nil {
+		s.opts.Linked(abs)
+	}
 	if u.Fragment != "" {
 		return "clubmate-doc:" + abs + "#" + u.Fragment, true
 	}

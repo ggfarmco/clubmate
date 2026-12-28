@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorroot"
 )
@@ -101,20 +100,6 @@ func (o *Host[C, X]) WorkspaceUpdated(ctx context.Context, h *pluginsdk.Host, p 
 	o.redraw(ctx, h, p.ID)
 }
 
-func (o *Host[C, X]) screenChanged(ctx context.Context, h *pluginsdk.Host, screen contract.UIScreen) {
-	o.mu.Lock()
-	o.roots.Scratch(screen.Workspace, screen.ScratchRoot)
-	_, tracked := o.roots.Current(screen.Workspace)
-	p := o.roots.Workspace(screen.Workspace)
-	o.mu.Unlock()
-	if !tracked {
-		return
-	}
-	if _, err := o.follow(ctx, h, p); err != nil {
-		logError(h, contract.TopicUIScreen, err)
-	}
-}
-
 func (o *Host[C, X]) follow(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace) (string, error) {
 	if err := o.seed(ctx, h, p.ID); err != nil {
 		logError(h, "screen "+p.ID, err)
@@ -140,13 +125,9 @@ func (o *Host[C, X]) seed(ctx context.Context, h *pluginsdk.Host, workspaceID st
 	if seeded || o.IsDeleted(workspaceID) {
 		return nil
 	}
-	screen, err := h.UIScreen(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.roots.Seed(workspaceID, screen.ScratchRoot)
+	o.roots.Seed(workspaceID, "")
 	return nil
 }
 

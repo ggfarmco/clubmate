@@ -100,7 +100,7 @@ func (o *Host[C, X]) Init(ctx context.Context, h *pluginsdk.Host, from int64) er
 	if err != nil {
 		return err
 	}
-	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicUIScreen, contract.TopicSessionExited, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted} {
+	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicSessionExited, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted} {
 		if _, err := h.Subscribe(ctx, pattern, from); err != nil {
 			return err
 		}
@@ -137,13 +137,6 @@ func (o *Host[C, X]) BusEvent(ctx context.Context, h *pluginsdk.Host, ev plugins
 			return true
 		}
 		go o.trackLogged(ctx, h, opened.Workspace)
-	case contract.TopicUIScreen:
-		var screen contract.UIScreen
-		if err := json.Unmarshal(ev.Payload, &screen); err != nil {
-			logError(h, ev.Topic, err)
-			return true
-		}
-		o.screenChanged(ctx, h, screen)
 	case contract.TopicSessionExited:
 		var exited contract.SessionExited
 		if err := json.Unmarshal(ev.Payload, &exited); err != nil {

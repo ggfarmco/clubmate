@@ -28,9 +28,6 @@ struct MorePlugin: CompanionPluginUI {
         switch destination {
         case .macDetails(let computer):
             return AnyView(MacDetailsView(computerID: computer))
-        case .section(let id, let item) where id != InboxPluginInfo.id:
-            guard context.connection.state != .unauthorized, let workspace = context.shownWorkspace else { return makeEmptyDetail(context: context) }
-            return AnyView(SectionScreen(connection: context.connection, workspace: workspace.id, section: id, item: item).id("\(workspace.id)/\(id)/\(item ?? "")"))
         default:
             return nil
         }
@@ -64,8 +61,6 @@ struct MoreListView: View {
 private struct MoreSectionsList: View {
     let context: PluginContext
     @State private var ui: WorkspaceUI
-    @State private var owner = UUID()
-    @State private var queueFailure: String?
     @State private var now = Date.now
     @Environment(ClientHost.self) private var host
 
@@ -77,7 +72,7 @@ private struct MoreSectionsList: View {
     var body: some View {
         let sections = PhoneSections.more(ui.sections, tabs: context.navigation.tabs(context.model))
         List(selection: context.navigation.listSelection(.more)) {
-            QueueSection(now: now, failure: $queueFailure)
+            QueueSection(now: now)
             OfflineRow(connection: context.connection)
             BeforeUpdateRow()
             Section {
@@ -96,7 +91,6 @@ private struct MoreSectionsList: View {
             ThisMacSection(context: context)
         }
         .columnList()
-        .actionFailure($queueFailure)
         .task(id: host.outbox?.actions.map(\.id)) {
             now = .now
             try? await Task.sleep(for: .seconds(1.1))
@@ -111,7 +105,6 @@ private struct MoreSectionsList: View {
                 ContentUnavailableView("Nothing Else Here", systemImage: "ellipsis.circle", description: Text("Plugins with their own screens on the Mac show here."))
             }
         }
-        .modifier(TabShownWatch(ui: ui, slots: [], owner: owner))
     }
 }
 
@@ -121,7 +114,7 @@ private struct ThisMacSection: View {
 
     private var subtitle: Text {
         let computer = context.connection.computer.id
-        let word = host.status(context.connection).presence
+        let word = context.connection.link.presence
         let presence = Text(word.prefix(1).uppercased() + word.dropFirst())
         guard let line = context.model.claudeAccounts.line(for: computer, now: .now) else { return presence }
         return presence + Text(" · usage ") + line.styled

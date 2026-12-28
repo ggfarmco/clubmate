@@ -228,3 +228,222 @@ public final class StopHint {
 
     private static let key = "stopHintShows"
 }
+
+extension AgentsKeys {
+    static func cycle(_ ids: [String], from id: String?, by delta: Int) -> String? {
+        guard !ids.isEmpty, delta != 0 else { return nil }
+        guard let id, let index = ids.firstIndex(of: id) else { return delta < 0 ? ids.last : ids.first }
+        return ids[(index + delta % ids.count + ids.count) % ids.count]
+    }
+
+    static func visible(_ items: [SDUITreeItem]) -> [SDUITreeItem] {
+        items.flatMap { [$0] + visible($0.shownChildren) }
+    }
+}
+
+extension WindowShell {
+    /// Menu commands, the palette and the tree use the same local selection.
+    @discardableResult
+    public func navigateAgents(_ command: CommandInvocation) -> Bool {
+        let agents = AgentsSection.id
+        let shown = screens.shown[agents] ?? routed?.first(of: agents)
+        let current = chatHoldsKeys ? columnSession : shown.flatMap(ActivityID.sessionID(of:))
+        let by = command.args["by"]?.numberValue.flatMap(Int.init(exactly:)) ?? 1
+        switch command.id {
+        case "agents.graph-start": openMoved?(.settings(.graphs, row: nil), false)
+        case "agents.gates-open": openMoved?(.settings(.gates, row: nil), false)
+        case AgentsSection.awayCommand: show(AgentsSection.awayActivity)
+        case "agents.times-open":
+            var params: [String: String] = [:]
+            params["session"] = command.args["session"]?.stringValue
+            if let turn = command.args["turn"]?.numberValue.flatMap(Int.init(exactly:)) { params["turn"] = String(turn) }
+            if let page = PageAddress.activity(of: PageRoute("agents.times.page", params)) { show(page) }
+        case AgentsSection.decideCommand: decide()
+        case AgentsSection.openToggleCommand:
+            let page = "agents:page/open"
+            if activity == page {
+                if let last = recents.items.first(where: { $0.activity.hasPrefix(ActivityID.sessionPrefix) }) {
+                    show(last.activity)
+                } else { change(ScreenRules.gone(screens, page)) }
+            } else { show(page) }
+        case AgentsSection.lastCommand:
+            if let last = recents.items.first(where: { $0.activity != shown && $0.activity.hasPrefix(ActivityID.sessionPrefix) }) {
+                show(last.activity)
+            } else { onNote?("No previous session") }
+        case AgentsSection.needsCommand:
+            let rows = waitingRows?() ?? []
+            let here = rows.first { row in
+                let session = row.row.session
+                return session.id == current || (current != nil && session.talk?.session == current)
+                    || row.row.target?.activity == activity && activity != nil
+                    || activity == "agents:page/run:" + session.id
+            }
+            guard let next = AgentsKeys.cycle(rows.map(\.id), from: here?.id, by: by),
+                  let row = rows.first(where: { $0.id == next }) else {
+                onNote?("Nothing needs you")
+                return true
+            }
+            if let talk = row.row.session.talk, !talk.session.isEmpty { showNeed(talk.session) }
+            else if let page = row.row.target { showPage(page) }
+            else {
+                let id = row.row.session.id
+                switch HubReveal(session: id, owner: nil) {
+                case .session(let id): showNeed(id)
+                case .page(let page): showPage(page)
+                case .secrets: openPluginSettings?("secrets")
+                default: break
+                }
+            }
+        case AgentsSection.stepCommand, AgentsSection.jumpCommand:
+            let list = AgentsSection.tree(slot(AgentsSection.sidebarSlot)?.tree)
+            let rows = AgentsKeys.visible(list?.treeItems() ?? [])
+            if command.id == AgentsSection.jumpCommand {
+                guard let number = command.args["n"]?.numberValue.flatMap(Int.init(exactly:)),
+                      let row = rows.first(where: { $0.number == number }) else { return true }
+                if let activity = row.item.activity { show(activity) } else { showAgentsRow(row.target) }
+            } else if let id = AgentsKeys.cycle(rows.map(\.id).filter(AgentsSection.isSession), from: current, by: by) {
+                showSession(id)
+            }
+        default: return false
+        }
+        return true
+    }
+}
+
+extension OpenAnswers {
+    public func target(_ row: Row, key: String, option: Int = 0) -> JSONValue {
+        let all = ["l", "b", "shift+delete"].contains(key)
+        let items: [String]
+        if all {
+            items = rows.filter { $0.session == row.session }.flatMap(\.items)
+        } else if row.field.hasSuffix("/next") {
+            items = row.items.indices.contains(option) ? [row.items[option]] : []
+        } else {
+            // A decision has one item ID regardless of which answer is selected.
+            items = row.items
+        }
+        return .object(["session": .string(row.session), "items": .array(items.map(JSONValue.string)), "key": .string(key)])
+    }
+}
+
+public struct AgentSearch: Equatable {
+    public var query = ""
+    public var results: [JSONValue]?
+    public init() {}
+
+    public static func request(_ query: String) -> JSONValue { .object(["query": .string(query)]) }
+
+    public func resultsTree() -> SDUINode? {
+        guard let results else { return nil }
+        let items = results.compactMap { result -> JSONValue? in
+            guard let session = result["session"]?.stringValue, !session.isEmpty else { return nil }
+            let title = result["title"]?.stringValue ?? ""
+            let hit = result["hits"]?.arrayValue?.first?["snippet"] ?? result["worktree"] ?? .string("")
+            return .object(["id": .string(session), "label": .string(title.isEmpty ? "New session" : title), "detail": hit])
+        }
+        if items.isEmpty { return SDUINode(type: "text", props: ["text": .string("No matching sessions")]) }
+        return SDUINode(type: "tree", id: "searchResults", props: ["items": .array(items)])
+    }
+}
+
+/// A selection belongs to the reviewed plan. Never carry it to a new snapshot.
+public struct ImpactSelection {
+    public static let routes = ["agents.folders", "agents.cleanup", "agents.repos", "agents.archive"]
+    private let seen: String
+    private var values: [String: JSONValue] = [:]
+    private let cleanup: [String: JSONValue]
+
+    public init?(_ tree: SDUINode) {
+        guard let page = tree.children.first, let seen = page.string("seen"), !seen.isEmpty else { return nil }
+        self.seen = seen
+        var rows: [String: JSONValue] = [:]
+        for row in page.props["plan"]?["rows"]?.arrayValue ?? [] {
+            if let path = row["path"]?.stringValue { rows[path] = row }
+        }
+        cleanup = rows
+    }
+
+    private func path(_ node: SDUINode) -> String? {
+        guard let id = node.id, node.bool("disabled") != true, node.type == "toggle",
+              let marker = id.range(of: node.string("action") == "archiveFolder" ? "/folder/" : "/tick/") else { return nil }
+        return String(id[marker.upperBound...])
+    }
+
+    private func boxes(_ node: SDUINode) -> [SDUINode] {
+        if path(node) != nil { return [node] }
+        return node.children.flatMap(boxes)
+    }
+
+    private func members(_ group: SDUINode, in tree: SDUINode) -> [SDUINode] {
+        let all = boxes(tree)
+        if group.string("action") == "addReposAll" { return all }
+        guard let id = group.id?.components(separatedBy: "/group/").last else { return [] }
+        return all.filter { box in
+            guard let row = path(box).flatMap({ cleanup[$0] }) else { return false }
+            return row["group"]?.stringValue == id && (row["closes"]?.arrayValue ?? []).isEmpty
+        }
+    }
+
+    public mutating func change(_ node: SDUINode, to value: JSONValue, in tree: SDUINode) {
+        guard let id = node.id, node.bool("disabled") != true else { return }
+        if ["cleanupGroup", "addReposAll"].contains(node.string("action") ?? "") {
+            for box in members(node, in: draw(tree)) {
+                if let key = box.id { values[key] = value }
+            }
+        } else { values[id] = value }
+    }
+
+    public func matches(_ tree: SDUINode) -> Bool { tree.children.first?.string("seen") == seen }
+
+    public func draw(_ tree: SDUINode) -> SDUINode {
+        guard matches(tree) else { return tree }
+        var filter = "", folder = ""
+        for (id, value) in values {
+            if id.hasSuffix("/filter") { filter = value.stringValue ?? "" }
+            if id.hasSuffix("/folder") { folder = value.stringValue ?? "" }
+        }
+        func lay(_ node: SDUINode) -> SDUINode? {
+            var n = node
+            if let id = n.id, let value = values[id] { n.props["value"] = value }
+            if let box = n.children.first, let path = path(box) {
+                let row = cleanup[path]
+                if !folder.isEmpty, row?["repo"]?.stringValue != folder { return nil }
+                let words = [path, box.string("label"), row?["branch"]?.stringValue, row?["task"]?.stringValue].compactMap { $0 }
+                if !filter.isEmpty, !words.joined(separator: " ").localizedCaseInsensitiveContains(filter) { return nil }
+            }
+            n.children = n.children.compactMap(lay)
+            return n
+        }
+        let visible = lay(tree) ?? tree
+        let count = boxes(visible).filter { $0.bool("value") == true }.count
+        func mark(_ node: SDUINode) -> SDUINode {
+            var n = node
+            switch node.string("action") {
+            case "cleanupGroup", "addReposAll":
+                let group = members(node, in: visible)
+                n.props["value"] = .bool(!group.isEmpty && group.allSatisfy { $0.bool("value") == true })
+            case "cleanupConfirm", "addReposConfirm": n.props["disabled"] = .bool(count == 0)
+                if let label = node.string("label"), let digits = label.range(of: #"[0-9]+"#, options: .regularExpression) {
+                    n.props["label"] = .string(label.replacingCharacters(in: digits, with: String(count)))
+                }
+            default: break
+            }
+            n.children = node.children.map(mark)
+            return n
+        }
+        return mark(visible)
+    }
+
+    public func submission(_ tree: SDUINode, closeOnly: Bool) -> JSONValue? {
+        guard matches(tree) else { return nil }
+        var paths: [JSONValue] = [], folders: [JSONValue] = []
+        if !closeOnly {
+            for box in boxes(draw(tree)) where box.bool("value") == true {
+                guard let path = path(box) else { continue }
+                if box.string("action") == "archiveFolder" { folders.append(.string(path)) }
+                else { paths.append(.string(path)) }
+            }
+        }
+        return .object(["seen": .string(seen), "paths": .array(paths), "folders": .array(folders), "closeOnly": .bool(closeOnly)])
+    }
+}

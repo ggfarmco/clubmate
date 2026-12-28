@@ -187,7 +187,9 @@ type TalkNow struct {
 
 type Under struct{ Card, Branch, Base, Remote string }
 
+// Delivery is one message to a run. Key is the same for each try, so an agent that got it does not get it again.
 type Delivery struct {
+	Key  string
 	Card string
 	Run  string
 	Text string

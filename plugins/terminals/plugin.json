@@ -8,9 +8,9 @@
     "sections": [{"id": "terminals", "title": "Terminals", "icon": "terminal", "order": 20}],
     "screens": [
       {"id": "terminals.list", "params": ["root"], "presentation": "root", "right": "owner", "needs": ["local"],
-       "actions": {"new": {}}},
+       "actions": {"new": {"right": "owner"}}},
       {"id": "terminals.terminal", "params": ["id"], "parent": "terminals.list", "detailOf": "terminals.list", "right": "owner", "needs": ["local"],
-       "actions": {"opened": {"repeat": "safe"}, "close": {}, "restart": {}}}
+       "actions": {"opened": {"right": "owner", "repeat": "safe"}, "close": {"right": "owner"}, "restart": {"right": "owner"}}}
     ],
     "commands": [
       {

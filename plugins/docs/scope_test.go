@@ -35,6 +35,11 @@ func TestGrantOpensOnlyItsFile(t *testing.T) {
 	d := &docs{factory: filepath.Join(root, "factory"), key: []byte("key")}
 	grant := d.grant("ws", plan, "Team")
 
+	v := docView{from: "Team"}
+	render([]byte("[Note](note.md#part) [Outside](leak.md)"), plan, within(board), nil, nil, d.linkGrants(&v, "ws"))
+	require.Equal(t, map[string]string{note: d.grant("ws", note, "Team")}, v.grants)
+	_, _, ok := d.granted("other", note, v.grants[note])
+	require.False(t, ok)
 	name, _, ok := d.granted("ws", plan, grant)
 	assert.True(t, ok)
 	assert.Equal(t, "Team", name)

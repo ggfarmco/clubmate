@@ -40,6 +40,8 @@ type contextScreen struct {
 	Selected string
 	Open     map[string]bool
 	Worktree string
+	// Whole is the sheet of a client: it folds the groups itself and asks for an item with the param item.
+	Whole bool
 }
 
 type contextGroup struct {
@@ -105,7 +107,7 @@ func contextView(sc screen) sdui.Node {
 		}
 		gi := sdui.TreeItem{ID: ctxGroup + g.id, Label: g.label, Icon: g.icon, Detail: groupDetail(g), HasChildren: len(g.items) > 0, Expanded: open}
 		for _, it := range g.items {
-			if open {
+			if open || c.Whole {
 				gi.Children = append(gi.Children, sdui.TreeItem{ID: it.id, Label: it.label, Detail: it.detail, Icon: it.icon, Tone: it.tone, Muted: it.muted, Truncate: it.truncate})
 			}
 			if it.id == selected {
@@ -121,6 +123,9 @@ func contextView(sc screen) sdui.Node {
 		body = sdui.MutedText("Pick an item to read what the session sees.")
 	}
 	tree := sdui.Tree(sc.View.Session.ID+"/"+contextNode, items, selected)
+	if c.Whole {
+		tree = onEvent(tree, sdui.OnSelect, sdui.Action{Do: sdui.DoReplace, Route: routeContext, Params: map[string]any{paramSession: sc.View.Session.ID, paramItem: sdui.X("item.id")}})
+	}
 	split := sdui.Split("vertical", tree, sdui.Scroll(body))
 	var head []sdui.Node
 	for _, line := range []string{contextLine(sc.View.Session, sc.View.Usage, sc.HandoffLimit), c.Problem} {

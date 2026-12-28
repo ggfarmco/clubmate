@@ -3,9 +3,8 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -15,12 +14,14 @@ import (
 
 	"clubmate/pkg/boardwire"
 	"clubmate/pkg/cmdid"
+	ids "clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 )
 
 const (
+	teamReplyLife      = 10 * time.Minute
 	actionInvite       = "invite"
 	actionInviteMake   = "inviteMake"
 	actionInviteCancel = "inviteCancel"
@@ -222,20 +223,11 @@ func (a *app) clock(at time.Time) string {
 	return at.Format(endsLayout)
 }
 
-func (a *app) unfolded(ws, page string) bool {
-	if a.ui == nil {
-		return false
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	return a.here(ws).unfolded[page]
-}
-
+func (a *app) unfolded(ws, page string) bool { return a.visit != nil && a.visit.Folds[page] }
 func (a *app) fold(ws, page string) {
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	s := a.here(ws)
-	s.unfolded[page] = !s.unfolded[page]
+	if a.visit != nil {
+		a.visit.Folds[page] = !a.visit.Folds[page]
+	}
 }
 
 type sideForm struct {
@@ -343,21 +335,10 @@ func (a *app) joinForm(ws, id string, b Board, f pageForm) sideForm {
 		out.body, out.acts = append(out.body, sdui.Text(textNoCode)), []sdui.Node{refuse}
 		return out
 	}
-	state := sdui.MutedText(j.Name + " sees a code on the screen and sends it to you in your chat.")
-	let := primary(sdui.WithAction(sdui.Button(id+"/form/let", "Let "+j.Name+" in", ""), actionJoinLet))
-	switch {
-	case boardwire.SameCode(f.Code, j.Key):
-		state = sdui.HStack(sdui.WithTone(sdui.Icon("checkmark"), "success"), sdui.Text(textCodeMatches))
-		let = f.asks(let)
-	case len(typedCode(f.Code)) >= codeLength:
-		state = sdui.WithTone(sdui.Text("This is not the code of that Mac. Ask "+j.Name+" to copy it again. If it still does not match, somebody else opened your link: refuse, and make a new one."), toneDanger)
-		let = sdui.WithDisabled(let)
-	default:
-		let = sdui.WithDisabled(let)
-	}
-	field := sdui.WithMono(sdui.WithLive(sdui.WithAction(sdui.TextField(id+"/form/code", f.Code, "Paste the code"), actionJoinCode)))
-	out.body = append(out.body, sdui.WithGap(sdui.VStack(sdui.Text("Code from "+j.Name), field, state), formGap))
-	out.acts = []sdui.Node{let, refuse}
+	field := sdui.WithMono(sdui.TextField(id+"/form/code", "", "Paste the code"))
+	let := sdui.WithForm(primary(sdui.WithAction(sdui.Button(id+"/form/let", "Let "+j.Name+" in", ""), actionJoinLet)))
+	out.body = append(out.body, sdui.WithNeedsAny(sdui.Form(id+"/form", sdui.Text("Code from "+j.Name), field, sdui.MutedText(j.Name+" sees a code on the screen and sends it to you in your chat."), let), []string{field.ID}))
+	out.acts = []sdui.Node{refuse}
 	return out
 }
 
@@ -506,22 +487,21 @@ func (a *app) peopleAct(ctx context.Context, ev pluginsdk.UIEvent, id string, b 
 	case actionConnect:
 		out, err = a.show(ctx, ws, movePage(b.ID), mac)
 		return out, true, err
-	case actionJoinCode:
-		var code string
-		if err := json.Unmarshal(ev.Value, &code); err != nil {
-			return nil, true, fmt.Errorf("invalid_params: the value must be a string")
-		}
-		if f.Kind == formJoin {
-			f.Code, f.Error, f.Board = code, "", b.ID
-			a.setForm(ws, id, f)
-		}
-		return nil, true, nil
 	case actionInviteMake, actionInviteCancel, actionJoinLet, actionJoinRefuse, actionPersonRemove:
 		if ev.Agent || ev.Caller != "" {
 			return nil, true, errUserOnlyTeam
 		}
+		if f.Kind == formJoin {
+			if ev.Action != actionJoinLet && ev.Action != actionJoinRefuse {
+				return nil, true, errNoPage
+			}
+			f.Code = fieldsValue(ev.Value)[id+"/form/code"]
+		}
 		f.Board = b.ID
 		a.peopleAsk(ev, id, b, f, mac)
+		if a.visit == nil || a.visit.nav == nil {
+			return nil, true, pluginsdk.ErrGone
+		}
 		return nil, true, nil
 	}
 	return nil, false, nil
@@ -581,40 +561,74 @@ func waits(out any) bool {
 }
 
 func (a *app) askTeam(ev pluginsdk.UIEvent, id string, f pageForm, button, server string, mac bool, command string, args any, done func(*pageForm, any)) {
-	ws := ev.WorkspaceID
-	a.ui.mu.Lock()
-	forms := a.here(ws).forms
-	if forms[id].Busy != "" {
-		a.ui.mu.Unlock()
+	if a.visit == nil {
 		return
 	}
-	a.ui.asks++
-	serial := a.ui.asks
-	f.Ask, f.Busy, f.Error = serial, button, ""
-	forms[id] = f
-	a.ui.mu.Unlock()
+	ws, ticket := ev.WorkspaceID, ids.New("reply")
+	params := maps.Clone(ev.Params)
+	if params == nil {
+		params = sdui.Params{}
+	}
+	route := ev.Route
+	if route == screenCard {
+		route = screenPeople
+		params = sdui.Params{paramBoard: f.Board, paramForm: formJoin, "subject": f.About}
+	}
+	params["reply"] = ticket
+	a.visit.nav = navInstead(place{route, params})
+	key := teamReplyKey{ws, ticket}
+	a.teamReplies.Store(key, teamReply{waiting: true})
 	a.pl.wg.Add(1)
 	go func() {
 		defer a.pl.wg.Done()
 		ctx, cancel := context.WithTimeout(withAction(a.pl.bg), askLimit)
 		defer cancel()
 		out, err := a.run(ctx, ev, command, args)
-		a.editForm(ws, id, func(f *pageForm) {
-			if f.Ask != serial {
-				return
+		result := teamReply{}
+		if err != nil {
+			result.problem = askWords(err, server)
+		} else {
+			done(&f, out)
+			result.title, result.message = f.Title, f.Done
+			if f.Next != "" {
+				result.target, _ = a.routeOf(ws, f.Next)
+			} else if f.Kind == formInvite && f.Done == "" {
+				result.target, _ = a.routeOf(ws, f.page(f.Board))
 			}
-			f.Busy = ""
-			if err != nil {
-				f.Error = askWords(err, server)
-				return
-			}
-			done(f, out)
-		})
-		if mac && a.goNext(withAction(a.pl.bg), ws, id) {
-			return
 		}
-		a.rerender(a.pl.bg, ws, statusPage(id), mac)
+		a.teamReplies.Store(key, result)
+		time.AfterFunc(teamReplyLife, func() { a.teamReplies.Delete(key) })
+		if a.uiHost != nil {
+			logUI("team reply", a.uiHost.Invalidate(a.pl.bg, ws, screenTeamReply, sdui.Params{"reply": ticket}))
+		}
 	}()
+}
+
+type teamReplyKey struct{ ws, ticket string }
+type teamReply struct {
+	waiting                 bool
+	title, message, problem string
+	target                  place
+}
+
+func (a *app) teamReplyScreen(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	raw, ok := a.teamReplies.Load(teamReplyKey{r.WorkspaceID, r.Params["reply"]})
+	if !ok {
+		return sdui.Screen{}, pluginsdk.ErrGone
+	}
+	reply := raw.(teamReply)
+	var n sdui.Node
+	switch {
+	case reply.waiting:
+		n = sdui.MutedText(textAsking)
+	case reply.problem != "":
+		n = sdui.WithTone(sdui.Text(reply.problem), toneDanger)
+	case reply.target.Route != "":
+		n = onTap(sdui.Button("continue", "Open", ""), reply.target.act(sdui.DoReplace))
+	default:
+		n = sdui.VStack(sdui.StrongText(reply.title), sdui.Text(cmp.Or(reply.message, "Done")))
+	}
+	return sdui.Screen{Tree: n, Meta: sdui.ScreenMeta{Title: "Team"}}, nil
 }
 
 func askWords(err error, server string) string {

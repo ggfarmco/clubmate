@@ -35,8 +35,8 @@ const (
 	kindStream      = "stream"
 	maxTunnelHead   = 64 << 10
 	maxServing      = 80
-	eventsPath      = "/v1/events"
-	pushRetryMax    = 10 * time.Second
+
+	pushRetryMax = 10 * time.Second
 )
 
 var replyTooLargeBody, _ = json.Marshal(errorBody{Error: apiError{Code: codeTooLarge, Message: "This reply is too large for the relay path."}})
@@ -393,7 +393,7 @@ func (s *sessions) request(ctx context.Context, mc macConn, ch *tunnel.Channel, 
 	if err != nil {
 		return nil, 0, err
 	}
-	if f.Kind == kindCall && (req.URL.Path == eventsPath || req.URL.Path == tunnel.StreamPath) {
+	if f.Kind == kindCall && req.URL.Path == tunnel.StreamPath {
 		return nil, 0, fmt.Errorf("%w: %s as a call", errBadRequest, req.URL.Path)
 	}
 	return req, m.Msg, nil

@@ -6,7 +6,7 @@ import ClubmateShared
 import CompanionKit
 
 extension EnvironmentValues {
-    @Entry var imageStore: AgentsStore? = nil
+    @Entry var imageStore: SessionMedia? = nil
     @Entry var imageSession = ""
     @Entry var openImage: Opener? = nil
 }
@@ -39,10 +39,10 @@ struct LoadedImage {
     let ref: ImageRef
     let entry: String
     let session: String
-    let store: AgentsStore
+    let store: SessionMedia
     var side: Int?
 
-    var key: String { AgentsStore.imageKey(ref.path, entry: entry, in: session, side: side) }
+    var key: String { SessionMedia.imageKey(ref.path, entry: entry, in: session, side: side) }
 
     @MainActor
     var state: TranscriptImage? { store.image(ref.path, entry: entry, in: session, side: side) }
@@ -79,7 +79,7 @@ struct ImageTiles: View {
     let images: [ImageRef]
     let entry: String
     let session: String
-    let store: AgentsStore
+    let store: SessionMedia
     let open: (ImageRef) -> Void
     @State private var width = 0.0
     @Environment(\.displayScale) private var displayScale
@@ -177,7 +177,7 @@ struct ImageScreen: View {
     let ref: ImageRef
     let entry: String
     let session: String
-    let store: AgentsStore
+    let store: SessionMedia
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -271,7 +271,7 @@ extension EnvironmentValues {
 struct TranscriptViewers: ViewModifier {
     let key: String
     let enabled: Bool
-    let store: AgentsStore?
+    let store: SessionMedia?
     @State private var shown: TranscriptViewer?
 
     @ViewBuilder
@@ -313,7 +313,7 @@ struct TranscriptViewers: ViewModifier {
 }
 
 extension View {
-    func transcriptViewers(key: String, enabled: Bool = true, store: AgentsStore?) -> some View {
+    func transcriptViewers(key: String, enabled: Bool = true, store: SessionMedia?) -> some View {
         modifier(TranscriptViewers(key: key, enabled: enabled, store: store))
     }
 }

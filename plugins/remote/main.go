@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -187,7 +188,7 @@ type pushRelayArgs struct {
 
 func main() {
 	a := &app{ready: make(chan struct{}), seedEvery: seedEvery, seedFor: seedFor}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, UIUpdated: a.uiUpdated, Shutdown: a.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -256,9 +257,6 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if os.Getenv(testModeEnv) != "1" {
 		a.srv.startedAt = time.Now()
 	}
-	if err := a.srv.clearWatching(ctx); err != nil {
-		logf("clear watching: %v", err)
-	}
 	if err := a.srv.forgetRevoked(ctx); err != nil {
 		logf("forget revoked devices: %v", err)
 	}
@@ -277,6 +275,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		a.activate(ctx)
 		relay.ensure()
 	}
+	a.addSettings(h)
 	close(a.ready)
 	go a.rescanLoop(ctx)
 	go a.srv.requests.pruneLoop(ctx)
@@ -293,6 +292,13 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case <-a.ready:
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+	if run, ok := deviceCommands[cmd.ID]; ok {
+		d, err := a.srv.callingDevice(cmd)
+		if err != nil {
+			return nil, err
+		}
+		return run(a.srv, ctx, d, cmd.Args)
 	}
 	switch cmd.ID {
 	case "remote.status":
@@ -463,10 +469,13 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		a.workspaceEvent(ctx, ev)
 		return
 	}
-	if ev.Topic == pluginChangedTopic {
-		a.srv.forgetCommands()
+	if ev.Topic == contract.TopicClientState {
+		var st contract.ClientState
+		if json.Unmarshal(ev.Payload, &st) == nil {
+			a.srv.hub.tell(st.Device, st.Line, st.Front)
+		}
+		return
 	}
-	a.srv.hub.publish(a.srv.quietEvent(ctx, ev))
 	if c, ok := resolvedChange(ev); ok {
 		go a.srv.quiet.resolved(a.ctx, c)
 	}
@@ -492,15 +501,6 @@ func (a *app) busClosed(ctx context.Context, h *pluginsdk.Host, sub string, caus
 	}
 	logf("bus subscription closed: %v", cause)
 	a.subscribe(ctx, h, resumeAfter(after))
-}
-
-func (a *app) uiUpdated(_ context.Context, _ *pluginsdk.Host, ev pluginsdk.UIUpdate) {
-	select {
-	case <-a.ready:
-	default:
-		return
-	}
-	a.srv.uiUpdated(ev)
 }
 
 func (a *app) shutdown(context.Context, *pluginsdk.Host) {
@@ -666,7 +666,6 @@ func (a *app) subscribe(ctx context.Context, h *pluginsdk.Host, after int64) {
 	a.mu.Lock()
 	a.sub = sid
 	a.mu.Unlock()
-	a.srv.forgetCommands()
 }
 
 func (a *app) rescanLoop(ctx context.Context) {
@@ -849,6 +848,9 @@ func (a *app) dnsName() string {
 
 func (a *app) changed() {
 	a.publish(changedTopic, struct{}{})
+	if err := a.host.Invalidate(a.ctx, "", routeSettings, nil); err != nil {
+		logf("draw the settings: %v", err)
+	}
 }
 
 func (a *app) watching(w contract.RemoteWatching) {

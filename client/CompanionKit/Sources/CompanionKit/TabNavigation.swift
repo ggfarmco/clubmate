@@ -13,13 +13,22 @@ public enum CompanionTab: String, Codable, Sendable, CaseIterable {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .agents
     }
 
-    public static func shown(sections: [SectionInfo], boards: Int?, answers: Bool, known: [CompanionTab]?) -> [CompanionTab] {
+    /// factory.home includes one touch list for local boards and one per server.
+    public static func boardCount(_ node: SDUINode) -> Int? {
+        if node.type == "list", let id = node.id, id == "boards/touch" || (id.hasPrefix("server/") && id.hasSuffix("/touch")) {
+            return node.items().count { !$0.section }
+        }
+        let counts = node.children.compactMap(boardCount)
+        return counts.isEmpty ? nil : counts.reduce(0, +)
+    }
+
+    public static func shown(sections: [SectionInfo], boards: Int?, known: [CompanionTab]?) -> [CompanionTab] {
         let ids = Set(sections.map(\.id))
         return allCases.filter { tab in
             switch tab {
             case .wiki: ids.contains(WikiPluginInfo.id)
             case .backlog: ids.contains(BacklogPluginInfo.id)
-            case .factory: ids.contains(FactoryPluginInfo.id) && (boards.map { $0 > 0 } ?? (answers && known?.contains(.factory) == true))
+            case .factory: ids.contains(FactoryPluginInfo.id) && (boards.map { $0 > 0 } ?? (known?.contains(.factory) == true))
             default: true
             }
         }
@@ -117,15 +126,17 @@ public enum ScreenRoute {
     }
 
     public static func isList(_ route: String) -> Bool {
-        pages[section(route)]?.list == route
+        list(of: section(route)) == route
     }
 
     public static func list(of section: String) -> String? {
-        pages[section]?.list
+        CompanionTab.allCases.compactMap(\.route).first { self.section($0) == section } ?? pages[section]?.list
     }
 
     static func tab(_ route: String) -> CompanionTab? {
         switch section(route) {
+        case AgentsPluginInfo.id: .agents
+        case FactoryPluginInfo.id: .factory
         case WikiPluginInfo.id: .wiki
         case BacklogPluginInfo.id: .backlog
         case DocsPluginInfo.id: nil
@@ -151,16 +162,6 @@ extension Destination {
 
     public init(_ ref: ScreenRef) {
         self.init(route: ref.route, params: ref.params)
-    }
-
-    init(route: String, params: [String: String]) {
-        let id = params["id"]
-        switch (route, id) {
-        case (ScreenRoute.backlogTask, let id?) where Int(id) != nil: self = .task(Int(id) ?? 0)
-        case ("agents.session", let id?): self = .session(id)
-        case ("factory.page", _): self = .section(id: FactoryPluginInfo.id, item: id)
-        default: self = .screen(route: route, params: params)
-        }
     }
 
     public var moved: Destination {
@@ -216,6 +217,14 @@ public struct StackEntry: Hashable, Codable, Sendable {
         self.workspace = workspace
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case place
+        /// What a build before the routes kept.
+        case destination
+        case origin
+        case workspace
+    }
+
     private enum OldDestination: Decodable {
         case wikiPage(id: String, path: String, title: String)
         case doc(path: String, anchor: String?)
@@ -230,14 +239,25 @@ public struct StackEntry: Hashable, Codable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        do {
-            destination = try container.decode(Destination.self, forKey: .destination).moved
-        } catch {
-            guard let old = try? container.decode(OldDestination.self, forKey: .destination) else { throw error }
-            destination = old.moved
+        if let place = try container.decodeIfPresent(ScreenPlace.self, forKey: .place) {
+            destination = Destination(place)
+        } else {
+            do {
+                destination = try container.decode(Destination.self, forKey: .destination).moved
+            } catch {
+                guard let old = try? container.decode(OldDestination.self, forKey: .destination) else { throw error }
+                destination = old.moved
+            }
         }
         origin = try container.decodeIfPresent(Origin.self, forKey: .origin)
         workspace = try container.decodeIfPresent(WorkspaceKey.self, forKey: .workspace)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(destination.place, forKey: .place)
+        try container.encodeIfPresent(origin, forKey: .origin)
+        try container.encodeIfPresent(workspace, forKey: .workspace)
     }
 }
 

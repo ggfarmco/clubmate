@@ -169,8 +169,20 @@ final class AppModel {
         updates = Updates(supervisor: supervisor)
         link.model = self
         client.banner = { [weak self] in NSApp.keyWindow?.isSettings == true ? self?.settingsBanner : self?.sessions.existing($0)?.banner }
-        client.store = { [weak self] in self?.sessions.existing($0)?.store }
-        client.onNav = { [weak self] ref, _ in self?.follow(ref) }
+        client.store = { [weak self] workspace in
+            guard let store = self?.sessions.existing(workspace)?.store else { return nil }
+            if store.waitingRows == nil {
+                store.waitingRows = { [weak self] in self?.notifications.hub.rows.filter { $0.workspace == workspace } ?? [] }
+            }
+            return store
+        }
+        client.inbox = { [weak self] in self?.notifications.subscribe($0, queue: $1) }
+        client.showInbox = { [weak self] workspace in
+            guard let windows = self?.windows, let id = windows.keyWindowID,
+                  windows.window(id)?.active == workspace, windows.inboxWindow != id else { return }
+            windows.toggleInbox(in: id)
+        }
+        client.onNav = { [weak self] in self?.follow($0, node: $1) }
         trackClient()
         trackTheme()
         trackWorkspaces()
@@ -359,8 +371,20 @@ final class AppModel {
         focus.reveal(target.workspace, session: nil, owner: nil, open: target.open)
     }
 
-    private func follow(_ ref: ScreenRef) {
+    private func follow(_ ref: ScreenRef, node: String?) {
         let workspace = ref.workspace.workspace
+        // The core has checked the caller and delivered this navigation to this device.
+        // App settings have no workspace store to mark as active.
+        if workspace.isEmpty, ["secrets.settings", "secrets.edit"].contains(ref.route),
+           let screens = client.screens(""), screens.ref == ref.workspace {
+            screens.openSettings(ref, plugin: "secrets")
+            showSettings(of: "secrets")
+            return
+        }
+        if ref.route == ScreenRoute.review, let owner = windows.activeWorkspace {
+            client.screens("")?.openReview(ref, in: owner)
+            return
+        }
         if ref.route == ScreenRoute.doc { return client.screens(workspace)?.openDoc(ref) ?? () }
         guard SectionRoute.panes.contains(ref.route) || sessions.existing(workspace)?.store?.userActed == true else {
             clientLog.notice("\(ref.route) came with no act of the user: the page stays")
@@ -373,8 +397,12 @@ final class AppModel {
             sessions.existing(workspace)?.store?.terminalList = root
             return
         }
-        if SectionRoute.of(ScreenRoute.section(ref.route)) != nil { return client.screens(workspace)?.push(ref) ?? () }
-        guard let page = WorkspacePage(section: ScreenRoute.section(ref.route)), page.routed else {
+        if SectionRoute.of(ScreenRoute.section(ref.route)) != nil {
+            client.screens(workspace)?.push(ref)
+            if let node, let store = sessions.existing(workspace)?.store { store.focus(slot: store.mainFocus, node: node) }
+            return
+        }
+        guard let page = WorkspacePage(section: ScreenRoute.section(ref.route)) else {
             clientLog.notice("no Mac page draws \(ref.route)")
             return
         }
@@ -395,7 +423,7 @@ final class AppModel {
         GhosttyApp.shared.configFontSize
     }
 
-    func stepFont(_ delta: Double, panes: PaneFocus?, store: WorkspaceUIStore?) {
+    func stepFont(_ delta: Double, panes: PaneFocus?, store: WindowShell?) {
         guard let pane = fontPane(panes, store) else {
             GhosttyApp.shared.setConfig("font-size", Self.points(AppSettings.fontSteps(current: terminalFontSize, delta: delta, range: AppSettings.terminalFontRange)))
             return
@@ -403,7 +431,7 @@ final class AppModel {
         settings.stepPaneFont(pane, by: delta)
     }
 
-    func resetFont(panes: PaneFocus?, store: WorkspaceUIStore?) {
+    func resetFont(panes: PaneFocus?, store: WindowShell?) {
         guard let pane = fontPane(panes, store) else {
             GhosttyApp.shared.setConfig("font-size", nil)
             return
@@ -411,7 +439,7 @@ final class AppModel {
         settings.resetPaneFont(pane)
     }
 
-    private func fontPane(_ panes: PaneFocus?, _ store: WorkspaceUIStore?) -> String? {
+    private func fontPane(_ panes: PaneFocus?, _ store: WindowShell?) -> String? {
         guard let slot = panes?.fontSlot, let store else { return nil }
         return PaneFont.key(slot: slot, composer: store.hasComposer(slot))
     }

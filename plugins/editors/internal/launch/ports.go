@@ -16,7 +16,7 @@ type Ports struct {
 	Offers     Offers
 	Workspaces Workspaces
 	Agents     Agents
-	Changed    func(ctx context.Context, now Settings) error
+	Changed    func(ctx context.Context) error
 }
 
 type Linked interface {

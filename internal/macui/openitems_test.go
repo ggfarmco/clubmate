@@ -34,20 +34,18 @@ func (in *instance) doneWithOpenItems(prompt string) string {
 
 func (in *instance) cursorOn(id string) func() bool {
 	return func() bool {
-		n := in.sdui(id)
-		return n != nil && n.Props["open"] == true
+		return in.snapshot().main().find(func(e element) bool {
+			return strings.HasSuffix(e.ID, "/cursor") && e.Label == id
+		}) != nil
 	}
 }
 
 func (in *instance) otherText(item string) string {
 	in.t.Helper()
-	n := in.sdui(item)
-	if n == nil {
-		return ""
+	if field := in.snapshot().main().node(item + "/other"); field != nil {
+		return field.Label
 	}
-	other, _ := n.Props["other"].(map[string]any)
-	text, _ := other["value"].(string)
-	return text
+	return ""
 }
 
 func TestOpenItemsCardPointer(t *testing.T) {
@@ -56,12 +54,11 @@ func TestOpenItemsCardPointer(t *testing.T) {
 	a := in.doneWithOpenItems("First")
 	b := in.doneWithOpenItems("Second")
 	in.pointer("click", "sessions#"+a)
-	in.eventually("the first session's card shows", func() bool { return in.snapshot().main().has(a + "/open/card") })
+	in.eventually("the first session's card shows", func() bool { return in.snapshot().main().has(a + "/open/card#0") })
 
 	t.Run("a click on the card's background gives it j and k", func(t *testing.T) {
 		in := in.at(t)
-		card := in.snapshot().main().node(a + "/open/card")
-		in.pointer("click", a+"/open/card", "--at", fmt.Sprintf("%d,4", int(card.Frame.Width)-20))
+		in.focusOpenCard(a)
 		in.key("j")
 		in.eventually("j moves to the second decision", in.cursorOn(a+"/open/oi-2"))
 		in.key("k")
@@ -77,11 +74,17 @@ func TestOpenItemsCardPointer(t *testing.T) {
 	})
 	t.Run("typing after a click into Other stays in the field", func(t *testing.T) {
 		in := in.at(t)
-		in.pointer("click", a+"/open/oi-1#other")
-		in.eventually("the Other field has the caret", func() bool { return in.snapshot().key().Focus == a+"/open/oi-1" })
+		in.pointer("click", a+"/open/oi-1/other")
+		in.eventually("the Other field has the caret", func() bool {
+			n := in.snapshot().main().node(a + "/open/oi-1/other")
+			return n != nil && n.Role == "editing"
+		})
 		in.key("esc")
-		in.eventually("esc gives the keys back to the card", func() bool { return in.snapshot().key().Focus == "" })
-		in.pointer("click", a+"/open/oi-1#other", "--at", "100,44")
+		in.eventually("esc gives the keys back to the card", func() bool {
+			n := in.snapshot().main().node(a + "/open/oi-1/other")
+			return n != nil && n.Role == "field"
+		})
+		in.pointer("click", a+"/open/oi-1/other")
 		in.key("h", "i", "space", "j", "k")
 		in.eventually("j and k land in the field", func() bool { return in.otherText(a+"/open/oi-1") == "hi jk" })
 		oneLine := in.snapshot().main().node(a + "/open/oi-1").Frame.Height
@@ -89,7 +92,7 @@ func TestOpenItemsCardPointer(t *testing.T) {
 		in.eventually("a line break in Other becomes a space", func() bool { return in.otherText(a+"/open/oi-1") == "hi jk x" })
 		assert.Equal(t, oneLine, in.snapshot().main().node(a+"/open/oi-1").Frame.Height, "the field shows no second line")
 		assert.True(t, in.cursorOn(a+"/open/oi-1")())
-		assert.True(t, strings.Contains(in.snapshot().key().Responder, "FieldEditor"))
+		assert.Equal(t, "editing", in.snapshot().main().node(a+"/open/oi-1/other").Role)
 	})
 	t.Run("a click on a folded row in the queue opens it and selects its session", func(t *testing.T) {
 		in := in.at(t)

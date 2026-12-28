@@ -14,6 +14,9 @@ struct ComposerView: View {
     @Binding var attachments: [ComposerAttachment]
     @Binding var focused: Bool
     let session: AgentSession?
+    var liveSession: String?
+    var sendTitle: String?
+    var hasFiles = false
     let enabled: Bool
     var blocked: String? = nil
     var note: String? = nil
@@ -38,16 +41,31 @@ struct ComposerView: View {
     @State private var choosingFiles = false
     @State private var tooLarge = false
     @State private var caret = ComposerCaret()
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(\.chatSeat) private var seat
+    @Environment(\.ownerTab) private var tab
+
+    private var field: ComposerFocus.Field? {
+        guard let page = seat?.drawn?.ref, let liveSession else { return nil }
+        return .init(page: page, tab: tab, id: liveSession)
+    }
+
     @Environment(VoiceSession.self) private var voice
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var height
+
+    @Environment(\.objectQueue) private var queue
+    private var compactInput: Bool {
+        height == .compact || (horizontalSizeClass == .compact && typeSize.isAccessibilitySize && focused && !queue.isEmpty)
+    }
 
     private var attachedBytes: Int {
         attachments.reduce(0) { $0 + $1.bytes }
     }
 
     private var empty: Bool {
-        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty && !hasFiles
     }
 
     private func closedLabel(short: Bool) -> some View {
@@ -172,9 +190,9 @@ struct ComposerView: View {
                         AttachmentsRow(attachments: $attachments, importing: importing)
                             .disabled(!enabled)
                     }
-                    HStack(alignment: .bottom, spacing: 10) {
+                    HStack(alignment: compactInput ? .center : .bottom, spacing: 10) {
                         ComposerMic(into: dictation)
-                        if let id = session?.id { VoiceModeEntry(session: id) }
+                        if let id = liveSession ?? session?.id { VoiceModeEntry(session: id) }
                         Menu {
                             Button("Photos or Videos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
                             Button("Files", systemImage: "folder") { choosingFiles = true }
@@ -196,7 +214,7 @@ struct ComposerView: View {
                             if let ask, let chip = ask.chip {
                                 AskComposerChip(text: chip) { askChipClose(ask.request) }
                             }
-                            ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go)
+                            ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go, singleLineHeight: compactInput, field: field)
                                 .overlay(alignment: .topLeading) {
                                     if draft.isEmpty {
                                         Text(placeholder)
@@ -216,7 +234,7 @@ struct ComposerView: View {
                                 }
                         }
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 11)
+                            .padding(.vertical, compactInput ? 4 : 11)
                             .glassEffect(.regular, in: .rect(cornerRadius: 22))
                             .disabled(!enabled)
                         if !(wide && empty && !sending) {
@@ -262,13 +280,23 @@ struct ComposerView: View {
                 }
             }
             .onAppear {
-                if session == nil { focused = true }
+                if let field, let selection = navigation.composerFocus.take(field, text: draft) {
+                    caret.requested = selection
+                    focused = true
+                }
+                if session == nil && liveSession == nil { focused = true }
             }
             .onChange(of: voice.dictated, initial: true) { old, new in insertDictation(shown: old == new) }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .frame(maxWidth: 820)
         }
+    }
+
+    @Environment(\.chatKeyboard) private var keyboard
+
+    private var sendable: Bool {
+        enabled && canSend && !empty && !sending && importing == 0 && attachedBytes <= ComposerAttachment.maxBytes
     }
 
     private var sendButton: some View {
@@ -284,14 +312,18 @@ struct ComposerView: View {
         }
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.circle)
-        .disabled(!canSend || empty || sending || importing > 0 || attachedBytes > ComposerAttachment.maxBytes)
-        .accessibilityLabel(ask?.send ?? session?.sendLabel ?? "Send")
+        .disabled(!sendable)
+        .keyboardShortcut(keyboard == nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
+        .onChange(of: sendable ? (sendTitle ?? "Send") : nil, initial: true) { _, label in keyboard?.sendLabel = label }
+        .onChange(of: keyboard?.submission) { if sendable { submit() } }
+        .onDisappear { keyboard?.sendLabel = nil }
+        .accessibilityLabel(sendTitle ?? ask?.send ?? session?.sendLabel ?? "Send")
     }
 
     private func insertDictation(shown: Bool) {
         guard let dictated = voice.take(dictation) else { return }
         let inserted = Dictation.insert(dictated.text, into: draft, at: caret.offset)
-        caret.requested = inserted.caret
+        caret.requested = ComposerTextView.range(at: inserted.caret, in: inserted.text)
         draft = inserted.text
         guard dictated.send, !shown, enabled, canSend, !sending, importing == 0, attachedBytes <= ComposerAttachment.maxBytes else { return }
         submit()

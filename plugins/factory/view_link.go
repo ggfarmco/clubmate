@@ -4,8 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/ed25519"
-	"encoding/json"
-	"errors"
+
 	"slices"
 	"strings"
 	"time"
@@ -55,25 +54,22 @@ func (a *app) teamName(server string) string {
 
 func (a *app) linkView(ctx context.Context, ws, id string, mac bool) sdui.Node {
 	f := a.form(ws, id)
-	if f.Next != "" {
-		return a.pageTreeFor(ctx, ws, f.Next, mac)
-	}
 	header := sdui.Header(nameLink, sdui.HeaderProps{Icon: "link", Large: true})
 	fieldID := id + "/link"
-	if f.Turn%2 == 1 {
-		fieldID += "/again"
-	}
-	field := sdui.WithMono(sdui.WithLive(sdui.WithAction(sdui.TextField(fieldID, f.Code, "Paste the link"), actionLinkText)))
-	body := []sdui.Node{section(sdui.StrongText("Link"), field)}
+	field := sdui.WithMono(sdui.TextField(fieldID, f.Code, "Paste the link"))
+	body := []sdui.Node{}
 	cancel := sdui.WithAction(sdui.Button(id+"/cancel", "Cancel", ""), actionCancel)
 	shut := sdui.WithAction(sdui.Button(id+"/clear", "Clear", ""), actionLinkClear)
 	inv, err := boardwire.ParseInvite(f.Code)
 	switch {
-	case strings.TrimSpace(f.Code) == "":
-		body = append(body, sdui.MutedText(textAnyLink), sdui.HStack(sdui.WithDisabled(primary(sdui.Button(id+"/open", "Open", ""))), cancel))
-		body = append(body, a.removedBoards(ws, id, f)...)
 	case err != nil:
-		body = append(body, sdui.WithTone(sdui.Text(textNotALink), toneDanger), sdui.HStack(shut, cancel))
+		open := sdui.WithForm(primary(sdui.WithAction(sdui.Button(id+"/open", "Open", ""), actionLinkText)))
+		hint := sdui.MutedText(textAnyLink)
+		if f.Code != "" {
+			hint = sdui.WithTone(sdui.Text(textNotALink), toneDanger)
+		}
+		body = append(body, sdui.WithNeedsAny(sdui.Form(id+"/paste", section(sdui.StrongText("Link"), field), hint, sdui.HStack(open, cancel)), []string{fieldID}))
+		body = append(body, a.removedBoards(ws, id, f)...)
 	default:
 		host := serverTitle(inv.Server)
 		what, seen, next, press := "An invitation to a board on "+host+".", "The board’s owner and everybody on the board see it.", textAfterAsk, "Ask to join"
@@ -125,8 +121,6 @@ func (a *app) linkAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 	ws := ev.WorkspaceID
 	f := a.form(ws, id)
 	switch {
-	case f.Next != "":
-		return a.act(ctx, ev, f.Next, mac)
 	case isEsc(ev), ev.Action == actionCancel:
 		a.setForm(ws, id, pageForm{})
 		return a.show(ctx, ws, pageNeeds, mac)
@@ -144,13 +138,13 @@ func (a *app) linkAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 		sh, _ := a.store.share(ws, board)
 		a.askTeam(ev, id, f, ev.NodeID, serverTitle(sh.Server), mac, cmdid.FactoryBoardForget, forgetArgs{Board: board, Undo: true}, func(*pageForm, any) {})
 	case actionLinkText:
-		var text string
-		if err := json.Unmarshal(ev.Value, &text); err != nil {
-			return nil, errors.New("invalid_params: the value must be a string")
+		text := strings.TrimSpace(fieldsValue(ev.Value)[id+"/link"])
+		if text == "" || len(text) > maxLinkText {
+			return nil, boardwire.ErrLink
 		}
-		a.fillLink(ws, text, f.Turn)
+		a.setForm(ws, id, pageForm{Kind: formLink, Code: text})
 	case actionLinkClear:
-		a.setForm(ws, id, pageForm{Kind: formLink, Turn: f.Turn + 1})
+		a.setForm(ws, id, pageForm{Kind: formLink})
 	case actionLinkGo:
 		inv, err := boardwire.ParseInvite(f.Code)
 		if err != nil {
@@ -171,30 +165,6 @@ func (a *app) linkAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 	return nil, nil
 }
 
-func (a *app) fillLink(ws, text string, turn int) {
-	if len(text) > maxLinkText {
-		text = ""
-	}
-	a.setForm(ws, pageLink, pageForm{Kind: formLink, Code: strings.TrimSpace(text), Turn: turn})
-}
-
-func (a *app) goNext(ctx context.Context, ws, id string) bool {
-	a.ui.mu.Lock()
-	s := a.here(ws)
-	next := s.forms[id].Next
-	front := slices.Contains(a.ui.pages(ws).views, id)
-	if next != "" {
-		delete(s.forms, id)
-	}
-	a.ui.mu.Unlock()
-	if next == "" || !front {
-		return false
-	}
-	_, err := a.show(context.WithValue(ctx, originKey{}, id), ws, next, true)
-	logUI("open "+next, err)
-	return err == nil
-}
-
 type teamLinkArgs struct {
 	Link string `json:"link,omitempty"`
 }
@@ -203,18 +173,14 @@ func teamLinkCommand(a *app, ctx context.Context, ws string, args teamLinkArgs) 
 	if len(args.Link) > maxLinkText {
 		return nil, boardwire.ErrLink
 	}
-	if a.ui == nil {
+	if a.uiHost == nil {
 		return nil, nil
 	}
-	if f := a.form(ws, pageLink); args.Link != "" && f.Busy == "" {
-		a.fillLink(ws, args.Link, f.Turn+1)
-	}
-	return a.show(ctx, ws, pageLink, true)
+	return nil, a.uiHost.ShowPlace(ctx, ws, screenLink, sdui.Params{"link": args.Link})
 }
 
 func (a *app) linkedView(ws, id string, st linkStatus) sdui.Node {
 	host, owner := hostOf(st.Server), cmp.Or(st.Owner, namelessOwner)
-	f := a.form(ws, id)
 	leave := func(label string) sdui.Node {
 		return sdui.WithAction(sdui.Button(id+"/leave", label, ""), actionLeave)
 	}
@@ -241,9 +207,6 @@ func (a *app) linkedView(ws, id string, st linkStatus) sdui.Node {
 		}
 		body = append(body, sdui.WithConfirmMessage(leave("Cancel my request…"), "Cancel your request?", "The link is used now. To ask again you need a new link."))
 	}
-	if f.Kind == formLeave && f.Error != "" {
-		body = append(body, sdui.WithTone(sdui.Text(f.Error), toneDanger))
-	}
 	header := sdui.Header(title, sdui.HeaderProps{Icon: icon, Meta: meta, Large: true})
 	return pageKeys(id, linkedActions(st.State == boardwire.MemberWaiting), sdui.VStack(header, pageBody(body...)))
 }
@@ -266,19 +229,13 @@ func (a *app) linkedAct(ctx context.Context, ev pluginsdk.UIEvent, id string, w 
 	if ev.Action != actionLeave {
 		return nil, nil
 	}
-	ws, st := ev.WorkspaceID, w.status()
-	if _, err := a.run(ctx, ev, cmdid.FactoryTeamLeave, forgetArgs{Board: st.Board}); err != nil {
-		if errors.Is(err, errUserOnlyTeam) {
-			return nil, err
-		}
-		a.setForm(ws, id, pageForm{Kind: formLeave, Error: askWords(err, hostOf(st.Server))})
-		return nil, nil
+	if _, err := a.leaveBoard(ctx, ev, w.status()); err != nil {
+		return nil, err
 	}
-	a.setForm(ws, id, pageForm{})
 	if !mac {
 		return replacePage(pageNeeds), nil
 	}
-	return a.show(ctx, ws, pageNeeds, true)
+	return a.show(ctx, ev.WorkspaceID, pageNeeds, true)
 }
 
 func (a *app) dayClock(at time.Time) string {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"hash/crc32"
 	"maps"
 	"slices"
 	"strings"
@@ -24,6 +25,7 @@ type space struct {
 	reads   []string
 	screens map[string]string
 	revs    map[string]int
+	sums    map[string]uint32
 	watch   string
 	pending map[string]bool
 	files   bool
@@ -35,7 +37,7 @@ func (d *docs) space(workspaceID string) *space {
 	defer d.mu.Unlock()
 	s, ok := d.spaces[workspaceID]
 	if !ok {
-		s = &space{screens: map[string]string{}, revs: map[string]int{}, pending: map[string]bool{}}
+		s = &space{screens: map[string]string{}, revs: map[string]int{}, sums: map[string]uint32{}, pending: map[string]bool{}}
 		d.spaces[workspaceID] = s
 	}
 	return s
@@ -51,11 +53,12 @@ func screenKey(r pluginsdk.ScreenRequest) string {
 	return r.Route + "?" + sdui.ParamsKey(r.Params)
 }
 
-func (d *docs) shows(ctx context.Context, r pluginsdk.ScreenRequest, path string) error {
+func (d *docs) shows(ctx context.Context, r pluginsdk.ScreenRequest, path string, src []byte) error {
 	s := d.space(r.WorkspaceID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.screens[screenKey(r)] = path
+	s.saw(path, src)
 	return d.keep(ctx, r.WorkspaceID, s)
 }
 
@@ -72,7 +75,7 @@ func (d *docs) closed(ctx context.Context, r pluginsdk.ScreenRequest) {
 	logError("draw "+r.Route, d.h.Invalidate(ctx, r.WorkspaceID, r.Route, r.Params))
 }
 
-func (d *docs) reads(ctx context.Context, workspaceID, path string) (int, error) {
+func (d *docs) reads(ctx context.Context, workspaceID, path string, src []byte) (int, error) {
 	s := d.space(workspaceID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -80,6 +83,7 @@ func (d *docs) reads(ctx context.Context, workspaceID, path string) (int, error)
 	if len(s.reads) > maxReads {
 		s.reads = s.reads[len(s.reads)-maxReads:]
 	}
+	s.saw(path, src)
 	return s.revs[path] + 1, d.keep(ctx, workspaceID, s)
 }
 
@@ -87,8 +91,22 @@ func (s *space) tracks(path string) bool {
 	return slices.Contains(s.reads, path) || slices.Contains(slices.Collect(maps.Values(s.screens)), path)
 }
 
+func (s *space) saw(path string, src []byte) {
+	if _, known := s.sums[path]; !known && src != nil {
+		s.sums[path] = crc32.ChecksumIEEE(src)
+	}
+}
+
+func (s *space) differs(path string, src []byte) bool {
+	was, known := s.sums[path]
+	delete(s.sums, path)
+	s.saw(path, src)
+	return !known || src == nil || was != s.sums[path]
+}
+
 func (d *docs) keep(ctx context.Context, workspaceID string, s *space) error {
 	maps.DeleteFunc(s.revs, func(path string, _ int) bool { return !s.tracks(path) })
+	maps.DeleteFunc(s.sums, func(path string, _ uint32) bool { return !s.tracks(path) })
 	if len(s.reads)+len(s.screens) == 0 {
 		return d.unwatch(ctx, s)
 	}
@@ -145,13 +163,22 @@ func (d *docs) flush(workspaceID string) {
 	s.mu.Lock()
 	files, changed := s.files, map[string]int{}
 	s.stop, s.files = nil, false
-	for path := range s.pending {
-		if s.tracks(path) {
+	paths := slices.Collect(maps.Keys(s.pending))
+	clear(s.pending)
+	s.mu.Unlock()
+	now := map[string][]byte{}
+	for _, path := range paths {
+		if _, src, err := load(path, func(string) bool { return true }); err == nil {
+			now[path] = src
+		}
+	}
+	s.mu.Lock()
+	for _, path := range paths {
+		if s.tracks(path) && s.differs(path, now[path]) {
 			s.revs[path]++
 			changed[path] = s.revs[path] + 1
 		}
 	}
-	clear(s.pending)
 	s.mu.Unlock()
 	if len(changed) > 0 {
 		d.redraw(ctx, workspaceID, routeDoc)

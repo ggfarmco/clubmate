@@ -5,7 +5,7 @@ import ClubmateDocument
 import ClubmateKit
 
 struct WorkspaceLayout: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let section: String
     @Binding var rowWidth: CGFloat
 
@@ -44,18 +44,6 @@ struct WorkspaceLayout: View {
                     .opacity(0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                }
-                .background {
-                    if store.isOpen(CodeSection.reviewSlot) {
-                        SlotPane(store: store, slot: CodeSection.reviewSlot)
-                            .frame(width: 0, height: 0)
-                            .clipped()
-                    }
-                    if store.isOpen(AgentsSection.sheetSlot), app.settingsNavigator.sheets != store.workspaceID {
-                        SlotPane(store: store, slot: AgentsSection.sheetSlot)
-                            .frame(width: 0, height: 0)
-                            .clipped()
-                    }
                 }
                 .frame(maxHeight: .infinity)
                 .clipped()
@@ -105,16 +93,6 @@ struct WorkspaceLayout: View {
                         panes.keysShown = false
                         return true
                     }
-            }
-        }
-        .task(id: reviewLayout) {
-            guard let layout = reviewLayout else { return }
-            let event = UIEvent(workspaceId: store.workspaceID, slot: CodeSection.reviewSlot, nodeId: "review", action: "layout", value: .string(layout))
-            let starts = await store.events(Topic.pluginChanged)
-            _ = await store.send(event)
-            guard let starts else { return }
-            for await change in starts where CodeSection.reviewsStarted(change.payload) {
-                _ = await store.send(event)
             }
         }
         .onChange(of: section) { mainFind?.hide() }
@@ -171,11 +149,6 @@ struct WorkspaceLayout: View {
         app.sessions.existing(store.workspaceID)?.mainFind
     }
 
-    private var reviewLayout: String? {
-        guard rowWidth > 0, store.connected, store.hasSlot(CodeSection.reviewSlot) else { return nil }
-        return CodeSection.reviewLayout(width: Double(rowWidth))
-    }
-
     private var voice: VoiceController? {
         guard app.voiceSettings.isOn else { return nil }
         return app.sessions.existing(store.workspaceID)?.voice
@@ -183,7 +156,7 @@ struct WorkspaceLayout: View {
 }
 
 private struct BottomBand: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let voice: VoiceController?
     let showSidebar: (() -> Void)?
 
@@ -270,7 +243,7 @@ private struct BottomBand: View {
 }
 
 private struct DockBand: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let width: CGFloat
 
     @Environment(AppModel.self) private var app
@@ -327,7 +300,7 @@ private struct DockBand: View {
 }
 
 private struct PageFindKeys: ViewModifier {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     @Environment(AppModel.self) private var app
     @Environment(\.focusRouter) private var router

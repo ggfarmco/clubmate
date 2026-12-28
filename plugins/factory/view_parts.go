@@ -700,7 +700,7 @@ func (a *app) partsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 		if mac {
 			a.moveCursor(ws, cardPage(c.ID), func(string) string { return row })
 		}
-		page, _ := eventPage(ev)
+		page := cardPage(c.ID)
 		return a.openPart(ctx, ws, page, v, row, mac)
 	}
 	var press struct {
@@ -762,7 +762,7 @@ func (a *app) partsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 	switch combo {
 	case gateKey:
 		a.moveCursor(ws, cardPage(c.ID), func(string) string { return v.at })
-		page, _ := eventPage(ev)
+		page := cardPage(c.ID)
 		out, err = a.openPart(ctx, ws, page, v, v.at, mac)
 	case "cmd+return":
 		err = a.tryAgain(ctx, ev, v.rows[v.at])

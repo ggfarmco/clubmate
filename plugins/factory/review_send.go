@@ -178,7 +178,7 @@ func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	if args.Mode == reviewModePost {
-		entry, err := a.quietPost(ctx, ws, c, text, args.Key)
+		entry, err := a.quietPost(ctx, ws, c, Entry{Text: text, Send: args.Key})
 		if err != nil {
 			return nil, err
 		}
@@ -249,7 +249,7 @@ func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args factorya
 	verdict := func(Request) Verdict {
 		return Verdict{Kind: verdictSendBack, To: args.Step, Notes: text, By: userLocal, At: a.now(), Send: args.Key}
 	}
-	reply, err := a.settle(ctx, ws, c.ID, pick, verdict)
+	reply, err := a.settle(ctx, ws, c.ID, "", pick, verdict)
 	if err != nil {
 		return nil, err
 	}

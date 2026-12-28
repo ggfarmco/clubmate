@@ -14,6 +14,11 @@ final class SDUISends {
         failed = nil
     }
 
+    /// The answer said nothing for this press: the form itself shows why, or the thing went on.
+    func follow(_ acting: String?) {
+        if let acting { start(acting) } else { node = nil }
+    }
+
     func end(_ node: String, failed: String? = nil) {
         guard self.node == node else { return }
         self.node = nil
@@ -27,6 +32,7 @@ struct DecisionOwnPage: View {
     let decision: Decision
     let context: SDUIContext
 
+    @Environment(\.documentReading) private var reading
     @State private var desk = DecisionDesk(page: true)
     @State private var form = SDUIFormState()
     @Environment(SDUISends.self) private var sends: SDUISends?
@@ -47,7 +53,8 @@ struct DecisionOwnPage: View {
             .onChange(of: sends?.answered) { _, answered in
                 if let id = answered?.first, decision.button(id)?.bool("withForm") == true { form.clear() }
             }
-            .task {
+            .task(id: decision.key) {
+                reading?.show()
                 try? await Task.sleep(for: DecisionGuard.hold)
                 guard !Task.isCancelled else { return }
                 desk.settle(decision.key)

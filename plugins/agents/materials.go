@@ -55,7 +55,7 @@ func (a *app) materialOpenCommand(ctx context.Context, cmd pluginsdk.CommandRun,
 	if i < 0 || items[i].entry == nil {
 		return nil, errMaterialGone
 	}
-	if cmd.Viewer != "" {
+	if cmd.By.RemoteApp() {
 		return nil, nil
 	}
 	a.anchorEntry(cmd.WorkspaceID, s, items[i].entry)
@@ -76,6 +76,11 @@ func (s *session) materialFacts() materialFacts {
 		}
 		for _, d := range keptDocs(s.rec) {
 			f.turns[d.Turn] = nil
+		}
+		for _, t := range s.turns {
+			if t.report != nil {
+				f.turns[t.Turn] = append(f.turns[t.Turn], t.report)
+			}
 		}
 		for _, en := range s.entries {
 			f.present[entryKey(en)] = true
@@ -203,4 +208,55 @@ func showsDoc(en *entry) bool {
 
 func headerMaterials(rec record) *sdui.HeaderMaterials {
 	return &sdui.HeaderMaterials{Session: rec.ID, Waiting: len(waitingDocs(rec)) + len(rec.AskDocs)}
+}
+
+func (d documentRoutes) materials(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	s, err := d.a.chatRoutes.find(ctx, r.WorkspaceID, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	var rows []sdui.Item
+	anchors := map[string]string{}
+	materials := materialsOf(s.materialFacts().withFiles())
+	for _, m := range materials {
+		if m.entry != nil {
+			anchors[m.ID] = entryNodeID(r.Params[paramSession], m.entry)
+		}
+		rows = append(rows, sdui.Item{ID: m.ID, Label: m.Title, Detail: cmp.Or(m.Gone, m.Detail), Caption: m.Kind, Disabled: m.Gone != "" && !m.Message, Strong: m.Waits})
+	}
+	list := onEvent(sdui.List("materials", rows, ""), sdui.OnSelect, sdui.Event("material"))
+	list.Props["materials"], list.Props["anchors"] = materials, anchors
+	return sdui.Screen{Tree: list}, nil
+}
+
+func (d documentRoutes) openMaterial(ctx context.Context, e chatAct) (sdui.Result, error) {
+	if !composerOwner(e.By, e.IsOwner()) {
+		return sdui.Result{}, errUserAction
+	}
+	id, err := itemID(e.UIEvent)
+	if err != nil {
+		return sdui.Result{}, err
+	}
+	for _, m := range materialsOf(e.s.materialFacts().withFiles()) {
+		if m.ID != id {
+			continue
+		}
+		sid := e.Params[paramSession]
+		switch {
+		case m.Ask != "":
+			owner, request, ok := parseAskOpen(m.Ask)
+			if !ok || owner != sid {
+				return sdui.Result{}, pluginsdk.ErrGone
+			}
+			goesToPage(ctx, askNodeID(owner, request))
+		case m.Path != "" && m.Gone == "":
+			d.a.openStoredReport(ctx, e.WorkspaceID, m.Path)
+		case m.entry != nil:
+			return sdui.Result{Value: entryNodeID(sid, m.entry)}, nil
+		default:
+			return sdui.Result{}, pluginsdk.ErrGone
+		}
+		return sdui.Result{}, nil
+	}
+	return sdui.Result{}, pluginsdk.ErrGone
 }

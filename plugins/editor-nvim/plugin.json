@@ -5,15 +5,15 @@
   "protocol": 1,
   "command": ["editor-nvim"],
   "contributes": {
-    "sections": [{"id": "editor-nvim", "title": "Neovim", "icon": "chevron.left.forwardslash.chevron.right", "order": 10, "slots": ["review"], "sidebar": true}],
+    "sections": [{"id": "editor-nvim", "title": "Neovim", "icon": "chevron.left.forwardslash.chevron.right", "order": 10, "sidebar": true}],
     "shortcuts": [
       {"keys": "cmd+return", "action": "Send review: opens the Send sheet for the review in Neovim's current tab, and in the sheet sends its open comments", "when": "a review tab with open comments is current in Neovim"}
     ],
     "screens": [
       {"id": "editor-nvim.list", "presentation": "root", "right": "owner", "needs": ["local"],
-       "actions": {"select": {"repeat": "safe"}, "quit": {}}},
+       "actions": {"select": {"right": "owner", "repeat": "safe"}, "quit": {"right": "owner"}}},
       {"id": "editor-nvim.pane", "params": ["root"], "parent": "editor-nvim.list", "detailOf": "editor-nvim.list", "right": "owner", "needs": ["local"],
-       "actions": {"start": {"repeat": "safe"}, "restart": {}, "send": {"repeat": "safe"}}}
+       "actions": {"start": {"right": "owner", "repeat": "safe"}, "restart": {"right": "owner"}, "send": {"right": "owner", "repeat": "safe"}}}
     ],
     "commands": [
       {

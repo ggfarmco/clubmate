@@ -76,17 +76,19 @@ struct NotificationFocus {
             }
             return
         }
-        guard let session, let target = NotificationHub.reveal(workspace: workspace, session: session, owner: owner) else { return }
+        guard let session, let target = HubReveal(session: session, owner: owner) else { return }
         Task { [sessions] in
             guard let store = await Self.connected(workspace, in: sessions) else { return }
             if store.revealTerminal(session: session) { return }
-            if beside, target.section == AgentsSection.id, AgentsSection.isSession(session), store.showNeedBeside(session) { return }
-            store.show(section: target.section)
-            if let event = target.event, case .failure(let error) = await store.send(event) {
-                sessions.existing(workspace)?.banner.show(error.message)
+            store.markUser()
+            switch target {
+            case .session(let id):
+                if beside { store.showNeed(id) } else { store.showSession(id) }
+            case .page(let page): store.showPage(page)
+            case .secrets: openSettings(SettingsRequest(argument: "secrets"))
+            case .terminal(let id): store.showTerminal(id)
+            case .section(let section): store.show(section: section)
             }
-            if target.section == AgentsSection.id, let row = target.event?.value.stringValue { store.showAgentsRow(row) }
-            if target.focusMain { store.requestFocus(section: target.section, slot: "\(target.section).main") }
         }
     }
 
@@ -100,7 +102,7 @@ struct NotificationFocus {
         return await Self.connected(workspace, in: sessions) != nil
     }
 
-    private static func connected(_ workspace: String, in sessions: SessionRegistry) async -> WorkspaceUIStore? {
+    private static func connected(_ workspace: String, in sessions: SessionRegistry) async -> WindowShell? {
         await Observed.first(within: revealTimeout) {
             sessions.existing(workspace)?.store.flatMap { $0.connected ? $0 : nil }
         }

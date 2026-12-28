@@ -116,6 +116,25 @@ public final class QuickPrompt {
         if case .silent(session) = phase { arrive(session) }
     }
 
+    /// Keep the original text until the common outbox has taken responsibility for it.
+    public func enqueue(_ put: @escaping @MainActor (CaptureThought) async throws -> Void) {
+        guard ready else { return }
+        let thought = CaptureThought(text: draft.text, kind: .session, worktree: worktree)
+        sending = thought.session
+        block = nil
+        Task {
+            defer { sending = nil }
+            do {
+                try await put(thought)
+                guard draft.text == thought.text else { return }
+                text = ""
+                if screen.fieldShown() { screen.open(thought.session)?.done(true) }
+            } catch {
+                block = error.localizedDescription
+            }
+        }
+    }
+
     public func submit(commands: [String]) {
         guard ready else { return }
         block = blocked(commands)
@@ -309,9 +328,15 @@ public final class QuickPrompt {
     }
 }
 
-extension WorkspaceUIStore {
+extension WindowShell {
+    public var startTree: SDUINode? {
+        guard let activity, activity == AgentsSection.startActivity || activity == ActivityID.main(AgentsSection.id),
+              let list = slot(AgentsSection.sidebarSlot)?.tree else { return nil }
+        return list.children.last(where: { $0.type == "empty" }) ?? SDUINode(type: "empty")
+    }
+
     public var showsStart: Bool {
-        guard let activity, activity == AgentsSection.startActivity || activity == ActivityID.main(AgentsSection.id), let tree = slot(mainFocus)?.tree else { return false }
+        guard let tree = startTree else { return false }
         return tree.type == "empty" && tree.string("title") == nil && tree.string("icon") == nil && tree.children.isEmpty && tree.bool("loading") != true
     }
 

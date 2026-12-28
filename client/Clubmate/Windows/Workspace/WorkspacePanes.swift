@@ -4,7 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 struct SlotPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let slot: String
     var paneTheme: Theme?
     var hold: TreeHold?
@@ -27,58 +27,52 @@ struct SlotPane: View {
     }
 
     @ViewBuilder private var pane: some View {
-        let view = store.slot(slot)
-        if slot != RoutedSlots.status, RoutedSlots.seat(slot) != nil {
-            routed
-        } else if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
-            let shown = view.flatMap { pending($0) ? nil : $0 }
-            LoadingGate(key: slot, ready: shown != nil, probe: slot + ".loading") {
-                if let shown { tree(shown) }
+        let screens = app.client.screens(store.workspaceID)
+        Group {
+            if slot == RoutedSlots.status {
+                if let screens, let view = store.slot(slot) { status(view, screens) }
+            } else if let screens {
+                ScreenPane(screens: screens, slot: slot, keyed: store.place(of: slot) == store.place, hold: hold, sent: sent, drafts: talks ? store.drafts : nil, opens: { [store, slot] in store.openNewSession(from: slot) }, change: change(screens)) {
+                    absent
+                }
+                .environment(\.transcriptHost, transcripts)
+                .onChange(of: screens.seat(slot).drawn.flatMap { $0.tree == nil ? nil : $0.defaultParam ?? "" }, initial: true) { screens.defaulted(ScreenRoute.section(slot)) }
+            } else {
+                EmptyNodeView(text: "")
             }
-        } else if let view {
-            tree(view)
+        }
+        .modifier(Dress(store: store, theme: paneTheme, slot: slot))
+        .onChange(of: store.hasSlot(slot)) { store.cacheLayout() }
+    }
+
+    /// A page with a composer shares its text with the voice and with the quick field.
+    private var talks: Bool {
+        ![RoutedSlots.backlog, RoutedSlots.wiki].contains { slot.hasPrefix($0 + ".") } || ChatColumn.section(ofSlot: slot) != nil
+    }
+
+    private func change(_ screens: WorkspaceScreens) -> (SDUINode) -> SDUINode {
+        ChatColumn.section(ofSlot: slot) == RoutedSlots.wiki ? { screens.chat($0) } : { $0 }
+    }
+
+    @ViewBuilder private var absent: some View {
+        if slot.hasPrefix(AgentsSection.sessionViewPrefix) {
+            LoadingGate(key: slot, ready: false, probe: slot + ".loading") { EmptyView() }
         } else {
             EmptyNodeView(text: "")
         }
     }
 
-    @ViewBuilder private var routed: some View {
-        let screens = app.client.screens(store.workspaceID)
-        Group {
-            if let screens {
-                ScreenPane(screens: screens, slot: slot, keyed: store.place(of: slot) == store.place, hold: hold, sent: sent) { EmptyNodeView(text: "") }
-                    .modifier(Dress(store: store, theme: paneTheme, slot: slot))
-                    .onChange(of: screens.seat(slot).drawn.flatMap { $0.tree == nil ? nil : $0.defaultParam ?? "" }, initial: true) { screens.defaulted(ScreenRoute.section(slot)) }
-            } else {
-                EmptyNodeView(text: "")
-            }
-        }
-        .task(id: screens == nil) { screens?.attach() }
-        .onChange(of: store.hasSlot(slot)) { store.cacheLayout() }
-    }
-
-    private func tree(_ view: SlotView) -> some View {
-        SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev, drafts: store.drafts, opens: { [store, slot] in store.openNewSession(from: slot) }) { [store, hold, sent] event in
-            await hold?.act()
-            let result = await store.send(event)
-            sent?(event)
-            if let hold { Task { await hold.acted() } }
-            return result
+    private func status(_ view: SlotView, _ screens: WorkspaceScreens) -> some View {
+        SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev) { @MainActor [screens] event in
+            screens.send(event, from: SectionRoute.pane)
+            return .success(.null)
         }
         .equatable()
-        .environment(\.transcriptHost, transcripts)
-        .environment(\.transcriptStores, store.transcripts)
-        .modifier(Dress(store: store, theme: paneTheme, slot: slot))
-    }
-
-    private func pending(_ view: SlotView) -> Bool {
-        guard view.tree.type == "empty", slot.hasPrefix(AgentsSection.sessionViewPrefix) else { return false }
-        return store.pendingSessions.contains(String(slot.dropFirst(AgentsSection.sessionViewPrefix.count)))
     }
 }
 
 private struct Dress: ViewModifier {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let theme: Theme?
     let slot: String
 
@@ -98,7 +92,7 @@ private struct Dress: ViewModifier {
 }
 
 struct SidebarPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let slot: String
     let side: SidebarSide
     var lights = false
@@ -239,7 +233,7 @@ private struct ResizablePane<Content: View>: View {
 }
 
 struct MainFocus: ViewModifier {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let slot: String
 
     @FocusState private var focused: Bool

@@ -14,6 +14,8 @@ final class TranscriptRowShared {
     @ObservationIgnored var reveal: TranscriptReveal?
     @ObservationIgnored var pick: @MainActor (String) -> Void = { _ in }
     @ObservationIgnored var follows: @MainActor (SDUINode?) -> Bool = { _ in true }
+    @ObservationIgnored var readingRow: (String?) -> Void = { _ in }
+    @ObservationIgnored var edge: @MainActor (Bool) -> Void = { _ in }
     @ObservationIgnored weak var list: TranscriptListView?
 }
 
@@ -47,8 +49,8 @@ enum TranscriptMetrics {
         let half = spacing(theme) / 2
         let line = theme.spacing.xs / 2
         switch item {
-        case .node(let child) where child.node.newest.flushRow: 
-            let node = child.node.newest
+        case .node(let child) where child.node.flushRow:
+            let node = child.node
             let blocks = node.type == "shots" || node.children.contains { $0.bool("labelled") == true && $0.children.last?.type == "stack" }
             return EdgeInsets(top: blocks ? theme.spacing.xl : node.type == "stack" ? theme.spacing.l : theme.spacing.m, leading: 0, bottom: node.type == "stack" ? theme.spacing.l : theme.spacing.m, trailing: 0)
         case .actions(_, _, true): return EdgeInsets(top: half, leading: 0, bottom: theme.spacing.s - line, trailing: 0)
@@ -123,6 +125,7 @@ private struct TranscriptRowPane: ViewModifier {
             .environment(\.font, outer.font)
             .environment(\.openURL, outer.openURL)
             .environment(\.sduiDispatch, outer.sduiDispatch)
+            .environment(\.chatScreen, outer.chatScreen)
             .environment(\.sduiGutter, outer.sduiGutter)
             .environment(\.sduiParent, outer.sduiParent)
             .environment(\.sduiClientAction, outer.sduiClientAction)
@@ -236,7 +239,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
 
     private let scroll = NSScrollView()
     private let table = TranscriptTable()
-    private var store: TranscriptStore?
+    private var store: TranscriptLayout?
     private var shared: TranscriptRowShared?
     private var rows: [TranscriptRow] = []
     private var kept = 0
@@ -374,11 +377,11 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     var following: Bool { pinned }
     var rowWidth: CGFloat { width }
 
-    func shows(_ store: TranscriptStore) -> Bool {
+    func shows(_ store: TranscriptLayout) -> Bool {
         self.store === store
     }
 
-    func show(_ store: TranscriptStore, shared: TranscriptRowShared, echoes: [TranscriptItem], theme: Theme, center: Bool, top: Bool) {
+    func show(_ store: TranscriptLayout, shared: TranscriptRowShared, echoes: [TranscriptItem], theme: Theme, center: Bool, top: Bool) {
         self.center = center
         self.top = top
         slack = theme.rowHeight
@@ -395,8 +398,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
             rows = store.rows + echoRows
             kept = store.rows.count
             if width > 0 { store.resize(width) }
-            table.reloadData()
-            if let position = store.position, !position.pinned, let row = position.row {
+            let saved = store.position
+            quietly { table.reloadData() }
+            if let position = saved, !position.pinned, let row = position.row {
                 pinned = false
                 target = Target(id: row, place: .top, offset: position.offset)
             } else {
@@ -459,6 +463,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         pinned = false
         target = Target(id: id, place: place)
         hold(nil)
+        save()
         table.needsLayout = true
         return true
     }
@@ -477,6 +482,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     func bottom() {
         pinned = true
         target = nil
+        store?.position = TranscriptPosition(pinned: true)
+        shared?.readingRow(nil)
+        shared?.edge(false)
         hold(nil)
     }
 
@@ -485,6 +493,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         move(to: scroll.contentView.bounds.minY + CGFloat(delta) * viewport * 0.9)
         pinned = follows
         save()
+        requestRows()
     }
 
     func resized(_ id: String, to size: CGSize) {
@@ -495,8 +504,9 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     func flush() {
         guard !flushing else { return }
         guard !stale.isEmpty else {
-            guard target != nil else { return }
-            target = nil
+            // The first table layout may finish before the screen rows arrive.
+            guard let target, viewport > 0, width > 0, index(of: target.id) != nil else { return }
+            self.target = nil
             pinned = follows
             save()
             return
@@ -594,8 +604,8 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     }
 
     private func height(_ row: TranscriptRow, at index: Int) -> TranscriptHeight {
-        if index >= kept { return TranscriptHeight(value: echoHeights[row.id] ?? row.prepared.guess ?? TranscriptStore.estimate, exact: echoHeights[row.id] != nil) }
-        return store?.height(of: row, width: width) ?? TranscriptHeight(value: TranscriptStore.estimate, exact: false)
+        if index >= kept { return TranscriptHeight(value: echoHeights[row.id] ?? row.prepared.guess ?? TranscriptLayout.estimate, exact: echoHeights[row.id] != nil) }
+        return store?.height(of: row, width: width) ?? TranscriptHeight(value: TranscriptLayout.estimate, exact: false)
     }
 
     private func record(_ row: TranscriptRow, at index: Int, height fitted: CGFloat) {
@@ -634,7 +644,10 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
 
     private func go(_ target: Target) {
         guard let index = index(of: target.id) else {
+            if rows.isEmpty { return }
             self.target = nil
+            pinned = !top
+            if pinned { move(to: .greatestFiniteMagnitude) }
             return
         }
         let rect = table.rect(ofRow: index)
@@ -695,11 +708,13 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         guard let store, !rows.isEmpty else { return }
         if pinned {
             store.position = TranscriptPosition(pinned: true)
+            shared?.readingRow(nil)
             return
         }
         let top = scroll.contentView.bounds.minY
         let index = table.row(at: NSPoint(x: 1, y: max(top, 0)))
         guard rows.indices.contains(index), index < kept else { return }
+        shared?.readingRow(rows[index].id)
         store.position = TranscriptPosition(row: rows[index].id, offset: top - table.rect(ofRow: index).minY, pinned: false)
     }
 
@@ -713,6 +728,13 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         target = nil
         pinned = follows
         save()
+        requestRows()
+    }
+
+    private func requestRows() {
+        let visible = scroll.contentView.bounds
+        if visible.minY < viewport / 2 { shared?.edge(true) }
+        else if content - visible.maxY < viewport / 2 { shared?.edge(false) }
     }
 
     private func quietly(_ change: () -> Void) {
@@ -746,12 +768,11 @@ final class TranscriptHost {
 
 extension EnvironmentValues {
     @Entry var transcriptHost: TranscriptHost?
-    @Entry var transcriptStores: TranscriptStores?
 }
 
 struct TranscriptList: NSViewRepresentable, Equatable {
     let host: TranscriptHost
-    let store: TranscriptStore
+    let store: TranscriptLayout
     let shared: TranscriptRowShared
     let echoes: [TranscriptItem]
     let center: Bool

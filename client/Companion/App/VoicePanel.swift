@@ -11,7 +11,7 @@ struct VoicePanel: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        if voice.visible, voice.composer != CaptureSender.composer, let phase = voice.phase {
+        if voice.visible, voice.composer != "capture", let phase = voice.phase {
             ViewThatFits(in: .vertical) {
                 content(phase)
                 ScrollView {

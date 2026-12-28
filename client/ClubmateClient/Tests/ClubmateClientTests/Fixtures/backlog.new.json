@@ -1,0 +1,174 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "id": "title",
+          "props": {
+            "placeholder": "Title"
+          },
+          "type": "textField"
+        },
+        {
+          "id": "description",
+          "props": {
+            "label": "Description",
+            "lines": 8,
+            "placeholder": "Description (Markdown)"
+          },
+          "type": "textField"
+        },
+        {
+          "children": [
+            {
+              "id": "new/stack#0/text#0",
+              "props": {
+                "style": "muted",
+                "text": "Priority"
+              },
+              "type": "text"
+            },
+            {
+              "id": "priority",
+              "props": {
+                "options": [
+                  {
+                    "value": "high",
+                    "label": "High"
+                  },
+                  {
+                    "value": "normal",
+                    "label": "Normal"
+                  },
+                  {
+                    "value": "low",
+                    "label": "Low"
+                  }
+                ],
+                "value": "normal"
+              },
+              "type": "select"
+            }
+          ],
+          "id": "new/stack#0",
+          "props": {
+            "direction": "horizontal"
+          },
+          "type": "stack"
+        },
+        {
+          "children": [
+            {
+              "id": "new/stack#1/text#0",
+              "props": {
+                "style": "muted",
+                "text": "Status"
+              },
+              "type": "text"
+            },
+            {
+              "id": "status",
+              "props": {
+                "options": [
+                  {
+                    "value": "todo",
+                    "label": "Todo"
+                  },
+                  {
+                    "value": "idea",
+                    "label": "Idea"
+                  },
+                  {
+                    "value": "not_now",
+                    "label": "Not now"
+                  }
+                ],
+                "value": "todo"
+              },
+              "type": "select"
+            }
+          ],
+          "id": "new/stack#1",
+          "props": {
+            "direction": "horizontal"
+          },
+          "type": "stack"
+        },
+        {
+          "id": "new/text#0",
+          "props": {
+            "style": "muted",
+            "text": "Agents pick up Todo tasks; Idea and Not now wait for you."
+          },
+          "type": "text"
+        },
+        {
+          "children": [
+            {
+              "id": "new-cancel",
+              "on": {
+                "tap": {
+                  "do": "dismiss"
+                }
+              },
+              "props": {
+                "label": "Cancel",
+                "variant": "secondary"
+              },
+              "type": "button"
+            },
+            {
+              "id": "new-go",
+              "props": {
+                "label": "Add",
+                "variant": "primary"
+              },
+              "type": "button"
+            }
+          ],
+          "id": "new/stack#2",
+          "props": {
+            "direction": "horizontal"
+          },
+          "type": "stack"
+        }
+      ],
+      "id": "new",
+      "on": {
+        "submit": {
+          "action": "add",
+          "do": "event",
+          "offline": "queue",
+          "target": {
+            "$x": [
+              "field",
+              "title"
+            ]
+          },
+          "title": {
+            "$x": [
+              "+",
+              [
+                "+",
+                "Add “",
+                [
+                  "field",
+                  "title"
+                ]
+              ],
+              "”"
+            ]
+          }
+        }
+      },
+      "props": {
+        "needsAny": [
+          "title"
+        ]
+      },
+      "type": "form"
+    }
+  ],
+  "id": "$",
+  "type": "scroll"
+}

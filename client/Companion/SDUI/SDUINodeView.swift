@@ -53,10 +53,11 @@ struct SDUIContext {
 }
 
 enum SDUIKind: String, CaseIterable {
+    case asideFold, radio, sheet, toolOffer, connectRepo = "request.connectRepo", land = "request.land", repos, impact, crumb
     case stack, split, scroll, spacer, divider, tabs, list, tree, table, sparkline, progress, text, badge, icon, markdown, document, diffLines
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
-    case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots, ask
+    case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots, ask, screen
 
     @MainActor static let versions = Dictionary(uniqueKeysWithValues: (allCases.map(\.rawValue) + MacOnlyCaption.types).map { ($0, 1) })
 }
@@ -68,7 +69,7 @@ struct SDUINodeView: View {
     private let quiet: SDUINode?
 
     init(node: SDUINode, context: SDUIContext) {
-        self.node = node.newest
+        self.node = node
         self.context = context
         quiet = node.type == "keys" && node.bool("quiet") == true && self.node.type != node.type ? node : nil
     }
@@ -151,7 +152,8 @@ struct SDUINodeView: View {
         case .permissionCard: PermissionCardNode(node: node, context: context)
         case .composer: ComposerNode(node: node, context: context)
         case .keys: KeysNode(node: node, context: context)
-        case .offer: EmptyView()
+        case .offer, .toolOffer, .asideFold, .radio, .sheet, .connectRepo, .land, .repos, .impact, .crumb:
+            AgentCardNode(node: node, context: context).id(node.id)
         case .board: BoardNode(node: node, context: context)
         case .route: RouteNode(node: node, context: context)
         case .timebar: TimebarNode(node: node)
@@ -162,6 +164,7 @@ struct SDUINodeView: View {
         case .decision: DecisionNode(node: node, context: context)
         case .choice: ChoiceNode(node: node, context: context)
         case .ask: AskNode(node: node, context: context)
+        case .screen: EmbeddedScreen(node: node, context: context)
         }
     }
 }
@@ -260,7 +263,8 @@ final class SDUIFormState {
     }
 
     func send() async {
-        guard let context else { return }
+        // Return in a text field can submit without pressing the button.
+        guard node.bool("disabled") != true, let context else { return }
         pending?.cancel()
         pending = nil
         save.sent()
@@ -288,7 +292,7 @@ final class SDUIFormState {
     }
 
     func pick(_ option: String, in choice: SDUINode) {
-        guard let id = choice.id else { return }
+        guard choice.bool("disabled") != true, let id = choice.id else { return }
         if choice.choiceOptions().contains(where: { $0.more && $0.value == option }) {
             context?.run { [values] in await $0.fire(choice, .submit(.object(values.merging([id: .string(option)]) { $1 }))) }
             return
@@ -328,6 +332,8 @@ final class SDUIFormState {
 
     private func commit(_ seed: ChoiceSeed, in choice: SDUINode) {
         store(seed, in: choice)
+        if let id = choice.id { context?.draft?(id, values[id] ?? .string("")) }
+        if let other = choice.choiceOther() { context?.draft?(other.id, values[other.id] ?? .null) }
         touched.formUnion([choice.id, choice.choiceOther()?.id].compactMap(\.self))
         if choice.string("openAction") == nil { openChoice = choice.id }
         if autosave {
@@ -345,7 +351,6 @@ final class SDUIFormState {
 
 extension EnvironmentValues {
     @Entry var sduiInScroll = false
-    @Entry var sduiPageSource: SDUIPageSource?
     @Entry var sduiColumn: CGFloat = .infinity
     @Entry var sduiFramed = false
     @Entry var sduiInset: CGFloat = 16

@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 enum ComposerPaste {
-    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp"]
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp"]
     private static let pastedName = "Pasted image.png"
 
     static func images(on board: NSPasteboard) -> (paths: [String], scratch: URL?)? {

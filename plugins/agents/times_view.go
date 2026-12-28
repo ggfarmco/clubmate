@@ -2,13 +2,19 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/agent/codex"
@@ -25,9 +31,7 @@ const (
 	timesKey     = "opt+cmd+i"
 	timesBackKey = "cmd+["
 
-	timesSection     = "agents.times"
-	timesSidebarSlot = timesSection + ".sidebar"
-	timesMainSlot    = timesSection + ".main"
+	timesSection = "agents.times"
 
 	timesRowsMac   = 12
 	timesRowsPhone = 8
@@ -277,13 +281,10 @@ func (sc timesScreen) body() (nodes []sdui.Node, scrolls bool) {
 		nodes = append(nodes, sdui.VStack(sc.tools()...))
 	}
 	icon := "chevron.right"
-	if sc.State.Open[timesHelp] {
-		icon = "chevron.down"
-	}
 	help := []sdui.Node{sdui.Divider(), sdui.WithVariant(sdui.WithAction(sdui.Button(sc.node(timesHelpNode), "How this is counted", icon), actTimesHelp), sdui.VariantGhost)}
-	if sc.State.Open[timesHelp] {
-		help = append(help, sc.help())
-	}
+	facts := sc.help()
+	facts.ShowIf = timesHelp
+	help = append(help, facts)
 	return append(nodes, sdui.WithGap(sdui.VStack(help...), timesGapSmall)), true
 }
 
@@ -677,9 +678,7 @@ func (sc timesScreen) rows(columns []sdui.Column) []sdui.TableRow {
 		for i, t := range tools {
 			if i == limit {
 				rows = append(rows, group(more, moreTools(tools[limit:]), depth))
-				if !open[more] {
-					return
-				}
+
 				depth++
 			}
 			rows = append(rows, sc.row(prefix, t, columns, depth))
@@ -690,9 +689,7 @@ func (sc timesScreen) rows(columns []sdui.Column) []sdui.TableRow {
 		return rows
 	}
 	rows = append(rows, group(timesInner, "Subagents · "+countOf(r.InnerCalls, "call")+", not in the totals above", 0))
-	if open[timesInner] {
-		add(timesInnerRow, sortTools(r.Inner, by), timesInnerMore, 1)
-	}
+	add(timesInnerRow, sortTools(r.Inner, by), timesInnerMore, 1)
 	return rows
 }
 
@@ -961,4 +958,154 @@ func lastDays(days int) string {
 
 func previousDays(days int) string {
 	return fmt.Sprintf("Previous %d days", days)
+}
+
+func (p agentPages) report(ctx context.Context, ws string, params sdui.Params) (timesScreen, error) {
+	a := p.a
+	sc := timesScreen{Page: timesPageID, State: newTimesState(), Linked: a.timesLinked(ws), Named: a.timesNamed(ws), Loc: time.Local}
+	w, err := a.host.GetWorkspace(ctx, ws)
+	if err != nil {
+		return sc, err
+	}
+	sc.Workspace = w.Name
+	if sid := params["session"]; sid != "" {
+		s, err := a.lookup(ws, sid)
+		if err != nil {
+			return sc, pluginsdk.ErrGone
+		}
+		rec := s.snapshot()
+		sc.Session = &rec
+		sc.Page = timesPrefix + sid
+	}
+	for _, key := range []string{"day", "agent", "model", "turn"} {
+		if v := params[key]; v != "" {
+			name := key
+			if key == "day" {
+				name = timesDaysNode
+			}
+			apply, err := timesPick(sc.Page, name, v)
+			if err != nil {
+				return sc, err
+			}
+			apply(&sc.State)
+		}
+	}
+	if raw := params["sort"]; raw != "" {
+		if json.Unmarshal([]byte(raw), &sc.State.Sort) != nil || !slices.Contains(timesColumns, sc.State.Sort.Column) {
+			return sc, errTimesColumn
+		}
+	}
+	for _, key := range strings.Split(params["open"], ",") {
+		if key != "" {
+			sc.State.Open[key] = true
+		}
+	}
+	sc.Report, sc.Ready = a.times.report(timesKeyOf(ws, sc.Page, sc.State))
+	sc.Reading.Read, sc.Reading.Of = a.times.progress()
+	return sc, nil
+}
+
+func (p agentPages) times(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	sc, err := p.report(ctx, r.WorkspaceID, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	mac := timesPage(sc)
+	mac.When = &sdui.When{Input: "pointer"}
+	sc.Phone = true
+	touch := timesPage(sc)
+	prefixTouchIDs(&touch)
+	touch.When = &sdui.When{Input: "touch"}
+	tree := sdui.VStack(mac, touch)
+	pageNodes(&tree, func(n *sdui.Node, name string) {
+		switch name {
+		case actTimesBack:
+			delete(n.Props, "action")
+			n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPop}}
+		case actTimesHelp:
+			delete(n.Props, "action")
+			n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoToggle, State: timesHelp}}
+		case actTimesAll:
+			n.On = map[string]sdui.Action{sdui.OnTap: pageEventAction(name, nil)}
+		}
+	})
+	return sdui.Screen{Tree: tree, Meta: sdui.ScreenMeta{Title: timesTitle}, State: map[string]sdui.StateDef{timesHelp: {Type: "bool", Default: false}}}, nil
+}
+
+func (p agentPages) timesPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+	var res sdui.Result
+	if !e.IsOwner() {
+		return res, errUserAction
+	}
+	sc, err := p.report(ctx, e.WorkspaceID, e.Params)
+	if err != nil {
+		return res, err
+	}
+	params := maps.Clone(e.Params)
+	if params == nil {
+		params = sdui.Params{}
+	}
+	_, name, _ := splitTimesNode(strings.TrimPrefix(e.NodeID, "touch/"))
+	row, _ := itemID(e)
+	switch e.Action {
+	case actTimesPick:
+		if _, err := timesPick(sc.Page, name, row); err != nil {
+			return res, err
+		}
+		if name == timesDaysNode {
+			name = "day"
+		}
+		params[name] = row
+	case actTimesAll:
+		delete(params, "agent")
+		delete(params, "model")
+	case actTimesStop:
+		if sc.Report.Stops != nil {
+			for _, stop := range sc.Report.Stops.List {
+				for _, m := range stop.Members {
+					if stopRowID(stop)+"/"+m.ID != row {
+						continue
+					}
+					if m.Card != "" {
+						return pushPage(cmdid.FactoryCard, sdui.Params{"card": m.Card}), nil
+					}
+					if sc.Linked(m.Session) {
+						return pushPage(routeSession, sdui.Params{"session": m.Session}), nil
+					}
+				}
+			}
+		}
+		return res, errStopGone
+	case actTimesLongest:
+		tools, key := sc.Report.Tools, strings.TrimPrefix(row, timesToolRow)
+		if inner, ok := strings.CutPrefix(row, timesInnerRow); ok {
+			tools, key = sc.Report.Inner, inner
+		}
+		for _, t := range tools {
+			if t.Name == key && t.Longest != nil && sc.Linked(t.Longest.Session) {
+				s, err := p.a.lookup(e.WorkspaceID, t.Longest.Session)
+				if err != nil {
+					return res, errCallGone
+				}
+				entry, err := s.shownCall(t.Longest.Call)
+				if err != nil {
+					return res, err
+				}
+				place := contract.Place{Workspace: e.WorkspaceID, Route: routeSession, Params: sdui.Params{paramSession: t.Longest.Session}, Node: entryNodeID(t.Longest.Session, entry)}
+				opened, err := p.a.host.OpenPlace(ctx, contract.ClientOpenParams{Place: place})
+				if err != nil {
+					return res, err
+				}
+				if !opened.Delivered && !opened.Offered {
+					return res, pluginsdk.ErrNoApp
+				}
+				return res, nil
+			}
+		}
+		return res, errCallGone
+	default:
+		return res, pluginsdk.ErrGone
+	}
+	res.Nav = &sdui.Nav{Replace: &sdui.NavTarget{Route: routeTimesPage, Params: params}}
+	return res, nil
 }

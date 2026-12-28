@@ -2,9 +2,7 @@ import Foundation
 
 import ClubmateProtocol
 
-extension WorkspaceUIStore {
-    static let recentsKey = "recents"
-    static let recentCommandsKey = "recentCommands"
+extension WindowShell {
     static let docShownTopic = "docs.shown"
     private static let keptCommands = 4
 
@@ -19,11 +17,6 @@ extension WorkspaceUIStore {
 
     func refreshPaletteNames() {
         paletteNames.refresh(paletteKinds)
-    }
-
-    func restoreRecents(from saved: [String: JSONValue]) {
-        recents = RecentThings((try? saved[Self.recentsKey]?.decode([RecentThing].self)) ?? [])
-        recentCommands = (saved[Self.recentCommandsKey]?.arrayValue ?? []).compactMap(\.stringValue)
     }
 
     func record(left: String?, came: String?) {
@@ -65,14 +58,13 @@ extension WorkspaceUIStore {
     public func show(_ thing: PaletteThing) {
         markUser()
         show(thing.open ?? thing.id)
-        if let session = ActivityID.sessionID(of: thing.id) { send(select: session) }
     }
 
     public func searchSessions(_ text: String) async {
         markUser()
         pick(AgentsSection.id, focus: false)
         revealSidebar(AgentsSection.id)
-        _ = await send(UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "search", action: "search", value: .string(text)))
+        _ = await send(UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "search", action: "search", value: AgentSearch.request(text)))
         screens.place = .sidebar
         focus(slot: AgentsSection.sidebarSlot, field: true)
     }

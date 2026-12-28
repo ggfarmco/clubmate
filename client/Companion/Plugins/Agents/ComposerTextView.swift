@@ -3,6 +3,43 @@ import UIKit
 import UniformTypeIdentifiers
 
 import CompanionKit
+import ClubmateClient
+
+/// The compact stack and the split view create different text views for the same page.
+@MainActor
+final class ComposerFocus {
+    struct Field: Equatable {
+        let page: ScreenRef
+        let tab: CompanionTab?
+        let id: String
+    }
+
+    private weak var editor: UITextView?
+    private var active: Field?
+    private var pending: (field: Field, text: String, selection: NSRange)?
+
+    func began(_ view: UITextView, field: Field?) {
+        editor = view
+        active = field
+        pending = nil
+    }
+
+    func cancelResize() { pending = nil }
+
+    func beforeResize() {
+        pending = nil
+        guard let editor, editor.isFirstResponder, let active,
+              editor.selectedRange.location != NSNotFound else { return }
+        pending = (active, editor.text, editor.selectedRange)
+    }
+
+    func take(_ field: Field, text: String) -> NSRange? {
+        guard let saved = pending, saved.field == field else { return nil }
+        pending = nil
+        // UIKit measures both ends in UTF-16. Equivalent strings can have different offsets.
+        return saved.text.utf16.elementsEqual(text.utf16) ? saved.selection : nil
+    }
+}
 
 struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
@@ -13,6 +50,10 @@ struct ComposerTextView: UIViewRepresentable {
     let pasteImage: (Data) -> Void
     var escape: (() -> Void)?
     var go: ((PaneArrow) -> Void)?
+
+    var singleLineHeight = false
+    var field: ComposerFocus.Field?
+    @Environment(AppNavigation.self) private var navigation
 
     static let maxLines = 6
 
@@ -42,7 +83,7 @@ struct ComposerTextView: UIViewRepresentable {
         if replaced { view.text = text }
         if let requested = caret.requested {
             caret.requested = nil
-            if let range = Self.range(at: requested, in: view.text) { view.selectedRange = range }
+            if Range(requested, in: view.text) != nil { view.selectedRange = requested }
         }
         if replaced { caret.offset = Self.caret(of: view) }
         view.isEditable = enabled
@@ -82,7 +123,7 @@ struct ComposerTextView: UIViewRepresentable {
         }
         let content = coordinator.heights[width] ?? view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         coordinator.heights[width] = content
-        let limit = ceil(line * CGFloat(Self.maxLines))
+        let limit = ceil(line * CGFloat(singleLineHeight ? 1 : Self.maxLines))
         if view.isScrollEnabled != (content > limit) { view.isScrollEnabled = content > limit }
         return CGSize(width: width, height: min(content, limit))
     }
@@ -126,6 +167,7 @@ struct ComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ view: UITextView) {
+            parent.navigation.composerFocus.began(view, field: parent.field)
             if !parent.focused { parent.focused = true }
         }
 
@@ -152,7 +194,7 @@ struct ComposerTextView: UIViewRepresentable {
 @MainActor
 final class ComposerCaret {
     var offset: Int?
-    var requested: Int?
+    var requested: NSRange?
 }
 
 final class ImagePastingTextView: UITextView {

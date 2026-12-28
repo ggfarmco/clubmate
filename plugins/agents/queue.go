@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"clubmate/pkg/files"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 )
 
@@ -20,6 +23,11 @@ const (
 	queueSpillBytes = 64 << 10
 	queueSpillName  = "queue.json"
 )
+
+type composerDraft struct {
+	Text string `json:"text"`
+	Rev  int64  `json:"rev"`
+}
 
 type queuedPrompt struct {
 	ID          string       `json:"id"`
@@ -63,6 +71,87 @@ func (q *turnQueueSection) sends(queue []queuedPrompt) bool {
 
 func (s *session) enqueueLocked(args promptArgs) {
 	s.queue = append(s.queue, s.queuedLocked(args))
+	now := time.Now().UTC()
+	s.rec.Applied = pluginsdk.FinishApplied(pluginsdk.StartApplied(s.rec.Applied, args.ID, now), args.ID)
+}
+
+func (q turnQueueSection) applied(id string) bool {
+	return pluginsdk.AppliedState(q.Applied, id) != ""
+}
+
+func (q *turnQueueSection) forget(request string) {
+	q.Applied = slices.DeleteFunc(slices.Clone(q.Applied), func(d pluginsdk.Applied) bool { return d.ID == request })
+}
+
+func (q *turnQueueSection) takeUnsure(id string) (queuedPrompt, bool) {
+	i := slices.IndexFunc(q.Unsure, func(p queuedPrompt) bool { return p.ID == id })
+	if i < 0 {
+		return queuedPrompt{}, false
+	}
+	p := q.Unsure[i]
+	q.Unsure = slices.Delete(slices.Clone(q.Unsure), i, i+1)
+	return p, true
+}
+
+// claimReturn and giveBack run under the same session lock. A retry
+// after took must not add another copy to the receiving composer.
+func (q *turnQueueSection) claimReturn(key string) bool {
+	if key == "" {
+		return true
+	}
+	if q.applied(key) {
+		return false
+	}
+	q.Applied = pluginsdk.FinishApplied(pluginsdk.StartApplied(q.Applied, key, time.Now().UTC()), key)
+	return true
+}
+
+func (q *turnQueueSection) giveBack(it sdui.Returned) {
+	it.ID, it.At = rand.Text(), time.Now().UTC()
+	q.Returned = append(slices.Clone(q.Returned), it)
+}
+
+func (q *turnQueueSection) took(id, device string, now time.Time) bool {
+	for i, it := range returnedAt(q.Returned, now) {
+		if it.ID != id {
+			continue
+		}
+		if it.Device != "" && it.Device != device {
+			return false
+		}
+		q.Returned = slices.Delete(slices.Clone(q.Returned), i, i+1)
+		break
+	}
+	return true
+}
+
+func (s *session) setDraft(text string) {
+	s.mu.Lock()
+	s.rec.giveBack(sdui.Returned{Text: text})
+	s.mu.Unlock()
+	s.changed(changeUpdate, true)
+}
+
+// returnOldDraft names the item by the draft, so a stop before the record is written cannot make two of it.
+func (q *turnQueueSection) returnOldDraft(at time.Time) bool {
+	d := q.ComposerDraft
+	if d == nil && q.DraftRev == 0 {
+		return false
+	}
+	q.ComposerDraft, q.DraftRev = nil, 0
+	if d != nil && strings.TrimSpace(d.Text) != "" {
+		q.Returned = append(slices.Clone(q.Returned), sdui.Returned{ID: fmt.Sprintf("draft-%d", d.Rev), Text: d.Text, At: at})
+	}
+	return true
+}
+
+func (q turnQueueSection) oldDraft() *composerDraft {
+	for _, it := range slices.Backward(q.Returned) {
+		if it.Text != "" {
+			return &composerDraft{Text: it.Text, Rev: it.At.UnixMilli()}
+		}
+	}
+	return nil
 }
 
 func (s *session) requeueLocked(args promptArgs) {
@@ -75,6 +164,7 @@ func (s *session) requeueLocked(args promptArgs) {
 func (s *session) unqueue(id string) {
 	s.mu.Lock()
 	s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id })
+	s.rec.takeUnsure(id)
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
 }
@@ -103,10 +193,16 @@ func liveQueue(queue []queuedPrompt, live map[string]bool) []queuedPrompt {
 func (s *session) restoreQueue(queue []queuedPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i := range queue {
-		queue[i].AfterTool, queue[i].Steering = false, false
+	s.queue = nil
+	for _, q := range queue {
+		unknown := afterCut(q.Steering, false) == steerUnknown
+		q.AfterTool, q.Steering = false, false
+		if unknown {
+			s.rec.Unsure = append(slices.Clone(s.rec.Unsure), q)
+			continue
+		}
+		s.queue = append(s.queue, q)
 	}
-	s.queue = queue
 }
 
 func (s *session) queued() []queuedPrompt {
@@ -120,7 +216,7 @@ func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 	if args.At.IsZero() {
 		args.At = time.Now().UTC()
 	}
-	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers}
+	return queuedPrompt{ID: cmp.Or(args.ID, rand.Text()), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers}
 }
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
@@ -226,7 +322,7 @@ func restoredQueue(stateDir, session string, queue []queuedPrompt) ([]queuedProm
 	}
 	sent := sentInLog(logPath(stateDir, session), queue)
 	first := queue[0]
-	queue = slices.DeleteFunc(queue, func(q queuedPrompt) bool { return sent[q.ID] })
+	queue = slices.DeleteFunc(queue, func(q queuedPrompt) bool { return afterCut(q.Steering, sent[q.ID]) == steerSent })
 	unsent := first.Sending && !sent[first.ID]
 	if unsent {
 		queue[0].Sending = false

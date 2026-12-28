@@ -39,7 +39,7 @@ final class SessionRegistry {
         Array(sessions.values)
     }
 
-    var stores: [WorkspaceUIStore] {
+    var stores: [WindowShell] {
         sessions.values.compactMap(\.store)
     }
 

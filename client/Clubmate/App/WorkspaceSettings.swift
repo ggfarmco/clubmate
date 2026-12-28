@@ -7,17 +7,13 @@ import ClubmateKit
 struct SettingsWorkspace {
     let id: String
     let name: String
-    let store: WorkspaceUIStore?
+    let store: WindowShell?
     let screens: WorkspaceScreens?
     let open: Bool
 
     @MainActor
     func tree(_ page: WorkspacePage) -> SDUINode? {
-        switch page {
-        case .cron: screens?.seat(ScreenSlot.cronList).drawn?.tree
-        case .processes: screens?.seat(ScreenSlot.processes).drawn?.tree
-        case .graphs, .hooks, .gates: store?.slot("\(page.section).sidebar")?.tree
-        }
+        screens?.seat(page == .processes ? ScreenSlot.processes : page.section + RoutedSlots.sidebar).drawn?.tree
     }
 
     @MainActor
@@ -52,12 +48,17 @@ private extension WorkspacePage {
         }
     }
 
-    var new: (label: String, command: String)? {
+    enum New {
+        case command(String)
+        case form(String)
+    }
+
+    var new: (label: String, way: New)? {
         switch self {
-        case .cron: ("New job", "cron.new")
-        case .graphs: ("New graph", "agents.graph-new")
-        case .hooks: ("New hook", "hooks.new")
-        case .gates: ("New gate", "agents.gates.new")
+        case .cron: ("New job", .command("cron.new"))
+        case .graphs: ("New graph", .command("agents.graph-new"))
+        case .hooks: ("New hook", .form("hooks.edit"))
+        case .gates: ("New gate", .form("agents.gates.edit"))
         case .processes: nil
         }
     }
@@ -106,30 +107,14 @@ struct WorkspaceSettings: View {
     }
 
     @ViewBuilder private func content(_ workspace: SettingsWorkspace) -> some View {
-        if workspace.open, let page = navigator.level.page, page.routed || workspace.store == nil {
-            section(workspace, page, WorkspacePageActions(app: app, navigator: navigator, workspace: workspace, store: workspace.store))
-                .background { if let store = workspace.store { WorkspaceSheets(store: store) } }
+        if workspace.open, workspace.screens != nil {
+            open(workspace, WorkspacePageActions(app: app, navigator: navigator, workspace: workspace, store: workspace.store))
                 .onChange(of: workspace.store?.screens) { old, _ in
                     if old != nil, navigator.actedNow { app.windows.open(workspace.id) }
                 }
-        } else if workspace.open, navigator.level == .overview {
-            WorkspaceOverview(workspace: workspace, plugins: plugins)
-        } else if let store = workspace.store, workspace.open {
-            let actions = WorkspacePageActions(app: app, navigator: navigator, workspace: workspace, store: store)
-            Group {
-                switch navigator.level {
-                case .overview: EmptyView()
-                case .folders: WorkspaceFolders(workspace: workspace, store: store, plugins: plugins, actions: actions, searching: searching)
-                case .list(let page), .object(let page): section(workspace, page, actions)
+                .onChange(of: workspace.store?.terminalList) { _, root in
+                    if root != nil, navigator.actedNow { app.windows.open(workspace.id) }
                 }
-            }
-            .background { WorkspaceSheets(store: store) }
-            .onChange(of: store.screens) {
-                if navigator.actedNow { app.windows.open(workspace.id) }
-            }
-            .onChange(of: store.terminalList) { _, root in
-                if root != nil, navigator.actedNow { app.windows.open(workspace.id) }
-            }
         } else {
             SettingsPageView(title: workspace.name) {
                 SettingsCaption(SettingsPage.workspace.title).padding(.horizontal, SettingsMetrics.inset)
@@ -144,6 +129,14 @@ struct WorkspaceSettings: View {
 }
 
 extension WorkspaceSettings {
+    @ViewBuilder private func open(_ workspace: SettingsWorkspace, _ actions: WorkspacePageActions) -> some View {
+        switch navigator.level {
+        case .overview: WorkspaceOverview(workspace: workspace, plugins: plugins)
+        case .folders: WorkspaceFolders(workspace: workspace, plugins: plugins, actions: actions, searching: searching)
+        case .list(let page), .object(let page): section(workspace, page, actions)
+        }
+    }
+
     private func section(_ workspace: SettingsWorkspace, _ page: WorkspacePage, _ actions: WorkspacePageActions) -> some View {
         WorkspaceSection(workspace: workspace, store: workspace.store, page: page, object: navigator.level == .object(page), plugins: plugins, actions: actions).id(navigator.level.slot)
     }
@@ -157,11 +150,11 @@ private struct WorkspacePageActions {
     let app: AppModel
     let navigator: SettingsNavigator
     let workspace: SettingsWorkspace
-    let store: WorkspaceUIStore?
+    let store: WindowShell?
 
     func act() {
         store?.markUser()
-        navigator.acted(in: workspace.id) { [store] in store?.isOpen(AgentsSection.sheetSlot) == true }
+        navigator.acted()
     }
 
     func own(_ event: UIEvent, page: WorkspacePage) -> Bool {
@@ -182,42 +175,34 @@ private struct WorkspacePageActions {
         return page.ask(title, id)
     }
 
-    func send(_ event: UIEvent, page: WorkspacePage) async -> Result<JSONValue, ClubmateError> {
-        if own(event, page: page) { return .success(.null) }
-        guard let store else { return .failure(.notRunning) }
-        let result = await store.send(event)
-        if case .success = result, navigator.level == .list(page), event.action == "select", let id = event.value.stringValue, let row = page.row(id, in: workspace.tree(page)) {
-            navigator.enter(.object(page), row: row)
-        }
-        return result
-    }
-
     func object(_ page: WorkspacePage) -> SDUITreeItem? {
-        guard let title = store?.slot("\(page.section).main")?.tree.firstNode(type: "header")?.string("title") else { return nil }
+        guard let title = workspace.screens?.seat(page.section + RoutedSlots.main).drawn?.tree?.firstNode(type: "header")?.string("title") else { return nil }
         let named = page.objects(in: workspace.tree(page)).filter { $0.item.label == title }
         return named.first { $0.id == navigator.row } ?? named.first
     }
 
     func new(_ page: WorkspacePage, banner: EventBanner?) {
         guard let new = page.new else { return }
-        guard let store else { return banner?.show(ClubmateError.notRunning.commandText) ?? () }
         act()
-        Task {
-            if case .failure(let error) = await store.run(CommandInvocation(id: new.command)) {
-                banner?.show(error.commandText)
-            } else if page == .hooks {
-                navigator.enter(.object(page))
+        switch new.way {
+        case .form(let route):
+            guard let screens = workspace.screens else { return }
+            let params = page == .hooks ? screens.steps(page.section).first?.params.filter { ["project", "event"].contains($0.key) } : nil
+            screens.push(screens.screen(route, params ?? [:]))
+        case .command(let id):
+            guard let store else { return banner?.show(ClubmateError.notRunning.commandText) ?? () }
+            Task {
+                if case .failure(let error) = await store.run(CommandInvocation(id: id)) { banner?.show(error.commandText) }
             }
         }
     }
 
-    func land(_ row: String, page: WorkspacePage, banner: EventBanner?) async {
-        let tree = workspace.tree(page)
-        guard let store, let id = page.row(row, in: tree), let node = tree?.firstNode(type: "tree")?.id else { return navigator.found(nil) }
-        let result = await store.send(UIEvent(workspaceId: workspace.id, slot: "\(page.section).sidebar", nodeId: node, action: "select", value: .string(id)))
-        if case .failure(let error) = result { banner?.show(error.commandText) }
-        guard navigator.wanted == row, navigator.level.page == page else { return }
-        navigator.found(id)
+    /// The list knows which page a row opens, so the row is pressed as the user would press it.
+    func land(_ row: String, page: WorkspacePage) {
+        let tree = workspace.tree(page), slot = page.section + RoutedSlots.sidebar
+        guard let screens = workspace.screens, let id = page.row(row, in: tree), let node = tree?.firstNode(type: "tree")?.id else { return navigator.found(nil) }
+        store?.markUser()
+        screens.send(UIEvent(workspaceId: workspace.id, slot: slot, nodeId: node, action: "select", value: .string(id)), from: slot)
     }
 }
 
@@ -347,7 +332,7 @@ private struct WorkspaceHeader<Trailing: View>: View {
 
 private struct WorkspaceSection: View {
     let workspace: SettingsWorkspace
-    let store: WorkspaceUIStore?
+    let store: WindowShell?
     let page: WorkspacePage
     let object: Bool
     let plugins: SettingsPlugins
@@ -357,18 +342,23 @@ private struct WorkspaceSection: View {
     @Environment(EventBanner.self) private var banner: EventBanner?
     @Environment(\.theme) private var theme
 
-    private var slot: String { "\(page.section).\(object ? "main" : "sidebar")" }
+    private var slot: String { page.section + (object ? RoutedSlots.main : RoutedSlots.sidebar) }
+
+    /// A row that a link or the search names, once the list with it is here.
+    private var landing: String? {
+        guard let wanted = navigator.wanted, SectionRoute.settings(page)?.takesRow == false, workspace.tree(page) != nil else { return nil }
+        return wanted
+    }
 
     var body: some View {
         let stopped = plugins.stopped(page.plugin)
-        let model = page.routed && stopped.map(plugins.isEnabled) != false ? workspace.screens?.seat(slot).drawn : nil
-        let view = stopped == nil && !page.routed && store?.connected == true && navigator.wanted == nil ? store?.slot(slot) : nil
-        let tree = page.routed ? model?.tree : view?.tree
+        let model = stopped.map(plugins.isEnabled) != false ? workspace.screens?.seat(slot).drawn : nil
+        let tree = model?.tree
         let title = tree.flatMap { object ? $0.firstNode(type: "header") : nil }
         VStack(alignment: .leading, spacing: 0) {
             if title == nil {
                 WorkspaceHeader(back: object && page != .processes ? page.title : workspace.name, title: page.title) {
-                    if !object, tree != nil, !empty, let new = page.new {
+                    if page != .hooks, !object, tree != nil, !empty, let new = page.new {
                         SettingsButton(label: new.label, icon: "plus", kind: .primary) { actions.new(page, banner: banner) }
                     }
                 }
@@ -381,41 +371,46 @@ private struct WorkspaceSection: View {
             if tree != nil, !object, empty { emptyRow }
             if let screens = workspace.screens, model != nil {
                 routed(screens, headed: title != nil)
-            } else if let store, let view {
-                drawn(view, store, headed: title != nil)
             } else {
                 missing
                 Spacer(minLength: 0)
             }
         }
         .onPreferenceChange(SettingsPageRowsKey.self) { rows in MainActor.assumeIsolated { navigator.register(rows) } }
-        .task(id: navigator.wanted.flatMap { workspace.tree(page) == nil || page.routed ? nil : $0 }) {
-            guard let wanted = navigator.wanted, !page.routed, workspace.tree(page) != nil else { return }
-            await actions.land(wanted, page: page, banner: banner)
+        .keyMonitor(active: page == .hooks && tree != nil && !navigator.searching, gate: true) { event in
+            guard KeyCombo("cmd+n")?.fires(on: event, overMenu: true) == true else { return false }
+            actions.new(page, banner: banner)
+            return true
         }
-        .onChange(of: gone) { if gone { navigator.back() } }
+        .onChange(of: landing, initial: true) { _, row in
+            if let row { actions.land(row, page: page) }
+        }
     }
 
     private var empty: Bool {
         page.empty != nil && page.objects(in: workspace.tree(page)).isEmpty
     }
 
-    private var gone: Bool {
-        guard object, !page.routed, let row = navigator.row, let tree = workspace.tree(page) else { return false }
-        return page.row(row, in: tree) == nil
-    }
-
     private var missing: some View {
-        WorkspaceMissing(title: page.title, plugin: page.plugin, plugins: plugins) { [app = actions.app, navigator, store] in
+        WorkspaceMissing(title: page.title, plugin: page.plugin, plugins: plugins) { [app = actions.app, store] in
             app.retry()
-            await navigator.watchAgain()
             await store?.reloadSections()
         }
     }
 
     private func routed(_ screens: WorkspaceScreens, headed: Bool) -> some View {
         VStack(spacing: 0) {
-            pane(screens, slot) { object && headed ? reheaded($0) : page == .cron && !object ? marked($0, screens.lastJob) : $0 }
+            pane(screens, slot) { tree in
+                // HSplitView sizes its panes to the window, including the Settings header.
+                // Use the split that measures the available space below the header.
+                if page == .hooks, tree.type == "split" {
+                    var split = tree
+                    split.props["aside"] = .bool(true)
+                    return split
+                }
+                if object && headed { return reheaded(tree) }
+                return page != .processes && !object ? marked(tree, screens.last[page]) : tree
+            }
             if page == .processes, screens.seat(ScreenSlot.process).drawn?.tree != nil {
                 pane(screens, ScreenSlot.process) { $0 }
                     .fixedSize(horizontal: false, vertical: true)
@@ -432,18 +427,6 @@ private struct WorkspaceSection: View {
     }
 
     private var framed: SectionFrame { SectionFrame(slot: slot, object: object, field: object ? nil : store?.textFieldID(slot)) }
-
-    private func drawn(_ view: SlotView, _ store: WorkspaceUIStore, headed: Bool) -> some View {
-        SDUIView(node: object ? headed ? reheaded(view.tree) : view.tree : view.tree, slot: slot, workspaceID: workspace.id, rev: view.rev, drafts: store.drafts, opens: { [store] in store.openNewSession() }) { [actions, page] event in
-            await actions.send(event, page: page)
-        }
-        .environment(\.openActivity) { [store, actions] in
-            actions.act()
-            store.show($0)
-        }
-        .environment(\.transcriptStores, store.transcripts)
-        .modifier(framed)
-    }
 
     private func reheaded(_ tree: SDUINode) -> SDUINode {
         let ask = actions.ask(page) != nil
@@ -462,8 +445,9 @@ private struct WorkspaceSection: View {
     }
 
     private var backLabel: String {
+        if page == .graphs, navigator.gateOrigin != nil { return WorkspacePage.gates.title }
         guard page != .processes else { return workspace.name }
-        guard page.routed, let screen = workspace.screens?.seat(slot).drawn?.ref, screen.route == ScreenRoute.cronRun else { return page.title }
+        guard let screen = workspace.screens?.seat(slot).drawn?.ref, screen.route == ScreenRoute.cronRun else { return page.title }
         return page.objects(in: workspace.tree(page)).first { $0.id == screen.params[ScreenRoute.id] }?.item.label ?? page.title
     }
 
@@ -478,10 +462,11 @@ private struct WorkspaceSection: View {
     }
 
     private func marked(_ tree: SDUINode, _ job: String?) -> SDUINode {
-        let first = page.objects(in: tree).first?.id
+        let rows = page.objects(in: tree)
+        let job = job.map { job in rows.first { $0.id == job || $0.id.hasSuffix(":" + job) }?.id ?? job }
         return tree.replacingFirst("tree") { list in
             var list = list
-            list.props["selected"] = .string(job ?? first ?? "help")
+            list.props["selected"] = .string(job ?? rows.first?.id ?? (page == .cron ? "help" : ""))
             return list
         }
     }
@@ -572,7 +557,6 @@ private struct WorkspaceMissing: View {
 
 private struct WorkspaceFolders: View {
     let workspace: SettingsWorkspace
-    let store: WorkspaceUIStore
     let plugins: SettingsPlugins
     let actions: WorkspacePageActions
     let searching: Bool
@@ -586,15 +570,15 @@ private struct WorkspaceFolders: View {
             WorkspaceHeader(back: workspace.name, title: "Folders") {
                 SettingsButton(label: "Add folder", icon: "plus") { app.actions.addFolder(to: workspace.id) }
             }
-            if plugins.stopped(AgentsSection.id) == nil, let list = FolderList(store.slot(AgentsSection.foldersSlot)?.tree) {
+            if plugins.stopped(AgentsSection.id) == nil, let list = FolderList(workspace.screens?.seat(ScreenSlot.folders).drawn?.tree) {
                 FolderListView(list: list, show: show, choose: { choose($0, $1, in: list) }) { navigator.back() }
                     .environment(\.paneCovered, searching || navigator.focus != nil)
                     .padding(.horizontal, SettingsMetrics.page.leading)
                     .onAppear { dispatch(list.tree, .named(FolderList.checkAction, .null)) }
             } else {
-                WorkspaceMissing(title: "Folders", plugin: AgentsSection.id, plugins: plugins) { [navigator, store] in
-                    await navigator.watchAgain()
-                    await store.reloadSections()
+                WorkspaceMissing(title: "Folders", plugin: AgentsSection.id, plugins: plugins) { [app, store = workspace.store] in
+                    app.retry()
+                    await store?.reloadSections()
                 }
             }
         }
@@ -602,19 +586,22 @@ private struct WorkspaceFolders: View {
     }
 
     private var dispatch: SDUIDispatch {
-        SDUIDispatch(slot: AgentsSection.foldersSlot, workspaceID: workspace.id, sink: { [store] in await store.send($0) }, banner: banner, menuClient: menu)
+        SDUIDispatch(slot: ScreenSlot.folders, workspaceID: workspace.id, sink: { @MainActor [screens = workspace.screens] event in
+            screens?.send(event, from: ScreenSlot.folders)
+            return .success(.null)
+        }, banner: banner, menuClient: menu)
     }
 
     private func show(_ row: String) {
-        store.showRow(row, in: AgentsSection.id)
+        workspace.store?.showRow(row, in: AgentsSection.id)
         app.windows.open(workspace.id)
     }
 
     private func choose(_ entry: SDUIMenuEntry, _ row: FolderList.Row, in list: FolderList) {
         actions.act()
         if entry.action == FolderAction.newSession.rowAction {
-            store.selectedSection = AgentsSection.id
-            store.revealSidebar(AgentsSection.id)
+            workspace.store?.selectedSection = AgentsSection.id
+            workspace.store?.revealSidebar(AgentsSection.id)
             app.windows.open(workspace.id)
         }
         dispatch.choose(entry, item: row.id, in: list.tree)
@@ -647,43 +634,9 @@ private struct SettingsPageColumn<Content: View>: View {
     }
 }
 
-private struct WorkspaceSheets: View {
-    let store: WorkspaceUIStore
-
-    @Environment(SettingsNavigator.self) private var navigator
-
-    var body: some View {
-        let open = store.isOpen(AgentsSection.sheetSlot)
-        ZStack {
-            if open, navigator.sheets == store.workspaceID {
-                SlotPane(store: store, slot: AgentsSection.sheetSlot)
-            }
-        }
-        .frame(width: 0, height: 0)
-        .clipped()
-        .onChange(of: open) { if !open { navigator.sheetClosed() } }
-    }
-}
-
 struct WorkspaceSettingsWatch: View {
     let navigator: SettingsNavigator
     let workspace: SettingsWorkspace?
-
-    @Environment(\.appearsActive) private var appearsActive
-
-    private struct Visit: Equatable {
-        let arrivals: Int
-        let active: Bool
-    }
-
-    private struct Watch: Equatable {
-        let store: WorkspaceUIStore?
-        let pages: Set<WorkspacePage>
-
-        nonisolated static func == (lhs: Watch, rhs: Watch) -> Bool {
-            lhs.store === rhs.store && lhs.pages == rhs.pages
-        }
-    }
 
     private struct Held: Equatable {
         let screens: WorkspaceScreens?
@@ -697,25 +650,14 @@ struct WorkspaceSettingsWatch: View {
     }
 
     var body: some View {
-        let watch = Watch(store: workspace?.store, pages: pages)
         Color.clear
-            .onChange(of: watch, initial: true) { old, new in
-                if old.store !== new.store { old.store?.watchedPages = [] }
-                navigator.watched = new.store
-                new.store?.watchedPages = new.pages.filter { !$0.routed }
-            }
             .onChange(of: Held(screens: workspace?.screens, pages: pages, level: level, wanted: navigator.wanted), initial: true) { old, new in
                 if old.screens !== new.screens { old.screens?.settings([], nil, wanted: nil) }
                 navigator.screens = new.screens
                 new.screens?.navigator = navigator
                 new.screens?.settings(new.pages, new.level, wanted: new.wanted)
             }
-            .onChange(of: Visit(arrivals: navigator.arrivals, active: appearsActive)) {
-                Task { await navigator.watchAgain() }
-            }
             .onDisappear {
-                navigator.watched = nil
-                watch.store?.watchedPages = []
                 workspace?.screens?.settings([], nil, wanted: nil)
             }
     }

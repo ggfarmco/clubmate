@@ -59,10 +59,6 @@ public struct Screens: Codable, Equatable, Sendable {
     public var nvimRoot: String? {
         shown[CodeSection.id].flatMap(ActivityID.nvimRoot(of:))
     }
-
-    public var keysActivity: String? {
-        place == .sidebar ? nil : activity
-    }
 }
 
 public enum ScreenNote: Error, Equatable, Sendable {

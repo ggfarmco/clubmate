@@ -891,17 +891,20 @@ func gateTest(point, test string) (string, error) {
 }
 
 func (a *app) gatePin(ctx context.Context, repo, graph, point string) (string, bool, error) {
-	hash, valid, err := a.graphs.GateGraph(ctx, repo, graph)
+	info, err := a.graphs.GateGraphInfo(ctx, repo, graph)
+	if shown, ok := ctx.Value(formPin{}).(formPin); ok && (err != nil || shown != (formPin{repo, graph, info.Hash})) {
+		return "", false, errGateChanged
+	}
 	if err != nil {
 		return "", false, err
 	}
-	if !valid {
+	if !info.Decides {
 		return "", false, graphs.GateUndecided(graph)
 	}
-	if heldPoint(point) && a.graphs.LandOnly(ctx, repo, graph) {
+	if heldPoint(point) && info.Land {
 		return "", false, graphs.LandOnlyGraph(graph)
 	}
-	return hash, hash == graphs.BuiltinHash(graph), nil
+	return info.Hash, info.Hash == graphs.BuiltinHash(graph), nil
 }
 
 func (a *app) gateGraphTrust(ctx context.Context, g gateConfig) gateGraphCheck {
@@ -1018,6 +1021,9 @@ func (a *app) changeGate(ctx context.Context, gateID string, change func([]gateC
 	i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == gateID })
 	if i < 0 {
 		return errGateUnknown
+	}
+	if seen, ok := ctx.Value(gateRevision{}).(string); ok && seen != gateSeen(gates[i]) {
+		return errGateChanged
 	}
 	if gates, err = change(gates, i); err != nil {
 		return err

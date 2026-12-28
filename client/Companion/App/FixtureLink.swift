@@ -4,6 +4,28 @@ import Observation
 import ClubmateClient
 import CompanionKit
 
+struct FixtureMac: Sendable {
+    static let relayHost = "relay.clubmate.test"
+    static let relayKey = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw"
+    static let relayKid = "aaa8fff703b50b22"
+    static let homeWorkspace = "prj_00000000000000f0"
+
+    static let studio = FixtureMac(id: "mac-mock", name: "Mac Studio", colour: "blue", model: "desktop", host: "100.101.1.2", workspaces: [("prj_00000000000000f1", "shop"), ("prj_00000000000000f2", "clubmate")])
+    static let pro = FixtureMac(id: "mac-pro", name: "MacBook Pro", colour: "magenta", model: "laptop", host: "100.101.1.3", workspaces: [("prj_00000000000000f3", "infra")])
+    static let air = FixtureMac(id: "mac-air", name: "MacBook Air", colour: "graphite", model: "laptop", host: "100.101.1.4", workspaces: [("prj_00000000000000f4", "shop-api")])
+
+    let id: String
+    let name: String
+    let colour: String
+    let model: String
+    let host: String
+    let workspaces: [(id: String, name: String)]
+
+    var link: String {
+        "clubmate://pair?v=1&c=ABCDEF&h=\(host)&p=47622&id=\(id)&n=\(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)&e=4000000000"
+    }
+}
+
 @MainActor
 @Observable
 final class FixtureLink: PhoneLink {
@@ -12,16 +34,18 @@ final class FixtureLink: PhoneLink {
     private(set) var log = ConnectionLog()
     @ObservationIgnored private let computer: Computer
     @ObservationIgnored private let book: FixtureBook
+    @ObservationIgnored private let server: (any FixtureCommands)?
     @ObservationIgnored private let offlineAfter: Duration?
     @ObservationIgnored private var handlers: [UUID: @MainActor (Connection.Change) -> Void] = [:]
     @ObservationIgnored private var joined: (channel: FixtureChannel, signedIn: ClientSignedIn)?
     @ObservationIgnored private var cut: Task<Void, Never>?
     @ObservationIgnored private var isOut = false
 
-    init(_ computer: Computer, docs directory: URL, offlineAfter: Duration? = nil) {
+    init(_ computer: Computer, docs directory: URL, server: (any FixtureCommands)? = nil, offlineAfter: Duration? = nil) {
+        self.server = server
         self.computer = computer
         self.offlineAfter = offlineAfter
-        book = FixtureBook(docs: directory)
+        book = FixtureBook(docs: directory, demo: server == nil)
         status = LinkStatus(computer: computer.name, lastSeen: .now)
     }
 
@@ -40,7 +64,7 @@ final class FixtureLink: PhoneLink {
 
     func start(background: Bool) {
         guard joined == nil, !isOut, offlineAfter != .zero else { return }
-        let plugins = ["backlog", "wiki", "cron", "triggers", "processes", "docs"].map { JSONValue.object(["id": .string($0), "name": .string($0.capitalized), "version": .string("1"), "state": .string("running"), "lastError": .string("")]) }
+        let plugins = ["agents", "factory", "backlog", "wiki", "cron", "triggers", "processes", "docs"].map { JSONValue.object(["id": .string($0), "name": .string($0.capitalized), "version": .string("1"), "state": .string("running"), "lastError": .string("")]) }
         let hello = JSONValue.object([
             "computer": .object(["id": .string(computer.id), "name": .string(computer.name)]),
             "core": .object(["version": .string("1"), "protocol": .number(1), "minProtocol": .number(1)]),
@@ -48,7 +72,7 @@ final class FixtureLink: PhoneLink {
             "plugins": .array(plugins), "caps": .array([]),
         ])
         guard let signedIn = try? hello.decode(ClientSignedIn.self) else { return }
-        let channel = FixtureChannel(book)
+        let channel = FixtureChannel(book, server: server)
         joined = (channel, signedIn)
         status.state = .online
         path = .tailnet
@@ -72,6 +96,8 @@ final class FixtureLink: PhoneLink {
         status.lastSeen = .now
         tell(.left)
     }
+
+    func setFront(_ front: Bool) -> Task<Void, Never> { Task {} }
 
     func retry() { start(background: false) }
 
@@ -98,9 +124,20 @@ private struct FixtureTalker: CheckTalker {
 struct FixtureBook: Sendable {
     static let screens = load(Bundle.main.url(forResource: "screens", withExtension: "json"))
     private static let pages: [String: JSONValue] = Dictionary(((screens["screens"]?.arrayValue ?? []) + BacklogFixture.screens).map { (key($0["route"]?.stringValue, $0["params"]), $0["body"] ?? .null) }) { $1 }
+    let sections: [JSONValue]
+    private let transcript: JSONValue
+    private let board: JSONValue?
     private let docs: [String: JSONValue]
 
-    init(docs directory: URL) {
+    private let demo: Bool
+
+    init(docs directory: URL, demo: Bool) {
+        self.demo = demo
+        sections = (Self.load(directory.appending(path: "sdui.json"))["sections"]?.arrayValue ?? []) + [FactoryFixture.section, WikiFixture.section]
+        transcript = Self.load(directory.appending(path: "agents-transcript.json"))
+        // The recording wraps the board in native slot controls without screen node IDs.
+        let recording = Self.load(directory.appending(path: "factory-simple.json"))[FactoryFixture.board]
+        board = recording?["children"]?.arrayValue?.first?["children"]?.arrayValue?.first { $0["type"]?.stringValue == "board" }
         let listed = Self.load(directory.appending(path: "docs-list.json"))["docs"]?.arrayValue ?? []
         let read = Self.load(directory.appending(path: "docs-read.json"))["docs"]?.arrayValue ?? []
         docs = Dictionary((listed + read).compactMap { doc in doc["path"]?.stringValue.map { ($0, doc) } }) { $1 }
@@ -123,12 +160,41 @@ struct FixtureBook: Sendable {
     }
 
     func body(_ route: String, _ params: JSONValue?, in workspace: String? = nil) -> JSONValue? {
+        if route == "factory.home", !demo, FixtureFlags.bool(forKey: "noBoards") || workspace != FixtureMac.studio.workspaces[0].id {
+            return .object(["tree": .object(["type": .string("list"), "id": .string("boards/touch"), "props": .object(["items": .array([])])])])
+        }
+        if route == "factory.home" || route == "factory.board" || (demo && (route == "agents.list" || route == "agents.session")) {
+            return sample(route, params)
+        }
         if workspace == FixtureMac.homeWorkspace, route == ScreenRoute.backlogList { return BacklogFixture.home }
         if WikiFixture.gone(params?["page"]?.stringValue) { return nil }
         if route == "docs.doc", let path = params?["path"]?.stringValue, let doc = docs[path] { return Self.document(path, doc) }
         if let body = Self.pages[Self.key(route, params)] { return body }
         guard case .object(var plain)? = params, let words = (plain.removeValue(forKey: "search") ?? plain.removeValue(forKey: "filter"))?.stringValue?.lowercased() else { return nil }
         return Self.pages[Self.key(route, .object(plain))].map { Self.found(words, in: $0) }
+    }
+
+    // Adapt the bundled recording to the screen channel. The row carries its own local destination.
+    private func sample(_ route: String, _ params: JSONValue?) -> JSONValue? {
+        func page(_ title: String, _ tree: JSONValue) -> JSONValue {
+            .object(["tree": tree, "meta": .object(["title": .string(title)])])
+        }
+        func list(_ title: String, _ id: String, _ label: String, _ target: String, _ key: String, _ item: String) -> JSONValue {
+            let row = JSONValue.object(["id": .string(item), "label": .string(label)])
+            let select = JSONValue.object(["do": .string("push"), "route": .string(target), "params": .object([key: .string(item)])])
+            return page(title, .object(["type": .string("list"), "id": .string(id), "props": .object(["items": .array([row])]), "on": .object(["select": select])]))
+        }
+        if route == "factory.home" { return list("Factory", "boards/touch", "Product board", "factory.board", "board", "fb_1") }
+        if route == "factory.board" {
+            guard params?["board"]?.stringValue == "fb_1", let board else { return nil }
+            return page("Product board", board)
+        }
+        guard let session = transcript["session"], let id = session["id"]?.stringValue, let title = session["title"]?.stringValue else { return nil }
+        if route == "agents.list" { return list("Agents", "sessions", title, "agents.session", "session", id) }
+        guard params?["session"]?.stringValue == id else { return nil }
+        let lines = (transcript["entries"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }
+        let content = JSONValue.object(["type": .string("markdown"), "id": .string("conversation"), "props": .object(["text": .string(lines.joined(separator: "\n\n"))])])
+        return page(title, .object(["type": .string("scroll"), "id": .string("$"), "children": .array([content])]))
     }
 
     func has(_ path: String) -> Bool { docs[path] != nil }
@@ -172,14 +238,22 @@ struct FixtureBook: Sendable {
     }
 }
 
+protocol FixtureCommands: Sendable {
+    func listen(_ feed: AsyncStream<ChannelNotification>.Continuation) async
+    func run(_ call: JSONValue, method requested: String?) async throws -> JSONValue
+}
+
 final class FixtureChannel: CoreChannel {
     let notifications: AsyncStream<ChannelNotification>
     private let feed: AsyncStream<ChannelNotification>.Continuation
     private let book: FixtureBook
+    private let server: (any FixtureCommands)?
 
-    init(_ book: FixtureBook) {
+    init(_ book: FixtureBook, server: (any FixtureCommands)? = nil) {
         self.book = book
+        self.server = server
         (notifications, feed) = AsyncStream.makeStream()
+        if let server { Task { [feed] in await server.listen(feed) } }
     }
 
     func close() async { feed.finish() }
@@ -187,18 +261,49 @@ final class FixtureChannel: CoreChannel {
     func call(_ method: String, _ params: JSONValue) async throws -> JSONValue {
         let wait = FixtureFlags.double(forKey: "latency")
         if wait > 0 { try await Task.sleep(for: .milliseconds(wait)) }
+        if params["ifTag"] != nil {
+            let items = try await call(method, .object([:]))
+            return .object(["tag": .string(UUID().uuidString), "items": items])
+        }
         switch method {
+        case "workspace.list", "ui.sections":
+            if let server { return try await server.run(.null, method: method == "workspace.list" ? "workspaces" : "uiSections") }
+            if method == "ui.sections" { return .array(book.sections) }
+            return .array(FixtureMac.studio.workspaces.prefix(1).map { .object(["id": .string($0.id), "name": .string($0.name)]) })
+        case "command.list":
+            if server == nil {
+                let commands = AgentsPluginInfo.requiredCommands + BacklogPluginInfo.requiredCommands
+                return .array(commands.map { .object(["id": .string($0)]) })
+            }
+            let hello = try await server?.run(.null, method: "hello")
+            return .array(hello?["commands"]?.arrayValue?.map { .object(["id": $0]) } ?? [])
         case "ui.screens":
-            return .array((FixtureBook.screens["routes"]?.arrayValue ?? []) + BacklogFixture.routes)
+            let routes = ["agents.list", "agents.session", "factory.home", "factory.board"].map { JSONValue.object(["id": .string($0)]) }
+            return .array((FixtureBook.screens["routes"]?.arrayValue ?? []) + BacklogFixture.routes + routes)
         case "ui.open":
             guard let body = book.body(params["route"]?.stringValue ?? "", params["params"], in: params["workspace"]?.stringValue) else { throw ChannelError.refused(code: 0, reason: "gone", message: "not found") }
-            return .object(["sub": .string(UUID().uuidString), "epoch": .string("fixture"), "rev": .number(1), "reset": body])
+            let sub = UUID().uuidString
+            #if DEBUG
+            if params["route"]?.stringValue == "factory.home", FixtureFlags.bool(forKey: "cycleBoards"), let rows = body["tree"]?["props"]?["items"] {
+                Task { [feed] in
+                    for (offset, items) in [JSONValue.array([]), rows].enumerated() {
+                        try await Task.sleep(for: .seconds(4))
+                        let op = JSONValue.object(["op": .string("set"), "id": .string("boards/touch"), "props": .object(["items": items])])
+                        let frame = JSONValue.object(["sub": .string(sub), "epoch": .string("fixture"), "base": .number(Double(offset + 1)), "rev": .number(Double(offset + 2)), "ops": .array([op])])
+                        feed.yield(ChannelNotification(method: "ui.frame", params: frame))
+                    }
+                }
+            }
+            #endif
+            return .object(["sub": .string(sub), "epoch": .string("fixture"), "rev": .number(1), "reset": body])
         case "ui.read":
             return .object(["screens": .array((params["screens"]?.arrayValue ?? []).map { screen in
                 book.body(screen["route"]?.stringValue ?? "", screen["params"], in: params["workspace"]?.stringValue).map { .object(["rev": .number(1), "reset": $0]) } ?? .object(["rev": .number(0), "gone": .bool(true)])
             })])
         case "ui.act":
             return acted(params)
+        case "command.run":
+            return try await server?.run(params, method: nil) ?? .object([:])
         default:
             return .object([:])
         }

@@ -37,10 +37,13 @@ final class AppNavigation {
     @ObservationIgnored weak var screens: ClientHost? {
         didSet { screens?.onNav = { [weak self] in self?.navigate($0) } }
     }
+    @ObservationIgnored let factoryPages = FactoryPages()
     @ObservationIgnored let menu = MenuBoard()
     @ObservationIgnored private var stacks: TabStacks {
         didSet {
             guard stacks != oldValue else { return }
+            composerFocus.cancelResize()
+            factoryPages.trim(stacks)
             publish()
             if persists { stacks.save(to: defaults) }
         }
@@ -81,7 +84,12 @@ final class AppNavigation {
     private(set) var voiceDocks: [VoiceDockFrame] = []
     private(set) var searchRequests = 0
     var typing = false
-    var layout: CompanionLayout = .compact
+    let composerFocus = ComposerFocus()
+    var layout: CompanionLayout = .compact {
+        willSet {
+            if (layout == .compact) != (newValue == .compact) { composerFocus.beforeResize() }
+        }
+    }
     var room: ColumnStep.Room = .beside {
         didSet {
             guard room != oldValue else { return }
@@ -102,10 +110,41 @@ final class AppNavigation {
 
     var voiceDock: CGRect? { voiceDocks.last?.frame }
 
+    private struct OpenIdea: Codable {
+        let owner: ScreenRef
+        let sheet: ScreenRef
+    }
+
+    private var openIdea: OpenIdea? {
+        didSet {
+            guard persists else { return }
+            defaults.set(openIdea.flatMap { try? JSONEncoder().encode($0) }, forKey: "factory.openIdea")
+        }
+    }
+
+    func idea(over owner: ScreenRef) -> ScreenRef? {
+        guard let openIdea, openIdea.owner == owner, openIdea.sheet.workspace == owner.workspace,
+              openIdea.sheet.route == "factory.idea" else { return nil }
+        return openIdea.sheet
+    }
+
+    func recordIdea(_ sheet: ScreenRef?, over owner: ScreenRef) {
+        if let sheet, sheet.route == "factory.idea" {
+            openIdea = OpenIdea(owner: owner, sheet: sheet)
+        } else if openIdea?.owner == owner {
+            openIdea = nil
+        }
+    }
+
     init(restore: Bool = AppNavigation.restores, fresh: Bool = AppNavigation.opensFresh, defaults: UserDefaults = .standard) {
         persists = restore
         self.defaults = defaults
         defaults.removeObject(forKey: "sidebarHidden")
+        if restore, !fresh, let data = defaults.data(forKey: "factory.openIdea") {
+            openIdea = try? JSONDecoder().decode(OpenIdea.self, from: data)
+        } else if restore && fresh {
+            defaults.removeObject(forKey: "factory.openIdea")
+        }
         stacks = restore && !fresh ? TabStacks.restore(from: defaults) : TabStacks()
         knownTabs = restore ? KnownTabs.restore(from: defaults) : KnownTabs()
         workspaces = restore ? LastWorkspaces.restore(from: defaults) : LastWorkspaces()
@@ -185,6 +224,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
+        if let route = path.last?.destination.place.route, route == ScreenRoute.card || route == "factory.gate" { return true }
         return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0 == answeringEntry || $0.destination.isGatePage || $0.destination.isAskDoc } == true
     }
 
@@ -287,8 +327,11 @@ final class AppNavigation {
     func title(_ entry: StackEntry) -> String {
         let key = entry.workspace ?? workspaceKey
         switch entry.destination {
-        case .session(let id):
-            return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.session(id)?.displayTitle } ?? "Session"
+        case .session, .askDoc:
+            let place = entry.destination.place
+            if let key, let space = screens?.screens(key),
+               let title = space.title(ScreenRef(workspace: space.ref, route: place.route, params: place.params)) { return title }
+            return place.route == ScreenRoute.session ? "Session" : "Ask doc"
         case .run:
             return "Run"
         case .task(let number):
@@ -297,8 +340,6 @@ final class AppNavigation {
             if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
             if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
             return sectionTitle(ScreenRoute.section(route), in: key)
-        case .askDoc(let session, let request):
-            return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.askPages[AskDocKey(session: session, request: request)]?.title } ?? "Ask doc"
         case .decide:
             return Self.decideTitle
         case .inbox:
@@ -333,7 +374,7 @@ final class AppNavigation {
         let doc = Destination.doc(path: path, anchor: anchor)
         let wiki = WikiCommand.page(of: path)
         let unknown = wiki.map(Destination.wiki) ?? doc
-        guard connection.state == .online, connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
+        guard connection.link.state == .online, connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
         Task {
             let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(wiki.map { ["page": .string($0)] } ?? ["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
             guard workspaceKey == shown else { return }
@@ -355,11 +396,10 @@ final class AppNavigation {
         searchRequests += 1
     }
 
-    func notified(computer: String, workspace: String?, session: String?, target: NotifyOpen? = nil, active: Bool) {
+    func notified(_ tap: NoticeTap, active: Bool) {
         linked?("a notification")
-        let workspace = workspace.flatMap { $0.isEmpty ? nil : $0 }
-        let destination = target != nil || session != nil ? Destination.of(entry: session ?? "", target: target) : .inbox
-        guard active || target != nil, let current = workspaceKey, model?.connection(computer) != nil else {
+        let (computer, workspace, destination) = (tap.computer, tap.workspace, tap.destination)
+        guard active || tap.stacks, let current = workspaceKey, model?.connection(computer) != nil else {
             jump(computer: computer, workspace: workspace, tab: .agents, to: destination, from: Origin(tab: .agents, title: CompanionTab.agents.title, kind: .notification))
             return
         }
@@ -542,9 +582,7 @@ final class AppNavigation {
     }
 
     private func navigate(_ ref: ScreenRef) {
-        let destination = Destination(ref)
-        if case .screen(let route, _) = destination, ScreenRoute.list(of: ScreenRoute.section(route)) == nil, route != ScreenRoute.doc { return }
-        follow(destination, in: WorkspaceKey(computer: ref.workspace.computer, workspace: ref.workspace.workspace))
+        follow(Destination(ref), in: WorkspaceKey(computer: ref.workspace.computer, workspace: ref.workspace.workspace))
     }
 
     func columnState(_ tab: CompanionTab) -> ColumnStep {
@@ -603,7 +641,7 @@ final class AppNavigation {
 
     var askColumn: Bool {
         guard let askAside, askColumnFits, path(.agents).last?.destination == askAside.doc, let key = workspaceKey else { return false }
-        return model?.agents(computer: key.computer, workspace: key.workspace, settled: false)?.asideOpen(askAside.aside) == true
+        return screens?.screens(key)?.sessionIDs.contains(askAside.aside) == true
     }
 
     var canChat: Bool {
@@ -661,13 +699,6 @@ final class AppNavigation {
         pop()
     }
 
-    func prune() {
-        guard let model else { return }
-        var next = stacks
-        next.drop(where: model.gone)
-        if next != stacks { stacks = next }
-    }
-
     func follow(_ model: CompanionModel) {
         if let pending, let connection = model.connection(pending.computer),
            let workspace = pending.workspace.flatMap({ id in connection.workspaces.first { $0.id == id } }) ?? workspace(for: connection) {
@@ -689,7 +720,6 @@ final class AppNavigation {
         if stacks.workspace != WorkspaceKey(computer: computer, workspace: workspace) {
             closeDeck(stacks.tab)
             stacks.select(computer: computer, workspace: workspace)
-            prune()
         }
         guard let pending, pending.computer == computer, pending.workspace == nil || pending.workspace == workspace else { return }
         self.pending = nil

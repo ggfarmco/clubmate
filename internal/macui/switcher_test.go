@@ -8,7 +8,7 @@ func TestSwitcherClosesOnEscapeOverAFocusedComposer(t *testing.T) {
 	in := start(t, "macui-switcher-escape", "")
 	in.focusPlugin("agents", "agents.sidebar")
 	session := in.idleSession("Hello")
-	in.pointer("click", session+"/composer/0")
+	in.pointer("click", session+"/composer")
 	in.focusIn(session)
 
 	in.key("ctrl+cmd+w")

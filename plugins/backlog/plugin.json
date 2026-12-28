@@ -25,37 +25,38 @@
         "id": "backlog",
         "title": "Backlog",
         "icon": "checklist",
-        "order": 27,
-        "views": true
+        "order": 27
       }
     ],
     "screens": [
       {"id": "backlog.list", "params": ["search", "tag"], "presentation": "root", "right": "work.see", "offlineIndex": "backlog.offline",
-       "actions": {"status.todo": {"repeat": "keyed"}, "status.idea": {"repeat": "keyed"}, "status.not-now": {"repeat": "keyed"}, "priority.high": {"repeat": "keyed"}, "priority.normal": {"repeat": "keyed"}, "priority.low": {"repeat": "keyed"}, "takeback": {"repeat": "keyed"}, "release": {"repeat": "keyed"}, "done": {"repeat": "keyed"}, "close": {"repeat": "keyed"}, "keep": {"repeat": "keyed"}, "delete": {}, "return": {"right": "board.act", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "repeat": "keyed"}, "start": {"repeat": "safe"}, "startNow": {"right": "agent.prompt", "repeat": "keyed"}, "discuss": {"repeat": "safe"}, "ask.send": {"repeat": "safe"}, "ask.return": {"repeat": "safe"}, "ask.end-discussion": {"repeat": "safe"}, "ask.done": {"repeat": "safe"}, "ask.wont-do": {"repeat": "safe"}, "ask.delete": {"repeat": "safe"}, "open.discussion": {"repeat": "safe"}, "open.card": {"repeat": "safe"}, "open.session": {"repeat": "safe"}}},
+       "actions": {"status.todo": {"right": "work.see", "repeat": "keyed"}, "status.idea": {"right": "work.see", "repeat": "keyed"}, "status.not-now": {"right": "work.see", "repeat": "keyed"}, "priority.high": {"right": "work.see", "repeat": "keyed"}, "priority.normal": {"right": "work.see", "repeat": "keyed"}, "priority.low": {"right": "work.see", "repeat": "keyed"}, "takeback": {"right": "work.see", "repeat": "keyed"}, "release": {"right": "work.see", "repeat": "keyed"}, "done": {"right": "work.see", "repeat": "keyed"}, "close": {"right": "work.see", "repeat": "keyed"}, "keep": {"right": "work.see", "repeat": "keyed"}, "delete": {"right": "work.see"}, "return": {"right": "board.act", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "repeat": "keyed"}, "start": {"right": "work.see", "repeat": "safe"}, "startNow": {"right": "agent.prompt", "repeat": "keyed"}, "discuss": {"right": "work.see", "repeat": "safe"}, "ask.send": {"right": "work.see", "repeat": "safe"}, "ask.return": {"right": "work.see", "repeat": "safe"}, "ask.end-discussion": {"right": "work.see", "repeat": "safe"}, "ask.done": {"right": "work.see", "repeat": "safe"}, "ask.wont-do": {"right": "work.see", "repeat": "safe"}, "ask.delete": {"right": "work.see", "repeat": "safe"}, "open.discussion": {"right": "work.see", "repeat": "safe"}, "open.card": {"right": "work.see", "repeat": "safe"}, "open.session": {"right": "work.see", "repeat": "safe"}}},
       {"id": "backlog.task", "params": ["id"], "parent": "backlog.list", "detailOf": "backlog.list", "right": "work.see", "offlineIndex": "backlog.offline",
-       "actions": {"status.todo": {"repeat": "keyed"}, "status.idea": {"repeat": "keyed"}, "status.not-now": {"repeat": "keyed"}, "priority.high": {"repeat": "keyed"}, "priority.normal": {"repeat": "keyed"}, "priority.low": {"repeat": "keyed"}, "takeback": {"repeat": "keyed"}, "release": {"repeat": "keyed"}, "done": {"repeat": "keyed"}, "close": {"repeat": "keyed"}, "keep": {"repeat": "keyed"}, "delete": {}, "return": {"right": "board.act", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "repeat": "keyed"}, "start": {"repeat": "safe"}, "discuss": {"repeat": "safe"}, "ask.send": {"repeat": "safe"}, "ask.return": {"repeat": "safe"}, "ask.end-discussion": {"repeat": "safe"}, "ask.done": {"repeat": "safe"}, "ask.wont-do": {"repeat": "safe"}, "ask.delete": {"repeat": "safe"}, "open.discussion": {"repeat": "safe"}, "open.card": {"repeat": "safe"}, "open.session": {"repeat": "safe"}, "add": {"repeat": "keyed"}, "save": {"repeat": "keyed"}, "link": {"repeat": "keyed"}, "unlink": {"repeat": "keyed"}, "attach": {"repeat": "keyed"}, "drop": {"repeat": "keyed"}, "detach": {"repeat": "keyed"}, "send": {"right": "board.act", "repeat": "keyed"}, "openDoc": {"repeat": "safe"}, "openFile": {"repeat": "safe"}, "openSession": {"repeat": "safe"}, "openCard": {"repeat": "safe"}, "openMove": {"repeat": "safe"}}},
+       "actions": {"note": {"right": "work.see", "repeat": "keyed", "offline": "queue"}, "status.todo": {"right": "work.see", "repeat": "keyed"}, "status.idea": {"right": "work.see", "repeat": "keyed"}, "status.not-now": {"right": "work.see", "repeat": "keyed"}, "priority.high": {"right": "work.see", "repeat": "keyed"}, "priority.normal": {"right": "work.see", "repeat": "keyed"}, "priority.low": {"right": "work.see", "repeat": "keyed"}, "takeback": {"right": "work.see", "repeat": "keyed"}, "release": {"right": "work.see", "repeat": "keyed"}, "done": {"right": "work.see", "repeat": "keyed"}, "close": {"right": "work.see", "repeat": "keyed"}, "keep": {"right": "work.see", "repeat": "keyed"}, "delete": {"right": "work.see"}, "return": {"right": "board.act", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "repeat": "keyed"}, "start": {"right": "work.see", "repeat": "safe"}, "discuss": {"right": "work.see", "repeat": "safe"}, "ask.send": {"right": "work.see", "repeat": "safe"}, "ask.return": {"right": "work.see", "repeat": "safe"}, "ask.end-discussion": {"right": "work.see", "repeat": "safe"}, "ask.done": {"right": "work.see", "repeat": "safe"}, "ask.wont-do": {"right": "work.see", "repeat": "safe"}, "ask.delete": {"right": "work.see", "repeat": "safe"}, "open.discussion": {"right": "work.see", "repeat": "safe"}, "open.card": {"right": "work.see", "repeat": "safe"}, "open.session": {"right": "work.see", "repeat": "safe"}, "add": {"right": "work.see", "repeat": "keyed", "offline": "queue"}, "save": {"right": "work.see", "repeat": "keyed"}, "link": {"right": "work.see", "repeat": "keyed"}, "unlink": {"right": "work.see", "repeat": "keyed"}, "attach": {"right": "work.see", "repeat": "keyed"}, "drop": {"right": "work.see", "repeat": "keyed"}, "detach": {"right": "work.see", "repeat": "keyed"}, "send": {"right": "board.act", "repeat": "keyed"}, "openDoc": {"right": "work.see", "repeat": "safe"}, "openFile": {"right": "work.see", "repeat": "safe"}, "openSession": {"right": "work.see", "repeat": "safe"}, "openCard": {"right": "work.see", "repeat": "safe"}, "openMove": {"right": "work.see", "repeat": "safe"}}},
       {"id": "backlog.new", "parent": "backlog.list", "presentation": "sheet", "right": "work.see",
-       "actions": {"add": {"repeat": "keyed"}}},
+       "actions": {"add": {"right": "work.see", "repeat": "keyed", "offline": "queue"}}},
       {"id": "backlog.edit", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "work.see",
-       "actions": {"save": {"repeat": "keyed"}}},
+       "actions": {"save": {"right": "work.see", "repeat": "keyed"}}},
       {"id": "backlog.ask", "params": ["id", "way"], "parent": "backlog.task", "presentation": "sheet", "right": "work.see",
-       "actions": {"send": {"right": "board.act", "repeat": "keyed"}, "return": {"right": "board.act", "repeat": "keyed"}, "keep": {"repeat": "keyed"}, "done": {"repeat": "keyed"}, "close": {"repeat": "keyed"}, "delete": {}}},
+       "actions": {"send": {"right": "board.act", "repeat": "keyed"}, "return": {"right": "board.act", "repeat": "keyed"}, "keep": {"right": "work.see", "repeat": "keyed"}, "done": {"right": "work.see", "repeat": "keyed"}, "close": {"right": "work.see", "repeat": "keyed"}, "delete": {"right": "work.see"}}},
       {"id": "backlog.start", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
-       "actions": {"start": {"repeat": "keyed"}}},
+       "actions": {"start": {"right": "agent.prompt", "repeat": "keyed"}}},
       {"id": "backlog.discuss", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
-       "actions": {"discuss": {"repeat": "keyed"}}},
+       "actions": {"discuss": {"right": "agent.prompt", "repeat": "keyed"}}},
       {"id": "backlog.offline", "right": "work.see"}
     ],
     "commands": [
       {
         "id": "backlog.new",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "New backlog task",
         "description": "Open the sheet New Task on the client that calls. Only the user can call it."
       },
       {
         "id": "backlog.reveal",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Reveal backlog task",
         "hidden": true,
         "description": "Open the page of a task on the client that presses; a press on a phone never moves the Mac. Only the user can call it, also through a link in the Agents, the Factory or the Wiki section. An unknown number fails with task not found, and a call with no client open with an error that says so.",
@@ -74,7 +75,7 @@
       {
         "id": "backlog.list",
         "right": "work.see", "repeat": "safe",
-        "remote": true,
+        "needs": ["local"],
         "title": "List backlog tasks",
         "hidden": true,
         "agent": true,
@@ -233,7 +234,7 @@
       {
         "id": "backlog.get",
         "right": "work.see", "repeat": "safe",
-        "remote": true,
+        "needs": ["local"],
         "title": "Get backlog task",
         "hidden": true,
         "agent": true,
@@ -449,7 +450,7 @@
       {
         "id": "backlog.add",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Add backlog task",
         "hidden": true,
         "agent": true,
@@ -701,7 +702,7 @@
       {
         "id": "backlog.update",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Update backlog task",
         "hidden": true,
         "agent": true,
@@ -970,7 +971,7 @@
       {
         "id": "backlog.start",
         "right": "agent.prompt", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Start agent on backlog task",
         "hidden": true,
         "description": "The user's Start agent: start an agent session on the task (agents.new with the title, description, links and attachments as the prompt) and hand the task to it. Allowed on idea and todo tasks, tasks you own and tasks whose owner session ended; refused while another Start of the same task is still starting its session and while the task is in a discussion or on a board. Without the optional args it starts Claude in the workspace's first git folder in the worktree's last used mode, as the phone does. From the phone the Mac's selection stays where it is. Not for agents.",
@@ -1031,7 +1032,7 @@
       {
         "id": "backlog.takeback",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Take back backlog task",
         "hidden": true,
         "description": "The user's Take back: the user becomes the owner of an in-progress task owned by someone else; the task stays in progress. On a task that is on a board it returns the task instead, as backlog.return does, and in a discussion it ends the discussion, as backlog.keep does. Not for agents.",
@@ -1054,7 +1055,7 @@
       {
         "id": "backlog.send",
         "right": "board.act", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Send backlog task to a board",
         "hidden": true,
         "description": "The user's Send to board: make a card from the task at the board's first step. The task goes in progress, owned by the card, until the card ends or the user returns it. Not for agents.",
@@ -1083,7 +1084,7 @@
       {
         "id": "backlog.return",
         "right": "board.act", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Return backlog task from its board",
         "hidden": true,
         "description": "The user's Return to backlog: take the task off its board. The card ends, its sessions stop and the task gets the status it had before. Not for agents.",
@@ -1107,7 +1108,7 @@
       {
         "id": "backlog.discuss",
         "right": "agent.prompt", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Discuss backlog task",
         "hidden": true,
         "description": "The user's Discuss first: start an agent session that reads the task, asks and proposes, and changes no files. The task keeps its status. Not for agents.",
@@ -1170,7 +1171,7 @@
       {
         "id": "backlog.work-here",
         "right": "agent.prompt", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Start work in the discussion",
         "hidden": true,
         "timeout": 60,
@@ -1207,7 +1208,7 @@
       {
         "id": "backlog.keep",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "End the discussion of a backlog task",
         "hidden": true,
         "description": "The user's Keep in backlog and End discussion: the task leaves the discussion with its status and text, and the chat closes. Not for agents: they call backlog_release.",
@@ -1230,7 +1231,7 @@
       },
       {
         "id": "backlog.board-sync",
-        "right": "owner",
+        "right": "owner", "needs": ["local"],
         "title": "Boards and cards from the Factory",
         "hidden": true,
         "description": "The Factory tells the Backlog which boards there are and where the cards of its tasks stand. Only the factory plugin.",
@@ -1328,7 +1329,7 @@
       {
         "id": "backlog.claim",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Claim backlog task",
         "hidden": true,
         "timeout": 60,
@@ -1507,7 +1508,7 @@
       {
         "id": "backlog.release",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Release backlog task",
         "hidden": true,
         "agent": true,
@@ -1685,7 +1686,7 @@
       {
         "id": "backlog.done",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Finish backlog task",
         "hidden": true,
         "agent": true,
@@ -1863,7 +1864,7 @@
       {
         "id": "backlog.close",
         "right": "work.see", "repeat": "keyed",
-        "remote": true,
+        "needs": ["local"],
         "title": "Close backlog task as won't do",
         "hidden": true,
         "agent": true,
@@ -2041,7 +2042,8 @@
       },
       {
         "id": "backlog.names",
-        "right": "work.see", "repeat": "safe",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Name backlog tasks",
         "hidden": true,
         "readOnly": true,

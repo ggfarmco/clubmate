@@ -20,6 +20,7 @@ enum SDUIClientAction {
     static let manageFolders = "manageFolders"
     static let quitNvim = "quitNvim"
     static let closeDecision = "closeDecision"
+    static let docOps = ["docReject": "reject", "docSkipRest": "skipRest", "docAside": "asideOpen"]
 }
 
 struct ClientAction: Equatable {
@@ -37,7 +38,7 @@ struct ClientAction: Equatable {
 }
 
 struct NeedsPassed: Equatable {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.store === rhs.store }
 

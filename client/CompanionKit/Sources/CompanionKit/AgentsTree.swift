@@ -311,3 +311,150 @@ public struct ListHold: Sendable, Equatable {
         return parts.isEmpty ? "Show changes" : parts.joined(separator: " · ")
     }
 }
+
+/// IDs in phoneGroups refer to the unfiltered sessions tree. A source
+/// can have a different newest run on each update without changing key.
+public struct PhoneSessions {
+    public struct Group: Decodable, Identifiable {
+        public let key, label: String
+        public let count: Int
+        public let words, tone: String?
+        public let rows: [String]?
+        public let sources: [Source]?
+        public var id: String { key }
+    }
+
+    public struct Source: Decodable, Identifiable {
+        public let key, label, words, time: String
+        public let runs: [Run]
+        public var id: String { key }
+    }
+
+    public struct Run: Decodable, Identifiable {
+        public let id, time: String
+        public let failed: Bool?
+    }
+
+    public enum Section: Identifiable {
+        case sessions(Group)
+        case openItems(AgentDockRow)
+
+        public var id: String {
+            switch self {
+            case .sessions(let group): group.key
+            case .openItems(let entry): entry.id
+            }
+        }
+    }
+
+    public let sections: [Section]
+    public let groups: [Group]
+    public let waiting: Set<String>
+    public let items: [String: SDUITreeItem]
+    public let dock: [AgentDockRow]
+    public let menus: [String: [SDUIMenuEntry]]
+
+    public init(_ node: SDUINode) {
+        groups = (node.props["phoneGroups"]?.arrayValue ?? []).compactMap { try? $0.decode(Group.self) }.filter { $0.count > 0 }
+        waiting = Set(groups.first { $0.key == "needsYou" }?.rows ?? [])
+        let links = (node.props["phoneDock"]?.arrayValue ?? []).compactMap { try? $0.decode(AgentDockRow.self) }.filter { Self.destination($0.id) != nil }
+        dock = links.filter { $0.id != "open" }
+        var ordered = groups.map(Section.sessions)
+        if let open = links.first(where: { $0.id == "open" }) {
+            ordered.insert(.openItems(open), at: groups.first?.key == "needsYou" ? 1 : 0)
+        }
+        sections = ordered
+        var index: [String: SDUITreeItem] = [:]
+        func visit(_ rows: [SDUITreeItem]) {
+            for row in rows {
+                index[row.id] = row
+                visit(row.children)
+            }
+        }
+        visit(node.treeItems())
+        items = index
+        var shared: [String: [SDUIMenuEntry]] = [:]
+        for group in node.props["historyMenus"]?.arrayValue ?? [] {
+            let menu = group["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
+            for key in group["items"]?.arrayValue?.compactMap(\.stringValue) ?? [] { shared[key] = menu }
+        }
+        menus = shared
+    }
+
+    public var order: [String] {
+        sections.flatMap { section -> [String] in
+            guard case .sessions(let group) = section else { return [section.id] }
+            return [group.key] + roots(group).map(\.id) + (group.sources ?? []).map(\.id)
+        }
+    }
+
+    public func roots(_ group: Group) -> [SDUITreeItem] {
+        if group.key == "cards" { return items["wt:mac:cards"]?.children ?? [] }
+        return (group.rows ?? []).compactMap { items[$0] }
+    }
+
+    public static func destination(_ key: String) -> Destination? {
+        switch key {
+        case "open": return .section(id: AgentsPluginInfo.openQueue, item: nil)
+        case "graphs": return .screen(route: "agents.graphs.list", params: [:])
+        case "gates": return .screen(route: ScreenRoute.gates, params: [:])
+        case "times": return .screen(route: ScreenRoute.times, params: [:])
+        case "away": return .screen(route: ScreenRoute.away, params: [:])
+        default:
+            let card = String(key.trimmingPrefix(CardEntry.page))
+            if CardEntry.matches(card) { return .of(entry: card) }
+            if key.hasPrefix("run:") { return .run(String(key.dropFirst(4))) }
+            if key.hasPrefix("gate:") { return .screen(route: ScreenRoute.gate, params: ["gate": String(key.dropFirst(5))]) }
+            return key.hasPrefix("agt_") ? .session(key) : nil
+        }
+    }
+}
+
+/// The checkout and agent options are part of the same draft as the first prompt.
+public struct SessionStartChoice: Equatable, Sendable {
+    private var values: [String: JSONValue]
+
+    public init(_ node: SDUINode) {
+        values = node.props["draftStart"]?.objectValue ?? [:]
+        for key in ["root", "agent"] where values[key] == nil {
+            values[key] = node.props[key]
+        }
+    }
+
+    public subscript(_ key: String) -> String {
+        get { values[key]?.stringValue ?? "" }
+        set {
+            guard self[key] != newValue else { return }
+            if key == "root" { values["branch"] = nil }
+            if key == "agent" || key == "root" {
+                for option in ["model", "effort", "mode"] { values[option] = nil }
+            }
+            values[key] = .string(newValue)
+        }
+    }
+
+    public var draft: JSONValue { .object(values) }
+
+    public func submit(session: String, text: String, attachments: [JSONValue]) -> JSONValue {
+        var fields = ["root", "branch", "agent", "model", "effort", "mode"].reduce(into: [String: JSONValue]()) {
+            $0[$1] = .string(self[$1])
+        }
+        fields["branch"] = .string(self["branch"].trimmingCharacters(in: .whitespacesAndNewlines))
+        fields["session"] = .string(session)
+        fields["text"] = .string(text)
+        fields["attachments"] = .array(attachments)
+        return .object(fields)
+    }
+
+    public func selected(in agents: [JSONValue]) -> JSONValue? {
+        agents.first { $0["agent"]?.stringValue == self["agent"] }
+    }
+
+    public func restriction(in agents: [JSONValue]) -> String? {
+        guard let choice = selected(in: agents) else { return "Choose an available agent." }
+        for key in ["blocked", "failure"] {
+            if let reason = choice[key]?.stringValue, !reason.isEmpty { return reason }
+        }
+        return nil
+    }
+}

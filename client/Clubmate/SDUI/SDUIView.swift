@@ -103,7 +103,7 @@ private struct FocusPendingWatch: View {
 }
 
 struct SidebarRowPick: Equatable {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let plugin: String?
 
     nonisolated static func == (lhs: SidebarRowPick, rhs: SidebarRowPick) -> Bool {
@@ -115,7 +115,7 @@ struct SidebarRowPick: Equatable {
         if let plugin { store.pickRow(row, in: plugin, activity: activity, step: step) }
     }
 
-    @MainActor var page: String? { plugin.flatMap { store.screens.shown[$0] } }
+    @MainActor var page: String? { plugin.flatMap { store.screens.shown[$0] ?? store.routed?.first(of: $0) } }
 
     @MainActor
     func shown(in items: [SDUIItem]) -> String? {
@@ -342,13 +342,13 @@ struct SDUINodeView: View, Equatable {
         "button", "textField", "toggle", "radio", "progress", "select", "choice", "form", "decision", "keys", "transcript", "message", "plan",
         "toolCard", "card", "sheet", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos", "impact", "composer",
         "surface", "empty", "header", "crumb", "graph", "route", "timebar", "timedays", "cardpaths", "parts", "flow", "lanes", "runstrip", "board",
-        "spacer", "divider", "shots", "diffLines",
+        "spacer", "divider", "shots", "diffLines", ScreenNodeView.type,
     ].map { ($0, 1) })
 
     let node: SDUINode
 
     init(node: SDUINode) {
-        self.node = node.newest
+        self.node = node
     }
 
     nonisolated static func == (lhs: SDUINodeView, rhs: SDUINodeView) -> Bool {
@@ -442,6 +442,7 @@ struct SDUINodeView: View, Equatable {
         case "divider": DividerNodeView()
         case "shots": ShotsNodeView(node: node)
         case "diffLines": DiffLinesNodeView(node: node)
+        case ScreenNodeView.type: ScreenNodeView(node: node)
         default: UnsupportedNodeView(type: node.type)
         }
     }
@@ -476,7 +477,7 @@ enum SDUIGutter {
         switch node.type {
         case "stack", "split", "scroll", "asideFold", "spacer", "form", "sheet", "card", "keys", "decision", "timedays":
             false
-        case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface":
+        case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface", ScreenNodeView.type:
             false
         case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos":
             false

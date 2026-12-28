@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -331,6 +331,9 @@ func cancelButton(id string, mac bool) sdui.Node {
 
 func (a *app) mergeFoot(ws, id string, b Board, m mergeAt, d mergeDraft, mac bool) sdui.Node {
 	apply := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/apply", "Apply", ""), actionApply), sdui.VariantPrimary), "cmd+return")
+	if isLive(screenWorkflow) {
+		apply = applySettings(apply, b, pageForm{Kind: formMerge, Merge: d})
+	}
 	if !d.ready(m) {
 		return sdui.HStack(sdui.WithDisabled(apply), cancelButton(id, mac))
 	}
@@ -591,6 +594,17 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	default:
 		return nil, false, nil
 	}
+	if action == actionApply && ev.Route == screenWorkflow {
+		if ev.Params[paramForm] != formMerge {
+			return nil, true, errNoPage
+		}
+		f, err := submittedSettings(ev, b, formMerge)
+		if err != nil {
+			return nil, true, err
+		}
+		out, err = a.applyMergeForm(ctx, ev, id, b, f, mac)
+		return out, true, err
+	}
 	f := a.mergeFormOf(ws, id, ref, b, mac)
 	if !merging(f) {
 		return nil, false, nil
@@ -608,6 +622,9 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		fields := fieldsValue(ev.Value)
 		d, ok := d.withRule(fields[id+"/"+d.ruleField("name")], fields[id+"/"+d.ruleField("path")])
 		if !ok {
+			if ev.Route == screenWorkflow {
+				return nil, true, fmt.Errorf("%s%s", invalidParams, strings.TrimSpace(d.NameErr+" "+d.PathErr))
+			}
 			a.setForm(ws, id, pageForm{Kind: formRule, Merge: d})
 			return nil, true, nil
 		}
@@ -628,7 +645,7 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	case actionChoose:
 		if value == choiceAddRule {
 			d.Rule = strconv.FormatInt(a.now().UnixNano(), 36)
-			if !mac {
+			if !mac && a.visit == nil {
 				a.setForm(ws, id, pageForm{Kind: formMerge, Merge: d})
 				a.setForm(ws, rulePage(b.ID), pageForm{Kind: formRule, Merge: d})
 				return openPage(rulePage(b.ID)), true, nil
@@ -696,7 +713,7 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 	d.Name, d.Path, d.NameErr, d.PathErr = "", "", "", ""
 	back := pageForm{Kind: formMerge, Merge: d}
 	switch {
-	case f.Kind == formRule && mac:
+	case f.Kind == formRule && (mac || a.visit != nil):
 		a.setForm(ws, id, back)
 		return nil, a.focusNode(ctx, ws, id, "form/rules")
 	case f.Kind == formRule:
@@ -714,6 +731,9 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (any, error) {
 	m, ok := a.mergeAtOf(b)
 	if !ok || f.Kind != formMerge || !f.Merge.ready(m) {
+		if ev.Route == screenWorkflow {
+			return nil, errNoPage
+		}
 		return nil, nil
 	}
 	args := mergeSetArgs{Board: b.ID, mergeSettings: f.Merge.next(m)}
@@ -722,10 +742,57 @@ func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id strin
 		args.Ends = new(endsWord(args.mergeSettings.Ends))
 	}
 	if _, err := a.run(ctx, ev, cmdid.FactoryMergeSet, args); err != nil {
-		if errors.Is(err, errMergeStale) {
-			return nil, nil
-		}
+
 		return nil, err
 	}
+	if ev.Route == screenWorkflow {
+		return replacePage(howtoPage(b.ID)), nil
+	}
 	return a.closeMerge(ctx, ev.WorkspaceID, id, b, f, mac)
+}
+
+// The workflow owns the route. Apply carries the displayed settings, including
+// the two ends that mergeSettings deliberately omits from command JSON.
+type settingsChoice struct {
+	Kind             string
+	Merge            mergeDraft
+	BaseEnd, NextEnd string
+	Branch           branchPick
+	Branches         branchesDraft
+}
+
+func settingsSeen(b Board, kind string) string {
+	if kind == formBranches {
+		return revisionOf(b.ID, kind, b.Base, b.BranchName)
+	}
+	return revisionOf(b.ID, kind, mergeOf(b), b.Ends, b.EndsProposed)
+}
+
+func applySettings(n sdui.Node, b Board, f pageForm) sdui.Node {
+	choice := settingsChoice{Kind: f.Kind, Merge: f.Merge, BaseEnd: f.Merge.Base.Ends, NextEnd: f.Merge.Now.Ends, Branch: f.Branch, Branches: f.Branches}
+	raw, _ := json.Marshal(choice)
+	apply := sdui.Event(actionApply)
+	apply.Offline = sdui.OfflineRefuse
+	apply.Value = map[string]any{"settings": string(raw), "seen": settingsSeen(b, f.Kind)}
+	on := sdui.OnTap
+	if n.Type == "form" {
+		on = sdui.OnSubmit
+	}
+	n.On = map[string]sdui.Action{on: apply}
+	return n
+}
+
+func submittedSettings(ev pluginsdk.UIEvent, b Board, kind string) (pageForm, error) {
+	var choice settingsChoice
+	if ev.Params[paramBoard] != b.ID || json.Unmarshal([]byte(fieldsValue(ev.Value)["settings"]), &choice) != nil || choice.Kind != kind {
+		return pageForm{}, errNoPage
+	}
+	if ev.Seen != settingsSeen(b, kind) {
+		if kind == formMerge {
+			return pageForm{}, errMergeStale
+		}
+		return pageForm{}, errBranchesStale
+	}
+	choice.Merge.Base.Ends, choice.Merge.Now.Ends = choice.BaseEnd, choice.NextEnd
+	return pageForm{Kind: kind, Merge: choice.Merge, Branches: choice.Branches, Branch: choice.Branch}, nil
 }

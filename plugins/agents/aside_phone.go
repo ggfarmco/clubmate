@@ -62,15 +62,6 @@ func (a *app) withAsideContent(v *transcriptView, s *session) {
 			v.Prefills = append(v.Prefills, prefillView{Elicitation: entry, Field: s.fieldKey(entry, field), Value: pf.Value, Values: pf.Values, Note: pf.Note})
 		}
 	}
-	open := s.openList()
-	st := a.sessionState(rec.Workspace, rec.ID)
-	a.uiMu.Lock()
-	for item, pf := range st.openPrefills {
-		if slices.ContainsFunc(open, func(it openItem) bool { return it.ID == item }) {
-			v.Prefills = append(v.Prefills, prefillView{Open: item, Value: pf.Value, Note: pf.Note})
-		}
-	}
-	a.uiMu.Unlock()
 	slices.SortFunc(v.Prefills, func(x, y prefillView) int {
 		return cmp.Compare(x.Elicitation+"/"+x.Field+"/"+x.Open, y.Elicitation+"/"+y.Field+"/"+y.Open)
 	})

@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"clubmate/internal/access"
 	"clubmate/internal/buildinfo"
+	"clubmate/internal/notify"
 	"clubmate/internal/proc"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
@@ -33,6 +35,7 @@ var (
 		methodPing:                contract.RightNone,
 		contract.MethodSignIn:     contract.RightNone,
 		contract.MethodClientOpen: contract.RightNone,
+		contract.MethodState:      contract.RightNone,
 		"bus.subscribe":           contract.RightNone,
 		"bus.unsubscribe":         contract.RightNone,
 		"command.list":            contract.RightNone,
@@ -51,8 +54,18 @@ var (
 		"workspace.list":          contract.RightWorkSee,
 		"workspace.touch":         contract.RightWorkSee,
 	}
-	farTopics = []string{
-		contract.TopicPluginChanged, contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted,
+	farTopics = map[string]string{
+		contract.TopicPluginChanged:    contract.RightNone,
+		contract.TopicWorkspaceCreated: contract.RightWorkSee,
+		contract.TopicWorkspaceUpdated: contract.RightWorkSee,
+		contract.TopicWorkspaceDeleted: contract.RightWorkSee,
+		notify.Topic:                   contract.RightWorkSee,
+		"agents.usage":                 contract.RightWorkSee,
+		"awake.changed":                contract.RightWorkSee,
+		"remote.identity":              contract.RightNone,
+		"voice.changed":                contract.RightWorkSee,
+		"voice.conversation-changed":   contract.RightWorkSee,
+		"voice.settings-changed":       contract.RightWorkSee,
 	}
 )
 
@@ -64,6 +77,10 @@ type line struct {
 	by     contract.Subject
 	app    contract.ClientApp
 	signed bool
+	name   string
+
+	stateMu sync.Mutex
+	front   *bool
 }
 
 type lineKey struct{}
@@ -101,10 +118,13 @@ func queueFrom(ctx context.Context) *outqueue {
 	return nil
 }
 
-func (l *line) enter(by contract.Subject, app contract.ClientApp) {
+func (l *line) enter(by contract.Subject, app contract.ClientApp, name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.by, l.app, l.signed = by, app, true
+	if name != "" {
+		l.name = name
+	}
 }
 
 func (l *line) handlesNav(device string) bool {
@@ -177,7 +197,7 @@ func (s *Server) signIn(ctx context.Context, p contract.SignInParams) (contract.
 	if l == nil {
 		return contract.SignInResult{}, invalidParams("client.sign-in is not available to plugins")
 	}
-	by := l.who()
+	by, name := l.who(), ""
 	if p.Ticket != "" {
 		if by.Kind != contract.KindPlugin {
 			return contract.SignInResult{}, errPluginLine
@@ -187,11 +207,12 @@ func (s *Server) signIn(ctx context.Context, p contract.SignInParams) (contract.
 			return contract.SignInResult{}, deniedError("the ticket was used before or is too old")
 		}
 		by = contract.Subject{Person: g.Person, Device: g.Device, Kind: contract.KindApp, Rights: access.Rights(g.Person)}
+		name = g.Line
 	}
 	if by.Kind == contract.KindApp && p.App.Protocol < contract.ClientProtocolMin {
 		return contract.SignInResult{}, errUpdated
 	}
-	l.enter(by, p.App)
+	l.enter(by, p.App, name)
 	res := contract.SignInResult{
 		Computer: s.computer.Get(),
 		Core:     contract.CoreVersion{Version: buildinfo.String(), Protocol: contract.ClientProtocol, MinProtocol: contract.ClientProtocolMin},
@@ -203,6 +224,31 @@ func (s *Server) signIn(ctx context.Context, p contract.SignInParams) (contract.
 		res.Plugins = (*states)()
 	}
 	return res, nil
+}
+
+// clientState hands the state of a phone's app to the plugin that owns its line. Clients of this Mac have none.
+func (s *Server) clientState(ctx context.Context, p contract.ClientStateParams) (empty, error) {
+	l := lineFrom(ctx)
+	if !fromFar(ctx) || s.bus == nil {
+		return empty{}, nil
+	}
+	l.stateMu.Lock()
+	defer l.stateMu.Unlock()
+	if l.front != nil && *l.front == p.Front {
+		return empty{}, nil
+	}
+	l.mu.Lock()
+	state := contract.ClientState{Device: l.by.Device, Line: l.name, Front: p.Front}
+	l.mu.Unlock()
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return empty{}, err
+	}
+	if _, err := s.bus.Publish(ctx, contract.TopicClientState, coreSource, raw); err != nil {
+		return empty{}, err
+	}
+	l.front = &p.Front
+	return empty{}, nil
 }
 
 func (s *Server) computerNamed(ctx context.Context, p contract.ComputerParams) (contract.Computer, error) {
@@ -227,7 +273,6 @@ func (s *Server) passOn(ctx context.Context, a asked) passedOn {
 
 type asked struct {
 	By     *contract.Subject `json:"by,omitempty"`
-	Viewer string            `json:"viewer,omitempty"`
 	Caller string            `json:"caller,omitempty"`
 	Agent  bool              `json:"agent,omitempty"`
 }
@@ -239,8 +284,6 @@ func (s *Server) actor(ctx context.Context, a asked) (by contract.Subject, throu
 	switch l := lineFrom(ctx); {
 	case l != nil:
 		by = l.who()
-	case caller.PluginID == viewerPlugin && a.Viewer != "":
-		by.Device, by.Kind = a.Viewer, contract.KindApp
 	case a.By != nil:
 		by, through = *a.By, caller.PluginID
 	default:

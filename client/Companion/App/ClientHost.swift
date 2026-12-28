@@ -18,6 +18,8 @@ protocol PhoneLink: AnyObject {
     func call(_ method: String, _ params: JSONValue) async throws -> JSONValue
     func start(background: Bool)
     func stop()
+    @discardableResult
+    func setFront(_ front: Bool) -> Task<Void, Never>
     func retry()
     func setPath(_ choice: PathChoice) throws
     func makeCheck(probe: (any NetworkProbe)?) -> ConnectionCheck
@@ -45,6 +47,8 @@ final class ClientHost {
     private(set) var computers: [String: ComputerScreens] = [:]
     private(set) var outbox: Outbox?
     private(set) var before: BeforeUpdate?
+    /// Why no computer has its line yet: what this device keeps cannot be read.
+    private(set) var unread: String?
     var trouble: Trouble?
     @ObservationIgnored var onNav: ((ScreenRef) -> Void)?
     @ObservationIgnored private let model: CompanionModel
@@ -57,6 +61,7 @@ final class ClientHost {
     @ObservationIgnored private var pauses: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var opening: (storage: Storage, task: Task<Outbox, any Error>)?
     @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var isFront = false
     @ObservationIgnored private var saidNotKept = false
     @ObservationIgnored private let saver = Saver()
     @ObservationIgnored private var forgotten: Forgotten
@@ -83,11 +88,22 @@ final class ClientHost {
         model.willPair = { [weak self] in if self?.forgotten.isRead == false { throw MarksUnread() } }
         model.willReplace = { [weak self] in try await self?.willReplace($0, isRevoked: $1) ?? {} }
         model.willForget = { [weak self] in try self?.willForget($0) }
+        model.line = { [weak self] in self?.computers[$0]?.channel }
+        model.lineStatus = { [weak self] in self?.computers[$0].flatMap { $0.isCut || $0.line != nil ? $0.status : nil } }
         model.life = { [weak self] in self?.follow($0) }
         Task { await open() }
     }
 
     static var device: LinkDevice { UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone }
+
+    func hasDraftText(_ ref: ScreenRef) async -> Bool {
+        guard let storage else { return true }
+        do {
+            return LaunchRule.hasInput(try await storage.draft(ref))
+        } catch {
+            return true
+        }
+    }
 
     func screens(_ key: WorkspaceKey) -> WorkspaceScreens? {
         outbox == nil ? nil : computers[key.computer]?.screens(key.workspace)
@@ -119,13 +135,13 @@ final class ClientHost {
         await until { [self] in
             if forgotten.read() { return true }
             if forgotten.isDamaged { trouble = .marksUnread }
+            unread = OutboxWords.marksUnread
             return false
         }
         for id in forgotten.ids { forget(id) }
         for computer in model.computers { model.released(computer.id) }
         let attaching = Task { await until { await attachAll() } }
         await until { [model] in model.queue.open() }
-        model.openedQueue()
         await attaching.value
         guard imports else { return }
         await until { await self.moved() }
@@ -142,11 +158,6 @@ final class ClientHost {
         }
     }
 
-    func send(_ entry: LegacyEntry) async throws {
-        guard let channel = computers[entry.computer]?.channel else { return }
-        try await before?.send(entry.id, over: channel)
-    }
-
     func reportFiles(_ computer: String) -> [ReportFile] {
         var files: [ReportFile] = []
         if let link = computers[computer]?.link { files.append(ReportFile(name: "phone/line.log", data: Data(link.log.text.utf8))) }
@@ -157,23 +168,27 @@ final class ClientHost {
     }
 
     func unsent(of computer: String) async -> Int {
-        let old = (model.queue.items + model.queue.returned).count { $0.computer == computer } + model.queue.old.count { $0["computer"]?.stringValue == computer }
+        let old = model.queue.old.count { $0["computer"]?.stringValue == computer }
         return old + ((try? await storage?.unsent(of: computer))?.count ?? 0)
-    }
-
-    func status(_ connection: ComputerConnection) -> LinkStatus {
-        guard connection.state == .online, let screens = computers[connection.computer.id], screens.isCut else { return connection.link }
-        return screens.status
     }
 
     private func attachAll() async -> Bool {
         do {
-            guard try await opened() != nil else { return false }
+            if storage == nil, let kept = Self.kept(in: folder) {
+                storage = kept
+                isKept = true
+            }
+            guard try await opened() != nil else {
+                unread = OutboxWords.notKept
+                return false
+            }
         } catch {
             log.error("cannot read the queue: \(error, privacy: .public)")
+            unread = error.localizedDescription
             if !saidNotKept { (trouble, saidNotKept) = (.notKept, true) }
             return false
         }
+        unread = nil
         for computer in model.computers { attach(computer.id) }
         return true
     }
@@ -220,6 +235,7 @@ final class ClientHost {
         do {
             try await LegacyImport(storage: storage).run(old, drafts: .standard)
             try model.queue.imported(old)
+            try await model.queue.cleanDismissed(in: storage)
         } catch {
             log.error("cannot move the old queue now: \(error, privacy: .public)")
             return false
@@ -293,11 +309,12 @@ final class ClientHost {
         guard let mark = forgotten.marks[id] else { return true }
         do {
             // Before anything waits: a new pairing with the same computer must not meet what this one leaves.
-            if let computer = model.computers.first(where: { $0.id == id }), forgotten.names(computer) { try model.remove(id, again: true) }
+            if let computer = model.computers.first(where: { $0.id == id }), forgotten.names(computer) { try await model.remove(id, again: true) }
             try model.clear(id)
             guard let outbox = try await opened() else { return false }
             let isLasting = isKept
             try await outbox.forget(id)
+            if let storage { try await model.queue.cleanDismissed(in: storage) }
             cleanings += 1
             before?.forgotten(computer: id)
             // The store that stands in goes away with the app; the real one still holds everything.
@@ -311,8 +328,21 @@ final class ClientHost {
 
     private func attach(_ id: String) {
         guard let storage, let outbox, computers[id] == nil, !isForgetting(id), let computer = model.computers.first(where: { $0.id == id }) else { return }
-        let screens = ComputerScreens(computer: computer, link: dial(computer), storage: storage.pairing(with: id), outbox: outbox, lists: model.lists) { [weak self] in self?.onNav?($0) }
+        let screens = ComputerScreens(computer: computer, link: dial(computer), storage: storage.pairing(with: id), outbox: outbox, lists: model.lists)
+        model.connection(id)?.boardCount = { [weak screens] in screens?.countBoards($0) }
+        screens.connection = model.connection(id)
+        screens.onNav = { [weak self] in self?.onNav?($0) }
+        screens.onCatalog = { [weak connection = model.connection(id)] in
+            connection?.received($0, commands: $1, sections: $2, workspaces: $3)
+        }
+        screens.onLeave = { [weak connection = model.connection(id)] in connection?.disconnected(revoked: $0) }
+        screens.onJoin = { [model] in model.joined(id) }
+        screens.onEvent = { [weak self, model] event in
+            // In the background the Mac pushes: a notice from the line would come a second time.
+            if event.topic != Topic.notifyPosted || self?.isFront == true { model.heard(event, from: id) }
+        }
         computers[id] = screens
+        screens.link.setFront(isFront)
         if isRunning { screens.link.start(background: false) }
     }
 
@@ -332,9 +362,11 @@ final class ClientHost {
             forget(id)
         case .started, .foreground:
             isRunning = true
+            if life == .foreground { isFront = true }
             for computer in computers.values {
                 computer.link.start(background: false)
                 guard life == .foreground else { continue }
+                computer.link.setFront(true)
                 computer.wait()
                 computer.link.retry()
             }
@@ -342,7 +374,14 @@ final class ClientHost {
         case .stopped:
             isRunning = false
             for computer in computers.values { computer.link.stop() }
-        case .background: saver.save { [storage] in try? await storage?.flush() }
+        case .background:
+            isFront = false
+            for computer in computers.values { computer.lastNotice = nil }
+            let told = computers.values.map { $0.link.setFront(false) }
+            saver.save { [storage] in
+                for task in told { await task.value }
+                try? await storage?.flush()
+            }
         case .paused(let id): computers[id]?.link.stop()
         case .resumed(let id): if isRunning { computers[id]?.link.start(background: false) }
         case .path(let id, let choice): try? computers[id]?.link.setPath(choice)
@@ -351,6 +390,7 @@ final class ClientHost {
     }
 
     func retry(_ computer: String) {
+        if computers[computer] == nil { hurry() }
         computers[computer]?.link.retry()
         outbox?.retry(computer)
     }
@@ -433,6 +473,7 @@ private final class Saver {
 @MainActor
 @Observable
 final class ComputerScreens {
+    @ObservationIgnored fileprivate weak var connection: ComputerConnection?
     let id: String
     let link: any PhoneLink
     private(set) var line: ClientLine?
@@ -447,17 +488,31 @@ final class ComputerScreens {
     @ObservationIgnored fileprivate private(set) var channel: (any CoreChannel)?
     @ObservationIgnored private var keeping: Task<Void, Never>?
     @ObservationIgnored private var grace: Task<Void, Never>?
-    @ObservationIgnored private let onNav: (ScreenRef) -> Void
+    @ObservationIgnored fileprivate var onNav: ((ScreenRef) -> Void)?
+    private struct CommandID: Decodable, Sendable { let id: String }
+    @ObservationIgnored private var commands = ClientCatalog<CommandID>("command.list")
+    @ObservationIgnored private var sections = ClientCatalog<SectionInfo>("ui.sections")
+    @ObservationIgnored private var screensCatalog = ClientCatalog<ClientRoutes.Route>("ui.screens")
+    @ObservationIgnored private var catalog: Task<Void, Never>?
+    @ObservationIgnored private var catalogAgain = false
+    @ObservationIgnored fileprivate var onCatalog: ((ClientSignedIn, [String], [SectionInfo], [Workspace]) -> Void)?
+    @ObservationIgnored fileprivate var onLeave: ((Bool) -> Void)?
+    @ObservationIgnored fileprivate var onJoin: (() -> Void)?
+    @ObservationIgnored fileprivate var onEvent: ((BusEvent) -> Void)?
+    /// The place of the last notice while the app stayed in front: after a cut it asks for those that it missed.
+    @ObservationIgnored fileprivate var lastNotice: Int?
 
-    fileprivate init(computer: Computer, link: any PhoneLink, storage: any ClientStorage, outbox: Outbox, lists: ListCache, onNav: @escaping (ScreenRef) -> Void) {
-        self.onNav = onNav
+    private static let workspaceTopics = ["workspace.created", "workspace.updated", "workspace.deleted"]
+    private static let topics = [ComputerConnection.identityTopic, ComputerConnection.voiceSettingsTopic, ComputerConnection.awakeTopic, ComputerConnection.usageTopic, VoiceSession.changedTopic, VoiceMode.conversationTopic]
+
+    fileprivate init(computer: Computer, link: any PhoneLink, storage: any ClientStorage, outbox: Outbox, lists: ListCache) {
         id = computer.id
         self.link = link
         self.storage = storage
         self.outbox = outbox
         known = Task { [weak self, id] in
             let routes = await ClientRoutes.load(id, from: storage)
-            if let self, line == nil { self.routes = routes }
+            if !Task.isCancelled, let self, line == nil { self.routes = routes }
         }
         keeping = Task { [link, id] in
             for await log in Observations({ link.log }).dropFirst() { lists.store(log, Self.attempts(id)) }
@@ -483,6 +538,11 @@ final class ComputerScreens {
 
     var status: LinkStatus { link.status }
 
+    func screens(for route: String, in workspace: String?) -> WorkspaceScreens? {
+        if routes.isApp(route) { return screens("") }
+        return workspace.map(screens)
+    }
+
     fileprivate func screens(_ workspace: String) -> WorkspaceScreens {
         if let space = spaces[workspace] { return space }
         let space = WorkspaceScreens(ref: WorkspaceRef(computer: id, workspace: workspace), computer: self)
@@ -490,6 +550,12 @@ final class ComputerScreens {
         if let line { space.join(line, routes.offlineIndexes) }
         return space
     }
+
+    fileprivate private(set) var hasFactory = false {
+        didSet { for space in spaces.values { space.watchBoards() } }
+    }
+
+    fileprivate func countBoards(_ workspace: String) -> Int? { spaces[workspace]?.boards }
 
     fileprivate func rest(but shown: WorkspaceScreens) {
         for space in spaces.values where space !== shown { space.isShown = false }
@@ -512,12 +578,64 @@ final class ComputerScreens {
         switch change {
         case .joined(let channel, let signedIn): join(channel, signedIn)
         case .left: leave()
-        case .revoked: outbox.revoked(id)
+        case .revoked: onLeave?(true); outbox.revoked(id)
         case .unsure: outbox.unsure(id)
         }
     }
 
+    private func heard(_ event: BusEvent) {
+        if Self.workspaceTopics.contains(event.topic) { return reloadCatalog() }
+        if event.topic == Topic.notifyPosted { lastNotice = event.seq }
+        onEvent?(event)
+    }
+
+    private func reloadCatalog() {
+        guard let line, let channel else { return }
+        // A plugin can change twice during one read. Recheck with the new
+        // tags instead of discarding the first response and fetching it again.
+        if catalog != nil {
+            catalogAgain = true
+            return
+        }
+        catalogAgain = false
+        catalog = Task { [weak self, commands, sections, screensCatalog] in
+            do {
+                async let screens = screensCatalog.refreshed(over: channel)
+                let commands = try await commands.refreshed(over: channel)
+                let sections = try await sections.refreshed(over: channel)
+                let spaces = try await channel.call("workspace.list", .object([:])).decode([Workspace].self)
+                let updated = try await screens
+                guard !Task.isCancelled, let self, self.line === line else { return }
+                let routes = ClientRoutes(updated.items)
+                if routes != self.routes || self.screensCatalog.items.isEmpty {
+                    try await ClientRoutes.save(updated.items, for: self.id, in: self.storage)
+                    guard !Task.isCancelled, self.line === line else { return }
+                }
+                if routes != self.routes {
+                    self.routes = routes
+                    for space in self.spaces.values { space.join(line, routes.offlineIndexes) }
+                }
+                self.screensCatalog = updated
+                self.commands = commands
+                self.sections = sections
+                self.hasFactory = sections.items.contains { $0.id == FactoryPluginInfo.id }
+                self.onCatalog?(line.signedIn, commands.items.map(\.id), sections.items, spaces)
+            } catch {
+                guard !Task.isCancelled, self?.line === line else { return }
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, self?.line === line else { return }
+                self?.catalogAgain = true
+            }
+            guard !Task.isCancelled, let self, self.line === line else { return }
+            self.catalog = nil
+            if self.catalogAgain { self.reloadCatalog() }
+        }
+    }
+
     private func leave() {
+        onLeave?(false)
+        catalog?.cancel()
+        catalog = nil
         for space in spaces.values { space.leave() }
         line?.end()
         line = nil
@@ -529,24 +647,38 @@ final class ComputerScreens {
     private func join(_ channel: any CoreChannel, _ signedIn: ClientSignedIn) {
         guard signedIn.computer.id == id else { return log.error("another computer answered") }
         let line = ClientLine(channel: channel, signedIn: signedIn)
-        line.onNav = { [onNav] ref, _ in onNav(ref) }
+        line.onNav = { [weak self] ref, _ in self?.onNav?(ref) }
+        line.onEvent = { [weak self] in self?.heard($0) }
+        catalog?.cancel()
+        catalog = nil
         self.line = line
         self.channel = channel
         wait()
+        line.onPluginChange = { [weak self] in self?.reloadCatalog() }
+        Task { [weak self, lastNotice] in
+            for topic in Self.workspaceTopics { await line.listen(to: topic) }
+            guard self?.line === line else { return }
+            self?.reloadCatalog()
+            await line.listen(to: Topic.notifyPosted, after: lastNotice)
+            for topic in Self.topics { await line.listen(to: topic) }
+        }
+        onJoin?()
         for space in spaces.values { space.join(line, routes.offlineIndexes) }
         outbox.connect(id, Outbox.Line(channel: channel, local: false))
         known?.cancel()
-        known = Task { [weak self, storage] in
-            guard let routes = try? await ClientRoutes.ask(line, storage: storage), let self, self.line === line, routes != self.routes else { return }
-            self.routes = routes
-            for space in spaces.values { space.join(line, routes.offlineIndexes) }
-        }
     }
 }
 
 @MainActor
 @Observable
 final class WorkspaceScreens {
+    func answered(_ targets: [String]) async -> Bool {
+        guard !targets.isEmpty, let channel = computer.channel else { return false }
+        let args = JSONValue.object(["targets": .array(targets.map(JSONValue.string))])
+        let result = try? await channel.command("agents.answer-status", workspace: ref.workspace, args: args)
+        return result?["answered"]?.boolValue == true
+    }
+
     let ref: WorkspaceRef
     let place: ClubmateClient.Place?
     @ObservationIgnored let computer: ComputerScreens
@@ -559,8 +691,28 @@ final class WorkspaceScreens {
     @ObservationIgnored fileprivate(set) var isShown = false {
         didSet {
             guard isShown != oldValue else { return }
+            watchBoards()
             prefetch.start(isShown && client.line != nil ? indexes : [])
             if !isShown { for seat in seats.values.compactMap(\.seat) where !seat.isVisible { seat.close() } }
+        }
+    }
+
+    func hasDraft(_ page: ScreenRef) async -> Bool {
+        (try? await computer.storage.draft(page))?["fields"]?.objectValue?.isEmpty == false
+    }
+
+    private var home: ScreenModel?
+    fileprivate var boards: Int? { home?.tree.flatMap(CompanionTab.boardCount) }
+
+    // Keep the list live even when its last board disappeared and the tab is hidden.
+    fileprivate func watchBoards() {
+        let needed = isShown && computer.hasFactory
+        guard needed != (home != nil) else { return }
+        if let home {
+            client.close(home.ref)
+            self.home = nil
+        } else {
+            home = client.open(ScreenRef(workspace: ref, route: CompanionKit.ScreenRoute.factoryHome))
         }
     }
 
@@ -573,7 +725,7 @@ final class WorkspaceScreens {
         self.ref = ref
         self.computer = computer
         let pad = ClientHost.device == .pad
-        place = pad ? ClubmateClient.Place(window: "main", storage: computer.storage) : nil
+        place = pad && !ref.workspace.isEmpty ? ClubmateClient.Place(window: "main", storage: computer.storage) : nil
         sparing = Sparing()
         let env = ScreenEnv(idiom: pad ? "pad" : "phone", width: pad ? "regular" : "compact", input: "touch")
         client = ClientWorkspace(ref: ref, env: env, caps: ClientWorkspace.caps(nodes: SDUIKind.versions), storage: computer.storage, queue: computer.outbox) { [weak self] in self?.follow($0, $1) }
@@ -598,6 +750,22 @@ final class WorkspaceScreens {
 
     func title(_ ref: ScreenRef) -> String? { titles[ref] }
 
+    var sessionIDs: [String] {
+        let pages = seats.values.compactMap { $0.seat?.drawn }
+        guard let node = pages.first(where: { $0.ref.route == CompanionKit.ScreenRoute.agentsList })?.tree?.node("sessions") else { return [] }
+        let list = PhoneSessions(node)
+        var ids: [String] = []
+        var seen = Set<String>()
+        func collect(_ row: SDUITreeItem) {
+            if case .session(let id) = PhoneSessions.destination(row.target), seen.insert(id).inserted { ids.append(id) }
+            for child in row.children { collect(child) }
+        }
+        for group in list.groups where !["closed", "older", "service"].contains(group.key) {
+            for row in list.roots(group) { collect(row) }
+        }
+        return ids
+    }
+
     func name(_ ref: ScreenRef, _ title: String?) {
         if let title, !title.isEmpty, titles[ref] != title { titles[ref] = title }
     }
@@ -615,6 +783,10 @@ final class WorkspaceScreens {
     }
 
     private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {
+        // A successful reply can arrive after the chat seat has closed.
+        if case .acted(let press, _) = effect, let target = ScreenPress.chatAnswer(press.node, press.action) {
+            computer.connection?.acceptedAnswer(target, workspace: ref.workspace)
+        }
         seats.values.filter { $0.seat?.shows(model) == true }.max { $0.used < $1.used }?.seat?.follow(effect)
     }
 }

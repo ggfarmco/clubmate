@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"strconv"
@@ -13,6 +14,8 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/factoryapi"
@@ -178,4 +181,121 @@ func (a *app) placeEvent(payload json.RawMessage, kind string) {
 	}
 	a.names.old(p.Workspace, kind)
 	a.touchPlaces(p.Workspace, kind)
+}
+
+// place is a page as a client opens it: a route with its params.
+type place struct {
+	Route  string
+	Params sdui.Params
+}
+
+func (p place) trim() place {
+	maps.DeleteFunc(p.Params, func(_, value string) bool { return value == "" })
+	return p
+}
+
+func (p place) act(do string) sdui.Action {
+	params := make(map[string]any, len(p.Params))
+	for key, value := range p.Params {
+		params[key] = value
+	}
+	return sdui.Action{Do: do, Route: p.Route, Params: params}
+}
+
+// routeOf gives the place of an old address of a page, as links in old messages, pushes and the slots that stay have it.
+func (a *app) routeOf(ws, page string) (place, bool) {
+	kind, ref := pageOf(page)
+	base, q := pageQuery(ref)
+	form := q.Get(queryForm)
+	var at place
+	switch kind {
+	case pageNeeds:
+		at = place{Route: screenNeeds}
+		if page == pageStuck {
+			at.Params = sdui.Params{atParam: columnBlocked}
+		}
+	case pageIdea:
+		at = place{Route: screenIdea}
+	case pageLink:
+		at = place{Route: screenLink}
+	case kindBoard:
+		at = place{screenBoard, sdui.Params{paramBoard: base, atParam: q.Get(atParam)}}
+	case kindJournal:
+		at = journalFilterOf(q.Get).place(base)
+	case kindSpend:
+		at = journalFilter{Card: q.Get(paramCard), View: viewSpend}.place(base)
+	case kindTeam:
+		at = place{screenTeam, sdui.Params{paramBoard: base, paramForm: form, "role": q.Get(queryRole), "step": q.Get(queryStep)}}
+		if person := peopleFormOf(q); person.Kind != "" {
+			at = place{screenPeople, sdui.Params{paramBoard: base, paramForm: person.Kind, "subject": person.About}}
+		} else if isCouncilForm(form) {
+			at.Route = screenCouncil
+		}
+		if at.Params[paramForm] == "" && q.Get(queryRole) != "" {
+			at.Params[paramForm] = formRole
+		}
+		if form == formAgent {
+			at.Params[paramForm] = formNewAgent
+		}
+	case kindHowto:
+		at = place{screenWorkflow, sdui.Params{paramBoard: base, paramForm: form, "step": q.Get(queryStep)}}
+		if base == boardNew {
+			at = place{Route: screenHowTo}
+		}
+	case kindMove, kindServer:
+		if base == boardNew {
+			base = ""
+		}
+		at = place{screenServer, sdui.Params{paramBoard: base, paramView: kind}}
+	case kindAgent:
+		at = place{screenAgent, sdui.Params{paramBoard: q.Get(paramBoard), paramAgent: base, paramForm: q.Get(queryPart)}}
+	case kindDay, kindDayTalk, kindDayTidy:
+		at = place{screenDay, sdui.Params{"day": base, "role": q.Get(roleParam), "problem": q.Get(problemParam), paramAgent: q.Get(agentParam)}}
+		if kind != kindDay {
+			at.Params[paramView] = kind
+		}
+	case kindCard, kindTimeline, kindText, kindSteps:
+		_, session := factoryapi.CardOf(page)
+		at = place{screenCard, sdui.Params{paramCard: base, "session": session}}
+		if kind != kindCard {
+			at.Params[paramView] = kind
+		}
+		q.Del("session")
+		if len(q) > 0 {
+			at.Params["query"] = q.Encode()
+		}
+	case kindDoc:
+		card, run, request, _ := agentsapi.CutAskDocPage(page)
+		at = place{screenDoc, sdui.Params{paramCard: card, "doc": run + ":" + request}}
+	case kindGate:
+		at = a.gatePlace(ws, base, q.Get(paramCard))
+	default:
+		return place{}, false
+	}
+	return at.trim(), true
+}
+
+// gatePlace names the request that waits at a gate. With no card in the address it is the first card there.
+func (a *app) gatePlace(ws, gate, card string) place {
+	board, step, _ := strings.Cut(gate, ":")
+	if card == "" {
+		b, _ := a.store.board(ws, board)
+		if cards := a.gateCards(ws, b, step); len(cards) > 0 {
+			card = cards[0].ID
+		}
+	}
+	c, ok := a.store.card(ws, card)
+	switch {
+	case card == "":
+		return place{screenBoard, sdui.Params{paramBoard: board}}
+	case !ok:
+		return place{screenCard, sdui.Params{paramCard: card}}
+	}
+	for _, find := range []func(string, Card) (Request, bool){a.waitingGate, a.givenBackGate} {
+		if r, ok := find(ws, c); ok && r.Step == step {
+			b, _ := a.store.board(ws, c.Board)
+			return place{screenGate, sdui.Params{paramCard: card, "request": r.ID, "first": endsOf(b, c)}}
+		}
+	}
+	return place{screenCard, sdui.Params{paramCard: card}}
 }

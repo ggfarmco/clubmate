@@ -133,7 +133,7 @@ func sendable(rec Record, list []editorapi.ReviewComment, held heldComments) []e
 
 func seenFields(rec Record, open []editorapi.ReviewComment) []any {
 	left, right := sides(rec)
-	fields := []any{rec.ID, left, right}
+	fields := []any{rec.ID, left, right, rec.SentAt}
 	if rec.Card != nil {
 		fields = append(fields, rec.Card.ID, rec.Card.Step)
 	}

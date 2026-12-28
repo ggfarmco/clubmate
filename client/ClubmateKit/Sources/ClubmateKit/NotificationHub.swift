@@ -176,13 +176,67 @@ public struct HubFocus: Sendable, Equatable {
     }
 }
 
-public struct HubReveal: Sendable, Equatable {
-    public let section: String
-    public let event: UIEvent?
-    public let focusMain: Bool
+public enum HubReveal: Sendable, Equatable {
+    case session(String)
+    case page(NotifyOpen)
+    case secrets
+    case terminal(String)
+    case section(String)
+
+    public init?(session: String, owner: String?) {
+        guard !session.isEmpty else { return nil }
+        if GraphRunID.matches(session) {
+            self = .page(NotifyOpen(section: AgentsSection.id, page: "run:" + session))
+        } else if GateEntry.matches(session) {
+            self = .page(NotifyOpen(section: AgentsSection.id, page: GateEntry.dockRow + session))
+        } else if CardEntry.matches(session) {
+            self = .page(NotifyOpen(section: FactorySection.id, page: CardEntry.page(of: session)))
+        } else if SettingsEntry.matches(session) {
+            self = .secrets
+        } else {
+            switch owner ?? (AgentSessionID.matches(session) ? AgentsSection.id : nil) {
+            case AgentsSection.id: self = .session(session)
+            case TerminalsSection.id: self = .terminal(session)
+            case let name?: self = .section(name)
+            case nil: return nil
+            }
+        }
+    }
 }
 
 public struct NotificationHub: Sendable {
+    public static let route = "agents.inbox"
+    public static let notices = "notices"
+
+    // A snapshot can arrive before notify.posted. History must not consume
+    // the one live banner, nor should reading history produce banners.
+    private var historyOnly = Set<String>()
+    private var shared = Set<String>()
+    private var read = Set<String>()
+
+    public var readsToSend: Set<String> {
+        Set(inbox.entries.compactMap { $0.handled && shared.contains($0.id) && !read.contains($0.id) ? $0.id : nil })
+    }
+
+    public mutating func mergeNotices(_ notices: [JSONValue], focus: HubFocus, now: Date = Date()) {
+        var ids = Set<String>()
+        var marks = Set<String>()
+        for value in notices {
+            guard let note = HubNotification.posted(value), !note.id.isEmpty, let at = note.date else { continue }
+            ids.insert(note.id)
+            let handled = value["read"] == .bool(true)
+            if handled { marks.insert(note.id) }
+            guard !note.coveredByAgentsSection else { continue }
+            if inbox.add(note, at: at, handled: handled, now: now) { historyOnly.insert(note.id) }
+        }
+        shared = ids
+        historyOnly.formIntersection(ids)
+        read = marks
+        inbox.handle { marks.contains($0.id) }
+        inbox.handleShown(focus)
+        inbox.learn(rows)
+    }
+
     public static let liveWindow: TimeInterval = 30
     static let answered = "Answered"
 
@@ -231,6 +285,12 @@ public struct NotificationHub: Sendable {
         defer { inbox.learn(rows) }
         if notification.coveredByAgentsSection { return false }
         let date = notification.date ?? now
+        if historyOnly.remove(notification.id) != nil {
+            if !policy.allows(notification.kind) { inbox.handle(notification.id) }
+            return now.timeIntervalSince(date) <= Self.liveWindow
+                && !focus.shows(workspace: notification.workspace, session: notification.session)
+                && inbox.entries.contains { $0.id == notification.id && !$0.handled }
+        }
         guard policy.allows(notification.kind) else {
             if notification.source == .bus { inbox.add(notification, at: date, handled: true, now: now) }
             return false
@@ -268,31 +328,6 @@ public struct NotificationHub: Sendable {
         inbox.keep(workspaces)
         rows.removeAll { !workspaces.contains($0.workspace) }
         trail.keep { workspaces.contains($0.workspace) }
-    }
-
-    public static func reveal(workspace: String, session: String, owner: String?) -> HubReveal? {
-        if GraphRunID.matches(session) {
-            return HubReveal(section: GraphRun.section, event: GraphRun.selectEvent(workspace: workspace, run: session), focusMain: true)
-        }
-        if GateEntry.matches(session) {
-            let event = UIEvent(workspaceId: workspace, slot: AgentNotifier.sidebarSlot, nodeId: AgentNotifier.sessionsNode, action: "select", value: .string(GateEntry.dockRow + session))
-            return HubReveal(section: AgentNotifier.section, event: event, focusMain: true)
-        }
-        if CardEntry.matches(session) || SettingsEntry.matches(session) {
-            let event = UIEvent(workspaceId: workspace, slot: AgentNotifier.sidebarSlot, nodeId: AgentNotifier.sessionsNode, action: "select", value: .string(CardEntry.page(of: session)))
-            return HubReveal(section: AgentNotifier.section, event: event, focusMain: false)
-        }
-        let section = owner ?? (AgentSessionID.matches(session) ? AgentNotifier.section : nil)
-        switch section {
-        case nil:
-            return nil
-        case AgentNotifier.section:
-            return HubReveal(section: AgentNotifier.section, event: AgentNotifier.selectEvent(workspace: workspace, session: session), focusMain: false)
-        case TerminalsSection.id:
-            return HubReveal(section: TerminalsSection.id, event: TerminalsSection.selectEvent(workspace: workspace, session: session), focusMain: true)
-        case let section?:
-            return HubReveal(section: section, event: nil, focusMain: true)
-        }
     }
 }
 

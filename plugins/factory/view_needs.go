@@ -325,10 +325,10 @@ func (a *app) needsTab(ctx context.Context, ws, id string) error {
 	}
 	picked := a.pickedNeed(ws, rows)
 	f := a.form(ws, pageNeeds)
-	node, side := needsOpenPrefix+picked, sidePreview
+	side := sidePreview
 	if f.Side == sidePreview {
-		node, side = needsPickList, sideList
+		side = sideList
 	}
 	a.setForm(ws, pageNeeds, pageForm{Kind: formPick, Step: picked, Side: side})
-	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), node)
+	return nil
 }

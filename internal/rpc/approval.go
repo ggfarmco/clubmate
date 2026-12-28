@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -304,9 +305,11 @@ func (s *Server) clientFor(handle, workspaceID string) (*jsonrpc2.Conn, error) {
 func (s *Server) present(workspaceID string) map[*jsonrpc2.Conn]bool {
 	present := map[*jsonrpc2.Conn]bool{}
 	if workspaceID != "" {
-		for _, t := range s.presence.focusTargets(workspaceID) {
-			present[t.conn] = true
-		}
+		s.eachApp(func(conn *jsonrpc2.Conn, l *line) {
+			if slices.ContainsFunc(l.subs.places(), func(at contract.Place) bool { return at.Workspace == workspaceID }) {
+				present[conn] = true
+			}
+		})
 	}
 	return present
 }

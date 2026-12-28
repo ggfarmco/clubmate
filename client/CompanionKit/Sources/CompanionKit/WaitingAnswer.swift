@@ -29,3 +29,34 @@ public struct WaitingAnswers: Sendable, Equatable {
         answers.removeAll()
     }
 }
+
+/// The dock can change before the server replies to a local submission.
+public struct DockAnswers {
+    private enum State { case pending, removed, accepted }
+    private var local: [String: State] = [:]
+
+    public init() {}
+
+    public mutating func submitted(_ id: String) {
+        local[id] = .pending
+    }
+
+    /// Check the session record only for a removal without a local success.
+    public mutating func removed(_ id: String) -> Bool {
+        switch local.removeValue(forKey: id) {
+        case nil: return true
+        case .pending, .removed: local[id] = .removed
+        case .accepted: break
+        }
+        return false
+    }
+
+    public mutating func accepted(_ id: String) {
+        if local.removeValue(forKey: id) == .pending { local[id] = .accepted }
+    }
+
+    @discardableResult
+    public mutating func refused(_ id: String) -> Bool {
+        local.removeValue(forKey: id) == .removed
+    }
+}

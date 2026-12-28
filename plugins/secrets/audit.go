@@ -143,7 +143,6 @@ func (p *plugin) audit(_ context.Context, r Record) (Record, error) {
 }
 
 func (p *plugin) finish(_ context.Context, r Record) error {
-	defer p.redraw()
 	return p.appendAudit(auditLine{Record: r, Finished: true})
 }
 
@@ -173,8 +172,14 @@ func (p *plugin) appendAudit(line auditLine) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return fmt.Errorf("record the use: %w", err)
 	}
-	p.redrawTrails()
+	p.auditStale()
 	return nil
+}
+
+func (p *plugin) auditStale() {
+	p.view.audits.stale()
+	p.view.records.stale()
+	p.redraw()
 }
 
 func (p *plugin) auditCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -353,6 +358,7 @@ func (p *plugin) prune(ctx context.Context) error {
 		return err
 	}
 	oldest := p.now().UTC().AddDate(0, 0, -set.AuditDays).Format(time.DateOnly)
+	defer p.auditStale()
 	p.auditMu.Lock()
 	defer p.auditMu.Unlock()
 	for _, day := range days {

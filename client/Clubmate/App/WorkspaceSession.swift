@@ -43,7 +43,7 @@ final class WorkspaceSession {
     let popupZoom = DocumentZoom()
     let popupFind = DocumentFind()
     let mainFind = DocumentFind()
-    private(set) var store: WorkspaceUIStore?
+    private(set) var store: WindowShell?
     let launchRecord: LaunchRecord?
     private(set) var launchSection: String?
     @ObservationIgnored private let lookup: @MainActor () -> Workspace?
@@ -66,13 +66,13 @@ final class WorkspaceSession {
         soundsOn: { [weak self] in self?.voiceSounds() ?? true },
         appActive: { NSApplication.shared.isActive },
         fields: DictationDesk(session: self),
-        pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "", selection: self?.voiceSelection) }
+        pointer: { [weak self] in
+            guard let self, let store else { return VoicePointer(section: "") }
+            let section = store.front
+            let page = SectionRoute.of(section).flatMap { screens?.seat($0.main).drawn?.ref }
+            return .mac(section: section, drawn: page.map { PageRoute($0.route, $0.params) })
+        }
     )
-
-    private var voiceSelection: VoicePointer.Selection? {
-        guard let store, store.front == RoutedSlots.backlog, let task = SectionRoute.of(RoutedSlots.backlog)?.value(of: store.screens.shown[RoutedSlots.backlog]).flatMap(Int.init) else { return nil }
-        return VoicePointer.Selection(task: task)
-    }
 
     @ObservationIgnored private(set) lazy var capture: CaptureField = CaptureField(
         prompt: QuickPrompt(
@@ -229,10 +229,13 @@ final class WorkspaceSession {
         case .addRepos: askToAddRepos(path)
         case .remove: askToRemoveFolder(path)
         case .reveal: NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-        case .nvim, .terminal, .newSession:
-            guard let store, let rowAction = action.rowAction else { return }
-            let event = UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: rowAction, value: .string(RowSplit.worktreePrefix + path))
-            Task { _ = await store.send(event) }
+        case .nvim: store?.openNvim(path)
+        case .terminal:
+            guard let store else { return }
+            Task { await startTerminal(path, store) }
+        case .newSession:
+            guard let screens else { return }
+            screens.push(screens.screen(ScreenRoute.newSession, ["root": path]))
         }
     }
 
@@ -256,8 +259,6 @@ final class WorkspaceSession {
 
     func showsRoot(_ tree: Worktree) {
         screens?.edit { $0.setRoot(tree.path, of: tree.repo) }
-        // Bridge until #65: Agents and Factory still read the root from the core.
-        Task { await worktrees.keep(tree, workspace: workspaceID) }
     }
 
     func openSession(_ id: String) {
@@ -339,7 +340,7 @@ final class WorkspaceSession {
         Task { await startTerminal(root, store) }
     }
 
-    private func startTerminal(_ root: String, _ store: WorkspaceUIStore) async {
+    private func startTerminal(_ root: String, _ store: WindowShell) async {
         if let failure = await store.newTerminal(.object(["root": .string(root)])) { banner.show(failure.message) }
     }
 
@@ -378,20 +379,12 @@ final class WorkspaceSession {
 
     var screens: WorkspaceScreens? { lookupScreens() }
 
-    var popup: String? { screens?.doc == nil ? store?.popup : ScreenSlot.doc }
+    var popup: String? { screens?.doc == nil ? nil : ScreenSlot.doc }
 
-    func popupTree(_ slot: String) -> SDUINode? {
-        slot == ScreenSlot.doc ? screens?.seat(slot).drawn?.tree : store?.slot(slot)?.tree
-    }
+    func popupTree(_ slot: String) -> SDUINode? { screens?.seat(slot).drawn?.tree }
 
-    func closePopup(_ slot: String) {
-        if slot == ScreenSlot.doc { return screens?.closeDoc() ?? () }
-        guard let store else { return }
-        Task {
-            if case .failure(let error) = await store.send(UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "", action: "close")) {
-                banner.show(error.message)
-            }
-        }
+    func closePopup() {
+        screens?.closeDoc()
     }
 
     var ready: Bool {
@@ -416,9 +409,9 @@ final class WorkspaceSession {
         store?.show(section: section)
     }
 
-    func adopt(_ client: CoreClient, _ settings: AppSettings, _ launchCache: LaunchCache) -> WorkspaceUIStore? {
+    func adopt(_ client: CoreClient, _ settings: AppSettings, _ launchCache: LaunchCache) -> WindowShell? {
         guard store == nil else { return nil }
-        let store = WorkspaceUIStore(client: client, workspaceID: workspaceID, launchCache: launchCache, order: { [weak settings] in settings?.ordered($0) ?? $0 }, homeRoot: { [lookup] in lookup()?.folders.first?.path })
+        let store = WindowShell(client: client, workspaceID: workspaceID, launchCache: launchCache, order: { [weak settings] in settings?.ordered($0) ?? $0 }, homeRoot: { [lookup] in lookup()?.folders.first?.path })
         if let launchSection { store.show(section: launchSection) }
         self.store = store
         screens?.attach()
@@ -447,12 +440,14 @@ final class WorkspaceSession {
     func new(_ target: ShellNew, commands: [Command]) {
         guard let store else { return }
         switch target {
-        case .plugin(FactorySection.id): return store.show(FactorySection.newCardActivity)
+        case .plugin(FactorySection.id): return store.show(FactorySection.newCard(on: store.activity))
         case .plugin(RoutedSlots.wiki): return send("newPage", to: "wiki.sidebar", node: "new")
-        case .plugin: return run(.new(target, commands: commands))
+        case .plugin(let plugin): return run(.new(target, commands: commands) ?? CommandInvocation(id: "\(plugin).new"))
         case .session: break
         }
-        let args: JSONValue = store.activity.flatMap(store.root(of:)).map { .object(["worktree": .string($0)]) } ?? .null
+        let root = store.activity.flatMap(store.root(of:))
+        if screens?.status().blocked("start a session") != nil, screens?.openForm(ScreenRoute.newSession, root.map { ["root": $0] } ?? [:]) == true { return }
+        let args: JSONValue = root.map { .object(["worktree": .string($0)]) } ?? .null
         runNew(.new(section: AgentsSection.id, commands: commands, args: args))
     }
 
@@ -483,6 +478,22 @@ final class WorkspaceSession {
     func run(_ invocation: CommandInvocation?) {
         guard let invocation, let store else { return }
         store.markUser()
+        if store.navigateAgents(invocation) { return }
+        if let screens {
+            switch invocation.id {
+            case "agents.cleanup-sheet":
+                let root = invocation.args["folder"]?.stringValue
+                screens.push(screens.screen("agents.cleanup", root.map { ["root": $0] } ?? [:]))
+                return
+            case "agents.folder-sheet", "agents.repos-sheet":
+                guard let path = invocation.args["path"]?.stringValue else { return }
+                let repos = invocation.id == "agents.repos-sheet"
+                screens.push(screens.screen(repos ? "agents.repos" : "agents.folders", [repos ? "request" : "root": path]))
+                return
+            default: break
+            }
+        }
+        if invocation.args == .null, screens?.openForm(invocation.id) == true { return }
         Task {
             if case .failure(let error) = await store.run(invocation) {
                 banner.show(error.message)

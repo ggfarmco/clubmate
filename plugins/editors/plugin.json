@@ -8,13 +8,12 @@
     "editors"
   ],
   "contributes": {
-    "views": [
-      {
-        "slot": "editors.settings"
-      },
-      {
-        "slot": "editor-nvim.review"
-      }
+    "screens": [
+      {"id": "editors.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
+       "actions": {"pick-files": {"right": "owner", "repeat": "safe"}, "pick-reviews": {"right": "owner", "repeat": "safe"}, "type-files": {"right": "owner", "repeat": "safe"}, "type-reviews": {"right": "owner", "repeat": "safe"}, "runs-in": {"right": "owner", "repeat": "safe"},
+         "ask-files": {"right": "owner"}, "ask-reviews": {"right": "owner"}}},
+      {"id": "editors.review", "scope": "app", "presentation": "sheet", "params": ["review", "level"], "right": "owner", "needs": ["local"],
+       "actions": {"sendReview": {"right": "owner"}, "sendCard": {"right": "owner"}, "cardStep": {"right": "owner", "repeat": "safe"}}}
     ],
     "commands": [
       {
@@ -408,12 +407,36 @@
         }
       },
       {
+        "id": "editors.review-layout",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "title": "Fit the review to the window",
+        "hidden": true,
+        "agent": false,
+        "description": "The layout that fits the window which shows this Neovim: a wide window takes split, a narrow one inline. It holds for the reviews on this Neovim until a window sends another one, and is not stored. Only the user's app calls it.",
+        "args": {
+          "properties": {
+            "root": {
+              "type": "string",
+              "description": "The root of the Neovim that the window shows (params.root of editor-nvim.pane)."
+            },
+            "layout": {
+              "type": "string",
+              "description": "inline or split."
+            }
+          },
+          "required": [
+            "root",
+            "layout"
+          ]
+        }
+      },
+      {
         "id": "editors.review-send-open",
         "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Open Send review",
         "hidden": true,
         "agent": false,
-        "description": "Open the Send sheet for the review with this id. Only the user, or the Neovim plugin for its Send button. Fails with unknown review when the workspace has no such review.",
+        "description": "Open the Send sheet for the review with this id, the screen editors.review {review}, on the device that asks. Only the user, or the Neovim plugin for its Send button. Fails with unknown review when the workspace has no such review, and with No open comments to send.",
         "args": {
           "properties": {
             "review": {

@@ -379,10 +379,33 @@ func (l *Live) Rows(list string, ask RowsAsk) (RowsFound, bool) {
 		}
 		lo++
 	}
+	// The live tail bypasses the plugin pager. Keep a tool group together
+	// here too, even when the group alone exceeds the requested count.
+	joined := func(i int) bool {
+		if i <= 0 || i >= len(shown.ids) || l.Tree.nodes[l.Tree.byID[list]].typ != TypeTranscript {
+			return false
+		}
+		group := func(j int) []byte {
+			n := l.Tree.nodes[l.Tree.byID[shown.ids[j]]]
+			if n.typ != "toolCard" {
+				return nil
+			}
+			return n.props["group"]
+		}
+		g := group(i)
+		return len(g) > 0 && bytes.Equal(g, group(i-1))
+	}
 	if ask.After != "" {
+		end := hi
 		hi = max(lo, min(hi, lo+ask.Count))
+		for hi < end && joined(hi) {
+			hi++
+		}
 	} else {
 		lo = max(lo, hi-ask.Count)
+		for joined(lo) {
+			lo--
+		}
 	}
 	out := RowsFound{Start: lo == 0 && shown.above == "", End: hi == len(shown.ids)}
 	for i := lo; i < hi; i++ {

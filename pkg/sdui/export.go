@@ -36,7 +36,7 @@ func completeCatalog(specs map[string]spec) map[string]spec {
 		sp.bind = map[string]ExprType{}
 		for prop := range sp.props {
 			t, ok := bindTypes[prop]
-			if !ok || AfterStore(name) || (prop == "total" && name != "progress") {
+			if !ok || (prop == "total" && name != "progress") {
 				continue
 			}
 			if o, ok := bindOverrides[name][prop]; ok {

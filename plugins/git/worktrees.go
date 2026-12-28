@@ -15,6 +15,7 @@ import (
 
 	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/plural"
@@ -118,8 +119,7 @@ func switchWorktree(ctx context.Context, h *pluginsdk.Host, workspaceID string, 
 	if err != nil {
 		return err
 	}
-	_, err = h.SetWorktree(ctx, workspaceID, f.Repo, f.Selection(t))
-	return err
+	return h.ShowPlace(ctx, workspaceID, "editor-nvim.pane", sdui.Params{"root": f.Mapped(t)})
 }
 
 type worktreeUse struct {
@@ -300,12 +300,6 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		if err != nil {
 			return "", err
 		}
-		if args.Switch != nil && !*args.Switch {
-			return t.Path, nil
-		}
-		if _, err := h.SetWorktree(ctx, workspaceID, g.Repo, g.Selection(t)); err != nil {
-			return "", err
-		}
 		return t.Path, nil
 	}, nil
 }
@@ -401,13 +395,6 @@ func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 			return "", err
 		}
 		logError("drop base of "+t.Path, h.StorageDelete(ctx, baseTreeKey(t.Real)))
-		p, err := h.GetWorkspace(ctx, workspaceID)
-		if err != nil {
-			return "", err
-		}
-		if slices.ContainsFunc(p.MissingWorktrees(), func(m string) bool { return gitrepo.Canonical(m) == g.Mapped(t) }) {
-			_, err = h.SetWorktree(ctx, workspaceID, f.Repo, "")
-		}
 		return "", err
 	}, nil
 }
@@ -465,45 +452,6 @@ func forceDeleteBranch(ctx context.Context, top, branch, seen string) error {
 		return err
 	}
 	return nil
-}
-
-func fallBack(ctx context.Context, h *pluginsdk.Host, workspaceID, missing string) error {
-	var home, first *folder
-	var lost string
-	count := 0
-	target := gitrepo.Canonical(missing)
-	err := eachFolder(ctx, h, workspaceID, func(f *folder) error {
-		count++
-		if first == nil {
-			first = f
-		}
-		owner := gitrepo.Longest(f.Trees, target)
-		if home != nil || owner == nil {
-			return nil
-		}
-		home = f
-		if owner.Real != f.Trees[0].Real {
-			lost = f.treeName(ctx, *owner)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if home == nil && count == 1 {
-		home = first
-	}
-	if home == nil {
-		return fmt.Errorf("%w: %s", errNoMissingFolder, missing)
-	}
-	if lost == "" {
-		lost = filepath.Base(missing)
-	}
-	if _, err := h.SetWorktree(ctx, workspaceID, home.Repo, ""); err != nil {
-		return err
-	}
-	_, err = h.Publish(ctx, outcomeTopic, outcomeEvent{Workspace: workspaceID, Message: fmt.Sprintf(missingText, lost)})
-	return err
 }
 
 func defaultStart(ctx context.Context, dir string, unseen bool) (string, string, error) {
@@ -763,6 +711,8 @@ func (args worktreeArgs) costHolds(ctx context.Context, dir string) error {
 		return errors.New(now.Error)
 	case now.Nested > 0:
 		return errNestedRepos
+	case args.SeenChanges != "" && now.Changes != args.SeenChanges:
+		return errCostGrew
 	case now.Dirty > args.SeenDirty, len(now.Secrets) > args.SeenSecrets, now.Orphans > args.SeenOrphans:
 		return errCostGrew
 	}

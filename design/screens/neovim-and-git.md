@@ -29,8 +29,8 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | `:q` closes it: the row goes to "Not started" | main part |
 | An nvim from before the restart starts again by itself, once | app start |
 | The plugin also sends "nvim exited (code ‹n›)" and "nvim failed to start: ‹error›"; the page of the Mac does not draw them | – |
-| Chat with the session of the worktree beside nvim; it shows at first (⌘B) | right column; it slides over when the main part would be below 600 pt |
-| List of the sessions of the worktree: "All sessions" (⌘[); ↩, ↑ ↓, J K, N or / | chat column |
+| Open a worktree directly to see its chat picker. ⌘B hides or shows the chat. Each window remembers the session for each worktree | right column; it slides over when the main part would be below 600 pt |
+| Use the chat title menu or “All sessions” (⌘[ also works in the composer). Both lists stay on the current worktree after ⌘J and session changes. After ⌘[ or a click on “All sessions”, the list takes ↩, ↑ ↓, J K and N immediately. With 10 or more sessions, / focuses the filter. | chat column |
 | "Session and Its nvim" (⌘J): from a session to its nvim and back | keys, View menu |
 | **⌘J with no target**: "No worktree for this page", "No nvim yet" | note in the status bar |
 | Name of the worktree | status bar, left |
@@ -44,13 +44,17 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 
 | Today | Place |
 |---|---|
+| Open Send from Neovim | The active Mac workspace hosts the sheet in `editor-nvim.review`. The app reads `editors.review` with the review ID and the selected level of earlier steps. Esc closes only that sheet. |
 | "Send review to ‹agent›?", "To the session that made these changes:", choice of the session | sheet |
 | The comments; "Anything else for ‹agent›? (optional)" | sheet |
 | "Resolved comments stay as notes and aren't sent.", and a line about files that change again | sheet |
-| "Cancel", "Send ‹n› comments" (⌘↩) | sheet |
+| "Cancel", "Send ‹n› comments" (⌘↩). When disconnected, the sheet explains why Send is disabled. The note stays editable and Cancel works. Reconnecting enables explicit submission without sending the draft | sheet |
 | Review of a card: "Send the review to ‹card›?", choice of the step (⌥1 to ⌥9) | sheet |
 | "Cancel", "Post to thread" (⌥↩; ⌘↩ when there is no step), "Send back with ‹n› comments" (⌘↩); "Posting keeps ‹card› at ‹step› and notifies no agent." | sheet |
-| **No review**: "No review open" | sheet |
+| "Earlier steps" in the choice of the step shows more of them, one level at a time | sheet |
+| Error in red: "The comments changed. Read them again, then send.", or the reason of the receiver | sheet |
+| A comment: "‹type› · ‹file›:‹line›", "old version" for a line of the old side; for a card they are in groups by view | sheet |
+| **The review ended**: "it is no longer there" | sheet |
 
 ## Neovim: commands and questions
 
@@ -133,6 +137,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | nvim that is on the page of the Mac | Mac: the route `editor-nvim.pane {root}`, open while the pane is on the screen |
 | Which worktrees have an nvim | nvim storage `instances/<workspace>`; read to start them again |
 | Status line | nvim plugin: a part of the pane of each root, so two clients on two worktrees each see their own |
+| Send sheet of a review: the choice of the session or the step, the note | each window: the screen `editors.review {review, level}`; a press names what it was drawn from, so a second window cannot send twice |
 | Open review of each worktree; reviews that were sent | memory, and nvim storage `reviews-handed` |
 | Answer to the import question | nvim storage `nvimImport` |
 | Kept worktrees after a landing | git storage `kept/<workspace>/<path>`; removed when no client looks at the workspace, and that also stops their nvim (`plugins/git/kept.go:31`) |

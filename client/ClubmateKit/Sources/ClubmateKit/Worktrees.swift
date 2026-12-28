@@ -82,7 +82,6 @@ public final class WorktreeModel {
     public static let branchesCommand = "git.branches"
     public static let branchSwitchCommand = "git.branch-switch"
     static let statusCommand = "git.worktree-op-status"
-    static let setCommand = "workspace.worktree.set"
     static let statusPoll = Duration.milliseconds(250)
     static let statusPolls = 480
     public static let codeRootCommand = "editor.code-root"
@@ -204,12 +203,6 @@ public final class WorktreeModel {
         let trees = worktrees.filter { $0.repo == repo }
         let held = kept.flatMap { kept in trees.first { ScreenRules.same($0.path, kept) } }
         return (held ?? trees.first(where: \.current) ?? trees.first(where: \.main))?.path ?? repo
-    }
-
-    public func keep(_ tree: Worktree, workspace: String) async {
-        guard !tree.current else { return }
-        await send(Self.setCommand, .object(["id": .string(workspace), "repo": .string(tree.repo), "path": .string(tree.path)]))
-        await load()
     }
 
     public func worktree(id: String) -> Worktree? {

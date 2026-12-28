@@ -4,7 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 struct SidebarHeader: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let title: String
     let lights: Bool
     var side: SidebarSide = .left

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -85,7 +84,7 @@ func handoffRefused(rec record) error {
 
 func handoffLoses(rec record, queued, subagents int) bool {
 	return subagents > 0 || rec.Held != nil || len(rec.Calls) > 0 || len(rec.AskDocs) > 0 || rec.askKeepsOpen(false) || rec.LimitWait != nil || rec.Elsewhere || queued > 0 ||
-		rec.Card != nil && rec.Asks || len(rec.LandReviews) > 0 || len(rec.HubAsks) > 0 || rec.OpenCount > 0 || rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != ""
+		rec.Card != nil && rec.Asks || len(rec.LandReviews) > 0 || len(rec.HubAsks) > 0 || rec.OpenCount > 0 || len(rec.Returned) > 0 || len(rec.Unsure) > 0
 }
 
 func heirOf(old record, chain, model, effort string) record {
@@ -94,6 +93,9 @@ func heirOf(old record, chain, model, effort string) record {
 	next.StartModel, next.StartEffort = model, effort
 	next.Title, next.TitleSet, next.TitleAsks = old.Title, old.TitleSet, old.TitleAsks
 
+	if old.ClientStart != nil && old.ClientStart.From != "" {
+		next.ClientStart = &startIdentity{From: old.ClientStart.From, Title: old.ClientStart.Title}
+	}
 	next.HandoffFrom, next.Chain = old.ID, chain
 	next.ParentSession, next.StartedBy = old.ParentSession, old.StartedBy
 	next.Root, next.Fork = cmp.Or(old.Root, old.ID), old.Fork

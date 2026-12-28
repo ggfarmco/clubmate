@@ -1,11 +1,11 @@
 package main
 
 import (
+	"clubmate/plugins/agents/internal/starts"
 	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -110,26 +110,6 @@ func (a *app) openPicker(workspaceID, at string) {
 	a.setPicker(workspaceID, func(st *pickerState) { *st = pickerState{open: true, at: at} })
 }
 
-func (a *app) selectedWorktree(ctx context.Context, workspaceID string) string {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	restored, sid := p.restored, p.selected
-	a.uiMu.Unlock()
-	if !restored {
-		if _, err := a.saved().Get(ctx, selectedKey+workspaceID, &sid); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: read the selected session:", err)
-		}
-	}
-	s, err := a.lookup(workspaceID, askOwner(sid))
-	if err != nil {
-		return ""
-	}
-	if rec := s.snapshot(); !rec.restricted() && rec.GateFor == nil {
-		return rec.Worktree
-	}
-	return ""
-}
-
 func (a *app) cachedPicker(ctx context.Context, workspaceID string, st pickerState) (pickerData, error) {
 	key := fmt.Sprintf("%s|%t", st.agent, st.all)
 	if st.data != nil && st.key == key {
@@ -160,7 +140,6 @@ func (a *app) pickerData(ctx context.Context, workspaceID, agentID string, all b
 		}
 		d.agents[r.Repo] = list.Agents
 	}
-	d.current = a.selectedWorktree(ctx, workspaceID)
 	selected := gitrepo.Canonical(d.current)
 	if !slices.ContainsFunc(pl.Worktrees, func(w placeWorktree) bool { return !w.Missing && gitrepo.Canonical(w.Path) == selected }) {
 		if i := slices.IndexFunc(pl.Worktrees, func(w placeWorktree) bool { return w.Current }); i >= 0 {
@@ -367,7 +346,7 @@ func (a *app) pickerAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		case v.Open == nil:
 			return a.startIn(ctx, ws, newArgs{byUser: ev.IsOwner(), via: ev.Via})
 		case *v.Open:
-			a.openPicker(ws, a.selectedWorktree(ctx, ws))
+			a.openPicker(ws, "")
 		default:
 			a.setPicker(ws, func(st *pickerState) { *st = pickerState{} })
 		}
@@ -463,7 +442,7 @@ func (a *app) folderRoot(ctx context.Context, ws, repo string) (string, error) {
 }
 
 func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
-	args.atSelected = args.Worktree == "" && args.root == ""
+
 	res, err := a.newSession(ctx, a.host, ws, "", args)
 	if err != nil {
 		if err := a.refuseStart(ctx, ws, args, err); err != nil {
@@ -506,3 +485,97 @@ const (
 	badgeHome = "Runs in %s, %s's home folder"
 	badgeTree = "Runs in %s"
 )
+
+// newScreen has no selection to restore. The address supplies the initial
+// folder. The client sends its current choices with the first message.
+type startRoutes struct {
+	pick       func() string
+	places     func(ctx context.Context, workspaceID string, args placesArgs) (placesResult, error)
+	agentList  func(ctx context.Context, args catalogArgs) (catalogResult, error)
+	lookup     func(workspaceID, id string) (*session, error)
+	refs       func(string) []*record
+	session    func(id string) *session
+	saveStart  func(ctx context.Context, s *session) (newResult, error)
+	newSession func(ctx context.Context, h *pluginsdk.Host, workspaceID, from string, args newArgs) (newResult, error)
+	host       *pluginsdk.Host
+	starts     *starts.Book
+	chatRoutes *chatRoutes
+}
+
+func (a startRoutes) newScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	w, err := a.host.GetWorkspace(ctx, r.WorkspaceID)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	return a.newForm(ctx, r, w)
+}
+
+func (a startRoutes) newForm(ctx context.Context, r pluginsdk.ScreenRequest, w pluginsdk.Workspace) (sdui.Screen, error) {
+	root := r.Params["root"]
+	var source record
+	if from := r.Params["from"]; from != "" {
+		s, err := a.lookup(r.WorkspaceID, from)
+		if err != nil {
+			return sdui.Screen{}, pluginsdk.ErrGone
+		}
+		if source, err = reportOf(s.snapshot()); err != nil {
+			return sdui.Screen{}, err
+		}
+		root = cmp.Or(root, source.Worktree)
+	}
+	places, err := a.places(ctx, r.WorkspaceID, placesArgs{Agent: source.Agent, all: true})
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	home, _, _ := workRoot(w)
+	root = cmp.Or(root, home)
+	agents := map[string][]catalogEntry{}
+	for _, folder := range w.Folders {
+		list, err := a.agentList(ctx, catalogArgs{Root: folder.Path})
+		if err != nil {
+			return sdui.Screen{}, err
+		}
+		agents[folder.Path] = list.Agents
+	}
+	start := sdui.Composer("start", sdui.ComposerProps{Placeholder: "Describe the task", Agent: cmp.Or(source.Agent, a.pick()), Attach: []string{attachFileKind}, Disabled: len(w.Folders) == 0})
+	start.Props["root"], start.Props["folders"], start.Props["places"], start.Props["agents"] = root, w.Paths(), places, agents
+	action := sdui.Action{Do: sdui.DoEvent, Action: "start", Title: "New Session", Offline: sdui.OfflineQueue}
+	if source.ID != "" {
+		start.Props["from"], start.Props["report"] = source.ID, source.Title
+		start.Props["note"] = "The new session includes this report."
+		action.Action = "continue"
+	}
+	if len(w.Folders) == 0 {
+		start.Props["blocked"] = errNoFolder.Error()
+	}
+	start.On = map[string]sdui.Action{sdui.OnSubmit: action}
+	return sdui.Screen{Tree: sdui.Form("new", start), Meta: sdui.ScreenMeta{Title: "New Session"}}, nil
+}
+
+func (a startRoutes) offlineScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	w, err := a.host.GetWorkspace(ctx, r.WorkspaceID)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	form, err := a.newForm(ctx, r, w)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	mark, err := pluginsdk.Seen(form.Tree)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	items := []sdui.Item{{ID: routeNew, Label: form.Meta.Title, Detail: mark}}
+	roots := w.Paths()
+	// The Mac opens New at the exact checkout, including a linked worktree.
+	places := form.Tree.Children[0].Props["places"].(placesResult)
+	for _, tree := range places.Worktrees {
+		if !tree.Missing && tree.Path != "" && !slices.Contains(roots, tree.Path) {
+			roots = append(roots, tree.Path)
+		}
+	}
+	for _, root := range roots {
+		items = append(items, sdui.Item{ID: routeNew + "?" + sdui.ParamsKey(sdui.Params{"root": root}), Label: filepath.Base(root), Detail: mark})
+	}
+	return sdui.Screen{Tree: sdui.List("offline", items, "")}, nil
+}

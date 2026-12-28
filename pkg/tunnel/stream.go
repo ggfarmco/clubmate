@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	PairPath     = "/v2/pair"
 	StreamPath   = "/v2/stream"
 	StreamUpPath = "/v2/up"
 	HostKeyPath  = "/v2/key"

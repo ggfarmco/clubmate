@@ -392,7 +392,7 @@ func discussionAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandR
 	if kind == "" {
 		return a.askEndTalk(ctx, ws, args.Card, pick)
 	}
-	reply, err := a.settle(ctx, ws, args.Card, pick, func(r Request) Verdict {
+	reply, err := a.settle(ctx, ws, args.Card, actOf(cmd), pick, func(r Request) Verdict {
 		return Verdict{Kind: kind, To: args.Step, Notes: cmp.Or(strings.TrimSpace(args.Notes), r.Discuss.Note), By: userLocal, At: a.now()}
 	})
 	if err != nil {

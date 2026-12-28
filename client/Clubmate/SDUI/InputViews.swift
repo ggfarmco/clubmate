@@ -220,7 +220,7 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { silent || quiet && form?.folds != true ? nil : keyWord }
+    private var keyLabel: String? { disabled && keyHint != nil || silent || quiet && form?.folds != true ? nil : keyWord }
 
     private var hintLabel: String? {
         ShortcutOverrides.shared.label(node.string("hint"), slot: dispatch.slot) ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint
@@ -631,7 +631,7 @@ struct TextFieldNodeView: View {
             }
             .onChange(of: node.string("value"), initial: true) { _, value in
                 if value == text { typed = false }
-                if form?.autosave == true || live, focused, typed { return }
+                if !secure, form?.autosave == true || live, focused, typed { return }
                 sync(value)
                 if let id = node.id { form?.hold.check(id, text, in: node) }
             }
@@ -679,7 +679,9 @@ struct TextFieldNodeView: View {
     private var hint: String { node.string("placeholder") ?? "" }
 
     private func sync(_ value: String?) {
-        text = node.id.flatMap { form?.draft($0)?.stringValue } ?? value ?? ""
+        // A secure field is cleared when the line ends. Do not revive it from FormState.
+        let draft = secure ? nil : node.id.flatMap { form?.draft($0)?.stringValue }
+        text = draft ?? value ?? ""
         typed = false
     }
 
@@ -695,12 +697,16 @@ struct TextFieldNodeView: View {
         })
     }
 
+    private func searchValue(_ text: String) -> JSONValue {
+        node.id == "search" && dispatch.slot == AgentsSection.sidebarSlot ? AgentSearch.request(text) : .string(text)
+    }
+
     private func schedule(_ value: String) {
         pending?.cancel()
         pending = Task { @MainActor in
             try? await Task.sleep(for: Self.liveDelay)
             guard !Task.isCancelled else { return }
-            dispatch(node, .submit(.string(value)))
+            dispatch(node, .submit(searchValue(value)))
         }
     }
 
@@ -708,7 +714,7 @@ struct TextFieldNodeView: View {
         pending?.cancel()
         guard !addsLine else { return }
         guard let form, node.string("action") == nil else {
-            dispatch(node, .submit(.string(text)))
+            dispatch(node, .submit(searchValue(text)))
             if secure { sync(nil) }
             return
         }

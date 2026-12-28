@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/boardwire"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
@@ -547,37 +548,27 @@ func (a *app) serverLink(ws, board string) []sdui.Node {
 	return []sdui.Node{sdui.WithAction(sdui.Button(boardPage(board)+"/server", serverTitle(sh.Server), iconServer), actionServer)}
 }
 
-func (a *app) boardRows(ws string) []sdui.Item {
+// boardLists are the boards of the list of pages: those of this Mac, then those of each team server.
+func (a *app) boardLists(ws string) []sdui.Node {
 	groups := map[string][]sdui.Item{}
-	rows := []sdui.Item{{ID: "boards", Label: "Boards", Section: true}}
+	own := []sdui.Item{{ID: "boards", Label: "Boards", Section: true}}
 	for _, b := range a.store.boards(ws) {
-		row := sdui.Item{ID: boardPage(b.ID), Label: b.Title, Icon: "square.grid.3x2", Activity: pageActivity(boardPage(b.ID))}
+		row := sdui.Item{ID: b.ID, Label: b.Title, Icon: "square.grid.3x2", Activity: pageActivity(boardPage(b.ID))}
 		sh, shared := a.store.share(ws, b.ID)
 		switch {
 		case sh.Forgotten:
 			continue
 		case !shared || sh.Phase == phaseUploading:
-			rows = append(rows, row)
+			own = append(own, row)
 			continue
 		case a.stoppedHere(ws, b.ID):
 			row.Caption = "does not run on this Mac"
 		}
 		groups[sh.Server] = append(groups[sh.Server], row)
 	}
-	rows = append(rows,
-		sdui.Item{ID: newBoardPage, Label: nameNewBoard, Icon: "plus", Activity: pageActivity(newBoardPage)},
-		sdui.Item{ID: pageLink, Label: nameLink, Icon: "link", Activity: pageActivity(pageLink)},
-	)
-	free := len(a.boardsHere(ws)) > 0
-	for _, t := range a.hostTeams() {
-		if len(groups[t.URL]) == 0 && free {
-			groups[t.URL] = append(groups[t.URL], sdui.Item{ID: movePage(boardNew), Label: "Move a board here…", Icon: "plus", Activity: pageActivity(movePage(boardNew))})
-			free = false
-		}
-	}
 	for _, w := range a.links.in(ws) {
 		st := w.status()
-		row := sdui.Item{ID: boardPage(st.Board), Label: cmp.Or(st.Title, "New board"), Icon: "square.grid.3x2", Activity: pageActivity(boardPage(st.Board))}
+		row := sdui.Item{ID: st.Board, Label: cmp.Or(st.Title, "New board"), Icon: "square.grid.3x2", Activity: pageActivity(boardPage(st.Board))}
 		switch {
 		case st.State == linkRefused:
 			row.Caption = "the request is closed"
@@ -590,9 +581,43 @@ func (a *app) boardRows(ws string) []sdui.Item {
 		}
 		groups[st.Server] = append(groups[st.Server], row)
 	}
-	for _, server := range slices.Sorted(maps.Keys(groups)) {
-		rows = append(rows, sdui.Item{ID: "server/" + serverTitle(server), Label: serverTitle(server), Section: true})
-		rows = append(rows, groups[server]...)
+	boards := func(id string, rows []sdui.Item) []sdui.Node {
+		return bothInputs(id, func(id string, touch bool) sdui.Node {
+			rows := slices.Clone(rows)
+			for i := range rows {
+				if touch && !rows[i].Section {
+					rows[i].Detail = a.workingText(ws, rows[i].ID)
+				}
+			}
+			return homeRows(id, goes(sdui.DoPush, screenBoard, map[string]any{paramBoard: sdui.X("item.id")}), rows...)
+		})
 	}
-	return rows
+	out := boards("boards", own)
+	for i := range out {
+		out[i] = out[i].WithFilter("Filter cards", 0)
+	}
+	link := homeRows("link", goes(sdui.DoPresent, screenLink, nil), sdui.Item{ID: pageLink, Label: nameLink, Icon: "link", Activity: pageActivity(pageLink)})
+	link.Right = contract.RightAdmin
+	out = append(out, homeRows("newBoard", goes(sdui.DoPresent, screenHowTo, nil), sdui.Item{ID: boardNew, Label: nameNewBoard, Icon: "plus", Activity: pageActivity(newBoardPage)}), link)
+	empty := ""
+	if len(a.boardsHere(ws)) > 0 {
+		for _, t := range a.hostTeams() {
+			if len(groups[t.URL]) == 0 {
+				empty, groups[t.URL] = t.URL, []sdui.Item{{ID: "move", Label: "Move a board here…", Icon: "plus", Activity: pageActivity(movePage(boardNew))}}
+				break
+			}
+		}
+	}
+	for _, server := range slices.Sorted(maps.Keys(groups)) {
+		title := serverTitle(server)
+		rows := append([]sdui.Item{{ID: "server/" + title, Label: title, Section: true}}, groups[server]...)
+		if server != empty {
+			out = append(out, boards("server/"+title, rows)...)
+			continue
+		}
+		move := forInput(homeRows("move", goes(sdui.DoPresent, screenServer, nil), rows...), "pointer")
+		move.Right = contract.RightAdmin
+		out = append(out, move)
+	}
+	return out
 }
