@@ -406,11 +406,11 @@ struct TranscriptItemView: View, Equatable {
         switch item {
         case let .node(child):
             if child.node.newest.flushRow {
-                SDUINodeView(node: child.node).equatable()
+                SDUINodeView(node: child.node).equatable().selectableText(child.node)
                     .environment(\.sduiGutter, false)
                     .environment(\.sduiFlush, true)
             } else {
-                SDUINodeView(node: child.node).equatable()
+                SDUINodeView(node: child.node).equatable().selectableText(child.node)
             }
         case let .action(child), let .member(child, _, _): ToolActionLine(id: child.id, node: child.node, expanded: ToolExpansion.shared.state.isExpanded(card: child.id)).equatable()
         case let .actions(_, cards, _): ToolActionsView(cards: cards)

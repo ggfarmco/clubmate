@@ -480,6 +480,10 @@ On the iPhone and the iPad the docked question card folds to one line, so you ca
 
 On the Mac, Fold and Show in the card's head and ⌥Q do the same: the bar has "Claude is asking", "1 of 2" with more than one question, and the current question. While a card with one question is folded, its "Your own answer" field takes the composer's place, and ↩ or Send sends the answer; the chat draft is kept apart and comes back with the composer. With more questions the composer stays. The fold is kept on the Mac per session and question (`CardFolds` in ClubmateKit, last 200) and survives a restart of the app.
 
+### Copy text from a question or a notice
+
+The text of a question card (the message, the question, its quote, a sign-in link) and the grey notice lines in the transcript can be selected and copied on the Mac, the iPhone and the iPad. A click or a tap on an option picks it, so its text is copied with Copy in the option's menu (right-click, or a long press), which takes the label and the description.
+
 ### Question card language
 
 The words of a form question card that Clubmate itself writes are English, whatever the language of the question; the question, its options and the answers stay as the agent and the user wrote them. The plugin sends the words as `labels` on the entry's `elicitation` (`formLabels` in `plugins/agents/elicit_labels.go`: `other`, `answer`, `send`, `skip`, `skipHint`, `skipHintShort`, `next`, `back`, `skipped`, `cancelled`, `answered`, `open` for a doc button "Open ‹title›"), and the Mac card and the phone card show them: "Other…", "Your answer" as the Other field's placeholder (the phone no longer shows Claude's "Type your own answer, or add a note…"), Send and Skip, the skip hint, the phone's Next and Back, and the answered line's Skipped, Cancelled and Answered. The fields stay because store-build phones read them, so such a phone shows English too. An entry without `labels`, from an older Mac, shows English. A sign-in link card has no `labels` and is English.

@@ -75,7 +75,7 @@ struct OpenChoices: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .asideMenu(anchor)
+                .optionMenu(anchor, title: option.label, detail: option.description)
             }
             let open = draft.opened.contains(item.id)
             Button {

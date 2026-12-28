@@ -13,6 +13,12 @@ enum SymbolName {
     }
 }
 
+extension View {
+    @ViewBuilder func selectableText(_ node: SDUINode) -> some View {
+        if node.type == "text" { textSelection(.enabled) } else { self }
+    }
+}
+
 struct TextNodeView: View {
     let node: SDUINode
 

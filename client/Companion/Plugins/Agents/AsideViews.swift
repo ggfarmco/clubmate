@@ -24,8 +24,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func asideMenu(_ anchor: AsideAnchor) -> some View {
-        modifier(AsideOptionMenu(anchor: anchor))
+    func optionMenu(_ anchor: AsideAnchor, title: String, detail: String?) -> some View {
+        modifier(OptionMenu(anchor: anchor, text: [title, detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")))
     }
 
     func messageAsideMenu(_ row: String, text: String) -> some View {
@@ -33,17 +33,17 @@ extension View {
     }
 }
 
-private struct AsideOptionMenu: ViewModifier {
+private struct OptionMenu: ViewModifier {
     let anchor: AsideAnchor
+    let text: String
     @Environment(\.asideEntry) private var entry
 
     func body(content: Content) -> some View {
-        if let entry {
-            content.contextMenu {
+        content.contextMenu {
+            if let entry {
                 Button(entry.mark(anchor) == nil ? "Ask aside" : "Open aside", systemImage: AsideGlyph.symbol) { entry.ask(anchor) }
             }
-        } else {
-            content
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
         }
     }
 }

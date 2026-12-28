@@ -166,6 +166,7 @@ struct ChoiceNodeView: View {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
                     numberMark
                     Text("\(Text(pageTitle).font(theme.strong))\(note)")
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let question, pageTitle != question {
@@ -177,6 +178,7 @@ struct ChoiceNodeView: View {
             if let quote = node.string("quote") {
                 Text(quote)
                     .foregroundStyle(theme.muted)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: boxed ? theme.spacing.m : reading ? theme.spacing.xs : theme.spacing.l) { rows }
@@ -231,6 +233,7 @@ struct ChoiceNodeView: View {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                     badges
                     Text("\(Text(question).font(quietCard ? theme.title : theme.strong))\(note)")
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if quietCard, asideAction != nil {
                         Spacer(minLength: 0)
@@ -245,6 +248,7 @@ struct ChoiceNodeView: View {
                     Text(quote)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +271,7 @@ struct ChoiceNodeView: View {
 
     @ViewBuilder private var rows: some View {
         ForEach(options) { option in
-            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil) { pick(option.value) }
+            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil, copyText: option.more ? nil : [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")) { pick(option.value) }
         }
         if let other, ownField {
             otherField(other)
@@ -566,6 +570,7 @@ private struct ChoiceRow: View {
     var aside: SDUIChoiceAside?
     var ask: (() -> Void)?
     var askKey: String?
+    var copyText: String?
     let press: () -> Void
 
     @State private var hovering = false
@@ -640,6 +645,9 @@ private struct ChoiceRow: View {
         .contextMenu {
             if let ask {
                 Button(aside == nil ? "Ask aside" : "Open aside", action: ask)
+            }
+            if let copyText {
+                Button("Copy") { Clipboard.copy(copyText) }
             }
         }
         .accessibilityLabel(label)

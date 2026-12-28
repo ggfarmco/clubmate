@@ -196,7 +196,7 @@ struct AskingCard: View {
         let children = Array(node.identifiedChildren.dropFirst())
         let foot = foldID == nil ? nil : children.last
         ForEach(foot == nil ? children : children.dropLast()) { child in
-            SDUINodeView(node: child.node).equatable()
+            SDUINodeView(node: child.node).equatable().selectableText(child.node)
         }
         if let foot {
             ViewThatFits(in: .horizontal) {
