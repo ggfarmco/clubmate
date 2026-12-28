@@ -3,7 +3,7 @@
   "description": "Frees disk space: stale cm-* simulators, old go-build and Test* temp dirs, xctrace ktrace files, idle worktree build dirs, old scratchpads and DerivedData; the Go build cache only under 80 GB free. Notifies when free space stays under 40 GB.",
   "maxTurns": 2,
   "nodes": [
-    {"id": "start", "role": "Start", "start": true, "afk": true, "model": "haiku", "effort": "low", "prompt": "Reply with the single word ok. Call no tools."},
+    {"id": "start", "role": "Start", "start": true, "afk": true, "agent": "codex", "model": "gpt-6.3-astra", "effort": "low", "prompt": "Reply with the single word ok. Call no tools."},
     {"id": "clean", "role": "Cleanup", "run": "scripts/disk-cleanup.sh", "in": "main", "timeout": 1800, "exits": {"3": "low"}, "end": ["pass"]},
     {"id": "alert", "role": "Alert", "command": "notify.post", "args": {"kind": "stuck", "title": "Low disk space", "message": "The disk cleanup ran, but less than 40 GB is free (or the script failed). Details are in the run of the graph disk-cleanup."}, "end": ["done"]}
   ],

@@ -371,6 +371,14 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         await call("return window.clubmate.askRefused(event)", ["event": event])
     }
 
+    func commitAsk() async -> Bool {
+        guard kind == .ask, let onAsk else { return false }
+        await settled()
+        guard let edits = try? await webView.callAsyncJavaScript("return window.clubmate.askCommit()", contentWorld: .page) as? [String] else { return false }
+        for edit in edits { onAsk(edit) }
+        return true
+    }
+
     func askMenu(_ op: String) async {
         guard kind == .ask else { return }
         await settled()

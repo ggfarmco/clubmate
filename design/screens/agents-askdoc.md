@@ -44,6 +44,6 @@ On Mac the Materials popover uses `agents.materials`. Select a document to open 
 
 On Mac, each unsent comment and note has its own draft in the document. Comments use the document submit action. Question notes and document notes use the tap action. Both actions can wait in the queue. Cancel restores the draft. Answers use the change action and require a connection.
 
-Back in the header returns to the previous page without a connection. On Mac, Send answers first saves the pending answers shown in the document. If an edit fails, the draft stays on this device and the agent receives no final answer. This also applies to a document opened from a card or Needs you.
+On Mac, Back in the header (click, ⌘[ or ⌥Q) saves the focused field before returning to the previous page, including offline. On Mac, Send answers first saves the pending answers shown in the document. If an edit fails, the draft stays on this device and the agent receives no final answer. This also applies to a document opened from a card or Needs you.
 
 After reconnect, selecting None of these in a multi-select question replaces the offline Other answer for that question once the server accepts the selection. A regular multi-select option keeps Other. A refused selection or a late reply cannot erase a newer edit.

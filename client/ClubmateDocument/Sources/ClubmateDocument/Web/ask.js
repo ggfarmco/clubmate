@@ -95,9 +95,9 @@
 
   const eventKey = (event) => JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-  const change = (event, apply) => {
+  const change = (event, apply, send = emit) => {
     echoes.push({ rev: Math.max(S.rev, echoes.at(-1)?.rev ?? 0) + 1, key: eventKey(event), apply });
-    emit(event);
+    send(event);
     apply();
   };
 
@@ -178,7 +178,7 @@
     fields.delete(key);
   };
 
-  const commit = (key, explicit) => {
+  const commit = (key, explicit, send = emit) => {
     const f = fields.get(key);
     if (!f || rendering) return;
     const spec = specOf(key);
@@ -194,9 +194,9 @@
         const prior = S.localEdits.find((e) => e.op === event.op && e.q === event.q && e.b === event.b);
         if (prior?.previous !== undefined) event.previous = prior.previous;
         restored.delete(key);
-        emit(event);
+        send(event);
         spec.patch(idOf(key), text);
-      } else change(event, () => spec.patch(idOf(key), text));
+      } else change(event, () => spec.patch(idOf(key), text), send);
       f.base = text;
     }
     if (spec.persistent) {
@@ -1390,9 +1390,16 @@
   C.askInsert = (key, text) => typed()?.key === key && document.execCommand('insertText', false, text);
 
   C.askFocus = (target, urgent = false) => focusTarget(target, urgent === true);
+  const commitFields = (send) => [...fields.keys()].forEach((key) => commit(key, false, send));
+  // Back can destroy the message handler. Return edits in the reply instead.
+  C.askCommit = () => {
+    const edits = [];
+    commitFields((event) => edits.push(JSON.stringify(event)));
+    return edits;
+  };
   C.askMenu = (op) => {
     if (!S) return false;
-    [...fields.keys()].forEach((key) => commit(key, false));
+    commitFields(emit);
     if (op === 'asideOpen') {
       if (!S.asides?.next) return false;
       emit({ op, session: S.asides.next });

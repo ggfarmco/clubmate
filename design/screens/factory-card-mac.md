@@ -89,7 +89,7 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 | Today | Place |
 |---|---|
 | The doc of the agent with its questions and Send; back to the card ⌘[ or ⌥Q; after Send the card opens; a new round takes the place of the doc | page |
-| Back in the header | Return locally to the card, including offline. |
+| Back in the header | Save the focused field first, then return locally to the card, including offline. |
 | Comment or note while offline | Cancel in the queue restores the draft to its field. Retry uses the same request ID. |
 | A link to a file of the card opens the editor; a file outside the worktree is refused | page |
 

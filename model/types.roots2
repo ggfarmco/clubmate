@@ -102,7 +102,7 @@ value BoardMove "an allowed way from one step to another; a back move has a cap"
   source: StepId
   target: StepId
   back: Flag
-  cap: Count [max 50]
+  cap: Count [max 100]
 }
 value BoardRole {
   id: RoleId; title: Name

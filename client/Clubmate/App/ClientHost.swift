@@ -611,7 +611,19 @@ final class WorkspaceScreens {
             store()?.showSession(id)
             return
         }
-        model.enter(node: event.nodeId, action: event.action, value: event.value == .null ? nil : event.value)
+        func enter() {
+            model.enter(node: event.nodeId, action: event.action, value: event.value == .null ? nil : event.value)
+        }
+        // Both the pinned header and the separate page bar send Back here.
+        if event.action == "back", model.tree?.firstHeader?.headerBack?.id == event.nodeId,
+           let ask = AskPages.shared.page(workspace: event.workspaceId, slot: event.slot) {
+            Task {
+                guard await ask.prepareBack(), page.drawn === model else { return }
+                enter()
+            }
+        } else {
+            enter()
+        }
     }
 
     private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {

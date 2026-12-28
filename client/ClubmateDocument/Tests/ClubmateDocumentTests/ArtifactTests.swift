@@ -80,6 +80,42 @@ extension ArtifactTests {
         XCTAssertTrue(next?.contains("SQLite") == true)
     }
 
+    func testBackCommitsFocusedCommentBeforeClosing() async throws {
+        let page = DocumentController(kind: .ask)
+        page.webView.frame = CGRect(x: 0, y: 0, width: 500, height: 800)
+        let ask = DocumentAsk()
+        ask.controller = page
+        let draft = ["op": "comment", "b": "b1", "text": "first", "previous": ""]
+        try await showAsk(page, edits: [draft])
+        var received: [String] = []
+        page.onAsk = { json in
+            ask.post(json) {
+                await Task.yield()
+                received.append(json)
+                return true
+            }
+        }
+        let focused = try await run(page, """
+            document.querySelector('.cm-comment').click();
+            const field = document.querySelector('.cm-comment textarea');
+            field.focus();
+            field.value = 'second';
+            field.dispatchEvent(new Event('input'));
+            return document.activeElement === field;
+            """)
+        XCTAssertEqual(focused as? Bool, true)
+        XCTAssertTrue(received.isEmpty)
+        let ready = await ask.prepareBack()
+        XCTAssertTrue(ready)
+        page.close()
+        let edits = try received.map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
+        XCTAssertEqual(edits, [["op": "comment", "b": "b1", "text": "second", "previous": ""]])
+        let reopened = DocumentController(kind: .ask)
+        try await showAsk(reopened, edits: edits)
+        let text = try await run(reopened, "return document.body.innerText") as? String
+        XCTAssertTrue(text?.contains("second") == true)
+    }
+
     func testUndoAllowsExplicitCommentSaveOnce() async throws {
         let page = DocumentController(kind: .ask)
         page.webView.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
