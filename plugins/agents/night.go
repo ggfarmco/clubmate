@@ -350,7 +350,7 @@ func (ns *nightShift) awaitNight(ctx context.Context, s *session) error {
 	defer timer.Stop()
 	for {
 		woken := ns.core.statusWake()
-		r := s.waitResult()
+		r := s.waitResult(ctx)
 		switch {
 		case r.Status == statusError, r.Status == statusClosed:
 			return fmt.Errorf("%w: %s", errNightFailed, r.Status+" "+r.Error)

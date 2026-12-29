@@ -19,7 +19,10 @@ const (
 )
 
 func waitingScript() map[string]any {
+	lasting := permissionScript()
+	lasting["options"] = append(lasting["options"].([]map[string]string), map[string]string{"optionId": "always", "name": "Always", "kind": "allow_always"}, map[string]string{"optionId": "never", "name": "Never", "kind": "reject_always"})
 	return map[string]any{"resume": true, "prompt": []map[string]any{
+		{"match": "run lasting", "permission": lasting},
 		{"match": "run tests", "permission": permissionScript()},
 		{"match": "run twice", "permission": permissionScript()},
 		{"match": "run twice", "permission": permissionScript()},

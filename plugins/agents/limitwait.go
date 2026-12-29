@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/turntimes"
+	"clubmate/plugins/internal/automation"
 )
 
 const (
@@ -37,6 +39,8 @@ const (
 	limitNoJob       = "Stopped by the usage limit; could not schedule the continue"
 	limitWord        = "resumes %s"
 	limitLine        = "Stopped by the usage limit · resumes %s"
+	limitPausedWord  = "Paused in Cron"
+	limitPausedLine  = "Stopped by the usage limit · paused in Cron"
 )
 
 type limitWaitsCore interface {
@@ -49,6 +53,7 @@ type limitWaits struct {
 	core      limitWaitsCore
 	usage     *limits.Tracker
 	host      *pluginsdk.Host
+	quit      <-chan struct{}
 	limitJobs limitJobs
 }
 
@@ -60,6 +65,8 @@ type limitWait struct {
 	Job      string    `json:"job,omitempty"`
 	Attempts int       `json:"attempts,omitempty"`
 	Fired    bool      `json:"fired,omitempty"`
+	// Paused is set once the job was seen paused after the time passed. It stays when the job is deleted.
+	Paused bool `json:"paused,omitempty"`
 }
 
 type limitJobs struct {
@@ -82,6 +89,14 @@ type cronJobRef struct {
 	ID      string          `json:"id"`
 	Command string          `json:"command"`
 	Args    json.RawMessage `json:"args"`
+
+	Paused []automation.Span `json:"paused"`
+}
+
+// dueWait is a session with the wait it had when it was looked at. A wait that changed since is left alone.
+type dueWait struct {
+	s *session
+	w *limitWait
 }
 
 func readLimit(f turnFailure, usage limits.State, now time.Time) (limits.Refusal, bool) {
@@ -174,7 +189,7 @@ func (lw *limitWaits) settleLimitWait(s *session, plan limitPlan) {
 func (lw *limitWaits) scheduleLimitJob(s *session, wait *limitWait) {
 	workspace := s.snapshot().Workspace
 	if now := time.Now(); !wait.At.After(now.Add(limitDueSlack)) {
-		lw.continueLimited(workspace, now)
+		lw.moveWaits(workspace, []dueWait{{s, wait}}, now)
 		return
 	}
 	job, err := lw.limitJob(workspace, wait.At)
@@ -228,7 +243,7 @@ func (lw *limitWaits) limitJob(workspace string, at time.Time) (string, error) {
 	if id, ok := j.byAt[key]; ok && slices.ContainsFunc(jobs, func(c cronJobRef) bool { return c.ID == id }) {
 		return id, nil
 	}
-	want := at.UTC().Format(time.RFC3339)
+	want := limitJobTime(at)
 	if i := slices.IndexFunc(jobs, func(c cronJobRef) bool { return limitJobAt(c) == want }); i >= 0 {
 		j.remember(key, jobs[i].ID)
 		return jobs[i].ID, nil
@@ -278,24 +293,89 @@ func (lw *limitWaits) releaseLimitJob(workspace, job string) {
 	}
 }
 
-func (lw *limitWaits) limitResumeCommand(_ context.Context, cmd pluginsdk.CommandRun, _ limitResumeArgs) (any, error) {
-	return map[string]int{"continued": lw.continueLimited(cmd.WorkspaceID, time.Now())}, nil
+// limitResumeCommand gets the time of the job that fired, so only its sessions go on, also while the job is paused: then the
+// user pressed Run now. Without a time each due wait asks for its own job.
+func (lw *limitWaits) limitResumeCommand(_ context.Context, cmd pluginsdk.CommandRun, args limitResumeArgs) (any, error) {
+	now := time.Now()
+	due := lw.dueWaits(cmd.WorkspaceID, now)
+	if args.At == "" {
+		n, err := lw.moveWaits(cmd.WorkspaceID, due, now)
+		return map[string]int{"continued": n}, err
+	}
+	at, err := time.Parse(time.RFC3339, args.At)
+	if err != nil {
+		return nil, fmt.Errorf("at: %w", err)
+	}
+	due = slices.DeleteFunc(due, func(d dueWait) bool {
+		return d.w.At.Unix() != at.Unix() || limitMoveOf(*d.w, limitFacts{Asked: true}, now) != limitGoOn
+	})
+	return map[string]int{"continued": lw.continueLimited(due)}, nil
 }
 
-func (lw *limitWaits) continueLimited(workspace string, now time.Time) int {
-	n := 0
+func (lw *limitWaits) dueWaits(workspace string, now time.Time) []dueWait {
+	var out []dueWait
 	for _, s := range lw.core.workspaceSessions(workspace) {
+		if w := s.snapshot().LimitWait; w != nil && limitMoveOf(*w, limitFacts{}, now) != limitNotDue {
+			out = append(out, dueWait{s, w})
+		}
+	}
+	return out
+}
+
+// moveWaits asks cron once for the jobs of the waits, then continues or holds each session by its own job.
+func (lw *limitWaits) moveWaits(workspace string, due []dueWait, now time.Time) (int, error) {
+	if len(due) == 0 {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(lw.host.Own("read the jobs of the limit waits"), callTimeout)
+	defer cancel()
+	jobs, err := lw.limitJobsIn(ctx, workspace)
+	var run []dueWait
+	for _, d := range due {
+		job := limitJobOf(*d.w, jobs)
+		switch limitMoveOf(*d.w, limitFacts{Job: job, Known: err == nil}, now) {
+		case limitGoOn:
+			run = append(run, d)
+		case limitHeld:
+			lw.holdWait(d, job)
+		}
+	}
+	return lw.continueLimited(run), err
+}
+
+func (lw *limitWaits) holdWait(d dueWait, job *cronJobRef) {
+	next := *d.w
+	next.Paused = true
+	if job != nil {
+		next.Job = job.ID
+	}
+	if next == *d.w {
+		return
+	}
+	d.s.mu.Lock()
+	current := d.s.rec.LimitWait == d.w
+	if current {
+		d.s.rec.LimitWait = &next
+	}
+	d.s.mu.Unlock()
+	if current {
+		d.s.changed(changeStatus, true)
+	}
+}
+
+func (lw *limitWaits) continueLimited(due []dueWait) int {
+	n := 0
+	for _, d := range due {
+		s := d.s
 		s.mu.Lock()
-		w := s.rec.LimitWait
-		due := w != nil && !w.Fired && !w.At.After(now.Add(limitDueSlack))
-		if !due {
+		if s.rec.LimitWait != d.w {
 			s.mu.Unlock()
 			continue
 		}
 		waiting := s.rec.Status == statusError && !s.rec.closed() && !s.running && !s.deleted
 		if waiting {
-			fired := *w
-			fired.Fired = true
+			fired := *d.w
+			fired.Fired, fired.Paused = true, false
 			s.rec.LimitWait = &fired
 		} else {
 			s.rec.LimitWait = nil
@@ -305,7 +385,7 @@ func (lw *limitWaits) continueLimited(workspace string, now time.Time) int {
 		if !waiting {
 			continue
 		}
-		if !lw.core.submitIdle(s, promptArgs{Text: limitText}) {
+		if !lw.core.submitIdle(s, promptArgs{Text: limitText, Auto: true}) {
 			lw.dropLimitWait(s, s.snapshot().LimitWait)
 			s.stopWaiting(turntimes.WhyUnplanned)
 			s.changed(changeStatus, true)
@@ -343,49 +423,79 @@ func (s *session) limitOverLocked(why string) {
 	s.noteLocked(turntimes.KindLimitOver, turntimes.LimitOver{Turn: s.turn, Why: why})
 }
 
-func (lw *limitWaits) reconcileLimitWaits() {
-	now := time.Now()
-	due := map[string]bool{}
-	ahead := map[string][]*session{}
-	for _, s := range lw.core.allSessions() {
-		rec := s.snapshot()
-		w := rec.LimitWait
-		switch {
-		case w == nil || w.Fired || rec.closed():
-		case !w.At.After(now.Add(limitDueSlack)):
-			due[rec.Workspace] = true
-		default:
-			ahead[rec.Workspace] = append(ahead[rec.Workspace], s)
+// watchLimitWaits looks at the waits at the start and then once a minute, so a wait also gets its state when its paused job never
+// fires. While cron does not answer it asks again sooner. Only the first look asks for the waits that are held already.
+func (lw *limitWaits) watchLimitWaits() {
+	held, failures := true, 0
+	for {
+		if err := lw.reconcileLimitWaits(held); err != nil {
+			failures++
+			fmt.Fprintln(os.Stderr, "agents: limit job:", err)
+		} else {
+			held, failures = false, 0
 		}
-	}
-	for workspace := range due {
-		lw.continueLimited(workspace, now)
-	}
-	for workspace, list := range ahead {
-		for _, s := range list {
-			w := s.snapshot().LimitWait
-			if w == nil || w.Job != "" {
-				continue
-			}
-			job, err := lw.limitJob(workspace, w.At)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "agents: limit job:", err)
-				continue
-			}
-			s.mu.Lock()
-			if s.rec.LimitWait == w {
-				next := *w
-				next.Job = job
-				s.rec.LimitWait = &next
-			}
-			s.mu.Unlock()
-			s.changed(changeUpdate, true)
+		select {
+		case <-lw.quit:
+			return
+		case <-time.After(limitAskDelay(failures)):
 		}
 	}
 }
 
+func (lw *limitWaits) reconcileLimitWaits(held bool) error {
+	now := time.Now()
+	due := map[string][]dueWait{}
+	var ahead []dueWait
+	for _, s := range lw.core.allSessions() {
+		rec := s.snapshot()
+		w := rec.LimitWait
+		switch {
+		case w == nil || w.Fired || rec.closed() || w.Paused && !held:
+		case limitMoveOf(*w, limitFacts{}, now) != limitNotDue:
+			due[rec.Workspace] = append(due[rec.Workspace], dueWait{s, w})
+		case w.Job == "":
+			ahead = append(ahead, dueWait{s, w})
+		}
+	}
+	var failed error
+	for workspace, waits := range due {
+		if _, err := lw.moveWaits(workspace, waits, now); err != nil {
+			failed = errors.Join(failed, err)
+		}
+	}
+	for _, d := range ahead {
+		job, err := lw.limitJob(d.s.snapshot().Workspace, d.w.At)
+		if err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		d.s.mu.Lock()
+		current := d.s.rec.LimitWait == d.w
+		if current {
+			next := *d.w
+			next.Job = job
+			d.s.rec.LimitWait = &next
+		}
+		d.s.mu.Unlock()
+		if current {
+			d.s.changed(changeUpdate, true)
+		}
+	}
+	return failed
+}
+
 func limitBadge(w *limitWait) string {
+	if w.Paused {
+		return limitPausedWord
+	}
 	return fmt.Sprintf(limitWord, limitClock(w.At, time.Now()))
+}
+
+func (w *limitWait) line() string {
+	if w.Paused {
+		return limitPausedLine
+	}
+	return fmt.Sprintf(limitLine, limitClock(w.At, time.Now()))
 }
 
 func limitClock(at, now time.Time) string {

@@ -712,7 +712,7 @@ func (a *app) asideKeepCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 		p.unregister(agentID)
 		a.dropAttached(p, agentID)
 	}
-	if _, err := a.attach(s); err != nil {
+	if _, err := a.attach(a.host.Own("start the agent of a session"), s); err != nil {
 		a.fail(s, err.Error())
 		return nil, err
 	}

@@ -134,13 +134,25 @@ type startSection struct {
 	Hooked          bool           `json:"hooked,omitempty"`
 }
 
+// turnStop is what a Stop of the running turn waits for.
+type turnStop struct {
+	// attach gives up the attach of the turn that waits for its agent.
+	attach  func()
+	watched int
+	// unconfirmed is set when the agent did not end the turn in time and its process works for other sessions.
+	unconfirmed bool
+}
+
 type turnQueueSection struct {
 	Served       *agentsapi.Served `json:"-"`
 	Queue        []queuedPrompt    `json:"queue,omitempty"`
 	QueueSpilled bool              `json:"queueSpilled,omitempty"`
 	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait        `json:"limitWait,omitempty"`
-	unsaved      bool
+	// Stopping is written when a record is saved while the user's Stop waits for the agent. A restart then does not continue the turn.
+	Stopping bool `json:"stopping,omitempty"`
+	stop     turnStop
+	unsaved  bool
 
 	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
 	Applied       []pluginsdk.Applied `json:"applied,omitempty"`

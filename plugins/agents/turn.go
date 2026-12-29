@@ -34,6 +34,10 @@ const (
 	bindAttempts  = 3
 	sendHoldEnv   = "CLUBMATE_AGENTS_SEND_HOLD"
 	attachHoldEnv = "CLUBMATE_AGENTS_ATTACH_HOLD"
+	stopWaitEnv   = "CLUBMATE_AGENTS_STOP_WAIT"
+	stopWait      = 10 * time.Second
+	stopPoll      = time.Second
+	stopNotice    = "Stopping. The agent has not confirmed it yet."
 	takeHoldEnv   = "CLUBMATE_AGENTS_TAKE_HOLD"
 	retryNotice   = "The turn failed; retrying once"
 	notSentGone   = "Not sent: the worktree was removed"
@@ -339,8 +343,14 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 	}
 	p, running, cycle, agentID, held := s.proc, s.running, s.cycle, s.rec.AgentSessionID, s.rec.Held
 	idle := !running && s.busyLocked()
+	epoch, watch := s.epoch, false
 	if running {
 		s.cancelRequested = true
+		if s.rec.stop.attach != nil {
+			s.rec.stop.attach()
+		} else if p != nil && s.rec.stop.watched != epoch {
+			s.rec.stop.watched, watch = epoch, true
+		}
 		s.recordLocked(actorUser, kindCancel, cancelPayload{SessionRequest: acp.SessionRequest{SessionID: agentID}, stopper: by})
 	}
 	if idle || !running && s.ending != nil {
@@ -355,6 +365,7 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 		s.ending = nil
 	}
 	s.mu.Unlock()
+	a.watchdog.resetNetRetry(s.snapshot().ID)
 	if held != nil && !running {
 		s.changed(changeStatus, true)
 		a.logHeld(s, *held, gateStopped, landgate.ByUser)
@@ -368,11 +379,78 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 	s.cancelPermissionsLocked()
 	s.mu.Unlock()
 	a.endCalls(s, user)
-	s.changed(changeUpdate, false)
+	s.changed(changeUpdate, running)
+	if watch {
+		go a.watchStop(s, p, epoch)
+	}
 	if idle {
 		a.settleBackground(s)
 	}
 	return true
+}
+
+// watchStop ends a stopped turn that its agent does not end. Text and requests of an agent name no turn, so the turn stays open while
+// the process lives: else what comes late would go into the next turn. A process that works for other sessions is stopped after them.
+func (a *app) watchStop(s *session, p *agentProc, epoch int) {
+	for wait := envDelay(stopWaitEnv, stopWait); ; wait = stopPoll {
+		select {
+		case <-a.quit:
+			return
+		case <-p.exited:
+			return
+		case <-time.After(wait):
+		}
+		s.mu.Lock()
+		open, told := s.epoch == epoch && s.running && s.cancelRequested, s.rec.stop.unconfirmed
+		s.rec.stop.unconfirmed = open
+		s.mu.Unlock()
+		if !open {
+			return
+		}
+		if !a.worksForOthers(p, s) {
+			a.stopAlone(p, s)
+			return
+		}
+		if !told {
+			s.notice(stopNotice, "")
+		}
+	}
+}
+
+// worksForOthers leaves out a session whose own stop is not confirmed, else two of them would wait for each other.
+func (a *app) worksForOthers(p *agentProc, s *session) bool {
+	a.mu.Lock()
+	attaching := p.attaching > 0
+	a.mu.Unlock()
+	return attaching || slices.ContainsFunc(p.attached(), func(o *session) bool {
+		if o == s {
+			return false
+		}
+		o.mu.RLock()
+		defer o.mu.RUnlock()
+		return len(o.perms) > 0 || o.busyLocked() && !o.rec.stop.unconfirmed
+	})
+}
+
+// stopAlone takes the idle sessions off the process first, so their next message starts a new one and does not meet this one at its end.
+func (a *app) stopAlone(p *agentProc, s *session) {
+	a.mu.Lock()
+	a.dropSlotsLocked(p)
+	a.mu.Unlock()
+	for _, o := range p.attached() {
+		o.mu.Lock()
+		idle := o != s && o.proc == p && !o.busyLocked() && len(o.perms) == 0
+		if idle {
+			o.dropProcLocked()
+		}
+		agentID := o.rec.AgentSessionID
+		o.mu.Unlock()
+		if idle {
+			p.unregisterSession(agentID)
+			o.changed(changeUpdate, false)
+		}
+	}
+	p.stop()
 }
 
 func (a *app) steerText(s *session, text string) {
@@ -453,11 +531,49 @@ func (a *app) runTurn(s *session, turn, epoch int, args promptArgs) {
 	}
 }
 
-func (a *app) attachTurn(s *session, epoch int) (*agentProc, error) {
+type attachedTurn struct {
+	proc *agentProc
+	err  error
+}
+
+// attachStoppable attaches the agent for a turn. A Stop ends the turn at once, whatever the attach waits for.
+func (a *app) attachStoppable(s *session, epoch int) (*agentProc, error, bool) {
+	ctx, cancel := context.WithCancel(a.host.Own("start the agent of a session"))
+	defer cancel()
+	s.mu.Lock()
+	if s.epoch != epoch {
+		s.mu.Unlock()
+		return nil, nil, true
+	}
+	if s.cancelRequested {
+		cancel()
+	}
+	s.rec.stop.attach = cancel
+	s.mu.Unlock()
+	done := make(chan attachedTurn, 1)
+	go func() {
+		time.Sleep(a.attachHold)
+		p, err := a.attachTurn(ctx, s, epoch)
+		done <- attachedTurn{p, err}
+	}()
+	var got attachedTurn
+	select {
+	case got = <-done:
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	if s.epoch == epoch {
+		s.rec.stop.attach = nil
+	}
+	s.mu.Unlock()
+	return got.proc, got.err, a.abandon(s, epoch)
+}
+
+func (a *app) attachTurn(ctx context.Context, s *session, epoch int) (*agentProc, error) {
 	for range bindAttempts {
-		p, err := a.attach(s)
+		p, err := a.attach(ctx, s)
 		if err == nil && (a.hookTurn(s) || a.envTurn(s)) {
-			p, err = a.attach(s)
+			p, err = a.attach(ctx, s)
 		}
 		if err != nil || s.bindTurn(epoch, p) {
 			return p, err
@@ -467,8 +583,10 @@ func (a *app) attachTurn(s *session, epoch int) (*agentProc, error) {
 }
 
 func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, promptArgs) {
-	time.Sleep(a.attachHold)
-	p, err := a.attachTurn(s, epoch)
+	p, err, over := a.attachStoppable(s, epoch)
+	if over {
+		return 0, 0, promptArgs{}
+	}
 	if errors.Is(err, errWorktreeRemoved) {
 		a.dropGoneTurn(s, epoch)
 		return 0, 0, promptArgs{}
@@ -480,9 +598,6 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		if !stale {
 			a.fail(s, err.Error())
 		}
-		return 0, 0, promptArgs{}
-	}
-	if a.abandon(s, epoch) {
 		return 0, 0, promptArgs{}
 	}
 	rec := s.snapshot()
@@ -708,7 +823,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		s.turned(ended)
 	}
 	if err != nil {
-		if !a.retryNetwork(s, err) && !closed && !cancelled {
+		if !cancelled && !a.retryNetwork(s, err) && !closed {
 			a.notifyEnd(s, ended)
 		}
 	} else {
@@ -837,9 +952,15 @@ func (a *app) abandon(s *session, epoch int) bool {
 		s.mu.Unlock()
 		return true
 	case s.cancelRequested:
-		s.running = false
+		s.running, s.rec.stop.unconfirmed = false, false
+		if s.sending != nil && s.sending.Auto {
+			s.sending = nil
+		}
 		s.requeueSendingLocked()
 		s.unqueueMessageLocked("")
+		if w := s.rec.LimitWait; w != nil && w.Fired {
+			s.rec.LimitWait = nil
+		}
 		s.recordLocked(actorUser, kindTurnEnd, turnEndPayload{StopReason: acp.StopCancelled})
 		prior := s.rec.Held
 		stopped := false
@@ -850,6 +971,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 		}
 		ended := s.turnLocked()
 		ended.Stopped = true
+		sendNow := len(s.queue) > 0 && s.queue[0].Now
 		s.mu.Unlock()
 		if !stopped {
 			s.turned(ended)
@@ -857,6 +979,9 @@ func (a *app) abandon(s *session, epoch int) bool {
 		s.changed(changeStatus, true)
 		if stopped && prior != nil {
 			a.logHeld(s, *prior, gateStopped, landgate.ByUser)
+		}
+		if sendNow {
+			logError("send the next prompt", a.submitQueued(s))
 		}
 		return true
 	}
@@ -898,7 +1023,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.epoch++
 	s.running = true
 	s.cycle = false
-	s.cancelRequested = false
+	s.cancelRequested, s.rec.stop.unconfirmed, s.rec.stop.attach = false, false, nil
 	s.started = time.Now()
 	s.turn++
 	s.stampRecLocked()

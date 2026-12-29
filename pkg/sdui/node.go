@@ -365,6 +365,8 @@ type PermissionOption struct {
 	Rule      string `json:"rule,omitempty"`
 	Scope     string `json:"scope,omitempty"`
 	Workspace string `json:"workspace,omitempty"`
+	// Right leaves the option out for a person without it.
+	Right string `json:"right,omitempty"`
 
 	ConfirmTitle string `json:"confirmTitle,omitempty"`
 	ConfirmText  string `json:"confirmText,omitempty"`
@@ -470,6 +472,7 @@ type ComposerProps struct {
 	Placeholder string
 	Agent       string
 	Modes       []Option
+	ModesRight  string
 	Mode        string
 	Pickers     []Picker
 	Chip        []ComposerChipPart
@@ -1896,6 +1899,7 @@ func Composer(id string, p ComposerProps) Node {
 	props = withOptional(props, "mode", p.Mode)
 	if len(p.Modes) > 0 {
 		props["modes"] = p.Modes
+		props = withOptional(props, "modesRight", p.ModesRight)
 	}
 	if len(p.Pickers) > 0 {
 		props["pickers"] = p.Pickers

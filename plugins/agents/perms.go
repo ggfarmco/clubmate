@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/agentsapi"
@@ -19,6 +21,7 @@ import (
 var (
 	errUnknownRequest = errors.New("unknown permission request")
 	errUnknownOption  = errors.New("unknown permission option")
+	errLastingRight   = errors.New("an answer that counts from now on needs the right admin; allow or reject it once instead")
 )
 
 type pendingPermission struct {
@@ -35,6 +38,10 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1)}
 	s.mu.Lock()
 	s.loadLocked()
+	if proc != nil && s.running && s.cancelRequested {
+		s.mu.Unlock()
+		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+	}
 	perm.userOnly = s.userOnly[request]
 	delete(s.userOnly, request)
 	id := s.openPermissionLocked(perm, params)
@@ -103,8 +110,12 @@ func (s *session) answer(ctx context.Context, id, option, device string) error {
 		return errUnknownRequest
 	}
 	en := s.entries[s.index[key(entryPermission, id)]]
-	if !slices.ContainsFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option }) {
+	i := slices.IndexFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option })
+	if i < 0 {
 		return errUnknownOption
+	}
+	if perm.secret == nil && lastingRight(en.Options[i].Kind) != "" && !pluginsdk.May(ctx, contract.RightAdmin) {
+		return errLastingRight
 	}
 	if perm.secret != nil {
 		if !ownerAnswers(pluginsdk.SubjectFrom(ctx)) {
@@ -116,6 +127,36 @@ func (s *session) answer(ctx context.Context, id, option, device string) error {
 	s.permAskedLocked()
 	perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: option}
 	return nil
+}
+
+// lastingRight is the right that an answer needs which counts from now on: it changes what every later session may do.
+func lastingRight(kind string) string {
+	if kind == "allow_always" || kind == "reject_always" {
+		return contract.RightAdmin
+	}
+	return ""
+}
+
+// optionsFor are the options that the caller may choose. Clubmate's own questions and secrets have their own rules, and
+// an answered request keeps the option that was chosen.
+func (en *entry) optionsFor(ctx context.Context) []acp.PermissionOption {
+	options := slices.Clone(en.Options)
+	if en.Outcome != nil || en.Secret != "" || en.Ask != "" || pluginsdk.May(ctx, contract.RightAdmin) {
+		return options
+	}
+	return slices.DeleteFunc(options, func(o acp.PermissionOption) bool { return lastingRight(o.Kind) != "" })
+}
+
+func keepOptionsFor(ctx context.Context, entries []*entry) {
+	for _, en := range entries {
+		if en.Kind != entryPermission {
+			continue
+		}
+		en.Options = en.optionsFor(ctx)
+		if en.Card != nil && en.Outcome == nil {
+			en.Card.Options = slices.DeleteFunc(en.Card.Options, func(o sdui.PermissionOption) bool { return o.Right != "" && !pluginsdk.May(ctx, o.Right) })
+		}
+	}
 }
 
 func (s *session) followRefusalLocked(reason string) {

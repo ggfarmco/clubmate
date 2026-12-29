@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
@@ -196,7 +194,7 @@ func failureWord(text string) string {
 func failureOf(rec record) sessionFailure {
 	if w := rec.LimitWait; w.pausing() {
 		word := limitBadge(w)
-		return sessionFailure{Word: word, Badge: statusLabels[statusError] + " · " + word, Line: fmt.Sprintf(limitLine, limitClock(w.At, time.Now()))}
+		return sessionFailure{Word: word, Badge: statusLabels[statusError] + " · " + word, Line: w.line()}
 	}
 	word := failureWord(rec.Error)
 	return sessionFailure{

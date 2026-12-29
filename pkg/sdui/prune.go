@@ -96,8 +96,9 @@ func (p *pruner) inner() pruner {
 	return pruner{device: p.device, env: p.env, caps: p.caps, rights: p.rights, hides: p.hides, hiddenRoutes: p.hiddenRoutes, guarded: p.guarded}
 }
 
-func (p *pruner) mayGet(n KeyedNode) bool {
-	raw := n.Fields[fieldRight]
+func (p *pruner) mayGet(n KeyedNode) bool { return p.has(n.Fields[fieldRight]) }
+
+func (p *pruner) has(raw json.RawMessage) bool {
 	if !p.guarded || len(raw) == 0 {
 		return true
 	}
@@ -207,6 +208,8 @@ func (p *pruner) tidy(n KeyedNode) {
 	}
 	p.tidyRowMenu(n, &set)
 	p.tidyHidden(n, &set)
+	p.tidyOptions(n, &set)
+	p.tidyModes(n, &set)
 	if p.caps != nil {
 		if raw, ok := n.Fields["showIf"]; ok && !p.supported(raw) {
 			drop("showIf")
@@ -257,6 +260,38 @@ func (p *pruner) tidyRowMenu(n KeyedNode, set *Op) {
 	}
 }
 
+// tidyOptions takes the answers out that this person may not give. An answered card keeps them: it names the chosen one.
+func (p *pruner) tidyOptions(n KeyedNode, set *Op) {
+	var options []map[string]json.RawMessage
+	if len(n.Props["outcome"]) > 0 || !slices.Contains(optionCards, n.Type) || json.Unmarshal(n.Props["options"], &options) != nil {
+		return
+	}
+	kept := slices.DeleteFunc(slices.Clone(options), func(o map[string]json.RawMessage) bool { return !p.has(o[fieldRight]) })
+	if len(kept) < len(options) {
+		set.Props = ensure(set.Props)
+		set.Props["options"], _ = json.Marshal(kept)
+	}
+}
+
+// tidyModes leaves the mode as a plain word for a person who may not change it.
+func (p *pruner) tidyModes(n KeyedNode, set *Op) {
+	if p.has(n.Props["modesRight"]) {
+		return
+	}
+	set.Props = ensure(set.Props)
+	set.Props["modes"] = json.RawMessage("null")
+	var chip []map[string]json.RawMessage
+	if json.Unmarshal(n.Props["chip"], &chip) != nil {
+		return
+	}
+	for _, part := range chip {
+		if string(part["menu"]) == `"`+ChipMenuMode+`"` {
+			delete(part, "menu")
+		}
+	}
+	set.Props["chip"], _ = json.Marshal(chip)
+}
+
 func (p *pruner) tidyBind(n KeyedNode, set *Op) {
 	var bind map[string]json.RawMessage
 	if json.Unmarshal(n.Fields["bind"], &bind) != nil || len(bind) == 0 {
@@ -302,6 +337,8 @@ func (p *pruner) tidyOn(n KeyedNode, set *Op) {
 	}
 	set.Fields["on"], _ = json.Marshal(kept)
 }
+
+var optionCards = []string{"permissionCard", "request.land"}
 
 var controls = []string{"button", "form", "textField", "select", "toggle", "choice"}
 

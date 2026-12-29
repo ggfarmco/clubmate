@@ -69,6 +69,8 @@ var (
 	coreEnv      = []string{"CLUBMATE_STATE_DIR", "CLUBMATE_RUNTIME_DIR"}
 	interpreters = []string{"sh", "bash", "zsh", "python", "python3", "node", "ruby", "perl"}
 	makefiles    = []string{"Makefile", "makefile", "GNUmakefile"}
+
+	errAlwaysRight = errors.New("always: a rule that counts from now on needs the right admin; allow it once instead")
 )
 
 type ownedCause struct {
@@ -394,6 +396,9 @@ func (a *app) approveStep(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	}
 	if !slices.Contains([]string{"once", "always", reasonRejectDecision}, args.Decision) {
 		return errors.New("decision: once, always or reject")
+	}
+	if args.Decision == "always" && !pluginsdk.May(ctx, contract.RightAdmin) {
+		return errAlwaysRight
 	}
 	a.mu.Lock()
 	r := a.runs[args.ID]

@@ -108,7 +108,7 @@ func (a *app) liveProc(s *session) (*agentProc, string, error) {
 	if p != nil {
 		return p, agentID, nil
 	}
-	p, err := a.attach(s)
+	p, err := a.attach(a.host.Own("start the agent of a session"), s)
 	if err != nil {
 		return nil, "", err
 	}

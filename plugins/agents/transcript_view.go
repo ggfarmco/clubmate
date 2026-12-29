@@ -966,7 +966,7 @@ func permissionOptions(workspace string, en *entry, f toolFields) []sdui.Permiss
 			kind = ""
 		}
 		kinds[kind]++
-		options = append(options, sdui.PermissionOption{ID: o.OptionID, Label: cmp.Or(o.Name, o.OptionID), Kind: kind})
+		options = append(options, sdui.PermissionOption{ID: o.OptionID, Label: cmp.Or(o.Name, o.OptionID), Kind: kind, Right: lastingRight(kind)})
 	}
 	slices.SortStableFunc(options, func(a, b sdui.PermissionOption) int { return cmp.Compare(optionRank(a.Kind), optionRank(b.Kind)) })
 	standard := kinds[""] == 0 && !slices.ContainsFunc(permissionKinds, func(k string) bool { return kinds[k] > 1 })

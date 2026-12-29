@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
@@ -44,10 +45,14 @@ var afkValues = map[string]bool{afkOn: true, "true": true, afkOff: false, "false
 
 var (
 	errUnknownMode  = errors.New("unknown mode")
+	errModeRight    = errors.New("the permission mode of a session needs the right admin")
 	errUnknownValue = errors.New("unknown config value")
 )
 
 func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) error {
+	if !pluginsdk.May(ctx, contract.RightAdmin) {
+		return errModeRight
+	}
 	s, err := a.lookup(workspaceID, args.Session)
 	if err != nil {
 		return err

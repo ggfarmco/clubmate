@@ -101,7 +101,7 @@ func (a *app) retryAfterCycle(s *session) {
 		return
 	default:
 	}
-	a.submitIdle(s, promptArgs{Text: fmt.Sprintf(netRetryText, reason)})
+	a.submitIdle(s, promptArgs{Text: fmt.Sprintf(netRetryText, reason), Auto: true})
 }
 
 func (w *watchdog) resetNetRetry(id string) {

@@ -32,7 +32,7 @@ type startConfig struct {
 }
 
 func (a *app) attachInBackground(s *session) {
-	if _, err := a.attach(s); err != nil {
+	if _, err := a.attach(a.host.Own("start the agent of a session"), s); err != nil {
 		if errors.Is(err, errWorktreeRemoved) {
 			s.noticeOnce(goneNotice, err.Error())
 			return
@@ -81,7 +81,7 @@ func (a *app) resume(s *session) {
 	}
 	s.mu.Unlock()
 	if reason != "" {
-		a.submitIdle(s, promptArgs{Text: fmt.Sprintf(netRetryText, reason)})
+		a.submitIdle(s, promptArgs{Text: fmt.Sprintf(netRetryText, reason), Auto: true})
 		return
 	}
 	a.mu.Lock()
@@ -93,8 +93,10 @@ func (a *app) resume(s *session) {
 	go a.attachInBackground(s)
 }
 
-func (a *app) attach(s *session) (*agentProc, error) {
-	p, err := a.attachAgent(s)
+// attach connects a session to its agent. The end of ctx gives up the wait for the process and for its answer. Once the agent
+// has answered, the attach goes on to its end, so a session is never left with half of its settings.
+func (a *app) attach(ctx context.Context, s *session) (*agentProc, error) {
+	p, err := a.attachAgent(ctx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +106,7 @@ func (a *app) attach(s *session) (*agentProc, error) {
 	return p, nil
 }
 
-func (a *app) attachAgent(s *session) (*agentProc, error) {
+func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) {
 	if err := a.worktreeReady(s).wait(); err != nil {
 		return nil, err
 	}
@@ -113,6 +115,9 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	}
 	s.attachMu.Lock()
 	defer s.attachMu.Unlock()
+	if err := turn.Err(); err != nil {
+		return nil, err
+	}
 	p, rec, prompted := a.readyProc(s)
 	if p != nil {
 		return p, nil
@@ -120,14 +125,18 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	if rec.closed() {
 		return nil, errClosed
 	}
-	p, err := a.ensureProc(a.host.Own("start the agent of a session"), rec)
-	a.setNodeProblem(err)
+	p, err := a.ensureProc(turn, rec)
+	if turn.Err() == nil {
+		a.setNodeProblem(err)
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer a.attachEnded(p)
 	ctx, cancel := context.WithTimeout(a.host.Own("start the agent of a session"), attachTimeout)
 	defer cancel()
+	dial, hangUp := context.WithTimeout(turn, attachTimeout)
+	defer hangUp()
 	extra := rec.Reads
 	if rec.Night == "" && rec.RepoPath == "" && p.caps.SessionCapabilities.AdditionalDirectories != nil {
 		if workspace, err := a.host.GetWorkspace(ctx, rec.Workspace); err == nil {
@@ -135,7 +144,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		}
 	}
 	if rec.AgentSessionID != "" && (prompted || rec.Aside != nil) {
-		err := a.resumeOn(ctx, s, p, rec, extra)
+		err := a.resumeOn(ctx, dial, s, p, rec, extra)
 		if err == nil {
 			a.setupChecks.signedIn(rec.Agent)
 		}
@@ -154,7 +163,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		method, params = acp.MethodSessionFork, acp.ForkSessionRequest{SessionID: from, Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}
 	}
 	var raw json.RawMessage
-	if err := p.conn.Call(ctx, method, params, &raw); err != nil {
+	if err := p.conn.Call(dial, method, params, &raw); err != nil {
 		a.release(p)
 		if authErr := a.authRequired(rec.ID, p, err); authErr != nil {
 			return nil, authErr
@@ -235,7 +244,7 @@ func (a *app) worktreeReady(s *session) *setup {
 	return s.setup
 }
 
-func (a *app) resumeOn(ctx context.Context, s *session, p *agentProc, rec record, extra []string) error {
+func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec record, extra []string) error {
 	if p.caps.SessionCapabilities.Resume == nil {
 		a.release(p)
 		a.setNoResume(rec.ID, true)
@@ -245,8 +254,11 @@ func (a *app) resumeOn(ctx context.Context, s *session, p *agentProc, rec record
 	var raw json.RawMessage
 	sp, hookDir := a.sessionParams(ctx, rec)
 	slots := a.resources.Enabled()
-	if err := p.conn.Call(ctx, acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: rec.AgentSessionID, Cwd: rec.Worktree, AdditionalDirectories: slices.Concat(extra, sp.ExtraDirs), McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}, &raw); err != nil {
+	if err := p.conn.Call(dial, acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: rec.AgentSessionID, Cwd: rec.Worktree, AdditionalDirectories: slices.Concat(extra, sp.ExtraDirs), McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}, &raw); err != nil {
 		a.release(p)
+		if errors.Is(dial.Err(), context.Canceled) {
+			return err
+		}
 		if authErr := a.authRequired(rec.ID, p, err); authErr != nil {
 			return authErr
 		}

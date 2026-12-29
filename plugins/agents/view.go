@@ -794,6 +794,7 @@ func composer(sc screen) sdui.Node {
 		Placeholder: composerPlaceholder(sc),
 		Agent:       agentLabel(rec.Agent),
 		Modes:       modes,
+		ModesRight:  contract.RightAdmin,
 		Mode:        rec.Mode,
 		Pickers:     pickers(sc),
 		Chip:        composerChip(sc),

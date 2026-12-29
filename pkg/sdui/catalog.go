@@ -692,7 +692,7 @@ var (
 		"composer": {
 			props: map[string]propCheck{
 				"root": isString, "folders": arrayOf(isString), "agents": recordProps, "places": recordProps, "from": isString, "report": isString, "blocked": isString, "note": isString,
-				"placeholder": isString, "agent": isString, "modes": listOf(optionCheck), "mode": isString, "pickers": listOf(pickerCheck), "chip": listOf(chipPartCheck),
+				"placeholder": isString, "agent": isString, "modes": listOf(optionCheck), "modesRight": isString, "mode": isString, "pickers": listOf(pickerCheck), "chip": listOf(chipPartCheck),
 				"commands": listOf(commandCheck), "attach": listOf(oneOf(attachSources)), "attachments": attachmentsCheck, "running": isBool, "stops": isBool, "steers": isBool, "docked": isBool, "disabled": isBool, "context": isString, "suggestion": isString, "continue": isString, "sendLabel": isString, "caption": isString,
 				"returned": returnedCheck,
 				"lead":     objectCheck([]string{"text", "action"}, map[string]propCheck{"text": isString, "action": actionCheck, "help": isString}),
@@ -1408,7 +1408,7 @@ func openPageCheck(c *validator, v any) error {
 
 func permissionOptionCheck(c *validator, v any) error {
 	return objectCheck([]string{"id", "label"}, map[string]propCheck{
-		"id": uniqueItemID, "label": isString, "kind": oneOf(permissionKinds), "shortcut": shortcutCheck, "short": isString, "tone": oneOf(badgeTones), "menu": isBool, "rule": isString, "scope": isString, "workspace": isString, "confirmTitle": isString, "confirmText": isString,
+		"id": uniqueItemID, "label": isString, "kind": oneOf(permissionKinds), "shortcut": shortcutCheck, "short": isString, "tone": oneOf(badgeTones), "menu": isBool, "rule": isString, "scope": isString, "workspace": isString, "right": isString, "confirmTitle": isString, "confirmText": isString,
 	})(c, v)
 }
 

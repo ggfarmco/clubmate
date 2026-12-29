@@ -45,7 +45,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Ask aside, Ask a person…, Copy, Share… on a message; Ask aside or Open aside on an option | long press |
 | Attach (photos, videos, files), Queue, Send, dictation | composer |
 | Voice mode; what is missing to send (hint, caption); a suggested prompt that a tap puts in the field; the attached files | composer |
-| Cards that wait for the user: permission, question (with Ask in a doc), ask doc, connect a repo, land request (review, Not now) and land choice, open items (No to all with Undo, Later, Send); "answer on the Mac" for what the phone cannot answer | above the composer |
+| Cards that wait for the user: permission (Always allow and Always reject only with the right admin), question (with Ask in a doc), ask doc, connect a repo, land request (review, Not now) and land choice, open items (No to all with Undo, Later, Send); "answer on the Mac" for what the phone cannot answer | above the composer |
 | Already answered for four seconds when another client answers the docked question or permission request. A rejected answer keeps its inline error and keyboard focus so it can be corrected here. If another device answers after that error, this device shows the notice. A successful local retry shows no notice here. The next question stays usable. | above the composer |
 | Couldn't refresh with Retry; a queued message with cancel; queue notes with dismiss | above the composer |
 | Closed session | The footer replaces the composer. It keeps dictation and offers Reopen when available. |

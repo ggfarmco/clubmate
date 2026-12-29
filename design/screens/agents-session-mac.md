@@ -64,7 +64,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | To the latest, when the end is off screen | over the transcript |
 | **Under the transcript** | |
 | Failure: its line, and Retry, Sign in, Hand off to a new session, Stop waiting | under the header |
-| Permission, question, connect request, land request that waits for you | card above the composer |
+| Permission (Always allow and Always reject only with the right admin), question, connect request, land request that waits for you | card above the composer |
 | Discussion card; ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
 | Queue: "Queued, sent when the turn ends", "Queued, not sent" with Send queued, "Queued after your answers"; each message with Remove; "After the tool call" with Send now. An uncertain delivery shows **May have been sent before the connection was lost**, **Send again** and **Remove** | above the composer |
 | Send back (aside) | above the composer |
@@ -77,7 +77,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | `/` lists the commands of the agent, `@` files | list over the field |
 | Attach: File…, Editor Selection; paste or drop an image; a chip for each with ×. A path in returned text stays literal. File uploads finish before Send. The message carries the uploaded file reference. In a workspace of another computer: File… opens the system dialog with the files of this Mac, any file can be pasted or dropped, Editor Selection is left out; a cut line shows "‹file› waits for the connection." and the upload goes on for 30 s | under the field |
 | Chips of the open file, selection or page, with × | under the field |
-| Agent; Mode; Model and effort; options of the agent; Finish with Handoff and AFK. A value that is not the default stands out | chip row |
+| Agent; Mode; Model and effort; options of the agent; Finish with Handoff and AFK. A value that is not the default stands out. The mode has no list for a person without the right admin | chip row |
 | Send (↩), Queue while a turn runs and the agent takes no steering, Stop (⌘.) | right end. Offline, Send queues the message and Stop is disabled with a connection hint |
 | Send to an ask document that waits; words of what is missing | right end |
 | **Kept** | |

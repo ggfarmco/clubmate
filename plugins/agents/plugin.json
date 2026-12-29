@@ -78,7 +78,7 @@
          "elicitationPick": {"right": "agent.prompt", "repeat": "safe"}, "folder.addRepos": {"right": "admin", "needs": ["local"]}, "folder.cleanUp": {"right": "admin", "needs": ["local"]},
          "folder.newSession": {"right": "agent.prompt", "doing": "Starting an agent", "needs": ["local", "team-key"]}, "folder.nvim": {"right": "owner", "needs": ["local"]}, "folder.remove": {"right": "admin", "needs": ["local"]},
          "folder.reveal": {"right": "work.see", "needs": ["local"]}, "folder.terminal": {"right": "owner", "needs": ["local"]}, "folder.terminals": {"right": "owner", "needs": ["local"]}, "folderRemove": {"right": "admin"},
-         "handoff": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"}, "landAnswer": {"right": "land"}, "limitCancel": {"right": "agent.prompt"}, "mode": {"right": "agent.prompt", "repeat": "safe"},
+         "handoff": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"}, "landAnswer": {"right": "land"}, "limitCancel": {"right": "agent.prompt"}, "mode": {"right": "admin", "repeat": "safe"},
          "notifyAll": {"right": "agent.prompt", "repeat": "safe"}, "notifyMuted": {"right": "agent.prompt", "repeat": "safe"}, "notifyNeedsInput": {"right": "agent.prompt", "repeat": "safe"},
          "openBacklog": {"right": "agent.prompt"}, "openConvert": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Sending a message"}, "openDoc": {"right": "work.see", "repeat": "safe"}, "openGraphs": {"right": "work.see", "repeat": "safe"},
          "openHandoff": {"right": "work.see", "repeat": "safe"}, "openHeldReview": {"right": "work.see", "repeat": "safe"}, "openKey": {"right": "agent.prompt", "needs": ["local"]}, "openLandReview": {"right": "work.see", "repeat": "safe"}, "openLater": {"right": "agent.prompt", "repeat": "safe"},
@@ -175,7 +175,7 @@
          "handoff": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"},
          "landAnswer": {"right": "land"},
          "limitCancel": {"right": "agent.prompt"},
-         "mode": {"right": "agent.prompt", "repeat": "safe"},
+         "mode": {"right": "admin", "repeat": "safe"},
          "notifyAll": {"right": "agent.prompt", "repeat": "safe"},
          "notifyMuted": {"right": "agent.prompt", "repeat": "safe"},
          "notifyNeedsInput": {"right": "agent.prompt", "repeat": "safe"},
@@ -303,7 +303,7 @@
          "handoff": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"},
          "landAnswer": {"right": "land"},
          "limitCancel": {"right": "agent.prompt"},
-         "mode": {"right": "agent.prompt", "repeat": "safe"},
+         "mode": {"right": "admin", "repeat": "safe"},
          "notifyAll": {"right": "agent.prompt", "repeat": "safe"},
          "notifyMuted": {"right": "agent.prompt", "repeat": "safe"},
          "notifyNeedsInput": {"right": "agent.prompt", "repeat": "safe"},
@@ -818,7 +818,7 @@
         "hidden": true,
         "needs": ["local"],
         "agent": true,
-        "description": "Cancel the running turn of a session this agent started (a child or deeper descendant, never itself) and answer its pending permission requests with cancelled. Queued prompts stay queued. The stopped turn's end line names this session (\"Stopped by ‹title›\"); a cancel from a cron job, a trigger or another plugin reads \"Stopped by Clubmate\". A session a Done gate holds (held in agents_sessions) is refused: \"a Done gate holds this session's turn; only the user can stop it\".",
+        "description": "Cancel the running turn of a session this agent started (a child or deeper descendant, never itself) and answer its pending permission requests with cancelled. Queued prompts stay queued; the prompt that Clubmate wrote to continue this turn is dropped. A turn whose agent is still starting or attaching ends at once. When the agent does not end the turn in 10 s, its process is stopped, or, while it works for other sessions, the session stays running until they are done. The stopped turn's end line names this session (\"Stopped by ‹title›\"); a cancel from a cron job, a trigger or another plugin reads \"Stopped by Clubmate\". A session a Done gate holds (held in agents_sessions) is refused: \"a Done gate holds this session's turn; only the user can stop it\".",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
@@ -851,7 +851,7 @@
         "hidden": true,
         "needs": ["local"],
         "agent": true,
-        "description": "Answer a pending permission request of a session this agent session started (directly or through its children) with one of its options; any other session fails with \"the session was not started by this agent\". Request ids are in agents_sessions (pending) and in the transcript's permission entries with their options. Leave to the user what you cannot decide. A child's request still pending after 3 minutes also reaches the user. A paired companion device (through the remote plugin) calls it as the user and may answer any pending request of any session, but only the owner of this computer answers one for a secret or for a message to another workspace. In a repo with a Tool call gate, a request that no gate holds but the tool hook marked, or whose tool or input Clubmate can't read, is refused to agents: \"only the user answers this request\".",
+        "description": "Answer a pending permission request of a session this agent session started (directly or through its children) with one of its options; any other session fails with \"the session was not started by this agent\". An option of kind allow_always or reject_always counts from now on: it needs the right admin of the person the session works for. Without it the call fails with \"an answer that counts from now on needs the right admin; allow or reject it once instead\", the request stays open and an option for one time still works. Request ids are in agents_sessions (pending) and in the transcript's permission entries with their options. Leave to the user what you cannot decide. A child's request still pending after 3 minutes also reaches the user. A paired companion device (through the remote plugin) calls it as the user and may answer any pending request of any session, but only the owner of this computer answers one for a secret or for a message to another workspace. In a repo with a Tool call gate, a request that no gate holds but the tool hook marked, or whose tool or input Clubmate can't read, is refused to agents: \"only the user answers this request\".",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
@@ -907,11 +907,11 @@
       },
       {
         "id": "agents.mode",
-        "right": "agent.prompt",
+        "right": "admin",
         "title": "Set agent mode",
         "hidden": true,
         "needs": ["local"],
-        "description": "Switch the session to one of the modes its agent advertises; remembered for new sessions in the worktree.",
+        "description": "Switch the session to one of the modes its agent advertises; remembered for new sessions in the worktree. Only the owner of this computer or a person with the right admin changes it.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
@@ -1662,6 +1662,7 @@
         "hidden": true,
         "agent": true,
         "description": "The agents plugin schedules it as a one-shot cron job at a usage-limit reset: it sends a continue prompt to every session of the workspace that the limit stopped and whose wait is due. Sessions not due are left alone, so calling it early does nothing. Returns {continued}. Non-destructive.",
+        "details": "With at it continues only the sessions that wait for that time, which are the sessions of that job. Run now on a paused job does this, so it is the way to start them. Without at it looks at every due session of the workspace and leaves alone each one whose own cron job is paused or was deleted while it was paused. When cron does not answer, nothing continues and the call fails; the plugin asks again by itself. A session that waits on a paused job reads \"Paused in Cron\"; a message to it also continues it. cron_resume refuses a one-shot job whose time has passed. at must be an RFC 3339 time.",
         "args": {
           "properties": {
             "at": {"type": "string", "description": "The reset time the job was scheduled for (RFC 3339)."}
@@ -3202,7 +3203,7 @@
         "title": "Answer a graph step's approval",
         "hidden": true,
         "needs": ["local"],
-        "description": "Answer a step of a graph run that waits for your approval: once runs it now, always (only for a step that runs in the main checkout) also adds the exact command as a Bash allow rule to the main checkout's .claude/settings.local.json, reject ends the step with error · rejected. Not for agents.",
+        "description": "Answer a step of a graph run that waits for your approval: once runs it now, always (only for a step that runs in the main checkout) also adds the exact command as a Bash allow rule to the main checkout's .claude/settings.local.json and needs the right admin (without it the step keeps waiting and once still works), reject ends the step with error · rejected. Not for agents.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Run id (gr_…)."},

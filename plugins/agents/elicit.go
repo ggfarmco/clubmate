@@ -211,6 +211,10 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
 	s.mu.Lock()
 	s.loadLocked()
+	if s.running && s.cancelRequested {
+		s.mu.Unlock()
+		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
+	}
 	id := entryElicitation + "-" + strconv.Itoa(s.nextID+1)
 	s.perms[id] = perm
 	s.asked = true

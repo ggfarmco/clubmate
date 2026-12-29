@@ -39,6 +39,8 @@ type procSlot struct {
 	ready chan struct{}
 	proc  *agentProc
 	err   error
+	// waiting counts the callers of a slot that is not ready. Each of them gets its share of attaching with the process.
+	waiting int
 }
 
 func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
@@ -53,29 +55,30 @@ func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
 		if !ok {
 			slot = &procSlot{ready: make(chan struct{})}
 			a.procs[k] = slot
+			// The start is apart from its callers, so one that gives up does not take the process from the others.
+			go func() {
+				p, err := a.startProc(context.WithoutCancel(ctx), rec)
+				a.mu.Lock()
+				slot.fill(p, err)
+				if err != nil {
+					delete(a.procs, k)
+				}
+				a.mu.Unlock()
+				close(slot.ready)
+				if err == nil {
+					a.release(p)
+				}
+			}()
+		}
+		if slot.proc == nil {
+			slot.waiting++
 			a.mu.Unlock()
-			p, err := a.startProc(ctx, rec)
-			a.mu.Lock()
-			slot.proc, slot.err = p, err
-			if err != nil {
-				delete(a.procs, k)
-			} else {
-				p.attaching++
+			p, unused, err := slot.wait(ctx, &a.mu)
+			if unused != nil {
+				a.attachEnded(unused)
 			}
-			a.mu.Unlock()
-			close(slot.ready)
 			return p, err
 		}
-		a.mu.Unlock()
-		select {
-		case <-slot.ready:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		if slot.err != nil {
-			return nil, slot.err
-		}
-		a.mu.Lock()
 		if a.procs[k] == slot && slot.proc.alive() {
 			slot.proc.attaching++
 			a.mu.Unlock()
@@ -86,6 +89,28 @@ func (a *app) ensureProc(ctx context.Context, rec record) (*agentProc, error) {
 		}
 		a.mu.Unlock()
 	}
+}
+
+func (slot *procSlot) fill(p *agentProc, err error) {
+	slot.proc, slot.err = p, err
+	if err == nil {
+		p.attaching += slot.waiting
+	}
+}
+
+// wait gives up with ctx. It then returns the process if one came in the meantime, since this caller has a share of attaching in it.
+func (slot *procSlot) wait(ctx context.Context, mu sync.Locker) (p, unused *agentProc, err error) {
+	select {
+	case <-slot.ready:
+		return slot.proc, nil, slot.err
+	case <-ctx.Done():
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if slot.proc == nil {
+		slot.waiting--
+	}
+	return nil, slot.proc, ctx.Err()
 }
 
 func procKey(rec record) string {
@@ -232,6 +257,12 @@ func (a *app) procExited(p *agentProc, reason string) {
 		}
 		s.endCallsLocked(false)
 		quiet := p.quiet.Load() || s.rec.closed()
+		if running && s.cancelRequested && !quiet {
+			epoch := s.epoch
+			s.mu.Unlock()
+			a.abandon(s, epoch)
+			continue
+		}
 		var ended agentsapi.Turn
 		if !quiet {
 			s.running = false

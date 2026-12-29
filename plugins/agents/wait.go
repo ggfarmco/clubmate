@@ -83,7 +83,7 @@ func (a *app) wait(ctx context.Context, workspaceID, caller string, args waitArg
 		woken := a.statusWake()
 		out := make([]waitResult, 0, len(sessions))
 		for _, s := range sessions {
-			out = append(out, s.waitResult())
+			out = append(out, s.waitResult(ctx))
 		}
 		if first == nil {
 			first = out
@@ -194,18 +194,18 @@ func (s *session) asksLocked() bool {
 	return !s.running && s.rec.Status == statusDone && s.rec.Asks
 }
 
-func (s *session) waitResult() waitResult {
+func (s *session) waitResult(ctx context.Context) waitResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	r := waitResult{Session: s.rec.ID, Status: s.rec.Status, Turn: s.turn, Error: s.rec.Error, Asks: s.asksLocked(), Permission: s.permissionLocked(), Elicitation: s.elicitationLocked()}
+	r := waitResult{Session: s.rec.ID, Status: s.rec.Status, Turn: s.turn, Error: s.rec.Error, Asks: s.asksLocked(), Permission: s.permissionLocked(ctx), Elicitation: s.elicitationLocked()}
 	if i := slices.IndexFunc(s.turns, func(t turnInfo) bool { return t.Turn == s.turn }); i >= 0 {
 		r.StopReason = s.turns[i].StopReason
 	}
 	return r
 }
 
-func (s *session) permissionLocked() *waitPermission {
+func (s *session) permissionLocked(ctx context.Context) *waitPermission {
 	for _, en := range s.entries {
 		if en.Kind != entryPermission || s.perms[en.ID] == nil {
 			continue
@@ -214,7 +214,7 @@ func (s *session) permissionLocked() *waitPermission {
 		_ = json.Unmarshal(en.ToolCall, &call)
 		p := &waitPermission{Request: en.ID, Title: call.Title, Kind: call.Kind}
 		if !isPick(en) {
-			p.Options = slices.Clone(en.Options)
+			p.Options = en.optionsFor(ctx)
 		}
 		return p
 	}

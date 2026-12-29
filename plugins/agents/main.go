@@ -336,7 +336,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			rec.Held = nil
 		}
 		stale := busy(rec.Status) && rec.Held == nil
-		if stale {
+		stopped := rec.takeStopping() && stale
+		switch {
+		case stopped:
+			rec.Status = statusDone
+		case stale:
 			rec.Status = statusIdle
 		}
 		if rec.Held != nil {
@@ -379,6 +383,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			stored := slices.Clone(queue)
 			queue, unsent = restoredQueue(a.stateDir, rec.ID, queue)
 			s.restoreQueue(queue)
+			if stopped {
+				s.mu.Lock()
+				s.queue = withoutAuto(s.queue)
+				s.mu.Unlock()
+			}
 			queue = s.queued()
 			if rec.durableStart() && rec.Turns == 0 && !stale && len(queue) > 0 {
 				cut[s] = ""
@@ -402,7 +411,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		}
 		if stale || waitsAlone {
 			a.notes.mark(s, changeStatus, true)
-			if rec.Night == "" && !waitsAlone {
+			if rec.Night == "" && !waitsAlone && !stopped {
 				cut[s] = cutOffText
 				if unsent {
 					cut[s] = ""
@@ -415,7 +424,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.resources.Restore(ctx)
 	go a.resources.Run(a.quit, a.trackHolderPIDs)
 	go a.texts.Warm(a.logPaths(recs))
-	go a.limitWait.reconcileLimitWaits()
+	go a.limitWait.watchLimitWaits()
 	go a.seedGateRuns()
 	go a.dropClosedGateTrees()
 	go a.publishAllActivities(context.WithoutCancel(ctx))

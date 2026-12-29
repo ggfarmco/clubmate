@@ -95,6 +95,7 @@ func TestAnAnswerNeedsTheRightOfItsDeed(t *testing.T) {
 	require.Contains(t, secret.perms, "p")
 	require.NoError(t, secret.answer(as(contract.PersonOwner), "p", secretDeny, deviceMac))
 	require.NoError(t, ask(nil).answer(guest, "p", secretDeny, deviceMac))
+	require.ErrorIs(t, a.setMode(guest, "w", modeArgs{Session: "gone"}), errModeRight)
 
 	board := ask(nil)
 	board.rec.PluginAsks = []pluginAsk{{Entry: "p", Request: "ba_1", Plugin: "factory", Kind: "board-on"}}

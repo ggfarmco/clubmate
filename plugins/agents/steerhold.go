@@ -274,7 +274,7 @@ func (a *app) sendAfterTool(s *session) {
 }
 
 func (q queuedPrompt) args() promptArgs {
-	return promptArgs{ID: q.ID, Text: q.Text, Attachments: q.Attachments, From: q.From, Voice: q.Voice, Review: q.Review, Answered: q.Answered, Land: q.Land, QueueEntry: q.QueueEntry, Gate: q.Gate, Message: q.Message, User: !q.Relayed, Lead: q.Lead, Notice: q.Notice, At: q.At, Answers: q.Answers, By: q.By, Keyless: q.Keyless}
+	return promptArgs{ID: q.ID, Text: q.Text, Attachments: q.Attachments, From: q.From, Voice: q.Voice, Review: q.Review, Answered: q.Answered, Land: q.Land, QueueEntry: q.QueueEntry, Gate: q.Gate, Message: q.Message, User: !q.Relayed, Lead: q.Lead, Notice: q.Notice, At: q.At, Answers: q.Answers, By: q.By, Keyless: q.Keyless, Auto: q.Auto}
 }
 
 func (a *app) tellSteerCut(s *session, c steerCut) {

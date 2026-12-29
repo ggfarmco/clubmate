@@ -156,6 +156,7 @@ type flowView struct {
 	step flowStep
 	lead string
 	now  time.Time
+	may  func(right string) bool
 
 	head    sdui.DecisionProps
 	place   []string
@@ -611,7 +612,7 @@ func ruled(rows []sdui.Node) []sdui.Node {
 func (v *flowView) options(options []sdui.PermissionOption, confirm string) {
 	n := 0
 	for _, o := range options {
-		if o.Menu {
+		if o.Menu || o.Right != "" && !v.may(o.Right) {
 			continue
 		}
 		n++
@@ -944,7 +945,7 @@ func (v *flowView) run() {
 	v.body = []sdui.Node{sdui.BlockText(n.Command)}
 	options := []sdui.PermissionOption{{ID: "once", Label: optionLabels["allow_once"], Kind: "allow_once"}}
 	if n.Rule != "" {
-		options = append(options, sdui.PermissionOption{ID: "always", Label: optionLabels["allow_always"], Kind: "allow_always", Rule: n.Rule, Scope: n.Scope})
+		options = append(options, sdui.PermissionOption{ID: "always", Label: optionLabels["allow_always"], Kind: "allow_always", Rule: n.Rule, Scope: n.Scope, Right: lastingRight("allow_always")})
 	}
 	v.options(append(options, sdui.PermissionOption{ID: "reject", Label: optionLabels["reject_once"], Kind: "reject_once"}), "")
 }

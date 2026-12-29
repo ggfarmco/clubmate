@@ -57,6 +57,8 @@ type queuedPrompt struct {
 	Answers     bool         `json:"answers,omitempty"`
 	By          string       `json:"by,omitempty"`
 	Keyless     bool         `json:"keyless,omitempty"`
+	// Auto marks a prompt that Clubmate wrote to continue a turn. A Stop of its turn drops it, and it never joins another prompt.
+	Auto bool `json:"auto,omitempty"`
 }
 
 func (q *turnQueueSection) holdUnsaved() {
@@ -74,9 +76,16 @@ func (q *turnQueueSection) sends(queue []queuedPrompt) bool {
 }
 
 func (s *session) enqueueLocked(args promptArgs) {
+	if args.Auto {
+		s.queue = withoutAuto(s.queue)
+	}
 	s.queue = append(s.queue, s.queuedLocked(args))
 	now := time.Now().UTC()
 	s.rec.Applied = pluginsdk.FinishApplied(pluginsdk.StartApplied(s.rec.Applied, args.ID, now), args.ID)
+}
+
+func withoutAuto(queue []queuedPrompt) []queuedPrompt {
+	return slices.DeleteFunc(slices.Clone(queue), func(q queuedPrompt) bool { return q.Auto })
 }
 
 func (q turnQueueSection) applied(id string) bool {
@@ -85,6 +94,17 @@ func (q turnQueueSection) applied(id string) bool {
 
 func (q *turnQueueSection) forget(request string) {
 	q.Applied = slices.DeleteFunc(slices.Clone(q.Applied), func(d pluginsdk.Applied) bool { return d.ID == request })
+}
+
+// markStopping is for a record that is saved: a Stop of the user waits for the agent, so a restart does not continue the turn.
+func (q *turnQueueSection) markStopping(waits bool) {
+	q.Stopping = waits
+}
+
+func (q *turnQueueSection) takeStopping() bool {
+	stopping := q.Stopping
+	q.Stopping = false
+	return stopping
 }
 
 func (q *turnQueueSection) takeUnsure(id string) (queuedPrompt, bool) {
@@ -220,7 +240,7 @@ func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 	if args.At.IsZero() {
 		args.At = time.Now().UTC()
 	}
-	return queuedPrompt{ID: cmp.Or(args.ID, rand.Text()), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers, By: args.By, Keyless: args.Keyless}
+	return queuedPrompt{ID: cmp.Or(args.ID, rand.Text()), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers, By: args.By, Keyless: args.Keyless, Auto: args.Auto}
 }
 
 // sign names the author of a prompt before the write to the queue, and refuses one who may not start agents. An answer to what
@@ -265,17 +285,17 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice
 	n := slices.IndexFunc(s.queue, func(q queuedPrompt) bool {
-		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != "" || q.Answers || q.By != s.queue[0].By || q.Keyless != s.queue[0].Keyless
+		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != "" || q.Answers || q.Auto || q.By != s.queue[0].By || q.Keyless != s.queue[0].Keyless
 	})
 	switch {
-	case s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers:
+	case s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers, s.queue[0].Auto:
 		n = 1
 	case n < 0:
 		n = len(s.queue)
 	}
 	parts := s.queue[:n]
 	s.queue = slices.Clone(s.queue[n:])
-	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, Answers: parts[0].Answers, By: parts[0].By, Keyless: parts[0].Keyless, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
+	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, Answers: parts[0].Answers, By: parts[0].By, Keyless: parts[0].Keyless, Auto: parts[0].Auto, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
 	var texts, ids []string
 	for _, q := range parts {
 		ids = append(ids, q.ID)

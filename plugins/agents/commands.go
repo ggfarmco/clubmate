@@ -339,6 +339,7 @@ type promptArgs struct {
 	Answers     bool         `json:"-"`
 	By          string       `json:"-"`
 	Keyless     bool         `json:"-"`
+	Auto        bool         `json:"-"`
 	ID          string       `json:"-"`
 	question    string
 }
@@ -922,6 +923,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	} else {
 		hidePicks(v.Entries)
 	}
+	keepOptionsFor(ctx, v.Entries)
 	if args.Last {
 		v = v.lastTurn()
 	} else {

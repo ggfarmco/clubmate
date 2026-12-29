@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -83,6 +84,7 @@ func stepComposer(sc screen) sdui.Node {
 		Placeholder: nodeLabel(rec) + " runs as part of " + stepGraph(rec),
 		Agent:       agentLabel(rec.Agent),
 		Modes:       modeOptions(sc.View),
+		ModesRight:  contract.RightAdmin,
 		Mode:        rec.Mode,
 		Disabled:    true,
 	})

@@ -46,6 +46,7 @@ type script struct {
 	Rollouts              string                    `json:"rollouts"`
 	HoldStderr            int                       `json:"holdStderr"`
 	ResumeDelay           int                       `json:"resumeDelay"`
+	ResumeWait            string                    `json:"resumeWait"`
 }
 
 type step struct {
@@ -264,6 +265,9 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 			}
 		}
 		time.Sleep(time.Duration(a.script.ResumeDelay) * time.Millisecond)
+		if a.script.ResumeWait != "" {
+			awaitFile(a.script.ResumeWait)
+		}
 		a.remember(req.SessionID, resume.Cwd, resume.Meta)
 		go a.announce(req.SessionID)
 		return acp.ResumeSessionResponse{Modes: a.script.Modes, ConfigOptions: a.script.Configs}, nil

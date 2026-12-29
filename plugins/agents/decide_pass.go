@@ -236,7 +236,7 @@ func (q questionRoutes) decide(ctx context.Context, r pluginsdk.ScreenRequest) (
 	if draft := backDraft(facts.Decision); p.Form == flowFormBack && p.Rev == draft.Rev {
 		p.Note = draft.Note
 	}
-	v := flowView{flowFacts: facts, id: id, ws: ws, pass: p, step: st, lead: flowNode(p.Page()), now: time.Now()}
+	v := flowView{flowFacts: facts, id: id, ws: ws, pass: p, step: st, lead: flowNode(p.Page()), now: time.Now(), may: func(right string) bool { return pluginsdk.May(ctx, right) }}
 	v.page(l.steps, l.items)
 	tree := v.node()
 	if !p.Gone && st.Kind == flowQuestion && facts.Session != nil {

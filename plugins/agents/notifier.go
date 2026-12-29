@@ -677,6 +677,7 @@ func (n *notifier) save(ctx context.Context, s *session) error {
 	s.mu.Lock()
 	rec, deleted := s.rec, s.deleted
 	rec.Queue = s.storedQueueLocked()
+	rec.markStopping(s.running && s.cancelRequested)
 	rec.TurnsOwed = slices.Clone(s.turnsOwed)
 	s.mu.Unlock()
 	if deleted {
