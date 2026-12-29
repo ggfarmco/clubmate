@@ -57,15 +57,20 @@ type attachDraft struct {
 	Error string
 }
 
-func (a *app) mayAttach(c Card) bool { return !a.watches() && c.Part == nil }
+// mayAttach: factory.attach and factory.detach take only the owner.
+func (a *app) mayAttach(c Card) bool { return a.ownerReads() && c.Part == nil }
 
 func (a *app) attachButtons(id string, c Card) []sdui.Node {
-	if !a.mayAttach(c) {
+	if c.Part != nil {
 		return nil
 	}
-	attach := sdui.WithAction(sdui.Button(id+"/attachOpen", labelAttach, iconAttach), actionAttachOpen)
 	link := sdui.WithShortcut(sdui.WithCopy(sdui.Button(id+"/copyLink", labelCopyLink, "doc.on.doc"), "card #"+cardNo(c)), keyCopyLink)
-	return []sdui.Node{sdui.WithMenu(attach, sdui.MenuWords{Label: labelAttach, Group: menuLink}), sdui.WithMenu(link, sdui.MenuWords{Label: labelCopyLink, Group: menuLink})}
+	out := []sdui.Node{sdui.WithMenu(link, sdui.MenuWords{Label: labelCopyLink, Group: menuLink})}
+	if !a.mayAttach(c) {
+		return out
+	}
+	attach := sdui.WithAction(sdui.Button(id+"/attachOpen", labelAttach, iconAttach), actionAttachOpen)
+	return append([]sdui.Node{sdui.WithMenu(attach, sdui.MenuWords{Label: labelAttach, Group: menuLink})}, out...)
 }
 
 func (a *app) warmPlaces(ctx context.Context, ws string) {
@@ -386,7 +391,7 @@ func (a *app) placeOf(ws, kind, ref string) (factoryapi.PinPlace, error) {
 }
 
 func (a *app) placeItems(ws string, c Card, whole, mac bool) []sdui.Item {
-	if !a.mayAttach(c) {
+	if a.watches() || c.Part != nil {
 		return nil
 	}
 	again := func() { a.touch(ws, c.ID, "") }
@@ -470,7 +475,10 @@ func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui
 		}
 		r.Label = "Task #" + p.Ref + " " + title
 	}
-	item := sdui.Item{ID: r.id(), Label: r.Label, Caption: r.State, Icon: r.Icon, Disabled: r.Why != "", Menu: []sdui.MenuEntry{{Action: actionPlaceDetach, Label: labelDetach}}}
+	item := sdui.Item{ID: r.id(), Label: r.Label, Caption: r.State, Icon: r.Icon, Disabled: r.Why != ""}
+	if a.mayAttach(c) {
+		item.Menu = []sdui.MenuEntry{{Action: actionPlaceDetach, Label: labelDetach}}
+	}
 	switch {
 	case mac:
 		item.Grid = &sdui.ItemGrid{Label: r.Label, Wide: true, Apart: true}

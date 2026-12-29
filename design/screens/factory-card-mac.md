@@ -138,8 +138,9 @@ If the connection drops with a decision popover open, the popover explains why s
 | Gate of another person | "If ‹name› does not answer by ‹time›, ‹model› decides." or "Only ‹name› decides"; Open card, Thread and Ask in thread (Q). No Approve, Discuss or Send back, and none of their keys |
 | Last gate, no right Merge changes | "You need Merge changes to decide here." over disabled Discuss, Send back and Start merge |
 | No right Read code and sessions | No Review changes, Open in Agents, session links, file names, time or spend. The fold is "Route", the row is "All steps". A document, of the card or of the gate, opens as its own page: header with the title and a way back (⌘[) to the card, then the text. Its row shows only the name of the file; links to other files open nothing |
-| Observer | No Move, Edit, Priority, Wait, Attach, Won't do, no thread form; Timeline and Copy link stay |
-| Participant | No Edit and Priority |
-| Post with @role and no team key | "Posted. Waking @‹role› needs the team key." under the post |
-| Needs you | Only cards that wait for the reader |
+| Observer | No Move, Edit, Priority, Wait, Attach, Won't do, no thread form, no list "For you to check" in the result of a step; Timeline and Copy link stay |
+| Participant | No Edit and Priority. No Attach, no Detach and no Make this gate apply: only the owner has them. No Open to approve at a gate that they may not decide |
+| No team key | Move, Try again and Send back stay; a press says "‹Action› needs the team key." Under the message field: "The next step gets it. Asking an agent needs the team key.", with "Use @ to ask a person." when a person can be asked. At a gate, instead of the choice of an agent: "Asking an agent needs the team key. #‹n› stays at ‹step›." |
+| Post with @role and no team key | "Posted. Waking @‹role› needs the team key." under the post, on the card and on the page of the gate |
+| Needs you | Only cards that wait for the reader; Stuck only with cards of boards where the reader may act |
 | The card moved to a board the reader does not see | The page says it is gone |

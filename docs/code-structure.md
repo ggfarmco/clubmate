@@ -71,7 +71,7 @@ func (m *Module) Check(ctx context.Context) error {
 | A list another plugin holds, read in the background and kept per key: one read at a time, an answer older than the last change is dropped, a redraw only when it differs | `plugins/internal/coalesce` `Lists` | |
 | A repeated change is done once: the ids that an object applied, kept with it for 9 days, and the short print of the fields that a client saw | `pluginsdk` `AppliedState`, `StartApplied`, `FinishApplied`, `PruneApplied`, `AppliedLife`, `Seen` | |
 | Open a page for the one who asked, and fail when no app took it | `Host.ShowPlace`, `pluginsdk.ErrNoApp`; `Host.OpenPlace` when the caller needs the answer, a target or a node | |
-| The people of a workspace in a plugin | `Host.NewPeople`: `Of` and `Find` for a render, `Read` for a decision, `Changed` for the event `people.changed`. No plugin works out from grants who sees a workspace or a board | |
+| The people of a workspace in a plugin | `Host.NewPeople`: `Of` and `Find` for a render, `Read` for a decision, `Changed` for the event `people.changed`, `Author` for the name of a person whom a record keeps with `pluginsdk.AuthorOf`. No plugin works out from grants who sees a workspace or a board | |
 | Work that a plugin does for itself, and the rights of the one who asks | `Host.Own(reason)` for a loop, a timer or a start; `pluginsdk.After(ctx)` for the rest of a handler's work; an `http.Server` gets its `BaseContext` from `Host.Own`; `pluginsdk.AsPlugin(ctx, reason)` for a result that is due by a role or a read for the plugin's own decision; `pluginsdk.May`, `pluginsdk.IsPerson`, `pluginsdk.MayOn` for the board of an object, `Subject.MayStartAgents` | |
 | Files, texts, lists | `pkg/files`, `pkg/texts`, `pkg/lists` | |
 

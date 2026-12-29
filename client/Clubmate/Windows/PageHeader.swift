@@ -195,7 +195,8 @@ struct PlusButton: View {
     }
 
     private var words: String? {
-        switch section {
+        guard session?.offersNew(target, commands: app.commands(in: session?.workspaceID)) != false else { return nil }
+        return switch section {
         case AgentsSection.id, CodeSection.id: "New session"
         case FactorySection.id: "New card"
         case "wiki": "New page"

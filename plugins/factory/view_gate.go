@@ -483,7 +483,23 @@ func (a *app) resultNodes(ctx context.Context, b Board, s Step, c Card) ([]sdui.
 	if developer, ok := lastCodeStep(b); ok {
 		title += " · " + roleTitle(b, developer)
 	}
+	if a.watches() {
+		result = withoutCheck(result)
+	}
 	return []sdui.Node{sdui.MutedText(title), result}, true
+}
+
+// withoutCheck takes the list For you to check out of a result: a person who only looks checks nothing. The node is shared by all pages, so it is copied.
+func withoutCheck(n sdui.Node) sdui.Node {
+	kept := make([]sdui.Node, 0, len(n.Children))
+	for _, c := range n.Children {
+		if len(c.Children) > 0 && c.Children[0].Props["text"] == agentsapi.CheckTitle {
+			continue
+		}
+		kept = append(kept, withoutCheck(c))
+	}
+	n.Children = kept
+	return n
 }
 
 func (a *app) summaryOf(ws string, b Board, c Card, step string) (text, by string) {

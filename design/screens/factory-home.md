@@ -13,7 +13,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 | New card (+), only when the workspace has a board | iPhone and iPad at the top. Add card closes the sheet. Back from the new card returns to the previous page, including a board open beside the iPad list |
 | New card (+ or ⌘N) opens a sheet for the board on screen. Esc closes it and leaves the same page open | Mac sidebar header |
 | Needs you, with the count in amber; no count at zero. It is always there | first row |
-| Stuck, with the count in red; only while a card is stuck. It opens Needs you at the stuck cards | Mac: under Needs you. iPhone and iPad: no row, the cards are in Needs you |
+| Stuck, with the count in red; only while a card is stuck on a board where the reader may act. It opens Needs you at the stuck cards | Mac: under Needs you. iPhone and iPad: no row, the cards are in Needs you |
 | Daily retro, with its news ("asks you", "‹n› notes"…); only while there is news | under Needs you |
 | "Boards" | section title |
 | One row for each board of this Mac, by title; it opens the Board view | under Boards |
@@ -26,6 +26,6 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 
 No badge, menu, drag or manual order on a row.
 
-On iPhone and iPad, reopen the app while New card is open. The sheet returns over the same home page or board with its own draft, including offline. Add card needs a connection. After creation the sheet stays closed.
+On iPhone and iPad the sheet New card has Cancel before its other buttons. After a start of the app the sheet stays closed, and New card opens it with the draft that was left, including offline. Add card needs a connection. After creation the sheet stays closed.
 
 A person who is not the owner sees only their boards, Needs you with their own count, New card only with a board that takes cards from them, New board only with the right to change all boards, and Daily retro only with Read code and sessions on all boards.

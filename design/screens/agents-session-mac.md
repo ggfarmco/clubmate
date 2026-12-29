@@ -65,7 +65,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | **Under the transcript** | |
 | Failure: its line, and Retry, Sign in, Hand off to a new session, Stop waiting | under the header |
 | Permission (Always allow and Always reject only with the right admin), question, connect request, land request that waits for you | card above the composer |
-| Discussion card; ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
+| Discussion card (Send to board… opens the boards in a popover for the owner, and the sheet of Backlog with their own boards for another person); ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
 | Queue: "Queued, sent when the turn ends", "Queued, not sent" with Send queued, "Queued after your answers"; each message with Remove; "After the tool call" with Send now. An uncertain delivery shows **May have been sent before the connection was lost**, **Send again** and **Remove** | above the composer |
 | Send back (aside) | above the composer |
 | Handed off: its line and Open new session (⌘↩) | in place of the composer |
@@ -83,5 +83,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | **Kept** | |
 | Draft, editor selections and uploaded attachment references of each session | saved on this device across restarts and restored on queue cancellation |
 | What is unfolded, the page Context, the place of the scroll | on the computer of the workspace, the same for all its windows |
+
+A person without the right to prompt agents sees no message field and none of its chips. A person who only lacks the team key keeps the field, and Send says "Sending a message needs the team key."
 
 With the busy composer focused, Esc leaves the turn running and shows the stop hint. Press ⌘. in that composer to stop its session. A graph run has its own Stop run confirmation.

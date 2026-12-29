@@ -23,6 +23,14 @@ func (a *app) watches() bool {
 	return a.me != nil && !a.me.has(contract.RightBoardAct)
 }
 
+// wakes says that a word of this reader may start an agent.
+func (a *app) wakes() bool {
+	return a.me == nil || a.me.by.MayStartAgents()
+}
+
+// ownerReads says that the owner reads the page: some commands take nobody else.
+func (a *app) ownerReads() bool { return a.me == nil }
+
 // forOther says that the page speaks to one who is not the person whose answer is due.
 func (a *app) forOther() bool {
 	if a.turn != nil {

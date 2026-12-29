@@ -41,7 +41,7 @@ func (a *app) ideaTree(ws, asked string) sdui.Node {
 	children := []sdui.Node{forInput(sdui.Header(nameNewCard, sdui.HeaderProps{Icon: "plus", Large: true}), "touch"), forInput(sdui.TitleText(nameNewCard), "pointer")}
 	first, ok := formBoard(asked, boards)
 	if !ok {
-		return pageKeys(pageIdea, ideaActions(), sdui.Form(pageIdea+"/form", append(children, sdui.Empty(a.noBoardText(ws)))...))
+		return pageKeys(pageIdea, ideaActions(), sdui.Form(pageIdea+"/form", append(children, sdui.Empty(a.noBoardText(ws)), ideaCancel())...))
 	}
 	children = append(children, sdui.WithLines(sdui.TextField(fieldText, "", "What should the team do?"), 6))
 	picks := len(boards) > 1 || asked != "" && first.ID != asked
@@ -64,8 +64,13 @@ func (a *app) ideaTree(ws, asked string) sdui.Node {
 	}
 	talk := sdui.WithForm(sdui.WithAction(sdui.Button(pageIdea+"/talk", "Talk to Analyst", "bubble.left"), actionTalk))
 	add := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(pageIdea+"/add", "Add card", ""), actionAdd), sdui.VariantPrimary), keySend))
-	form := sdui.WithNeedsAny(sdui.Form(pageIdea+"/form", append(children, sdui.HStack(talk, add))...), []string{fieldText})
+	form := sdui.WithNeedsAny(sdui.Form(pageIdea+"/form", append(children, sdui.HStack(ideaCancel(), talk, add))...), []string{fieldText})
 	return pageKeys(pageIdea, ideaActions(), form)
+}
+
+// ideaCancel closes the sheet on a phone. On the Mac Esc and the panel do it.
+func ideaCancel() sdui.Node {
+	return forInput(onTap(sdui.WithVariant(sdui.Button(pageIdea+"/cancel", "Cancel", ""), sdui.VariantSecondary), sdui.Action{Do: sdui.DoDismiss}), "touch")
 }
 
 func fieldIs(field, value string) sdui.Expr {

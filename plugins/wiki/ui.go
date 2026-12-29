@@ -109,6 +109,7 @@ func (w *wiki) pageData(ctx context.Context, l library, id string) (pageScreenDa
 		return pageScreenData{}, nil, pluginsdk.ErrGone
 	}
 	_, isIndex := indexFolder(row.Page.Path, projectPages(l.listed, row.Project))
+	row.Page.By = w.shown(ctx, l.ws.ID, row.Page.By)
 	d := pageScreenData{ID: id, Project: row.Project, Page: row.Page, Now: w.now(), Path: s.path(row.Page.Path), Index: isIndex}
 	d.Edit, _ = w.editors.State().FileLabel("Edit in")
 	d.Cards = w.cardsFor(ctx, l.ws.ID).OnPage(id)
@@ -138,7 +139,7 @@ func (w *wiki) pageBody(ctx context.Context, l library, s *Store, d *pageScreenD
 		return
 	}
 	pages := projectPages(l.listed, d.Project)
-	m := w.margin(ctx, s, *d, pages)
+	m := w.margin(ctx, l.ws.ID, s, *d, pages)
 	if folder, isIndex := indexFolder(page.Path, pages); isIndex {
 		m.Folder = folderEntries(s.p.Dir, folder, page.Path, pages)
 	}
@@ -152,25 +153,25 @@ func rev(b []byte) int {
 	return int(crc32.ChecksumIEEE(b) & 0x7fffffff)
 }
 
-func (w *wiki) margin(ctx context.Context, s *Store, m pageScreenData, pages []Page) marginData {
+func (w *wiki) margin(ctx context.Context, workspaceID string, s *Store, m pageScreenData, pages []Page) marginData {
 	page := m.Page
 	changes, err := s.History(ctx, page.Path, marginChanges)
 	logError("history "+page.Path, err)
 	total, err := s.Count(ctx, page.Path)
 	logError("count "+page.Path, err)
-	d := marginData{Path: m.Path, Page: page, Outline: headings(m.HTML), Cards: m.Cards, Changes: changes, Total: max(total, len(changes)), Now: w.now()}
+	d := marginData{Path: m.Path, Page: page, Outline: headings(m.HTML), Cards: m.Cards, Changes: w.shownChanges(ctx, workspaceID, changes), Total: max(total, len(changes)), Now: w.now()}
 	for _, l := range w.linkedFrom(s, pages, page.Path) {
 		d.Linked = append(d.Linked, linkedPage{Title: l.Title, Path: s.path(l.Path), Shadow: l.Shadow})
 	}
 	return d
 }
 
-func (w *wiki) historyData(ctx context.Context, s *Store, page, change string) (historyScreenData, error) {
+func (w *wiki) historyData(ctx context.Context, workspaceID string, s *Store, page, change string) (historyScreenData, error) {
 	changes, err := s.HistoryStats(ctx, page, historyLimit)
 	if err != nil {
 		return historyScreenData{}, err
 	}
-	d := historyScreenData{Changes: changes}
+	d := historyScreenData{Changes: w.shownChanges(ctx, workspaceID, changes)}
 	d.Total, err = s.Count(ctx, page)
 	logError("count "+page, err)
 	if len(changes) == 0 {
@@ -266,7 +267,7 @@ func showInFinder(ctx context.Context, _ pluginsdk.UIEvent, s *Store, page strin
 }
 
 func (w *wiki) deletePage(ctx context.Context, ev pluginsdk.UIEvent, s *Store, page string) (sdui.Result, error) {
-	if err := s.Delete(ctx, page, userName); err != nil {
+	if err := s.Delete(ctx, page, writer(ctx)); err != nil {
 		return sdui.Result{}, err
 	}
 	w.changed(ctx, ev.WorkspaceID, page)
@@ -292,7 +293,7 @@ func (w *wiki) restorePage(ctx context.Context, ev pluginsdk.UIEvent, s *Store, 
 	if i <= 0 {
 		return sdui.Result{}, errNoChange
 	}
-	if _, err := s.Restore(ctx, page, named.Change, userName, "restored the version of "+changes[i].At.Local().Format(timeLayout)); err != nil {
+	if _, err := s.Restore(ctx, page, named.Change, writer(ctx), "restored the version of "+changes[i].At.Local().Format(timeLayout)); err != nil {
 		return sdui.Result{}, err
 	}
 	w.changed(ctx, ev.WorkspaceID, page)
@@ -318,7 +319,7 @@ func (w *wiki) newPage(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, 
 		}
 		page = untitled + "-" + strconv.Itoa(i) + ".md"
 	}
-	if _, err := s.Write(ctx, WriteReq{Page: page, Content: "# Untitled\n", Summary: "created", By: userName, Worktree: c.folder}); err != nil {
+	if _, err := s.Write(ctx, WriteReq{Page: page, Content: "# Untitled\n", Summary: "created", By: c.by, Worktree: c.folder}); err != nil {
 		return sdui.Result{}, err
 	}
 	w.changed(ctx, ev.WorkspaceID, page)

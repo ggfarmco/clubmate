@@ -14,6 +14,8 @@ public final class WindowShell {
     public let drafts = ComposerDrafts()
     @ObservationIgnored private var refusedDraft: (slot: String, text: String)?
     public private(set) var sections: [SectionInfo] = []
+    /// Every section that the computer lists for this person, also those with no dock slot.
+    private var listed: Set<String> = []
     public private(set) var hostedSections: [SectionInfo] = []
     private var plugins: Set<String> = []
     public var connected: Bool { online && (restored || isAppScope) }
@@ -267,12 +269,19 @@ public final class WindowShell {
         }
     }
 
+    /// The computer lists no section whose first page the person may not see. A page of it can still be open, such as a question to them.
+    private func hasSidebar(_ section: String) -> Bool {
+        (isLocal || listed.isEmpty || listed.contains(section)) && SectionSidebar.shows(section, in: sections)
+    }
+
     func adopt(_ sections: [SectionInfo]) {
         // The cache drops its pages when the plugins of this Mac change. Those of another computer say nothing about it.
         if isLocal { launchCache?.plugins(Set(sections.map(\.plugin))) }
         let scoped = sections.filter { $0.scope == scope && (isLocal || ![CodeSection.id, TerminalsSection.id].contains($0.id)) }
         let rail = SectionHosting.rail(scoped)
         let hosted = SectionHosting.hosted(scoped)
+        let ids = Set(sections.map(\.id))
+        if listed != ids { listed = ids }
         if self.sections != rail { self.sections = rail }
         if hostedSections != hosted { hostedSections = hosted }
         plugins = Set(scoped.map(\.plugin))
@@ -287,7 +296,7 @@ public final class WindowShell {
         guard connected, !first.isEmpty else { return }
         let gone = before.subtracting(allSections.map(\.id))
         if gone.contains(screens.front) {
-            change(ScreenRules.pick(screens, plugin: first, hasTree: SectionSidebar.shows(first, in: self.sections), treeHidden: narrow || isSidebarHidden(first)), focus: false, records: false)
+            change(ScreenRules.pick(screens, plugin: first, hasTree: hasSidebar(first), treeHidden: narrow || isSidebarHidden(first)), focus: false, records: false)
         } else if gone.contains(screens.tree) {
             screens.tree = first
         }
@@ -360,7 +369,7 @@ public final class WindowShell {
     }
 
     public var sidebarSlot: String? {
-        guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return nil }
+        guard let selectedSection, hasSidebar(selectedSection) else { return nil }
         guard sidebarDrawer ? drawerOpen : !sidebarHidden else { return nil }
         return "\(selectedSection).sidebar"
     }
@@ -377,7 +386,7 @@ public final class WindowShell {
     }
 
     public var togglesSidebar: Bool {
-        guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return false }
+        guard let selectedSection, hasSidebar(selectedSection) else { return false }
         return hasSlot("\(selectedSection).sidebar")
     }
 
@@ -512,7 +521,7 @@ public final class WindowShell {
     }
 
     public func toggleSidebar() {
-        guard let selectedSection, SectionSidebar.shows(selectedSection, in: sections) else { return }
+        guard let selectedSection, hasSidebar(selectedSection) else { return }
         if narrow {
             if drawerOpen { closeDrawer() } else { drawerOpen = true }
             return
@@ -829,7 +838,7 @@ public final class WindowShell {
         screens = next.screens
         restoredAddress = next.address
         if !allSections.contains(where: { $0.id == screens.front }) { screens.front = first }
-        if !sections.contains(where: { $0.id == screens.tree }) { screens.tree = SectionSidebar.shows(screens.front, in: sections) ? screens.front : first }
+        if !sections.contains(where: { $0.id == screens.tree }) { screens.tree = hasSidebar(screens.front) ? screens.front : first }
     }
 
     /// An older build kept the address of a form as the page of its section.
@@ -874,7 +883,7 @@ public final class WindowShell {
 
     public func pick(_ plugin: String, focus moves: Bool = true, drawer: Bool = false) {
         if moved(plugin) { return }
-        let hasTree = SectionSidebar.shows(plugin, in: sections)
+        let hasTree = hasSidebar(plugin)
         change(ScreenRules.pick(screens, plugin: plugin, hasTree: hasTree, treeHidden: (narrow || isSidebarHidden(plugin)) && !(drawer && drawerOpen)), focus: moves, drawer: drawer)
     }
 
@@ -1232,14 +1241,14 @@ public final class WindowShell {
     }
 
     public func walk(_ delta: Int, side: SidebarSide = .left) {
-        let sidebar = SectionSidebar.shows(screens.tree, in: sections)
+        let sidebar = hasSidebar(screens.tree)
         guard let target = ScreenRules.step(place, by: delta, sidebar: sidebar, column: columnSlot != nil, side: side) else { return }
         drawerOpen = false
         focus(target)
     }
 
     public func focusSidebar() {
-        guard let section = selectedSection, SectionSidebar.shows(section, in: sections) else { return }
+        guard let section = selectedSection, hasSidebar(section) else { return }
         if sidebarDrawer { drawerOpen = true }
         screens.place = .sidebar
         focusPlace()
@@ -1316,7 +1325,7 @@ public final class WindowShell {
 
     private func bringing(_ target: SectionTarget, chat: Bool) -> Screens? {
         if let activity = Self.activity(ofSlot: target.slot) { return ScreenRules.show(screens, activity: activity) }
-        let hasTree = SectionSidebar.shows(target.section, in: sections)
+        let hasTree = hasSidebar(target.section)
         let picked = ScreenRules.pick(screens, plugin: target.section, hasTree: hasTree, treeHidden: false)
         if target.slot.hasPrefix("\(target.section).sidebar") { return ScreenRules.focus(picked, .sidebar) }
         return ScreenRules.focus(picked, chat || target.slot == AgentsSection.asideSlot ? .column : .main)

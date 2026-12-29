@@ -195,7 +195,7 @@
                   },
                   "claimedBy": {
                     "type": "string",
-                    "description": "Owner while in_progress."
+                    "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
                   },
                   "claimedAt": {
                     "type": "string",
@@ -215,7 +215,7 @@
                   },
                   "createdBy": {
                     "type": "string",
-                    "description": "user, an agent session id or agent."
+                    "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
                   },
                   "createdAt": {
                     "type": "string",
@@ -414,7 +414,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "claimedAt": {
               "type": "string",
@@ -434,7 +434,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",
@@ -666,7 +666,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "claimedAt": {
               "type": "string",
@@ -686,7 +686,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",
@@ -935,7 +935,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "claimedAt": {
               "type": "string",
@@ -955,7 +955,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",
@@ -1468,7 +1468,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "next": {
               "type": "string",
@@ -1492,7 +1492,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",
@@ -1650,7 +1650,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "claimedAt": {
               "type": "string",
@@ -1670,7 +1670,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",
@@ -1828,7 +1828,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "claimedAt": {
               "type": "string",
@@ -1848,7 +1848,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",
@@ -2007,7 +2007,7 @@
             },
             "claimedBy": {
               "type": "string",
-              "description": "Owner while in_progress."
+              "description": "Owner while in_progress: an agent session id, user (the owner of the computer), person:<id> (another person) or the name that was claimed with."
             },
             "claimedAt": {
               "type": "string",
@@ -2027,7 +2027,7 @@
             },
             "createdBy": {
               "type": "string",
-              "description": "user, an agent session id or agent."
+              "description": "user (the owner of the computer), person:<id> (another person), an agent session id or agent."
             },
             "createdAt": {
               "type": "string",

@@ -495,7 +495,7 @@ func mayCommand(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	case !ok:
 		return pluginsdk.ErrBoardRight
 	case cmd.ID == cmdid.FactoryThreadAsk:
-		return mayWake(ctx, "Asking an agent")
+		return mayWake(ctx, asksAgent)
 	case cmd.ID == cmdid.FactoryReviewOpen:
 		return errOwnerOpensHere
 	case cmd.ID == cmdid.FactoryBroken:

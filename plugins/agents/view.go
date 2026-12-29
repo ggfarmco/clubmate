@@ -813,9 +813,15 @@ func composer(sc screen) sdui.Node {
 	askComposerProps(&props, sc.View.AskComposer)
 	if sc.Live != nil {
 		props.Draft = nil
-		return sdui.GiveBack(sdui.Composer(sc.Composer, props), returnedFields(rec, ""))
+		return sdui.GiveBack(forPrompter(sdui.Composer(sc.Composer, props)), returnedFields(rec, ""))
 	}
-	return sdui.Composer(sc.Composer, props)
+	return forPrompter(sdui.Composer(sc.Composer, props))
+}
+
+// forPrompter leaves the node out for a person who only reads sessions. The screen is drawn once for all, so the core takes it out. Without the team key it stays, and the press says why.
+func forPrompter(n sdui.Node) sdui.Node {
+	n.Right = contract.RightAgentPrompt
+	return n
 }
 
 func stopsAtField(sc screen) bool {

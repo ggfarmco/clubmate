@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"path"
 	"path/filepath"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/docext"
+	"clubmate/pkg/pluginsdk"
 )
 
 const (
@@ -129,6 +132,29 @@ func cleanSources(worktree string, sources []string) []string {
 		out = append(out, c)
 	}
 	return out
+}
+
+// writer is what a page keeps as its author when a person wrote it.
+func writer(ctx context.Context) string {
+	return cmp.Or(pluginsdk.AuthorOf(ctx), userName)
+}
+
+// shown names the author of a page or a change for the one who asks. An agent and Clubmate keep their own words.
+func (w *wiki) shown(ctx context.Context, workspaceID, by string) string {
+	switch {
+	case by == userName:
+		return w.people.Author(ctx, workspaceID, "")
+	case pluginsdk.IsAuthor(by):
+		return w.people.Author(ctx, workspaceID, by)
+	}
+	return by
+}
+
+func (w *wiki) shownChanges(ctx context.Context, workspaceID string, changes []Change) []Change {
+	for i := range changes {
+		changes[i].By = w.shown(ctx, workspaceID, changes[i].By)
+	}
+	return changes
 }
 
 func authorName(by string) string {

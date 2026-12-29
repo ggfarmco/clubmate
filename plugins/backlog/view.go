@@ -56,7 +56,7 @@ const (
 	whereNew         = "worktree"
 	agentClaude      = "claude"
 	runRef           = "run:"
-	youActor         = "you"
+	personIcon       = "person"
 	ownerMark        = "|"
 	graphIcon        = "point.3.connected.trianglepath.dotted"
 	dayLayout        = "Jan 2 15:04"
@@ -110,8 +110,6 @@ type owner struct {
 
 func ownerLabel(owner, title string, stale bool) string {
 	switch {
-	case owner == userOwner:
-		return "you"
 	case strings.HasPrefix(owner, sessionPfx):
 		label := cmp.Or(title, owner)
 		if stale {
@@ -171,8 +169,8 @@ func when(at time.Time) string {
 
 func laneActor(m OwnerMove, owners map[string]owner) sdui.LaneActor {
 	switch {
-	case m.Owner == userOwner:
-		return sdui.LaneActor{ID: youActor, Label: "you", Icon: "person"}
+	case heldByPerson(m.Owner):
+		return sdui.LaneActor{ID: m.Owner, Label: labelOf(owners, m.Owner), Icon: personIcon}
 	case m.Run != "":
 		return sdui.LaneActor{ID: runRef + m.Run, Label: cmp.Or(m.RunTitle, "graph") + " · run", Icon: graphIcon}
 	case strings.HasPrefix(m.Owner, sessionPfx):
@@ -236,7 +234,7 @@ func ownerLanes(t *Task, owners map[string]owner) sdui.Node {
 			continue
 		}
 		mv := sdui.LaneMove{Actor: a.ID, Cause: len(moves) - 1, Label: moveLabels[m.Why], Tooltip: a.Label + " · " + moveWords(m) + when(m.At), User: m.Why == whyStarted || m.Why == whyTakenBack || m.Why == whySent || m.Why == whyReturned}
-		if a.ID != youActor && a.Icon != "terminal" {
+		if !heldByPerson(a.ID) && a.Icon != "terminal" {
 			mv.Ref = a.ID
 		}
 		if m.failed() && len(moves) > 0 {
@@ -387,7 +385,7 @@ func primary(t *Task, cur owner) *primaryView {
 		return start
 	case t.Status != statusInProgress:
 		return nil
-	case t.ClaimedBy == userOwner:
+	case heldByPerson(t.ClaimedBy):
 		return start
 	case cur.session && !cur.stale:
 		return &primaryView{Action: actReveal, Label: "Open " + texts.Clip(cmp.Or(cur.runTitle, cur.label), maxOpenName), Session: t.ClaimedBy, Run: cur.run}

@@ -47,4 +47,6 @@ On Mac, each unsent comment and note has its own draft in the document. Comments
 
 On Mac, Back in the header (click, ⌘[ or ⌥Q) saves the focused field before returning to the previous page, including offline. On Mac, Send answers first saves the pending answers shown in the document. If an edit fails, the draft stays on this device and the agent receives no final answer. This also applies to a document opened from a card or Needs you.
 
+Change answers, Ask again and Answer here are not there for a person without the right to prompt agents. A person who only lacks the team key keeps them, and a press names the key.
+
 After reconnect, selecting None of these in a multi-select question replaces the offline Other answer for that question once the server accepts the selection. A regular multi-select option keeps Other. A refused selection or a late reply cannot erase a newer edit.

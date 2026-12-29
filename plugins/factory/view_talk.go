@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -38,6 +39,9 @@ const (
 
 	wordsNextGets = "The next step gets it. Use @ to ask an agent now."
 	wordsOnlyAt   = "Use @ to ask an agent."
+
+	wordsNextNoKey = "The next step gets it. "
+	wordsAtPerson  = "Use @ to ask a person. "
 )
 
 var errNoPlace = errors.New("choose the step to send the card back to")
@@ -54,6 +58,9 @@ func (a *app) returnList(ws, id string, b Board, c Card, step string) agentsapi.
 
 func (a *app) askOf(ws string, b Board, c Card, r Request) agentsapi.DecisionAsk {
 	at, _ := stepOf(b, c.Step)
+	if !a.wakes() {
+		return agentsapi.DecisionAsk{Line: contract.TeamKeyRefusal(asksAgent) + " #" + cardNo(c) + " stays at " + titleOf(at) + "."}
+	}
 	stays := " #" + cardNo(c) + " stays at " + titleOf(at) + "."
 	if to, ok := a.senderOf(ws, c, r); ok {
 		name := a.whoName(ws, to.agent)
@@ -196,6 +203,15 @@ func (a *app) gateTalk(ws, id string, b Board, c Card, r Request, mac bool) (sdu
 	}), true
 }
 
+// postNoKey is the note under the message field of a person who may not start an agent: it promises them none.
+func (a *app) postNoKey(b Board, c Card) string {
+	note := contract.TeamKeyRefusal(asksAgent)
+	if _, more := mainNext(b, c.Step); more {
+		note = wordsNextNoKey + note
+	}
+	return note
+}
+
 type postLines struct {
 	app    *app
 	ws     string
@@ -279,6 +295,9 @@ func (t deliveryText) under(row sdui.Item) sdui.Item {
 }
 
 func (a *app) postHolder(ws string, b Board, c Card) string {
+	if !a.wakes() && !closed(c.State) {
+		return a.postNoKey(b, c)
+	}
 	if r, ok := a.userGate(ws, c); ok {
 		if ask := a.askOf(ws, b, c, r); len(ask.Pick) == 0 {
 			return ask.Line

@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	userOwner     = "user"
+	userOwner     = backlogapi.UserOwner
 	agentOwner    = "agent"
 	sessionPfx    = agentsapi.IDPrefix + "_"
 	remotePlugin  = "remote"
@@ -49,7 +49,7 @@ var (
 	errNotClaimed     = errors.New("task is not in progress")
 	errForeignStatus  = errors.New("task is claimed by someone else; you may change only its title, description, priority, tags, links, attachments and note")
 	errAddStatus      = errors.New("status must be idea, todo or not_now")
-	errReservedOwner  = errors.New("owner user, agent and agt_… are reserved; pass a name unique to you")
+	errReservedOwner  = errors.New("owner user, agent, agt_… and person:… are reserved; pass a name unique to you")
 	errStartOption    = errors.New("invalid_params")
 	errCloseViaClose  = errors.New("status wont_do is set by backlog.close with a reason")
 	errNoReason       = errors.New("reason must not be empty")
@@ -62,7 +62,7 @@ type actor struct {
 	Session string
 }
 
-func actorOf(cmd pluginsdk.CommandRun, ownerArg string) (actor, error) {
+func actorOf(ctx context.Context, cmd pluginsdk.CommandRun, ownerArg string) (actor, error) {
 	switch {
 	case cmd.Caller != "":
 		a := actor{Owner: cmd.Caller, Agent: true}
@@ -74,22 +74,22 @@ func actorOf(cmd pluginsdk.CommandRun, ownerArg string) (actor, error) {
 		if ownerArg == "" {
 			return actor{}, errNeedOwner
 		}
-		if ownerArg == userOwner || ownerArg == agentOwner || strings.HasPrefix(ownerArg, sessionPfx) {
+		if heldByPerson(ownerArg) || ownerArg == agentOwner || strings.HasPrefix(ownerArg, sessionPfx) {
 			return actor{}, errReservedOwner
 		}
 		return actor{Owner: ownerArg, Agent: true}, nil
 	}
-	return actor{Owner: userOwner}, nil
+	return actor{Owner: personOf(ctx)}, nil
 }
 
-func creatorOf(cmd pluginsdk.CommandRun) (string, bool) {
+func creatorOf(ctx context.Context, cmd pluginsdk.CommandRun) (string, bool) {
 	switch {
 	case cmd.Caller != "":
 		return cmd.Caller, true
 	case cmd.Agent:
 		return agentOwner, true
 	}
-	return userOwner, false
+	return personOf(ctx), false
 }
 
 type linkView struct {
@@ -331,10 +331,10 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	for _, c := range refs.OnTask(t.ID) {
 		out.Cards = append(out.Cards, cardView{CardRef: c, Detail: c.Under()})
 	}
-	if _, agent := creatorOf(cmd); agent {
+	if _, agent := creatorOf(ctx, cmd); agent {
 		return out, nil
 	}
-	owners := b.ownerLabels(&t, b.roster(ctx, cmd.WorkspaceID))
+	owners := b.ownerLabels(ctx, cmd.WorkspaceID, &t, b.roster(ctx, cmd.WorkspaceID))
 	out.Primary = storePrimary(&t, owners[t.ClaimedBy])
 	top := topOf(&t, owners, see.places, linked)
 	if out.Primary != nil && out.Primary.Action == actStart {
@@ -438,7 +438,7 @@ func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 }
 
 func (b *backlog) addCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
-	createdBy, isAgent := creatorOf(cmd)
+	createdBy, isAgent := creatorOf(ctx, cmd)
 	title, err := cleanTitle(deref(args.Title))
 	if err != nil {
 		return nil, err
@@ -479,7 +479,7 @@ func (b *backlog) addCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 }
 
 func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
-	self, isAgent := creatorOf(cmd)
+	self, isAgent := creatorOf(ctx, cmd)
 	e := args.edit(args.writes()...)
 	if args.form {
 		e.writes = nil
@@ -543,7 +543,7 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errForeignStatus
 		}
 		if t.Status == statusInProgress {
-			releaseClaim(t, whyReleased)
+			releaseClaim(ctx, t, whyReleased)
 		}
 		t.Status = status
 		return nil
@@ -558,7 +558,7 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 }
 
 func (b *backlog) claimCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
-	who, err := actorOf(cmd, args.Owner)
+	who, err := actorOf(ctx, cmd, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -604,8 +604,8 @@ func (b *backlog) claim(ctx context.Context, workspaceID string, id int, e edit,
 			if t.ClaimedBy == mv.Owner {
 				return nil
 			}
-			if !(mv.Why == whyStarted && t.ClaimedBy == userOwner) && !gone(t.ClaimedBy) {
-				return fmt.Errorf("task #%d is in progress by %s; pick another task", t.ID, t.ClaimedBy)
+			if !(mv.Why == whyStarted && heldByPerson(t.ClaimedBy)) && !gone(t.ClaimedBy) {
+				return fmt.Errorf("task #%d is in progress by %s; pick another task", t.ID, holderWords(t.ClaimedBy))
 			}
 		default:
 			return fmt.Errorf("task #%d is %s and cannot be claimed; pick another task", t.ID, t.Status)
@@ -640,20 +640,20 @@ func (b *backlog) ownerMove(ctx context.Context, workspaceID, owner, why string)
 func (b *backlog) takeBack(ctx context.Context, workspaceID string, args commandArgs) (taskReply, error) {
 	t, cursor, err := b.change(ctx, workspaceID, args.ID, args.edit(stateFields...), kindClaimed, "", func(t *Task) error {
 		if t.Board != nil {
-			t.leaveBoard(t.home(), whyReturned)
+			t.leaveBoard(ctx, t.home(), whyReturned)
 			return nil
 		}
 		if t.Discussion != nil {
 			t.Discussion = nil
 			return nil
 		}
-		if t.Status != statusInProgress || t.ClaimedBy == userOwner {
+		if t.Status != statusInProgress || heldByPerson(t.ClaimedBy) {
 			return fmt.Errorf("task #%d is not owned by someone else", t.ID)
 		}
 		t.LastClaimedBy = t.ClaimedBy
-		t.ClaimedBy = userOwner
+		t.ClaimedBy = personOf(ctx)
 		t.ClaimedAt = time.Now().UTC()
-		t.move(OwnerMove{Owner: userOwner, Why: whyTakenBack})
+		t.move(OwnerMove{Owner: t.ClaimedBy, Why: whyTakenBack})
 		return nil
 	})
 	if failed(err) {
@@ -672,7 +672,7 @@ func startable(ctx context.Context, t *Task, gone func(string) bool) error {
 	switch {
 	case t.Status == statusIdea || t.Status == statusTodo:
 		return nil
-	case t.Status == statusInProgress && (t.ClaimedBy == userOwner || gone(t.ClaimedBy)):
+	case t.Status == statusInProgress && (heldByPerson(t.ClaimedBy) || gone(t.ClaimedBy)):
 		return nil
 	}
 	return fmt.Errorf("task #%d is %s and cannot get an agent", t.ID, t.Status)
@@ -697,7 +697,7 @@ func (b *backlog) sessionStopped(ctx context.Context, workspaceID, session strin
 				return nil
 			}
 			status, failure := cmp.Or(t.ClaimedFrom, statusIdea), claimFailure(*t)
-			releaseClaim(t, whyStopped)
+			releaseClaim(ctx, t, whyStopped)
 			if last := &t.Owners[len(t.Owners)-1]; last.Why == whyStopped {
 				last.Failure = failure
 			}
@@ -749,7 +749,7 @@ func (b *backlog) mayFinish(ctx context.Context, workspaceID string, who actor, 
 }
 
 func (b *backlog) releaseCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
-	who, err := actorOf(cmd, args.Owner)
+	who, err := actorOf(ctx, cmd, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -774,10 +774,10 @@ func (b *backlog) releaseCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 			return fmt.Errorf("task #%d is %s: %w", t.ID, t.Status, errNotClaimed)
 		}
 		if !b.mayFinish(ctx, cmd.WorkspaceID, who, t) {
-			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, t.ClaimedBy, errNotHolder)
+			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, holderWords(t.ClaimedBy), errNotHolder)
 		}
 		status := t.home()
-		releaseClaim(t, whyReleased)
+		releaseClaim(ctx, t, whyReleased)
 		t.Status = status
 		if args.Note != nil {
 			t.Note = *args.Note
@@ -791,7 +791,7 @@ func (b *backlog) releaseCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 }
 
 func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
-	who, err := actorOf(cmd, args.Owner)
+	who, err := actorOf(ctx, cmd, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -800,10 +800,10 @@ func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 			return err
 		}
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
-			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, t.ClaimedBy, errNotHolder)
+			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, holderWords(t.ClaimedBy), errNotHolder)
 		}
 		if t.Status == statusInProgress {
-			releaseClaim(t, whyDone)
+			releaseClaim(ctx, t, whyDone)
 		}
 		t.Status = statusDone
 		if args.Note != nil {
@@ -818,7 +818,7 @@ func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 }
 
 func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
-	who, err := actorOf(cmd, args.Owner)
+	who, err := actorOf(ctx, cmd, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -837,10 +837,10 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 			return fmt.Errorf("task #%d is done: %w", t.ID, errCloseDone)
 		}
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
-			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, t.ClaimedBy, errNotHolder)
+			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, holderWords(t.ClaimedBy), errNotHolder)
 		}
 		if t.Status == statusInProgress {
-			releaseClaim(t, whyWontDo)
+			releaseClaim(ctx, t, whyWontDo)
 		}
 		t.Status = statusWontDo
 		t.Note = withReason(t.Note, reason)
@@ -859,13 +859,13 @@ func withReason(note, reason string) string {
 	return withLine(note, wontDoPrefix+reason)
 }
 
-func releaseClaim(t *Task, why string) {
+func releaseClaim(ctx context.Context, t *Task, why string) {
 	t.LastClaimedBy = t.ClaimedBy
 	t.ClaimedBy = ""
 	t.ClaimedAt = time.Time{}
 	t.ClaimedFrom = ""
 	t.Board = nil
-	t.move(OwnerMove{Owner: userOwner, Why: why})
+	t.move(OwnerMove{Owner: personOf(ctx), Why: why})
 }
 
 func applyLists(t *Task, args commandArgs) error {

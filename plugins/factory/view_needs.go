@@ -29,7 +29,7 @@ func (a *app) needsView(ctx context.Context, ws, id string, mac bool) sdui.Node 
 	needs := a.needList(ws)
 	title, icon, n := nameNeeds, iconNeeds, len(needs)
 	if id == pageStuck {
-		title, icon, n = wordStuck, iconStuck, len(a.stuckCards(ws))
+		title, icon, n = wordStuck, iconStuck, len(a.stuckForMe(ws))
 	}
 	header := sdui.Header(title, sdui.HeaderProps{Icon: icon, Meta: a.countLine(ws, n), Large: true})
 	return pageKeys(id, needsActions(a.pickedAskDoc(ws, id, mac)), sdui.VStack(header, a.needsBody(ctx, ws, id, needs, mac)))
@@ -134,7 +134,7 @@ func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
 
 func (a *app) stuckRows(ws string, mac bool) []sdui.Item {
 	var rows []sdui.Item
-	for _, s := range a.stuckCards(ws) {
+	for _, s := range a.stuckForMe(ws) {
 		target := a.cardTarget(ws, s.Card.ID)
 		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: pageActivity(target)}
 		row.Detail = joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))
@@ -248,7 +248,7 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 	if n, ok := a.answeredPreview(ws, target); ok {
 		return n
 	}
-	for _, s := range a.stuckCards(ws) {
+	for _, s := range a.stuckForMe(ws) {
 		if a.cardTarget(ws, s.Card.ID) == target {
 			return a.stuckPreview(ws, s, target)
 		}

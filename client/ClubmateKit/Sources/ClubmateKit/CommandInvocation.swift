@@ -18,6 +18,13 @@ public struct CommandInvocation: Sendable, Equatable {
         return new(section: section, commands: commands)
     }
 
+    /// The computer lists only the commands that the person has a right for. An empty list has not arrived yet.
+    public static func offersNew(_ target: ShellNew, commands: [Command]) -> Bool {
+        let section = if case .plugin(let plugin) = target { plugin } else { AgentsSection.id }
+        let id = [FactorySection.id: "factory.idea", "wiki": "wiki.write"][section] ?? "\(section).new"
+        return commands.isEmpty || commands.contains { $0.id == id }
+    }
+
     public static func close(section: String?, main: SDUINode?, commands: [Command]) -> CommandInvocation? {
         guard let session = main?.surfaceSessionID, let id = resolve("close", section: section, commands: commands) else { return nil }
         return CommandInvocation(id: id, args: .object(["sessionId": .string(session)]))

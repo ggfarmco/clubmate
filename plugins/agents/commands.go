@@ -714,10 +714,12 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	// Strip the old client draft after computing the common delta.
 	visible := func(rows []sessionInfo) []sessionInfo {
 		rows = onlyCard(onlySession(visibleInfos(cmd, rows), args.Session), args.Card)
-		if !composerOwner(cmd.By, cmd.IsOwner()) {
-			for i := range rows {
+		mine := composerOwner(cmd.By, cmd.IsOwner())
+		for i := range rows {
+			if !mine {
 				rows[i].ComposerDraft = nil
 			}
+			rows[i].Discussion = discussionFor(ctx, rows[i].Discussion)
 		}
 		return rows
 	}

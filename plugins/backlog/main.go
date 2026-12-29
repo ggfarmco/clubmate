@@ -34,6 +34,7 @@ type backlog struct {
 	store   *store
 	live    liveness
 	h       *pluginsdk.Host
+	people  *pluginsdk.People
 	mu      sync.Mutex
 	spaces  map[string]bool
 	renders coalesce.Keyed
@@ -63,13 +64,14 @@ func main() {
 func (b *backlog) init(ctx context.Context, h *pluginsdk.Host) error {
 	b.h, b.cards.Host = h, h
 	b.store.h = h
+	b.people = h.NewPeople(b.redraw)
 	b.live = &sessions{h: h}
 	b.addRoutes(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
 	}
-	for _, topic := range []string{"workspace.*", "agents.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged, wikiapi.TopicChanged, wikiapi.TopicReady} {
+	for _, topic := range []string{contract.TopicPeopleChanged, "workspace.*", "agents.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged, wikiapi.TopicChanged, wikiapi.TopicReady} {
 		if _, err = h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -81,6 +83,10 @@ func (b *backlog) init(ctx context.Context, h *pluginsdk.Host) error {
 func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	if strings.HasPrefix(ev.Topic, "agents.") {
 		b.agentsEvent(ctx, ev)
+		return
+	}
+	if ev.Topic == contract.TopicPeopleChanged {
+		logError(ev.Topic, b.people.Changed(ev))
 		return
 	}
 	b.cardsEvent(ctx, ev)

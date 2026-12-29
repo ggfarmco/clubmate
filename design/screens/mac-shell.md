@@ -73,7 +73,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 |---|---|
 | Section title | sidebar, top |
 | Bell with the count (⇧⌘I) | sidebar, top |
-| + with the words "New session" (Agents, Neovim), "New card", "New task", "New page", "New terminal"; other sections have no + (⌘N) | sidebar, top |
+| + with the words "New session" (Agents, Neovim), "New card", "New task", "New page", "New terminal"; other sections have no + (⌘N). In a workspace of another computer + is not there when the person has no right to add, and ⌘N says "Your access here does not include this. Ask an owner of the workspace." | sidebar, top |
+| No sidebar when the person may not see the list of the section, for example beside a question to an Observer who does not see sessions | column |
 | Right click on + in Agents: "New session in…" (⌃⌘N) | menu |
 | Hide button "Hide the sidebar" / "Show the sidebar" (⌃⌘S); each section remembers its own choice | sidebar, top |
 | The list of the plugin; its order does not change while the pointer is over it | sidebar |

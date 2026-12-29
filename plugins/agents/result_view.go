@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/transcript"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -42,7 +43,7 @@ const (
 
 	showTranscript = "Show transcript"
 	hideTranscript = "Hide transcript"
-	checkTitle     = "For you to check"
+	checkTitle     = agentsapi.CheckTitle
 	notDoneTitle   = "Not done"
 	namedNothing   = "The agent named nothing"
 	quoteTitle     = "From the agent’s last message"

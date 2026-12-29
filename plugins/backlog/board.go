@@ -167,7 +167,7 @@ func (b *backlog) applySync(ctx context.Context, ws string, args backlogapi.Sync
 			if t.Board == nil || t.Board.Card != lost {
 				return errUnchanged
 			}
-			t.leaveBoard(t.home(), whyStopped)
+			t.leaveBoard(ctx, t.home(), whyStopped)
 			return nil
 		})
 		if errors.Is(err, errUnchanged) {
@@ -196,7 +196,7 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 		case !cardChanges(*t, c):
 			return errUnchanged
 		case mine && c.Ended != "":
-			kind = settle(t, c)
+			kind = settle(ctx, t, c)
 		case mine:
 			next := boardCardOf(c, t.Board.At)
 			t.Board = &next
@@ -235,14 +235,14 @@ func cardChanges(t Task, c backlogapi.Card) bool {
 	return t.Board == nil && !closed(t.Status)
 }
 
-func settle(t *Task, c backlogapi.Card) string {
+func settle(ctx context.Context, t *Task, c backlogapi.Card) string {
 	switch c.Ended {
 	case backlogapi.WhyDone:
 		line := fmt.Sprintf("Done on board %s as #%d", c.Title, c.Number)
 		if c.Commit != "" {
 			line += ", " + c.Commit
 		}
-		t.leaveBoard(statusDone, whyDone)
+		t.leaveBoard(ctx, statusDone, whyDone)
 		t.Note = withLine(t.Note, line)
 		return kindDone
 	case backlogapi.WhyWontDo:
@@ -250,11 +250,11 @@ func settle(t *Task, c backlogapi.Card) string {
 		if reason == "" {
 			reason = fmt.Sprintf("Won't do on board %s as #%d", c.Title, c.Number)
 		}
-		t.leaveBoard(statusWontDo, whyWontDo)
+		t.leaveBoard(ctx, statusWontDo, whyWontDo)
 		t.Note = withReason(t.Note, reason)
 		return kindClosed
 	}
-	t.leaveBoard(t.home(), whyReturned)
+	t.leaveBoard(ctx, t.home(), whyReturned)
 	return kindReleased
 }
 
@@ -265,10 +265,10 @@ func placeable(ctx context.Context, t *Task, gone func(string) bool) error {
 	switch {
 	case t.Status == statusIdea || t.Status == statusTodo || t.Status == statusNotNow:
 		return nil
-	case t.Status == statusInProgress && (t.ClaimedBy == userOwner || gone(t.ClaimedBy)):
+	case t.Status == statusInProgress && (heldByPerson(t.ClaimedBy) || gone(t.ClaimedBy)):
 		return nil
 	case t.Status == statusInProgress:
-		return fmt.Errorf("task #%d is in progress by %s: take it back first", t.ID, t.ClaimedBy)
+		return fmt.Errorf("task #%d is in progress by %s: take it back first", t.ID, holderWords(t.ClaimedBy))
 	}
 	return fmt.Errorf("task #%d is %s and cannot go to a board", t.ID, t.Status)
 }
@@ -332,7 +332,7 @@ func (b *backlog) returnCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if t.Board == nil {
 			return fmt.Errorf("task #%d: %w", t.ID, errNotOnBoard)
 		}
-		t.leaveBoard(t.home(), whyReturned)
+		t.leaveBoard(ctx, t.home(), whyReturned)
 		return nil
 	})
 	if failed(err) {
@@ -417,8 +417,8 @@ func (b *backlog) endCard(ctx context.Context, ws string, end backlogapi.End) {
 	logError("end card "+end.Card, b.h.RunCommand(ctx, cmdid.FactoryCardEnd, ws, end, nil))
 }
 
-func (t *Task) leaveBoard(status, why string) {
-	releaseClaim(t, why)
+func (t *Task) leaveBoard(ctx context.Context, status, why string) {
+	releaseClaim(ctx, t, why)
 	t.Status = status
 }
 

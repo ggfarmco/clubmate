@@ -27,9 +27,14 @@ type askPeople struct {
 
 func startPeople(t *testing.T, dirs ...string) *askPeople {
 	t.Helper()
-	p := &askPeople{}
 	script := waitingScript()
 	script["modes"] = map[string]any{"currentModeId": "default", "availableModes": []map[string]any{{"id": "default", "name": "Manual"}, {"id": "bypassPermissions", "name": "Bypass"}}}
+	return startPeopleOn(t, script, dirs...)
+}
+
+func startPeopleOn(t *testing.T, script map[string]any, dirs ...string) *askPeople {
+	t.Helper()
+	p := &askPeople{}
 	f := startSeeded(t, nil, script, func(h *testutil.PluginHarness) {
 		h.Child = func(int) bool { return p.guests.Load() }
 		for id, person := range map[string]contract.Person{"prs_v": {Name: "Vasya", Handle: "vasya", About: "shipping and refunds"}, "prs_k": {Name: "Kolya", Handle: "kolya"}} {

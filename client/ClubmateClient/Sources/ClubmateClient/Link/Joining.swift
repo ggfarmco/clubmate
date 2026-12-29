@@ -19,9 +19,9 @@ public struct JoinRefusal: Error, Codable, Equatable, Sendable {
 public struct JoinOffer: Equatable, Sendable {
     public struct Part: Equatable, Sendable, Identifiable {
         public let title: String
-        /// What the person can do there, as the end of "You can".
-        public let can: String
-        public var id: String { title + can }
+        /// What the person can do there, in a sentence.
+        public let words: String
+        public var id: String { title + words }
     }
 
     public let link: PairingLink
@@ -263,10 +263,10 @@ extension Joining {
         let boardTitles: [String: String]?
 
         func offer(_ link: PairingLink) -> JoinOffer {
-            var parts = [JoinOffer.Part(title: "Across \(workspace)", can: AccessWords.can(rights ?? []))]
-            let named = (boards.of ?? [:]).map { JoinOffer.Part(title: boardTitles?[$0].map { "\($0) board" } ?? "A board", can: AccessWords.can($1)) }
-            parts += named.sorted { ($0.title, $0.can) < ($1.title, $1.can) }
-            if let all = boards.all, !all.isEmpty { parts.append(.init(title: named.isEmpty ? "All boards" : "All other boards", can: AccessWords.can(all))) }
+            var parts = [JoinOffer.Part(title: "Across \(workspace)", words: AccessWords.sentence(rights ?? []))]
+            let named = (boards.of ?? [:]).map { JoinOffer.Part(title: boardTitles?[$0].map { "\($0) board" } ?? "A board", words: AccessWords.sentence($1)) }
+            parts += named.sorted { ($0.title, $0.words) < ($1.title, $1.words) }
+            if let all = boards.all, !all.isEmpty { parts.append(.init(title: named.isEmpty ? "All boards" : "All other boards", words: AccessWords.sentence(all))) }
             return JoinOffer(link: link, computer: computer.name, from: from, workspace: workspace, access: AccessWords.preset(preset), parts: parts, preset: preset)
         }
     }
@@ -283,10 +283,12 @@ enum AccessWords {
         ("board.watch", "view cards"), ("board.act", "reply and make decisions"), ("board.build", "edit the workflow"),
     ]
 
-    static func can(_ rights: [String]) -> String {
+    /// With no right there the words are those of the page People.
+    static func sentence(_ rights: [String]) -> String {
         let known = words.filter { rights.contains($0.0) }.map(\.1)
-        if known.count == 2, known[1].contains(" and ") { return known.joined(separator: ", and ") }
-        return known.isEmpty ? "see who is here" : known.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        guard !known.isEmpty else { return "No access" }
+        let list = known.count == 2 && known[1].contains(" and ") ? known.joined(separator: ", and ") : known.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return "You can \(list)."
     }
 
     static func preset(_ name: String) -> String {

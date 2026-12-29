@@ -8,7 +8,10 @@ import (
 	"clubmate/pkg/pluginsdk"
 )
 
-const wakesAgent = "Starting an agent"
+const (
+	wakesAgent = "Starting an agent"
+	asksAgent  = "Asking an agent"
+)
 
 var (
 	errNeedsMerge     = errors.New("You need Merge changes to decide here.")

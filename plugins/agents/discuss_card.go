@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -20,6 +21,8 @@ const (
 	actDiscussWay   = "discussWay"
 	actDiscussBoard = "discussBoard"
 	actDiscussTask  = "discussTask"
+
+	routeBacklogAsk = "backlog.ask"
 
 	discussNode    = "discuss"
 	discussUpdated = "#%d is updated"
@@ -36,6 +39,7 @@ var (
 	discussNext = map[string]string{backlogapi.WayWorkHere: cmdid.BacklogWorkHere, backlogapi.WaySend: cmdid.BacklogSend, backlogapi.WayKeep: cmdid.BacklogKeep}
 
 	errDiscussOver = errors.New("the discussion is over: open the task in Backlog")
+	errNoBoard     = errors.New("you have no right to send a task to a board here")
 )
 
 func discussCard(sc screen, held bool) (sdui.Node, bool) {
@@ -74,6 +78,32 @@ func discussDock(sid string, body sdui.Node) sdui.Node {
 	return sdui.WithDock(sdui.Form(sid+"/"+discussNode, body))
 }
 
+// mayTakeTask reports whether the one who asks may send a task to this board.
+func mayTakeTask(ctx context.Context, b backlogapi.Board) bool {
+	return pluginsdk.MayOn(ctx, b.ID, contract.RightBoardAct)
+}
+
+// discussionFor keeps the boards where the one who asks may send the task. The record holds them all.
+func discussionFor(ctx context.Context, d *agentsapi.Discussion) *agentsapi.Discussion {
+	if d == nil {
+		return nil
+	}
+	own := *d
+	own.Ways = nil
+	for _, w := range d.Ways {
+		if w.Send != nil {
+			send := *w.Send
+			send.Boards = slices.DeleteFunc(slices.Clone(send.Boards), func(b backlogapi.Board) bool { return !mayTakeTask(ctx, b) })
+			if len(send.Boards) == 0 {
+				continue
+			}
+			w.Send = &send
+		}
+		own.Ways = append(own.Ways, w)
+	}
+	return &own
+}
+
 func discussButton(id string, w backlogapi.Way, task, place int, board string) sdui.Node {
 	variant := sdui.VariantSecondary
 	switch {
@@ -88,10 +118,14 @@ func discussButton(id string, w backlogapi.Way, task, place int, board string) s
 	if w.Send == nil || len(w.Send.Boards) == 0 {
 		return b
 	}
-	return sdui.WithPopover(b, backlogapi.SendForm{
+	form := backlogapi.SendForm{
 		ID: id + "/form", Task: task, Choices: *w.Send, Board: board, Pick: actDiscussBoard,
 		Action: func(board string) string { return action + "." + backlogapi.BoardRef(board) },
-	}.Node())
+	}.Node()
+	// The screen is drawn once for all and the form names each board, so only the owner gets it. For the others the core takes it
+	// out, and the button opens the sheet of Backlog, which is drawn for its person.
+	form.Right = contract.RightOwner
+	return sdui.WithPopover(b, form)
 }
 
 var discussActions = []string{actDiscussWay, actDiscussBoard, actDiscussTask, actTalkWay, actTalkSteps, actTalkStep, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey}
@@ -134,13 +168,30 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if d.Ways[i].Send != nil {
 			boards = d.Ways[i].Send.Boards
 		}
+		if ref == "" {
+			return openSend(ctx, d.Task, boards)
+		}
 		board, ok := backlogapi.BoardByRef(boards, ref)
 		if !ok {
 			return backlogapi.ErrBoardGone
 		}
+		if !mayTakeTask(ctx, board) {
+			return pluginsdk.ErrBoardRight
+		}
 		args["board"] = board.ID
 	}
 	return a.host.RunCommandFor(ctx, ev.Caller, discussNext[way], ev.WorkspaceID, args, nil)
+}
+
+// openSend opens the sheet with the boards of the one who pressed.
+func openSend(ctx context.Context, task int, boards []backlogapi.Board) error {
+	if !slices.ContainsFunc(boards, func(b backlogapi.Board) bool { return mayTakeTask(ctx, b) }) {
+		return errNoBoard
+	}
+	if !goesTo(ctx, routeBacklogAsk, sdui.Params{"id": strconv.Itoa(task), "way": backlogapi.WaySend}) {
+		return backlogapi.ErrBoardGone
+	}
+	return nil
 }
 
 func (sc screen) talk(c agentsapi.CardDiscussion, held bool) talkScreen {

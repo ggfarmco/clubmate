@@ -9,6 +9,9 @@ import (
 )
 
 const (
+	// CheckTitle stands over what an agent leaves for the person to check. Factory finds the list by it.
+	CheckTitle = "For you to check"
+
 	AskKey = "shift+q"
 
 	askWord  = "Ask"

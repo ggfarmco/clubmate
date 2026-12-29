@@ -127,7 +127,14 @@ func (w *wiki) listScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 	if len(l.ws.Folders) == 0 {
 		return sdui.Screen{Tree: sdui.Empty(noFoldersText), Meta: meta}, nil
 	}
-	d := sidebarData{Projects: l.listed, Query: strings.TrimSpace(r.Params["search"]), Now: w.now(), New: newToYou(l.rows, w.readState(ctx, r.WorkspaceID))}
+	d := sidebarData{Projects: l.listed, Query: strings.TrimSpace(r.Params["search"]), Now: w.now()}
+	if pluginsdk.AskedBy(ctx) == "" {
+		// The marks of opened pages are the owner's.
+		d.New = newToYou(l.rows, w.readState(ctx, r.WorkspaceID))
+	}
+	for i := range d.New {
+		d.New[i].Page.By = w.shown(ctx, r.WorkspaceID, d.New[i].Page.By)
+	}
 	if d.Query != "" {
 		for _, p := range l.listed {
 			for _, h := range l.stores[p.Name].searchIn(p.Pages, d.Query, true, searchLimit) {
@@ -169,7 +176,7 @@ func (w *wiki) historyScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	h, err := w.historyData(ctx, s, d.Page.Path, r.Params["change"])
+	h, err := w.historyData(ctx, r.WorkspaceID, s, d.Page.Path, r.Params["change"])
 	if err != nil {
 		return sdui.Screen{}, err
 	}

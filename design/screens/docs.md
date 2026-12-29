@@ -26,7 +26,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | **Header** | | |
 | File name | header | Mac |
 | Doc title: first heading, or `<title>` of an artifact, else the file name | bar title | iPhone, iPad (title column in the page on iPad; not on an artifact) |
-| "File · ‹path›" | under the title | iPhone, iPad |
+| "File · ‹file name›", with no folder | under the title | iPhone, iPad |
 | "Back", only after a link opened a second doc | header | Mac; iPhone and iPad use the system Back |
 | Zoom level, such as "125%", only when it is not 100%; a click or ⌘0 resets it | header | Mac |
 | "Find" | header; bar on iPhone and iPad | all; ⌘F |

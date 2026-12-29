@@ -464,6 +464,11 @@ public final class ComputerConnection: CommandRunner {
         accepted[workspace, default: []].insert(String(parts[0]) + "/" + parts[2])
     }
 
+    /// A question to a person is answered on its own page. Its row has the key question/id.
+    public func acceptedAnswer(question: String, workspace: String) {
+        accepted[workspace, default: []].insert(QuestionEntry.param + "/" + question)
+    }
+
     public func word(for row: WaitingRow, workspace: String) -> String {
         if let answer = answers[row.key] { return answer.word }
         return accepted[workspace]?.contains(row.key) == true ? WaitingAnswer.here : WaitingAnswer.elsewhere

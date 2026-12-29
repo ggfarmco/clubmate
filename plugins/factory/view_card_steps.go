@@ -45,9 +45,15 @@ func (s cardSpendings) sums() (span, cost string) {
 	return span, cost
 }
 
+// offersGate says that the page has the button Make this gate apply. Only the owner has it.
+func (a *app) offersGate(ws string, b Board, c Card) bool {
+	_, ok := a.skippedGate(ws, b, c)
+	return ok && a.ownerReads()
+}
+
 func (a *app) routeExtras(ws, id string, b Board, c Card) []sdui.Node {
 	var out []sdui.Node
-	if _, ok := a.skippedGate(ws, b, c); ok {
+	if a.offersGate(ws, b, c) {
 		out = append(out, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
 	}
 	if note := a.cardNote(ws, c); note != "" {
@@ -72,8 +78,7 @@ func (a *app) stepsView(ws, id, ref string, mac bool) sdui.Node {
 	if !a.watches() && (len(s.times.Visits) > 0 || len(s.spend.Steps) > 0) {
 		body = append(body, spendBar(id, b, c, s.spend))
 	}
-	_, skipped := a.skippedGate(ws, b, c)
-	return cardSubpage{id: id, title: nameSteps, card: c, mac: mac, actions: stepsActions(skipped, mac), body: body}.node()
+	return cardSubpage{id: id, title: nameSteps, card: c, mac: mac, actions: stepsActions(a.offersGate(ws, b, c), mac), body: body}.node()
 }
 
 func (a *app) stepsAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {

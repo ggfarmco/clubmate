@@ -7,7 +7,7 @@
   "contributes": {
     "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "home": "page/{pages}"}],
     "screens": [
-      {"id": "wiki.list", "params": ["search"], "presentation": "root", "right": "work.see", "offlineIndex": "wiki.offline",
+      {"id": "wiki.list", "params": ["search"], "presentation": "root", "perPerson": true, "right": "work.see", "offlineIndex": "wiki.offline",
        "actions": {"newPage": {"right": "agent.prompt", "needs": ["local"],
         "repeat": "keyed"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
         "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
@@ -17,7 +17,7 @@
         "repeat": "safe"}, "edit": {"right": "agent.prompt", "needs": ["local"],
         "repeat": "safe"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
         "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
-      {"id": "wiki.history", "params": ["page", "change"], "parent": "wiki.page", "right": "work.see",
+      {"id": "wiki.history", "params": ["page", "change"], "parent": "wiki.page", "perPerson": true, "right": "work.see",
        "actions": {"restore": {"right": "agent.prompt", "repeat": "keyed"}, "edit": {"right": "agent.prompt", "needs": ["local"],
         "repeat": "safe"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
         "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
@@ -86,7 +86,7 @@
                   "page": {"type": "string", "description": "Page path inside the wiki."},
                   "title": {"type": "string", "description": "First # heading (an .html page's <title>), else the file name."},
                   "updated": {"type": "string", "description": "Last write (RFC 3339)."},
-                  "by": {"type": "string", "description": "Agent session title, or you."},
+                  "by": {"type": "string", "description": "Agent session title, the name of a person, or you for the owner of the computer."},
                   "stale": {"type": "boolean", "description": "A source the page explains changed on the default branch after it was written."}
                 }
               }
@@ -116,7 +116,7 @@
             "content": {"type": "string", "description": "The page's text."},
             "sources": {"type": "array", "items": {"type": "string"}, "description": "Repo paths the page explains."},
             "updated": {"type": "string", "description": "Last write (RFC 3339)."},
-            "by": {"type": "string", "description": "Agent session title, or you."},
+            "by": {"type": "string", "description": "Agent session title, the name of a person, or you for the owner of the computer."},
             "stale": {"type": "boolean", "description": "A source changed on the default branch after the page was written."},
             "path": {"type": "string", "description": "Absolute path of the page file."},
             "cards": {"type": "array", "description": "The Factory cards attached to the page, the newest 20; absent when there are none.", "items": {"type": "object", "properties": {
@@ -250,7 +250,7 @@
                 "type": "object",
                 "properties": {
                   "at": {"type": "string", "description": "When (RFC 3339)."},
-                  "by": {"type": "string", "description": "Agent session title, or you."},
+                  "by": {"type": "string", "description": "Agent session title, the name of a person, or you for the owner of the computer."},
                   "summary": {"type": "string", "description": "What changed."}
                 }
               }

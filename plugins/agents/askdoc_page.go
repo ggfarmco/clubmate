@@ -383,7 +383,7 @@ func askActionNode(id string, act askActionView, variant string) sdui.Node {
 	case askdoc.OpReopen:
 		icon = askDocIcon
 	}
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(id, act.Label, icon), actAskOp), variant)
+	return forPrompter(sdui.WithVariant(sdui.WithAction(sdui.Button(id, act.Label, icon), actAskOp), variant))
 }
 
 func askRecordNode(sid, request string, r askRecordView) sdui.Node {

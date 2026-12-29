@@ -51,7 +51,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Try demo", when the build has it | welcome |
 | "No Clubmate on your Mac yet?" and a link to the project | welcome |
 | What the invitation gives, "Connect", "Connecting…" (AddComputerView) | sheet "Open invitation" |
-| The link of a person: "From ‹name›", ‹workspace›, "‹computer› · ‹access›"; "Across ‹workspace›", "All boards" or a board, each with "You can …"; "‹name› will check your code on a call before you join."; "Request access" | sheet "Open invitation" |
+| The link of a person: "From ‹name›", ‹workspace›, "‹computer› · ‹access›"; "Across ‹workspace›", "All boards" or a board by its name, each with "You can …" or "No access"; "‹name› will check your code on a call before you join."; "Request access" | sheet "Open invitation" |
 | **Waiting for ‹name›** (also after a restart): Workspace, Computer, Access, "Your code" with 12 characters, "Read all 12 characters to ‹name› on a call. …", "Only ‹name› can approve your request.", "Cancel request…", which asks first | sheet |
 | The request ended: the reason and "Paste another invitation". An old board link: "Shared boards are gone", "Ask for an invitation to the workspace." | the same sheet |
 | **Pairing failed**: what is wrong and what to do; "Try again" when the same invitation still works | the same sheet |
@@ -92,7 +92,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Back chevron; swipe from the edge (⌘[) | top left |
 | Back button with a name (at most 12 characters) when the page came from another tab, the Inbox or a notification | top left |
 | Long press on back: the list of the pages below | menu |
-| Line under the title: "‹tab› · ‹workspace›", "Wiki · ‹page›" or "File · ‹path›"; its menu has "Show in ‹tab›" | page header |
+| Line under the title: "‹tab› · ‹workspace›", "Wiki · ‹page›" or "File · ‹file name›"; its menu has "Show in ‹tab›" | page header |
 | Banner over a session when another request waits: title, Mac, "‹n› more"; a tap opens it | top of a session |
 | **Unknown page**: "Not Found" | page |
 | **Nothing picked**: a text for each tab | iPad, page |

@@ -457,8 +457,14 @@ final class WorkspaceSession {
         }
     }
 
+    /// On this Mac the user is the owner. Another computer can give them fewer rights.
+    func offersNew(_ target: ShellNew, commands: [Command]) -> Bool {
+        isLocal || CommandInvocation.offersNew(target, commands: commands)
+    }
+
     func new(_ target: ShellNew, commands: [Command]) {
         guard let store else { return }
+        guard offersNew(target, commands: commands) else { return banner.show("Your access here does not include this. Ask an owner of the workspace.") }
         switch target {
         case .plugin(FactorySection.id): return store.show(FactorySection.newCard(on: store.activity))
         case .plugin(RoutedSlots.wiki): return send("newPage", to: "wiki.sidebar", node: "new")

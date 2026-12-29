@@ -132,6 +132,7 @@ type cardKeyFacts struct {
 	Skipped   bool
 	MayWait   bool
 	MayAttach bool
+	Copies    bool
 	Session   bool
 	Agents    bool
 	Done      bool
@@ -274,7 +275,10 @@ func cardOwnActions(f cardKeyFacts) []pageAction {
 		out = append(out, press("wait for a card", keyWait).on("/waitOpen", "/wait/change"))
 	}
 	if f.MayAttach {
-		out = append(out, press("attach", keyAttach).on("/attachOpen"), held("copy link", keyCopyLink))
+		out = append(out, press("attach", keyAttach).on("/attachOpen"))
+	}
+	if f.Copies {
+		out = append(out, held("copy link", keyCopyLink))
 	}
 	if f.AskPost {
 		out = append(out, press("ask about your comment", agentsapi.AskKey))

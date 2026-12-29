@@ -345,7 +345,7 @@ func (a *app) freeTask(ctx context.Context, ws string, c Card, step string) erro
 	case "idea", "todo", "not_now":
 		return nil
 	case "in_progress":
-		if task.ClaimedBy == "user" || task.OnBoard.Card == c.ID {
+		if backlogapi.HeldByPerson(task.ClaimedBy) || task.OnBoard.Card == c.ID {
 			return nil
 		}
 		return fmt.Errorf("backlog task #%d is in progress by %s: take it back first", c.Backlog, task.ClaimedBy)

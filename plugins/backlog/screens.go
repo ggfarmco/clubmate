@@ -120,7 +120,7 @@ func (b *backlog) listScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 		meta.DefaultParam = strconv.Itoa(id)
 	}
 	return sdui.Screen{
-		Tree: listView(d.tasks, rowInfo{owners: b.rowOwners(d.tasks, d.live), at: d.at}, typed),
+		Tree: listView(d.tasks, rowInfo{owners: b.rowOwners(ctx, r.WorkspaceID, d.tasks, d.live), at: d.at}, typed),
 		State: map[string]sdui.StateDef{
 			stateTag:  {Type: "string", Default: r.Params[paramTag]},
 			stateTags: {Type: "list", Default: lists.NonNil(slices.Sorted(maps.Keys(tagCounts(d.tasks))))},
@@ -145,7 +145,7 @@ func (b *backlog) taskScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 		return sdui.Screen{}, err
 	}
 	page := detail{
-		owners: b.ownerLabels(t, d.live), linked: d.byID, at: d.at, root: b.root(ctx, r.WorkspaceID),
+		owners: b.ownerLabels(ctx, r.WorkspaceID, t, d.live), linked: d.byID, at: d.at, root: b.root(ctx, r.WorkspaceID),
 		cards: b.cards.Draw(ctx, r.WorkspaceID, func(ctx context.Context) { b.redraw(ctx, r.WorkspaceID) }), pages: b.wikiPages(r.WorkspaceID),
 	}
 	return sdui.Screen{
@@ -247,8 +247,8 @@ func (b *backlog) reveal(ctx context.Context, ws string, id int) error {
 	return b.h.ShowPlace(ctx, ws, routeTask, sdui.Params{paramID: strconv.Itoa(id)})
 }
 
-func (b *backlog) askForm(_ context.Context, _ string, d board, t *Task, p sdui.Params) (sdui.Node, error) {
-	top := topOf(t, b.ownerLabels(t, d.live), d.at, d.byID)
+func (b *backlog) askForm(ctx context.Context, ws string, d board, t *Task, p sdui.Params) (sdui.Node, error) {
+	top := topOf(t, b.ownerLabels(ctx, ws, t, d.live), d.at, d.byID)
 	for _, w := range slices.Concat(top.Actions, top.More) {
 		if w.ID == p[paramWay] && hasForm(w) {
 			return wayForm(t, w), nil

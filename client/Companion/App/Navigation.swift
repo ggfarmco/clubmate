@@ -110,17 +110,13 @@ final class AppNavigation {
 
     var voiceDock: CGRect? { voiceDocks.last?.frame }
 
-    private struct OpenIdea: Codable {
+    private struct OpenIdea {
         let owner: ScreenRef
         let sheet: ScreenRef
     }
 
-    private var openIdea: OpenIdea? {
-        didSet {
-            guard persists else { return }
-            defaults.set(openIdea.flatMap { try? JSONEncoder().encode($0) }, forKey: "factory.openIdea")
-        }
-    }
+    /// The form New card that is open, for the time that the app runs: a page that shows again presents it again. After a start of the app it stays closed, and its draft is kept.
+    private var openIdea: OpenIdea?
 
     func idea(over owner: ScreenRef) -> ScreenRef? {
         guard let openIdea, openIdea.owner == owner, openIdea.sheet.workspace == owner.workspace,
@@ -140,11 +136,7 @@ final class AppNavigation {
         persists = restore
         self.defaults = defaults
         defaults.removeObject(forKey: "sidebarHidden")
-        if restore, !fresh, let data = defaults.data(forKey: "factory.openIdea") {
-            openIdea = try? JSONDecoder().decode(OpenIdea.self, from: data)
-        } else if restore && fresh {
-            defaults.removeObject(forKey: "factory.openIdea")
-        }
+        defaults.removeObject(forKey: "factory.openIdea")
         stacks = restore && !fresh ? TabStacks.restore(from: defaults) : TabStacks()
         knownTabs = restore ? KnownTabs.restore(from: defaults) : KnownTabs()
         workspaces = restore ? LastWorkspaces.restore(from: defaults) : LastWorkspaces()

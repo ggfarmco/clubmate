@@ -12,7 +12,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | "‹N› pages" (agent notes are not counted): sent to the phone, not drawn there | head of the tree | none |
 | Search field, placeholder "Search wiki", searches as you type | top of the tree | all; system search field on iPhone and iPad, ⇧⌘F puts the keys in it there |
 | **Tree: groups and folds** | | |
-| **New to you**: at most 5 pages that someone else changed after you last opened them. No agent notes, reports or your own changes. Hidden when empty | first section | all |
+| **New to you**: at most 5 pages that someone else changed after you last opened them. No agent notes, reports or your own changes. Hidden when empty. Only the owner of the computer has it | first section | all |
 | New to you row: accent dot, title, "‹who› · ‹15:04 or Jan 2›" | section | Mac, iPhone; iPad draws the title only |
 | **Pages**: label over the root pages, only while New to you shows | section | all |
 | One group for each project (`book.closed` icon), it folds. Only with two or more projects | tree | all |
@@ -44,7 +44,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | Page title | header | all; large title on iPhone, title column in the page on iPad (the bar title appears after a short scroll) |
 | Title menu: Copy path, Reveal in Finder, Delete ("Delete ‹path›? It stays in the wiki's git history.") | title | Mac |
 | Project name | header | Mac |
-| "updated ‹15:04 / Jan 2 15:04› by ‹who›"; a report: "Updated daily by Clubmate · ‹time›" | header | iPhone (under the title), iPad (title column); on the Mac it is at the top of the page text |
+| "updated ‹15:04 / Jan 2 15:04› by ‹who›" (an agent session, "you", a person's name, "Former member"); a report: "Updated daily by Clubmate · ‹time›" | header | iPhone (under the title), iPad (title column); on the Mac it is at the top of the page text |
 | Badge "stale" | header | all |
 | "Edit in ‹editor›": opens the file in the editor on the computer; hidden when no editor is chosen and on a report | header | Mac; key E |
 | "History" | header; ••• on iPhone and iPad | all; ⌘Y |
@@ -110,7 +110,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 | **First open**: the last page, else the home page; "No Wiki Pages Yet", "Agents write here as they work. Pages show in the tree." | page | iPad |
 | **First open**: the newest page that is not a note or a report | page | Mac |
 | **Loading**: spinner; a page that the device has a copy of shows at once, also after a restart. All pages are loaded in advance, newest first | page | iPhone, iPad |
-| **Page is gone** | page | Mac: "This page is gone."; iPhone, iPad: "Page Not Found", "It was deleted or moved on the Mac." |
+| **Page is gone** | page | Mac: "This page is gone."; iPhone, iPad: "Page Not Found", "It was deleted or moved." After a delete on this device the page closes instead, and on the iPad the next page opens |
 | **File cannot be read or is over 4 MB**: the error as text in the page | page | all |
 | **Plugin stopped**: "Wiki stopped", the last error and "Restart", over the kept page or in place of it | page | iPhone, iPad |
 | **Action failed**: "Couldn't Do That", "OK" | alert | iPhone, iPad |

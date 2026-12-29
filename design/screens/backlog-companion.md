@@ -22,7 +22,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 | Group header: "‹name› · ‹count›" with a chevron; a tap folds or unfolds; Done and Won't do start folded; while a search is on each group is open | group |
 | Sort comes from the plugin: priority, then number; closed tasks newest first | list |
 | Row: round status icon; title in at most two lines | row |
-| Row, second line: "discuss" or "board" (amber when it asks the user); "!!" or "↓"; "#‹n›"; then for In progress the owner ("you", "‹agent› · ‹session title›"), else the first line of the note | row |
+| Row, second line: "discuss" or "board" (amber when it asks the user); "!!" or "↓"; "#‹n›"; then for In progress the owner ("you", a person's name, "Former member", "‹agent› · ‹session title›"), else the first line of the note | row |
 | iPad: the open task is marked. iPhone: chevron | row |
 | Pull to refresh | list, task page |
 | Number in the search: group "Task #‹n›" with the task, a ring round it; footer "Return opens #‹n›"; the text matches stay below | list |

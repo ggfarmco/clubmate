@@ -88,7 +88,7 @@ struct JoinSections: View {
             ForEach(offer.parts) { part in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(part.title).font(.headline)
-                    Text("You can \(part.can).").font(.subheadline).foregroundStyle(Color.captionInk)
+                    Text(part.words).font(.subheadline).foregroundStyle(Color.captionInk)
                 }
                 .accessibilityElement(children: .combine)
             }

@@ -769,6 +769,8 @@ final class WorkspaceScreens {
     var routes: ClientRoutes { computer.routes[ref.workspace] }
     @ObservationIgnored private(set) var client: ClientWorkspace!
     private var titles: [ScreenRef: String] = [:]
+    /// The wiki pages that the user deleted on this device since the app started.
+    @ObservationIgnored private(set) var deletedPages: Set<String> = []
     @ObservationIgnored private var prefetch: Prefetch!
     @ObservationIgnored private var seats: [ObjectIdentifier: Seat] = [:]
     @ObservationIgnored private let sparing: Sparing
@@ -881,6 +883,10 @@ final class WorkspaceScreens {
         // A successful reply can arrive after the chat seat has closed.
         if case .acted(let press, _) = effect, let target = ScreenPress.chatAnswer(press.node, press.action) {
             computer.connection?.acceptedAnswer(target, workspace: ref.workspace)
+        } else if case .acted(let press, _) = effect, model.ref.route == QuestionEntry.route, press.action == "send", let question = model.ref.params[QuestionEntry.param] {
+            computer.connection?.acceptedAnswer(question: question, workspace: ref.workspace)
+        } else if case .acted(let press, _) = effect, press.action == "delete", let page = Destination(model.ref).wikiPage {
+            deletedPages.insert(page)
         }
         seats.values.filter { $0.seat?.shows(model) == true }.max { $0.used < $1.used }?.seat?.follow(effect)
     }

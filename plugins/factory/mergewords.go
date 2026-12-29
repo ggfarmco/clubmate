@@ -355,7 +355,13 @@ func oneOrMany(n int, one, many string) string {
 }
 
 func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) (sdui.Node, bool) {
-	open := func() sdui.Node {
+	open := func(r Request) sdui.Node {
+		if a.mayAnswerHere(ws, b, r) != nil {
+			if talk, ok := a.talkButton(ws, id, c); ok {
+				return sdui.HStack(talk)
+			}
+			return sdui.VStack()
+		}
 		gate := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
 		if row := a.approveAndTalk(ws, id, c, gate, nil); len(row) > 1 {
 			return sideBySide(mac, row...)
@@ -395,7 +401,7 @@ func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) 
 	case r.stopped():
 		nodes = append(nodes, sdui.Markdown("**The merge stopped.** "+a.stoppedText(ws, b, c, r)))
 	}
-	return sdui.WithGap(sdui.VStack(append(nodes, open())...), answerGap), true
+	return sdui.WithGap(sdui.VStack(append(nodes, open(r))...), answerGap), true
 }
 
 func (a *app) landsWords(b Board, c Card, verb, alone string) string {

@@ -103,6 +103,11 @@ func (a *app) postField(ws string, b Board, c Card) postField {
 		return f
 	}
 	f.List = a.mentionList(ws, b, f.People)
+	if !a.wakes() {
+		key := contract.TeamKeyRefusal(asksAgent)
+		f.Note = strings.Replace(f.Note, key, wordsAtPerson+key, 1)
+		return f
+	}
 	f.Note = strings.NewReplacer(wordsNextGets, wordsNextGetsAny, wordsOnlyAt, wordsOnlyAtAny, agentAtWords, anyAtWords).Replace(f.Note)
 	return f
 }

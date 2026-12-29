@@ -42,7 +42,7 @@ func (r *roster) find(id string) (agentsapi.Session, bool) {
 	return s, found && s.Closed() || !found && r.known
 }
 
-func (b *backlog) ownerLabels(current *Task, live *roster) map[string]owner {
+func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *Task, live *roster) map[string]owner {
 	ids := map[string]bool{}
 	if current != nil {
 		for _, m := range ownerHistory(*current) {
@@ -57,7 +57,7 @@ func (b *backlog) ownerLabels(current *Task, live *roster) map[string]owner {
 	owners := make(map[string]owner, len(ids))
 	for id := range ids {
 		if !strings.HasPrefix(id, sessionPfx) {
-			owners[id] = owner{label: ownerLabel(id, "", false)}
+			owners[id] = owner{label: b.nameOwner(ctx, workspaceID, id)}
 			continue
 		}
 		owners[id] = ownerOf(live, id)
@@ -65,11 +65,15 @@ func (b *backlog) ownerLabels(current *Task, live *roster) map[string]owner {
 	return owners
 }
 
-func (b *backlog) rowOwners(tasks []Task, live *roster) map[string]owner {
+func (b *backlog) rowOwners(ctx context.Context, workspaceID string, tasks []Task, live *roster) map[string]owner {
 	owners := map[string]owner{}
 	for _, t := range tasks {
-		if t.Status == statusInProgress && strings.HasPrefix(t.ClaimedBy, sessionPfx) {
+		switch {
+		case t.Status != statusInProgress:
+		case strings.HasPrefix(t.ClaimedBy, sessionPfx):
 			owners[t.ClaimedBy] = ownerOf(live, t.ClaimedBy)
+		case heldByPerson(t.ClaimedBy):
+			owners[t.ClaimedBy] = owner{label: b.nameOwner(ctx, workspaceID, t.ClaimedBy)}
 		}
 	}
 	return owners

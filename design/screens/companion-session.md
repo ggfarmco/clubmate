@@ -60,3 +60,5 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Offline answers and permissions | The control is disabled with the reason. Messages can wait in the outbox. Uploading new files requires a connection. |
 
 When a permission has a generic heading and no command, the chat shows its distinct description before and after the decision. An explicit command keeps the code block.
+
+A person without the right to prompt agents sees no message field. A person who only lacks the team key keeps it, and Send says "Sending a message needs the team key."

@@ -1,10 +1,12 @@
 package pluginsdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/user"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,6 +19,12 @@ import (
 const (
 	peopleTimeout = 5 * time.Second
 	readPeople    = "read the people of a workspace"
+
+	authorPrefix = "person:"
+	authorYou    = "you"
+	authorOwner  = "Owner"
+	authorUnread = "A member"
+	authorFormer = "Former member"
 )
 
 var (
@@ -105,6 +113,42 @@ func (p *People) Named(workspace, id string) (contract.Member, error) {
 		return contract.Member{}, ErrNoPerson
 	}
 	return list[i], nil
+}
+
+// AuthorOf is what a record keeps as the author when a person other than the owner asked. It is empty for all others, whom each
+// record names in its own words, so an old record stays the owner's.
+func AuthorOf(ctx context.Context) string {
+	if id := AskedBy(ctx); id != "" {
+		return authorPrefix + id
+	}
+	return ""
+}
+
+// IsAuthor reports whether a record names a person with AuthorOf.
+func IsAuthor(kept string) bool {
+	return strings.HasPrefix(kept, authorPrefix)
+}
+
+// Author names, for the one who asks, a person whom AuthorOf wrote down. An empty kept is the owner. It never waits.
+func (p *People) Author(ctx context.Context, workspace, kept string) string {
+	id := strings.TrimPrefix(kept, authorPrefix)
+	switch {
+	case id == AskedBy(ctx):
+		return authorYou
+	case id == "":
+		if me, err := user.Current(); err == nil {
+			return cmp.Or(me.Name, authorOwner)
+		}
+		return authorOwner
+	}
+	m, err := p.Named(workspace, id)
+	switch {
+	case errors.Is(err, ErrPeopleUnread):
+		return authorUnread
+	case err != nil || m.Gone:
+		return authorFormer
+	}
+	return cmp.Or(m.Name, "@"+m.Handle)
 }
 
 // Changed takes people.changed, to which the plugin subscribes, and reads the kept lists that it names again.

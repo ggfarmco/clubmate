@@ -9,6 +9,8 @@ struct PendingAct {
     var object: String
     /// Made on this very screen, and not on another one that shows the same thing.
     var isOwn: Bool
+    /// The mark that it carries: what the person saw of the object.
+    var mark: String?
     var seen: String?
     var overlay: [String: [JSONValue]] = [:]
     var fields: [String: JSONValue] = [:]
@@ -218,15 +220,16 @@ extension LiveScreen {
         let title = words("title") ?? name
         var value = ActionPlan.value(event, given: press.value, eval)
         let source = "\(node.id)/\(name)"
-        if let seen = local.seen(by: source, of: submitted(node, value)) ?? pending.last(where: { $0.answered && $0.source == source })?.seen { value = value?.seeing(seen) }
+        let row = item ?? copy?.tree.row(of: node)?.row.id ?? press.item
+        let object = words("target") ?? "\(ref.address)/\(row ?? node.id)"
+        if let seen = local.seen(by: source, of: submitted(node, value)) ?? pending.last(where: { $0.answered && $0.source == source })?.seen ?? ownMark(of: object, over: value?["seen"]?.stringValue) { value = value?.seeing(seen) }
         let defs = copy?.tree.state
         let act = ScreenAct(
             workspace: ref.workspace.workspace, route: ref.route, params: ref.params, node: node.id, action: name,
-            item: item ?? copy?.tree.row(of: node)?.row.id ?? press.item, value: value, state: defs == nil ? nil : .object(local.values(defs)),
+            item: row, value: value, state: defs == nil ? nil : .object(local.values(defs)),
             seen: value?["seen"]?.stringValue, requestId: "rq_" + UUID().uuidString.lowercased()
         )
         let overlay = ActionPlan.overlay(event, eval)
-        let object = words("target") ?? "\(ref.address)/\(act.item ?? act.node)"
         let read = event["offline"]?.stringValue == "read"
         let isQueued = read || event["offline"]?.stringValue == "queue"
         let admitted = isQueued ? nil : try? workspace.line?.admission(for: ref.workspace)
@@ -269,7 +272,7 @@ extension LiveScreen {
             pressed == nil && (sheet || ["composer", "document"].contains(node.type)) ? nil : submitted(node, act.value)
         } ?? [:]
         let new = PendingAct(
-            id: act.requestId, node: isOwn ? act.node : "", source: isOwn ? act.source : "", object: object, isOwn: isOwn, overlay: overlay, fields: fields,
+            id: act.requestId, node: isOwn ? act.node : "", source: isOwn ? act.source : "", object: object, isOwn: isOwn, mark: act.seen, overlay: overlay, fields: fields,
             frames: frames, pressed: pressed, opening: pressed == nil ? nil : opening, queued: queued
         )
         // A field that keeps its text to itself until it is sent can stand over a text that was refused before.
@@ -372,7 +375,7 @@ extension LiveScreen {
     private func act(_ act: ScreenAct, _ press: ScreenPress, _ title: String, _ admitted: WorkspaceAdmission) async {
         var act = act
         let fields = pending.first { $0.id == act.requestId }?.fields ?? [:]
-        if act.seen != nil, let seen = local.seen(by: act.source, of: fields) { (act.seen, act.value) = (seen, act.value?.seeing(seen)) }
+        if act.seen != nil, let seen = local.seen(by: act.source, of: fields) ?? pending.first(where: { $0.id == act.requestId })?.mark { (act.seen, act.value) = (seen, act.value?.seeing(seen)) }
         do {
             let document = act.action == "ask" && copy?.tree.nodes[act.node]?.type == "document"
             let event = document ? act.value?.stringValue.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) } : nil
@@ -513,6 +516,7 @@ extension LiveScreen {
                 follows = isSameOpening && pending[at].pressed.map { workspace.now().timeIntervalSince($0) <= Self.followFor } ?? false
             }
             (pending[at].answered, pending[at].seen) = (true, answer.seen)
+            passMark(from: pending[at])
             local.rebase(pending[at].fields, action: pending[at].source, seen: answer.seen)
             if pending[at].frames < frames {
                 dropAnswered()
@@ -531,6 +535,24 @@ extension LiveScreen {
         if let to = nav.push { effect(.push(ref.to(to.route, to.params), title: nil)) }
         if let to = nav.replace { effect(.replace(ref.to(to.route, to.params), title: nil)) }
         if nav.pop == true { effect(.pop) }
+    }
+
+    /// The person's own answered action changed the object, so what they pressed over the same mark goes over the new one.
+    /// A change of another person is in no answer, so its refusal stays.
+    private func passMark(from done: PendingAct) {
+        guard let mark = done.mark, let seen = done.seen else { return }
+        for i in pending.indices where !pending[i].answered && !pending[i].queued && pending[i].object == done.object && pending[i].mark == mark {
+            pending[i].mark = seen
+        }
+    }
+
+    private func ownMark(of object: String, over mark: String?) -> String? {
+        guard var mark else { return nil }
+        let given = mark
+        for done in pending where done.answered && done.object == object && done.mark == mark {
+            if let seen = done.seen { mark = seen }
+        }
+        return mark == given ? nil : mark
     }
 
     func undone(_ id: String) async {

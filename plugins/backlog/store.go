@@ -324,7 +324,11 @@ func (s *store) add(ctx context.Context, workspaceID string, t Task, request str
 	t.ID = seq
 	t.CreatedAt, t.UpdatedAt = now, now
 	t.applied = edit{request: request}.finish(nil, now)
-	t.move(OwnerMove{Owner: userOwner, At: now, Why: whyCreated})
+	by := userOwner
+	if heldByPerson(t.CreatedBy) {
+		by = t.CreatedBy
+	}
+	t.move(OwnerMove{Owner: by, At: now, Why: whyCreated})
 	if err := s.checkLinks(ctx, workspaceID, t.ID, t.Links); err != nil {
 		return Task{}, "", err
 	}

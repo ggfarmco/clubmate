@@ -41,7 +41,7 @@ const (
 var errUserOnlyOpen = errors.New("only the user opens a session from the Factory")
 
 func (a *app) homeTree(ws string) sdui.Node {
-	needs, stuck, boards := a.needList(ws), a.stuckCards(ws), a.store.boards(ws)
+	needs, stuck, boards := a.needList(ws), a.stuckForMe(ws), a.store.boards(ws)
 	var out []sdui.Node
 	if a.me != nil {
 		boards = a.offeredBoards(ws)
@@ -121,6 +121,11 @@ func (a *app) stuckCards(ws string) []stuckOne {
 		return cmp.Or(x.Since.Compare(y.Since), cmp.Compare(x.Card.Number, y.Card.Number))
 	})
 	return out
+}
+
+// stuckForMe leaves out the stuck cards that the reader can do nothing with: on a board where they only look, the column Blocked shows them.
+func (a *app) stuckForMe(ws string) []stuckOne {
+	return slices.DeleteFunc(a.stuckCards(ws), func(s stuckOne) bool { return a.here(s.Board.ID).watches() })
 }
 
 func (a *app) stuckReason(ws string, b Board, c Card) string {

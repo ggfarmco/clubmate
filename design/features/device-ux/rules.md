@@ -126,7 +126,7 @@ New keys go into `docs/shortcuts.md` § Companion on iPad in the commit that bin
 | Session → task #4 | push on the Agents stack; section line "Backlog · shop"; ••• › Show in Backlog opens it in the Backlog tab instead | chip = session title | the session, scroll and card state kept |
 | Task → its session (Last owner, Start agent) | push on the Backlog stack; line "Agents · shop" | chip "#4" | #4 |
 | Any page → wiki page (`openDoc` path inside the wiki) | push on the current stack; line "Wiki · shop"; ••• › Show in Wiki | chip = origin title | origin |
-| Any page → file outside any section | push a doc page; line "File · path" | chip = origin title | origin |
+| Any page → file outside any section | push a doc page; line "File · file name" | chip = origin title | origin |
 | Tray → Inbox | push on the current tab | chevron | tab root |
 | Inbox → session | push | chip "Inbox" | Inbox, scroll kept |
 | Needs you (iPad sidebar) | list column shows Needs you; a row opens in the detail | none (a selection) | — |

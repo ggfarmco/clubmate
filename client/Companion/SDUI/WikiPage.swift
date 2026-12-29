@@ -56,13 +56,14 @@ struct WikiHomeDetail: View {
         .onChange(of: context.navigation.workspaceKey, initial: true) { open() }
         .onChange(of: host.outbox != nil) { open() }
         .onChange(of: list?.defaultParam) { show() }
+        .onChange(of: list?.status == .live) { show() }
         .onDisappear { close() }
     }
 
     private func open() {
         close()
         let navigation = context.navigation
-        if let key = navigation.workspaceKey, let last = navigation.lastWiki.removeValue(forKey: key) { return navigation.setPath([last], tab: .wiki) }
+        if let key = navigation.workspaceKey, let last = navigation.lastWiki.removeValue(forKey: key), !wasDeleted(last.destination.wikiPage) { return navigation.setPath([last], tab: .wiki) }
         guard let screens else { return }
         list = screens.client.open(ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.wikiList))
         show()
@@ -71,7 +72,14 @@ struct WikiHomeDetail: View {
     private func show() {
         let navigation = context.navigation
         guard let list, let page = list.defaultParam, !page.isEmpty, navigation.path(.wiki).isEmpty, navigation.workspaceKey == screens?.key else { return }
+        // The copy of the list on this device can still name the page that was deleted here.
+        guard list.status == .live || !wasDeleted(page) else { return }
         navigation.setPath([StackEntry(.wiki(page))], tab: .wiki)
+    }
+
+    private func wasDeleted(_ page: String?) -> Bool {
+        guard let page, let screens else { return false }
+        return screens.deletedPages.contains(page)
     }
 
     private func close() {
@@ -83,6 +91,6 @@ struct WikiHomeDetail: View {
 
 struct WikiPageGone: View {
     var body: some View {
-        ContentUnavailableView("Page Not Found", systemImage: "book", description: Text("It was deleted or moved on the Mac."))
+        ContentUnavailableView("Page Not Found", systemImage: "book", description: Text("It was deleted or moved."))
     }
 }

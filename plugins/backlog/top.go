@@ -93,7 +93,7 @@ func ways(t *Task, cur owner, at places) []backlogapi.Way {
 	case t.Status == statusNotNow:
 		out = []backlogapi.Way{send}
 	case t.Status != statusInProgress:
-	case t.ClaimedBy == userOwner:
+	case heldByPerson(t.ClaimedBy):
 		out = []backlogapi.Way{start, send, {ID: backlogapi.WayRelease, Label: "Release", Icon: "arrow.uturn.backward", Key: "x"}}
 	case cur.session && cur.stale:
 		out = []backlogapi.Way{start, send, takeBack}
@@ -242,8 +242,8 @@ func workState(t *Task, cur owner) *stateLine {
 	}
 	who, what := t.ClaimedBy, since
 	switch {
-	case t.ClaimedBy == userOwner:
-		who = "You"
+	case heldByPerson(t.ClaimedBy):
+		who = automation.Capitalize(cur.label)
 	case !cur.session:
 	case cur.stale:
 		who, what = cur.agentLabel(), "session closed"

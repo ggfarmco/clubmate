@@ -682,7 +682,7 @@ func askedRecordNode(id string, m *askedDocMark, onCard bool) sdui.Node {
 		}
 		again := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+askAgainNode, m.AskAgain, ""), actElicitAskAgain), "secondary")
 		here := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+answerHereNode, m.AnswerHere, ""), actElicitAnswerHere), "ghost")
-		nodes = append(nodes, sdui.HStack(again, here))
+		nodes = append(nodes, sdui.HStack(forPrompter(again), forPrompter(here)))
 	}
 	return sdui.VStack(nodes...)
 }

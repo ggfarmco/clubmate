@@ -221,7 +221,9 @@ func (a *app) decisionTalk(ws string, b Board, c Card, r Request) []agentsapi.De
 		if e.Kind == entryVerdict {
 			t.By, t.Text, t.Back = returnWords(a.whoDid(ws, e.By), see.Step, e, r.Step), strings.TrimSpace(e.Why), true
 		}
-		if d, ok := have[e.ID]; ok && e.Kind == entryPost && isHuman(e.By) {
+		if e.NoWake != "" {
+			t.Line = e.NoWake
+		} else if d, ok := have[e.ID]; ok && e.Kind == entryPost && isHuman(e.By) {
 			line := a.deliveryText(ws, see, d)
 			if line.Tone != "" || !d.replied() || d.open(func(string) bool { return true }) {
 				t.Line = line.Text

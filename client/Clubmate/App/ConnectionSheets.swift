@@ -114,7 +114,7 @@ struct InvitationCard: View {
             ForEach(offer.parts) { part in
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     Text(part.title).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).truncationMode(.label).help(part.title)
-                    Text("You can \(part.can).").font(theme.ui).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                    Text(part.words).font(theme.ui).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             SettingsCaption(InvitationWords.check(offer.from))

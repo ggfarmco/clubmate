@@ -455,7 +455,7 @@ func (a *app) asideNeed(ws, id string, b Board, c Card) []sdui.Node {
 	if s, ok := a.exec.CardSession(c.ID); !ok || !s.Needs || s.Kind != pendingQuestion || s.Run != n.Run {
 		nodes = append(nodes, sdui.MutedText("since "+whenText(n.Since, a.now())))
 	}
-	if _, ok := a.givenBackGate(ws, c); ok {
+	if r, ok := a.givenBackGate(ws, c); ok && a.mayAnswerHere(ws, b, r) == nil {
 		decide := sdui.WithAction(sdui.Button(id+"/toGate", labelDecide, "checkmark.seal"), actionToGate)
 		nodes = append(nodes, sdui.HStack(sdui.WithVariant(decide, sdui.VariantPrimary)))
 	}
@@ -497,16 +497,17 @@ func (a *app) cardKeyed(ws, id string, b Board, c Card, f pageForm, mac bool) ca
 	parent, isPart := a.parentOf(ws, c)
 	_, closing := a.closeAsk(ws, c)
 	_, takeBack := a.finalYes(ws, c)
-	_, gate := a.waitingGate(ws, c)
-	_, back := a.givenBackGate(ws, c)
+	waiting, gate := a.waitingGate(ws, c)
+	returned, back := a.givenBackGate(ws, c)
+	gate, back = gate && a.mayAnswerHere(ws, b, waiting) == nil, back && a.mayAnswerHere(ws, b, returned) == nil
 	_, opens := a.cardGate(ws, c)
 	_, _, inDoc := a.docOnCard(ws, c)
-	_, skipped := a.skippedGate(ws, b, c)
+	skipped := a.offersGate(ws, b, c)
 	_, finishes := doneStep(b)
 	out := cardKeyFacts{
 		Mac: mac, Form: f.Kind, Placed: f.At != "", State: c.State, Part: isPart, Closing: closing,
 		BringBack: mayBringBack(c), BacksPR: backsPR(c), ShutsPR: c.State == statePRClosed, TakeBack: takeBack, Skipped: skipped,
-		ToGate: opens && (gate && c.State == stateWaitsForApproval || back && !inDoc), MayWait: a.mayWait(c), MayAttach: a.mayAttach(c),
+		ToGate: opens && (gate && c.State == stateWaitsForApproval || back && !inDoc), MayWait: a.mayWait(c), MayAttach: a.mayAttach(c), Copies: c.Part == nil,
 		StuckPart: isPart && stuckPart(parent, c), LeaveOut: isPart && a.mayLeaveOut(ws, c) == nil,
 		Talk: a.talkKeyed(ws, c), Review: a.reviewKeyed(ws, id, c, mac),
 		Agents: a.hasSession(ws, c), Done: !isPart && !closed(c.State) && finishes, AskPost: !isPart && a.mayAskPost(ws, id, b, c),

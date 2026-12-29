@@ -77,7 +77,7 @@ func ownerRows(t *Task, owners map[string]owner) sdui.Node {
 	history := ownerHistory(*t)
 	items := make([]sdui.Item, 0, len(history))
 	for i, m := range history {
-		item := sdui.Item{ID: fmt.Sprintf("%s%s%d", m.Owner, ownerMark, i), Label: cmp.Or(m.RunTitle, labelOf(owners, m.Owner)), Caption: moveWords(m) + when(m.At), Icon: "person", Disabled: true}
+		item := sdui.Item{ID: fmt.Sprintf("%s%s%d", m.Owner, ownerMark, i), Label: cmp.Or(m.RunTitle, labelOf(owners, m.Owner)), Caption: moveWords(m) + when(m.At), Icon: personIcon, Disabled: true}
 		if strings.HasPrefix(m.Owner, sessionPfx) {
 			item.Icon, item.Disabled = "sparkles", false
 		}

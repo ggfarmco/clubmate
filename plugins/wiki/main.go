@@ -20,6 +20,7 @@ import (
 
 type wiki struct {
 	h       *pluginsdk.Host
+	people  *pluginsdk.People
 	now     func() time.Time
 	mu      sync.Mutex
 	spaces  map[string]bool
@@ -52,6 +53,9 @@ func main() {
 func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	w.h, w.cards.Host = h, h
 	w.editors = editorcall.New(h, func() { w.redrawAll(context.WithoutCancel(ctx), pageRoutes...) })
+	w.people = h.NewPeople(func(ctx context.Context, workspace string) {
+		w.redraw(ctx, workspace, routeList, routePage, routeHistory)
+	})
 	w.addScreens(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
@@ -60,7 +64,7 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceDeleted, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range append([]string{contract.TopicUIOpened, contract.TopicUIIdle, backlogapi.TopicChanged, backlogapi.TopicReady}, factoryapi.RefTopics...) {
+	for _, topic := range append([]string{contract.TopicPeopleChanged, contract.TopicUIOpened, contract.TopicUIIdle, backlogapi.TopicChanged, backlogapi.TopicReady}, factoryapi.RefTopics...) {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -80,6 +84,10 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 }
 
 func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if ev.Topic == contract.TopicPeopleChanged {
+		logError(ev.Topic, w.people.Changed(ev))
+		return
+	}
 	w.editors.Handle(ev.Topic, ev.Payload)
 	if strings.HasPrefix(ev.Topic, "ui.") {
 		var ui contract.UIPresence
