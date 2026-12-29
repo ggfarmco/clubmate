@@ -38,8 +38,7 @@ const (
 var groupLabels = map[string]string{groupPlanning: "Planning", groupCode: "Code", groupChecks: "Checks and merge", groupRetro: labelRetro}
 
 func (a *app) spendOf(ws string, b Board, c Card, tm cardTime) spendView {
-	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	return cardSpend(b, c, tm, a.markSeats(ws, c, a.spendSessions(ws, b, c)), landers(c, entries), a.store.weeks(ws), a.now())
+	return cardSpend(b, c, tm, a.markSeats(ws, c, a.spendSessions(ws, b, c)), landers(c, tm.entries), a.store.weeks(ws), a.now())
 }
 
 func (a *app) markSeats(ws string, c Card, sessions []spendSession) []spendSession {

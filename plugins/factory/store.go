@@ -78,6 +78,7 @@ type workspaceState struct {
 	weeks    []agentsapi.SpendWeek
 	period   string
 	requests map[string]Request
+	byCard   map[string]map[string]bool
 	agents   map[string]Agent
 	claims   map[string]claim
 	past     map[string][]pastRun
@@ -364,6 +365,7 @@ func emptyState() *workspaceState {
 		logs:     map[string][]spell{},
 		spends:   map[string]cardSpending{},
 		requests: map[string]Request{},
+		byCard:   map[string]map[string]bool{},
 		agents:   map[string]Agent{},
 		claims:   map[string]claim{},
 		past:     map[string][]pastRun{},
@@ -420,7 +422,7 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		if ok, err := s.h.StorageGet(ctx, key, &r); err != nil || !ok {
 			return nil, fmt.Errorf("read %s: %w", key, err)
 		}
-		st.requests[r.ID] = r
+		st.keepRequest(r)
 	}
 	if err := s.loadTeam(ctx, ws, st); err != nil {
 		return nil, err

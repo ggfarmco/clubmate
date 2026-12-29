@@ -242,7 +242,7 @@ func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 	g.owner.ID, g.owner.Name = owner, cmp.Or(g.owner.Name, namelessOwner)
 	for _, r := range requests {
 		if _, known := st.cards[r.Card]; known && idPattern.MatchString(r.ID) {
-			st.requests[r.ID] = l.toRequest(r)
+			st.keepRequest(l.toRequest(r))
 		}
 	}
 	for _, d := range docs {

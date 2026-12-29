@@ -394,7 +394,8 @@ func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSett
 	if len(cards) == 0 {
 		return ""
 	}
-	slices.SortFunc(cards, func(x, y Card) int { return a.needSince(ws, x).Compare(a.needSince(ws, y)) })
+	since := a.needTimes(ws, cards)
+	slices.SortFunc(cards, func(x, y Card) int { return since[x.ID].Compare(since[y.ID]) })
 	numbers := make([]string, 0, len(cards))
 	for _, c := range cards {
 		numbers = append(numbers, "#"+strconv.Itoa(c.Number))

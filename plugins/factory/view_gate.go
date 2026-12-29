@@ -53,7 +53,8 @@ func (a *app) gateCards(ws string, b Board, step string) []Card {
 			out = append(out, c)
 		}
 	}
-	slices.SortStableFunc(out, func(x, y Card) int { return a.needSince(ws, x).Compare(a.needSince(ws, y)) })
+	since := a.needTimes(ws, out)
+	slices.SortStableFunc(out, func(x, y Card) int { return since[x.ID].Compare(since[y.ID]) })
 	return out
 }
 

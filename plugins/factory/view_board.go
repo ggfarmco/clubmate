@@ -309,8 +309,9 @@ func (a *app) boardColumns(ws string, b Board, cards []Card) []sdui.BoardColumn 
 			continue
 		}
 		if col.Kind == columnNeedsYou {
+			since := a.needTimes(ws, in)
 			slices.SortStableFunc(in, func(x, y Card) int {
-				return cmp.Or(a.needSince(ws, x).Compare(a.needSince(ws, y)), cmp.Compare(x.Number, y.Number))
+				return cmp.Or(since[x.ID].Compare(since[y.ID]), cmp.Compare(x.Number, y.Number))
 			})
 		}
 		bc := sdui.BoardColumn{ID: col.ID, Title: columnTitle(col), Kind: columnNodeKind(col.Kind), Count: len(in), Rail: len(in) == 0}
@@ -347,6 +348,14 @@ func boardNode(b Board, columns []sdui.BoardColumn) sdui.Node {
 	n := sdui.Board(b.ID+"/board", columns)
 	n.Props = map[string]any{"action": actionOpenCard}
 	return n
+}
+
+func (a *app) needTimes(ws string, cards []Card) map[string]time.Time {
+	since := make(map[string]time.Time, len(cards))
+	for _, c := range cards {
+		since[c.ID] = a.needSince(ws, c)
+	}
+	return since
 }
 
 func (a *app) needSince(ws string, c Card) time.Time {

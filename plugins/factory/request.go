@@ -376,8 +376,30 @@ func (s *store) request(ws, id string) (Request, bool) {
 	return r.clone(), ok
 }
 
+func (st *workspaceState) keepRequest(r Request) {
+	if old, ok := st.requests[r.ID]; ok && old.Card != r.Card {
+		delete(st.byCard[old.Card], r.ID)
+	}
+	st.requests[r.ID] = r
+	if st.byCard[r.Card] == nil {
+		st.byCard[r.Card] = map[string]bool{}
+	}
+	st.byCard[r.Card][r.ID] = true
+}
+
 func (s *store) requestsOf(ws, card string) []Request {
-	return s.requestsWhere(ws, func(r Request) bool { return r.Card == card })
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return nil
+	}
+	var out []Request
+	for id := range st.byCard[card] {
+		out = append(out, st.requests[id].clone())
+	}
+	slices.SortFunc(out, oldestFirst)
+	return out
 }
 
 func (s *store) allRequests(ws string) []Request {
@@ -397,10 +419,12 @@ func (s *store) requestsWhere(ws string, keep func(Request) bool) []Request {
 			out = append(out, r.clone())
 		}
 	}
-	slices.SortFunc(out, func(x, y Request) int {
-		return cmp.Or(x.Created.Compare(y.Created), cmp.Compare(x.ID, y.ID))
-	})
+	slices.SortFunc(out, oldestFirst)
 	return out
+}
+
+func oldestFirst(x, y Request) int {
+	return cmp.Or(x.Created.Compare(y.Created), cmp.Compare(x.ID, y.ID))
 }
 
 func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Card, put func(Request) Request) error) (Card, []Request, error) {
@@ -478,7 +502,7 @@ func (s *store) keepRequests(ws string, rs []Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range rs {
-		s.state[ws].requests[r.ID] = r.clone()
+		s.state[ws].keepRequest(r.clone())
 		s.touched(ws, r.Card, "")
 	}
 }
