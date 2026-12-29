@@ -160,10 +160,9 @@ func (s spaceFolders) label(worktree, branch string) string {
 	return f.name + folderLabelJoin + place
 }
 
-func (s spaceFolders) uses(rows []sessionRow, order map[string]string) []folderUse {
+func (s spaceFolders) uses(roots []sessionRow, order map[string]string) []folderUse {
 	uses := make([]folderUse, len(s.list))
 	first := make([]string, len(s.list))
-	roots, _ := sidebarTree(rows)
 	for _, row := range roots {
 		if row.Rec.closed() || row.Rec.restricted() {
 			continue

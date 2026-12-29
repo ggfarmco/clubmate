@@ -414,7 +414,7 @@ func sidebarTree(rows []sessionRow) ([]sessionRow, map[string][]sessionRow) {
 		open[row.Rec.ID] = !row.Rec.closed()
 	}
 	kids := map[string][]sessionRow{}
-	var roots []sessionRow
+	roots := make([]sessionRow, 0, len(rows))
 	for _, row := range rows {
 		parent := row.Rec.ParentSession
 		if n := row.Nest; n != nil {

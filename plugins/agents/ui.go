@@ -493,12 +493,14 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	plus.over = func(id string) []foldStep { return foldFactsOf(l, graphs.runs, mac).over(id) }
 	plus.away = awayEntryOf(a.news.View(workspaceID))
 	plus.label = folders.label
-	errs = append(errs, a.push(ctx, p, workspaceID, foldersSlot, foldersView(workspace, folders, folders.uses(rows, groups), tools)))
+	var tree listTree
+	tree.roots, tree.kids = sidebarTree(rows)
+	errs = append(errs, a.push(ctx, p, workspaceID, foldersSlot, foldersView(workspace, folders, folders.uses(tree.roots, groups), tools)))
 	if plus.inboxMore, err = a.inboxMore(ctx, workspaceID); err != nil {
 		return joinErrs(append(errs, err))
 	}
 	plus.picker = a.pickerButton(ctx, workspaceID)
-	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, macSidebar(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(l.infos))))
+	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, macSidebar(rows, tree, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(l.infos))))
 	if ctx.Err() != nil {
 		return joinErrs(errs)
 	}

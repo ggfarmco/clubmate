@@ -237,8 +237,11 @@ func ownersOf(queues []landQueue, recs []*record) map[string]*queueOwned {
 }
 
 func queueOwners(queues []landQueue, owners map[string]string, recs []*record) map[string]*queueOwned {
-	byID := recordsByID(recs)
 	out := map[string]*queueOwned{}
+	if len(queues) == 0 {
+		return out
+	}
+	byID := recordsByID(recs)
 	for _, q := range queues {
 		counts := map[string]int{}
 		waits := map[string]bool{}

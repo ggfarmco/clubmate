@@ -243,10 +243,12 @@ func docGone(d gatedDoc) bool {
 }
 
 func (a *app) dropGoneKept(rec *record) {
-	if len(rec.OpenOnSelect) == 0 || !slices.ContainsFunc(rec.OpenOnSelect, docGone) {
+	first := slices.IndexFunc(rec.OpenOnSelect, docGone)
+	if first < 0 {
 		return
 	}
-	rec.OpenOnSelect = slices.DeleteFunc(slices.Clone(rec.OpenOnSelect), docGone)
+	after := slices.DeleteFunc(slices.Clone(rec.OpenOnSelect[first+1:]), docGone)
+	rec.OpenOnSelect = append(slices.Clip(rec.OpenOnSelect[:first]), after...)
 	if s := a.session(rec.ID); s != nil && s.droppingGone.CompareAndSwap(false, true) {
 		go func() {
 			defer s.droppingGone.Store(false)

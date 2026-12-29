@@ -174,7 +174,8 @@ func foldFactsOf(l listRows, runs []agentsapi.RunRow, mac macIndex) foldFacts {
 			row.pausedAs(l.infos[i])
 		}
 		if n, ok := l.nests[rec.ID]; ok {
-			row.Nest = &n
+			nested := n
+			row.Nest = &nested
 		}
 		rows = append(rows, row)
 		f.rows[row.Rec.ID] = row
