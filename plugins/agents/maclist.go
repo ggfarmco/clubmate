@@ -158,13 +158,22 @@ func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
 	state := cmp.Or(tickingRowWords(row, d.now).Line, item.Detail)
 	switch {
 	case row.Group == groupPaused:
-		state = fmt.Sprintf(pausedTitle, limitClock(time.Unix(row.Until, 0), d.now))
+		state = d.paused(row)
 	case len(row.Rec.repoEntries()) > 0:
 		state = item.Detail
 	}
 	item.Second = strings.Join(nonEmpty(upperFirst(state), d.children(row), d.place(row, item.Label)), " · ")
 	item.Detail, item.DetailFaint = "", false
 	return item
+}
+
+// paused names the reset. A session that still waits after it is held by its paused job.
+func (d macDraw) paused(row sessionRow) string {
+	until := time.Unix(row.Until, 0)
+	if until.Before(d.now) {
+		return limitPausedWord
+	}
+	return fmt.Sprintf(pausedTitle, limitClock(until, d.now))
 }
 
 func (d macDraw) oneLine(row sessionRow, u *macUnit) sdui.TreeItem {
@@ -411,7 +420,7 @@ func (d macDraw) source(s macSource) sdui.TreeItem {
 	case latest.busy():
 		state = runningWord
 	case row.Group == groupPaused:
-		state = fmt.Sprintf(pausedTitle, limitClock(time.Unix(row.Until, 0), d.now))
+		state = d.paused(row)
 	}
 	if !s.Broke.IsZero() {
 		broke, item.DetailTone = failedWord+" "+d.day(s.Broke), toneDanger
