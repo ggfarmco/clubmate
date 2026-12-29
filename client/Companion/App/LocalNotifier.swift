@@ -7,10 +7,10 @@ import CompanionKit
 @MainActor
 final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private var opened: ((_ computer: String, _ workspace: String, _ session: String?, _ target: NotifyOpen?, _ active: Bool) -> Void)?
+    private var opened: ((_ tap: NoticeTap, _ active: Bool) -> Void)?
     private var background: UIBackgroundTaskIdentifier = .invalid
     private weak var model: CompanionModel?
-    private var pending: (computer: String, workspace: String, session: String?, target: NotifyOpen?)?
+    private var pending: NoticeTap?
     var leaving: (() -> Void)?
     var keepsConnection: (() -> Bool)?
 
@@ -24,12 +24,10 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     func attach(model: CompanionModel, navigation: AppNavigation) {
         self.model = model
-        opened = { [weak navigation] computer, workspace, session, target, active in
-            navigation?.notified(computer: computer, workspace: workspace, session: session, target: target, active: active)
-        }
+        opened = { [weak navigation] tap, active in navigation?.notified(tap, active: active) }
         if let pending {
             self.pending = nil
-            opened?(pending.computer, pending.workspace, pending.session, pending.target, false)
+            opened?(pending, false)
         }
         model.posted = { [weak self, weak model] item in
             guard let self, let model, UIApplication.shared.applicationState != .active else { return }
@@ -97,27 +95,23 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let info = response.notification.request.content.userInfo
-        let computer = info["computer"] as? String
-        let workspace = info["workspace"] as? String ?? ""
-        let session = info["session"] as? String
-        let target = NotifyOpen(userInfo: info)
+        let tap = NoticeTap(userInfo: response.notification.request.content.userInfo)
         nonisolated(unsafe) let done = completionHandler
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let computer { self.open(computer, workspace, session, target, active: UIApplication.shared.applicationState == .active) }
+                if let tap { self.open(tap, active: UIApplication.shared.applicationState == .active) }
             }
             done()
         }
     }
 
-    func open(_ computer: String, _ workspace: String, _ session: String?, _ target: NotifyOpen? = nil, active: Bool) {
+    func open(_ tap: NoticeTap, active: Bool) {
         leaving?()
         guard let opened else {
-            pending = (computer, workspace, session, target)
+            pending = tap
             return
         }
-        opened(computer, workspace, session, target, active)
+        opened(tap, active)
     }
 
     private func post(_ alert: LocalAlert) {

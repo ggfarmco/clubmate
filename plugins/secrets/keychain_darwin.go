@@ -196,3 +196,4 @@ func (k keyStore) run(ctx context.Context, what, name string, call func(service,
 		return storeError{fmt.Sprintf("the Keychain did not %s the key (%d)", what, r)}
 	}
 }
+func platformStore() valueStore { return nil }

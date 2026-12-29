@@ -170,7 +170,7 @@ func cardFormActions(f cardKeyFacts) []pageAction {
 		return []pageAction{held("pick", arrowCombos...), held("attach", keyReturn)}
 	case formMove:
 		if f.Mac {
-			return []pageAction{press("pick the step", stepCombos...), held("move", keySend)}
+			return []pageAction{held("pick the step", stepCombos...), held("move", keySend)}
 		}
 		return []pageAction{held("move", keySend)}
 	case formLeaveOut:

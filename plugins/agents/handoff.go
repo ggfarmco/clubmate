@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/factoryapi"
 )
@@ -30,6 +31,10 @@ type handoffResult struct {
 }
 
 func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from string) (*session, error) {
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingHandoff); err != nil {
+		return nil, err
+	}
 	if err := handoffRefused(s.snapshot()); err != nil {
 		return nil, err
 	}
@@ -64,7 +69,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if a.leavingLocked(old.Worktree) {
 		return nil, errFolderLeaving
 	}
-	first := promptArgs{Text: args.brief, From: from}
+	first := promptArgs{Text: args.brief, From: from, By: by}
 	if first.Text == "" {
 		first.Text = handoffBrief(s.view(0), args.Note, a.chainTask(s), may.Prompt)
 	}
@@ -115,6 +120,7 @@ func (a *app) linkHandoff(ctx context.Context, s, next *session) {
 	old := s.rec
 	s.mu.Unlock()
 	a.moveAsks(ctx, s, next)
+	a.questions.Handed(old.ID, to.ID)
 	a.moveChildren(ctx, old.ID, to.ID)
 	a.saveNow(ctx, s)
 	a.publishSuccessor(ctx, old.Workspace, old.ID, to.ID)
@@ -135,6 +141,7 @@ func (a *app) endHandoff(ctx context.Context, s, next *session) {
 	left := next == nil && s.rec.closed()
 	s.mu.Unlock()
 	a.saveNow(ctx, s)
+	a.questions.Kick()
 	if !left {
 		return
 	}

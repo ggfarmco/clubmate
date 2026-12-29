@@ -177,9 +177,11 @@ private struct SDUISettingsControl: View {
     let title: String
     let safe: Bool
 
-    @State private var value = ""
-    @State private var isOn = false
+    // The screen owns pending picks and rolls them back when the plugin refuses.
+    private var value: String { node.string("value") ?? "" }
+    private var isOn: Bool { node.bool("value") ?? false }
     @State private var text = ""
+    @Environment(AppModel.self) private var app
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
@@ -188,21 +190,19 @@ private struct SDUISettingsControl: View {
     var body: some View {
         control
             .disabled(node.bool("disabled") == true)
+            .onChange(of: app.client.online) { _, online in
+                if !online, node.bool("secure") == true { text = "" }
+            }
             .onChange(of: node.string("value"), initial: true) { _, current in
-                value = current ?? ""
                 text = current ?? ""
             }
-            .onChange(of: node.bool("value"), initial: true) { _, current in isOn = current ?? false }
     }
 
     @ViewBuilder private var control: some View {
         switch node.type {
         case "toggle" where (node.string("label") ?? "").isEmpty && node.string("style") == nil:
             SettingsSwitch(title: title, isOn: isOn, safe: safe) { on in
-                isOn = on
-                dispatch(node, .toggle(on)) { taken in
-                    if !taken, isOn == on { isOn = node.bool("value") ?? false }
-                }
+                dispatch(node, .toggle(on))
             }
         case "select" where node.string("shortcut") == nil:
             if node.bool("segmented") == true, options.count <= 3 {
@@ -237,10 +237,7 @@ private struct SDUISettingsControl: View {
 
     private func choose(_ next: String) {
         guard next != value else { return }
-        value = next
-        dispatch(node, .change(next)) { taken in
-            if !taken, value == next { value = node.string("value") ?? "" }
-        }
+        dispatch(node, .change(next))
     }
 
     private func leave() {

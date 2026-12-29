@@ -105,7 +105,7 @@ func (a *app) warnEdit(s *session, c editedCall) {
 	if !a.queues.any() || c.dir == "" {
 		return
 	}
-	ctx := context.Background()
+	ctx := a.host.Own("warn about a file in the land queue")
 	s.warnMu.Lock()
 	defer s.warnMu.Unlock()
 	notes, keys := a.queuedFileNotes(ctx, s.snapshot(), c.paths)

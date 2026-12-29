@@ -13,6 +13,7 @@ type broadcastParams struct {
 	Topic       string          `json:"topic"`
 	WorkspaceID string          `json:"workspaceId"`
 	Args        json.RawMessage `json:"args"`
+	asked
 }
 
 type refusalError struct {
@@ -37,11 +38,21 @@ func (s *Server) commandBroadcast(ctx context.Context, p broadcastParams) (empty
 		}
 	}
 	via := CallerFrom(ctx).PluginID
+	by, through := s.actor(ctx, p.asked)
 	errs := make([]error, len(handlers))
+	passed := make([]passedOn, len(handlers))
+	for i, c := range handlers {
+		who, err := s.mayRun(ctx, by, through, commandSite(c, p.WorkspaceID, p.Args), commandDemand(c, p.Own))
+		passed[i], errs[i] = passedOn{By: &who, Through: through}, err
+	}
+	// One that may not hear it stops the whole broadcast: half of the receivers would leave the work half done.
+	if err := refusal(errs); err != nil {
+		return empty{}, err
+	}
 	var wg sync.WaitGroup
 	for i, c := range handlers {
 		wg.Go(func() {
-			raw, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: p.WorkspaceID, Args: p.Args, Via: via})
+			raw, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: p.WorkspaceID, Args: p.Args, Via: via, passedOn: passed[i]})
 			if err == nil {
 				_, err = u.router.Command(ctx, c, raw)
 			}

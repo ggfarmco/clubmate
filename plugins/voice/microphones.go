@@ -47,7 +47,7 @@ func (v *voice) setMicrophones(ctx context.Context, args microphonesArgs, agent 
 		return err
 	}
 	v.conversationSettingsChanged(s)
-	return v.renderSettings(ctx, s, key)
+	return v.showSettings(ctx, s, key)
 }
 
 func pickedMicrophone(list []microphone, id string) (microphone, bool) {
@@ -66,7 +66,7 @@ func microphoneInput(list []microphone, id string) string {
 }
 
 func microphoneRow(list []microphone, s settings) sdui.Node {
-	control := sdui.WithAction(sdui.Select("microphone", microphoneOptions(list, s), s.Microphone), "microphone")
+	control := changes(sdui.Select("microphone", microphoneOptions(list, s), s.Microphone))
 	m, ok := pickedMicrophone(list, s.Microphone)
 	switch {
 	case s.Microphone != "" && !ok:

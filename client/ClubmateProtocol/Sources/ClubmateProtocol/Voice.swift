@@ -15,13 +15,26 @@ public struct VoicePointer: Encodable, Sendable, Equatable {
         }
     }
 
+    /// The page that is open on the device that speaks.
+    public struct Page: Encodable, Sendable, Equatable {
+        public let route: String
+        public let params: [String: String]
+
+        public init(route: String, params: [String: String] = [:]) {
+            self.route = route
+            self.params = params
+        }
+    }
+
     public let device: String
     public let section: String
+    public let page: Page?
     public let selection: Selection?
 
-    public init(device: String = "mac", section: String, selection: Selection? = nil) {
+    public init(device: String = "mac", section: String, page: Page? = nil, selection: Selection? = nil) {
         self.device = device
         self.section = section
+        self.page = page
         self.selection = selection
     }
 }

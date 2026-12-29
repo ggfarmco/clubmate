@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -14,8 +14,7 @@ import (
 const (
 	formBranches = "branches"
 
-	actionBranchesOpen  = "branchesOpen"
-	actionBranchesDraft = "branchesDraft"
+	actionBranchesOpen = "branchesOpen"
 
 	branchesIcon   = "arrow.triangle.branch"
 	branchesLabel  = "Branches…"
@@ -65,17 +64,16 @@ func (a *app) branchesFormOf(ref string, f pageForm, b Board, mac bool) pageForm
 	return f
 }
 
-func (a *app) boardField(ws, id string, b Board, mac bool) branchField {
+func (a *app) boardField(ws, id string, b Board) branchField {
 	rows, _ := a.branchRows(ws, b)
-	f := branchField{id: id + "/form/base", board: baseOf(b), empty: b.Base, rows: rows}
-	if !mac {
-		f.action = actionBranch
-	}
-	return f
+	return branchField{id: id + "/form/base", board: baseOf(b), empty: b.Base, rows: rows}
 }
 
 func (f pageForm) withBranches(field branchField, id string, fields map[string]string) pageForm {
 	f.Branch = field.read(f.Branch, fields)
+	if fields[field.id] == anotherBranch {
+		f.Branch = field.read(f.Branch, fields)
+	}
 	if name, ok := fields[id+"/form/name"]; ok && name != f.Branches.Typed {
 		f.Branches.Typed, f.Branches.NameErr = name, ""
 		if err := checkTemplate(branchTemplate(Board{BranchName: cleanTemplate(name)})); err != nil {
@@ -114,7 +112,11 @@ func (a *app) branchesForm(ws, id string, b Board, f pageForm, mac bool) sdui.No
 	if d.Changed {
 		body = append(body, sdui.WithTone(sdui.Text(textChanged), toneWarning))
 	}
-	body = append(body, section(sdui.MutedText(headingLandIn), a.boardField(ws, id, b, mac).node(f.Branch), sdui.MutedText(textOneCard)))
+	field := a.boardField(ws, id, b)
+	typed := sdui.TextField(field.id+typedSuffix, "", field.board)
+	typed.ShowIf = fieldIs(field.id, anotherBranch)
+	base := sdui.VStack(field.node(f.Branch), typed)
+	body = append(body, section(sdui.MutedText(headingLandIn), base, sdui.MutedText(textOneCard)))
 	name := sdui.TextField(id+"/form/name", d.Typed, defaultBranchName)
 	if d.NameErr != "" {
 		body = append(body, section(sdui.MutedText(headingName), sdui.WithError(name, d.NameErr)))
@@ -131,6 +133,9 @@ func (a *app) branchesForm(ws, id string, b Board, f pageForm, mac bool) sdui.No
 			section(sdui.MutedText(label), sdui.Text(gets)))
 	}
 	apply := sdui.WithForm(sdui.WithShortcut(sdui.WithAction(sdui.Button(id+"/form/apply", "Apply", ""), actionApply), "cmd+return"))
+	if isLive(screenWorkflow) {
+		apply = applySettings(apply, b, f)
+	}
 	if mac && f.branchesRefused() {
 		apply = sdui.WithDisabled(apply)
 	}
@@ -143,7 +148,11 @@ func (a *app) branchesForm(ws, id string, b Board, f pageForm, mac bool) sdui.No
 	if !mac {
 		header := sdui.Header(branchesTitle, sdui.HeaderProps{Meta: b.Title, Large: true})
 		fields := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
-		return sdui.WithAction(sdui.Form(id+"/form", sdui.Scroll(sdui.VStack(header, fields)), sdui.Divider(), sdui.WithInset(foot, sdui.InsetPage)), actionApply)
+		node := sdui.WithAction(sdui.Form(id+"/form", sdui.Scroll(sdui.VStack(header, fields)), sdui.Divider(), sdui.WithInset(foot, sdui.InsetPage)), actionApply)
+		if isLive(screenWorkflow) {
+			node = applySettings(node, b, f)
+		}
+		return node
 	}
 	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
 	aside := sdui.WithInset(sdui.WithGap(sdui.VStack(
@@ -151,7 +160,7 @@ func (a *app) branchesForm(ws, id string, b Board, f pageForm, mac bool) sdui.No
 		sdui.FitScroll(sdui.WithGap(sdui.VStack(body...), sectionGap)),
 		sdui.WithGap(sdui.VStack(sdui.Divider(), foot), 2*formGap),
 	), 2*formGap), sdui.InsetPage)
-	return sdui.WithAutosave(sdui.WithAction(sdui.Form(id+"/form", aside), actionBranchesDraft))
+	return applySettings(sdui.WithAction(sdui.Form(id+"/form", aside), actionApply), b, f)
 }
 
 func (a *app) branchesEffect(ws string, b Board, f pageForm) []string {
@@ -233,67 +242,48 @@ func (a *app) branchesAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref str
 			return nil, false, nil
 		}
 		action = actionCloseForm
-	case actionBranchesDraft, actionBranch, actionCloseForm, actionApply:
+	case actionCloseForm, actionApply:
 	default:
 		return nil, false, nil
 	}
-	f := a.branchesFormOf(ref, a.form(ws, id), b, mac)
-	if f.Kind != formBranches {
-		return nil, action == actionBranchesDraft || action == actionBranch, nil
-	}
-	if action == actionCloseForm {
-		out, err = a.closeBranches(ctx, ws, id, b, mac)
-		return out, true, err
-	}
-	field, was := a.boardField(ws, id, b, mac), f.Branch
-	fields := fieldsValue(ev.Value)
-	if action == actionBranch {
-		picked, _ := stringValue(ev.Value)
-		fields = map[string]string{field.focus(was): picked}
-	}
-	f = f.withBranches(field, id, fields)
-	a.setForm(ws, id, f)
-	switch {
-	case f.Branch.Typing != was.Typing:
-		if mac {
-			err = a.focusField(ctx, ws, id, field.focus(f.Branch))
+	if action == actionApply {
+		if ev.Params[paramForm] != formBranches {
+			return nil, false, nil
 		}
-	case action != actionApply:
-		if f.Branch.Value != was.Value {
-			a.checkTyped(ctx, ws, id, b, f)
+		f, err := submittedSettings(ev, b, formBranches)
+		if err != nil {
+			return nil, true, err
 		}
-	case f.branchesReady():
-		out, err = a.applyBranches(ctx, ev, id, b, f, mac)
-	case !f.branchesRefused():
-		out, err = a.closeBranches(ctx, ws, id, b, mac)
+		fields := fieldsValue(ev.Value)
+		field := a.boardField(ws, id, b)
+		if _, ok := fields[id+"/form/name"]; !ok {
+			return nil, true, errNoPage
+		}
+		if _, ok := fields[field.id]; !ok {
+			return nil, true, errNoPage
+		}
+		if _, ok := fields[field.id+typedSuffix]; fields[field.id] == anotherBranch && !ok {
+			return nil, true, errNoPage
+		}
+		f = f.withBranches(field, id, fields)
+		if f.Branches.NameErr != "" {
+			return nil, true, fmt.Errorf("%s%s", invalidParams, f.Branches.NameErr)
+		}
+		if f.branchesRefused() {
+			return nil, true, errNoPage
+		}
+		base, name := f.nextBranches()
+		args := branchesSetArgs{Board: b.ID, Base: base, BranchName: name, ExpectBase: &f.Branches.Base, ExpectName: &f.Branches.Name}
+		if _, err := a.run(ctx, ev, cmdid.FactoryBranchesSet, args); err != nil {
+			return nil, true, err
+		}
+		return replacePage(howtoPage(b.ID)), true, nil
 	}
+	if a.branchesFormOf(ref, a.form(ws, id), b, mac).Kind != formBranches {
+		return nil, false, nil
+	}
+	out, err = a.closeBranches(ctx, ws, id, b, mac)
 	return out, true, err
-}
-
-func (a *app) checkTyped(ctx context.Context, ws, id string, b Board, f pageForm) {
-	base, _ := f.nextBranches()
-	if base == f.Branches.Base {
-		return
-	}
-	p, refused := f.Branch.refused(a.checkBase(ctx, ws, b.Repo, base, b.Ends == endsPR))
-	if now := a.form(ws, id); refused && now.Kind == formBranches && now.Branch == f.Branch {
-		now.Branch = p
-		a.setForm(ws, id, now)
-	}
-}
-
-func (a *app) applyBranches(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (any, error) {
-	ws := ev.WorkspaceID
-	base, name := f.nextBranches()
-	args := branchesSetArgs{Board: b.ID, Base: base, BranchName: name, ExpectBase: &f.Branches.Base, ExpectName: &f.Branches.Name}
-	_, err := a.run(ctx, ev, cmdid.FactoryBranchesSet, args)
-	switch {
-	case errors.Is(err, errBranchesStale):
-		return nil, nil
-	case err != nil:
-		return nil, a.refuseBranch(ctx, ws, id, f, a.boardField(ws, id, b, mac), err, mac)
-	}
-	return a.closeBranches(ctx, ws, id, b, mac)
 }
 
 func (a *app) closeBranches(ctx context.Context, ws, id string, b Board, mac bool) (any, error) {

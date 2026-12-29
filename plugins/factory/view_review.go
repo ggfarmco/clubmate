@@ -60,15 +60,25 @@ func (s reviewShown) node(id string) sdui.Node {
 	return section(nodes...)
 }
 
-func reviewButton(id, label string, open bool) sdui.Node {
+func (a *app) reviewButton(id, label string, open bool) sdui.Node {
 	if open {
 		label = agentsapi.LabelHideReviews
 	}
-	return sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), actionReview)
+	action := actionReview
+	if a.visit != nil {
+		action = actionChanges
+	}
+	return sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), action)
 }
 
 func (a *app) reviewLabel(ws string, c Card, mac bool) (string, bool) {
+	if !a.seesWork() {
+		return "", false
+	}
 	label, _, ok := a.editors.State().ReviewLabel(labelChanges)
+	if a.visit != nil && a.hasWorktree(c.ID) {
+		return labelChanges, true
+	}
 	if !ok || !a.reviewable(ws, c) {
 		return "", false
 	}
@@ -79,7 +89,7 @@ func (a *app) reviewLabel(ws string, c Card, mac bool) (string, bool) {
 }
 
 func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, mac bool) []sdui.Node {
-	if a.watches() || !a.reviewable(ws, c) && !a.hasWorktree(c.ID) {
+	if a.watches() || !a.seesWork() || !a.reviewable(ws, c) && !a.hasWorktree(c.ID) {
 		return nil
 	}
 	diff := a.diffLine(ctx, b, c)
@@ -89,7 +99,7 @@ func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, m
 	}
 	list, open := a.reviewShown(ws, id, c)
 	open = open && mac
-	nodes := []sdui.Node{sdui.WithDetail(sdui.WithFill(reviewButton(id, label, open)), diff)}
+	nodes := []sdui.Node{sdui.WithDetail(sdui.WithFill(a.reviewButton(id, label, open)), diff)}
 	if open {
 		nodes = append(nodes, list.node(id))
 	}
@@ -107,6 +117,11 @@ func (a *app) reviewKeyed(ws, id string, c Card, mac bool) reviewKeyFacts {
 
 func (a *app) toggleReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) error {
 	ws := ev.WorkspaceID
+	if a.visit != nil && !ev.By.Local {
+		result, err := a.changesPress(ctx, ev)
+		a.visit.nav = result.Nav
+		return err
+	}
 	if _, ok := a.reviewShown(ws, id, c); ok && mac {
 		a.setForm(ws, id, pageForm{})
 		return a.focusKeys(ctx, ws, id)

@@ -513,7 +513,7 @@ func (e *Engine) NeedCard(run string) (sdui.Node, bool) {
 	case need == nil:
 		return sdui.Node{}, false
 	case need.Kind == needCap:
-		cont := automation.ActionNode(r.ID, automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"})
+		cont := automation.ActionNode(needTarget(r.ID, need), automation.DetailAction{Action: actContinue, Label: "Continue", Icon: "play.fill", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"})
 		return sdui.VStack(capCard(r, need), sdui.HStack(sdui.Spacer(), cont)), true
 	}
 	var p *pendingInfo
@@ -541,7 +541,7 @@ func (a *app) recheckError(ctx context.Context, run string, move int) {
 	}
 	if wait := r.outcomeDue(a.now(), a.outcomeWait); wait > 0 {
 		a.mu.Unlock()
-		a.later(wait, func() { a.recheckError(context.Background(), run, move) })
+		a.later(wait, func() { a.recheckError(a.host.Own("look at a failed node again"), run, move) })
 		return
 	}
 	a.stop(r, EndFailed, failureReason(r.Moves[move].Node, r.Moves[move].Reply), a.now())

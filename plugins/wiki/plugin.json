@@ -5,10 +5,33 @@
   "protocol": 1,
   "command": ["wiki"],
   "contributes": {
-    "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "views": true, "home": "page/{pages}"}],
+    "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "home": "page/{pages}"}],
+    "screens": [
+      {"id": "wiki.list", "params": ["search"], "presentation": "root", "right": "work.see", "offlineIndex": "wiki.offline",
+       "actions": {"newPage": {"right": "agent.prompt", "needs": ["local"],
+        "repeat": "keyed"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
+        "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
+      {"id": "wiki.page", "params": ["page", "find"], "parent": "wiki.list", "detailOf": "wiki.list", "perPerson": true, "right": "work.see", "offlineIndex": "wiki.offline",
+       "actions": {"newPage": {"right": "agent.prompt", "needs": ["local"],
+        "repeat": "keyed"}, "opened": {"right": "work.see", "repeat": "safe", "offline": "queue"}, "openDoc": {"right": "work.see", "repeat": "safe"}, "openFile": {"right": "work.see", "needs": ["local"],
+        "repeat": "safe"}, "edit": {"right": "agent.prompt", "needs": ["local"],
+        "repeat": "safe"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
+        "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
+      {"id": "wiki.history", "params": ["page", "change"], "parent": "wiki.page", "right": "work.see",
+       "actions": {"restore": {"right": "agent.prompt", "repeat": "keyed"}, "edit": {"right": "agent.prompt", "needs": ["local"],
+        "repeat": "safe"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
+        "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
+      {"id": "wiki.cards", "params": ["page"], "parent": "wiki.page", "perPerson": true, "right": "work.see",
+       "actions": {"openCard": {"right": "work.see", "repeat": "safe"}, "detach": {"right": "agent.prompt"}, "edit": {"right": "agent.prompt", "needs": ["local"],
+        "repeat": "safe"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
+        "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
+      {"id": "wiki.offline", "right": "work.see"}
+    ],
     "commands": [
       {
         "id": "wiki.search",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Search wiki",
         "hidden": true,
         "agent": true,
@@ -41,6 +64,8 @@
       },
       {
         "id": "wiki.list",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "List wiki pages",
         "hidden": true,
         "agent": true,
@@ -71,6 +96,8 @@
       },
       {
         "id": "wiki.read",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Read wiki page",
         "hidden": true,
         "agent": true,
@@ -105,9 +132,9 @@
       },
       {
         "id": "wiki.locate",
+        "right": "work.see", "repeat": "safe",
         "title": "Locate a path in the wiki",
         "hidden": true,
-        "remote": true,
         "description": "Tell whether an absolute path (optionally with #anchor) is a page of a wiki project of this workspace. Opens nothing and selects nothing. Returns an empty object for any other path in the workspace; fails with not in workspace for a relative path or one outside the workspace's folders and wikis. With home, returns the wiki's home page instead (path is ignored), or an empty object when the wiki has no page.",
         "args": {
           "properties": {
@@ -128,6 +155,8 @@
       },
       {
         "id": "wiki.write",
+        "right": "agent.prompt", "needs": ["local"],
+        "repeat": "keyed",
         "title": "Write wiki page",
         "hidden": true,
         "agent": true,
@@ -152,6 +181,7 @@
       },
       {
         "id": "wiki.write-report",
+        "right": "owner", "from": ["metrics"], "needs": ["local"],
         "title": "Write a report page",
         "hidden": true,
         "description": "Create or replace a page that Clubmate itself keeps up to date. Only the metrics plugin can call it. The page is marked in .pages.json: the user and agents can read it, but Edit, Delete, Restore, wiki.write and wiki.delete refuse it. Fails with another page is already there when the path holds a page without the mark, and leaves that page as it is.",
@@ -172,6 +202,7 @@
       },
       {
         "id": "wiki.end-report",
+        "right": "owner", "from": ["metrics"], "needs": ["local"],
         "title": "Stop updating a report page",
         "hidden": true,
         "description": "Take the mark off a page of wiki.write-report, so that it is an ordinary page again. Only the metrics plugin can call it.",
@@ -184,6 +215,7 @@
       },
       {
         "id": "wiki.delete",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Delete wiki page",
         "hidden": true,
         "agent": true,
@@ -199,6 +231,8 @@
       },
       {
         "id": "wiki.history",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Wiki page history",
         "hidden": true,
         "description": "Changes of a wiki page, newest first.",
@@ -226,9 +260,11 @@
       },
       {
         "id": "wiki.reveal",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Reveal a wiki page",
         "hidden": true,
-        "description": "Show a page in the Wiki section and focus its screen. Only the user can call it, also through a link on a card page of the Factory or on a task of the Backlog. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
+        "description": "Open a page of the Wiki on the client that pressed; fails when Clubmate is not open there. Only the user can call it, also through a link on a card page of the Factory or on a task of the Backlog. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
         "args": {
           "properties": {
             "page": {"type": "string", "description": "Page id: <project>/<page>."}
@@ -238,6 +274,8 @@
       },
       {
         "id": "wiki.names",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Name wiki pages",
         "hidden": true,
         "readOnly": true,

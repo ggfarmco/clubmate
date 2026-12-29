@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -20,9 +19,7 @@ const (
 	auditMost     = 1000
 	auditSessions = 50
 
-	moreRow    = "more"
-	recordForm = "record/"
-	fieldPath  = "path"
+	fieldPath = "path"
 
 	wordChanged = "changed"
 	wordLeak    = "leak seen"
@@ -53,57 +50,52 @@ var (
 	deviceWords = map[string]string{"mac": "Mac", "phone": "iPhone"}
 )
 
+// auditView names one part of the log; words holds the decisions with a comma between them.
 type auditView struct {
-	secret   string
-	session  string
-	decision string
-	limit    int
-	record   string
+	secret  string
+	session string
+	words   string
+	limit   int
 }
 
 type auditPage struct {
 	records  []Record
 	total    int
+	leaks    int
 	secrets  []string
 	sessions []sdui.Option
-	days     int
 }
 
-func (v auditView) with(change func(*auditView)) auditView {
-	v.limit, v.record = auditStep, ""
-	change(&v)
-	return v
+func auditLimit(params sdui.Params) int {
+	n, _ := strconv.Atoi(params[paramLimit])
+	return max(auditStep, min(n, auditMost))
+}
+
+func auditViewOf(params sdui.Params) auditView {
+	return auditView{secret: params[paramSecret], session: params[paramSession], words: params[paramDecision], limit: auditLimit(params)}
 }
 
 func (v auditView) filter() auditFilter {
 	f := auditFilter{Secret: v.secret, Session: v.session}
-	if v.decision != "" {
-		f.words = []string{v.decision}
+	if v.words != "" {
+		f.words = strings.Split(v.words, ",")
 	}
 	return f
 }
 
-func (v auditView) filtered() bool { return v.secret != "" || v.session != "" || v.decision != "" }
+func (l auditPage) more(limit int) int { return min(limit+auditStep, auditMost) }
 
-func (l auditPage) record(id string) (Record, bool) {
-	i := slices.IndexFunc(l.records, func(r Record) bool { return r.ID == id })
-	if i < 0 {
-		return Record{}, false
-	}
-	return l.records[i], true
+func (p *plugin) audits(v auditView) (auditPage, bool, error) {
+	return p.view.audits.get(p, v, func(context.Context) (auditPage, error) { return p.auditPage(v) })
 }
 
-func (p *plugin) auditPage(ctx context.Context, v auditView) (auditPage, error) {
-	set, err := p.settings(ctx)
-	if err != nil {
-		return auditPage{}, err
-	}
-	out := auditPage{days: set.AuditDays}
+func (p *plugin) auditPage(v auditView) (auditPage, error) {
+	var out auditPage
 	names, sessions := map[string]bool{}, map[string]bool{}
-	for _, s := range p.all() {
-		names[s.Name] = true
-	}
+	leaks := auditFilter{words: []string{wordLeak}}
+	var err error
 	out.records, out.total, err = p.auditPart(v.filter(), v.limit, func(d dayDigest) {
+		out.leaks += d.count(leaks)
 		for k := range d.counts {
 			names[k.secret] = true
 		}
@@ -122,103 +114,100 @@ func (r Record) sessionOption() sdui.Option {
 	return sdui.Option{Value: r.Session, Label: cmp.Or(r.SessionTitle, r.Session)}
 }
 
-func (p *plugin) showInAudit(_ context.Context, ev pluginsdk.UIEvent) error {
-	name := textOf(ev.Value)
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	if s := p.view.sheet; name == "" && s != nil && s.edit != nil && strings.HasPrefix(ev.NodeID, s.id) {
-		name = s.edit.Name
+func (p *plugin) showInAudit(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	name, err := nameOf(ev)
+	if err != nil {
+		return sdui.Result{}, err
 	}
-	if name == "" {
-		return errBadEvent
+	params := sdui.Params{paramTab: tabAudit, paramSecret: name}
+	if ev.Route == routeSettings {
+		return replaced(routeSettings, params), nil
 	}
-	p.view.tab, p.view.sheet, p.view.audit = tabAudit, nil, auditView{secret: name, limit: auditStep}
-	return nil
+	return sdui.Result{}, p.h.ShowPlace(ctx, "", routeSettings, params)
 }
 
-func (p *plugin) openRecord(_ context.Context, ev pluginsdk.UIEvent) error {
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	if id := textOf(ev.Value); id != moreRow {
-		p.view.audit.record = id
-		return nil
-	}
-	p.view.audit.limit = min(p.view.audit.limit+auditStep, auditMost)
-	return nil
-}
-
-func (p *plugin) keepDays(ctx context.Context, ev pluginsdk.UIEvent) error {
-	text := textOf(ev.Value)
-	if !slices.ContainsFunc(keepOptions, func(o sdui.Option) bool { return o.Value == text }) {
-		return errBadEvent
+func (p *plugin) keepDays(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	in, err := pressed[struct {
+		Days string `json:"days"`
+	}](ev)
+	if err != nil || !slices.ContainsFunc(keepOptions, func(o sdui.Option) bool { return o.Value == in.Days }) {
+		return sdui.Result{}, errNoObject
 	}
 	set, err := p.settings(ctx)
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
-	if set.AuditDays, err = strconv.Atoi(text); err != nil {
-		return err
+	if set.AuditDays, err = strconv.Atoi(in.Days); err != nil {
+		return sdui.Result{}, err
 	}
-	return p.h.StorageSet(ctx, settingsKey, set)
+	return sdui.Result{}, p.h.StorageSet(ctx, settingsKey, set)
 }
 
-func (p *plugin) exportFromPage(_ context.Context, ev pluginsdk.UIEvent) error {
-	var values map[string]any
-	if json.Unmarshal(ev.Value, &values) != nil {
-		return errBadEvent
+// exportFromPage writes the records of the filters that the page of this window had.
+func (p *plugin) exportFromPage(_ context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	in, err := pressed[struct {
+		Path     string  `json:"path"`
+		Secret   *string `json:"secret"`
+		Session  *string `json:"session"`
+		Decision *string `json:"decision"`
+	}](ev)
+	if err != nil || in.Secret == nil || in.Session == nil || in.Decision == nil {
+		return sdui.Result{}, errNoObject
 	}
-	p.view.mu.Lock()
-	f := p.view.audit.filter()
-	p.view.mu.Unlock()
-	reply, err := p.export(exportArgs{auditFilter: f, Path: textIn(values, fieldPath)})
+	view := auditView{secret: *in.Secret, session: *in.Session, words: *in.Decision}
+	reply, err := p.export(exportArgs{auditFilter: view.filter(), Path: in.Path})
 	if err != nil {
-		return err
+		return sdui.Result{}, err
 	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.note = plural(reply.Records, "record") + " written to " + reply.Path
-	return nil
+	note := p.view.notes.add(plural(reply.Records, "record") + " written to " + reply.Path)
+	return replaced(routeSettings, sdui.Params{paramTab: tabAudit, paramSecret: *in.Secret, paramSession: *in.Session, paramDecision: *in.Decision, paramNote: note}), nil
 }
 
 func (pg page) auditRows() []sdui.Node {
+	names := append([]string{}, pg.log.secrets...)
+	for _, s := range pg.secrets {
+		names = append(names, s.Name)
+	}
+	slices.Sort(names)
 	secrets := []sdui.Option{{Value: "", Label: "All secrets"}}
-	for _, name := range pg.log.secrets {
+	for _, name := range slices.Compact(names) {
 		secrets = append(secrets, sdui.Option{Value: name, Label: name})
 	}
 	sessions := append([]sdui.Option{{Value: "", Label: "All sessions"}}, pg.log.sessions...)
+	pick := func(id, param string, options []sdui.Option) sdui.Node {
+		return sdui.WithOn(sdui.Select(id, options, pg.params[param]), sdui.OnChange, pg.place(map[string]any{param: sdui.X(field(id))}))
+	}
 	rows := []sdui.Node{sdui.WithGap(sdui.HStack(
-		sdui.WithAction(sdui.Select("bySecret", secrets, pg.audit.secret), actBySecret),
-		sdui.WithAction(sdui.Select("bySession", sessions, pg.audit.session), actBySess),
-		sdui.WithAction(sdui.Select("byDecision", auditWords, pg.audit.decision), actByWhat),
-	), rowGap)}
-	switch {
+		pick("bySecret", paramSecret, secrets), pick("bySession", paramSession, sessions), pick("byDecision", paramDecision, auditWords)), rowGap)}
+	limit := auditLimit(pg.params)
+	switch left := pg.log.total - len(pg.log.records); {
+	case !pg.read:
+		rows = append(rows, sdui.MutedText("Reading…"))
 	case pg.log.total > 0:
-		items := auditItems(pg.log.records, pg.now)
-		if left := pg.log.total - len(pg.log.records); left > 0 {
-			items = append(items, moreItem(left, pg.audit.limit))
-		}
-		list := sdui.WithAction(sdui.List("records", items, ""), actRecord)
-		list.Props["focus"] = cmp.Or(pg.audit.record, pg.log.records[0].ID)
+		list := sdui.WithOn(sdui.List("records", auditItems(pg.log.records, pg.now), ""), sdui.OnSelect, present(routeRecord, map[string]any{paramRecord: sdui.X("item.id")}))
+		list.Props["focus"] = pg.log.records[0].ID
 		rows = append(rows, list)
-	case pg.audit.filtered():
-		clear := sdui.WithVariant(sdui.WithAction(sdui.Button("clear", "Clear filters", ""), actClear), sdui.VariantSecondary)
+		if left > 0 && limit >= auditMost {
+			rows = append(rows, sdui.MutedText(strconv.Itoa(left)+" older: use a filter or Export"))
+		} else if left > 0 {
+			rows = append(rows, moreButton(left, pg.place(map[string]any{paramLimit: strconv.Itoa(pg.log.more(limit))})))
+		}
+	case pg.params[paramSecret] != "" || pg.params[paramSession] != "" || pg.params[paramDecision] != "":
+		clear := sdui.WithOn(sdui.WithVariant(sdui.Button("clear", "Clear filters", ""), sdui.VariantSecondary), sdui.OnTap, sdui.Action{Do: sdui.DoReplace, Route: routeSettings, Params: map[string]any{paramTab: tabAudit}})
 		rows = append(rows, sdui.EmptyState("No records match these filters.", sdui.EmptyProps{Icon: "line.3.horizontal.decrease", Action: &clear}))
 	default:
-		rows = append(rows, noRecords(pg.log.days))
+		rows = append(rows, noRecords(pg.days))
 	}
-	keep := sdui.WithAction(sdui.Select(actDays, keepOptions, strconv.Itoa(pg.log.days)), actDays)
+	keep := sdui.WithOn(sdui.Select(actDays, keepOptions, strconv.Itoa(pg.days)), sdui.OnChange, event(actDays, map[string]any{"days": sdui.X(field(actDays))}))
 	return append(rows, sdui.SettingRow("Keep", "Not here: uses outside Clubmate, such as your own gh or ssh sign-in.", keep))
+}
+
+func moreButton(left int, more sdui.Action) sdui.Node {
+	return sdui.HStack(sdui.WithOn(sdui.WithVariant(sdui.Button("more", moreText(left), ""), sdui.VariantGhost), sdui.OnTap, more), sdui.Spacer())
 }
 
 func noRecords(days int) sdui.Node {
 	return sdui.EmptyState("Each use of a secret shows here for "+strconv.Itoa(days)+" days.", sdui.EmptyProps{Title: "No records yet", Icon: "list.bullet"})
-}
-
-func moreItem(left, limit int) sdui.Item {
-	if limit >= auditMost {
-		return sdui.Item{ID: "end", Label: strconv.Itoa(left) + " older: use a filter or Export", Section: true}
-	}
-	return sdui.Item{ID: moreRow, Label: moreText(left), Faint: true}
 }
 
 func moreText(left int) string {
@@ -226,15 +215,15 @@ func moreText(left int) string {
 }
 
 func (pg page) exportButton() sdui.Node {
-	form := sdui.WithAction(sdui.Form("export/form",
-		propertyRow("Path", sdui.TextField(fieldPath, "~/Downloads/clubmate-secrets-audit-"+pg.now.Local().Format(time.DateOnly)+auditFileExt, "")),
-		captionRow(plural(pg.log.total, "record")+", no values"),
-		sdui.HStack(sdui.WithVariant(sdui.Button("export/write", "Export", ""), sdui.VariantPrimary)),
-	), actExport)
-	button := sdui.WithVariant(sdui.WithAction(sdui.Button("export", "Export…", ""), "openExport"), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.Button("export", "Export…", ""), sdui.VariantSecondary)
 	if pg.log.total == 0 {
 		return sdui.WithDisabled(button)
 	}
+	form := sdui.WithOn(sdui.Form("export/form",
+		propertyRow("Path", sdui.TextField(fieldPath, "~/Downloads/clubmate-secrets-audit-"+pg.now.Local().Format(time.DateOnly)+auditFileExt, "")),
+		captionRow(plural(pg.log.total, "record")+", no values"),
+		sdui.HStack(sdui.WithVariant(sdui.Button("export/write", "Export", ""), sdui.VariantPrimary)),
+	), sdui.OnSubmit, event(actExport, map[string]any{paramSecret: pg.params[paramSecret], paramSession: pg.params[paramSession], paramDecision: pg.params[paramDecision]}))
 	return sdui.WithPopover(button, form)
 }
 
@@ -295,18 +284,14 @@ func recordView(r Record, workspace string, now time.Time, asSheet bool) sdui.No
 			rows = append(rows, propertyRow(row.key, sdui.Text(row.text)))
 		}
 	}
-	id := recordForm + r.ID
-	rows = append(rows, r.signRows(id, asSheet)...)
-	if !asSheet {
-		return sdui.Form(id, rows...)
+	rows = append(rows, r.signRows(asSheet)...)
+	if asSheet {
+		rows = append(rows, sdui.HStack(closeButton("Close")))
 	}
-	shut := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/close", "Close", ""), actCancel), sdui.VariantSecondary)
-	form := sdui.Form(id, append(rows, sdui.HStack(shut))...)
-	form.Props = map[string]any{"sheet": true}
-	return form
+	return sdui.VStack(rows...)
 }
 
-func (r Record) signRows(id string, short bool) []sdui.Node {
+func (r Record) signRows(short bool) []sdui.Node {
 	if r.Sign == nil {
 		return nil
 	}
@@ -322,7 +307,7 @@ func (r Record) signRows(id string, short bool) []sdui.Node {
 		switch {
 		case row.text == "":
 		case short:
-			rows = append(rows, copyRow(id, row.label, row.key, row.text))
+			rows = append(rows, copyRow(row.label, row.key, row.text))
 		default:
 			rows = append(rows, propertyRow(row.label, sdui.BlockText(row.text)))
 		}

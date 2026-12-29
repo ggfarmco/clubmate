@@ -79,7 +79,7 @@ func (a *app) gatedHere(ctx context.Context, workspace pluginsdk.Workspace, agen
 	if err != nil {
 		return false
 	}
-	agents := a.sidebarAgents(ctx, a.selectedRoot(ctx, workspace, workspace.ID, root))
+	agents := a.sidebarAgents(ctx, root)
 	return slices.ContainsFunc(agents, func(e catalogEntry) bool { return e.Agent == agentID && e.Blocked != "" })
 }
 
@@ -224,4 +224,39 @@ func (a *app) refusedAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p.refused = refusedNew{}
 	a.uiMu.Unlock()
 	return nil
+}
+
+func (a listRoutes) firstPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	if !ev.IsOwnerHere() {
+		return sdui.Result{}, errUserAction
+	}
+	if ev.NodeID == setupFixNode {
+		return sdui.Result{}, a.runSetupFix(ctx, ev.WorkspaceID)
+	}
+	if agentID, ok := strings.CutPrefix(ev.NodeID, firstNode+firstStart+"/"); ok {
+		if err := a.pickFirst(ctx, agentID); err != nil {
+			return sdui.Result{}, err
+		}
+		refreshNew(ctx, a.host, ev.WorkspaceID)
+		return sdui.Result{Nav: &sdui.Nav{Push: &sdui.NavTarget{Route: routeNew}}}, nil
+	}
+	return sdui.Result{}, a.firstAct(ctx, ev)
+}
+
+func firstActions(n *sdui.Node) {
+	switch n.Props["action"] {
+	case actNew:
+		n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeNew}}
+	case actFirst, actSetupFix:
+		n.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(actFirst)}
+	}
+	for i := range n.Children {
+		firstActions(&n.Children[i])
+	}
+}
+
+func refreshNew(ctx context.Context, h *pluginsdk.Host, ws string) {
+	for _, route := range []string{routeNew, routeOffline} {
+		logError("refresh New Session", h.Invalidate(ctx, ws, route, nil))
+	}
 }

@@ -127,11 +127,7 @@ func (m *Module) Keep(ctx context.Context, ws, card string, read []File, at time
 	have := m.Of(ws, card)
 	out := make([]Copy, 0, len(read))
 	for _, f := range read {
-		c := Copy{Source: f.Source, Tree: f.Tree, Ext: strings.ToLower(filepath.Ext(f.Source.Path)), Title: cmp.Or(f.Source.Title, docext.FileTitle(f.Source.Path)), Size: f.Size, NoCopy: f.noCopy}
-		c.Origin = Origin{Path: f.Source.Path}
-		if _, held := have.Holds(c); !held || f.Source.named() {
-			c.Origin = m.origin(ctx, f)
-		}
+		c := Copy{Source: f.Source, Tree: f.Tree, Ext: strings.ToLower(filepath.Ext(f.Source.Path)), Title: cmp.Or(f.Source.Title, docext.FileTitle(f.Source.Path)), Size: f.Size, NoCopy: f.noCopy, Origin: Origin{Path: f.Source.Path}}
 		if f.noCopy == "" {
 			c.Place = have.placeOf(c, f.folder(), at)
 			if err := f.put(ctx, folder, c.Place, at); err != nil {
@@ -141,23 +137,6 @@ func (m *Module) Keep(ctx context.Context, ws, card string, read []File, at time
 		out = append(out, c)
 	}
 	return out, nil
-}
-
-func (m *Module) origin(ctx context.Context, f File) Origin {
-	paths := []string{f.Source.Path}
-	for _, img := range f.images {
-		paths = append(paths, img.path)
-	}
-	facts := m.ports.Origins(ctx, f.Source.Root, paths)
-	if len(facts) != len(paths) {
-		return Origin{Path: f.Source.Path}
-	}
-	out := facts[0]
-	for i, img := range f.images {
-		facts[i+1].Place = f.placeOf(img)
-		out.Images = append(out.Images, facts[i+1])
-	}
-	return out
 }
 
 func (f File) without(why string, refusal error) (File, error) {

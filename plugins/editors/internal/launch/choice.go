@@ -21,6 +21,16 @@ const (
 
 var errNoCommand = errors.New("choose a command first")
 
+// Drawn is the settings of the last Refresh, for a page that must not wait for the search of editors.
+func (s *Service) Drawn(ctx context.Context) (Settings, error) {
+	if s.drawn.Load() == nil {
+		if err := s.Refresh(ctx); err != nil {
+			return Settings{}, err
+		}
+	}
+	return *s.drawn.Load(), nil
+}
+
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	on, err := s.ports.Hosted.On(ctx)
 	if err != nil {
@@ -45,13 +55,16 @@ func (s *Service) Refresh(ctx context.Context) error {
 			}
 		}
 		now, err := s.Settings(ctx)
-		if err != nil || s.drawn != nil && reflect.DeepEqual(*s.drawn, now) {
+		was := s.drawn.Load()
+		if err != nil || was != nil && reflect.DeepEqual(*was, now) {
 			return err
 		}
-		if err := s.ports.Changed(ctx, now); err != nil {
+		// Stored first, since the page draws again during the call; a failed call is made again at the next refresh.
+		s.drawn.Store(&now)
+		if err := s.ports.Changed(ctx); err != nil {
+			s.drawn.Store(was)
 			return err
 		}
-		s.drawn = &now
 		return nil
 	})
 }

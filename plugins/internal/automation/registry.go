@@ -172,33 +172,22 @@ func (r *Registry[P]) Owns(session string) bool {
 	return false
 }
 
-func (r *Registry[P]) Lookup(cmd pluginsdk.CommandRun, id string) (P, error) {
-	p, ok := r.Items[id]
-	if !ok || p.Action().Workspace != cmd.WorkspaceID {
-		var zero P
-		return zero, fmt.Errorf("unknown %s %q", r.Noun, id)
-	}
-	return p, nil
-}
-
 func (r *Registry[P]) Show(cmd pluginsdk.CommandRun) (P, error) {
 	var args IDArgs
 	if err := cmd.DecodeNamed(&args); err != nil {
 		var zero P
 		return zero, err
 	}
-	r.Mu.Lock()
-	defer r.Mu.Unlock()
-	p, err := r.Lookup(cmd, args.ID)
+	p, err := r.Get(cmd.WorkspaceID, args.ID)
 	if err != nil {
 		return p, err
 	}
-	return p.Clone(), nil
+	return Reply(p), nil
 }
 
 func (r *Registry[P]) Authorized(ctx context.Context, cmd pluginsdk.CommandRun, id string) (P, error) {
 	r.Mu.Lock()
-	p, err := r.Lookup(cmd, id)
+	p, err := r.Lookup(cmd.WorkspaceID, id)
 	r.Mu.Unlock()
 	if err != nil {
 		return p, err
@@ -209,27 +198,6 @@ func (r *Registry[P]) Authorized(ctx context.Context, cmd pluginsdk.CommandRun, 
 	}
 	var zero P
 	return zero, fmt.Errorf("%s %s belongs to another agent session", r.Noun, act.ID)
-}
-
-func (r *Registry[P]) Mutate(ctx context.Context, cmd pluginsdk.CommandRun, id string, change func(P) error) (P, error) {
-	var zero P
-	for {
-		p, err := r.Authorized(ctx, cmd, id)
-		if err != nil {
-			return zero, err
-		}
-		updated := p.Clone()
-		if err := change(updated); err != nil {
-			return zero, err
-		}
-		saved, err := r.replace(ctx, p, updated)
-		if err != nil {
-			return zero, err
-		}
-		if saved {
-			return updated.Clone(), nil
-		}
-	}
 }
 
 func (r *Registry[P]) Parents(ctx context.Context, workspace string) map[string]string {

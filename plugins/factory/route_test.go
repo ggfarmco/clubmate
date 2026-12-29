@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -20,14 +21,14 @@ func newTestAppOn(t *testing.T, kv storage, now func() time.Time) *app {
 	a := &app{appState: &appState{pub: &fakePublisher{}, now: now}}
 	a.store = newStore(kv, a.now)
 	a.tl = newTimeline(kv, a.now, a.boardOf)
-	a.shareParts(kv)
+	a.useStorage(kv)
 	require.NoError(t, a.store.ensure(t.Context(), testWS))
 	return a
 }
 
 func userCmd(args any) pluginsdk.CommandRun {
 	raw, _ := json.Marshal(args)
-	return pluginsdk.CommandRun{WorkspaceID: testWS, Args: raw}
+	return pluginsdk.CommandRun{By: testutil.Owner, WorkspaceID: testWS, Args: raw}
 }
 
 func agentCmd(args any) pluginsdk.CommandRun {

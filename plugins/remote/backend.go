@@ -17,20 +17,10 @@ type backend interface {
 	Events(ctx context.Context, after int64) ([]pluginsdk.Event, error)
 	Head(ctx context.Context) (int64, error)
 	Version(ctx context.Context) (string, error)
-	UISections(ctx context.Context) ([]json.RawMessage, error)
-	UIGet(ctx context.Context, workspace, viewer string, slots ...string) ([]pluginsdk.SlotView, error)
-	UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error)
-	UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error)
-	UIUnsubscribe(ctx context.Context, sub string) error
-	ForgetViewer(ctx context.Context, viewer string, pairing int64) error
-	PairViewer(ctx context.Context, viewer string, pairing int64) error
-	UIScreens(ctx context.Context) ([]json.RawMessage, error)
-	UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error)
-	UIClose(ctx context.Context, sub string) error
-	UIFrameAck(ctx context.Context, sub string, rev int64) error
-	UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error)
-	UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error)
-	SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error)
+	Plugins(ctx context.Context) ([]contract.PluginState, error)
+	Grant(ctx context.Context, d device, key []byte, line string) (string, error)
+	PinDevice(ctx context.Context, p contract.DevicePinParams) (contract.DevicePinResult, error)
+	SubmitReport(ctx context.Context, d device, p contract.PhoneReport) (string, error)
 }
 
 type kvStore interface {
@@ -49,6 +39,19 @@ type commandInfo struct {
 
 type hostBackend struct {
 	host *pluginsdk.Host
+	// paired takes the pairings that the core returns with a verified computer.
+	paired func(machine string, list []contract.DeviceBinding)
+}
+
+// The core's private requests carry these fields next to the ones of the contract.
+type grantRequest struct {
+	contract.GrantParams
+	PublicKey []byte `json:"publicKey"`
+}
+
+type reportRequest struct {
+	contract.PhoneReport
+	Admission *contract.LineAdmission `json:"admission"`
 }
 
 type seqResult struct {
@@ -93,66 +96,40 @@ func (b hostBackend) Version(ctx context.Context) (string, error) {
 	return out.Version, err
 }
 
-func (b hostBackend) UISections(ctx context.Context) ([]json.RawMessage, error) {
-	return b.host.UISections(ctx)
+// Plugins reads the state of every plugin. It changes nothing in the core.
+func (b hostBackend) Plugins(ctx context.Context) ([]contract.PluginState, error) {
+	var list []struct {
+		contract.PluginState
+		Manifest struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"manifest"`
+	}
+	if err := b.host.Call(ctx, "plugin.list", struct{}{}, &list); err != nil {
+		return nil, err
+	}
+	out := make([]contract.PluginState, 0, len(list))
+	for _, p := range list {
+		p.PluginState.Name, p.PluginState.Version = p.Manifest.Name, p.Manifest.Version
+		out = append(out, p.PluginState)
+	}
+	return out, nil
 }
 
-func (b hostBackend) UIGet(ctx context.Context, workspace, viewer string, slots ...string) ([]pluginsdk.SlotView, error) {
-	return b.host.UIGet(ctx, workspace, viewer, slots...)
+func (b hostBackend) Grant(ctx context.Context, d device, key []byte, line string) (string, error) {
+	var out contract.GrantResult
+	err := b.host.Call(ctx, contract.MethodGrant, grantRequest{contract.GrantParams{Device: d.ID, Line: line, Admission: d.Admission}, key}, &out)
+	return out.Ticket, err
 }
 
-func (b hostBackend) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (json.RawMessage, error) {
-	return b.host.UIEvent(ctx, ev)
-}
-
-func (b hostBackend) UISubscribe(ctx context.Context, p pluginsdk.UISubscribe) (string, error) {
-	return b.host.UISubscribe(ctx, p)
-}
-
-func (b hostBackend) UIUnsubscribe(ctx context.Context, sub string) error {
-	return b.host.UIUnsubscribe(ctx, sub)
-}
-
-func (b hostBackend) ForgetViewer(ctx context.Context, viewer string, pairing int64) error {
-	return b.host.Call(ctx, "ui.viewer.forget", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
-}
-
-func (b hostBackend) PairViewer(ctx context.Context, viewer string, pairing int64) error {
-	return b.host.Call(ctx, "ui.viewer.pair", contract.ViewerPairParams{Viewer: viewer, Pairing: pairing}, nil)
-}
-
-func (b hostBackend) UIScreens(ctx context.Context) ([]json.RawMessage, error) {
-	var out []json.RawMessage
-	err := b.host.Call(ctx, "ui.screens", struct{}{}, &out)
+func (b hostBackend) PinDevice(ctx context.Context, p contract.DevicePinParams) (contract.DevicePinResult, error) {
+	var out contract.DevicePinResult
+	err := b.host.Call(ctx, contract.MethodDevicePin, p, &out)
 	return out, err
 }
 
-func (b hostBackend) UIOpen(ctx context.Context, p pluginsdk.UIOpen) (string, error) {
-	return b.host.UIOpen(ctx, p)
-}
-
-func (b hostBackend) UIClose(ctx context.Context, sub string) error {
-	return b.host.UIClose(ctx, sub)
-}
-
-func (b hostBackend) UIFrameAck(ctx context.Context, sub string, rev int64) error {
-	return b.host.UIFrameAck(ctx, sub, rev)
-}
-
-func (b hostBackend) UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error) {
-	var out json.RawMessage
-	err := b.host.Call(ctx, "ui.act", p, &out)
-	return out, err
-}
-
-func (b hostBackend) UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error) {
-	var out json.RawMessage
-	err := b.host.Call(ctx, "ui.window", p, &out)
-	return out, err
-}
-
-func (b hostBackend) SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error) {
+func (b hostBackend) SubmitReport(ctx context.Context, d device, p contract.PhoneReport) (string, error) {
 	var out phoneReportResult
-	err := b.host.Call(ctx, reportSubmitMethod, p, &out)
+	err := b.host.Call(ctx, reportSubmitMethod, reportRequest{p, d.Admission}, &out)
 	return out.ID, err
 }

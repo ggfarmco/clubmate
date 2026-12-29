@@ -58,7 +58,7 @@ private struct ShotTile: View {
 
     let picture: SDUIShot.Picture
     let session: String
-    let store: AgentsStore
+    let store: SessionMedia
     let open: () -> Void
     @Environment(\.displayScale) private var displayScale
 
@@ -108,11 +108,11 @@ private struct ShotTile: View {
 struct ShotsScreen: View {
     let pictures: [SDUIShot.Picture]
     let session: String
-    let store: AgentsStore
+    let store: SessionMedia
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
 
-    init(pictures: [SDUIShot.Picture], index: Int, session: String, store: AgentsStore) {
+    init(pictures: [SDUIShot.Picture], index: Int, session: String, store: SessionMedia) {
         self.pictures = pictures
         self.session = session
         self.store = store

@@ -122,7 +122,6 @@ type archiveArgs struct {
 	Session string          `json:"session"`
 	Choices []archiveChoice `json:"choices"`
 	Seen    string          `json:"seen"`
-	Key     string          `json:"key"`
 }
 
 type restoreStayed struct {
@@ -177,13 +176,12 @@ func (a *app) archiveCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err := refusedChoices(cmd, args.Choices); err != nil {
 		return nil, err
 	}
-	return a.once(ctx, cmd, args.Key, func() (any, error) {
-		s, err := a.lookup(cmd.WorkspaceID, args.Session)
-		if err != nil {
-			return nil, err
-		}
-		return a.archive(ctx, cmd.WorkspaceID, s, args.Choices, args.Seen, nil)
-	})
+
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	return a.archive(ctx, cmd.WorkspaceID, s, args.Choices, args.Seen, nil)
 }
 
 func refusedChoices(cmd pluginsdk.CommandRun, choices []archiveChoice) error {

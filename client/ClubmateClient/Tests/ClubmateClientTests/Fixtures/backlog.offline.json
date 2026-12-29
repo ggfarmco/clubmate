@@ -1,0 +1,18 @@
+{
+  "id": "offline",
+  "props": {
+    "items": [
+      {
+        "id": "backlog.list",
+        "label": "Backlog",
+        "detail": "cf1cbb66"
+      },
+      {
+        "id": "backlog.new",
+        "label": "New Task",
+        "detail": "1"
+      }
+    ]
+  },
+  "type": "list"
+}

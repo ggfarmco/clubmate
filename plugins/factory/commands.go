@@ -58,7 +58,7 @@ func boardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, er
 	for _, b := range boards {
 		row := boardsRow{ID: b.ID, Title: b.Title, Live: b.Live}
 		for _, c := range cards {
-			if c.Board == b.ID && a.cardNeedsYou(cmd.WorkspaceID, c) {
+			if c.Board == b.ID && a.waitsForMe(cmd.WorkspaceID, c) && a.cardNeedsYou(cmd.WorkspaceID, c) {
 				row.NeedsYou++
 			}
 		}
@@ -102,7 +102,7 @@ func (a *app) createBoard(ctx context.Context, cmd pluginsdk.CommandRun, b Board
 		asked, err = a.askNew(ctx, cmd, b, unknown)
 		return Board{}, asked, err
 	}
-	made, err = a.addBoard(ctx, ws, b, a.editorOf(cmd))
+	made, err = a.addBoard(ctx, ws, b, a.editorOf(ctx, cmd))
 	if err == nil && byWriter {
 		a.bindWriter(ctx, ws, writer.Run, made.ID)
 	}

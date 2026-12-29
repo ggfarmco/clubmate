@@ -135,10 +135,12 @@ func (a *app) asideScreen(ctx context.Context, workspaceID string, id string, ch
 }
 
 func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string) error {
+	if goesTo(ctx, routeAside, sdui.Params{paramSession: parent, "aside": aside}) {
+		return nil
+	}
 	a.setBeside(workspaceID, parent, aside)
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.queue = false
 	selected := p.selected
 	a.uiMu.Unlock()
 	if askOwner(selected) != parent {
@@ -196,6 +198,38 @@ func (a *app) askArmed(ctx context.Context, workspaceID string, s *session, item
 
 func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
 	rec := s.snapshot()
+	if ev.Route != "" {
+		if !namedPerson(ev.By, ev.IsPerson()) {
+			return errUserAction
+		}
+		if ev.Action == actAsideNext {
+			parent, current := rec.ID, ""
+			if rec.isAside() {
+				parent, current = rec.ParentSession, rec.ID
+			}
+			return a.nextFrom(ctx, ev.WorkspaceID, parent, current)
+		}
+		if !rec.isAside() {
+			return errNotAside
+		}
+		switch ev.Action {
+		case actAsideKeep:
+			if err := a.keepAside(ctx, s); err != nil {
+				return err
+			}
+			fallthrough
+		case actAsideFull:
+			goesToPage(ctx, rec.ID)
+		case actAsideBeside:
+			return a.showBeside(ctx, ev.WorkspaceID, rec.ParentSession, rec.ID)
+		case actAsideClose:
+			a.closeTree(ctx, s)
+			fallthrough
+		case actAsideParent, actAsideHide:
+			goesToPage(ctx, rec.ParentSession)
+		}
+		return nil
+	}
 	if ev.Action == actAsideNext {
 		return a.nextAside(ctx, ev.WorkspaceID, rec.ID)
 	}
@@ -209,7 +243,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
+		a.focusNext(ev.WorkspaceID, focusComposer, rec.ID)
 	case actAsideBeside:
 		return a.showBeside(ctx, ev.WorkspaceID, parent, rec.ID)
 	case actAsideParent:
@@ -218,7 +252,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 			return err
 		}
 		a.anchorAside(ev.WorkspaceID, rec)
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
+		a.focusNext(ev.WorkspaceID, focusComposer, parent)
 	case actAsideKeep:
 		if err := a.keepAside(ctx, s); err != nil {
 			return err
@@ -227,7 +261,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
+		a.focusNext(ev.WorkspaceID, focusComposer, rec.ID)
 	case actAsideHide:
 		a.setBeside(ev.WorkspaceID, parent, "")
 	case actAsideClose:
@@ -239,12 +273,15 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.selectSession(ctx, ev.WorkspaceID, parent); err != nil {
 			return err
 		}
-		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
+		a.focusNext(ev.WorkspaceID, focusComposer, parent)
 	}
 	return nil
 }
 
 func (a *app) nextAside(ctx context.Context, workspaceID, parent string) error {
+	return a.nextFrom(ctx, workspaceID, parent, a.besideOf(workspaceID, parent))
+}
+func (a *app) nextFrom(ctx context.Context, workspaceID, parent, current string) error {
 	var ids []string
 	for _, c := range a.asides(parent) {
 		if rec := c.snapshot(); !rec.closed() {
@@ -255,7 +292,7 @@ func (a *app) nextAside(ctx context.Context, workspaceID, parent string) error {
 		return nil
 	}
 	next := ids[0]
-	if i := slices.Index(ids, a.besideOf(workspaceID, parent)); i >= 0 {
+	if i := slices.Index(ids, current); i >= 0 {
 		next = ids[(i+1)%len(ids)]
 	}
 	return a.showBeside(ctx, workspaceID, parent, next)
@@ -280,7 +317,6 @@ func (a *app) anchorAside(workspaceID string, rec record) {
 	if node == "" {
 		return
 	}
-	parent.showTranscript(true, true)
 	reveal := asideReveal(an, parent.openCard().Entry)
 	st := a.sessionState(workspaceID, pid)
 	current := parent.currentTurn()

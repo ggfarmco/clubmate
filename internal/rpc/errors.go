@@ -21,7 +21,7 @@ const (
 	codeInvalidParams     = jsonrpc2.CodeInvalidParams
 	codeInternal          = jsonrpc2.CodeInternalError
 	codeNotFound          = contract.CodeNotFound
-	codeNotTracked        = -32010
+	codeNotTracked        = contract.CodeNotTracked
 	codeSessionRunning    = -32011
 	codePluginUnavailable = contract.CodePluginUnavailable
 	codePluginError       = contract.CodePluginError
@@ -56,6 +56,7 @@ type PluginError struct {
 	Method   string
 	Message  string
 	Reason   string
+	Current  json.RawMessage
 }
 
 func NewRemoteError(e *jsonrpc2.Error) *RemoteError {
@@ -141,11 +142,21 @@ func toRPCError(err error) *jsonrpc2.Error {
 	}
 	out := &jsonrpc2.Error{Code: errorCode(err), Message: err.Error()}
 	if pe, ok := errors.AsType[*PluginError](err); ok {
-		out.SetError(contract.PluginErrorData{Plugin: pe.PluginID, Method: pe.Method, Message: pe.Message, Reason: pe.Reason})
+		out.SetError(contract.PluginErrorData{Plugin: pe.PluginID, Method: pe.Method, Message: pe.Message, Reason: pe.Reason, Current: pe.Current})
 	} else if errors.Is(err, workspace.ErrNotFound) {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonStale})
 	} else if errors.Is(err, sdui.ErrNotOpen) {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonNotOpen})
+	} else if _, ok := errors.AsType[needsError](err); ok {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonNeeds})
+	} else if _, ok := errors.AsType[teamKeyError](err); ok {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonTeamKey})
+	} else if _, ok := errors.AsType[stoppedError](err); ok {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonStopped})
+	} else if _, ok := errors.AsType[refusedRepeat](err); ok {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonRepeat})
+	} else if errors.Is(err, errUpdated) {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonUpdated})
 	} else if errors.Is(err, ErrOutcomeUnknown) {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonUnknown})
 	}
@@ -160,7 +171,6 @@ func errorCode(err error) int64 {
 		errors.Is(err, session.ErrNoSnapshot),
 		errors.Is(err, errUnknownSubscription),
 		errors.Is(err, sdui.ErrNotOpen),
-		errors.Is(err, errUnknownSection),
 		errors.Is(err, errUnknownCommand),
 		errors.Is(err, ErrUnknownPlugin):
 		return codeNotFound
@@ -172,8 +182,6 @@ func errorCode(err error) int64 {
 		return codeDenied
 	case errors.Is(err, ErrRateLimited):
 		return codeRateLimited
-	case errors.Is(err, sdui.ErrStaleBase):
-		return codeStaleBase
 	case errors.Is(err, core.ErrNotTracked):
 		return codeNotTracked
 	case errors.Is(err, session.ErrRunning):
@@ -199,8 +207,7 @@ func errorCode(err error) int64 {
 		errors.Is(err, kv.ErrInvalidValue),
 		errors.Is(err, kv.ErrValueTooLarge),
 		errors.Is(err, errEmptyConsumer),
-		errors.Is(err, sdui.ErrInvalidTree),
-		errors.Is(err, sdui.ErrUnknownWorkspace):
+		errors.Is(err, sdui.ErrInvalidTree):
 		return codeInvalidParams
 	}
 	return codeInternal

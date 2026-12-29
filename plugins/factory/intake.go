@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -63,7 +65,7 @@ type cardAdded struct {
 }
 
 func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardAddArgs) (any, error) {
-	by, automation, err := origin(cmd, args)
+	by, automation, err := origin(ctx, cmd, args)
 	if err != nil {
 		return nil, err
 	}
@@ -76,10 +78,13 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	case len([]rune(args.Text)) > maxText:
 		return nil, errTextLong
 	}
-	ws := cmd.WorkspaceID
+	ws, made := cmd.WorkspaceID, madeBy(cardIDPrefix, cmd)
 	at, ok := a.store.board(ws, args.Board)
 	if !ok {
 		return nil, errBoardNotFound
+	}
+	if c, ok := a.store.card(ws, made); ok {
+		return c, nil
 	}
 	base := strings.TrimSpace(args.Base)
 	if err := a.checkBase(ctx, ws, at.Repo, base, at.Ends == endsPR); err != nil {
@@ -89,11 +94,11 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if from == "" && cmd.Via == "" && cmd.Caller != "" {
 		from = a.titles.sessionTitle(ctx, ws, cmd.Caller)
 	}
-	if err := a.store.mayWrite(ctx, ws, args.Board); err != nil {
+	if err := a.store.mayWrite(ctx, ws); err != nil {
 		return nil, err
 	}
-	who := waitCaller{By: by, User: isUserAddress(by)}
-	asks, err := a.afterAsks(ws, args.After, who)
+	who := waitCaller{By: by, User: isHuman(by)}
+	asks, err := a.afterAsks(ctx, ws, args.After, who)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +111,9 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if len(b.Steps) == 0 {
 		return nil, errNoSteps
 	}
+	if err := mayEnter(ctx, b, b.Steps[0].ID); err != nil {
+		return nil, err
+	}
 	day := a.now().Format(time.DateOnly)
 	taken := 0
 	if automation {
@@ -114,13 +122,14 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		}
 	}
 	card := Card{
+		ID:           made,
 		Board:        b.ID,
 		Title:        title,
 		Text:         args.Text,
 		Base:         base,
 		Step:         b.Steps[0].ID,
 		State:        stateQueued,
-		Requester:    userLocal,
+		Requester:    actorOf(ctx),
 		BroughtBy:    by,
 		From:         from,
 		BoardVersion: b.Version,
@@ -176,7 +185,7 @@ func automationCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, fmt.Errorf("invalid_params: perDay must be from 1 to %d", maxPerDay)
 	}
 	ws := cmd.WorkspaceID
-	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(ctx, cmd), func(b *Board) error {
 		args.set(b)
 		if b.Pending != nil {
 			args.set(b.Pending)
@@ -202,7 +211,7 @@ func (args automationArgs) set(b *Board) {
 	}
 }
 
-func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation bool, err error) {
+func origin(ctx context.Context, cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation bool, err error) {
 	switch cmd.Via {
 	case viaCron:
 		if args.CronJob == "" || args.Trigger != "" {
@@ -227,13 +236,19 @@ func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation 
 	case cmd.Agent:
 		return Address(addrSession + ":agent"), true, nil
 	}
-	return userLocal, false, nil
+	return actorOf(ctx), false, nil
 }
 
 func isRelayedUser(cmd pluginsdk.CommandRun, request string) bool {
 	return isUser(cmd) || cmd.Via == viaAgents && cmd.Caller == "" && !cmd.Agent && request != ""
 }
 
+// isUser says that a person pressed or typed this: the owner, or a signed-in person whose right the core and mayCommand checked.
 func isUser(cmd pluginsdk.CommandRun) bool {
-	return cmd.ByUser(pluginsdk.ViaRemote)
+	return cmd.IsOwner() || isGuest(cmd)
+}
+
+// isGuest reads who stands behind the call from the core alone: a plugin that sends the call names itself in Through.
+func isGuest(cmd pluginsdk.CommandRun) bool {
+	return !cmd.Agent && cmd.Caller == "" && guestPressed(cmd.By) && slices.Contains([]string{"", pluginsdk.ViaCore, pluginsdk.ViaRemote}, cmp.Or(cmd.Through, cmd.Via))
 }

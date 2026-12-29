@@ -36,7 +36,7 @@ func TestRestartReplacesRunningPlugin(t *testing.T) {
 		}
 		return len(payloads) >= 3
 	}, 5*time.Second)
-	assert.Equal(t, []string{`{"id":"echo","running":true,"enabled":true}`, `{"id":"echo","running":false,"enabled":true}`, `{"id":"echo","running":true,"enabled":true}`}, payloads)
+	assert.Equal(t, []string{`{"id":"echo","running":true,"enabled":true,"state":"running","lastError":""}`, `{"id":"echo","running":false,"enabled":true,"state":"starting","lastError":""}`, `{"id":"echo","running":true,"enabled":true,"state":"running","lastError":""}`}, payloads)
 	var echoed map[string]any
 	require.NoError(t, c.Call(t.Context(), "command.run", map[string]any{"id": "echo.say", "workspaceId": p.ID, "args": map[string]any{"text": "hi"}}, &echoed))
 	assert.Equal(t, "echo", echoed["plugin"])

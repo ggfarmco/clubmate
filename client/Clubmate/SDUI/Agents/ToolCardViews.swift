@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateKit
+import ClubmateClient
 
 struct ToolCardNodeView: View {
     let node: SDUINode
@@ -61,12 +62,27 @@ struct ToolCardButtons: View {
     var shortcuts: [String: String] = [:]
     var icons = true
 
+    @Environment(\.chatScreen) private var screen
+
     @Environment(\.sduiDispatch) private var dispatch
 
     var body: some View {
         ForEach(actions ?? node.cardActions()) { action in
             CardButton(label: action.label, icon: icons ? action.icon : nil, shortcut: shortcuts[action.action] ?? fileKey(action)) {
-                dispatch(node, .named(action.action, action.value))
+                if action.action == "showAll", let ref = action.value.stringValue, ref.hasPrefix("blob:"), let screen {
+                    Task {
+                        do {
+                            let output = try await screen.client.blob(ref, of: screen.model.ref)
+                            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+                            try output.data.write(to: file, options: .atomic)
+                            if !NSWorkspace.shared.open(file) { dispatch.banner?.show("Could not open the output.") }
+                        } catch {
+                            dispatch.banner?.show(error.localizedDescription)
+                        }
+                    }
+                } else {
+                    dispatch(node, .named(action.action, action.value))
+                }
             }
         }
     }

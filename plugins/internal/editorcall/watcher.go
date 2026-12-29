@@ -28,6 +28,7 @@ type Caller interface {
 
 type Host interface {
 	Caller
+	Own(reason string) context.Context
 	RunCommand(ctx context.Context, id, workspaceID string, args, out any) error
 }
 
@@ -115,7 +116,7 @@ func (w *Watcher) Handle(topic string, payload json.RawMessage) {
 	} else if topic != editorapi.TopicChanged {
 		return
 	}
-	go w.Refresh(context.Background())
+	go w.Refresh(w.host.Own("read the editor state"))
 }
 
 func (w *Watcher) Refresh(ctx context.Context) {

@@ -594,6 +594,13 @@ struct HeaderNodeView: View {
 
     private var editsTitle: Bool { node.string("field") != nil && (form != nil || pageBar?.part == .top) }
 
+    /// A text that was refused goes again with a press: the page never sends it by itself.
+    private var unsaved: Bool { node.headerState?.unsaved == true && form?.autosave == true && form?.saving == false }
+
+    private var saveButton: SDUINode {
+        SDUINode(type: "button", id: "form.save", props: ["label": .string("Save"), "variant": .string("secondary"), "disabled": .bool(node.bool("disabled") == true)])
+    }
+
     private var barName: String? { node.string("number").flatMap { $0.isEmpty ? nil : $0 } ?? (editsTitle ? node.string("meta") : nil) }
 
     private var barActions: [SDUIChild] { editsTitle ? node.headerEnd : node.headerBar }
@@ -668,8 +675,11 @@ struct HeaderNodeView: View {
             VStack(alignment: .leading, spacing: theme.spacing.l) {
                 if editsTitle {
                     HeaderTitleField(title: node.string("title") ?? "", field: node.string("field") ?? "", error: node.string("error").flatMap { $0.isEmpty ? nil : $0 })
-                    if !node.headerWays.isEmpty {
-                        FlowLayout(spacing: theme.spacing.m) { buttons(node.headerWays) }
+                    if !node.headerWays.isEmpty || unsaved {
+                        FlowLayout(spacing: theme.spacing.m) {
+                            if unsaved { SDUINodeView(node: saveButton).equatable() }
+                            buttons(node.headerWays)
+                        }
                     }
                 }
                 keyLine
@@ -1349,6 +1359,7 @@ private struct HeaderTitleField: View {
         if refocus { self.refocus() }
         guard text != shown else { return }
         committed = text
+        form?.touch(field)
         form?.values[field] = .string(text)
         if form?.autosave == true {
             form?.edited()

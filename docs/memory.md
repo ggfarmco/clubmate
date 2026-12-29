@@ -17,6 +17,8 @@ A fact has a stable id (`mf_` + ULID, never reused), a `key` (kebab-case slug, u
 
 An agent reads and writes `user`, its own repo and that repo's paths. A fact outside them replies "not found" to `memory_get` and `memory_forget`, and `memory_search` with such a scope is refused, so another repo's keys never leak. Factory notes go through `factory_memory_note`; `memory_write` refuses an `agent:` scope. The user (a command with no agent caller) reads every scope and writes every scope but `agent:`, whose facts the user can only forget.
 
+A person who is not the owner of the computer, and an agent session that acts for them, reads and writes only the repos of the workspace of the call and their paths. `user` is about the owner, so it is never in a reply to them: not in a search, an export or the `[Clubmate memory]` block. With no `scope` a write goes to the repo of the session, else to the only repo of the workspace; with more than one repo they name it as `repo:<path>`.
+
 ## Commands
 
 The agent tools; `clubmate command describe memory.<name>` shows their full texts.

@@ -29,7 +29,7 @@ type host interface {
 	ListWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error)
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
 	Call(ctx context.Context, method string, params, result any) error
-	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspaceID, route string, params sdui.Params) error
 }
 
 type app struct {
@@ -48,8 +48,6 @@ type app struct {
 	sendMu    sync.Mutex
 	consentMu sync.Mutex
 
-	renderMu sync.Mutex
-
 	mu     sync.Mutex
 	report *reportConfig
 	share  sharing
@@ -57,8 +55,12 @@ type app struct {
 }
 
 func newApp(dir string, now func() time.Time) *app {
-	bg, stop := context.WithCancel(context.Background())
-	return &app{dir: dir, now: now, bg: bg, stop: stop, client: relayaddr.NoRedirects(&http.Client{}), build: thisBuild(), machine: thisMachine()}
+	return &app{dir: dir, now: now, stop: func() {}, client: relayaddr.NoRedirects(&http.Client{}), build: thisBuild(), machine: thisMachine()}
+}
+
+// startOwn starts the life of the plugin's own work. It ends with stop.
+func (a *app) startOwn(own context.Context) {
+	a.bg, a.stop = context.WithCancel(own)
 }
 
 func main() {
@@ -69,12 +71,13 @@ func main() {
 	}
 	a := newApp(dirs.SpeedDir(), time.Now)
 	pluginsdk.Main(pluginsdk.Plugin{
-		Init: func(ctx context.Context, h *pluginsdk.Host) error { return a.init(ctx, h) },
+		Init: func(ctx context.Context, h *pluginsdk.Host) error {
+			a.startOwn(h.Own("measure and share the speed"))
+			a.addRoutes(h)
+			return a.init(ctx, h)
+		},
 		Command: func(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 			return a.command(ctx, cmd)
-		},
-		UIEvent: func(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-			return a.uiEvent(ctx, ev)
 		},
 		Shutdown: func(context.Context, *pluginsdk.Host) { a.stop() },
 	})
@@ -106,7 +109,7 @@ func (a *app) loop(ctx context.Context, what string, run func(context.Context) e
 }
 
 func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	if !cmd.ByUser() {
+	if !cmd.IsOwnerHere() {
 		return nil, errUserOnly
 	}
 	switch cmd.ID {

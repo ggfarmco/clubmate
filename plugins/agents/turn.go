@@ -72,10 +72,16 @@ type runState struct {
 	noted           bool
 }
 
-func (a *app) prompt(workspaceID string, args promptArgs) error {
+func (a *app) prompt(ctx context.Context, workspaceID string, args promptArgs) error {
 	s, err := a.lookup(workspaceID, args.Session)
 	if err != nil {
 		return err
+	}
+	if err := args.sign(ctx); err != nil {
+		return err
+	}
+	if s.snapshot().applied(args.ID) {
+		return a.notes.save(ctx, s)
 	}
 	if args.question != "" && !s.takesQuestion(args.question) {
 		return errQuestionAnswered
@@ -96,11 +102,7 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	a.askIntercept(s, &args)
 	if args.From == "" {
 		a.routeFirst(s, args.Text)
-		err := a.submit(s, &args)
-		if err == nil {
-			s.clearDraft()
-		}
-		return err
+		return a.submit(s, &args)
 	}
 	if s.snapshot().ParentSession != args.From {
 		return a.submit(s, &args)
@@ -113,16 +115,15 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	return a.submit(s, &args)
 }
 
+// submit stores the prompt before it picks a way, so a stop at any moment after the reply neither loses it nor sends it twice.
 func (a *app) submit(s *session, args *promptArgs) error {
 	s.masks.Wait()
-	if args != nil {
-		s.maskPrompt(args, promptSurface(*args))
+	if args == nil {
+		return a.submitQueued(s)
 	}
-	if args != nil && args.User {
+	s.maskPrompt(args, promptSurface(*args))
+	if args.User {
 		a.resetRounds(s, time.Time{})
-	}
-	if args != nil && !args.Queued && (a.holdSteer(s, *args) || a.steered(s, *args)) {
-		return nil
 	}
 	unlock, err := a.lockAsideParent(s)
 	if err != nil {
@@ -135,18 +136,54 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	case s.rec.closed():
 		s.mu.Unlock()
 		return errClosed
-	case s.running && args == nil:
+	case s.rec.applied(args.ID):
 		s.mu.Unlock()
-		return nil
-	case s.running:
-		s.enqueueLocked(*args)
+		return a.notes.save(a.host.Own("save the queue of a session"), s)
+	}
+	s.enqueueLocked(*args)
+	q := &s.queue[len(s.queue)-1]
+	id := q.ID
+	way := wayOf(sendFacts{Running: s.running, Steers: s.steersLocked(), OpenTool: len(s.openCallsLocked()) > 0, Queued: args.Queued, Told: args.From != "" || args.User})
+	q.AfterTool, q.Steering = way == sendAfterCall, way == sendSteer
+	if way != sendTurn {
 		s.mu.Unlock()
-		s.changed(changeUpdate, true)
-		a.wakeWaiters()
+	} else if a.runQueuedLocked(s) {
 		return nil
 	}
-	if args != nil {
-		s.enqueueLocked(*args)
+	if err := a.notes.save(a.host.Own("save the queue of a session"), s); err != nil {
+		if args.ID != "" {
+			s.mu.Lock()
+			s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id })
+			s.rec.forget(args.ID)
+			s.steerAnsweredLocked()
+			s.mu.Unlock()
+			return err
+		}
+		logError("save the prompt", err)
+	}
+	s.changed(changeUpdate, true)
+	a.wakeWaiters()
+	if way == sendSteer && !a.steerQueued(s, id) {
+		return a.submitQueued(s)
+	}
+	return nil
+}
+
+func (a *app) submitQueued(s *session) error {
+	unlock, err := a.lockAsideParent(s)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	unlock()
+	s.loadLocked()
+	switch {
+	case s.rec.closed():
+		s.mu.Unlock()
+		return errClosed
+	case s.running:
+		s.mu.Unlock()
+		return nil
 	}
 	a.runQueuedLocked(s)
 	return nil
@@ -170,10 +207,17 @@ func (a *app) answerAsked(s *session, args promptArgs) error {
 		args.Lead = lead
 	}
 	dropped := s.resetRoundsLocked(time.Time{})
+	s.queue, _ = s.rec.holdUnkeyed(s.queue)
 	s.enqueueLocked(args)
-	next, _ := s.dequeueLocked()
+	next, ok := s.dequeueLocked()
+	if !ok {
+		s.mu.Unlock()
+		a.roundsDropped(dropped)
+		return errQuestionBusy
+	}
 	turn, epoch := s.beginTurnLocked()
 	s.mu.Unlock()
+	logError("save the prompt", a.notes.save(a.host.Own("save the queue of a session"), s))
 	s.changed(changeStatus, true)
 	a.roundsDropped(dropped)
 	go a.runTurn(s, turn, epoch, next)
@@ -195,7 +239,7 @@ func (s *session) takesAnswerLocked(question string) error {
 		return errQuestionHeld
 	}
 	s.requeueSendingLocked()
-	if s.steeringLocked() || len(s.queue) > 0 && s.queue[0].AskHold != "" {
+	if s.steeringLocked() || s.rec.unsaved || len(s.queue) > 0 && !s.rec.sends(s.queue) {
 		return errQuestionBusy
 	}
 	return nil
@@ -215,13 +259,40 @@ func (s *session) takesQuestionLocked(question string) bool {
 	return d != nil && d.State == askdoc.Rejected
 }
 
-func (a *app) steered(s *session, args promptArgs) bool {
+func (s *session) steersLocked() bool {
+	return s.running && !s.cancelRequested && !s.rec.closed() && s.proc != nil && s.proc.steering
+}
+
+// steerQueued gives a queued prompt to the running turn. It reports false when the prompt is back in the queue.
+func (a *app) steerQueued(s *session, id string) bool {
 	s.mu.Lock()
-	s.loadLocked()
-	p, rec := s.proc, s.rec
-	ok := s.running && !s.cancelRequested && !rec.closed() && p != nil && p.steering
+	i := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id })
+	if i < 0 {
+		s.steerAnsweredLocked()
+		s.mu.Unlock()
+		return true
+	}
+	q, p, rec, ok := s.queue[i], s.proc, s.rec, s.steersLocked() && s.queue[i].mayRun()
 	s.mu.Unlock()
-	return ok && a.steer(s, p, rec, args)
+	end := steerRefused
+	if ok {
+		end = a.steer(s, p, rec, q.args())
+	}
+	s.mu.Lock()
+	if i = slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id }); i >= 0 {
+		s.queue[i].AfterTool, s.queue[i].Steering = false, false
+		if end != steerRefused {
+			s.queue = slices.Delete(slices.Clone(s.queue), i, i+1)
+		}
+		if end == steerUnknown {
+			q.AfterTool, q.Steering = false, false
+			s.rec.Unsure = append(slices.Clone(s.rec.Unsure), q)
+		}
+	}
+	s.steerAnsweredLocked()
+	s.mu.Unlock()
+	s.changed(changeUpdate, true)
+	return end != steerRefused
 }
 
 func (a *app) lockAsideParent(s *session) (func(), error) {
@@ -237,16 +308,23 @@ func (a *app) lockAsideParent(s *session) (func(), error) {
 	return a.asideMu.Unlock, nil
 }
 
-func (a *app) runQueuedLocked(s *session) {
+func (a *app) runQueuedLocked(s *session) bool {
+	var held bool
+	s.queue, held = s.rec.holdUnkeyed(s.queue)
 	next, ok := s.dequeueLocked()
 	if !ok {
 		s.mu.Unlock()
-		return
+		if held {
+			s.changed(changeUpdate, true)
+		}
+		return false
 	}
 	turn, epoch := s.beginTurnLocked()
 	s.mu.Unlock()
+	logError("save the prompt", a.notes.save(a.host.Own("save the queue of a session"), s))
 	s.changed(changeStatus, true)
 	go a.runTurn(s, turn, epoch, next)
+	return true
 }
 
 func (a *app) cancel(s *session, user bool, by stopper) {
@@ -319,7 +397,7 @@ func (a *app) sendSteerText(s *session, text string) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("send a prompt into a turn"), callTimeout)
 	defer cancel()
 	var res acp.SteerResponse
 	if err := p.conn.Call(ctx, acp.MethodSessionSteering, acp.NewSteerRequest(agentID, []acp.ContentBlock{{Type: "text", Text: text}}), &res); err != nil {
@@ -333,7 +411,7 @@ func (a *app) sendSteerText(s *session, text string) {
 	}
 }
 
-func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool {
+func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) steerEnd {
 	blocks := promptBlocks(a.withImages(rec.ID, args), rec.Worktree, p.caps.PromptCapabilities)
 	req := acp.NewSteerRequest(rec.AgentSessionID, slices.Clone(blocks))
 	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
@@ -349,26 +427,24 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) bool 
 	if args.From != "" || !args.User {
 		w = s.watchSteer(steerSender{from: args.From, title: fromTitle})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("send a prompt into a turn"), callTimeout)
 	defer cancel()
 	var res acp.SteerResponse
 	err := p.conn.Call(ctx, acp.MethodSessionSteering, req, &res)
-	injected := err == nil && res.Outcome == acp.SteerInjected
-	s.steerAnswered(w, injected)
-	if !injected {
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "agents: steer:", err)
-		}
-		return false
+	end := steerEndOf(res.Outcome, err)
+	s.steerAnswered(w, end == steerSent)
+	if end != steerSent {
+		logError("steer", err)
+		return end
 	}
 	s.mu.Lock()
 	s.supersedeLocked()
-	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers})
+	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Sent: args.ID, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers})
 	s.injected++
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
 	a.wakeWaiters()
-	return true
+	return end
 }
 
 func (a *app) runTurn(s *session, turn, epoch int, args promptArgs) {
@@ -410,7 +486,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		return 0, 0, promptArgs{}
 	}
 	rec := s.snapshot()
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), checkpointLimit)
 	sha, err := turnCheckpoint(ctx, rec, turn)
 	cancel()
 	if err != nil {
@@ -424,7 +500,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	s.mu.Unlock()
 	if deleted {
-		ctx, cancel := context.WithTimeout(context.Background(), refsTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), refsTimeout)
 		defer cancel()
 		if err := dropCheckpoints(ctx, rec); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: delete checkpoints:", err)
@@ -441,7 +517,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	s.mu.Lock()
 	compacted := compactedSince(s.entries, rec.MemoryBlockTurn)
 	s.mu.Unlock()
-	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
 	policies, told := a.policies(ctx, rec, turn, compacted)
 	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
@@ -460,7 +536,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	} else if args.From != "" {
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
 	}
-	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
 	a.saveNow(ctx, s)
 	cancel()
 	parentTitle := a.frameParentTitle(rec)
@@ -489,7 +565,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	s.changed(changeUpdate, true)
 	req.Prompt = sendable(req.Prompt)
 	var res acp.PromptResponse
-	answered := acp.WithAnswered(context.Background(), func() {
+	answered := acp.WithAnswered(a.host.Own("run a turn"), func() {
 		s.mu.Lock()
 		if s.epoch == epoch {
 			s.answered = true
@@ -506,12 +582,13 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		err = p.conn.Call(answered, acp.MethodSessionPrompt, retry, &res)
 	}
 	if err == nil {
-		ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
 		a.markTold(ctx, s, told.neighbours)
 		a.markHubSeen(ctx, s, told.hub)
 		if told.memory {
 			a.memory.markMemoryBlock(ctx, s, turn)
 		}
+		questionPart(a).markPeople(rec.ID, told.people)
 		cancel()
 	}
 	s.mu.Lock()
@@ -536,7 +613,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		}
 	}
 	a.endSnapshot(s, rec, turn, sha)
-	commits := attributeTurn(rec, turn, sha, args.Text)
+	commits := attributeTurn(a.host.Own("run a turn"), rec, turn, sha, args.Text)
 	a.logUngatedMain(rec, commits)
 	a.pruneBackground(s)
 	s.mu.Lock()
@@ -577,6 +654,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		s.rec.Served = &agentsapi.Served{Runtime: agentOf(s.rec).ID(), Model: cmp.Or(s.rec.ModelName, s.rec.ModelID), Since: s.started.UTC()}
 	}
 	late := !s.rec.closed() && !cancelled && s.late
+	s.queue, _ = s.rec.holdUnkeyed(s.queue)
 	handover := late && (err != nil || len(s.queue) == 0)
 	if !late {
 		s.refuseCallsLocked()
@@ -594,7 +672,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		if handover {
 			s.cycle, s.started = true, time.Now()
 		}
-	case len(s.queue) > 0 && (!cancelled || s.queue[0].Now) && !s.steeringLocked():
+	case s.rec.sends(s.queue) && (!cancelled || s.queue[0].Now) && !s.steeringLocked():
 		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
 		next, _ = s.dequeueLocked()
 		nextTurn, nextEpoch = s.beginTurnLocked()
@@ -719,7 +797,7 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	}
 	s.running = false
 	s.cancelRequested = false
-	lost, rec := s.agentQueueLocked(), s.rec
+	unread, rec := s.unreadLocked(), s.rec
 	s.sending = nil
 	s.queue = nil
 	s.refuseCallsLocked()
@@ -733,7 +811,8 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	s.turned(ended)
 	s.changed(changeStatus, true)
 	a.notifyEnd(s, ended)
-	a.tellDropped(rec, lost, droppedRemoved)
+	a.tellDropped(rec, fromAgents(unread), droppedRemoved)
+	a.questions.Lost(promptIDs(unread))
 }
 
 func (s *session) attachFailedLocked(epoch int) bool {
@@ -786,7 +865,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 }
 
 func (a *app) checktime(rec record) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("reload the files after a turn"), callTimeout)
 	defer cancel()
 	if err := a.host.RunCommand(ctx, checktimeCmd, rec.Workspace, map[string]string{"root": rec.Worktree}, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: checktime:", err)
@@ -840,7 +919,6 @@ func (s *session) beginTurnLocked() (int, int) {
 	if w := s.rec.LimitWait; w != nil && !w.Fired {
 		s.rec.LimitWait = nil
 	}
-	s.rec.Elsewhere = false
 	s.settleLocked()
 	if s.began != nil {
 		s.began(s.rec.ID)

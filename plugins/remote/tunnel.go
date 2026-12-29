@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"clubmate/internal/tunnelrelay"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/tunnel"
 	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
 	tunnelOnKey    = "tunnelOn"
-	oldUntilKey    = "tunnelOldUntil"
 	oldKeyTTL      = 7 * 24 * time.Hour
 	macStreamPath  = "/v1/mac/stream"
 	macTicketsPath = "/v1/mac/tickets"
@@ -55,25 +55,28 @@ var (
 )
 
 type tunnelClient struct {
-	ctx     context.Context
-	relay   *relayClient
-	kv      kvStore
-	keys    keyStore
-	client  *http.Client
-	changed func()
-	sess    *sessions
-	now     func() time.Time
-	tickets func(keep ...string) []tunnelrelay.Ticket
+	ctx        context.Context
+	loseAccess context.CancelCauseFunc
+	relay      *relayClient
+	kv         kvStore
+	keys       keyStore
+	client     *http.Client
+	changed    func()
+	sess       *sessions
+	now        func() time.Time
+	tickets    func(keep ...string) []tunnelrelay.Ticket
 
 	backoffFirst time.Duration
 	backoffMax   time.Duration
 	liveness     time.Duration
 
-	runMu  sync.Mutex
-	keyMu  sync.Mutex
-	cancel context.CancelFunc
-	done   chan struct{}
-	conn   macConn
+	runMu   sync.Mutex
+	keyMu   sync.Mutex
+	machine *machineCheck
+	reading *keyRead
+	cancel  context.CancelFunc
+	done    chan struct{}
+	conn    macConn
 
 	mu        sync.Mutex
 	on        bool
@@ -138,9 +141,18 @@ type macFrame struct {
 	data  []byte
 }
 
+// keyRead is one read of the proof for all handshakes that waited for it. mu guards tunnelClient.reading.
+type keyRead struct {
+	done chan struct{}
+	keys []*tunnel.Static
+	err  error
+}
+
 func newTunnelClient(ctx context.Context, relay *relayClient, kv kvStore, keys keyStore, handler http.Handler, changed func()) *tunnelClient {
 	client := relayaddr.NoRedirects(&http.Client{})
+	ctx, loseAccess := context.WithCancelCause(ctx)
 	tc := &tunnelClient{
+		loseAccess:   loseAccess,
 		ctx:          ctx,
 		relay:        relay,
 		kv:           kv,
@@ -221,81 +233,135 @@ func (c *tunnelClient) allow(allowed bool) {
 func (c *tunnelClient) key(ctx context.Context) (*tunnel.Static, error) {
 	c.keyMu.Lock()
 	defer c.keyMu.Unlock()
-	c.mu.Lock()
-	s := c.static
-	c.mu.Unlock()
-	if s != nil {
-		return s, nil
-	}
-	s, err := loadOrCreateKey(ctx, c.keys)
-	if err != nil {
+	if err := c.refreshKeys(ctx); err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	if c.static == nil {
-		c.static = s
-	}
-	cur := c.static
-	c.mu.Unlock()
-	c.loadOld(ctx)
-	return cur, nil
+	return c.machine.primary, nil
 }
 
-func (c *tunnelClient) loadOld(ctx context.Context) {
-	var until time.Time
-	found, err := c.kv.StorageGet(ctx, oldUntilKey, &until)
-	if err != nil || !found {
-		return
+func (c *tunnelClient) refreshKeys(ctx context.Context) error {
+	if c.keys == nil || c.ctx != nil && c.ctx.Err() != nil {
+		return errAdmission
 	}
-	if !c.now().Before(until) {
-		c.dropOld(ctx)
-		return
-	}
-	b, err := c.keys.old().load(ctx)
+	err := ctx.Err()
 	if err != nil {
-		logEvent("tunnel", "err", "old key: "+err.Error())
-		return
+		return err
 	}
-	s, err := tunnel.LoadStatic(b)
+	if c.machine == nil {
+		// Begin invalidates the previous core nonce. Complete the exchange
+		// under the lifetime of the client even if the opening socket leaves.
+		owner := c.ctx
+		if owner == nil {
+			owner = ctx
+		}
+		setup, cancel := context.WithTimeout(owner, lineSetup)
+		defer cancel()
+		c.machine, err = c.keys.attach(setup, c.kv)
+	} else {
+		err = c.machine.reread(ctx)
+		if err != nil && errors.Is(err, ctx.Err()) {
+			return err
+		}
+	}
 	if err != nil {
-		return
+		c.loseProof(ctx)
+		return err
 	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	m := c.machine
+	m.expirePrevious(ctx, c.now())
+	old := m.previous(ctx, c.now())
 	c.mu.Lock()
-	c.old, c.oldUntil = s, until
+	c.static, c.old, c.oldUntil = m.primary, old, m.record.Until
 	c.mu.Unlock()
+	return nil
+}
+
+// Called with keyMu held. Do not wait on runMu here: the relay loop
+// itself can discover the failure. The access owner observes ctx.Done()
+// and must build a new client after successful local verification.
+func (c *tunnelClient) loseProof(ctx context.Context) {
+	c.mu.Lock()
+	c.static, c.old = nil, nil
+	c.allowed, c.connected = false, false
+	c.stopRetryLocked()
+	c.mu.Unlock()
+	if c.loseAccess != nil {
+		c.loseAccess(errAdmission)
+	}
+	if c.sess != nil {
+		c.sess.clear()
+	}
+	if c.relay != nil {
+		c.relay.setAccess(false)
+	}
+	c.disableAdmission(ctx)
+	c.machine = nil
 }
 
 func (c *tunnelClient) expireOld(ctx context.Context) {
-	c.mu.Lock()
-	expired := c.old != nil && !c.now().Before(c.oldUntil)
-	if expired {
-		c.old = nil
-	}
-	c.mu.Unlock()
-	if expired {
-		c.dropOld(ctx)
-	}
-}
-
-func (c *tunnelClient) answerKeys(ctx context.Context) []*tunnel.Static {
-	c.expireOld(ctx)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := []*tunnel.Static{c.static}
-	if c.old != nil {
-		out = append(out, c.old)
-	}
-	return out
-}
-
-func (c *tunnelClient) dropOld(ctx context.Context) {
-	if err := c.keys.old().remove(ctx); err != nil {
-		logEvent("tunnel", "err", "remove old key: "+err.Error())
+	c.keyMu.Lock()
+	defer c.keyMu.Unlock()
+	m := c.machine
+	if m == nil || len(m.record.Previous) == 0 || c.now().Before(m.record.Until) {
 		return
 	}
-	if err := c.kv.StorageDelete(ctx, oldUntilKey); err != nil {
-		logEvent("tunnel", "err", "forget old key: "+err.Error())
+	c.mu.Lock()
+	c.old = nil
+	c.mu.Unlock()
+	_ = c.refreshKeys(ctx)
+}
+
+// hostKeys reads the proof again for a handshake. Handshakes that wait at the same time share one read
+// that starts after each of them came, so many of them cannot keep a revoke from the key lock.
+func (c *tunnelClient) hostKeys(ctx context.Context) ([]*tunnel.Static, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
+	c.mu.Lock()
+	r := c.reading
+	if r == nil {
+		r = &keyRead{done: make(chan struct{})}
+		c.reading = r
+		go c.readKeys(context.WithoutCancel(ctx), r)
+	}
+	c.mu.Unlock()
+	select {
+	case <-r.done:
+		return r.keys, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (c *tunnelClient) readKeys(ctx context.Context, r *keyRead) {
+	defer close(r.done)
+	c.keyMu.Lock()
+	defer c.keyMu.Unlock()
+	c.mu.Lock()
+	c.reading = nil
+	c.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, lineSetup)
+	defer cancel()
+	if r.err = c.refreshKeys(ctx); r.err == nil {
+		r.keys = c.knownKeys()
+	}
+}
+
+// knownKeys are the keys of the last read. They only sort out a first frame that nobody made for this computer.
+func (c *tunnelClient) knownKeys() []*tunnel.Static {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.static == nil {
+		return nil
+	}
+	keys := []*tunnel.Static{c.static}
+	if c.old != nil && c.now().Before(c.oldUntil) {
+		keys = append(keys, c.old)
+	}
+	return keys
 }
 
 func (c *tunnelClient) rotate(ctx context.Context) error {
@@ -305,32 +371,20 @@ func (c *tunnelClient) rotate(ctx context.Context) error {
 	if !on {
 		return errTunnelOff
 	}
-	cur, err := c.key(ctx)
-	if err != nil {
+	c.keyMu.Lock()
+	defer c.keyMu.Unlock()
+	if err := c.refreshKeys(ctx); err != nil {
 		return err
 	}
-	fresh, err := tunnel.NewStatic()
-	if err != nil {
+	if err := c.machine.rotate(ctx, c.now()); err != nil {
+		if c.machine.challenge.State != contract.AdmissionReady || !errors.Is(err, ctx.Err()) {
+			c.loseProof(ctx)
+		}
 		return err
 	}
-	until := c.now().Add(oldKeyTTL)
-	oldStore := c.keys.old()
-	if err := oldStore.save(ctx, cur.Bytes()); err != nil {
+	if err := c.refreshKeys(ctx); err != nil {
 		return err
 	}
-	if err := c.kv.StorageSet(ctx, oldUntilKey, until); err != nil {
-		_ = oldStore.remove(ctx)
-		return err
-	}
-	if err := c.keys.save(ctx, fresh.Bytes()); err != nil {
-		_ = c.kv.StorageDelete(ctx, oldUntilKey)
-		_ = oldStore.remove(ctx)
-		return err
-	}
-	c.mu.Lock()
-	c.static, c.old, c.oldUntil = fresh, cur, until
-	c.mu.Unlock()
-	logEvent("tunnel rotate", "kid", fresh.KeyID(), "old", cur.KeyID())
 	c.changed()
 	return nil
 }
@@ -358,7 +412,7 @@ func (c *tunnelClient) pairInfo(ctx context.Context) (*tunnelInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tunnelInfo{URL: base, Key: base64.RawURLEncoding.EncodeToString(s.Public()), KID: s.KeyID()}, nil
+	return &tunnelInfo{URL: base, Key: tunnel.EncodeKey(s.Public()), KID: s.KeyID()}, nil
 }
 
 func (c *tunnelClient) syncTickets(ctx context.Context, keep ...string) error {
@@ -687,6 +741,9 @@ func (c *tunnelClient) connect(run context.Context, mc macConn) error {
 }
 
 func (c *tunnelClient) dispatch(run context.Context, mc macConn, f macFrame) error {
+	if run.Err() != nil || c.ctx != nil && c.ctx.Err() != nil {
+		return errAdmission
+	}
 	switch f.event {
 	case frameOpen:
 		var of tunnel.OpenFrame
@@ -694,7 +751,8 @@ func (c *tunnelClient) dispatch(run context.Context, mc macConn, f macFrame) err
 			return nil
 		}
 		go func() {
-			if c.sess.respond(run, mc, c.answerKeys(run), of) {
+			keys, err := c.hostKeys(run)
+			if err == nil && c.sess.respond(run, mc, keys, of) {
 				c.changed()
 			}
 		}()
@@ -779,12 +837,17 @@ type liveReader struct {
 	r    io.Reader
 	live *time.Timer
 	d    time.Duration
+	// heard is told of each read that brought something.
+	heard func()
 }
 
 func (l *liveReader) Read(p []byte) (int, error) {
 	n, err := l.r.Read(p)
 	if n > 0 {
 		l.live.Reset(l.d)
+		if l.heard != nil {
+			l.heard()
+		}
 	}
 	return n, err
 }

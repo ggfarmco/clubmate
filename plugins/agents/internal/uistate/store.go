@@ -1,6 +1,7 @@
 package uistate
 
 import (
+	"clubmate/pkg/pluginsdk"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -97,7 +98,7 @@ func (s *Store) drain() {
 		s.order = s.order[1:]
 		raw := s.pending[key]
 		s.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		ctx, cancel := context.WithTimeout(pluginsdk.Own("save the ui state"), storeTimeout)
 		err := s.write(ctx, key, raw)
 		cancel()
 		if err != nil {

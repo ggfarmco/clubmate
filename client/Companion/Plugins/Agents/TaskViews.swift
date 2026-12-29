@@ -5,12 +5,8 @@ import CompanionKit
 struct ConnectRepoCard: View {
     let card: ConnectCard
     let blocked: String?
-    let canQueue: Bool
-    let queued: QueuedAction?
-    let queuedLine: String
     @Binding var draft: ConnectDraft
     let answer: @MainActor ([ConnectAnswer]) async throws -> Void
-    let undo: () -> Void
     @State private var sending = false
     @State private var armed = false
     @State private var failure: String?
@@ -37,11 +33,7 @@ struct ConnectRepoCard: View {
                 }
                 .frame(maxHeight: fieldsHeight)
                 .scrollBounceBehavior(.basedOnSize)
-                if let queued {
-                    QueuedLine(item: queued, queuedLine: queuedLine, remove: undo)
-                } else {
-                    actions
-                }
+                actions
                 if let failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
@@ -162,7 +154,7 @@ struct ConnectRepoCard: View {
     }
 
     private var answerable: Bool {
-        armed && !sending && (blocked == nil || canQueue)
+        armed && !sending && (blocked == nil)
     }
 
     private var actions: some View {
@@ -188,13 +180,13 @@ struct ConnectRepoCard: View {
             Text(ConnectCard.footnote)
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
-            if let blocked, !canQueue {
+            if let blocked {
                 Text(blocked)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
             }
         }
-        .opacity(blocked == nil || canQueue ? 1 : 0.5)
+        .opacity(blocked == nil ? 1 : 0.5)
     }
 
     private func send(_ answers: [ConnectAnswer]) {
@@ -207,99 +199,6 @@ struct ConnectRepoCard: View {
             }
             sending = false
         }
-    }
-}
-
-struct RepoName: View {
-    let name: String
-    var font: Font = .body
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "folder")
-                .font(.subheadline)
-                .foregroundStyle(Color.captionInk)
-            Text(name)
-                .font(font)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-    }
-}
-
-struct QueuedLine: View {
-    let item: QueuedAction
-    let queuedLine: String
-    var sendAgain: (() -> Void)? = nil
-    var report: (() -> Void)? = nil
-    let remove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: item.attempted || item.failure != nil ? "exclamationmark.circle" : "clock")
-                .foregroundStyle(Color.captionInk)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(waiting && item.kind == .command ? item.line(queued: item.title) : item.line(queued: queuedLine))
-                    .font(.subheadline.weight(.semibold))
-                Group {
-                    if waiting {
-                        Text("\(item.kind == .command ? queuedLine : item.title) · ") + Text(item.at, format: .relative(presentation: .named))
-                    } else {
-                        Text(item.detail)
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(Color.captionInk)
-                .lineLimit(2)
-                if item.failure != nil, let change = item.change {
-                    Text(change)
-                        .font(.footnote)
-                        .accessibilityIdentifier("queuedChange")
-                }
-                if item.failure != nil, let text = item.text {
-                    Text(text)
-                        .font(.footnote)
-                        .lineLimit(6)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("queuedText")
-                }
-                if resend != nil || (report != nil && item.canDismiss) {
-                    HStack(spacing: 20) {
-                        if let resend {
-                            Button("Send again", action: resend)
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        if let report {
-                            Button("Report…", action: report)
-                                .font(.subheadline)
-                                .accessibilityIdentifier("queued.report")
-                        }
-                        Button("Dismiss", action: remove)
-                            .font(.subheadline)
-                            .tint(Color.captionInk)
-                            .accessibilityIdentifier("queued.dismiss")
-                    }
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: 44)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if resend == nil, !(report != nil && item.canDismiss), item.canUndo || item.canDismiss {
-                Button(item.canUndo ? "Undo" : "Dismiss", action: remove)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var waiting: Bool {
-        item.failure == nil && !item.mayHaveRun
-    }
-
-    private var resend: (() -> Void)? {
-        item.canResend ? sendAgain : nil
     }
 }
 
@@ -442,7 +341,7 @@ struct LandChoiceCard: View {
 
 struct LandReviewSheet: View {
     let card: LandCard
-    let store: AgentsStore
+    let store: SessionMedia
     let blocked: String?
     let merge: @MainActor (String?) async throws -> Void
     @State private var commits: LandCommits?
@@ -829,48 +728,6 @@ struct ArchiveSheet: View {
     }
 }
 
-struct QueueNoteRow: View {
-    let note: QueueNote
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(alignment: note.detail == nil ? .top : .center, spacing: 10) {
-            Image(systemName: note.done == true ? "checkmark.circle" : "exclamationmark.circle")
-                .foregroundStyle(note.done == true ? Color.successInk : Color.captionInk)
-            if let detail = note.detail {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(note.text)
-                        .font(.subheadline.weight(.semibold))
-                    Text(detail)
-                        .font(.mono(.caption))
-                        .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                }
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(note.text)
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.captionInk)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
-        }
-        .padding(.leading, 12)
-        .background(Color.surface1, in: .rect(cornerRadius: 20))
-        .selectionDisabled()
-    }
-}
-
 struct FolderRemove: Equatable {
     let key: String
     let run: @MainActor (String) async -> Void
@@ -927,69 +784,5 @@ struct AFKNoticeRow: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.surface1, in: .rect(cornerRadius: 20))
-    }
-}
-
-struct PendingRepoRow: View {
-    let row: RepoRow
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            SessionGlyphView(glyph: row.tone == "warning" ? .cap : .closed, size: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                RepoName(name: row.name)
-                Text(row.word ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.stateTone(row.tone) ?? Color.captionInk)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.leading, 24)
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct QueueSection: View {
-    @Environment(CompanionModel.self) private var model
-    @Environment(AppNavigation.self) private var navigation
-    @Binding var failure: String?
-
-    var body: some View {
-        let queue = model.queue
-        if !queue.items.isEmpty || !queue.notes.isEmpty {
-            if !queue.items.isEmpty {
-                Section("Queued") {
-                    ForEach(queue.items) { item in
-                        QueuedLine(item: item, queuedLine: model.connection(item.computer)?.queuedLine ?? "Queued", sendAgain: sendAgain(item), report: report(item)) {
-                            queue.cancel(item)
-                        }
-                        .columnRow()
-                    }
-                }
-            }
-            ForEach(queue.notes) { note in
-                Section {
-                    QueueNoteRow(note: note) { queue.dismiss(note) }
-                        .listRowInsets(EdgeInsets())
-                        .columnRow()
-                }
-            }
-        }
-    }
-
-    private func report(_ item: QueuedAction) -> (() -> Void)? {
-        guard item.kind != .report, item.failure != nil || item.mayHaveRun else { return nil }
-        return { navigation.reportSheet = ReportSheet(computer: item.computer, about: item.line(queued: item.title) + " · " + item.detail) }
-    }
-
-    private func sendAgain(_ item: QueuedAction) -> (() -> Void)? {
-        guard item.canResend else { return nil }
-        if item.kind == .report {
-            return { attempt($failure) { try model.resendReport(item) } }
-        }
-        guard let store = model.backlog(computer: item.computer, workspace: item.workspace) else { return nil }
-        return { attempt($failure) { try await store.sendAgain(item) } }
     }
 }

@@ -16,18 +16,22 @@ import (
 )
 
 const (
-	reviewSlot      = nvimSection + ".review"
 	gitChangedTopic = "git.changed"
 )
 
-var reviewTopics = []string{gitChangedTopic, contract.TopicUIScreen, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted, cmdid.TerminalsInstances}
+var reviewTopics = []string{gitChangedTopic, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted, cmdid.TerminalsInstances}
 
 type importArgs struct {
 	Reviews map[string]json.RawMessage `json:"reviews"`
 }
 
 type reviewDesk struct {
-	workspaceDesk
+	h      *pluginsdk.Host
+	editor hosted
+}
+
+type reviewArgs struct {
+	Review string `json:"review"`
 }
 
 type watchDesk struct {
@@ -37,7 +41,7 @@ type watchDesk struct {
 
 func reviewPorts(h *pluginsdk.Host, linked *links.Service, tools *launch.Service, editor hosted) reviews.Ports {
 	return reviews.Ports{
-		Linked: linked, Hosted: reviewDesk{workspaceDesk{offerDesk: offerDesk{h: h}, editor: editor}}, Tools: tools, Host: h,
+		Linked: linked, Hosted: reviewDesk{h: h, editor: editor}, Tools: tools, Host: h,
 		Watch: watchDesk{h: h, heads: editorroot.NewHeads(func(string) bool { return false })},
 		Nrev:  nrevPath(),
 	}
@@ -53,15 +57,6 @@ func (a *app) startReviews(ctx context.Context, h *pluginsdk.Host) error {
 			return err
 		}
 	}
-	present, err := h.Presence(ctx)
-	if err != nil {
-		return err
-	}
-	for _, id := range present {
-		if screen, err := h.UIScreen(ctx, id); err == nil {
-			a.reviews.Screen(id, screen.OnScreen)
-		}
-	}
 	go pluginsdk.Every(ctx, reviews.SweepEvery, func() { a.reviews.Sweep(ctx) })
 	go pluginsdk.Every(ctx, reviews.ToolEvery, a.reviews.CheckRunning)
 	go a.reviews.WatchDisk(ctx)
@@ -73,15 +68,12 @@ func (a *app) reviewEvent(ctx context.Context, ev pluginsdk.Event) bool {
 		return false
 	}
 	var at struct {
-		Workspace string   `json:"workspace"`
-		OnScreen  []string `json:"onScreen"`
+		Workspace string `json:"workspace"`
 	}
 	if err := json.Unmarshal(ev.Payload, &at); err != nil {
 		return true
 	}
 	switch ev.Topic {
-	case contract.TopicUIScreen:
-		a.reviews.Screen(at.Workspace, at.OnScreen)
 	case contract.TopicWorkspaceUpdated:
 		a.reviews.Follow(at.Workspace)
 	case contract.TopicWorkspaceDeleted:
@@ -124,16 +116,18 @@ func (a *app) reviewCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any,
 		return handled(cmd, func(args importArgs) (any, error) {
 			return nil, a.reviews.Import(ctx, reviews.Import{Workspace: cmd.WorkspaceID, Who: whoOf(cmd), Reviews: args.Reviews})
 		})
+	case cmdid.EditorsReviewLayout:
+		return handled(cmd, func(args reviews.Layout) (any, error) { return nil, a.reviews.SetLayout(ctx, args, whoOf(cmd)) })
 	case cmdid.EditorsReviewSendOpen:
-		return handled(cmd, func(args rootArgs) (any, error) {
-			return nil, a.reviews.OpenSend(ctx, cmd.WorkspaceID, args.Root, whoOf(cmd))
+		return handled(cmd, func(args reviewArgs) (any, error) {
+			return nil, a.reviews.OpenSend(ctx, cmd.WorkspaceID, args.Review, whoOf(cmd))
 		})
 	}
 	return nil, false, nil
 }
 
 func (d reviewDesk) Link(ctx context.Context, workspace, worktree string) (links.Link, error) {
-	root, err := d.Locate(ctx, workspace, worktree)
+	root, err := d.editor.rootOf(ctx, workspace, worktree)
 	if err != nil {
 		return links.Link{}, err
 	}
@@ -160,7 +154,7 @@ func (d reviewDesk) Reveal(ctx context.Context, link links.Link) error {
 	if i < 0 {
 		return nil
 	}
-	return d.h.FocusRoot(ctx, link.Workspace, nvimSection, nvimMainSlot, contract.OpenedForReview, running[i].Root)
+	return d.editor.show(ctx, link.Workspace, running[i].Root)
 }
 
 func (d watchDesk) Follow(ctx context.Context, workspace string) error {

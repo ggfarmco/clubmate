@@ -110,7 +110,7 @@ func closeAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 	var err error
 	switch args.Answer {
 	case verdictClose:
-		end := Ended{Why: backlogapi.WhyWontDo, Reason: note, By: userLocal, At: a.now()}
+		end := Ended{Why: backlogapi.WhyWontDo, Reason: note, By: actorOf(ctx), At: a.now()}
 		err = a.endCardBy(ctx, ws, c.ID, args.Request, end, markWontDo, nil)
 	case verdictKeep:
 		err = a.keepCard(ctx, ws, c.ID, args.Request, note)
@@ -134,7 +134,7 @@ func (a *app) keepCard(ctx context.Context, ws, cardID, request, note string) er
 		if !a.stepStands(ws, *c) {
 			return errStepGone
 		}
-		r.Verdict = &Verdict{Kind: verdictKeep, Notes: note, By: userLocal, At: now}
+		r.Verdict = &Verdict{Kind: verdictKeep, Notes: note, By: actorOf(ctx), At: now}
 		put(r)
 		c.State, c.Ask, c.Why, c.LimitBack = stateQueued, "", "", nil
 		c.noWait()
@@ -147,7 +147,7 @@ func (a *app) keepCard(ctx context.Context, ws, cardID, request, note string) er
 	if err != nil {
 		return err
 	}
-	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markKept, Why: note}})
+	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: markKept, Why: note}})
 	a.poke(ws)
 	return err
 }

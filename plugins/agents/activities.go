@@ -112,7 +112,7 @@ func (a *app) publishActivities(workspaceID string) {
 	if a.goneWorkspace(workspaceID) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("show the activities"), renderTimeout)
 	defer cancel()
 	if err := pluginsdk.PublishActivities(ctx, a.host, workspaceID, sectionID, a.activitiesOf(ctx, workspaceID)); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: publish activities:", err)

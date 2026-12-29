@@ -44,6 +44,7 @@ var (
 )
 
 type gateAnswerArgs struct {
+	Seen    string `json:"seen,omitempty"`
 	Card    string `json:"card"`
 	Request string `json:"request,omitempty"`
 	Verdict string `json:"verdict"`
@@ -141,8 +142,13 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	ws := cmd.WorkspaceID
-	pick := func(c Card) (Request, error) {
+	pick := func(c Card) (r Request, err error) {
 		b, _ := a.store.board(ws, c.Board)
+		defer func() {
+			if err == nil && args.Verdict != answerAsk {
+				err = a.mayAnswer(ctx, ws, b, r)
+			}
+		}()
 		if args.Shown != "" && args.Verdict == verdictApprove && onFinal(b, c) && args.Shown != a.endOf(ws, b, c).mark() {
 			return Request{}, errEndsChanged
 		}
@@ -150,6 +156,9 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			r, err := a.gateByID(ws, c, args.Request)
 			if err != nil {
 				return Request{}, err
+			}
+			if args.Seen != "" && args.Seen != gateStamp(b, c, r, a.endOf(ws, b, c).mark()) {
+				return Request{}, errGateChanged
 			}
 			return r, takeNote(&r, args.NoteRev)
 		}
@@ -159,16 +168,16 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return Request{}, errNoOpenGate
 	}
 	if args.Verdict == answerAsk {
-		return a.ask(ctx, ws, args.Card, pick, args.Notes, args.Run)
+		return a.ask(ctx, ws, args.Card, madeBy(entryPrefix, cmd), pick, args.Notes, args.Run)
 	}
 	verdict := func(r Request) Verdict {
-		v := Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: userLocal, At: a.now()}
+		v := Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: actorOf(ctx), At: a.now()}
 		if v.Notes == "" && args.NoteRev > 0 && r.Discuss != nil {
 			v.Notes = r.Discuss.Note
 		}
 		return v
 	}
-	reply, err := a.settle(ctx, ws, args.Card, func(c Card) (Request, error) {
+	reply, err := a.settle(ctx, ws, args.Card, actOf(cmd), func(c Card) (Request, error) {
 		r, err := pick(c)
 		if errors.Is(err, errRequestDecided) && a.answeredSo(ws, args) {
 			return Request{}, errSameAnswer
@@ -193,7 +202,7 @@ func (a *app) answeredSo(ws string, args gateAnswerArgs) bool {
 	b, _ := a.store.board(ws, c.Board)
 	same := Verdict{Kind: args.Verdict, To: args.Step}.ownStep(b, r.Step)
 	v := r.Verdict
-	return isUserAddress(v.By) && v.Kind == same.Kind && v.To == same.To && (v.Notes == args.Notes || args.Notes == "" && args.NoteRev > 0)
+	return isHuman(v.By) && v.Kind == same.Kind && v.To == same.To && (v.Notes == args.Notes || args.Notes == "" && args.NoteRev > 0)
 }
 
 func (a *app) standing(ws, card, request string) (gateReply, error) {
@@ -228,7 +237,7 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return Request{}, errCloseRequest
 		case r.Verdict != nil:
 			return Request{}, errRequestDecided
-		case r.Kind == requestGate && isUserAddress(r.To):
+		case r.Kind == requestGate && isHuman(r.To):
 			return Request{}, errUserGate
 		}
 		want := r.Run
@@ -254,7 +263,7 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if first.Kind == requestQuestion {
 		return a.answerQuestion(ctx, ws, first, pick, verdict, args.Notes)
 	}
-	return a.settle(ctx, ws, first.Card, pick, verdict)
+	return a.settle(ctx, ws, first.Card, actOf(cmd), pick, verdict)
 }
 
 func (a *app) runOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string, bool) {
@@ -268,11 +277,14 @@ func (a *app) runOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string
 	return run, ok
 }
 
-func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), verdict func(Request) Verdict) (gateReply, error) {
+func (a *app) settle(ctx context.Context, ws, cardID, act string, pick func(Card) (Request, error), verdict func(Request) Verdict) (gateReply, error) {
 	var entries []Entry
 	var decided Request
 	var opened *Request
 	kept := false
+	if reply, ok, err := a.settledBefore(ctx, ws, cardID, act); ok {
+		return reply, err
+	}
 	if err := a.tl.load(ctx, ws, cardID); err != nil {
 		return gateReply{}, err
 	}
@@ -287,6 +299,9 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	}
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
 		opened, kept = nil, false
+		if c.acts.state(act) != "" {
+			return errActTwice
+		}
 		r, err := pick(*c)
 		if err != nil {
 			return err
@@ -305,6 +320,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 			kept = !l.ByUser
 			a.bind(ws, b, c)
 		}
+		c.acts, entries = c.acts.start(act, entries, a.now())
 		r.Read = r.Read || kept
 		if r.Kind == requestGate && r.Step == docsOf {
 			r.Docs = docs
@@ -323,6 +339,10 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 		}
 		return nil
 	})
+	if errors.Is(err, errActTwice) {
+		reply, _, err := a.settledBefore(ctx, ws, cardID, act)
+		return reply, err
+	}
 	if err != nil {
 		return gateReply{}, err
 	}
@@ -330,6 +350,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	if err != nil {
 		return gateReply{}, err
 	}
+	a.actDone(ctx, ws, c.ID, act)
 	if kept {
 		return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, a.tellReturned(ctx, ws, c, *opened, markOnlyYouOpen)
 	}
@@ -341,10 +362,31 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, nil
 }
 
-func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), notes, run string) (gateReply, error) {
+func (a *app) settledBefore(ctx context.Context, ws, card, act string) (gateReply, bool, error) {
+	c, entries, ok, err := a.repeated(ctx, ws, card, act)
+	if !ok || err != nil {
+		return gateReply{}, ok, err
+	}
+	reply := gateReply{Card: a.withColumn(ws, c), Entries: entries}
+	for _, r := range a.store.requestsOf(ws, card) {
+		if len(entries) > 0 && r.Verdict != nil && r.Step == entries[0].Step {
+			reply.Request = r
+		}
+	}
+	return reply, true, nil
+}
+
+func (a *app) ask(ctx context.Context, ws, cardID, post string, pick func(Card) (Request, error), notes, run string) (gateReply, error) {
 	c, ok := a.store.card(ws, cardID)
 	if !ok {
 		return gateReply{}, errCardNotFound
+	}
+	if old, ok, err := a.postedBefore(ctx, ws, c, post, post); ok {
+		if err != nil {
+			return gateReply{}, err
+		}
+		r, _ := a.waitingGate(ws, c)
+		return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{old.Entry}}, nil
 	}
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
@@ -354,10 +396,11 @@ func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Reque
 	if err != nil {
 		return gateReply{}, err
 	}
-	reply, err := a.postAtGate(ctx, ws, c, b, r, notes, run, true)
+	reply, err := a.postAtGate(ctx, ws, c, b, r, Entry{ID: post, Text: notes}, run, true)
 	if err != nil {
 		return gateReply{}, err
 	}
+	a.actDone(ctx, ws, cardID, post)
 	c, _ = a.store.card(ws, cardID)
 	r, _ = a.store.request(ws, r.ID)
 	return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{reply.Entry}}, nil
@@ -380,7 +423,7 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Ent
 		return entries, nil
 	}
 	waiting := !r.GivenBack && c.Step == r.Step
-	byUser := isUserAddress(v.By) && !v.ByFallback
+	byUser := isHuman(v.By) && !v.ByFallback
 	if c.ballot != nil && c.ballot.Request == r.ID {
 		c.ballot.stop()
 	}
@@ -413,7 +456,7 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Ent
 			entries = append(entries, returnCard(c, b, to, v.By)...)
 			break
 		}
-		if !isUserAddress(v.By) {
+		if !isHuman(v.By) {
 			if c.Loops[r.Step+reviseKey] >= reviseCap {
 				c.State = stateCapReached
 				entries = append(entries, Entry{Kind: entryMark, By: v.By, Step: r.Step, Text: markCapReached})
@@ -470,6 +513,7 @@ func (v Verdict) ownStep(b Board, step string) Verdict {
 }
 
 func backTo(c *Card, b Board, step string, by Address) []Entry {
+	c.movedBy(by)
 	if c.Step == step {
 		c.State = stateQueued
 		c.Ask = ""
@@ -532,7 +576,7 @@ func (a *app) finish(ctx context.Context, ws string, c Card, entries []Entry) ([
 		return stored, err
 	}
 	if c.State == stateDone && slices.ContainsFunc(entries, func(e Entry) bool { return e.Kind == entryMove && e.To == c.Step }) {
-		a.cardDone(ctx, ws, c, "", "", false)
+		a.cardDone(pluginsdk.AsPlugin(ctx, "a done card frees the cards and the task that wait for it"), ws, c, "", "", false)
 	}
 	return stored, nil
 }
@@ -549,7 +593,7 @@ func openGate(c Card, g Gate, by Address, now time.Time) Request {
 }
 
 func gateState(to Address) string {
-	if isUserAddress(to) {
+	if isHuman(to) {
 		return stateWaitsForApproval
 	}
 	return stateWorking

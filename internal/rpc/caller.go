@@ -17,6 +17,7 @@ type sessionConnKey struct{}
 
 var sessionMethods = map[string]bool{
 	"core.ping":            true,
+	"client.sign-in":       true,
 	"command.run":          true,
 	"command.list":         true,
 	"command.capabilities": true,
@@ -35,6 +36,33 @@ var sessionMethods = map[string]bool{
 	"process.roots":        true,
 	"activities.list":      true,
 	"editor.state":         true,
+}
+
+// unclearMethods are the session methods that only read, and those that reach nothing but an app in test mode.
+// command.run checks the command itself. The app stops the core of an older version with "clubmate core stop", a process of its own;
+// to refuse that would protect nothing, since each program of the user can end the core.
+var unclearMethods = map[string]bool{
+	methodShutdown:         true,
+	"command.run":          true,
+	"command.list":         true,
+	"command.capabilities": true,
+	"plugin.list":          true,
+	"workspace.list":       true,
+	"workspace.get":        true,
+	"bus.subscribe":        true,
+	"bus.unsubscribe":      true,
+	"bus.head":             true,
+	"ui.sections":          true,
+	"ui.screens":           true,
+	"ui.presence":          true,
+	"process.roots":        true,
+	"activities.list":      true,
+	"editor.state":         true,
+	handleUISnapshot:       true,
+	handleUIPresent:        true,
+	handleUIKey:            true,
+	handleUIPointer:        true,
+	handleUILatency:        true,
 }
 
 type origin struct {

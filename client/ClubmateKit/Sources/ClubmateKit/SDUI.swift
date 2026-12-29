@@ -39,6 +39,20 @@ public struct Workspace: Codable, Sendable, Equatable {
         lastOpenedAt = try container.decodeIfPresent(Date.self, forKey: .lastOpenedAt)
     }
 
+    private init(_ other: Workspace, id: String) {
+        self.id = id
+        name = other.name
+        folders = other.folders
+        createdAt = other.createdAt
+        home = false
+        lastOpenedAt = other.lastOpenedAt
+    }
+
+    /// The workspace of another computer under its key on this Mac. Only this Mac has the home workspace of the windows.
+    public func on(_ computer: String) -> Workspace {
+        Workspace(self, id: WorkspaceKey.mark(id, of: computer))
+    }
+
     public static func home(in workspaces: [Workspace]) -> Workspace? {
         workspaces.first { $0.home }
     }
@@ -62,6 +76,7 @@ public struct Command: Codable, Sendable, Equatable {
     public let hidden: Bool
     public let confirm: String
     public let running: Bool
+    public let needs: [String]
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -72,6 +87,18 @@ public struct Command: Codable, Sendable, Equatable {
         hidden = try container.decode(Bool.self, forKey: .hidden)
         confirm = try container.decodeIfPresent(String.self, forKey: .confirm) ?? ""
         running = try container.decodeIfPresent(Bool.self, forKey: .running) ?? true
+        needs = try container.decodeIfPresent([String].self, forKey: .needs) ?? []
+    }
+
+    /// A window does these itself, so they work also where the core refuses the command.
+    private static let doneByWindow: Set<String> = [
+        "agents.new", "agents.step", "agents.jump", "agents.last", "agents.needs", "agents.decide", "agents.open-toggle",
+        "agents.away-open", "agents.times-open", "agents.gates-open", "agents.graph-start", "agents.cleanup-sheet", "backlog.new",
+    ]
+
+    /// False for a command that the core of another computer refuses.
+    public var worksRemotely: Bool {
+        !needs.contains("local") || Self.doneByWindow.contains(id)
     }
 }
 
@@ -80,4 +107,5 @@ public struct PingResult: Codable, Sendable, Equatable {
     public let pid: Int
     public let sessionProtocol: Int?
     public let flavor: String?
+    public let bundle: String?
 }

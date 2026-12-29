@@ -105,6 +105,11 @@ type dayScene struct {
 	at    string
 }
 
+func dayOpen(a *app, p oldPage) bool {
+	d, ok := a.dayOf(p.ws, p.base())
+	return ok && d.Open()
+}
+
 func (a *app) dayChanged(ws string, _ dayretro.Day) {
 	a.touch(ws, "", "")
 }
@@ -122,7 +127,7 @@ func (a *app) dayOf(ws, day string) (dayretro.Day, bool) {
 
 func (a *app) dayRow(ws string) (sdui.Item, bool) {
 	news := dayNews(a.days.Days(ws))
-	return sdui.Item{ID: kindDay, Label: nameDay, Detail: news, Icon: iconDay, Activity: pageActivity(kindDay)}, news != ""
+	return sdui.Item{ID: kindDay, Label: nameDay, Detail: news, Icon: iconDay, Activity: pageActivity(kindDay)}, news != "" && a.seesDay(ws)
 }
 
 func (a *app) dayScene(ws, id, ref string, mac bool) (dayScene, bool) {
@@ -176,7 +181,7 @@ func (a *app) readTalk(ctx context.Context, ws string, d dayretro.Day) (dayTalk,
 	return readDay(a, ws, d.ID, talkOver(d), func(p *pagesUI) map[string]dayTalk { return p.talks }, func() (dayTalk, error) {
 		out := dayTalk{signals: map[string]dayretro.Signal{}}
 		for round := range d.Round() + 1 {
-			said, err := councils.NewTexts(a.store.h).Round(ctx, ws, *d.Council, round)
+			said, err := councils.NewTexts(a.origin().store.h).Round(ctx, ws, *d.Council, round)
 			if err != nil {
 				return dayTalk{}, err
 			}
@@ -967,14 +972,16 @@ func (a *app) neighborDay(ws, day string, newer bool) string {
 }
 
 func (a *app) keepKeys(ctx context.Context, ws, id string, mac bool) {
-	if mac && a.uiHost != nil {
+	if a.visit == nil && mac && a.uiHost != nil {
 		logUI("give the keys back to "+id, a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/"+keysNode))
 	}
 }
 
 func (a *app) turnTo(ctx context.Context, ws, target string, mac bool) (any, error) {
 	if !mac {
-		a.openAnew(ws, target)
+		if a.visit == nil {
+			a.openAnew(ws, target)
+		}
 		return replacePage(target), nil
 	}
 	return a.show(ctx, ws, target, mac)

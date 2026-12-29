@@ -44,12 +44,14 @@ struct SettingsPageRowsKey: PreferenceKey {
 enum WorkspaceSettingsLevel: Equatable {
     case overview
     case folders
+    case people
     case list(WorkspacePage)
     case object(WorkspacePage)
 
     init(_ place: WorkspaceSettingsPlace) {
         self = switch (place.page, place.row) {
         case (nil, WorkspaceSettingsPlace.folders): .folders
+        case (nil, WorkspaceSettingsPlace.people): .people
         case (nil, _): .overview
         case (.processes, _): .object(.processes)
         case (let page?, nil): .list(page)
@@ -59,7 +61,7 @@ enum WorkspaceSettingsLevel: Equatable {
 
     var page: WorkspacePage? {
         switch self {
-        case .overview, .folders: nil
+        case .overview, .folders, .people: nil
         case .list(let page), .object(let page): page
         }
     }
@@ -67,6 +69,7 @@ enum WorkspaceSettingsLevel: Equatable {
     var slot: String? {
         switch self {
         case .overview, .folders: nil
+        case .people: ScreenSlot.people
         case .list(let page): "\(page.section).sidebar"
         case .object(let page): "\(page.section).main"
         }
@@ -75,7 +78,7 @@ enum WorkspaceSettingsLevel: Equatable {
     var back: WorkspaceSettingsLevel? {
         switch self {
         case .overview: nil
-        case .folders, .list, .object(.processes): .overview
+        case .folders, .people, .list, .object(.processes): .overview
         case .object(let page): .list(page)
         }
     }
@@ -100,7 +103,6 @@ final class SettingsNavigator {
     private(set) var level = WorkspaceSettingsLevel.overview
     private(set) var row: String?
     private(set) var wanted: String?
-    private(set) var sheets: String?
     var sidebarHidden = TestMode.defaults.bool(forKey: SettingsNavigator.sidebarKey) {
         didSet { TestMode.defaults.set(sidebarHidden, forKey: Self.sidebarKey) }
     }
@@ -118,7 +120,7 @@ final class SettingsNavigator {
     @ObservationIgnored private var shown = SettingsPageRows()
     @ObservationIgnored private var requested = false
     @ObservationIgnored var finding = false
-    @ObservationIgnored weak var watched: WorkspaceUIStore?
+    @ObservationIgnored weak var screens: WorkspaceScreens?
     @ObservationIgnored private var actedAt: ContinuousClock.Instant?
 
     private static let sidebarKey = "settingsSidebarHidden"
@@ -170,18 +172,19 @@ final class SettingsNavigator {
 
     func closed() {
         requested = false
-        sheets = nil
     }
 
-    func watchAgain() async {
-        guard let store = watched, !store.watchedPages.isEmpty else { return }
-        let pages = store.watchedPages
-        store.watchedPages = []
-        await store.screenSent()
-        if watched === store, store.watchedPages.isEmpty { store.watchedPages = pages }
+    private(set) var gateOrigin: (workspace: String, row: String?)?
+
+    func openGateGraph(row: String?) {
+        guard let workspace else { return }
+        let origin = (workspace, self.row)
+        enter(.object(.graphs), row: row)
+        gateOrigin = origin
     }
 
     func enter(_ level: WorkspaceSettingsLevel, row: String? = nil, wanted: String? = nil) {
+        gateOrigin = nil
         if self.level != level { shown = SettingsPageRows() }
         self.level = level
         self.row = row
@@ -199,26 +202,21 @@ final class SettingsNavigator {
     @discardableResult
     func back() -> Bool {
         guard page == .workspace, let back = level.back else { return false }
-        enter(back)
+        if screens?.back() == true { return true }
+        if let origin = gateOrigin, origin.workspace == workspace {
+            enter(.object(.gates), row: origin.row)
+        } else {
+            enter(back)
+        }
         leavePlugin()
         return true
     }
 
-    func acted(in workspace: String, holding: @escaping @MainActor () -> Bool) {
-        let now = ContinuousClock.now
-        actedAt = now
-        sheets = workspace
-        Task {
-            try? await Task.sleep(for: Self.actWindow)
-            if actedAt == now, !holding() { sheets = nil }
-        }
+    func acted() {
+        actedAt = .now
     }
 
     var actedNow: Bool { actedAt.map { ContinuousClock.now - $0 < Self.actWindow } ?? false }
-
-    func sheetClosed() {
-        sheets = nil
-    }
 
     func show(_ page: SettingsPage) {
         show(SettingsRequest(page))

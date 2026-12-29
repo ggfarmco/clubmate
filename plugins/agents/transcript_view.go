@@ -137,69 +137,26 @@ type planUpdate struct {
 }
 
 func transcriptNode(sc screen) sdui.Node {
-	v := sc.View
+	l := logOf(sc)
+	v, rows := sc.View, l.rows
 	sid := v.Session.ID
-	notes := sc.Notes
-	if notes == nil {
-		notes = turnNotes(v)
-	}
-	shas := map[int]string{}
-	for _, t := range v.Turns {
-		shas[t.Turn] = t.CheckpointSha
-	}
-	shown := gateUnderCalls(openItemsLast(v.Entries))
-	rows := windowRows(sc, shown, notes)
-	results := resultParts(sc)
 	from := 0
 	if start := windowStart(rows, sc.WindowFirst); start < len(rows) {
 		from = rows[start].at
 	}
-	var nodes []sdui.Node
+	var parts [][]sdui.Node
 	budget := nodeBudget
-	for i := len(shown) - 1; i >= from; i-- {
-		en := shown[i]
-		var tail []sdui.Node
-		result := results[en.Turn]
-		if lastOfTurn(shown, i) {
-			if sc.OfferTurn > 0 && en.Turn == sc.OfferTurn {
-				tail = append(tail, offerRow(sid))
-			}
-			if note := notes[en.Turn]; note != "" {
-				tail = append(tail, sdui.MutedText(note))
-			}
-			tail = append(tail, result.last...)
-		}
-		if aboveOpenItems(shown, i) {
-			tail = append(tail, result.body...)
-		}
-		b := entryNode(sc, en, shas[en.Turn])
-		b.shown = b.shown && !pending(sc, en) && !foldsIntoPlan(shown, i)
-		held := heldNodes(sc, en)
-		cost := 0
-		for _, n := range tail {
-			cost += nodeCost(n)
-		}
-		if b.shown {
-			cost += b.cost
-			for _, h := range held {
-				cost += nodeCost(h)
-			}
-		}
+	for i := len(l.shown) - 1; i >= from; i-- {
+		part, cost := l.at(i)
 		if cost > budget {
 			from = i + 1
 			break
 		}
 		budget -= cost
-		nodes = append(nodes, tail...)
-		if b.shown {
-			for _, h := range slices.Backward(held) {
-				nodes = append(nodes, h)
-			}
-			nodes = append(nodes, thoughtDuration(b.node, shown, i))
-		}
+		parts = append(parts, part)
 	}
-	slices.Reverse(nodes)
-	nodes = groupToolCards(nodes)
+	slices.Reverse(parts)
+	nodes := groupToolCards(slices.Concat(parts...))
 	hidden := 0
 	for _, r := range rows {
 		if r.at < from {
@@ -347,14 +304,14 @@ func aboveOpenItems(shown []*entry, i int) bool {
 }
 
 func windowRows(sc screen, shown []*entry, notes map[int]string) []windowRow {
-	var rows []windowRow
+	rows := make([]windowRow, 0, len(shown)/2)
 	run := false
 	for i, en := range shown {
 		if show, tool := entryShape(sc, shown, i); show {
 			if !tool || !run {
 				rows = append(rows, windowRow{at: i, key: entryKey(en)})
 			}
-			run = tool
+			run = tool && len(en.HeldCalls) == 0
 		}
 		if lastOfTurn(shown, i) && (notes[en.Turn] != "" || sc.Result.has(en.Turn)) {
 			run = false
@@ -369,12 +326,12 @@ func entryShape(sc screen, shown []*entry, i int) (show, tool bool) {
 		return false, false
 	}
 	switch en.Kind {
-	case entryUser, entryPermission, entryCompaction:
+	case entryUser, entryPermission, entryCompaction, entryReport:
 		return true, false
 	case entryAgent, entryThought:
 		return strings.TrimSpace(en.Text) != "", false
 	case entryTool:
-		return !en.Hidden, !en.Hidden && !blockShown(en) && len(en.HeldCalls) == 0
+		return !en.Hidden, !en.Hidden && !blockShown(en)
 	case entryElicitation:
 		return en.Elicitation != nil, false
 	case entryAskDoc:
@@ -399,7 +356,7 @@ func heldNodes(sc screen, en *entry) []sdui.Node {
 	var out []sdui.Node
 	sid := sc.View.Session.ID
 	if b := callBlockOf(en, nil, nil, "", sc.Now); b != nil && b.Title == "" && b.Caption != "" {
-		out = append(out, sdui.MutedText(b.Caption))
+		out = append(out, sdui.WithID(sdui.MutedText(b.Caption), sid+heldNodePart+en.ID))
 	}
 	for _, h := range en.HeldCalls {
 		if b := callBlockOf(h, sc.Calls[h.ID], nil, agentLabel(sc.View.Session.Agent), sc.Now); b != nil && b.Title != "" {
@@ -643,6 +600,10 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		sentAt(n, en)
 		n.ID = entryNodeID(sid, en)
 		return n, true
+	case entryReport:
+		n := sdui.Message(entryAgent, "", nil)
+		n.Props["docCards"] = en.DocCards
+		return n, true
 	case entryAgent, entryThought:
 		if strings.TrimSpace(en.Text) == "" {
 			return sdui.Node{}, false
@@ -790,9 +751,13 @@ func toolCard(id, root string, en *entry, expanded, reviewable bool, st editorap
 		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenOutput, Label: output, Icon: "doc.text"})
 	}
 	if p.Truncated && !expanded {
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actShowAll, Label: "Show all", Icon: "arrow.down.right.and.arrow.up.left"})
+		p.Actions = append(p.Actions, showAllOutput(en.ID))
 	}
 	return sdui.ToolCard(id, p)
+}
+
+func showAllOutput(id string) sdui.CardAction {
+	return sdui.CardAction{Action: actShowAll, Label: "Show all", Icon: "arrow.down.right.and.arrow.up.left", Value: blobRef + id}
 }
 
 func toolBody(kind, command, root string, content []toolContent) *sdui.ToolBody {

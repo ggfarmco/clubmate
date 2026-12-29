@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,7 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+
 	"time"
 	"unicode/utf8"
 
@@ -16,7 +17,6 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/automation"
 )
 
 const (
@@ -88,12 +88,7 @@ func (a *app) slotSettingsRows(v resources.View) []sdui.Node {
 	}
 	wait := int(time.Duration(v.MaxWait) / time.Minute)
 	rows = append(rows, sdui.SettingRow(slotsWaitTitle, slotsWaitHint, sdui.WithAction(sdui.Select(actSlotsWait, minuteOptions(slotWaitChoices, wait), strconv.Itoa(wait)), actSlotsWait)))
-	opened := a.slotEdit.getDraft()
 	for _, k := range v.Kinds {
-		if opened != nil && opened.orig == k.ID {
-			rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, sdui.Spacer()), slotRowID+k.ID))
-			continue
-		}
 		edit := sdui.WithAction(sdui.Button(actSlotEdit+"/"+k.ID, "Edit…", ""), actSlotEdit)
 		rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, edit), slotRowID+k.ID))
 	}
@@ -128,11 +123,7 @@ func numberOptions(values []int, cur int, unit, off string) []sdui.Option {
 	return out
 }
 
-func (a *app) slotSheet(v resources.View) (sdui.Node, bool) {
-	d := a.slotEdit.getDraft()
-	if d == nil {
-		return sdui.Node{}, false
-	}
+func limitSheet(v resources.View, d slotDraft) sdui.Node {
 	k := d.kind
 	field := func(id, value, hint, act string) sdui.Node {
 		return sdui.WithAction(sdui.WithLive(sdui.TextField(slotSheetID+"/"+id, value, hint)), act)
@@ -157,7 +148,7 @@ func (a *app) slotSheet(v resources.View) (sdui.Node, bool) {
 		sdui.HStack(sdui.MutedText("Patterns"), mono(sdui.WithLines(field("patterns", d.patterns, slotPattHint, actSlotPatterns), 5))),
 		sdui.HStack(sdui.MutedText(""), sdui.MutedText(slotPattNote)),
 	}
-	body := []sdui.Node{automation.Properties(rows...)}
+	body := []sdui.Node{sdui.VStack(rows...)}
 	if i := slices.IndexFunc(v.Kinds, func(kv resources.KindView) bool { return kv.ID == d.orig }); i >= 0 {
 		body = append(body, sdui.Divider(), slotNowBlock(v.Kinds[i], v.CPU, time.Now()))
 	}
@@ -174,7 +165,7 @@ func (a *app) slotSheet(v resources.View) (sdui.Node, bool) {
 	)
 	return sdui.Sheet(slotSheetID, sdui.SheetProps{Cancel: actSlotCancel},
 		append([]sdui.Node{note}, append(body, sdui.Divider(), sdui.WithGap(sdui.HStack(buttons...), slotRowGap))...)...,
-	), true
+	)
 }
 
 func slotNowBlock(k resources.KindView, cpu float64, now time.Time) sdui.Node {
@@ -213,7 +204,7 @@ func isSlotAction(action string) bool {
 }
 
 func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
-	b := &a.slotEdit
+
 	str := func() (string, error) {
 		var s string
 		if err := json.Unmarshal(ev.Value, &s); err != nil {
@@ -245,136 +236,112 @@ func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error
 		cfg := a.resources.Config()
 		cfg.MaxWait = resources.Seconds(time.Duration(m) * time.Minute)
 		return a.setSlotConfig(ctx, cfg)
-	case actSlotEdit:
-		id := strings.TrimPrefix(ev.NodeID, actSlotEdit+"/")
-		k, ok := a.resources.Config().Kind(id)
-		if !ok {
-			return fmt.Errorf("%w: %q", resources.ErrKind, id)
-		}
-		b.setDraft(&slotDraft{orig: id, kind: k, patterns: strings.Join(k.Patterns, "\n")})
-	case actSlotAdd:
-		b.setDraft(&slotDraft{kind: resources.Kind{Max: 1, CPU: resources.DefaultCPU, Settle: resources.Seconds(resources.DefaultSettle), Count: resources.CountProcesses}})
-	case actSlotCancel:
-		b.setDraft(nil)
 	case actSlotRelease:
 		return a.resources.Release(ctx, strings.TrimPrefix(ev.NodeID, actSlotRelease+"/"))
-	case actSlotSave:
-		return a.saveSlotDraft(ctx)
-	case actSlotRemove:
-		d := b.getDraft()
-		if d == nil {
-			return nil
-		}
-		cfg := a.resources.Config()
-		cfg.Kinds = slices.DeleteFunc(cfg.Kinds, func(k resources.Kind) bool { return k.ID == d.orig })
-		if err := a.setSlotConfig(ctx, cfg); err != nil {
-			return err
-		}
-		b.setDraft(nil)
 	default:
-		return a.editSlotDraft(ev, str, num)
+		return pluginsdk.ErrGone
 	}
-	a.refreshSettings(ctx)
-	return nil
 }
 
-func (a *app) editSlotDraft(ev pluginsdk.UIEvent, str func() (string, error), num func() (int, error)) error {
-	b := &a.slotEdit
-	d := b.getDraft()
-	if d == nil {
-		return nil
+func (p agentPages) limitScreen(r pluginsdk.ScreenRequest, key string) (sdui.Screen, error) {
+	cfg := p.a.resources.Config()
+	if !cfg.Enabled {
+		return sdui.Screen{}, pluginsdk.ErrGone
 	}
-	next := *d
-	var err error
-	var n int
-	switch ev.Action {
-	case actSlotID:
-		next.kind.ID, err = str()
-	case actSlotLabel:
-		next.kind.Label, err = str()
-	case actSlotCount:
-		next.kind.Count, err = str()
-	case actSlotPatterns:
-		next.patterns, err = str()
-	case actSlotMax:
-		n, err = num()
-		next.kind.Max = n
-	case actSlotCPU:
-		n, err = num()
-		next.kind.CPU = float64(n)
-	case actSlotMem:
-		n, err = num()
-		next.kind.MemFreeGB = float64(n)
-	case actSlotSettle:
-		n, err = num()
-		next.kind.Settle = resources.Seconds(time.Duration(n) * time.Second)
-	case actSlotReset:
-		reset, rerr := resources.Reset(resources.Config{Kinds: []resources.Kind{next.kind}}, next.kind.ID)
-		if rerr != nil {
-			return rerr
+	d := slotDraft{kind: resources.Kind{Max: 1, CPU: resources.DefaultCPU, Settle: resources.Seconds(resources.DefaultSettle), Count: resources.CountProcesses}}
+	if key != "+" {
+		k, ok := cfg.Kind(key)
+		if !ok {
+			return sdui.Screen{}, pluginsdk.ErrGone
 		}
-		next.kind = reset.Kinds[0]
-		next.patterns = strings.Join(next.kind.Patterns, "\n")
-	default:
-		return fmt.Errorf("unknown action %q", ev.Action)
+		if r.Params["reset"] == "yes" {
+			reset, err := resources.Reset(resources.Config{Kinds: []resources.Kind{k}}, key)
+			if err != nil {
+				return sdui.Screen{}, err
+			}
+			k = reset.Kinds[0]
+		}
+		d = slotDraft{orig: key, kind: k, patterns: strings.Join(k.Patterns, "\n")}
 	}
-	if err != nil {
-		return err
-	}
-	next.err = ""
-	b.setDraft(&next)
-	if ev.Action != actSlotPatterns && ev.Action != actSlotID && ev.Action != actSlotLabel {
-		a.refreshSettings(context.Background())
-	}
-	return nil
+	seen, _ := pluginsdk.Seen(cfg)
+	sheet := limitSheet(p.a.resources.Snapshot(), d)
+	tree := sdui.Form(slotSheetID, sheet.Children...)
+	tree.On = map[string]sdui.Action{sdui.OnSubmit: pageEventAction(actSlotSave, map[string]any{"seen": seen})}
+	pageNodes(&tree, func(n *sdui.Node, name string) {
+		var action sdui.Action
+		switch name {
+		case actSlotRemove:
+			action = pageEventAction(name, map[string]any{"seen": seen})
+			action.Confirm = slotRemoveAsk
+		case actSlotReset:
+			action = sdui.Action{Do: sdui.DoReplace, Route: routeSettings, Params: map[string]any{"kind": key, "reset": "yes"}}
+		case actSlotCancel:
+			action = sdui.Action{Do: sdui.DoDismiss}
+		case actSlotRelease:
+			action = pageEventAction(name, nil)
+		case actSlotSave:
+			n.ID = "submit"
+			delete(n.Props, "action")
+			return
+		default:
+			if strings.HasPrefix(n.ID, slotSheetID+"/") {
+				n.ID = strings.TrimPrefix(n.ID, slotSheetID+"/")
+				delete(n.Props, "action")
+			}
+			return
+		}
+		if action.Do != sdui.DoEvent {
+			delete(n.Props, "action")
+		}
+		n.On = map[string]sdui.Action{sdui.OnTap: action}
+	})
+	return sdui.Screen{Tree: tree}, nil
 }
 
-func (a *app) saveSlotDraft(ctx context.Context) error {
-	b := &a.slotEdit
-	d := b.getDraft()
-	if d == nil {
-		return nil
+func (p agentPages) saveLimit(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
+	var res sdui.Result
+	var v map[string]string
+	if err := json.Unmarshal(e.Value, &v); err != nil {
+		return res, err
 	}
-	k := d.kind
-	k.Patterns = strings.Split(d.patterns, "\n")
-	if k.ID != d.orig && utf8.RuneCountInString(k.ID) > slotWordRunes {
-		next := *d
-		next.err = errSlotIDLong
-		b.setDraft(&next)
-		a.refreshSettings(ctx)
-		return nil
+	cfg := p.a.resources.Config()
+	seen, _ := pluginsdk.Seen(cfg)
+	key := e.Params["kind"]
+	i := slices.IndexFunc(cfg.Kinds, func(k resources.Kind) bool { return k.ID == key })
+	if !cfg.Enabled || key == "" || key != "+" && i < 0 {
+		return res, pluginsdk.ErrGone
 	}
-	cfg := a.resources.Config()
-	if i := slices.IndexFunc(cfg.Kinds, func(x resources.Kind) bool { return x.ID == d.orig }); d.orig != "" && i >= 0 {
-		cfg.Kinds[i] = k
+	if seen != cmp.Or(e.Seen, v["seen"]) {
+		return res, fmt.Errorf("Limits changed. Open the form again.")
+	}
+	if e.Action == actSlotRemove {
+		if i < 0 {
+			return res, pluginsdk.ErrGone
+		}
+		cfg.Kinds = slices.Delete(cfg.Kinds, i, i+1)
 	} else {
-		cfg.Kinds = append(cfg.Kinds, k)
+		k := resources.Kind{ID: v["id"], Label: v["label"], Count: v["count"], Patterns: strings.Split(v["patterns"], "\n")}
+		if k.ID != key && utf8.RuneCountInString(k.ID) > slotWordRunes {
+			return res, fmt.Errorf("%s", errSlotIDLong)
+		}
+		nums := map[string]int{}
+		for _, name := range []string{"max", "cpu", "mem", "settle"} {
+			value, err := strconv.Atoi(v[name])
+			if err != nil {
+				return res, err
+			}
+			nums[name] = value
+		}
+		k.Max, k.CPU, k.MemFreeGB, k.Settle = nums["max"], float64(nums["cpu"]), float64(nums["mem"]), resources.Seconds(time.Duration(nums["settle"])*time.Second)
+		if i < 0 {
+			cfg.Kinds = append(cfg.Kinds, k)
+		} else {
+			cfg.Kinds[i] = k
+		}
 	}
-	if err := a.setSlotConfig(ctx, cfg); err != nil {
-		next := *d
-		next.err = err.Error()
-		b.setDraft(&next)
-		a.refreshSettings(ctx)
-		return nil
+	if err := p.a.setSlotConfig(ctx, cfg); err != nil {
+		return res, err
 	}
-	b.setDraft(nil)
-	a.refreshSettings(ctx)
-	return nil
-}
-
-type slotEditor struct {
-	mu    sync.Mutex
-	draft *slotDraft
-}
-
-func (e *slotEditor) setDraft(d *slotDraft) {
-	e.mu.Lock()
-	e.draft = d
-	e.mu.Unlock()
-}
-
-func (e *slotEditor) getDraft() *slotDraft {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.draft
+	res.Nav = &sdui.Nav{Pop: true}
+	return res, nil
 }

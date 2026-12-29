@@ -161,6 +161,18 @@ func (t *Tracker) Observe(items map[string]any) {
 	t.prune()
 }
 
+// Adopt takes in what an older version left with no sum, or with no entry when it never changed.
+// It is no change: a cursor that a client holds from before keeps its meaning.
+func (t *Tracker) Adopt(items map[string]any) {
+	for key, v := range items {
+		e, ok := t.entries[key]
+		if ok && (e.Removed || e.Sum != 0) {
+			continue
+		}
+		t.entries[key], t.dirty[key] = Entry{Key: key, Seq: e.Seq, Sum: Sum(v)}, true
+	}
+}
+
 func (t *Tracker) Drop(key string) {
 	if e, ok := t.entries[key]; ok && e.Removed {
 		return

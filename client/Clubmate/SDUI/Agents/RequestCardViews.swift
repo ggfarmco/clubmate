@@ -23,6 +23,7 @@ struct ConnectRepoCardView: View {
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.paneFocus) private var panes
     @Environment(\.composerFocusSlot) private var slot
+    @Environment(\.chatScreen) private var screen
 
     private static let spaceKey: UInt16 = 49
     private static let downKey: UInt16 = 125
@@ -34,6 +35,8 @@ struct ConnectRepoCardView: View {
 
     private var repos: [SDUIConnectRepo] { node.connectRepos() }
     private var single: Bool { repos.count == 1 }
+    /// The folders of this Mac say nothing about another computer.
+    private var picksFolder: Bool { screen?.isLocal != false }
     private var cursorKey: String? { repos.indices.contains(model.cursor) ? repos[model.cursor].key : nil }
 
     var body: some View {
@@ -87,13 +90,13 @@ struct ConnectRepoCardView: View {
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(model.visible(repos)) { repo in
-                ConnectRepoRow(repo: repo, ticked: !model.unticked.contains(repo.key), cursor: focused && repo.key == cursorKey, other: model.others[repo.key]) {
+                ConnectRepoRow(repo: repo, ticked: !model.unticked.contains(repo.key), cursor: focused && repo.key == cursorKey, other: model.others[repo.key], toggle: {
                     select(repo)
                     model.toggle(repos)
-                } pickOther: {
+                }, pickOther: picksFolder ? {
                     select(repo)
                     pickOther()
-                }
+                } : nil)
                 .id(repo.key)
             }
             if let more = node.string("more"), !model.unfolded {
@@ -219,7 +222,7 @@ struct ConnectRepoCardView: View {
     @ViewBuilder
     private var actions: some View {
         CardButton(label: connectLabel, shortcut: "⌥1", tone: .primary, disabled: model.ticked(repos) == 0, action: connect)
-        if single {
+        if single, picksFolder {
             CardButton(label: "Another folder…", shortcut: "⌥2", action: pickOther)
         }
         CardButton(label: "Don't connect", shortcut: "⌥3", action: decline)
@@ -288,7 +291,7 @@ struct ConnectRepoCardView: View {
     }
 
     private func pickOther() {
-        guard let repo = cursorKey.flatMap({ key in repos.first { $0.key == key } }) else { return }
+        guard picksFolder, let repo = cursorKey.flatMap({ key in repos.first { $0.key == key } }) else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -618,7 +621,7 @@ private struct ConnectRepoRow: View {
     let cursor: Bool
     let other: String?
     let toggle: () -> Void
-    let pickOther: () -> Void
+    let pickOther: (() -> Void)?
 
     @Environment(\.theme) private var theme
 
@@ -689,15 +692,17 @@ private struct ConnectRepoRow: View {
             } else if let state = repo.state {
                 line(state, theme.muted)
             }
-            Button(action: pickOther) {
-                HStack(spacing: theme.spacing.s) {
-                    Text("other folder…").underline()
-                    if cursor { Text("⌥2").opacity(0.7) }
+            if let pickOther {
+                Button(action: pickOther) {
+                    HStack(spacing: theme.spacing.s) {
+                        Text("other folder…").underline()
+                        if cursor { Text("⌥2").opacity(0.7) }
+                    }
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
                 }
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.muted)
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 

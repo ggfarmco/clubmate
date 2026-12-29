@@ -6,11 +6,11 @@ import XCTest
 final class NavigationPerfUITests: XCTestCase {
     private static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
-    private static let pairLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
+    private static let pairLink = "mac-mock"
     private static let parent = (id: "agt_0000000000000004", seed: 99)
     private static let child = (id: "agt_0000000000000901", seed: 1)
     private static let long = [(id: "agt_0000000000000900", seed: 0), (id: "agt_0000000000000902", seed: 2), (id: "agt_0000000000000903", seed: 3), (id: "agt_0000000000000904", seed: 4), (id: "agt_0000000000000906", seed: 6), (id: "agt_0000000000000907", seed: 7), (id: "agt_0000000000000908", seed: 8)]
-    private static let task = "!! Retry the charge step on 502"
+    private static let task = "Retry the charge step on 502"
     private static let note = "tests written, wiring the client"
     private static let iterations = Int(ProcessInfo.processInfo.environment["PERF_ITERATIONS"] ?? "") ?? 6
     private static let stream = ProcessInfo.processInfo.environment["PERF_STREAM"] ?? "400"

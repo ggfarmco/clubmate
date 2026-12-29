@@ -178,7 +178,7 @@ func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	if args.Mode == reviewModePost {
-		entry, err := a.quietPost(ctx, ws, c, text, args.Key)
+		entry, err := a.quietPost(ctx, ws, c, Entry{Text: text, Send: args.Key})
 		if err != nil {
 			return nil, err
 		}
@@ -193,7 +193,7 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 		return nil, errBoardNotFound
 	}
 	if r, waits := a.waitingGate(ws, c); waits {
-		if !isUserAddress(r.To) {
+		if !isHuman(r.To) {
 			return nil, errGateWaits
 		}
 		return a.reviewAtGate(ctx, ws, c, args, text)
@@ -210,8 +210,11 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 		if !mayReturn(b, cur.Step, args.Step, false, nil) {
 			return errNoReturn(cur.Step, args.Step)
 		}
-		entries = []Entry{{Kind: entryPost, By: userLocal, Step: cur.Step, Text: text, Send: args.Key}}
-		for _, e := range returnCard(cur, b, args.Step, userLocal) {
+		if err := mayEnter(ctx, b, args.Step); err != nil {
+			return err
+		}
+		entries = []Entry{{Kind: entryPost, By: actorOf(ctx), Step: cur.Step, Text: text, Send: args.Key}}
+		for _, e := range returnCard(cur, b, args.Step, actorOf(ctx)) {
 			e.Why = why
 			entries = append(entries, e)
 		}
@@ -241,15 +244,15 @@ func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args factorya
 		if err := stillAt(b, cur, args.From); err != nil {
 			return Request{}, err
 		}
-		if r, ok := a.waitingGate(ws, cur); ok && isUserAddress(r.To) {
-			return r, nil
+		if r, ok := a.waitingGate(ws, cur); ok && isHuman(r.To) {
+			return r, a.mayAnswer(ctx, ws, b, r)
 		}
 		return Request{}, errNoOpenGate
 	}
 	verdict := func(Request) Verdict {
-		return Verdict{Kind: verdictSendBack, To: args.Step, Notes: text, By: userLocal, At: a.now(), Send: args.Key}
+		return Verdict{Kind: verdictSendBack, To: args.Step, Notes: text, By: actorOf(ctx), At: a.now(), Send: args.Key}
 	}
-	reply, err := a.settle(ctx, ws, c.ID, pick, verdict)
+	reply, err := a.settle(ctx, ws, c.ID, "", pick, verdict)
 	if err != nil {
 		return nil, err
 	}

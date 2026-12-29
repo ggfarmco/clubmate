@@ -86,7 +86,7 @@ func (a *app) loadSlots(ctx context.Context) {
 		Tick:     envDelay(slotTickEnv, slotTickEvery),
 		Limit:    envDelay(slotMaxWaitEnv, 0),
 		Changed:  a.slotsChanged,
-		Moved:    func() { a.refreshSettings(context.Background()) },
+		Moved:    func() { a.refreshSettings(a.host.Own("redraw the slots")) },
 		Left:     a.noteSlotWait,
 		Report:   logError,
 	})
@@ -153,7 +153,7 @@ func (ss slotSessions) Waited(id string, d time.Duration) {
 	s.mu.Lock()
 	s.rec.SlotSeconds += d.Seconds()
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), slotStoreWait)
+	ctx, cancel := context.WithTimeout(ss.a.host.Own("save the wait for a slot"), slotStoreWait)
 	defer cancel()
 	ss.a.notes.persist(ctx, s)
 }
@@ -268,7 +268,7 @@ func holderShell(root int, h resources.Holder, procs []proc.Process, claimed map
 }
 
 func (a *app) slotsChanged() {
-	a.refreshSettings(context.Background())
+	a.refreshSettings(a.host.Own("redraw the slots"))
 	seen := map[string]bool{}
 	for _, s := range a.allSessions() {
 		if ws := s.snapshot().Workspace; !seen[ws] {

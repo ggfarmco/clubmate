@@ -59,7 +59,7 @@ final class ImageShelf {
             guard case .loaded(let data) = images[key] else { return total }
             return total + data.count
         }
-        while order.count > AgentsStore.imageLimit || bytes > AgentsStore.imageBytes, let index = order.dropLast().firstIndex(where: { !shown.contains($0) }) {
+        while order.count > SessionMedia.imageLimit || bytes > SessionMedia.imageBytes, let index = order.dropLast().firstIndex(where: { !shown.contains($0) }) {
             let oldest = order.remove(at: index)
             if case .loaded(let data) = images[oldest] { bytes -= data.count }
             images[oldest] = nil

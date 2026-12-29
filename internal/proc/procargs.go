@@ -4,34 +4,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"strings"
-
-	"golang.org/x/sys/unix"
 )
 
 var ErrProcArgsShort = errors.New("procargs buffer too short")
-
-func ReadEnv(pid int) ([]string, error) {
-	raw, err := unix.SysctlRaw("kern.procargs2", pid)
-	if err != nil {
-		return nil, fmt.Errorf("read procargs of %d: %w", pid, err)
-	}
-	_, env, err := ParseProcArgs(raw)
-	return env, err
-}
-
-func ReadArgs(pid int) []string {
-	raw, err := unix.SysctlRaw("kern.procargs2", pid)
-	if err != nil {
-		return []string{}
-	}
-	argv, _, err := splitArgv(raw)
-	if err != nil || argv == nil {
-		return []string{}
-	}
-	return argv
-}
 
 func ParseProcArgs(b []byte) (argv, env []string, err error) {
 	argv, rest, err := splitArgv(b)

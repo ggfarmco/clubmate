@@ -120,13 +120,13 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	if rec.closed() {
 		return nil, errClosed
 	}
-	p, err := a.ensureProc(context.Background(), rec)
+	p, err := a.ensureProc(a.host.Own("start the agent of a session"), rec)
 	a.setNodeProblem(err)
 	if err != nil {
 		return nil, err
 	}
 	defer a.attachEnded(p)
-	ctx, cancel := context.WithTimeout(context.Background(), attachTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("start the agent of a session"), attachTimeout)
 	defer cancel()
 	extra := rec.Reads
 	if rec.Night == "" && rec.RepoPath == "" && p.caps.SessionCapabilities.AdditionalDirectories != nil {
@@ -230,7 +230,7 @@ func (a *app) worktreeReady(s *session) *setup {
 	defer s.mu.Unlock()
 	if s.setup.failed() {
 		s.setup = newSetup(s.setup.args)
-		go a.createWorktree(s, s.setup)
+		go a.createWorktree(a.host.Own("make the worktree of a session"), s, s.setup)
 	}
 	return s.setup
 }
@@ -296,7 +296,7 @@ func (a *app) resumeOn(ctx context.Context, s *session, p *agentProc, rec record
 
 func (a *app) dropAttached(p *agentProc, agentID string) {
 	if p.caps.SessionCapabilities.Close != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("close an agent session"), callTimeout)
 		_ = p.conn.Call(ctx, acp.MethodSessionClose, acp.SessionRequest{SessionID: agentID}, nil)
 		cancel()
 	}

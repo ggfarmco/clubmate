@@ -4,6 +4,7 @@ import SwiftUI
 import ClubmateKit
 
 struct TableNodeView: View {
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
     let node: SDUINode
 
     @State private var selected: String?
@@ -81,7 +82,7 @@ struct TableNodeView: View {
     private func beforeKey(_ id: String) -> String { "\(node.id ?? "")/was/\(id)" }
 
     private func opened(_ row: SDUITableRow) -> Bool {
-        !row.was.isEmpty && SDUITimeViews.shared.isOpen(beforeKey(row.id))
+        !row.was.isEmpty && (windowViews?.times ?? .shared).isOpen(beforeKey(row.id))
     }
 
     private func fold(_ id: String, expand: Bool) {
@@ -89,7 +90,7 @@ struct TableNodeView: View {
             dispatch(node, expand ? .expand(id) : .collapse(id))
             return
         }
-        if opened(row) != expand { SDUITimeViews.shared.toggle(beforeKey(id)) }
+        if opened(row) != expand { (windowViews?.times ?? .shared).toggle(beforeKey(id)) }
     }
 
     private func select(_ id: String) {

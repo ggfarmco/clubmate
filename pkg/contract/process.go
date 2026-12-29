@@ -29,9 +29,17 @@ type ProcessRoot struct {
 	Ended       bool   `json:"ended"`
 }
 
+// ProcessRef is one process: the start time tells it from a later one with the same pid.
+type ProcessRef struct {
+	PID   int       `json:"pid"`
+	Start time.Time `json:"startTime"`
+}
+
 type KillRequest struct {
-	PIDs        []int  `json:"pids"`
-	SessionID   string `json:"sessionId"`
-	WorkspaceID string `json:"workspaceId"`
-	OrphansOnly bool   `json:"orphansOnly"`
+	PIDs []int `json:"pids"`
+	// Processes names the targets with their start times, in place of PIDs. One that is not the same process now refuses the whole request.
+	Processes   []ProcessRef `json:"processes,omitempty"`
+	SessionID   string       `json:"sessionId"`
+	WorkspaceID string       `json:"workspaceId"`
+	OrphansOnly bool         `json:"orphansOnly"`
 }

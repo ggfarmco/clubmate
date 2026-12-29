@@ -20,6 +20,10 @@ type Job struct {
 	NextRun  time.Time `json:"nextRun,omitzero"`
 }
 
+func (j *Job) Work() automation.Work {
+	return automation.Work{Command: j.Command, Args: j.Args, When: j.Schedule}
+}
+
 func (j *Job) Clone() *Job {
 	c := *j
 	c.Detach()

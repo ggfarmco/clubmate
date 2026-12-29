@@ -171,7 +171,7 @@ func (a *app) indexLoop(h *pluginsdk.Host, id string, s *state) {
 		if len(waiters) == 0 {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), indexTimeout)
+		ctx, cancel := context.WithTimeout(h.Own("read the branches"), indexTimeout)
 		rebuildIndex(ctx, h, id, s)
 		cancel()
 		for _, done := range waiters {
@@ -362,7 +362,7 @@ func settleLanded(h *pluginsdk.Host, s *state) {
 	for {
 		checks := s.landedChecks()
 		parallel.ForEach(len(checks), landedParallel, func(i int) {
-			ctx, cancel := context.WithTimeout(context.Background(), landedTimeout)
+			ctx, cancel := context.WithTimeout(h.Own("check the landed branches"), landedTimeout)
 			defer cancel()
 			verdict := gitrepo.LandedInert(ctx, checks[i].top, checks[i].tip)
 			if ctx.Err() == nil {
@@ -374,7 +374,7 @@ func settleLanded(h *pluginsdk.Host, s *state) {
 			stores[c.store] = true
 		}
 		for store, verdicts := range s.landedVerdicts(stores) {
-			ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+			ctx, cancel := context.WithTimeout(h.Own("check the landed branches"), storeTimeout)
 			logError("store "+store, h.StorageSet(ctx, store, verdicts))
 			cancel()
 		}
@@ -490,24 +490,35 @@ func remoteBranches(ctx context.Context, top string) (map[string]bool, error) {
 }
 
 func readState(ctx context.Context, out *gitapi.WorktreeState, dir string, exclude []string) {
-	status, err := inert(ctx, dir, "status", "--porcelain", "--ignore-submodules=all", "--untracked-files=all", "--ignored=traditional")
+	status, err := inert(ctx, dir, "status", "--porcelain", "-z", "--no-renames", "--ignore-submodules=all", "--untracked-files=all", "--ignored=traditional")
 	if err != nil {
 		out.Error = err.Error()
 		return
 	}
-	for line := range strings.Lines(string(status)) {
+	var changed []string
+	for line := range strings.SplitSeq(string(status), "\x00") {
 		switch {
-		case strings.HasSuffix(strings.TrimRight(line, "\"\n"), "/"):
+		case line == "":
+			continue
+		case strings.HasSuffix(line, "/"):
 			out.Nested++
 		case strings.HasPrefix(line, ignoredMark):
 			out.Ignored++
 		default:
 			out.Dirty++
+			changed = append(changed, line)
 		}
 	}
 	if out.Secrets, err = secretFiles(ctx, dir); err != nil {
 		out.Error = err.Error()
 		return
+	}
+	if len(changed)+len(out.Secrets) > 0 {
+		out.Changes, err = changeFingerprint(ctx, dir, changed, out.Secrets)
+		if err != nil {
+			out.Error = err.Error()
+			return
+		}
 	}
 	submodules, err := initialisedSubmodules(ctx, dir)
 	if err != nil {

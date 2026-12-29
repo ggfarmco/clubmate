@@ -39,14 +39,14 @@ func TestAMessageToAnotherWorkspaceGoesOnlyAfterTheUsersAnswer(t *testing.T) {
 	assert.Error(t, f.runAs(t, home, child.Session, "agents.permission", answer, nil))
 	assert.Error(t, f.runFrom(t, home, parent, "agents.permission", answer, nil))
 	assert.Error(t, f.runFrom(t, home, child.Session, "agents.across-grants", nil, nil))
-	press := map[string]any{"workspaceId": home, "slot": "agents.main", "nodeId": child.Session + "/permission/" + request, "action": "permission", "value": answer, "agent": true, "caller": parent}
-	assert.Error(t, f.h.Client(t).Call(t.Context(), "ui.event", press, nil))
+	press := map[string]any{"workspaceId": home, "route": "agents.session", "params": map[string]string{"session": child.Session}, "nodeId": child.Session + "/permission/" + request, "action": "permission", "value": answer, "agent": true, "caller": parent}
+	assert.Error(t, f.h.Client(t).Call(t.Context(), "ui.act", press, nil))
 
 	f.restartPlugin(t, home)
 	assert.Empty(t, f.calls(t, "session/prompt"))
 	assert.Equal(t, []string{request}, f.waitStatus(t, home, child.Session, "waiting").Pending)
 	assert.Contains(t, string(f.rawTranscript(t, home, child.Session)), `"secret":true`)
-	f.h.Event(t, home, "agents.main", child.Session+"/permission/"+request, "permission", map[string]any{"request": request, "option": "allow_always", "session": child.Session})
+	f.pickPermission(t, home, child.Session, request, "allow_always")
 
 	got := f.waitCall(t, "session/prompt", func(c fakeCall) bool { return strings.Contains(promptText(t, c), "ping one") })
 	text := promptText(t, got)

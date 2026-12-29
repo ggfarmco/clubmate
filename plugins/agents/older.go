@@ -63,6 +63,7 @@ func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun
 		}
 		entries, out.Count, out.Next = row.page(cmd, after, limit)
 		skip := index.skipQuiet()
+		skip.guest = pluginsdk.AskedBy(ctx) != ""
 		for _, e := range entries {
 			for _, u := range e.Units {
 				skip.keep(u.Root.ID)

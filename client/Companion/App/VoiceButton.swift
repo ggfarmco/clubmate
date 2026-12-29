@@ -25,7 +25,7 @@ struct VoiceOverlay: View {
                     .padding(.leading, column.isNull ? 0 : column.minX - frame.minX)
                     .padding(.bottom, panel)
                 if let target {
-                    VoiceButton(size: VoiceButton.floating, online: model.connection(target.computer)?.state == .online)
+                    VoiceButton(size: VoiceButton.floating, online: model.connection(target.computer)?.link.state == .online)
                         .padding(.bottom, button)
                 }
             }
@@ -49,7 +49,7 @@ struct ComposerMic: View {
 
     var body: some View {
         if let target = navigation.voiceTarget(model) {
-            VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.state == .online, into: into)
+            VoiceButton(size: VoiceButton.inComposer, online: model.connection(target.computer)?.link.state == .online, into: into)
         }
     }
 }
@@ -178,16 +178,22 @@ extension AppNavigation {
     func voiceTarget(_ model: CompanionModel) -> VoiceTarget? {
         let item = shownPlugin
         let single = model.computers.count == 1 ? model.computers.first?.id : nil
-        guard let computer = item?.computer ?? single,
+        let opened = path.last?.workspace
+        guard let computer = opened?.computer ?? item?.computer ?? single,
               let connection = model.connection(computer), connection.voiceAvailable else { return nil }
-        let workspace = workspace(for: connection)?.id
-        guard workspace != nil || connection.state != .online else { return nil }
+        let workspace = opened?.workspace ?? workspace(for: connection)?.id
+        guard workspace != nil || connection.link.state != .online else { return nil }
         let detailShown = layout != .compact || !path.isEmpty
-        return .phone(computer: computer, workspace: workspace ?? "", plugin: item?.plugin, detail: item != nil && detailShown && !GraphRun.isRun(shownDetail ?? "") ? shownDetail : nil)
+        return .phone(computer: computer, workspace: workspace ?? "", plugin: item?.plugin, detail: item != nil && detailShown && !GraphRun.isRun(shownDetail ?? "") ? shownDetail : nil, page: shownPage)
     }
 
     private var shownPlugin: SidebarItem? {
         computer.map { SidebarItem(computer: $0, plugin: CompanionPlugins.plugin(for: tab)?.id ?? AgentsPluginInfo.id) }
+    }
+
+    private var shownPage: ScreenPlace? {
+        guard let top = path.last else { return listTab.route.map { ScreenPlace(route: $0, params: [:]) } }
+        return turned(top, tab: listTab) ?? top.destination.place
     }
 
     private var shownDetail: String? {

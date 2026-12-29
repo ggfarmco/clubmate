@@ -85,6 +85,7 @@ type notifier struct {
 	hurry     chan struct{}
 	hurryOnce sync.Once
 	above     func(*session) []*session
+	saved     func(*session)
 	news      *newsWire
 }
 
@@ -131,6 +132,7 @@ type notifyPost struct {
 	Source      string `json:"source,omitempty"`
 	MacMessage  string `json:"macMessage,omitempty"`
 	Listed      bool   `json:"listed,omitempty"`
+	To          string `json:"to,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
 }
@@ -316,7 +318,7 @@ func (n *notifier) batch() {
 			t.Stop()
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(n.host.Own("save and publish the changes"), callTimeout)
 	for s := range saves {
 		n.persist(ctx, s)
 	}
@@ -390,7 +392,7 @@ func (n *notifier) sendTurns(outs []turnOut) {
 			held = append(held, o)
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(n.host.Own("publish ended turns"), callTimeout)
 		_, err := n.host.Publish(ctx, agentsapi.TopicTurn, o.t)
 		cancel()
 		if err != nil {
@@ -463,8 +465,9 @@ func (n *notifier) postCards(ctx context.Context, cards []cardPost, pubs []agent
 	shown := n.shownCards(ctx)
 	save := false
 	for _, c := range pubs {
-		if _, ok := shown[c.Session]; ok {
-			delete(shown, c.Session)
+		key := needKey(c.Session, c.To)
+		if _, ok := shown[key]; ok {
+			delete(shown, key)
 			save = true
 		}
 	}
@@ -489,11 +492,12 @@ func (n *notifier) postCards(ctx context.Context, cards []cardPost, pubs []agent
 		}
 	}
 	for _, c := range cards {
-		if c.still != nil && !c.still() || c.card != nil && c.card.shownIn(shown, c.post.Session) {
+		key := needKey(c.post.Session, c.post.To)
+		if c.still != nil && !c.still() || c.card != nil && c.card.shownIn(shown, key) {
 			continue
 		}
 		if n.post(ctx, c.post) && c.card != nil {
-			shown[c.post.Session] = *c.card
+			shown[key] = *c.card
 			save = true
 		}
 	}
@@ -531,7 +535,7 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 		kind = notifyAsks
 	}
 	rec := s.snapshot()
-	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queues.waits(rec.ID) || a.childWaits(rec.ID)) {
+	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queues.waits(rec.ID) || a.childWaits(rec.ID) || a.questions.Owed(rec.ID) > 0) {
 		return
 	}
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {
@@ -692,6 +696,12 @@ func (n *notifier) save(ctx context.Context, s *session) error {
 	}
 	if err := n.kv.StorageSet(ctx, sessionStorageKey(rec), rec); err != nil {
 		return err
+	}
+	s.mu.Lock()
+	released := s.rec.release()
+	s.mu.Unlock()
+	if released && n.saved != nil {
+		go n.saved(s)
 	}
 	n.storedNews(rec)
 	if !spilled {

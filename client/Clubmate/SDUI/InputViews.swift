@@ -220,7 +220,7 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { silent || quiet && form?.folds != true ? nil : keyWord }
+    private var keyLabel: String? { disabled && keyHint != nil || silent || quiet && form?.folds != true ? nil : keyWord }
 
     private var hintLabel: String? {
         ShortcutOverrides.shared.label(node.string("hint"), slot: dispatch.slot) ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint
@@ -349,7 +349,7 @@ enum Confirmation {
     private static let bodySize = NSSize(width: 560, height: 300)
 
     static func ask(_ request: ConfirmRequest, font: NSFont, window: NSWindow?, expiry: ConfirmExpiry?) async -> Bool {
-        await ask(request.message, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
+        await ask(request.question, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
     }
 
     static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, font: NSFont? = nil, action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
@@ -546,6 +546,7 @@ struct TextFieldNodeView: View {
     @State private var hovering = false
     @State private var caretAtEnd = false
     @State private var handed = false
+    @State private var mention = MentionPick()
     @FocusState private var focused: Bool
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -559,6 +560,7 @@ struct TextFieldNodeView: View {
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.treeHold) private var treeHold
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.chatScreen) private var screen
 
     static let liveDelay: Duration = .milliseconds(250)
 
@@ -571,6 +573,8 @@ struct TextFieldNodeView: View {
     private var secure: Bool { node.bool("secure") == true }
 
     private var searches: Bool { sidebarSlot != nil && node.id == sidebarField && live }
+
+    private var mentions: [SDUIMention] { secure ? [] : node.mentions }
 
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
@@ -600,6 +604,7 @@ struct TextFieldNodeView: View {
             .frame(minWidth: sidebarSlot == nil ? 160 : 0, idealWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
             .clipped()
             .fieldChrome(focused: focused || targeted, error: node.overLimit(text) ?? node.string("error"), dashed: drops, bare: plain && !focused && !targeted && !hovering)
+            .modifier(MentionPicker(mentions: mentions, id: node.id ?? "", focused: focused, text: text, pick: $mention))
             .onHover { hovering = $0 }
             .padding(.leading, plain ? -theme.spacing.m : 0)
             .overlay(alignment: .trailing) {
@@ -631,7 +636,7 @@ struct TextFieldNodeView: View {
             }
             .onChange(of: node.string("value"), initial: true) { _, value in
                 if value == text { typed = false }
-                if form?.autosave == true || live, focused, typed { return }
+                if !secure, form?.autosave == true || live, focused, typed { return }
                 sync(value)
                 if let id = node.id { form?.hold.check(id, text, in: node) }
             }
@@ -679,7 +684,9 @@ struct TextFieldNodeView: View {
     private var hint: String { node.string("placeholder") ?? "" }
 
     private func sync(_ value: String?) {
-        text = node.id.flatMap { form?.draft($0)?.stringValue } ?? value ?? ""
+        // A secure field is cleared when the line ends. Do not revive it from FormState.
+        let draft = secure ? nil : node.id.flatMap { form?.draft($0)?.stringValue }
+        text = draft ?? value ?? ""
         typed = false
     }
 
@@ -688,6 +695,7 @@ struct TextFieldNodeView: View {
             guard value != text else { return }
             if drops, text.isEmpty, value == "@", filePicker != nil { return pickFile() }
             typed = true
+            mention.typed(value, from: text, in: mentions)
             text = value
             if let id = node.id { form?.touch(id) }
             form?.edited(after: FormState.typingDelay)
@@ -695,12 +703,16 @@ struct TextFieldNodeView: View {
         })
     }
 
+    private func searchValue(_ text: String) -> JSONValue {
+        node.id == "search" && dispatch.slot == AgentsSection.sidebarSlot ? AgentSearch.request(text) : .string(text)
+    }
+
     private func schedule(_ value: String) {
         pending?.cancel()
         pending = Task { @MainActor in
             try? await Task.sleep(for: Self.liveDelay)
             guard !Task.isCancelled else { return }
-            dispatch(node, .submit(.string(value)))
+            dispatch(node, .submit(searchValue(value)))
         }
     }
 
@@ -708,7 +720,7 @@ struct TextFieldNodeView: View {
         pending?.cancel()
         guard !addsLine else { return }
         guard let form, node.string("action") == nil else {
-            dispatch(node, .submit(.string(text)))
+            dispatch(node, .submit(searchValue(text)))
             if secure { sync(nil) }
             return
         }
@@ -735,6 +747,11 @@ struct TextFieldNodeView: View {
     private func drop(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL).map { $0.standardizedFileURL.path }
         if !files.isEmpty {
+            // The field takes a path, and the other computer would read its own file under it.
+            guard screen?.isLocal != false else {
+                dispatch.banner?.show("This field takes files of the other computer. A file of this Mac can't be dropped here.")
+                return true
+            }
             dispatch(node, .named("drop", .array(files.map(JSONValue.string))))
             return true
         }
@@ -1217,6 +1234,10 @@ struct DecisionField: ViewModifier {
 enum FieldCaret {
     private static let tries = 25
     private static let pause = Duration.milliseconds(10)
+
+    static func editor(of text: String) -> NSTextView? {
+        NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isFieldEditor && $0.string == text }
+    }
 
     @discardableResult
     static func toEnd(of text: String) -> Bool {

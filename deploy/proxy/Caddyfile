@@ -1,0 +1,26 @@
+{
+	admin off
+	default_sni 127.0.0.1
+	auto_https disable_redirects
+}
+https://127.0.0.1:8443 {
+	bind 127.0.0.1
+	tls /tmp/edge.crt /tmp/edge.key
+	@socket {
+		method GET
+		path /v2/stream
+	}
+	handle @socket {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Forwarded-For {remote_host}
+			header_up -Forwarded
+			header_up -X-Real-IP
+		}
+	}
+	handle /v1/* {
+		respond 426
+	}
+	handle {
+		respond 403
+	}
+}

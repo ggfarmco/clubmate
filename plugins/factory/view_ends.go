@@ -25,12 +25,6 @@ const (
 	textEndsLands   = "Merge settings changed: approving merges the card now."
 )
 
-type gateSeen struct {
-	Card  string
-	First string
-	Mark  string
-}
-
 func (a *app) boardWords(ws string, b Board) prWords {
 	st, _ := a.prs.repo(boardRef(ws, b.ID))
 	return wordsOf(st.access.Kind)
@@ -41,6 +35,9 @@ func (a *app) mergeEnds(ws, id string, b Board, m mergeAt, d mergeDraft, mac boo
 	title := headingEnds
 	if m.Yours || d.Now.Ends == endsPR {
 		title = "After you approve at " + m.Name
+		if d.Now.Ends != endsPR {
+			title = a.mergeVoice(ws, b, m).voice("After you approve", "After %s approves") + " at " + m.Name
+		}
 	}
 	items := []sdui.Item{
 		choiceRow(choiceEndsPrefix+endsLand, labelLandIn+baseOf(b), aboutLand, d.Now.Ends == "", false),
@@ -210,7 +207,7 @@ func (a *app) suggestFrom(ws string, p EndsProposal) string {
 	kind, _, _ := ParseAddress(string(p.By))
 	who := cmp.Or(a.whoName(ws, p.By), "an agent")
 	switch {
-	case isUserAddress(p.By):
+	case isHuman(p.By):
 		who = "a board file"
 	case kind == addrSession && p.From != "":
 		who = p.From
@@ -273,7 +270,7 @@ func (a *app) endYes(ws string, b Board, c Card) gateYes {
 		out.Then = w.in("The pull request opens") + once + "."
 	}
 	text := "Approving pushes " + a.pushText(ws, b, c) + once + "."
-	if by := a.landBy(ws, c, b); !isUserAddress(by) {
+	if by := a.landBy(ws, c, b); !isHuman(by) {
 		text += " " + upperFirst(a.shortName(ws, by)) + " writes its title and text."
 	}
 	out.Lines = line(text)
@@ -320,50 +317,12 @@ func (a *app) heldLines(b Board, c Card, w prWords) []agentsapi.DecisionLine {
 
 func (a *app) endsNote(ws, page string, c Card, end cardEnd) string {
 	switch {
-	case !a.seeEnds(ws, page, c, end):
+	case a.visit == nil || a.visit.First == "" || a.visit.First == end.Ends:
 		return ""
 	case end.Ends != endsPR:
 		return textEndsLands
 	}
 	return textEndsChanged
-}
-
-func (a *app) seeEnds(ws, page string, c Card, end cardEnd) (changed bool) {
-	if a.ui == nil {
-		return false
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	seen := a.here(ws).ends
-	was, ok := seen[page]
-	if !ok || was.Card != c.ID {
-		was = gateSeen{Card: c.ID, First: end.Ends}
-	}
-	was.Mark = end.mark()
-	seen[page] = was
-	return was.First != end.Ends
-}
-
-func (a *app) seenEnds(ws, page string, c Card) string {
-	if a.ui == nil {
-		return ""
-	}
-	a.ui.mu.Lock()
-	defer a.ui.mu.Unlock()
-	seen, ok := a.here(ws).ends[page]
-	if !ok || seen.Card != c.ID {
-		return ""
-	}
-	return seen.Mark
-}
-
-func (a *app) forgetEnds(ws, page string) {
-	if a.ui == nil {
-		return
-	}
-	a.ui.mu.Lock()
-	delete(a.here(ws).ends, page)
-	a.ui.mu.Unlock()
 }
 
 func suggested(b Board) *EndsProposal {

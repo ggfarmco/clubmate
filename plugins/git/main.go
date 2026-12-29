@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -23,6 +24,7 @@ type app struct {
 	bases      baseImport
 	gateTreeMu sync.Mutex
 	sweepMu    sync.Mutex
+	seenKept   map[string]time.Time
 	swept      map[string]bool
 	sweptWS    map[string]bool
 	events     eventGuard
@@ -48,6 +50,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		}
 	}
 	a.bases.start(h)
+	go pluginsdk.Every(ctx, keptEvery, func() { a.sweepUnseen(ctx, h) })
 	for _, id := range present {
 		a.open(ctx, h, id)
 	}
@@ -68,10 +71,9 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 			a.open(ctx, h, p.Workspace)
 		} else {
 			a.idle(ctx, h, p.Workspace)
-			go a.sweepKept(context.WithoutCancel(ctx), h, p.Workspace, true)
 		}
 	case contract.TopicSessionExited, contract.TopicSessionKilled, contract.TopicSessionRemoved:
-		go a.sweepKept(context.WithoutCancel(ctx), h, "", false)
+		go a.sweepKept(context.WithoutCancel(ctx), h)
 	case contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated:
 		var p contract.WorkspaceChanged
 		if !decodeEvent(ev, &p) {

@@ -35,10 +35,6 @@ func (a *app) oldCard(ctx context.Context, ws string) (more bool, err error) {
 	var errs []error
 	skipped := false
 	for _, c := range cards {
-		if a.store.mayWriteCard(ctx, ws, c.ID) != nil {
-			skipped = true
-			continue
-		}
 		err := a.fillCard(ctx, ws, c)
 		if err == nil {
 			return true, errors.Join(errs...)

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -91,7 +90,7 @@ func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID s
 }
 
 func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
-	_, err := a.importConfig(context.Background(), h, e.ID, true)
+	_, err := a.importConfig(h.Own("import the editor config"), h, e.ID, true)
 	if err == nil {
 		return
 	}
@@ -101,28 +100,14 @@ func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
 	}
 }
 
-func (a *app) screenShown(h *pluginsdk.Host, screen contract.UIScreen) {
-	for _, item := range screen.OnScreen {
-		root, ok := strings.CutPrefix(item, contract.ScreenNvim)
-		if !ok {
-			continue
-		}
-		if e := a.host.Lookup(screen.Workspace, root); e != nil {
-			if c := connected(e); c != nil {
-				a.offerImport(h, c)
-			}
-		}
-	}
-}
-
 func (a *app) attachedShown(h *pluginsdk.Host, e *editor, c *client) {
-	screen, err := h.UIScreen(context.Background(), e.ID)
+	screens, err := h.ClientScreens(h.Own("offer the editor import"), "")
 	if err != nil {
 		logError(importEvent, err)
 		return
 	}
-	for _, item := range screen.OnScreen {
-		if root, ok := strings.CutPrefix(item, contract.ScreenNvim); ok && a.host.Lookup(e.ID, root) == e {
+	for _, s := range screens {
+		if s.Workspace == e.ID && s.Route == routePane && a.host.Lookup(e.ID, s.Params[paramRoot]) == e {
 			a.offerImport(h, c)
 			return
 		}
@@ -130,7 +115,7 @@ func (a *app) attachedShown(h *pluginsdk.Host, e *editor, c *client) {
 }
 
 func (a *app) offerImport(h *pluginsdk.Host, c *client) {
-	ctx := context.Background()
+	ctx := h.Own("offer the editor import")
 	if !distroInUse() || importSource() == "" {
 		return
 	}

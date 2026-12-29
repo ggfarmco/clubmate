@@ -285,7 +285,8 @@ func (s *Server) runPluginCommandWithin(ctx context.Context, id, workspaceID str
 	if err != nil {
 		return nil, err
 	}
-	run, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: workspaceID, Args: rawArgs})
+	by, _ := s.actor(ctx, asked{Own: corePlugin})
+	run, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: workspaceID, Args: rawArgs, passedOn: passedOn{By: &by, Through: corePlugin}})
 	if err != nil {
 		return nil, err
 	}
@@ -471,11 +472,8 @@ func checkReportText(text, summary string) error {
 func workspaceRoots(folders []workspace.Folder) []string {
 	var roots []string
 	for _, f := range folders {
-		for _, p := range []string{f.Path, f.Worktree} {
-			if p == "" {
-				continue
-			}
-			if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		if f.Path != "" {
+			if resolved, err := filepath.EvalSymlinks(f.Path); err == nil {
 				roots = append(roots, resolved)
 			}
 		}

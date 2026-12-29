@@ -85,7 +85,7 @@ func (a *app) askOn(ctx context.Context, cmd pluginsdk.CommandRun, args boardEdi
 	if b.Live && b.Pending == nil {
 		return nil, errNoPending
 	}
-	if err := a.store.mayWrite(ctx, ws, b.ID); err != nil {
+	if err := a.store.mayWrite(ctx, ws); err != nil {
 		return nil, err
 	}
 	if items := a.trialItems(ctx, ws, switchTarget(b)); len(items) > 0 {
@@ -162,7 +162,7 @@ func (a *app) settleSoon(ws, askID string) {
 }
 
 func (a *app) settleAsk(ctx context.Context, ws, askID string) (done bool) {
-	ctx, cancel := context.WithTimeout(withAction(ctx), settleTimeout)
+	ctx, cancel := context.WithTimeout(ctx, settleTimeout)
 	defer cancel()
 	defer a.lockAsk(askID)()
 	var ask boardAsk

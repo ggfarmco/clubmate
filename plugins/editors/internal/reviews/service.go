@@ -2,16 +2,12 @@ package reviews
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"clubmate/pkg/contract"
-	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/editors/internal/launch"
 	"clubmate/plugins/editors/internal/links"
 	"clubmate/plugins/internal/coalesce"
@@ -24,13 +20,12 @@ const (
 
 	layoutInline = "inline"
 	layoutSplit  = "split"
-	actionLayout = "layout"
 )
 
 var (
-	errUserOnly      = errors.New("command is user-only")
-	errBadLayout     = errors.New("layout must be inline or split")
-	errUnknownAction = errors.New("unknown action")
+	errUserOnly  = errors.New("command is user-only")
+	errBadLayout = errors.New("layout must be inline or split")
+	errNoRoot    = errors.New("invalid_params: layout needs the root of the Neovim it is for")
 )
 
 type Service struct {
@@ -47,7 +42,7 @@ type Service struct {
 	tools   coalesce.Keyed
 
 	mu        sync.Mutex
-	onScreen  map[string][]string
+	onScreen  []contract.ClientScreen
 	countedAt map[string]time.Time
 	layouts   map[string]string
 	told      map[string]editorapi.Review
@@ -57,7 +52,6 @@ type Service struct {
 
 func New() *Service {
 	return &Service{
-		onScreen:  map[string][]string{},
 		countedAt: map[string]time.Time{},
 		layouts:   map[string]string{},
 		told:      map[string]editorapi.Review{},
@@ -78,7 +72,7 @@ func (s *Service) Start(ctx context.Context) (since int64, err error) {
 	if err := s.records.load(ctx); err != nil {
 		return 0, err
 	}
-	if err := s.loadLayouts(ctx); err != nil {
+	if err := s.ports.Host.StorageDeletePrefix(ctx, layoutPrefix); err != nil {
 		return 0, err
 	}
 	ready := editorapi.ReviewsReady{Reviews: []string{}}
@@ -105,21 +99,16 @@ func (s *Service) Start(ctx context.Context) (since int64, err error) {
 	return told.Seq, nil
 }
 
-func (s *Service) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if ok, err := s.sends.act(ctx, ev); ok {
-		return err
-	}
-	if ev.Action == actionLayout {
-		return s.setLayout(ctx, ev)
-	}
-	return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
-}
+func (s *Service) AddRoutes(h Routes) { s.sends.addRoutes(h) }
 
-func (s *Service) OpenSend(ctx context.Context, workspace, root string, who launch.Who) error {
+func (s *Service) OpenSend(ctx context.Context, workspace, id string, who launch.Who) error {
 	if forAgent(who) {
 		return errUserOnly
 	}
-	return s.sends.openFront(ctx, workspace, root)
+	if rec, ok := s.records.ByID(id); !ok || rec.Workspace != workspace {
+		return errUnknownReview
+	}
+	return s.sends.open(ctx, id, "")
 }
 
 func (s *Service) End(ctx context.Context, in End) error {
@@ -195,7 +184,7 @@ func (s *Service) finish(ctx context.Context, id string, h happening) error {
 
 func (s *Service) Follow(workspace string) {
 	s.watches.Go(workspace, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), storeWait)
+		ctx, cancel := context.WithTimeout(s.ports.Host.Own("watch the files of the reviews"), storeWait)
 		defer cancel()
 		watch := s.ports.Watch.Drop
 		if slices.ContainsFunc(s.records.list(), func(r standing) bool { return r.rec.Workspace == workspace }) {
@@ -205,39 +194,37 @@ func (s *Service) Follow(workspace string) {
 	})
 }
 
-func (s *Service) loadLayouts(ctx context.Context) error {
-	keys, err := s.ports.Host.StorageList(ctx, layoutPrefix)
-	if err != nil {
-		return err
-	}
-	for _, key := range keys {
-		var layout string
-		if _, err := s.ports.Host.StorageGet(ctx, key, &layout); err != nil {
-			return err
-		}
-		s.layouts[strings.TrimPrefix(key, layoutPrefix)] = layout
-	}
-	return nil
-}
-
-func (s *Service) setLayout(ctx context.Context, ev pluginsdk.UIEvent) error {
-	var layout string
-	if err := json.Unmarshal(ev.Value, &layout); err != nil || layout != layoutInline && layout != layoutSplit {
+// SetLayout takes the layout that fits the window which shows root: two windows on two worktrees each have their own.
+func (s *Service) SetLayout(ctx context.Context, in Layout, who launch.Who) error {
+	switch {
+	case forAgent(who):
+		return errUserOnly
+	case in.Root == "":
+		return errNoRoot
+	case in.Layout != layoutInline && in.Layout != layoutSplit:
 		return errBadLayout
 	}
-	if err := s.ports.Host.StorageSet(ctx, layoutPrefix+ev.WorkspaceID, layout); err != nil {
-		return err
-	}
 	s.mu.Lock()
-	s.layouts[ev.WorkspaceID] = layout
+	s.layouts[in.Root] = in.Layout
 	s.mu.Unlock()
 	var errs []error
 	for _, r := range s.records.list() {
-		if r.rec.Workspace == ev.WorkspaceID && r.state == shown {
-			errs = append(errs, s.notify(ctx, r.rec, contract.EditorReviewLayout, layoutParams{ID: r.rec.ID, Layout: layout}))
+		if link, ok := s.ports.Linked.At(r.rec.ShownBy); ok && r.state == shown && slices.Contains(link.Roots, in.Root) {
+			errs = append(errs, s.ports.Linked.Call(ctx, link, contract.EditorReviewLayout, layoutParams{ID: r.rec.ID, Layout: in.Layout}, nil))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (s *Service) layoutOf(link links.Link) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, root := range link.Roots {
+		if layout := s.layouts[root]; layout != "" {
+			return layout
+		}
+	}
+	return ""
 }
 
 func (s *Service) notify(ctx context.Context, rec Record, method string, params any) error {

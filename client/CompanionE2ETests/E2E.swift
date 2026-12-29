@@ -119,18 +119,8 @@ struct Mac: Sendable {
         (try request("GET", "config", nil) as? [String: Any])?["workspace"] as? String ?? ""
     }
 
-    func uiEvent(_ slot: String, node: String, action: String, value: Any) throws {
-        _ = try request("POST", "rpc", ["method": "ui.event", "params": ["workspaceId": try workspace(), "slot": slot, "nodeId": node, "action": action, "value": value]])
-    }
-
-    func ui(_ slot: String) throws -> Any? {
-        let slots = try request("POST", "rpc", ["method": "ui.get", "params": ["workspaceId": try workspace()]]) as? [[String: Any]] ?? []
-        return slots.first { $0["slot"] as? String == slot }?["tree"]
-    }
-
     func openOnTheMac(_ session: String) throws {
-        _ = try request("PUT", "mac-open", nil)
-        try uiEvent("agents.sidebar", node: session, action: "select", value: session)
+        _ = try request("PUT", "mac-open", ["session": session])
     }
 
     func closeTheMac() throws {
@@ -142,14 +132,22 @@ struct Mac: Sendable {
         defer { try? closeTheMac() }
         let deadline = Date.now.addingTimeInterval(15)
         while Date.now < deadline {
-            if let tree = try ui("agents.main"), let choice = Self.node(in: tree, where: { $0["type"] as? String == "choice" && ($0["props"] as? [String: Any])?["action"] as? String == "elicitationPick" }),
-               let id = choice["id"] as? String {
-                try uiEvent("agents.main", node: id, action: "elicitationPick", value: [id: value])
-                return
+            let page: [String: Any] = ["workspace": try workspace(), "route": "agents.session", "params": ["session": session]]
+            var open = page
+            open["env"] = ["idiom": "desktop", "width": "regular", "input": "pointer"]
+            if let tree = try rpc("ui.open", open) as? [String: Any],
+               let question = Self.node(in: tree, where: { ($0["id"] as? String)?.hasPrefix(session + "/elicitation/") == true }),
+               let id = question["id"] as? String {
+                var act = page
+                act["node"] = id
+                act["action"] = "elicitation"
+                act["value"] = [id + "/f/0": value]
+                act["requestId"] = "rq_" + UUID().uuidString
+                if let result = try rpc("ui.act", act) as? [String: Any], result["ok"] as? Bool == true { return }
             }
             Thread.sleep(forTimeInterval: 0.3)
         }
-        throw MacError(description: "no question card in agents.main for \(session)")
+        throw MacError(description: "no question card in agents.session for \(session)")
     }
 
     static func node(in tree: Any, where match: ([String: Any]) -> Bool) -> [String: Any]? {

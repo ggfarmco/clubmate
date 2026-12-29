@@ -93,21 +93,6 @@ func relayHost(raw string) string {
 	return u.Host
 }
 
-func (c *relayClient) bind(ctx context.Context) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.ctx = ctx
-}
-
-func (c *relayClient) baseCtx() context.Context {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.ctx == nil {
-		return context.Background()
-	}
-	return c.ctx
-}
-
 func (c *relayClient) notify() {
 	c.mu.Lock()
 	changed := c.changed
@@ -168,7 +153,7 @@ func (c *relayClient) setAccess(on bool) {
 	defer c.mu.Unlock()
 	c.access = on
 	if on && c.accessOff == nil {
-		c.accessCtx, c.accessOff = context.WithCancel(context.Background())
+		c.accessCtx, c.accessOff = context.WithCancel(context.WithoutCancel(c.ctx))
 	}
 	if !on {
 		if c.accessOff != nil {
@@ -231,19 +216,12 @@ func (c *relayClient) ensure() {
 		c.mu.Unlock()
 		return
 	}
-	ctx, cancel := context.WithCancel(c.baseCtxLocked())
+	ctx, cancel := context.WithCancel(c.ctx)
 	c.loopID++
 	id := c.loopID
 	c.running, c.cancelLoop = true, cancel
 	c.mu.Unlock()
 	go c.loop(ctx, id)
-}
-
-func (c *relayClient) baseCtxLocked() context.Context {
-	if c.ctx == nil {
-		return context.Background()
-	}
-	return c.ctx
 }
 
 func (c *relayClient) stopLoopLocked() {
@@ -420,7 +398,7 @@ func (c *relayClient) fail(err error) {
 		blocked = true
 	}
 	if blocked {
-		if err := c.kv.StorageSet(c.baseCtx(), pushRelayBlockedKey, true); err != nil {
+		if err := c.kv.StorageSet(c.ctx, pushRelayBlockedKey, true); err != nil {
 			logf("store the relay block: %v", err)
 		}
 	}
@@ -490,7 +468,7 @@ func (c *relayClient) signUpNow(ctx context.Context) error {
 		if se, ok := errors.AsType[*signupError](err); ok && se.retry > 0 {
 			wait = se.retry
 		}
-		c.scheduleNext(c.baseCtx(), c.now().Add(wait))
+		c.scheduleNext(c.ctx, c.now().Add(wait))
 		c.ensure()
 		return fmt.Errorf("%w: %s", errSignupFailed, signupDetail(err))
 	}

@@ -1,0 +1,65 @@
+{
+  "children": [
+    {
+      "id": "s/elicitation/elicitation-1/f/0",
+      "props": {
+        "number": 1,
+        "open": true,
+        "options": [
+          {
+            "value": "Postgres",
+            "label": "Postgres",
+            "description": "Relational"
+          },
+          {
+            "value": "Redis",
+            "label": "Redis"
+          }
+        ],
+        "style": "radio",
+        "text": "Store"
+      },
+      "type": "choice"
+    },
+    {
+      "id": "s/elicitation/elicitation-1/f/1",
+      "props": {
+        "number": 2,
+        "options": [
+          {
+            "value": "Postgres",
+            "label": "Postgres",
+            "description": "Relational"
+          },
+          {
+            "value": "Redis",
+            "label": "Redis"
+          }
+        ],
+        "style": "radio",
+        "text": "Cache"
+      },
+      "type": "choice"
+    }
+  ],
+  "id": "s/elicitation/elicitation-1",
+  "props": {
+    "action": "elicitation",
+    "dock": true,
+    "headerAction": {
+      "id": "s/elicitation/elicitation-1/askdoc",
+      "label": "Ask in a doc",
+      "glyph": "doc.text",
+      "key": "opt+d",
+      "help": "Claude asks these 2 again in a doc, with the diff and the numbers.",
+      "helpAnswered": "Your answer to {title} goes with it",
+      "helpAnsweredMany": "Your answers to {title} go with it",
+      "action": "elicitationAskDoc"
+    },
+    "needsAny": [
+      "s/elicitation/elicitation-1/f/0",
+      "s/elicitation/elicitation-1/f/1"
+    ]
+  },
+  "type": "form"
+}

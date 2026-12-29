@@ -54,6 +54,8 @@ type lineInput struct {
 	Talk    *lineTalk
 	Vote    string
 	Closing bool
+	People  []string
+	Asked   time.Time
 }
 
 type lineOwner struct {
@@ -74,6 +76,7 @@ type lineWords struct {
 	Detail  string
 	Button  string
 	Primary bool
+	People  bool
 	Until   time.Time
 	Total   time.Duration
 }
@@ -110,6 +113,8 @@ func (in lineInput) words() lineWords {
 		return in.talk(*in.Talk)
 	case s != nil && s.Needs:
 		return in.needs(*s)
+	case len(in.People) > 0:
+		return lineWords{Icon: "clock", Text: peopleWords(in.People), Detail: in.since(in.Asked), People: true}
 	case in.Council != nil:
 		return *in.Council
 	case s != nil && s.Failure != "" && (in.State == stateWorking || in.State == stateBlocked):

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
@@ -74,6 +75,7 @@ var (
 	errNotRepoChild = errors.New("only a repo child of a task reports its landing")
 	errReportState  = errors.New("state is ready, failed, onBranch, prOpen or merged")
 	errLandUser     = errors.New("only the user answers a landing request")
+	errLandRight    = errors.New("answering a landing request needs the right land")
 	errLandStale    = errors.New("this landing request was already answered")
 	errLandAction   = errors.New("action is review, merge, more or leave")
 	errLandMoved    = errors.New("this branch changed since you saw it")
@@ -199,6 +201,9 @@ func (a *app) landAnswerCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 }
 
 func (a *app) answerLand(ctx context.Context, workspaceID string, args landAnswerArgs) (landReviewResult, error) {
+	if args.Action != landActionReview && !pluginsdk.May(ctx, contract.RightLand) {
+		return landReviewResult{}, errLandRight
+	}
 	if _, h := a.findHeldRequest(workspaceID, args.Request); h != nil {
 		return landReviewResult{}, a.answerHeld(ctx, workspaceID, args.Request, heldAction(args.Action))
 	}
@@ -243,7 +248,7 @@ func (a *app) landingChanged() {
 	a.landWork.run(func() {
 		a.landMu.Lock()
 		defer a.landMu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+		ctx, cancel := context.WithTimeout(a.host.Own("check the landings"), cleanupLimit)
 		defer cancel()
 		a.reconcileTasks(ctx)
 	})
@@ -307,7 +312,7 @@ func (a *app) requeueLandPrompts() {
 }
 
 func (a *app) landingAtStart() {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("check the landings after a start"), cleanupLimit)
 	defer cancel()
 	for _, rec := range a.taskRecords() {
 		if rec.closed() {
@@ -338,7 +343,7 @@ func (a *app) prCheckLoop(every time.Duration) {
 }
 
 func (a *app) checkOpenPRs() {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("check the open pull requests"), cleanupLimit)
 	defer cancel()
 	found := false
 	for _, rec := range a.taskRecords() {
@@ -357,7 +362,7 @@ func (a *app) checkOpenPRs() {
 func (a *app) checkAllLanded() {
 	a.landMu.Lock()
 	defer a.landMu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("check the landings"), cleanupLimit)
 	defer cancel()
 	for _, owner := range a.taskOwners() {
 		if !owner.snapshot().closed() {

@@ -165,7 +165,7 @@ func (a *app) autoHandoff(s *session) {
 	if why == "" || time.Now().Before(rec.pausedUntil()) || a.handoffBlocked(s, rec, queued, subagents, landing) {
 		return
 	}
-	if may, err := mayHandoff(context.Background(), a.host, rec, false, mayHandoffQuick); err != nil || !may.OK {
+	if may, err := mayHandoff(a.host.Own("hand off by itself"), a.host, rec, false, mayHandoffQuick); err != nil || !may.OK {
 		logError("ask if a card's session may be handed off", err)
 		return
 	}
@@ -200,7 +200,7 @@ func (s *session) takeNotesLocked() bool {
 
 func (a *app) runAutoHandoff(s *session, why string, v transcriptView, notes string) {
 	rec, turn, _ := s.progress()
-	may, err := mayHandoff(context.Background(), a.host, rec, true, envDelay(mayHandoffEnv, mayHandoffFull))
+	may, err := mayHandoff(a.host.Own("hand off by itself"), a.host, rec, true, envDelay(mayHandoffEnv, mayHandoffFull))
 	var next *session
 	if err == nil && may.OK {
 		rec, _, queued, subagents := s.handoffState()
@@ -212,7 +212,7 @@ func (a *app) runAutoHandoff(s *session, why string, v transcriptView, notes str
 			format = cardHandoffNote
 		}
 		note := fmt.Sprintf(format, why, cmp.Or(strings.TrimSpace(notes), handoffNoNotes))
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("hand off by itself"), callTimeout)
 		defer cancel()
 		next, err = a.handoff(ctx, s, handoffArgs{Session: rec.ID, brief: handoffBrief(v, note, a.chainTask(s), may.Prompt)}, "")
 	}

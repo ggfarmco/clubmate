@@ -95,17 +95,9 @@ func (a *app) sendBacklog(ctx context.Context, ws string) {
 		return
 	}
 	for _, id := range reply.Settled {
-		ctx, ok := a.cardAction(ctx, ws, id)
-		if !ok {
-			continue
-		}
 		a.settled(ctx, ws, id, args.Cards)
 	}
 	for _, end := range reply.Ends {
-		ctx, ok := a.cardAction(ctx, ws, end.Card)
-		if !ok {
-			continue
-		}
 		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At, Backlog: true}, endMarks[end.Why], nil); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: end card %s: %v\n", end.Card, err)
 		}
@@ -171,9 +163,6 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 		s, _ := stepOf(b, c.Step)
 		out.State = roleTitle(b, s) + boardOffWords
 	}
-	if a.stoppedHere(ws, b.ID) {
-		return out
-	}
 	_, held := a.store.claim(ws, c.ID)
 	out.Working = held || c.State == stateWorking || c.State == stateCouncil
 	need, waits := a.needOf(ws, b, c)
@@ -209,7 +198,7 @@ func cardEndCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if endMarks[args.Why] == "" {
 		return nil, errEndWhy
 	}
-	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: userLocal, At: cmp.Or(args.At, a.now()), Backlog: true}, endMarks[args.Why], nil)
+	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: actorOf(ctx), At: cmp.Or(args.At, a.now()), Backlog: true}, endMarks[args.Why], nil)
 }
 
 func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string, check cardCheck) error {
@@ -273,7 +262,7 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: mark, Why: why}}); err != nil {
 		return err
 	}
-	a.cardDone(ctx, ws, c, end.By, "", true)
+	a.cardDone(pluginsdk.AsPlugin(ctx, "an ended card frees the cards that wait for it"), ws, c, end.By, "", true)
 	a.poke(ws)
 	return nil
 }
@@ -281,10 +270,6 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 func (a *app) stopEnded(ctx context.Context, ws string) {
 	for _, c := range a.store.cardsAll(ws) {
 		if c.State != stateWontDo || c.Ended == nil || c.Ended.Stopped {
-			continue
-		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
 			continue
 		}
 		stopCtx, cancel := context.WithTimeout(ctx, stopTimeout)
@@ -348,6 +333,7 @@ func (a *app) freeTask(ctx context.Context, ws string, c Card, step string) erro
 	if c.State != stateWontDo || c.Backlog <= 0 || endedWhy(c) == backlogapi.WhyDeleted {
 		return nil
 	}
+	ctx = pluginsdk.AsPlugin(ctx, "the card comes back, so its backlog task is free again")
 	task, err := a.readTask(ctx, ws, c.Backlog)
 	if err != nil {
 		return err
@@ -372,12 +358,9 @@ func (a *app) freeTask(ctx context.Context, ws string, c Card, step string) erro
 	if !ok {
 		return nil
 	}
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(ctx, backlogTimeout)
 	defer cancel()
-	if err := a.host.RunCommand(ctx, cmdid.BacklogUpdate, ws, map[string]any{"id": c.Backlog, "status": "todo"}, nil); err != nil {
+	if err := a.host.RunCommand(byRole(ctx, "reopen the task of a reopened card"), cmdid.BacklogUpdate, ws, map[string]any{"id": c.Backlog, "status": "todo"}, nil); err != nil {
 		return fmt.Errorf("reopen backlog task #%d: %w", c.Backlog, err)
 	}
 	return nil

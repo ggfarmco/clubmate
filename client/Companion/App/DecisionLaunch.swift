@@ -5,6 +5,7 @@ import UIKit.UIGestureRecognizerSubclass
 
 import ClubmateProtocol
 import CompanionKit
+import ClubmateClient
 
 @MainActor
 @Observable
@@ -31,11 +32,15 @@ final class DecisionLaunch: LaunchStage {
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var tracked: [String: NeedsYouItem] = [:]
     @ObservationIgnored weak var window: UIWindow?
+    private var checkingDraft = false
     private var page: (any LaunchLoad)?
     private var decided: NeedsYouItem?
     @ObservationIgnored private var top: (entry: StackEntry, since: Date)?
 
-    init(model: CompanionModel, navigation: AppNavigation, busy: @escaping @MainActor () -> String?) {
+    private let host: ClientHost
+
+    init(host: ClientHost, model: CompanionModel, navigation: AppNavigation, busy: @escaping @MainActor () -> String?) {
+        self.host = host
         self.model = model
         self.navigation = navigation
         self.busy = busy
@@ -69,10 +74,20 @@ final class DecisionLaunch: LaunchStage {
         guard let watch else { return }
         follow()
         start = spot
+        // The list can arrive before SwiftUI mounts the restored fields.
+        let page = LaunchRule.restoredPage(navigation.path.last, in: navigation.workspaceKey)
+        checkingDraft = page != nil
         watch.entered()
         guard watch.runs else { return }
         looking?.cancel()
         looking = Task { [weak self] in
+            if let page {
+                let unsent = await self?.host.hasDraftText(page)
+                guard !Task.isCancelled else { return }
+                if unsent == true { self?.watch?.stop("unsent text") }
+                self?.checkingDraft = false
+                self?.watch?.update()
+            }
             let changes = Observations { [weak self] in self?.look }
             for await look in changes {
                 guard look != nil, let watch = self?.watch, watch.runs, !Task.isCancelled else { return }
@@ -82,6 +97,7 @@ final class DecisionLaunch: LaunchStage {
     }
 
     func left() {
+        looking?.cancel()
         watch?.left()
     }
 
@@ -98,8 +114,9 @@ final class DecisionLaunch: LaunchStage {
     }
 
     func waiting(since start: ContinuousClock.Instant?) -> [NeedsYouItem]? {
+        guard !checkingDraft else { return nil }
         let listed = Set(model.computers.compactMap { model.connection($0.id) }.filter { connection in
-            connection.listsWaiting && connection.listedAt.map { at in start.map { at >= $0 } ?? true } == true
+            connection.state == .online && connection.listedAt.map { at in start.map { at >= $0 } ?? true } == true
         }.map(\.computer.id))
         return listed.isEmpty ? nil : model.needsYou().filter { listed.contains($0.computer) }
     }
@@ -121,22 +138,16 @@ final class DecisionLaunch: LaunchStage {
     var beside: Bool { navigation.besideList(navigation.listTab) }
 
     func refresh() {
-        for connection in model.computers.compactMap({ model.connection($0.id) }) where connection.listedAt != nil {
-            Task { await connection.refreshWorkspaces() }
+        for computer in host.computers.values {
+            guard let screens = computer.screens(for: CompanionKit.ScreenRoute.inbox, in: nil) else { continue }
+            screens.client.retry(ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.inbox))
         }
     }
 
     func load(_ item: NeedsYouItem) -> (any LaunchLoad)? {
-        page = nil
-        switch item.destination {
-        case .section(let section, let id?):
-            guard !shows(section, in: item.place), let connection = model.connection(item.computer) else { return nil }
-            page = PageLoad(NotifyOpen(section: section, page: id), ui: connection.workspaceUI(item.workspace.id))
-        case .session, .run:
-            page = model.agents(computer: item.computer, workspace: item.workspace.id).map { EntryLoad(item.destination, store: $0) }
-        default:
-            break
-        }
+        let place = item.destination.place
+        guard let screens = host.computers[item.computer]?.screens(for: place.route, in: item.workspace.id) else { return nil }
+        page = EntryLoad(screens, ScreenRef(workspace: screens.ref, route: place.route, params: place.params))
         return page
     }
 
@@ -295,4 +306,17 @@ extension CompanionModel {
     func read(_ item: NeedsYouItem) {
         for note in inbox.items where note.computerID == item.computer && note.session == item.session.id && inbox.isUnread(note) { inbox.markRead(note) }
     }
+}
+
+@MainActor
+private final class EntryLoad: LaunchLoad {
+    let screens: WorkspaceScreens
+    let page: ScreenModel
+    var ready: Bool { page.status == .live && page.tree != nil }
+    init(_ screens: WorkspaceScreens, _ ref: ScreenRef) {
+        self.screens = screens
+        page = screens.client.open(ref)
+    }
+    func cancel() { screens.client.close(page.ref) }
+    func handOver() { Task { await Task.yield(); cancel() } }
 }

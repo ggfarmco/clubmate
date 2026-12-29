@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -45,7 +46,6 @@ type fakeHost struct {
 	calls    []call
 	posted   []contract.Notification
 	approve  error
-	rendered map[string]sdui.Node
 }
 
 func newFakeHost(folders ...string) *fakeHost {
@@ -124,14 +124,12 @@ func (f *fakeHost) GetWorkspace(context.Context, string) (pluginsdk.Workspace, e
 	return ws, nil
 }
 
-func (f *fakeHost) Render(_ context.Context, _, slot string, n sdui.Node) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.rendered == nil {
-		f.rendered = map[string]sdui.Node{}
-	}
-	f.rendered[slot] = n
-	return int64(len(f.rendered)), nil
+func (f *fakeHost) Invalidate(context.Context, string, string, sdui.Params) error { return nil }
+
+func (f *fakeHost) ShowPlace(context.Context, string, string, sdui.Params) error { return nil }
+
+func (f *fakeHost) ClientScreens(context.Context, string) ([]contract.ClientScreen, error) {
+	return nil, nil
 }
 
 func (f *fakeHost) Approve(context.Context, string, string, string, map[string]string, string) error {
@@ -182,12 +180,12 @@ func (f *fixture) run(cmd pluginsdk.CommandRun, args any) (any, error) {
 }
 
 func (f *fixture) user(id string, args any) (any, error) {
-	return f.run(pluginsdk.CommandRun{ID: id}, args)
+	return f.run(pluginsdk.CommandRun{By: testutil.Owner, ID: id}, args)
 }
 
 func (f *fixture) list() ListReply {
 	f.t.Helper()
-	out, err := f.run(pluginsdk.CommandRun{ID: cmdList, Agent: true, Caller: "agt_1"}, map[string]any{})
+	out, err := f.run(pluginsdk.CommandRun{By: testutil.Owner, ID: cmdList, Agent: true, Caller: "agt_1"}, map[string]any{})
 	require.NoError(f.t, err)
 	reply, ok := out.(ListReply)
 	require.True(f.t, ok)
@@ -214,7 +212,7 @@ func (f *fixture) saveMac(event, text string) string {
 
 func (f *fixture) runLocal(event, dir string) localResult {
 	f.t.Helper()
-	out, err := f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, gitapi.LocalHookArgs{Workspace: testWorkspace, Event: event, Dir: dir, Env: map[string]string{"CLUBMATE_HOOK_EVENT": event, "OTHER": "x"}})
+	out, err := f.run(pluginsdk.CommandRun{By: testutil.Owner, ID: cmdRunLocal, Via: gitPlugin}, gitapi.LocalHookArgs{Workspace: testWorkspace, Event: event, Dir: dir, Env: map[string]string{"CLUBMATE_HOOK_EVENT": event, "OTHER": "x"}})
 	require.NoError(f.t, err)
 	return out.(localResult)
 }
@@ -244,4 +242,29 @@ func TestLocalScriptChangedOnDiskNeedsTrust(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, "marker"))
 	require.NoError(t, err)
 	assert.Equal(t, "edited\n", string(got))
+}
+
+// The id of a settings hook is its place in the file. Gone and not stale: after a stale answer the client would save the text over the hook that has the place now.
+func TestSaveOfARemovedHookNeverWritesOverTheNextOne(t *testing.T) {
+	for _, remove := range []string{cmdDelete, cmdToggle} {
+		f := newFixture(t)
+		file := filepath.Join(f.config, "settings.json")
+		require.NoError(t, os.WriteFile(file, []byte(`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo first"},{"type":"command","command":"echo second"}]}]}}`), 0o600))
+		first := f.event(f.list(), "Stop").Hooks[0]
+		press, err := json.Marshal(map[string]any{paramProject: f.project, paramHook: first.ID, valueSeen: seenOf(first), fEvent: "Stop", fDoes: "command", fSaveTo: "user", fText: "echo typed"})
+		require.NoError(t, err)
+		_, err = f.user(remove, map[string]any{"project": f.project, "id": first.ID})
+		require.NoError(t, err)
+
+		owner := contract.Subject{Person: contract.PersonOwner, Kind: contract.KindApp, Local: true}
+		for range 2 {
+			_, err = f.a.pressSave(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWorkspace, Route: routeEdit, Action: actSave, Value: press, By: owner})
+			assert.Equal(t, contract.ReasonGone, pluginsdk.ReasonOf(err), err)
+		}
+
+		raw, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), "echo second")
+		assert.NotContains(t, string(raw), "echo typed")
+	}
 }

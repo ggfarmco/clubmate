@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -13,55 +12,57 @@ const idleAfter = time.Minute
 
 type terminal struct {
 	ID       string
+	Session  string
 	Activity string
 	Title    string
 	State    contract.SessionState
 	ExitCode *int
 	OutputAt *time.Time
+	BellAt   int64
 	Bell     bool
 }
 
-func sidebarView(terminals []terminal, selected string, now time.Time) sdui.Node {
+func newButton() sdui.Node {
+	b := sdui.WithIconOnly(sdui.WithVariant(sdui.Button("new-terminal", "New terminal", "plus"), sdui.VariantGhost))
+	b.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(actionNew)}
+	return b
+}
+
+func listView(terminals []terminal, now time.Time) sdui.Node {
+	head := sdui.HStack(sdui.Spacer(), newButton())
+	head.When = &sdui.When{Input: "touch"}
+	if len(terminals) == 0 {
+		return sdui.VStack(head, sdui.Empty("No terminals"))
+	}
 	items := make([]sdui.Item, 0, len(terminals))
 	for _, t := range terminals {
 		items = append(items, sdui.Item{ID: t.ID, Label: t.Title, Detail: detail(t, now), Badge: badge(t), Activity: t.Activity})
 	}
-	var body sdui.Node
-	if len(items) == 0 {
-		body = sdui.Empty("No terminals")
-	} else {
-		body = sdui.List("terminals", items, selected)
-	}
-	return body
+	list := sdui.List("terminals", items, "")
+	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routeTerminal, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label"))}
+	return sdui.VStack(head, list)
 }
 
-func mainView(terminals []terminal, selected string) sdui.Node {
-	for _, t := range terminals {
-		if t.ID != selected {
-			continue
-		}
-		if t.State == contract.SessionStateRunning {
-			return sdui.Surface(t.ID)
-		}
-		return sdui.VStack(
+func terminalView(t terminal) sdui.Node {
+	page := sdui.VStack(sdui.Surface(t.Session))
+	if t.State != contract.SessionStateRunning {
+		page = sdui.VStack(
 			sdui.MutedText(exitedText(t)),
 			sdui.HStack(
-				sdui.Button("restart", "Restart", "arrow.clockwise"),
-				sdui.Button("close", "Close", "xmark"),
+				t.button("restart-terminal", "Restart", "arrow.clockwise", actionRestart),
+				t.button("close-terminal", "Close", "xmark", actionClose),
 			),
 		)
 	}
-	return sdui.Empty("Create a terminal")
+	page.ID = "opened"
+	page.On = map[string]sdui.Action{sdui.OnAppear: {Do: sdui.DoEvent, Action: actionOpened, Value: map[string]any{"id": t.ID, "session": t.Session, "bell": t.BellAt}}}
+	return page
 }
 
-func resolveSelection(terminals []terminal, selected string) string {
-	if slices.ContainsFunc(terminals, func(t terminal) bool { return t.ID == selected }) {
-		return selected
-	}
-	if len(terminals) > 0 {
-		return terminals[0].ID
-	}
-	return ""
+func (t terminal) button(id, label, icon, action string) sdui.Node {
+	b := sdui.Button(id, label, icon)
+	b.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoEvent, Action: action, Value: map[string]any{"id": t.ID}}}
+	return b
 }
 
 func detail(t terminal, now time.Time) string {

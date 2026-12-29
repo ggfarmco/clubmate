@@ -35,7 +35,7 @@ module Bus "the durable event log in bus.db: who may publish, cursors and live s
   log events "bus.db" carries Workspaces.workspace.created, Workspaces.workspace.updated,
       Workspaces.workspace.deleted, Workspaces.workspace.folder.added, Plugins.plugin.changed,
       Sessions.session.created, Sessions.session.exited, Sessions.session.killed, Sessions.session.removed,
-      Ui.ui.opened, Ui.ui.idle, Ui.ui.section, Ui.ui.needs, Ui.ui.screen, Notify.notify.posted {
+      Ui.ui.opened, Ui.ui.idle, Ui.ui.needs, Notify.notify.posted {
     on failure: drop
   }
 

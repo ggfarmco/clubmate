@@ -392,6 +392,7 @@ private extension NSAttributedString.Key {
 
 final class ProseTextView: NSTextView {
     var askAside: ((String?) -> Void)?
+    var askPerson: ((String?) -> Void)?
     var onClick: (() -> Void)?
     private var pendingClick: DispatchWorkItem?
 
@@ -420,18 +421,34 @@ final class ProseTextView: NSTextView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        // AppKit can select the word under the pointer for the menu, and can drop the selection when the menu closes.
+        let quote = selectedQuote
         let menu = super.menu(for: event) ?? NSMenu()
-        guard askAside != nil else { return menu }
-        let item = NSMenuItem(title: "Ask aside", action: #selector(askAsideItem), keyEquivalent: AsideKey.character)
-        item.keyEquivalentModifierMask = .command
-        item.target = self
-        menu.insertItem(item, at: 0)
-        menu.insertItem(.separator(), at: 1)
+        var items: [NSMenuItem] = []
+        if askAside != nil {
+            let item = NSMenuItem(title: "Ask aside", action: #selector(askAsideItem), keyEquivalent: AsideKey.character)
+            item.keyEquivalentModifierMask = .command
+            items.append(item)
+        }
+        if askPerson != nil {
+            items.append(NSMenuItem(title: SDUIAskPerson.label, action: #selector(askPersonItem), keyEquivalent: ""))
+        }
+        guard !items.isEmpty else { return menu }
+        for (index, item) in items.enumerated() {
+            item.target = self
+            item.representedObject = quote
+            menu.insertItem(item, at: index)
+        }
+        menu.insertItem(.separator(), at: items.count)
         return menu
     }
 
-    @objc private func askAsideItem() {
-        askAside?(selectedQuote)
+    @objc private func askPersonItem(_ item: NSMenuItem) {
+        askPerson?(item.representedObject as? String)
+    }
+
+    @objc private func askAsideItem(_ item: NSMenuItem) {
+        askAside?(item.representedObject as? String)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -525,6 +542,7 @@ private struct ProseText: NSViewRepresentable {
 
     func updateNSView(_ view: ProseTextView, context: Context) {
         view.askAside = context.environment.askAside
+        view.askPerson = context.environment.askPerson
         view.onClick = context.environment.proseClick
         context.coordinator.openDoc = openDoc
         context.coordinator.openImage = openImage
@@ -667,7 +685,8 @@ struct ZoomSheet: View {
     let title: String
     var detail: String?
     let image: CGImage?
-    var missing = false
+    /// Why there is no image to wait for.
+    var missing: String?
     let scale: CGFloat
     let size: CGSize?
     var gallery: ZoomGallery?
@@ -712,8 +731,8 @@ struct ZoomSheet: View {
                 if let image {
                     ZoomableImage(image: image, scale: scale, request: zoom)
                         .id(gallery?.index ?? 0)
-                } else if missing {
-                    Text("Image not found")
+                } else if let missing {
+                    Text(missing)
                         .font(theme.ui)
                         .foregroundStyle(theme.muted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

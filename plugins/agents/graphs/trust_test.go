@@ -11,19 +11,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 func agentRun(t *testing.T, a *app, graph string) error {
 	t.Helper()
-	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-run", WorkspaceID: "ws1", Agent: true, Caller: "agt_boss", Args: json.RawMessage(`{"graph":"` + graph + `"}`)})
+	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner, ID: "agents.graph-run", WorkspaceID: "ws1", Agent: true, Caller: "agt_boss", Args: json.RawMessage(`{"graph":"` + graph + `"}`)})
 	return err
 }
 
 func listed(t *testing.T, a *app, name string) graphFile {
 	t.Helper()
-	out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-list", WorkspaceID: "ws1", Args: json.RawMessage(`{}`)})
+	out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner, ID: "agents.graph-list", WorkspaceID: "ws1", Args: json.RawMessage(`{}`)})
 	require.NoError(t, err)
 	for _, g := range out.(listResult).Graphs {
 		if g.Name == name {

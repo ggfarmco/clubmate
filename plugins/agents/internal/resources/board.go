@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/hostload"
 	"clubmate/plugins/agents/internal/turntimes"
@@ -584,7 +585,7 @@ func (b *Board) Run(quit <-chan struct{}, track func()) {
 			unread := b.unread
 			b.mu.Unlock()
 			if unread {
-				b.Restore(context.Background())
+				b.Restore(pluginsdk.Own("keep the slots"))
 			}
 			b.mu.Lock()
 			cpuMoved := b.cfg.Enabled && math.Abs(b.host.CPU()-b.shown) >= cpuStep
@@ -597,7 +598,7 @@ func (b *Board) Run(quit <-chan struct{}, track func()) {
 			b.whyMoved = false
 			b.mu.Unlock()
 			if changed {
-				b.save(context.Background())
+				b.save(pluginsdk.Own("keep the slots"))
 				b.changed()
 			} else if whyMoved {
 				b.changed()
@@ -631,7 +632,7 @@ func (b *Board) CallEnded(session, call, task string) {
 	}
 	b.mu.Unlock()
 	if changed {
-		b.save(context.Background())
+		b.save(pluginsdk.Own("keep the slots"))
 		b.changed()
 	}
 }
@@ -652,7 +653,7 @@ func (b *Board) SetPIDs(byRequest map[string]Holder) {
 	}
 	b.gen++
 	b.mu.Unlock()
-	b.save(context.Background())
+	b.save(pluginsdk.Own("keep the slots"))
 	b.changed()
 }
 

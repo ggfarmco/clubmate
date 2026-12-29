@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -95,6 +96,9 @@ func procKey(rec record) string {
 }
 
 func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
+	if err := procgroups.Check(); err != nil {
+		return nil, err
+	}
 	id, workspace, root := rec.Agent, rec.Workspace, rec.Worktree
 	ag, ok := agent.Get(id)
 	if !ok {
@@ -154,7 +158,7 @@ func (a *app) registerProc(ctx context.Context, p *agentProc, workspace string) 
 		if !p.alive() {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d), its shell counts as the user until it is registered: %v\n", p.pgid, attempt, registerAttempts, err)
+		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d): %v\n", p.pgid, attempt, registerAttempts, err)
 		if attempt == registerAttempts {
 			return
 		}
@@ -171,7 +175,7 @@ func (a *app) syncHosts(p *agentProc) {
 	defer p.hostMu.Unlock()
 	for attempt, delay := 1, hostsRetryDelay; ; attempt, delay = attempt+1, delay*2 {
 		ids := p.hostedIDs()
-		callCtx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		callCtx, cancel := context.WithTimeout(a.host.Own("name the sessions of a process"), callTimeout)
 		err := a.host.SetAgentProcessSessions(callCtx, p.pgid, ids)
 		cancel()
 		if err == nil || !p.alive() {
@@ -257,14 +261,14 @@ func (s *session) dropProcLocked() {
 }
 
 func (a *app) publishProcExited(p *agentProc) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("publish the end of a process"), callTimeout)
 	defer cancel()
 	_, err := a.host.Publish(ctx, procExitedTopic, procExitEvent{Agent: p.agent, PID: p.pgid})
 	logError("publish "+procExitedTopic, err)
 }
 
 func (a *app) unregisterProc(p *agentProc) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("publish the end of a process"), callTimeout)
 	defer cancel()
 	if err := a.host.UnregisterProcess(ctx, p.pgid); err != nil && !p.quiet.Load() {
 		fmt.Fprintln(os.Stderr, "agents: unregister agent process:", err)
@@ -294,11 +298,6 @@ func (a *app) shutdown(ctx context.Context, _ *pluginsdk.Host) {
 	if a.notes != nil {
 		fctx, cancel := context.WithTimeout(ctx, envDelay(shutdownFlushEnv, shutdownFlush))
 		logError("save sessions before stop", a.notes.flush(fctx))
-		cancel()
-	}
-	if a.host != nil {
-		fctx, cancel := context.WithTimeout(ctx, envDelay(shutdownFlushEnv, shutdownFlush))
-		logError("save ui state before stop", a.saved().Flush(fctx))
 		cancel()
 	}
 	a.stopAll()
@@ -393,7 +392,7 @@ func (a *app) envTurn(s *session) bool {
 	s.mu.RLock()
 	p := s.proc
 	s.mu.RUnlock()
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("compare the environment before a turn"), checkpointLimit)
 	defer cancel()
 	if p == nil || !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
 		return false

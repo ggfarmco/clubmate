@@ -304,6 +304,13 @@ struct DocumentNode: View {
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
+    /// A document that is as high as its text lies on the page and has no ground of its own.
+    private var plainTheme: DocumentTheme {
+        var theme = DocumentTheme.system(dark: scheme == .dark)
+        if fit { theme.background = "transparent" }
+        return theme
+    }
+
     private var pageTheme: DocumentTheme {
         var theme = DocumentTheme.phone(dark: scheme == .dark)
         theme.top = 0
@@ -319,13 +326,13 @@ struct DocumentNode: View {
         if page != nil, !fit, !inScroll, held {
             Color.clear
         } else if let page, !fit, !inScroll {
-            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, onLink: follow)
+            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll($0) } }, onTextTap: reading.map { reading in { reading.tap() } }, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: sizeClass == .regular && !pad ? 680 : .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
                 .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
         } else {
-            DocumentWebView(content: content, theme: .system(dark: scheme == .dark), size: fit ? .fit : .fill, onLink: follow)
+            DocumentWebView(content: content, theme: plainTheme, size: fit ? .fit : .fill, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: .infinity)
                 .frame(height: !fit && inScroll ? 480 : nil)
                 .frame(maxHeight: fit || inScroll ? nil : .infinity)
@@ -399,6 +406,7 @@ struct SparkChart: View {
 }
 
 struct HeaderNode: View {
+    @Environment(\.hideChatHeader) private var hideChatHeader
     let node: SDUINode
     let context: SDUIContext
     @State private var confirming: SDUINode?
@@ -409,9 +417,13 @@ struct HeaderNode: View {
     @Environment(\.sectionLine) private var sectionLine
 
     var body: some View {
-        if let page, node.isPageHeader {
+        if hideChatHeader && node.isPageHeader {
+            EmptyView()
+        } else if let page, node.isPageHeader {
             pageHeader(page)
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
+        } else if WaysHeader.fits(node) {
+            WaysHeader(node: node, context: context)
         } else {
             standard
         }
@@ -493,6 +505,7 @@ struct HeaderNode: View {
     private var title: some View {
         if let field = node.string("field"), !field.isEmpty, let form {
             HeaderTitleField(title: node.string("title") ?? "", field: field, form: form, error: node.string("error"))
+                .disabled(node.bool("disabled") == true)
         } else {
             Text(node.string("title") ?? "")
                 .font(.title2.weight(.bold))

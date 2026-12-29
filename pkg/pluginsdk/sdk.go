@@ -42,25 +42,16 @@ type UIEvent struct {
 	RequestID   string          `json:"requestId,omitempty"`
 	Device      string          `json:"device,omitempty"`
 	Via         string          `json:"via,omitempty"`
-	Viewer      string          `json:"viewer,omitempty"`
 	Pairing     int64           `json:"pairing,omitempty"`
+	Item        string          `json:"item,omitempty"`
+	State       json.RawMessage `json:"state,omitempty"`
+	Seen        string          `json:"seen,omitempty"`
+	By          Subject         `json:"by,omitzero"`
+	Through     string          `json:"through,omitempty"`
 }
 
 func (e UIEvent) Held(key string) bool {
 	return slices.Contains(e.Modifiers, key)
-}
-
-type SlotView struct {
-	WorkspaceID string          `json:"workspaceId"`
-	Slot        string          `json:"slot"`
-	Owner       string          `json:"owner"`
-	Rev         int64           `json:"rev"`
-	Tree        json.RawMessage `json:"tree"`
-}
-
-type UIUpdate struct {
-	Subscription string   `json:"subscription"`
-	View         SlotView `json:"view"`
 }
 
 type CommandRun struct {
@@ -70,18 +61,19 @@ type CommandRun struct {
 	Agent       bool            `json:"agent,omitempty"`
 	Caller      string          `json:"caller,omitempty"`
 	Via         string          `json:"via,omitempty"`
-	Viewer      string          `json:"viewer,omitempty"`
+	RequestID   string          `json:"requestId,omitempty"`
+	By          Subject         `json:"by,omitzero"`
+	Through     string          `json:"through,omitempty"`
 }
 
 type Plugin struct {
-	Init      func(ctx context.Context, h *Host) error
-	UIEvent   func(ctx context.Context, h *Host, ev UIEvent) (any, error)
-	Command   func(ctx context.Context, h *Host, cmd CommandRun) (any, error)
+	Init    func(ctx context.Context, h *Host) error
+	Command func(ctx context.Context, h *Host, cmd CommandRun) (any, error)
+	// Admit runs before each action, and before a screen is drawn or gives a file. A screen has only the workspace, the route and the params.
+	Admit     func(ctx context.Context, ev UIEvent) error
 	BusEvent  func(ctx context.Context, h *Host, sub string, ev Event)
 	BusClosed func(ctx context.Context, h *Host, sub string, err error)
 	FSChanged func(ctx context.Context, h *Host, ev contract.FSChange)
-	UIUpdated func(ctx context.Context, h *Host, ev UIUpdate)
-	UIFrame   func(ctx context.Context, h *Host, f UIFrame)
 	Shutdown  func(ctx context.Context, h *Host)
 }
 
@@ -140,7 +132,8 @@ func RunConn(ctx context.Context, rwc io.ReadWriteCloser, p Plugin) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	rt := &runtime{plugin: p, stop: make(chan struct{}), initErr: make(chan error, 1), wake: make(chan struct{}, 1)}
-	rt.screens.ctx = ctx
+	rt.screens.ctx, rt.screens.live, rt.screens.ready = ctx, newLive(), make(chan struct{})
+	rt.screens.admit = p.Admit
 	conn := jsonrpc2.NewConn(ctx, jsonrpc2.NewPlainObjectStream(rwc), rt)
 	go rt.drain(ctx)
 	var err error
@@ -193,6 +186,13 @@ func (rt *runtime) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc
 		rt.enqueue(func() { rt.notify(ctx, h, req) })
 		return
 	}
+	if req.Method == sdui.MethodViewOpen {
+		var p sdui.ViewOpen
+		var who asker
+		if decode(req, &p) == nil && decode(req, &who) == nil {
+			rt.screens.live.join(p, who.By)
+		}
+	}
 	go rt.serve(ctx, h, req)
 }
 
@@ -244,14 +244,8 @@ func (rt *runtime) notify(ctx context.Context, h *Host, req *jsonrpc2.Request) {
 		rt.busClosed(ctx, h, req)
 	case "fs.changed":
 		rt.fsChanged(ctx, h, req)
-	case "ui.updated":
-		rt.uiUpdated(ctx, h, req)
-	case "ui.frame":
-		rt.uiFrame(ctx, h, req)
-	case "ui.screen.opened":
-		rt.screenOpened(ctx, h, req)
-	case "ui.screen.closed":
-		rt.screenClosed(ctx, req)
+	case sdui.MethodViewClose:
+		rt.leaveView(ctx, req)
 	}
 }
 
@@ -263,23 +257,17 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		return "pong", nil, nil
 	case "plugin.shutdown":
 		if rt.plugin.Shutdown != nil {
-			rt.plugin.Shutdown(ctx, h)
+			rt.plugin.Shutdown(AsPlugin(ctx, "stop"), h)
 		}
 		return struct{}{}, func() { rt.stopOnce.Do(func() { close(rt.stop) }) }, nil
-	case "ui.event":
+	case "ui.act":
 		var ev UIEvent
 		if err := decode(req, &ev); err != nil {
 			return nil, nil, err
 		}
-		ctx = WithViewer(ctx, ev.Viewer)
-		if ev.Route != "" {
-			result, err := rt.act(ctx, h, ev)
-			return result, nil, err
-		}
-		if rt.plugin.UIEvent == nil {
-			return nil, nil, methodNotFound(req.Method)
-		}
-		result, err := rt.plugin.UIEvent(ctx, h, ev)
+		ev.By = fromWire(ev.By)
+		ctx = WithSubject(ctx, ev.By)
+		result, err := rt.act(ctx, ev)
 		return result, nil, err
 	case pprofdump.Method:
 		var p pprofdump.Params
@@ -296,10 +284,12 @@ func (rt *runtime) dispatch(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		if err := decode(req, &cmd); err != nil {
 			return nil, nil, err
 		}
-		result, err := rt.plugin.Command(WithViewer(ctx, cmd.Viewer), h, cmd)
+		cmd.By = fromWire(cmd.By)
+		result, err := rt.plugin.Command(WithSubject(ctx, cmd.By), h, cmd)
 		return result, nil, err
 	}
-	return nil, nil, methodNotFound(req.Method)
+	result, err := rt.liveRequest(ctx, h, req)
+	return result, nil, err
 }
 
 func (rt *runtime) initialize(ctx context.Context, h *Host, req *jsonrpc2.Request) (any, func(), error) {
@@ -319,10 +309,11 @@ func (rt *runtime) initialize(ctx context.Context, h *Host, req *jsonrpc2.Reques
 }
 
 func (rt *runtime) runInit(ctx context.Context, h *Host) {
+	defer close(rt.screens.ready)
 	if rt.plugin.Init == nil {
 		return
 	}
-	if err := rt.plugin.Init(ctx, h); err != nil {
+	if err := rt.plugin.Init(AsPlugin(ctx, "start"), h); err != nil {
 		rt.initErr <- fmt.Errorf("init: %w", err)
 	}
 }
@@ -336,7 +327,7 @@ func (rt *runtime) busEvent(ctx context.Context, h *Host, req *jsonrpc2.Request)
 		fmt.Fprintln(os.Stderr, "plugin: bad bus.event:", err)
 		return
 	}
-	rt.plugin.BusEvent(ctx, h, p.Subscription, p.Event)
+	rt.plugin.BusEvent(AsPlugin(ctx, "event "+p.Event.Topic), h, p.Subscription, p.Event)
 }
 
 func (rt *runtime) busClosed(ctx context.Context, h *Host, req *jsonrpc2.Request) {
@@ -350,7 +341,7 @@ func (rt *runtime) busClosed(ctx context.Context, h *Host, req *jsonrpc2.Request
 		fmt.Fprintf(os.Stderr, "plugin: bus subscription %s closed: %v\n", p.Subscription, cause)
 		return
 	}
-	rt.plugin.BusClosed(ctx, h, p.Subscription, cause)
+	rt.plugin.BusClosed(AsPlugin(ctx, "events ended"), h, p.Subscription, cause)
 }
 
 func (rt *runtime) fsChanged(ctx context.Context, h *Host, req *jsonrpc2.Request) {
@@ -362,19 +353,7 @@ func (rt *runtime) fsChanged(ctx context.Context, h *Host, req *jsonrpc2.Request
 		fmt.Fprintln(os.Stderr, "plugin: bad fs.changed:", err)
 		return
 	}
-	rt.plugin.FSChanged(ctx, h, ev)
-}
-
-func (rt *runtime) uiUpdated(ctx context.Context, h *Host, req *jsonrpc2.Request) {
-	if rt.plugin.UIUpdated == nil {
-		return
-	}
-	var ev UIUpdate
-	if err := decode(req, &ev); err != nil {
-		fmt.Fprintln(os.Stderr, "plugin: bad ui.updated:", err)
-		return
-	}
-	rt.plugin.UIUpdated(ctx, h, ev)
+	rt.plugin.FSChanged(AsPlugin(ctx, "files changed"), h, ev)
 }
 
 func (rt *runtime) currentID() string {
@@ -392,7 +371,7 @@ func reply(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request, resu
 	switch {
 	case errors.As(err, &reasoned):
 		rpcErr = &jsonrpc2.Error{Code: jsonrpc2.CodeInternalError, Message: err.Error()}
-		rpcErr.SetError(contract.ErrorReason{Reason: reasoned.reason})
+		rpcErr.SetError(contract.ErrorReason{Reason: reasoned.reason, Current: reasoned.current})
 	case !errors.As(err, &rpcErr):
 		rpcErr = &jsonrpc2.Error{Code: jsonrpc2.CodeInternalError, Message: err.Error()}
 	case err != error(rpcErr):

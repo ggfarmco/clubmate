@@ -50,7 +50,12 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc, sc.NoDocOnCard)
 	}
 	if en.Response != nil || !sc.Pending[en.ID] {
-		return sdui.MutedText(elicitationOutcome(en) + " · " + texts.FirstLine(el.Message))
+		summary := sdui.MutedText(elicitationOutcome(en) + " · " + texts.FirstLine(el.Message))
+		if len(el.Fields) != 0 && (en.Response == nil || en.Response.Action == acp.ElicitationCancel) {
+			// Keep the entry id for paging. Only a cancelled request can show its local draft.
+			return sdui.VStack(sdui.WithID(summary, elicitationNode(sc.View.Session.ID, en.ID)+"/cancelled"))
+		}
+		return summary
 	}
 	id, who := elicitationNode(sc.View.Session.ID, en.ID), agentLabel(sc.View.Session.Agent)
 	if el.Mode == acp.ElicitationURL {
@@ -86,7 +91,7 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if ad, rec := el.AskDoc, sc.View.Session; ad != nil && rec.Night == "" && rec.ParentSession == "" {
 		form = sdui.WithHeaderAction(form, sdui.HeaderAction{ID: id + "/" + ad.ID, Label: ad.Label, Glyph: ad.Glyph, Key: ad.Key, Help: ad.Help, HelpAnswered: ad.HelpAnswered, HelpMany: ad.HelpMany, Action: actElicitAskDoc})
 	}
-	return sdui.WithDock(form)
+	return sdui.WithDock(sdui.GiveBack(form, returnedFields(sc.View.Session, id)))
 }
 
 func askingTitle(text string) sdui.Node {
@@ -154,7 +159,7 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 	case actElicitDecline:
 		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline}, "")
 	case actElicitAskAgain:
-		return a.askAgain(s, id)
+		return a.askAgain(ctx, s, id)
 	case actElicitAnswerHere:
 		return a.answerHere(s, id)
 	case actElicitAskDoc:

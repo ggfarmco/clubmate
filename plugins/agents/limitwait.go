@@ -219,7 +219,7 @@ func (lw *limitWaits) limitJob(workspace string, at time.Time) (string, error) {
 	j := &lw.limitJobs
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(lw.host.Own("set the job of a limit wait"), callTimeout)
 	defer cancel()
 	jobs, err := lw.limitJobsIn(ctx, workspace)
 	if err != nil {
@@ -271,7 +271,7 @@ func (lw *limitWaits) releaseLimitJob(workspace, job string) {
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(lw.host.Own("delete the job of a limit wait"), callTimeout)
 	defer cancel()
 	if err := lw.host.RunCommand(ctx, cronDeleteCmd, workspace, map[string]string{"id": job}, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: delete limit job:", err)

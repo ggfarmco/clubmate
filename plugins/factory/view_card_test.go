@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 
@@ -23,14 +25,14 @@ func TestALatePressNeverAnswersTheNextQuestion(t *testing.T) {
 	})
 	require.NoError(t, err)
 	ask := func(request, text string) string {
-		form := &Question{Text: text, Fields: []QuestionField{{Key: "q", Kind: questionChoice, Text: text, Options: []QuestionOption{{Value: "Yes", Label: "Yes"}}}}}
+		form := &Question{Text: text, Fields: []QuestionField{{Key: "q", Kind: questionChoice, Text: text, Other: "custom", Options: []QuestionOption{{Value: "Yes", Label: "Yes"}}}}}
 		require.NoError(t, e.a.asks(t.Context(), ExecEvent{Kind: execAsks, Workspace: testWS, Card: c.ID, Run: "fs_1", Request: request, Text: text, Form: form}))
 		q, ok := e.a.cardQuestion(testWS, c.ID)
 		require.True(t, ok)
 		return answerField(answerForm(cardPage(c.ID), q.asked()), 0)
 	}
 	press := func(field string) error {
-		_, err := e.a.uiEvent(t.Context(), nil, pluginsdk.UIEvent{WorkspaceID: testWS, Slot: viewSlot(cardPage(c.ID)), NodeID: field, Action: actionAnswerPick, Value: json.RawMessage(`{"` + field + `":"Yes"}`)})
+		_, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, NodeID: field, Action: actionAnswerPick, Value: json.RawMessage(`{"` + field + `":"Yes"}`)})
 		return err
 	}
 	first := ask("rq_1", "Keep the backup?")
@@ -38,7 +40,32 @@ func TestALatePressNeverAnswersTheNextQuestion(t *testing.T) {
 
 	require.ErrorIs(t, press(first), errStaleAnswer)
 	assert.Empty(t, e.fx.Answers)
-	require.NoError(t, press(second))
+	sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}})
+	require.NoError(t, err)
+	raw, err := sdui.CompileScreen(sc, sdui.AnyRoute, nil)
+	require.NoError(t, err)
+	live, err := sdui.ReadLive(raw)
+	require.NoError(t, err)
+	var other sdui.ChoiceOther
+	var needs []string
+	var formID string
+	sdui.ForEnv(live.Tree, sdui.Env{Input: "touch", Idiom: "phone", Width: "compact"}, nil).Walk(func(n sdui.KeyedNode) bool {
+		if n.ID == touchPrefix+second {
+			require.NoError(t, json.Unmarshal(n.Props["other"], &other))
+		}
+		if n.Type == "ask" && n.Props["needsAny"] != nil {
+			require.NoError(t, json.Unmarshal(n.Props["needsAny"], &needs))
+			formID = n.ID
+		}
+		return true
+	})
+	require.NotEmpty(t, other.ID)
+	require.Contains(t, needs, other.ID)
+	value, err := json.Marshal(map[string]string{other.ID: "Keep a copy"})
+	require.NoError(t, err)
+	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, NodeID: formID, Action: actionAnswer, Value: value})
+	require.NoError(t, err)
+	require.Contains(t, fmt.Sprint(e.fx.Answers), "Keep a copy")
 }
 
 func TestAStepThatEndedWithNoResultOpensItsSession(t *testing.T) {

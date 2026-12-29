@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -20,8 +19,6 @@ import (
 	"clubmate/pkg/sdui"
 )
 
-var sectionSlots = []string{"sidebar", "main", "status", "chat"}
-
 type uiOpenOptions struct {
 	workspaceID string
 	params      []string
@@ -30,6 +27,7 @@ type uiOpenOptions struct {
 }
 
 type screenFrameNote struct {
+	Sub          string          `json:"sub"`
 	Subscription string          `json:"subscription"`
 	Frame        json.RawMessage `json:"frame"`
 }
@@ -95,18 +93,25 @@ func (a *app) uiOpen(ctx context.Context, route string, opts uiOpenOptions) erro
 	if err != nil {
 		return err
 	}
-	var sub struct {
-		Subscription string `json:"subscription"`
-	}
 	open := map[string]any{
-		"workspaceId": workspaceID,
-		"route":       route,
-		"params":      params,
-		"env":         sdui.Env{Idiom: "desktop", Width: opts.width, Input: "pointer"},
-		"presence":    false,
+		"workspace": workspaceID,
+		"route":     route,
+		"params":    params,
+		"env":       sdui.Env{Idiom: "desktop", Width: opts.width, Input: "pointer"},
+		"presence":  false,
 	}
-	if err := c.Call(ctx, "ui.open", open, &sub); err != nil {
+	var opened json.RawMessage
+	if err := c.Call(ctx, "ui.open", open, &opened); err != nil {
 		return err
+	}
+	var at screenFrameNote
+	if err := json.Unmarshal(opened, &at); err != nil {
+		return fmt.Errorf("decode ui.open: %w", err)
+	}
+	if at.Sub != "" {
+		if _, err := a.printScreen(opened, opts.source); err != nil {
+			return err
+		}
 	}
 	for {
 		select {
@@ -118,7 +123,7 @@ func (a *app) uiOpen(ctx context.Context, route string, opts uiOpenOptions) erro
 			if n.Method != "ui.frame" {
 				continue
 			}
-			gone, err := a.printFrame(ctx, c, sub.Subscription, n.Params, opts.source)
+			gone, err := a.printFrame(ctx, c, at, n.Params, opts.source)
 			if err != nil || gone {
 				return err
 			}
@@ -126,35 +131,33 @@ func (a *app) uiOpen(ctx context.Context, route string, opts uiOpenOptions) erro
 	}
 }
 
-func (a *app) printFrame(ctx context.Context, c *rpc.Client, subscription string, raw json.RawMessage, source bool) (bool, error) {
+func (a *app) printFrame(ctx context.Context, c *rpc.Client, at screenFrameNote, raw json.RawMessage, source bool) (bool, error) {
 	var note screenFrameNote
 	if err := json.Unmarshal(raw, &note); err != nil {
 		return false, fmt.Errorf("decode ui.frame: %w", err)
 	}
-	if note.Subscription != subscription {
+	if note.Sub != at.Sub {
 		return false, nil
 	}
+	frame, err := a.printScreen(raw, source)
+	return frame["gone"] == true, err
+}
+
+func (a *app) printScreen(line json.RawMessage, source bool) (map[string]any, error) {
 	var frame map[string]any
-	if err := json.Unmarshal(note.Frame, &frame); err != nil {
-		return false, fmt.Errorf("decode frame: %w", err)
+	if err := json.Unmarshal(line, &frame); err != nil {
+		return nil, fmt.Errorf("decode frame: %w", err)
 	}
-	line := note.Frame
 	if source {
 		withSource(frame)
 		out, err := json.Marshal(frame)
 		if err != nil {
-			return false, fmt.Errorf("encode frame: %w", err)
+			return nil, fmt.Errorf("encode frame: %w", err)
 		}
 		line = out
 	}
-	if _, err := fmt.Fprintln(a.out, string(line)); err != nil {
-		return false, err
-	}
-	if frame["gone"] == true {
-		return true, nil
-	}
-	rev, _ := frame["rev"].(float64)
-	return false, c.Call(ctx, "ui.frame.ack", map[string]any{"subscription": subscription, "rev": int64(rev)}, nil)
+	_, err := fmt.Fprintln(a.out, string(line))
+	return frame, err
 }
 
 func screenWorkspace(ctx context.Context, c *rpc.Client, route, workspaceID string) (string, error) {
@@ -171,27 +174,8 @@ func screenWorkspace(ctx context.Context, c *rpc.Client, route, workspaceID stri
 		}
 		return cmp.Or(workspaceID, contract.WorkspaceFromEnv()), nil
 	}
-	return slotWorkspace(ctx, c, route, workspaceID)
+	return "", fmt.Errorf("unknown screen %q (see cm ui screens)", route)
 }
-
-func slotWorkspace(ctx context.Context, c *rpc.Client, slot, workspaceID string) (string, error) {
-	var sections []internalsdui.Section
-	if err := c.Call(ctx, "ui.sections", struct{}{}, &sections); err != nil {
-		return "", err
-	}
-	for _, s := range sections {
-		name, ok := strings.CutPrefix(slot, s.ID+".")
-		if !ok || (!slices.Contains(sectionSlots, name) && !slices.Contains(s.Slots, name)) {
-			continue
-		}
-		if s.Scope == internalsdui.ScopeApp {
-			return workspaceID, nil
-		}
-		return cmp.Or(workspaceID, contract.WorkspaceFromEnv()), nil
-	}
-	return "", fmt.Errorf("unknown screen %q (see cm ui screens)", slot)
-}
-
 func screenParams(pairs []string) (sdui.Params, error) {
 	if len(pairs) == 0 {
 		return nil, nil

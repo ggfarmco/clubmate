@@ -34,10 +34,16 @@ enum RootTab: Hashable {
 @Observable
 final class AppNavigation {
     @ObservationIgnored weak var model: CompanionModel?
+    @ObservationIgnored weak var screens: ClientHost? {
+        didSet { screens?.onNav = { [weak self] in self?.navigate($0) } }
+    }
+    @ObservationIgnored let factoryPages = FactoryPages()
     @ObservationIgnored let menu = MenuBoard()
     @ObservationIgnored private var stacks: TabStacks {
         didSet {
             guard stacks != oldValue else { return }
+            composerFocus.cancelResize()
+            factoryPages.trim(stacks)
             publish()
             if persists { stacks.save(to: defaults) }
         }
@@ -52,6 +58,7 @@ final class AppNavigation {
     var connectionSheet: ConnectionSheet?
     var reportSheet: ReportSheet?
     var usageSheet: UsageSheet?
+    var showsBeforeUpdate = false
     var captureSheet: CaptureSheetItem?
     var workspaces = LastWorkspaces() {
         didSet {
@@ -60,7 +67,6 @@ final class AppNavigation {
             follow()
         }
     }
-    var newTaskWorkspaces: [String: String] = [:]
     @ObservationIgnored private(set) var lastSession: String?
     @ObservationIgnored private var shownSession: String?
     var showingAddComputer = false
@@ -78,7 +84,12 @@ final class AppNavigation {
     private(set) var voiceDocks: [VoiceDockFrame] = []
     private(set) var searchRequests = 0
     var typing = false
-    var layout: CompanionLayout = .compact
+    let composerFocus = ComposerFocus()
+    var layout: CompanionLayout = .compact {
+        willSet {
+            if (layout == .compact) != (newValue == .compact) { composerFocus.beforeResize() }
+        }
+    }
     var room: ColumnStep.Room = .beside {
         didSet {
             guard room != oldValue else { return }
@@ -99,10 +110,41 @@ final class AppNavigation {
 
     var voiceDock: CGRect? { voiceDocks.last?.frame }
 
+    private struct OpenIdea: Codable {
+        let owner: ScreenRef
+        let sheet: ScreenRef
+    }
+
+    private var openIdea: OpenIdea? {
+        didSet {
+            guard persists else { return }
+            defaults.set(openIdea.flatMap { try? JSONEncoder().encode($0) }, forKey: "factory.openIdea")
+        }
+    }
+
+    func idea(over owner: ScreenRef) -> ScreenRef? {
+        guard let openIdea, openIdea.owner == owner, openIdea.sheet.workspace == owner.workspace,
+              openIdea.sheet.route == "factory.idea" else { return nil }
+        return openIdea.sheet
+    }
+
+    func recordIdea(_ sheet: ScreenRef?, over owner: ScreenRef) {
+        if let sheet, sheet.route == "factory.idea" {
+            openIdea = OpenIdea(owner: owner, sheet: sheet)
+        } else if openIdea?.owner == owner {
+            openIdea = nil
+        }
+    }
+
     init(restore: Bool = AppNavigation.restores, fresh: Bool = AppNavigation.opensFresh, defaults: UserDefaults = .standard) {
         persists = restore
         self.defaults = defaults
         defaults.removeObject(forKey: "sidebarHidden")
+        if restore, !fresh, let data = defaults.data(forKey: "factory.openIdea") {
+            openIdea = try? JSONDecoder().decode(OpenIdea.self, from: data)
+        } else if restore && fresh {
+            defaults.removeObject(forKey: "factory.openIdea")
+        }
         stacks = restore && !fresh ? TabStacks.restore(from: defaults) : TabStacks()
         knownTabs = restore ? KnownTabs.restore(from: defaults) : KnownTabs()
         workspaces = restore ? LastWorkspaces.restore(from: defaults) : LastWorkspaces()
@@ -182,6 +224,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
+        if let route = path.last?.destination.place.route, route == ScreenRoute.card || route == "factory.gate" { return true }
         return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0 == answeringEntry || $0.destination.isGatePage || $0.destination.isAskDoc } == true
     }
 
@@ -233,6 +276,15 @@ final class AppNavigation {
         asksUnfold(nil)
     }
 
+    func turned(_ entry: StackEntry, tab: CompanionTab) -> ScreenPlace? {
+        stacks.workspace.flatMap { stacks.turned(entry, in: StackKey($0, tab: tab)) }
+    }
+
+    func turn(_ entry: StackEntry, to place: ScreenPlace, tab: CompanionTab) {
+        guard let workspace = stacks.workspace else { return }
+        stacks.turn(entry, to: place, in: StackKey(workspace, tab: tab))
+    }
+
     func asksUnfold(_ destination: Destination?) {
         guard case .session(let id)? = destination else { return unfolding = nil }
         unfolding = id
@@ -275,27 +327,32 @@ final class AppNavigation {
     func title(_ entry: StackEntry) -> String {
         let key = entry.workspace ?? workspaceKey
         switch entry.destination {
-        case .session(let id):
-            return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.session(id)?.displayTitle } ?? "Session"
+        case .session, .askDoc:
+            let place = entry.destination.place
+            if let key, let space = screens?.screens(key),
+               let title = space.title(ScreenRef(workspace: space.ref, route: place.route, params: place.params)) { return title }
+            return place.route == ScreenRoute.session ? "Session" : "Ask doc"
         case .run:
             return "Run"
         case .task(let number):
             return "#\(number)"
-        case .wikiPage(_, _, let title):
-            return title
-        case .doc(let path, _):
-            return URL(filePath: path).deletingPathExtension().lastPathComponent
-        case .askDoc(let session, let request):
-            return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.askPages[AskDocKey(session: session, request: request)]?.title } ?? "Ask doc"
+        case .screen(let route, let params):
+            if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
+            if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
+            return route == ScreenRoute.people ? "People" : sectionTitle(ScreenRoute.section(route), in: key)
         case .decide:
             return Self.decideTitle
         case .inbox:
             return "Inbox"
         case .section(let id, _):
-            return key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title } ?? id
+            return sectionTitle(id, in: key)
         case .macDetails(let computer):
             return model?.connection(computer)?.computer.name ?? "Mac"
         }
+    }
+
+    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String {
+        key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title } ?? id
     }
 
     var belowTitle: String { path.dropLast().last.map(title) ?? tab.title }
@@ -316,13 +373,13 @@ final class AppNavigation {
         if let destination = Destination.numbered(path) { return push(destination, from: origin, in: key) }
         let doc = Destination.doc(path: path, anchor: anchor)
         let wiki = WikiCommand.page(of: path)
-        let unknown = wiki.map { Destination.wikiPage(id: $0, path: "", title: URL(filePath: $0).deletingPathExtension().lastPathComponent) } ?? doc
-        guard connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
+        let unknown = wiki.map(Destination.wiki) ?? doc
+        guard connection.link.state == .online, connection.supports(WikiCommand.locate, in: key.workspace) else { return push(unknown, from: origin, in: key) }
         Task {
             let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(wiki.map { ["page": .string($0)] } ?? ["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
             guard workspaceKey == shown else { return }
-            if let page, let id = page.id, let file = page.path {
-                push(.wikiPage(id: id, path: file, title: page.title ?? URL(filePath: file).deletingPathExtension().lastPathComponent), from: origin, in: key)
+            if let page, let id = page.id {
+                push(.wiki(id), from: origin, in: key)
             } else {
                 push(page == nil ? unknown : doc, from: origin, in: key)
             }
@@ -339,11 +396,10 @@ final class AppNavigation {
         searchRequests += 1
     }
 
-    func notified(computer: String, workspace: String?, session: String?, target: NotifyOpen? = nil, active: Bool) {
+    func notified(_ tap: NoticeTap, active: Bool) {
         linked?("a notification")
-        let workspace = workspace.flatMap { $0.isEmpty ? nil : $0 }
-        let destination = target != nil || session != nil ? Destination.of(entry: session ?? "", target: target) : .inbox
-        guard active || target != nil, let current = workspaceKey, model?.connection(computer) != nil else {
+        let (computer, workspace, destination) = (tap.computer, tap.workspace, tap.destination)
+        guard active || tap.stacks, let current = workspaceKey, model?.connection(computer) != nil else {
             jump(computer: computer, workspace: workspace, tab: .agents, to: destination, from: Origin(tab: .agents, title: CompanionTab.agents.title, kind: .notification))
             return
         }
@@ -515,13 +571,17 @@ final class AppNavigation {
             reach(.inbox)
         case .section where workspaceKey != key:
             switchWorkspace(computer: key.computer, workspace: key.workspace)
-            switchTab(.agents)
-            setPath([StackEntry(destination)], tab: .agents)
+            reset(.agents, destination)
         case .section:
             push(destination, from: origin())
         default:
+            guard !isTop(destination) else { return }
             push(destination, from: origin(), in: key)
         }
+    }
+
+    private func navigate(_ ref: ScreenRef) {
+        follow(Destination(ref), in: WorkspaceKey(computer: ref.workspace.computer, workspace: ref.workspace.workspace))
     }
 
     func columnState(_ tab: CompanionTab) -> ColumnStep {
@@ -580,11 +640,11 @@ final class AppNavigation {
 
     var askColumn: Bool {
         guard let askAside, askColumnFits, path(.agents).last?.destination == askAside.doc, let key = workspaceKey else { return false }
-        return model?.agents(computer: key.computer, workspace: key.workspace, settled: false)?.asideOpen(askAside.aside) == true
+        return screens?.screens(key)?.sessionIDs.contains(askAside.aside) == true
     }
 
     var canChat: Bool {
-        guard UIDevice.current.userInterfaceIdiom == .pad, tab == .wiki, case .wikiPage = path.last?.destination else { return false }
+        guard UIDevice.current.userInterfaceIdiom == .pad, tab == .wiki, path.last?.destination.wikiPage != nil else { return false }
         return true
     }
 
@@ -606,8 +666,8 @@ final class AppNavigation {
     var canRead: Bool {
         guard layout != .compact, let top = path.last else { return false }
         switch top.destination {
-        case .wikiPage, .doc, .session: return true
-        default: return false
+        case .session: return true
+        default: return top.destination.reads
         }
     }
 
@@ -638,13 +698,6 @@ final class AppNavigation {
         pop()
     }
 
-    func prune() {
-        guard let model else { return }
-        var next = stacks
-        next.drop(where: model.gone)
-        if next != stacks { stacks = next }
-    }
-
     func follow(_ model: CompanionModel) {
         if let pending, let connection = model.connection(pending.computer),
            let workspace = pending.workspace.flatMap({ id in connection.workspaces.first { $0.id == id } }) ?? workspace(for: connection) {
@@ -666,7 +719,6 @@ final class AppNavigation {
         if stacks.workspace != WorkspaceKey(computer: computer, workspace: workspace) {
             closeDeck(stacks.tab)
             stacks.select(computer: computer, workspace: workspace)
-            prune()
         }
         guard let pending, pending.computer == computer, pending.workspace == nil || pending.workspace == workspace else { return }
         self.pending = nil
@@ -675,7 +727,8 @@ final class AppNavigation {
 
     private func reset(_ tab: CompanionTab, _ destination: Destination?, from origin: Origin? = nil) {
         switchTab(tab)
-        setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: tab)
+        // A guest can have no such tab: the page opens in the one that shows.
+        setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: listTab)
         asksUnfold(destination)
     }
 
@@ -695,9 +748,9 @@ final class AppNavigation {
         case .agents where GraphRun.isRun(detail):
             .run(detail)
         case .backlog:
-            Int(detail).map(Destination.task) ?? .section(id: detail, item: nil)
+            Int(detail).map(Destination.task) ?? .screen(route: ScreenRoute.backlogNew, params: [:])
         default:
-            .section(id: detail, item: nil)
+            Destination.section(id: detail, item: nil).moved
         }
     }
 
@@ -706,6 +759,7 @@ final class AppNavigation {
         case .session(let id), .run(let id): id
         case .task(let id): String(id)
         case .section(let id, _): id
+        case .screen(let route, _): ScreenRoute.section(route)
         default: nil
         }
     }
@@ -771,62 +825,136 @@ final class PairingFlow {
     enum Phase: Equatable {
         case idle
         case pairing(String)
-        case failed(String)
+        case failed(InvitationFailure)
     }
 
-    enum Source {
-        case link
-        case paste
-        case scan
-    }
+    private(set) var phase: Phase = .idle
+    private(set) var review: PairingReview?
+    /// What the invitation of a person gives.
+    private(set) var offer: JoinOffer?
+    /// The request that the sheet shows.
+    private(set) var waiting: JoinWait.ID?
+    private(set) var paired: Computer?
+    /// A computer that the user picked in the list of damaged pairings. An invitation alone never picks one.
+    var recovering: String?
+    @ObservationIgnored private var work: Task<Void, Never>?
 
-    var phase: Phase = .idle
-    var review: PairingReview?
-    var paired: Computer?
-
-    var failureMessage: String? {
-        if case .failed(let message) = phase { return message }
+    var trouble: InvitationFailure? {
+        if case .failed(let trouble) = phase { return trouble }
         return nil
     }
 
-    func received(_ text: String, from source: Source, model: CompanionModel, navigation: AppNavigation) {
-        let link: PairingLink
+    var isWorking: Bool {
+        if case .pairing = phase { return true }
+        return false
+    }
+
+    func received(_ text: String, model: CompanionModel, navigation: AppNavigation) {
+        // The answer of the pairing that runs now decides about the next one.
+        guard !isWorking else { return }
+        navigation.showingAddComputer = !Self.autoConfirm
+        (review, offer, waiting) = (nil, nil, nil)
         do {
-            link = try PairingLink.parse(text, policy: model.policy)
+            let link = try PairingLink.parse(text, policy: model.policy)
+            guard link.kind == .own else { return look(link, model: model) }
+            review = PairingReview(link: link, existing: model.store.computers)
+            phase = .idle
         } catch {
-            phase = .failed(error.message)
+            phase = .failed(InvitationFailure(error, device: ClientHost.device))
             return
         }
-        let review = PairingReview(link: link, existing: model.computers)
-        if Self.autoConfirm || !review.needsConfirmation(scanned: source == .scan) {
-            pair(link, model: model, navigation: navigation)
-            return
-        }
-        self.review = review
+        if Self.autoConfirm { connect(model: model, navigation: navigation) }
     }
 
-    func confirm(model: CompanionModel, navigation: AppNavigation) {
-        guard let review else { return }
-        self.review = nil
-        pair(review.link, model: model, navigation: navigation)
-    }
-
-    func pair(_ link: PairingLink, model: CompanionModel, navigation: AppNavigation) {
+    /// Asks the computer what the invitation gives. It spends nothing. The same link again shows the request that waits.
+    private func look(_ link: PairingLink, model: CompanionModel) {
+        if let wait = model.joining.wait(for: link) { return show(wait) }
         phase = .pairing(link.computerName)
-        Task {
+        ask(link, from: nil, model: model) { [recovering] in
+            self.offer = try await model.joining.look(link, recovering: recovering == link.computerID)
+        }
+    }
+
+    func join(_ offer: JoinOffer, model: CompanionModel) {
+        guard !isWorking else { return }
+        phase = .pairing(offer.computer)
+        ask(offer.link, from: offer.from, model: model) { [recovering] in
+            let id = try await model.join(offer, recovering: recovering == offer.link.computerID)
+            // The answer can be here already: then the page of the wait has nothing to show.
+            (self.offer, self.waiting) = (nil, id)
+        }
+    }
+
+    private func ask(_ link: PairingLink, from: String?, model: CompanionModel, _ step: @escaping @MainActor () async throws -> Void) {
+        work = Task {
             do {
-                let computer = try await model.pair(link)
+                try await step()
                 phase = .idle
-                paired = computer
-                navigation.openPaired(computer.id)
+            } catch is CancellationError {
+                phase = .idle
             } catch {
-                phase = .failed((error as? RemoteError)?.message ?? error.localizedDescription)
+                guard !Task.isCancelled else { return phase = .idle }
+                offer = nil
+                again = link
+                phase = .failed(InvitationFailure(error, computer: link.computerName, device: ClientHost.device, isDamaged: model.store.damagedIDs.contains(link.computerID), from: from ?? InvitationFailure.someone))
             }
         }
     }
 
-    func dismissFailure() {
-        if case .failed = phase { phase = .idle }
+    /// The link that can go once more after a failure.
+    @ObservationIgnored private var again: PairingLink?
+
+    var canRetry: Bool { trouble?.next == .again && again != nil && review == nil }
+
+    func retry(model: CompanionModel) {
+        if let again { look(again, model: model) }
+    }
+
+    func show(_ wait: JoinWait) {
+        guard !isWorking else { return }
+        (phase, review, offer, waiting) = (.idle, nil, nil, wait.id)
+    }
+
+    func open(_ wait: JoinWait, navigation: AppNavigation) {
+        show(wait)
+        navigation.showingAddComputer = true
+    }
+
+    /// The user is on the page of this request, and it is over.
+    func joined(_ computer: String, navigation: AppNavigation) {
+        closed()
+        navigation.openPaired(computer)
+    }
+
+    func connect(model: CompanionModel, navigation: AppNavigation) {
+        guard let link = review?.link, !isWorking else { return }
+        phase = .pairing(link.computerName)
+        work = Task {
+            do {
+                let computer = try await model.pair(link, recovering: recovering)
+                paired = computer
+                phase = .idle
+                closed()
+                navigation.openPaired(computer.id)
+            } catch is CancellationError {
+                // Stopped before the computer got it, or forgotten.
+                phase = .idle
+            } catch {
+                let trouble = InvitationFailure(error, computer: link.computerName, device: ClientHost.device, isDamaged: model.store.damagedIDs.contains(link.computerID))
+                if trouble.next != .again { review = nil }
+                phase = .failed(trouble)
+                navigation.showingAddComputer = true
+            }
+        }
+    }
+
+    /// Ends the wait. When the computer has the invitation already, only its answer tells the end.
+    func cancel() { work?.cancel() }
+
+    func closed() {
+        guard !isWorking else { return }
+        (phase, review, recovering, work) = (.idle, nil, nil, nil)
+        (offer, waiting, again) = (nil, nil, nil)
     }
 
     private static var autoConfirm: Bool {

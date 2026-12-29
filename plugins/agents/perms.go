@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/agentsapi"
@@ -94,7 +95,7 @@ func (s *session) closePermission(id string, out acp.PermissionOutcome) {
 	}
 }
 
-func (s *session) answer(id, option, device string) error {
+func (s *session) answer(ctx context.Context, id, option, device string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	perm, ok := s.perms[id]
@@ -106,6 +107,9 @@ func (s *session) answer(id, option, device string) error {
 		return errUnknownOption
 	}
 	if perm.secret != nil {
+		if !ownerAnswers(pluginsdk.SubjectFrom(ctx)) {
+			return errSecretOwner
+		}
 		s.answerSecretLocked(perm, option, device)
 	}
 	delete(s.perms, id)
@@ -129,6 +133,10 @@ func callSummary(en *entry) (kind, text string) {
 	_ = json.Unmarshal(en.ToolCall, &call)
 	if command, ok := call.RawInput["command"].(string); ok && strings.TrimSpace(command) != "" {
 		return call.Kind, command
+	}
+	// Inbox adds the verb to execute summaries. A raw command above is literal.
+	if call.Kind == "execute" {
+		return call.Kind, strings.TrimPrefix(call.Title, "Run ")
 	}
 	return call.Kind, call.Title
 }

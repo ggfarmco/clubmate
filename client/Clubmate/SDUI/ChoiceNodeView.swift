@@ -19,6 +19,7 @@ struct ChoiceNodeView: View {
         text.replacing(#/\R+/#, with: " ")
     }
 
+    @Environment(\.openCursor) private var cursor
     @State private var picked: [String] = []
     @State private var otherOn = false
     @State private var otherText = ""
@@ -90,6 +91,7 @@ struct ChoiceNodeView: View {
                 foldedAnswer(other)
             } else if node.bool("pinned") == true {
                 PinnedStrip(node: node, options: options, picked: picked) { pick($0) }
+                    .disabled(node.bool("disabled") == true)
             } else if folded, let change { changeRow(change) } else if folded { foldedRow } else if paged { page } else { unfolded }
         }
         .id(node.id)
@@ -100,6 +102,18 @@ struct ChoiceNodeView: View {
         }
         .onChange(of: current, initial: true) { _, now in
             if now, paged { form?.openChoice = node.id }
+        }
+        .onChange(of: cursor?.field) { _, field in
+            guard let field, field == node.id else { return }
+            form?.openChoice = field
+            scroll?.scrollTo(field)
+            transcriptReveal?.show(field)
+        }
+        .onChange(of: cursor?.stroke) {
+            guard let cursor, cursor.field == node.id else { return }
+            if cursor.key == "o", other != nil { toggleOther(); return }
+            let index = Int(cursor.key).map { $0 - 1 } ?? cursor.option
+            if options.indices.contains(index) { pick(options[index].value) }
         }
         .onChange(of: options, initial: true) { restore() }
         .onChange(of: otherText) { _, text in
@@ -272,6 +286,7 @@ struct ChoiceNodeView: View {
     @ViewBuilder private var rows: some View {
         ForEach(options) { option in
             ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil, copyText: option.more ? nil : [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")) { pick(option.value) }
+                .disabled(node.bool("disabled") == true)
         }
         if let other, ownField {
             otherField(other)
@@ -385,6 +400,7 @@ struct ChoiceNodeView: View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: theme.control, alignment: .leading)
             .fieldChrome(focused: otherFocused)
             .padding(.top, theme.spacing.xs)
+            .testNode(other.id, role: otherFocused ? "editing" : "field", label: otherText)
             .id(other.id)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
                 guard otherFocused, new > old else { return }
@@ -479,11 +495,19 @@ struct ChoiceNodeView: View {
         guard let form, let id = node.id else { return }
         form.touch(id)
         if let other { form.touch(other.id) }
-        if !serverOpens { form.openChoice = id }
+        if !serverOpens {
+            if cursor?.field != id { cursor?.move(id) }
+            form.openChoice = id
+        }
         form.edited()
     }
 
     private func pick(_ option: String) {
+        guard node.bool("disabled") != true else { return }
+        if let cursor {
+            cursor.move(node.id)
+            cursor.option = options.firstIndex { $0.value == option } ?? 0
+        }
         keysRefocus?.take()
         if let id = node.id, options.contains(where: { $0.more && $0.value == option }) {
             dispatch(node, .submit(.object((form?.values ?? [:]).merging([id: .string(option)]) { $1 })))
@@ -499,7 +523,10 @@ struct ChoiceNodeView: View {
         }
         commit()
         if let form {
-            if radio, accordion, !picksAtOnce, !serverOpens, let id = node.id, let next = form.question(after: id) { form.openChoice = next }
+            if radio, accordion, !picksAtOnce, !serverOpens, let id = node.id, let next = form.question(after: id) {
+                cursor?.move(next)
+                form.openChoice = next
+            }
             if picksAtOnce { dispatch(node, .submit(.object(form.values))) }
         } else {
             dispatch(node, .submit(value ?? .null))
@@ -532,6 +559,7 @@ struct ChoiceNodeView: View {
     }
 
     private func open() {
+        cursor?.move(node.id)
         keysRefocus?.take()
         if serverOpens, let id = node.id, let action = node.string("openAction") {
             dispatch(node, .named(action, .string(id)))
@@ -937,5 +965,128 @@ private struct PinnedChip: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(label)
+    }
+}
+
+/// All choices come from the same cached New screen as the first message.
+struct NewSessionOptions: View {
+    let node: SDUINode
+    @Binding var choices: [String: String]
+
+    private typealias Row = [String: JSONValue]
+
+    private func rows(_ value: JSONValue?) -> [Row] {
+        value?.arrayValue?.compactMap(\.objectValue) ?? []
+    }
+
+    private var root: String { choices["root"] ?? node.string("root") ?? "" }
+    private var agent: String { choices["agent"] ?? node.string("agent") ?? "" }
+    private var places: Row { node.props["places"]?.objectValue ?? [:] }
+    private var worktrees: [Row] { rows(places["worktrees"]) }
+    private var repo: String {
+        worktrees.first { $0["path"]?.stringValue == root }?["repo"]?.stringValue ?? root
+    }
+    private var agents: [Row] { rows(node.props["agents"]?.objectValue?[repo]) }
+
+    @State private var choosing = false
+    @State private var query = ""
+    @Environment(\.theme) private var theme
+    @FocusState private var searching: Bool
+
+    private func select(_ path: String, branch: String? = nil) {
+        choices = ["root": path, "agent": agent]
+        choices["branch"] = branch
+        choosing = false
+    }
+
+    private func matches(_ text: String) -> Bool {
+        query.isEmpty || text.localizedCaseInsensitiveContains(query)
+    }
+
+    private var picker: some View {
+        let branches = rows(places["branches"]).filter { $0["repo"]?.stringValue == repo }
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canCreate = !name.isEmpty && rows(places["repos"]).contains { $0["repo"]?.stringValue == repo }
+        return VStack(alignment: .leading, spacing: theme.gutter) {
+            TextField("New session in… worktree or branch", text: $query)
+                .focused($searching)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: theme.gutter) {
+                    ForEach(node.props["folders"]?.arrayValue?.compactMap(\.stringValue) ?? [], id: \.self) { path in
+                        if matches(path) { Button(path) { select(path) } }
+                    }
+                    ForEach(worktrees.indices, id: \.self) { index in
+                        let row = worktrees[index]
+                        if let path = row["path"]?.stringValue {
+                            let label = row["label"]?.stringValue ?? path
+                            if matches(label) || matches(path) {
+                                Button([label, row["word"]?.stringValue, row["reason"]?.stringValue].compactMap { $0 }.joined(separator: " · ")) { select(path) }
+                                    .disabled(row["missing"]?.boolValue == true)
+                                    .help(path)
+                            }
+                        }
+                    }
+                    ForEach(branches.indices, id: \.self) { index in
+                        if let branch = branches[index]["name"]?.stringValue, matches(branch) {
+                            Button(branch) { select(repo, branch: branch) }
+                        }
+                    }
+                    if canCreate && !branches.contains(where: { $0["name"]?.stringValue == name }) {
+                        Button("New branch… " + name) { select(repo, branch: name) }
+                            .keyboardShortcut(.return, modifiers: .command)
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            .frame(maxHeight: 280)
+        }
+        .padding(theme.gutter)
+        .frame(width: 420)
+        .onAppear {
+            query = ""
+            searching = true
+        }
+    }
+
+    var body: some View {
+        HStack {
+            Button {
+                choosing = true
+            } label: {
+                Text(choices["branch"] ?? (root as NSString).lastPathComponent).lineLimit(1)
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(.borderless)
+            .popover(isPresented: $choosing) { picker }
+            Menu(agent) {
+                ForEach(agents.indices, id: \.self) { index in
+                    let row = agents[index]
+                    if let id = row["agent"]?.stringValue {
+                        let reason = row["blocked"]?.stringValue
+                        Button([row["label"]?.stringValue ?? id, reason].compactMap { $0 }.joined(separator: " · ")) {
+                            choices = choices.filter { ["root", "branch"].contains($0.key) }
+                            choices["agent"] = id
+                        }.disabled(reason != nil)
+                    }
+                }
+            }
+            if let current = agents.first(where: { $0["agent"]?.stringValue == agent }) {
+                ForEach(["model", "mode", "effort"], id: \.self) { key in
+                    let values = rows(current[key + "s"])
+                    if !values.isEmpty {
+                        Menu(choices[key] ?? key.capitalized) {
+                            Button("Default") { choices[key] = nil }
+                            ForEach(values.indices, id: \.self) { index in
+                                if let value = values[index]["value"]?.stringValue {
+                                    Button(values[index]["label"]?.stringValue ?? value) { choices[key] = value }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
     }
 }

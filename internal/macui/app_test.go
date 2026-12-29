@@ -253,8 +253,9 @@ type pointerResult struct {
 
 func (in *instance) focusPlugin(plugin, slot string) {
 	in.t.Helper()
-	in.cm("command", "run", "ui.focus", "section="+plugin, "slot="+slot)
-	in.eventually("plugin "+plugin+" is shown", func() bool { return in.snapshot().main().has(slot) || in.snapshot().main().hasPrefix(plugin) })
+	in.eventually("the dock has "+plugin, func() bool { return in.snapshot().main().has("dock#" + plugin) })
+	in.pointer("click", "dock#"+plugin)
+	in.eventually("plugin "+plugin+" is shown", func() bool { return in.snapshot().main().has("screen:" + slot) })
 }
 
 func (in *instance) snapshot() snapshot {
@@ -323,10 +324,6 @@ func (w *window) node(id string) *element {
 
 func (w *window) has(id string) bool { return w.node(id) != nil }
 
-func (w *window) hasPrefix(prefix string) bool {
-	return w.find(func(e element) bool { return strings.HasPrefix(e.ID, prefix) }) != nil
-}
-
 type sduiNode struct {
 	ID       string         `json:"id"`
 	Type     string         `json:"type"`
@@ -336,16 +333,31 @@ type sduiNode struct {
 
 func (in *instance) sdui(id string) *sduiNode {
 	in.t.Helper()
-	var slots []struct {
-		Tree sduiNode `json:"tree"`
-	}
-	in.json(&slots, "ui", "dump", "--workspace", in.workspace)
-	for _, s := range slots {
-		if n := s.Tree.find(id); n != nil {
+	for _, tree := range in.trees() {
+		if n := tree.find(id); n != nil {
 			return n
 		}
 	}
 	return nil
+}
+
+// trees gives the live screens that the app shows first: a slot can hold an older tree with the same ids.
+func (in *instance) trees() []sduiNode {
+	in.t.Helper()
+	var live, slots []sduiNode
+	var dump []struct {
+		Owner string   `json:"owner"`
+		Tree  sduiNode `json:"tree"`
+	}
+	in.json(&dump, "ui", "dump", "--workspace", in.workspace)
+	for _, d := range dump {
+		if d.Owner == "" {
+			live = append(live, d.Tree)
+		} else {
+			slots = append(slots, d.Tree)
+		}
+	}
+	return append(live, slots...)
 }
 
 func (n *sduiNode) find(id string) *sduiNode {
@@ -409,13 +421,29 @@ func (in *instance) added(before []session) session {
 	return added
 }
 
+// A pointer over the list can hold a change in row order until the user accepts it.
+func (in *instance) updatedSessions() *window {
+	in.t.Helper()
+	w := in.snapshot().main()
+	if w.has("sessions.hold") {
+		in.pointer("click", "sessions.hold")
+		return in.snapshot().main()
+	}
+	return w
+}
+
 func (in *instance) show(id string) bool {
 	in.t.Helper()
 	shown := func() bool {
 		w := in.snapshot().main()
-		return w.screen() == "agents:session/"+id || w.has(id+"/composer/0")
+		return w.screen() == "agents:session/"+id || w.has(id+"/composer")
 	}
-	in.eventually("the session has a row", func() bool { return shown() || in.snapshot().main().has("sessions#"+id) })
+	in.eventually("the session has a row", func() bool {
+		if shown() {
+			return true
+		}
+		return in.updatedSessions().has("sessions#" + id)
+	})
 	if shown() {
 		return false
 	}
@@ -427,8 +455,8 @@ func (in *instance) show(id string) bool {
 func (in *instance) focusIn(id string) {
 	in.t.Helper()
 	if in.show(id) {
-		in.eventually("the prompt is drawn", func() bool { return in.snapshot().main().has(id + "/composer/0") })
-		in.pointer("click", id+"/composer/0")
+		in.eventually("the prompt is drawn", func() bool { return in.snapshot().main().has(id + "/composer") })
+		in.pointer("click", id+"/composer")
 	}
 	var last *window
 	in.eventually("the caret is in "+id+"'s prompt", func() bool {
@@ -437,7 +465,7 @@ func (in *instance) focusIn(id string) {
 	})
 }
 
-var composerID = regexp.MustCompile(`^(agt_[0-9a-f]+)/composer/\d+$`)
+var composerID = regexp.MustCompile(`^(agt_[0-9a-f]+)/composer$`)
 
 func focusedSession(w *window) string {
 	if w == nil {

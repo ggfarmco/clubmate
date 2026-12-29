@@ -194,9 +194,7 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 		return false
 	})
 	ui := s.askUIView()
-	if ui.Draft != nil {
-		v.AskDraft = ui.Draft
-	}
+
 	if ui.Notice != nil && now.Sub(ui.At) < askNoticeShown {
 		v.AskNotice = ui.Notice
 	}

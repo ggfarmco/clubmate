@@ -47,7 +47,6 @@ type waitSpot struct {
 	State   string
 	Step    string
 	Role    string
-	Mac     string
 	Asks    string
 	Off     bool
 	Draft   bool
@@ -355,10 +354,6 @@ func (s waitSpot) at(brief bool) string {
 		return "board is off"
 	case s.Draft:
 		return "draft"
-	case s.Mac != "" && brief:
-		return "on another Mac"
-	case s.Mac != "":
-		return "runs on " + s.Mac
 	case s.State == stateWaitsForCard && len(s.After) == 1:
 		return fmt.Sprintf("%s#%d", leadWaitsFor, s.After[0])
 	case s.State == stateWaitsForCard && len(s.After) > 1:
@@ -384,7 +379,7 @@ func spotOrder(list []waitSpot) []waitSpot {
 	return out
 }
 
-func waitTile(list []waitSpot, approved bool, parts int, masked bool) string {
+func waitTile(list []waitSpot, approved bool, parts int) string {
 	lead, tail := leadWaitsCard, ""
 	if approved {
 		lead = leadApproved
@@ -394,9 +389,6 @@ func waitTile(list []waitSpot, approved bool, parts int, masked bool) string {
 		tail = keySeparator + "1 part goes on"
 	case parts > 1:
 		tail = fmt.Sprintf("%s%d parts go on", keySeparator, parts)
-	}
-	if masked {
-		return lead + hiddenCards(len(list)) + tail
 	}
 	list = spotOrder(list)
 	switch {
@@ -414,13 +406,6 @@ func waitTile(list []waitSpot, approved bool, parts int, masked bool) string {
 		return full
 	}
 	return fmt.Sprintf("%s#%d%s%s%s", lead, list[0].No, keySeparator, list[0].at(true), tail)
-}
-
-func hiddenCards(n int) string {
-	if n == 1 {
-		return anotherCard
-	}
-	return fmt.Sprintf("%d cards", n)
 }
 
 func waitNames(list []CardWait) string {

@@ -158,7 +158,7 @@ func TestOnlyTheUserReturnsACardPastTheCap(t *testing.T) {
 	assert.Equal(t, 4, c.Loops["architect>analyst"])
 
 	c, r := atCap()
-	_, err := a.settle(t.Context(), testWS, c.ID, func(Card) (Request, error) { return r, nil }, func(Request) Verdict {
+	_, err := a.settle(t.Context(), testWS, c.ID, "", func(Card) (Request, error) { return r, nil }, func(Request) Verdict {
 		return Verdict{Kind: verdictSendBack, To: "analyst", Notes: "Again", By: "model:fable", ByFallback: true}
 	})
 	require.NoError(t, err)

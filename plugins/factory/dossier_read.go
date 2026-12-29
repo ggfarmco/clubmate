@@ -37,17 +37,15 @@ type cardFate struct {
 }
 
 func (a *app) dossierOf(ws, card string) dossier.Dossier {
-	if a.guest != nil {
-		return a.guest.dossiers[card]
-	}
 	return a.dossiers.Of(ws, card)
 }
 
 func (a *app) versionPath(ws, card string, v dossier.Version) string {
-	if a.guest != nil {
-		return v.Tree
+	path := a.dossiers.Path(ws, card, v)
+	if !a.seesWork() {
+		return paperName(path)
 	}
-	return a.dossiers.Path(ws, card, v)
+	return path
 }
 
 func (a *app) dossierReply(ws string, c Card) cardDossier {
@@ -63,7 +61,7 @@ func (a *app) dossierReply(ws string, c Card) cardDossier {
 				came = &cardFate{Kind: f.Kind, By: f.By, At: f.At}
 			}
 			row.Versions = append(row.Versions, cardVersion{
-				ID: v.ID, Title: v.Title, Step: v.Step, By: v.By, At: v.At, Named: v.Named, Path: a.dossiers.Path(ws, c.ID, v), NoCopy: v.NoCopy, Fate: came,
+				ID: v.ID, Title: v.Title, Step: v.Step, By: v.By, At: v.At, Named: v.Named, Path: a.versionPath(ws, c.ID, v), NoCopy: v.NoCopy, Fate: came,
 			})
 		}
 		out.Documents = append(out.Documents, row)

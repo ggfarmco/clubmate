@@ -1,0 +1,72 @@
+{
+  "type": "keys",
+  "id": "doc:fc_da59e91f40486ae6:fs_2044725b2aede072:ask-1/keys",
+  "props": {
+    "action": "key",
+    "entries": [
+      {
+        "keys": [
+          "cmd+[",
+          "opt+q"
+        ],
+        "label": "back to the card"
+      }
+    ],
+    "hints": "⌘[/⌥Q back to the card",
+    "keys": [],
+    "quiet": true
+  },
+  "children": [
+    {
+      "type": "stack",
+      "id": "doc:fc_da59e91f40486ae6:fs_2044725b2aede072:ask-1/keys/stack#0",
+      "props": {
+        "direction": "vertical"
+      },
+      "children": [
+        {
+          "type": "header",
+          "id": "doc:fc_da59e91f40486ae6:fs_2044725b2aede072:ask-1/keys/stack#0/header#0",
+          "props": {
+            "back": {
+              "id": "doc:fc_da59e91f40486ae6:fs_2044725b2aede072:ask-1/back",
+              "label": "#1 Shop",
+              "action": "back",
+              "shortcut": "cmd+[",
+              "altShortcut": "opt+q"
+            },
+            "title": ""
+          }
+        },
+        {
+          "type": "document",
+          "id": "doc:fc_da59e91f40486ae6:fs_2044725b2aede072:ask-1",
+          "on": {
+            "change": {
+              "action": "ask",
+              "do": "event"
+            },
+            "submit": {
+              "action": "comment",
+              "do": "event",
+              "offline": "queue"
+            },
+            "tap": {
+              "action": "note",
+              "do": "event",
+              "offline": "queue"
+            }
+          },
+          "props": {
+            "action": "ask",
+            "ask": "{\"questions\":[]}",
+            "html": "<p>x</p>",
+            "kind": "ask",
+            "path": "/tmp/x.html",
+            "size": "fill"
+          }
+        }
+      ]
+    }
+  ]
+}

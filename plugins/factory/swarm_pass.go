@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
@@ -51,10 +52,6 @@ func (a *app) swarmPass(ctx context.Context, ws string) error {
 	var errs []error
 	for _, c := range a.store.cards(ws, "") {
 		if c.Split == nil {
-			continue
-		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
 			continue
 		}
 		if err := a.passParts(ctx, ws, c); err != nil {
@@ -407,6 +404,7 @@ func (a *app) tellParent(ctx context.Context, ws string, part Card, by Address, 
 	if !ok {
 		return
 	}
+	ctx = pluginsdk.AsPlugin(ctx, "a part of the card tells the card")
 	if _, err := a.record(ctx, ws, parent, []Entry{{Kind: entryMark, By: cmp.Or(by, userLocal), Step: parent.Step, Text: cardNo(part) + " " + text}}); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: tell card #%d about its part %d: %v\n", part.Number, part.part(), err)
 	}

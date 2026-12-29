@@ -1,7 +1,8 @@
+//go:build darwin
+
 package fswatch
 
 import (
-	"strings"
 	"sync"
 	"time"
 
@@ -9,42 +10,10 @@ import (
 )
 
 const (
-	OverflowOver = 1000
-
 	latency = 200 * time.Millisecond
-	gitDir  = "/.git/"
-	lossy   = fsevents.MustScanSubDirs | fsevents.KernelDropped | fsevents.UserDropped
+
+	lossy = fsevents.MustScanSubDirs | fsevents.KernelDropped | fsevents.UserDropped
 )
-
-func Keep(path string) bool {
-	_, rest, found := strings.Cut(path, gitDir)
-	return !found || keepGit(rest)
-}
-
-func keepGit(rest string) bool {
-	if rest == "HEAD" || rest == "index" || rest == "packed-refs" || reviewDB(rest) ||
-		strings.HasPrefix(rest, "refs/heads/") || strings.HasPrefix(rest, "refs/remotes/") {
-		return true
-	}
-	linked, ok := strings.CutPrefix(rest, "worktrees/")
-	name, file, hasFile := strings.Cut(linked, "/")
-	return ok && hasFile && name != "" && (file == "HEAD" || file == "index" || reviewDB(file))
-}
-
-func reviewDB(file string) bool {
-	return file == "review.db" || file == "review.db-wal"
-}
-
-func keeper(gitRoots []string) func(string) bool {
-	return func(path string) bool {
-		for _, root := range gitRoots {
-			if rest, ok := strings.CutPrefix(path, root+"/"); ok {
-				return keepGit(rest)
-			}
-		}
-		return Keep(path)
-	}
-}
 
 func Watch(roots, gitRoots []string, overflowOver int, fn func(paths []string, overflow bool)) (func(), error) {
 	es := &fsevents.EventStream{
@@ -95,22 +64,6 @@ func Watch(roots, gitRoots []string, overflowOver int, fn func(paths []string, o
 	}), nil
 }
 
-type pending struct {
-	keep         func(string) bool
-	overflowOver int
-	seen         map[string]struct{}
-	paths        []string
-	overflow     bool
-}
-
-func newPending(keep func(string) bool, overflowOver int) *pending {
-	return &pending{keep: keep, overflowOver: overflowOver, seen: map[string]struct{}{}}
-}
-
-func (p *pending) empty() bool {
-	return !p.overflow && len(p.paths) == 0
-}
-
 func (p *pending) add(batch []fsevents.Event) {
 	for _, ev := range batch {
 		if p.overflow {
@@ -120,28 +73,6 @@ func (p *pending) add(batch []fsevents.Event) {
 			p.setOverflow()
 			return
 		}
-		if _, ok := p.seen[ev.Path]; ok || !p.keep(ev.Path) {
-			continue
-		}
-		p.seen[ev.Path] = struct{}{}
-		p.paths = append(p.paths, ev.Path)
-		if len(p.paths) > p.overflowOver {
-			p.setOverflow()
-		}
+		p.record(ev.Path)
 	}
-}
-
-func (p *pending) setOverflow() {
-	p.overflow = true
-	p.paths = nil
-	p.seen = nil
-}
-
-func (p *pending) emit(fn func(paths []string, overflow bool)) {
-	if p.overflow {
-		fn(nil, true)
-	} else if len(p.paths) > 0 {
-		fn(p.paths, false)
-	}
-	*p = *newPending(p.keep, p.overflowOver)
 }

@@ -93,7 +93,7 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 
 func (a *app) closeAgentSession(p *agentProc, agentID string) {
 	if p.caps.SessionCapabilities.Close != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("close an agent session"), callTimeout)
 		_ = p.conn.Call(ctx, acp.MethodSessionClose, acp.SessionRequest{SessionID: agentID}, nil)
 		cancel()
 	}

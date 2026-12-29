@@ -122,7 +122,10 @@ func (a *app) waitFormNode(ws, id string, b Board, c Card, f pageForm, mac bool)
 			add = sdui.WithFill(sdui.WithVariant(add, sdui.VariantSecondary))
 		}
 		rows := append(title(labelWaits), sdui.Choice(id+waitsSuffix, p), add)
-		return sdui.WithAction(sdui.Form(id+"/form", append(rows, foot(send("save", "Save")))...), actionWaitSave)
+		seen := waitsRevision(c)
+		save := withSeen(send("save", "Save"), actionWaitSave, seen)
+		form := sdui.WithAction(sdui.Form(id+"/form", append(rows, foot(save))...), actionWaitSave)
+		return withSeen(form, actionWaitSave, seen)
 	}
 	on, picked := a.store.card(ws, f.At)
 	if !picked {
@@ -252,10 +255,14 @@ func (a *app) waitAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 func (a *app) saveWaits(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, f pageForm, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	args := cardWaitArgs{Card: c.ID}
-	if f.Kind == formWaits {
+	if f.Kind == formWaits || ev.Seen != "" {
+		if f.Kind != formWaits || ev.Seen != waitsRevision(c) {
+			return nil, errFormChanged
+		}
+		args.Seen = ev.Seen
 		kept, ok := listField(ev.Value, id+waitsSuffix)
 		if !ok {
-			return nil, nil
+			return nil, errFormChanged
 		}
 		for _, w := range c.openWaits() {
 			if !slices.Contains(kept, w.Card) {

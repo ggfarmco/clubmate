@@ -88,6 +88,9 @@ func (a *app) cleanupSheetCommand(ctx context.Context, cmd pluginsdk.CommandRun,
 }
 
 func (a *app) openCleanupSheet(ctx context.Context, workspaceID, folder string) error {
+	if goesTo(ctx, routeCleanup, sdui.Params{"root": folder}) {
+		return nil
+	}
 	if folder != "" {
 		var err error
 		if folder, err = a.workspaceFolder(ctx, workspaceID, folder); err != nil {
@@ -164,7 +167,7 @@ func (a *app) readSheet(workspaceID string, sheet *cleanupSheet) {
 			return
 		}
 		a.uiMu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), cleanupRead)
+		ctx, cancel := context.WithTimeout(a.host.Own("read the worktrees of a cleanup"), cleanupRead)
 		a.proveWorktrees(ctx, workspaceID, trees)
 		cancel()
 		a.uiMu.Lock()
@@ -201,7 +204,7 @@ func isCleanupAction(action string) bool {
 	return false
 }
 
-func (a *app) cleanupSheetAct(ev pluginsdk.UIEvent) error {
+func (a *app) cleanupSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p := a.workspaceState(ev.WorkspaceID)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
@@ -246,7 +249,7 @@ func (a *app) cleanupSheetAct(ev pluginsdk.UIEvent) error {
 			return nil
 		}
 		sheet.busy, sheet.done, sheet.total, sheet.note = true, 0, len(rows), ""
-		go a.finishCleanup(ev.WorkspaceID, sheet, rows)
+		go a.finishCleanup(pluginsdk.After(ctx), ev.WorkspaceID, sheet, rows)
 	}
 	return nil
 }
@@ -306,29 +309,16 @@ func (s *cleanupSheet) reads() int {
 	return n
 }
 
-func (a *app) finishCleanup(workspaceID string, sheet *cleanupSheet, rows []removalRow) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(len(rows))*removeRowLimit)
+func (a *app) finishCleanup(ctx context.Context, workspaceID string, sheet *cleanupSheet, rows []removalRow) {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(len(rows))*removeRowLimit)
 	defer cancel()
 	p := a.workspaceState(workspaceID)
-	out := newRemovalResult()
-	var failed error
-	for i, row := range rows {
-		if err := a.pauseJobs(ctx, workspaceID, cronReason(row.repo, row.tree), row.jobs); err != nil {
-			failed = err
-			for _, paused := range rows[:i] {
-				failed = errors.Join(failed, a.resumeJobs(ctx, workspaceID, paused.jobs))
-			}
-			break
-		}
-	}
-	if failed == nil {
-		a.removeRows(ctx, workspaceID, rows, &out, func(done int) {
-			a.uiMu.Lock()
-			sheet.done = done
-			a.uiMu.Unlock()
-			a.kick(workspaceID)
-		})
-	}
+	out, failed := (cleanupOps{a.pauseJobs, a.resumeJobs, a.removeRows}).cleanRows(ctx, workspaceID, rows, func(done int) {
+		a.uiMu.Lock()
+		sheet.done = done
+		a.uiMu.Unlock()
+		a.kick(workspaceID)
+	})
 	a.uiMu.Lock()
 	switch {
 	case p.cleanup != sheet:
@@ -631,4 +621,28 @@ func (s *cleanupSheet) readingWord() string {
 		}
 	}
 	return fmt.Sprintf(cleanupReading, read, read+s.inflight+len(s.queue))
+}
+
+type cleanupOps struct {
+	pauseJobs  func(context.Context, string, string, []folderJob) error
+	resumeJobs func(context.Context, string, []folderJob) error
+	removeRows func(context.Context, string, []removalRow, *removalResult, func(int))
+}
+
+func (a cleanupOps) cleanRows(ctx context.Context, workspaceID string, rows []removalRow, done func(int)) (removalResult, error) {
+	out := newRemovalResult()
+	var failed error
+	for i, row := range rows {
+		if err := a.pauseJobs(ctx, workspaceID, cronReason(row.repo, row.tree), row.jobs); err != nil {
+			failed = err
+			for _, paused := range rows[:i] {
+				failed = errors.Join(failed, a.resumeJobs(ctx, workspaceID, paused.jobs))
+			}
+			break
+		}
+	}
+	if failed == nil {
+		a.removeRows(ctx, workspaceID, rows, &out, done)
+	}
+	return out, failed
 }

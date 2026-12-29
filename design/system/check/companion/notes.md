@@ -7,7 +7,7 @@ Re-capture after the four polish fixes (› on navigable rows, row density, no �
 - iPhone: iPhone 18 Pro (402×874 pt, shots 1206×2622 px at 3×; boards are 393×852 at 2×).
 - iPad: iPad Pro 13-inch (M5), landscape 1376×1032 pt (shot 2752×2064 px at 2×; the board is 2388×1668). `-orientation landscape` is ignored (multitasking app, `requestGeometryUpdate` is a no-op, `simctl` has no rotate), but `XCUIDevice.shared.orientation = .landscapeLeft` in a UI test rotates the simulator. Recipe: a throwaway test in `CompanionUITests` launches with the args below, rotates, sleeps 12 s and touches a marker file under `/tmp`; a host loop waits for the marker and runs `xcrun simctl io <udid> screenshot` (the XCTest screenshot attachment of a rotated iPad comes out clipped and sideways).
 
-Every launch: `-fixtures <absolute path>/client/CompanionKit/Tests/CompanionKitTests/Fixtures -autoConfirmPairing YES -pair 'clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000'` plus the args below. The fixture path must be absolute: the app's working directory in the simulator is `/`, so a relative path reads every fixture as empty ("No sessions", "Couldn't Load the Transcript").
+Every launch: `-fixtures <absolute path>/client/CompanionKit/Tests/CompanionKitTests/Fixtures -autoConfirmPairing YES -pair mac-mock` plus the args below. The fixture path must be absolute: the app's working directory in the simulator is `/`, so a relative path reads every fixture as empty ("No sessions", "Couldn't Load the Transcript").
 
 | File | Device | Look | Extra args | Wait |
 |---|---|---|---|---|

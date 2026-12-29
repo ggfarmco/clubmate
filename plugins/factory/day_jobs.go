@@ -62,9 +62,6 @@ func (a *app) startDaySession(ctx context.Context, ws string, d dayretro.Day, b 
 		Prompt: prompt, Base: b.Base, Repo: b.Repo, Worktree: a.dayPlace(ctx, ws, b), Run: work.Run,
 		Runtime: cmp.Or(work.Runtime, defaultRuntime), Model: work.Model, Effort: work.Effort,
 	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
-	}
 	_, err := a.exec.StartStep(ctx, start)
 	return err
 }

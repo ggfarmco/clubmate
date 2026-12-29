@@ -1,0 +1,263 @@
+{
+  "type": "stack",
+  "id": "$",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "stack",
+      "id": "$/stack#0",
+      "props": {
+        "direction": "vertical"
+      },
+      "children": [
+        {
+          "type": "decision",
+          "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys",
+          "props": {
+            "cancel": {
+              "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys",
+              "label": "Cancel",
+              "action": "closeForm"
+            },
+            "count": "Dev",
+            "crumb": "#1 Search",
+            "heading": "Claude is working",
+            "icon": "clock",
+            "key": "fr_57921e613558d1b7",
+            "needsAny": [
+              "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/form/notes"
+            ],
+            "open": {
+              "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys",
+              "label": "Open card",
+              "action": "gateCard",
+              "key": "cmd+opt+o"
+            },
+            "page": true,
+            "place": "Fable waits until the discussion ends, then you have 40 min left.",
+            "title": "#1",
+            "tone": "warning",
+            "typing": true
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0",
+              "props": {
+                "direction": "vertical"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/text#0",
+                  "props": {
+                    "style": "muted",
+                    "text": "Move to Developer?"
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/text#1",
+                  "props": {
+                    "style": "muted",
+                    "text": "Discussion open"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#0",
+                  "props": {
+                    "direction": "vertical",
+                    "gap": 6
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#0/stack#0",
+                      "props": {
+                        "direction": "horizontal"
+                      },
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#0/stack#0/text#0",
+                          "props": {
+                            "style": "strong",
+                            "text": "Note for #1"
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#0/stack#0/text#1",
+                          "props": {
+                            "style": "muted",
+                            "text": "· Included with your decision"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#0/text#0",
+                      "props": {
+                        "text": "я"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#1",
+                  "props": {
+                    "direction": "vertical",
+                    "gap": 6
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#1/text#0",
+                      "props": {
+                        "style": "strong",
+                        "text": "Summary"
+                      }
+                    },
+                    {
+                      "type": "markdown",
+                      "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#1/markdown#0",
+                      "props": {
+                        "text": "The plan is ready"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#2",
+                  "props": {
+                    "direction": "vertical",
+                    "gap": 6
+                  },
+                  "children": [
+                    {
+                      "type": "list",
+                      "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/pages",
+                      "props": {
+                        "action": "open",
+                        "items": [
+                          {
+                            "id": "timeline:fc_e901045200f2cf21",
+                            "label": "Thread",
+                            "icon": "text.bubble",
+                            "caption": "1 post"
+                          }
+                        ],
+                        "pickLocal": true
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#0/stack#2/stack#0",
+                      "props": {
+                        "direction": "horizontal"
+                      },
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/askOpen",
+                          "props": {
+                            "action": "askOpen",
+                            "label": "Ask in thread",
+                            "shortcut": "q",
+                            "variant": "secondary"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#1",
+              "props": {
+                "direction": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#1/text#0",
+                  "props": {
+                    "style": "strong",
+                    "text": "Send back to"
+                  }
+                },
+                {
+                  "type": "choice",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/form/steps/0",
+                  "props": {
+                    "foldTyping": "Change step",
+                    "options": [
+                      {
+                        "value": "architect",
+                        "label": "Architect · Archie",
+                        "description": "You decide at Architect",
+                        "shortcut": "opt+1"
+                      },
+                      {
+                        "value": "analyst",
+                        "label": "Analyst",
+                        "description": "Architect → you decide",
+                        "shortcut": "opt+2",
+                        "on": true
+                      }
+                    ],
+                    "style": "radio"
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#1/text#1",
+                  "props": {
+                    "style": "muted",
+                    "text": "From the discussion. You can change it."
+                  }
+                },
+                {
+                  "type": "textField",
+                  "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/form/notes",
+                  "props": {
+                    "lines": 6,
+                    "placeholder": "What must change?",
+                    "value": "я"
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "touch/seen/79942c630eda9646a31c0f95fedf835d6d21f3702560555abe2ea90008744bb2/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/form/send/fr_57921e613558d1b7",
+                  "props": {
+                    "action": "sendBack",
+                    "label": "Send back",
+                    "sending": "Sending…",
+                    "shortcut": "cmd+return",
+                    "variant": "primary",
+                    "withForm": true
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "touch/gate:fb_696b7383f0fb04af:architect?card=fc_e901045200f2cf21/keys/stack#2",
+              "props": {
+                "direction": "horizontal"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

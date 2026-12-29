@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"clubmate/pkg/pluginsdk"
@@ -35,12 +34,6 @@ func mayHandoffCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	b, step, ag, err := a.claimed(ws, c, cl)
 	if err != nil {
-		return nil, err
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		if gone, ok := errors.AsType[engineElsewhere](err); ok {
-			return factoryapi.MayHandoffReply{Text: gone.toAgent().Error()}, nil
-		}
 		return nil, err
 	}
 	if !args.Prompt {

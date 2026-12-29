@@ -51,7 +51,11 @@ func TestNightSessionRunsNoGitInItsSandbox(t *testing.T) {
 	workspace := f.workspace(t, repo)
 	night := f.nightSession(t, workspace, sandbox)
 	f.waitStatus(t, workspace, night, "done")
-	f.h.WaitSlot(t, workspace, "agents.sidebar", func(n sdui.Node) bool {
+	page, err := f.h.ScreenClient(t).Open(t.Context(), workspace, "agents.list", nil)
+	require.NoError(t, err)
+	page.Wait(t, func(w *testutil.ScreenWindow) bool {
+		var n sdui.Node
+		require.NoError(t, json.Unmarshal(w.Tree(), &n))
 		raw, err := json.Marshal(n)
 		return err == nil && strings.Contains(string(raw), "Service")
 	})

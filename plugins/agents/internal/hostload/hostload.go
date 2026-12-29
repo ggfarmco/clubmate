@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/pluginsdk"
 )
 
 const (
@@ -114,7 +115,7 @@ func (m *Machine) RefreshSims(now time.Time, maxAge time.Duration) {
 }
 
 func bootedSims() []SimDevice {
-	ctx, cancel := context.WithTimeout(context.Background(), simsTimeout)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("list the simulators"), simsTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "xcrun", "simctl", "list", "devices", "booted", "-j")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

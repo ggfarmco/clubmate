@@ -83,6 +83,9 @@ func (a *app) archiveSheetCommand(ctx context.Context, cmd pluginsdk.CommandRun,
 }
 
 func (a *app) openArchiveSheet(ctx context.Context, workspaceID string, s *session) error {
+	if goesTo(ctx, routeArchive, sdui.Params{paramSession: s.snapshot().ID}) {
+		return nil
+	}
 	plan, err := a.archivePlan(ctx, workspaceID, s)
 	if err != nil {
 		return err
@@ -109,7 +112,7 @@ func (p *workspaceUI) sheetBusy() bool {
 	return p.folder != nil && p.folder.busy || p.archive != nil && p.archive.busy || p.cleanup != nil && p.cleanup.busy || p.repos != nil && p.repos.busy
 }
 
-func (a *app) archiveSheetAct(ev pluginsdk.UIEvent) error {
+func (a *app) archiveSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p := a.workspaceState(ev.WorkspaceID)
 	a.uiMu.Lock()
 	sheet := p.archive
@@ -143,7 +146,7 @@ func (a *app) archiveSheetAct(ev pluginsdk.UIEvent) error {
 			choices = nil
 		}
 		sheet.busy, sheet.note = true, ""
-		go a.finishArchive(ev.WorkspaceID, sheet, choices)
+		go a.finishArchive(pluginsdk.After(ctx), ev.WorkspaceID, sheet, choices)
 	}
 	return nil
 }
@@ -187,8 +190,8 @@ func (s *archiveSheet) branchStep(r archiveRepo) archiveStep {
 	return r.Branch
 }
 
-func (a *app) finishArchive(workspaceID string, sheet *archiveSheet, choices []archiveChoice) {
-	ctx, cancel := context.WithTimeout(context.Background(), folderRemoveTimeout)
+func (a *app) finishArchive(ctx context.Context, workspaceID string, sheet *archiveSheet, choices []archiveChoice) {
+	ctx, cancel := context.WithTimeout(ctx, folderRemoveTimeout)
 	defer cancel()
 	res, err := a.archive(ctx, workspaceID, sheet.session, choices, "", nil)
 	p := a.workspaceState(workspaceID)
@@ -245,7 +248,7 @@ func (a *app) archiveSheetTree(workspaceID string, p *workspaceUI) (sdui.Node, b
 }
 
 func (a *app) replanArchive(workspaceID string, p *workspaceUI, sheet *archiveSheet) {
-	ctx, cancel := context.WithTimeout(context.Background(), folderRemoveTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("plan the archive again"), folderRemoveTimeout)
 	defer cancel()
 	fresh, err := a.archivePlan(ctx, workspaceID, sheet.session)
 	var now string

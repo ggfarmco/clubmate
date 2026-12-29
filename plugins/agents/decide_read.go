@@ -14,7 +14,7 @@ import (
 const flowReadFailed = "Couldn't read the card."
 
 func (a *app) readFlow(key asking.ReadKey, load asking.Load) (any, error) {
-	return a.flows.Read(key, load, func() { a.workspaceState(key.Workspace).kick() })
+	return a.flows.Read(key, load, func() { a.flowNeedsMoved(key.Workspace) })
 }
 
 func (a *app) readDecision(workspace string, st flowStep) (agentsapi.Decision, bool, error) {

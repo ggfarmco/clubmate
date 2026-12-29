@@ -2,6 +2,8 @@ package rpc
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -47,6 +49,8 @@ type notifyPayload struct {
 	MacText   string                     `json:"macMessage,omitempty"`
 	Listed    bool                       `json:"listed,omitempty"`
 	Open      *contract.NotificationOpen `json:"open,omitempty"`
+	To        string                     `json:"to,omitempty"`
+	Question  string                     `json:"question,omitempty"`
 	TS        string                     `json:"ts"`
 }
 
@@ -73,7 +77,7 @@ func (s *Server) notifyPost(ctx context.Context, p contract.Notification) (notif
 	if CallerFrom(ctx).IsPlugin() && !isAgentCall(ctx) {
 		limit = s.pluginNotifyLimit
 	}
-	if !limit.Allow(p.WorkspaceID, time.Now()) {
+	if !limit.Allow(p.WorkspaceID+" "+payload.To, time.Now()) {
 		return notifyResult{}, fmt.Errorf("%w: too many notifications (at most %d per %s per workspace, %d in all)", ErrRateLimited, notifyRateMax, notifyRateWindow, notifyRateTotal)
 	}
 	raw, err := json.Marshal(payload)
@@ -116,6 +120,10 @@ func (s *Server) notifyPayload(ctx context.Context, p contract.Notification) (no
 		return notifyPayload{}, invalidParams("open needs a section id and a page id")
 	}
 	plugin := CallerFrom(ctx).IsPlugin() && !isAgentCall(ctx)
+	to, err := s.notifyTo(p, plugin)
+	if err != nil {
+		return notifyPayload{}, err
+	}
 	payload := notifyPayload{
 		ID:        id.New(notifyPrefix),
 		Workspace: p.WorkspaceID,
@@ -129,6 +137,8 @@ func (s *Server) notifyPayload(ctx context.Context, p contract.Notification) (no
 		Quiet:     p.Quiet,
 		Always:    p.Always && plugin,
 		Request:   p.Request,
+		To:        to,
+		Question:  p.Question,
 		TS:        time.Now().UTC().Format(notifyTimeLayout),
 	}
 	if plugin {
@@ -137,7 +147,33 @@ func (s *Server) notifyPayload(ctx context.Context, p contract.Notification) (no
 		payload.Listed = p.Listed
 		payload.Open = p.Open
 	}
+	if p.Question != "" {
+		payload.ID = questionNotifyID(p.Question, to, kind)
+	}
 	return payload, nil
+}
+
+// notifyTo is the person a notification is for, empty for the owner. The person must know of the workspace.
+func (s *Server) notifyTo(p contract.Notification, plugin bool) (string, error) {
+	if !plugin && (p.To != "" || p.Question != "") {
+		return "", fmt.Errorf("%w: only a plugin names the person or the question of a notification", ErrDenied)
+	}
+	if len(p.Question) > notifyRequestMax {
+		return "", invalidParams(fmt.Sprintf("question is at most %d bytes", notifyRequestMax))
+	}
+	if notify.For(p.To, contract.PersonOwner) {
+		return "", nil
+	}
+	if !s.seesWorkspace(p.To, p.WorkspaceID) {
+		return "", invalidParams(fmt.Sprintf("person %q has no access to workspace %q", p.To, p.WorkspaceID))
+	}
+	return p.To, nil
+}
+
+// questionNotifyID is the same for the same question to the same person, so one that is posted again after a restart is known.
+func questionNotifyID(question, to, kind string) string {
+	sum := sha256.Sum256([]byte(question + "\x00" + to + "\x00" + kind))
+	return notifyPrefix + "_" + hex.EncodeToString(sum[:8])
 }
 
 func (s *Server) notifyOwner(ctx context.Context, workspaceID, sessionID string) (string, error) {

@@ -14,7 +14,6 @@ import (
 	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/factoryapi"
-	"clubmate/plugins/internal/slots"
 	"clubmate/plugins/internal/wikiapi"
 )
 
@@ -36,8 +35,7 @@ type backlog struct {
 	live    liveness
 	h       *pluginsdk.Host
 	mu      sync.Mutex
-	ui      map[string]*workspaceUI
-	painter *slots.Painter
+	spaces  map[string]bool
 	renders coalesce.Keyed
 	boards  map[string]*boardState
 	owed    map[string]bool
@@ -52,38 +50,37 @@ type changedEvent struct {
 }
 
 func newBacklog() *backlog {
-	return &backlog{store: &store{}, ui: map[string]*workspaceUI{}, painter: slots.NewPainter(viewPrefix, viewsOf), boards: map[string]*boardState{}, owed: map[string]bool{}}
+	b := &backlog{store: &store{}, spaces: map[string]bool{}, boards: map[string]*boardState{}, owed: map[string]bool{}}
+	b.store.sight = b.sight
+	return b
 }
 
 func main() {
 	b := newBacklog()
-	pluginsdk.Main(pluginsdk.Plugin{Init: b.init, Command: b.command, BusEvent: b.busEvent, UIEvent: b.uiEvent})
+	pluginsdk.Main(pluginsdk.Plugin{Init: b.init, Command: b.command, BusEvent: b.busEvent})
 }
 
 func (b *backlog) init(ctx context.Context, h *pluginsdk.Host) error {
 	b.h, b.cards.Host = h, h
 	b.store.h = h
 	b.live = &sessions{h: h}
+	b.addRoutes(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
 	}
-	for _, topic := range []string{"workspace.*", "agents.*", "ui.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged, wikiapi.TopicChanged, wikiapi.TopicReady} {
+	for _, topic := range []string{"workspace.*", "agents.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged, wikiapi.TopicChanged, wikiapi.TopicReady} {
 		if _, err = h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
 	}
-	go b.reconcileAllTalks(ctx)
-	return b.loadPresence(ctx)
+	go b.catchUp(context.WithoutCancel(ctx))
+	return nil
 }
 
 func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	if strings.HasPrefix(ev.Topic, "agents.") {
 		b.agentsEvent(ctx, ev)
-		return
-	}
-	if strings.HasPrefix(ev.Topic, "ui.") {
-		b.presenceEvent(ctx, ev)
 		return
 	}
 	b.cardsEvent(ctx, ev)
@@ -101,11 +98,11 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 		return
 	}
 	b.live.drop(p.Workspace)
-	b.dropUI(p.Workspace)
 	b.cards.Forget(p.Workspace)
 	b.wiki.Forget(func(id string) bool { return id == p.Workspace })
 	b.mu.Lock()
 	delete(b.boards, p.Workspace)
+	delete(b.spaces, p.Workspace)
 	b.mu.Unlock()
 	logError("drop "+p.Workspace, b.store.dropWorkspace(ctx, p.Workspace))
 }
@@ -113,10 +110,8 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	if ev.Topic == agentsapi.TopicReady {
 		b.live.invalidateAll()
-		b.reconcileAllTalks(ctx)
-		for _, id := range b.painter.PresentIDs() {
-			b.redraw(ctx, id)
-		}
+		b.catchUp(ctx)
+		b.redrawAll(ctx)
 		return
 	}
 	if ev.Topic != agentsapi.TopicChanged && ev.Topic != agentsapi.TopicTurn {
@@ -139,13 +134,19 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 		b.sessionStatus(ctx, p.Workspace, p.Session, p.Status)
 	}
 	if p.Session != "" {
+		b.recoverStarts(ctx, p.Workspace, p.Session)
 		b.followTalk(ctx, p.Workspace, p.Session)
 	}
 	b.redraw(ctx, p.Workspace)
 }
 
-func (b *backlog) redraw(ctx context.Context, workspaceID string) {
-	b.renders.Go(workspaceID, func() { b.render(ctx, workspaceID) })
+func (b *backlog) catchUp(ctx context.Context) {
+	all, err := b.h.ListWorkspaces(ctx)
+	logError("list workspaces", err)
+	for _, ws := range all {
+		b.recoverStarts(ctx, ws.ID, "")
+	}
+	b.reconcileAllTalks(ctx)
 }
 
 func (b *backlog) changed(ctx context.Context, workspaceID string, id int, kind string) {

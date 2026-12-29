@@ -1,11 +1,10 @@
 package main
 
 import (
-	"bytes"
+	"cmp"
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
+	"maps"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,81 +18,49 @@ import (
 )
 
 const (
-	settingsSlot = "secrets.settings"
-
 	tabSecrets = "secrets"
 	tabAudit   = "audit"
 
-	actTab      = "tab"
-	actAdd      = "add"
-	actOpen     = "open"
+	actEdit     = "edit"
 	actDelete   = "delete"
 	actShow     = "showInAudit"
-	actKind     = "kind"
-	actAsk      = "ask"
-	actWorks    = "works"
-	actSent     = "sent"
-	actReplace  = "replace"
-	actKeep     = "keepValue"
-	actKeyMode  = "keyMode"
-	actKeyFrom  = "keyFrom"
-	actKeyAlg   = "keyAlgorithm"
-	actKeyOpen  = "exportKeyForm"
 	actKeyWrite = "exportKey"
 	actSave     = "save"
-	actCancel   = "cancel"
-	actBySecret = "bySecret"
-	actBySess   = "bySession"
-	actByWhat   = "byDecision"
-	actClear    = "clearFilters"
-	actRecord   = "record"
 	actDays     = "days"
 	actExport   = "export"
 
 	actAllowRefused = "allowRefused"
 	actDismiss      = "dismiss"
 	actRemoveJob    = "removeJob"
-	actJobForm      = "jobForm"
 	actAllowJob     = "allowJob"
 
-	saveKey = "cmd+return"
-	rowGap  = 8
-
-	renderWait  = 5 * time.Second
-	renderEvery = time.Minute
-	saveWait    = 2 * time.Minute
+	saveKey  = "cmd+return"
+	rowGap   = 8
+	saveWait = 2 * time.Minute
 
 	pageText = "Keeps values out of agent transcripts. An agent that tries can still read the Keychain until agent sandboxing is on."
 )
 
 var (
-	errBadEvent = errors.New("the Secrets page changed, try again")
-
 	policyChange = map[string]string{policySession: "once per session", policyEach: "every use", policyAuto: "auto"}
 	policyWords  = map[string]string{policySession: "per session", policyEach: "every use", policyAuto: "auto"}
 	kindWords    = map[string]string{kindHTTP: "API token", kindEnv: "Env value", kindSSH: "SSH key", kindFile: "File", kindSigner: "Signing key", kindReference: "Name only"}
 	kindIcons    = map[string]string{kindHTTP: "globe", kindEnv: "terminal", kindSSH: "key", kindFile: "doc", kindSigner: "signature", kindReference: "tag"}
 )
 
+// viewState is what the pages show that is not in the storage; what is open, picked or typed is on the client.
 type viewState struct {
-	mu      sync.Mutex
-	tab     string
-	focus   string
-	problem string
-	note    string
-	sheet   *sheet
-	sheets  int
-	rules   *rulesForm
-	audit   auditView
-	uses    map[string]Record
-	kept    []secretsapi.KeptNames
+	mu    sync.Mutex
+	uses  map[string]Record
+	kept  []secretsapi.KeptNames
+	dirty chan struct{}
+	notes notes
 
-	jobForm    bool
-	jobProblem string
-
-	renderMu sync.Mutex
-	drawn    []byte
-	dirty    chan struct{}
+	audits  reads[auditView, auditPage]
+	records reads[string, *Record]
+	names   reads[struct{}, []sdui.Option]
+	files   reads[struct{}, []sdui.Option]
+	looks   reads[string, importLook]
 }
 
 type page struct {
@@ -107,257 +74,127 @@ type page struct {
 	standing   []jobUse
 	jobs       []job
 	profiles   []Profile
-	jobForm    bool
-	jobProblem string
 
-	tab     string
-	focus   string
+	params  sdui.Params
 	problem string
-	note    string
-	sheet   *sheet
-	rules   *rulesForm
-	ruled   bool
-	today   map[string]string
-	audit   auditView
+	days    int
 	log     auditPage
+	read    bool
 }
-
-type uiAction func(ctx context.Context, ev pluginsdk.UIEvent) error
 
 func newViewState() viewState {
-	return viewState{tab: tabSecrets, uses: map[string]Record{}, dirty: make(chan struct{}, 1), audit: auditView{limit: auditStep}}
-}
-
-func (p *plugin) uiEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	select {
-	case <-p.ready:
-	case <-ctx.Done():
-		return nil, errNotReady
-	}
-	if ev.Slot == auditSidebar || ev.Slot == auditMain {
-		return nil, p.trailEvent(ctx, ev)
-	}
-	if !ev.ByUser() || ev.Device != "" {
-		return nil, errUserOnly
-	}
-	act, ok := p.uiActions()[ev.Action]
-	if ev.Slot != settingsSlot || !ok {
-		return nil, fmt.Errorf("unknown action %q", ev.Action)
-	}
-	p.view.mu.Lock()
-	p.view.problem, p.view.note = "", ""
-	p.view.mu.Unlock()
-	err := act(ctx, ev)
-	p.render(ctx)
-	return nil, err
-}
-
-func (p *plugin) uiActions() map[string]uiAction {
-	return map[string]uiAction{
-		actTab:      p.onView(func(v *viewState, tab string) { v.tab, v.sheet, v.rules = tab, nil, nil }),
-		actAdd:      p.openAdd,
-		actImport:   p.openImport,
-		actOpen:     p.openEdit,
-		actDelete:   p.deleteFromPage,
-		actShow:     p.showInAudit,
-		actKind:     p.pickKind,
-		actAsk:      p.onSheet(func(s *sheet, v string) { s.draft.policy = v }),
-		actWorks:    p.onSheet(func(s *sheet, v string) { s.draft.works = v }),
-		actSent:     p.onSheet(func(s *sheet, v string) { s.draft.sent = v }),
-		actReplace:  p.onSheet(func(s *sheet, _ string) { s.replace = true }),
-		actKeep:     p.onSheet(func(s *sheet, _ string) { s.replace = false }),
-		actKeyMode:  p.onSheet((*sheet).pickMode),
-		actKeyFrom:  p.onSheet((*sheet).pickFrom),
-		actKeyAlg:   p.onSheet((*sheet).pickAlgorithm),
-		actKeyOpen:  p.openKeyExport,
-		actKeyWrite: p.exportFromSheet,
-		actSave:     p.saveSheet,
-		actCancel:   p.closeSheet,
-		actBySecret: p.onView(func(v *viewState, name string) { v.audit = v.audit.with(func(a *auditView) { a.secret = name }) }),
-		actBySess:   p.onView(func(v *viewState, id string) { v.audit = v.audit.with(func(a *auditView) { a.session = id }) }),
-		actByWhat:   p.onView(func(v *viewState, d string) { v.audit = v.audit.with(func(a *auditView) { a.decision = d }) }),
-		actClear:    p.onView(func(v *viewState, _ string) { v.audit = auditView{limit: auditStep} }),
-		actRecord:   p.openRecord,
-		actDays:     p.keepDays,
-		actExport:   p.exportFromPage,
-
-		actAllowRefused: p.allowRefused,
-		actDismiss:      p.dismissRefused,
-		actRemoveJob:    p.removeJob,
-		actJobForm:      p.openJobForm,
-		actAllowJob:     p.allowFromForm,
-
-		actImportEnv:     p.openImportEnv,
-		actPickEnv:       p.onSheet(func(s *sheet, v string) { s.pickFile(v) }),
-		actTickEnv:       p.tickEnv,
-		actReadEnv:       p.readEnv,
-		actSaveEnv:       p.saveEnv,
-		actOpenProfile:   p.openProfile,
-		actDeleteProfile: p.deleteProfile,
-
-		actRules:       p.openRules,
-		actRulesFormat: p.onRules((*rulesForm).tick),
-		actAddAsset:    p.onRules((*rulesForm).add),
-		actDropAsset:   p.onRules((*rulesForm).drop),
-		actSaveRules:   p.saveRulesPage,
-		actCloseRules:  p.closeRules,
+	return viewState{
+		uses: map[string]Record{}, dirty: make(chan struct{}, 1),
+		names: reads[struct{}, []sdui.Option]{fresh: readRetry}, files: reads[struct{}, []sdui.Option]{fresh: readRetry}, looks: reads[string, importLook]{fresh: readRetry},
 	}
 }
 
-func (p *plugin) onView(change func(v *viewState, value string)) uiAction {
-	return func(_ context.Context, ev pluginsdk.UIEvent) error {
-		p.view.mu.Lock()
-		defer p.view.mu.Unlock()
-		change(&p.view, textOf(ev.Value))
-		return nil
-	}
-}
-
-func (p *plugin) renderLoop(ctx context.Context) {
-	p.loadUses()
-	t := time.NewTicker(renderEvery)
-	defer t.Stop()
-	for {
-		p.render(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		case <-p.view.dirty:
-		}
-	}
-}
-
-func (p *plugin) redraw() {
-	select {
-	case p.view.dirty <- struct{}{}:
-	default:
-	}
-}
-
-func (p *plugin) render(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, renderWait)
-	defer cancel()
-	p.view.renderMu.Lock()
-	defer p.view.renderMu.Unlock()
-	node := p.page(ctx).node()
-	raw, err := json.Marshal(node)
-	if err != nil {
-		logError("draw the Secrets page", err)
-		return
-	}
-	if bytes.Equal(raw, p.view.drawn) {
-		return
-	}
-	if _, err := p.h.Render(ctx, "", settingsSlot, node); err != nil {
-		logError("draw the Secrets page", err)
-		return
-	}
-	p.view.drawn = raw
-}
-
-func (p *plugin) page(ctx context.Context) page {
-	pg := page{now: p.now(), secrets: p.all(), profiles: p.allProfiles()}
+// facts is what more than one page shows of the secrets.
+func (p *plugin) facts(ctx context.Context) page {
+	pg := page{now: p.now(), secrets: p.all()}
 	list, err := p.h.ListWorkspaces(ctx)
 	logError("read the workspaces", err)
 	pg.workspaces = list
-	pg.found = foundInEnv(pg.secrets)
-	pg.refused, pg.standing, pg.jobs = p.openRefusals(), p.jobUses(standingPrefix), p.jobs.all()
-	v := &p.view
-	v.mu.Lock()
-	pg.kept, pg.jobForm, pg.jobProblem = v.kept, v.jobForm, v.jobProblem
-	pg.tab, pg.focus, pg.problem, pg.note, pg.audit = v.tab, v.focus, v.problem, v.note, v.audit
-	pg.uses = make(map[string]Record, len(v.uses))
-	for name, r := range v.uses {
-		pg.uses[name] = r
-	}
-	if v.sheet != nil {
-		pg.sheet = v.sheet.clone()
-	}
-	if v.rules != nil {
-		pg.rules = v.rules.clone()
-	}
-	v.mu.Unlock()
-	if pg.rules != nil {
-		s, _, _ := p.secret(ctx, pg.rules.key)
-		pg.ruled = !s.Rules.empty()
-		pg.today, err = p.signedToday(ctx, pg.rules.key)
-		logError("read the day count", err)
-	}
-	if pg.tab == tabAudit {
-		pg.log, err = p.auditPage(ctx, pg.audit)
-		if err != nil {
-			logError("read the audit for the page", err)
-			pg.problem = "The audit log was not read. Restart the plugin with the button above."
-		}
-	}
+	p.view.mu.Lock()
+	defer p.view.mu.Unlock()
+	pg.kept, pg.uses = p.view.kept, maps.Clone(p.view.uses)
 	return pg
 }
 
-func (pg page) node() sdui.Node {
-	if pg.rules != nil {
-		return pg.rulesNode()
+func (p *plugin) settingsScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	pg := p.facts(ctx)
+	pg.params, pg.profiles, pg.found = r.Params, p.allProfiles(), foundInEnv(pg.secrets)
+	pg.refused, pg.standing, pg.jobs = p.openRefusals(), p.jobUses(standingPrefix), p.jobs.all()
+	if r.Params[paramTab] == tabAudit {
+		set, err := p.settings(ctx)
+		if err != nil {
+			return sdui.Screen{}, err
+		}
+		pg.days = set.AuditDays
+		pg.log, pg.read, err = p.audits(auditViewOf(r.Params))
+		if err != nil {
+			pg.problem = "The audit log was not read. Restart the plugin with the button above."
+		}
+	} else if p.jobs.age() > jobsOld {
+		go p.readJobs(p.bg, false)
 	}
+	return sdui.Screen{Tree: pg.node(p.view.notes.get(r.Params[paramNote])), Meta: sdui.ScreenMeta{Title: "Secrets"}}, nil
+}
+
+// place is this page with one thing of it changed: what is picked is in the address of the page, so each window has its own.
+func (pg page) place(change map[string]any) sdui.Action {
+	params := map[string]any{}
+	for _, name := range []string{paramTab, paramSecret, paramSession, paramDecision} {
+		if v := pg.params[name]; v != "" {
+			params[name] = v
+		}
+	}
+	for name, value := range change {
+		params[name] = value
+	}
+	return sdui.Action{Do: sdui.DoReplace, Route: routeSettings, Params: params}
+}
+
+func present(route string, params map[string]any) sdui.Action {
+	return sdui.Action{Do: sdui.DoPresent, Route: route, Params: params}
+}
+
+func (pg page) node(note string) sdui.Node {
 	rows := []sdui.Node{pg.top()}
 	if pg.problem != "" {
 		rows = append(rows, sdui.WithTone(sdui.Text(pg.problem), "danger"))
 	}
-	if pg.note != "" {
-		rows = append(rows, sdui.MutedText(pg.note))
+	if note != "" {
+		rows = append(rows, sdui.MutedText(note))
 	}
-	if pg.tab == tabAudit {
+	if pg.params[paramTab] == tabAudit {
 		rows = append(rows, pg.auditRows()...)
 	} else {
 		rows = append(rows, pg.secretRows()...)
-	}
-	switch {
-	case pg.sheet != nil:
-		rows = append(rows, pg.sheetNode())
-	case pg.audit.record != "" && pg.tab == tabAudit:
-		if r, ok := pg.log.record(pg.audit.record); ok {
-			rows = append(rows, recordView(r, pg.workspaceName(r.Workspace), pg.now, true))
-		}
 	}
 	return sdui.WithGap(sdui.VStack(rows...), 12)
 }
 
 func (pg page) top() sdui.Node {
-	tabs := sdui.WithSegmented(sdui.WithAction(sdui.Tabs("tabs", []sdui.Item{{ID: tabSecrets, Label: "Secrets"}, {ID: tabAudit, Label: "Audit"}}, pg.tab), actTab))
-	button := addButton("add")
-	switch {
-	case pg.tab == tabAudit:
-		button = pg.exportButton()
-	case len(pg.secrets) == 0:
-		button = sdui.WithVariant(button, sdui.VariantSecondary)
-	}
+	tab := cmp.Or(pg.params[paramTab], tabSecrets)
+	tabs := sdui.WithOn(sdui.WithSegmented(sdui.Tabs("tabs", []sdui.Item{{ID: tabSecrets, Label: "Secrets"}, {ID: tabAudit, Label: "Audit"}}, tab)), sdui.OnSelect, sdui.Action{Do: sdui.DoReplace, Route: routeSettings, Params: map[string]any{paramTab: sdui.X("item.id")}})
 	row := []sdui.Node{tabs, sdui.Spacer()}
-	if pg.tab != tabAudit {
-		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button("importEnv", "Import .env…", ""), actImportEnv), sdui.VariantSecondary))
+	switch {
+	case tab == tabAudit:
+		return sdui.WithGap(sdui.HStack(append(row, pg.exportButton())...), rowGap)
+	case len(pg.secrets) == 0:
+		row = append(row, importButton(), sdui.WithVariant(addButton("add"), sdui.VariantSecondary))
+	default:
+		row = append(row, importButton(), addButton("add"))
 	}
-	return sdui.WithGap(sdui.HStack(append(row, button)...), rowGap)
+	return sdui.WithGap(sdui.HStack(row...), rowGap)
+}
+
+func importButton() sdui.Node {
+	return sdui.WithOn(sdui.WithVariant(sdui.Button("importEnv", "Import .env…", ""), sdui.VariantSecondary), sdui.OnTap, present(routeImport, nil))
 }
 
 func addButton(id string) sdui.Node {
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Add secret…", ""), actAdd), sdui.VariantPrimary)
+	return sdui.WithOn(sdui.WithVariant(sdui.Button(id, "Add secret…", ""), sdui.VariantPrimary), sdui.OnTap, present(routeEdit, nil))
 }
 
 func (pg page) secretRows() []sdui.Node {
-	rows := []sdui.Node{sdui.MutedText(pageText)}
+	note := pageText
+	if runtime.GOOS == "linux" {
+		note = "Clubmate encrypts stored values with the service key. Processes running as the same user can still read them."
+	}
+	rows := []sdui.Node{sdui.MutedText(note)}
 	if len(pg.secrets) == 0 {
 		add := addButton("addFirst")
 		return append(append(rows, sdui.EmptyState("Add a token or a key. Agents use it by name and never see the value.", sdui.EmptyProps{Title: "No secrets yet", Icon: "key", Action: &add})), append(pg.foundRows(), pg.profileRows()...)...)
 	}
 	rows = append(rows, pg.refusedRows()...)
 	items := make([]sdui.Item, 0, len(pg.secrets))
-	focus := pg.secrets[0].Name
 	for _, s := range pg.secrets {
 		items = append(items, pg.item(s))
-		if s.Name == pg.focus {
-			focus = s.Name
-		}
 	}
-	list := sdui.WithAction(sdui.List("secrets", items, ""), actOpen)
-	list.Props["focus"] = focus
+	list := sdui.WithOn(sdui.List("secrets", items, ""), sdui.OnSelect, present(routeEdit, map[string]any{paramName: sdui.X("item.id")}))
+	list.Props["focus"] = items[0].ID
 	list.Props["filter"] = map[string]any{"placeholder": "Filter secrets", "minRows": 8}
 	return slices.Concat(rows, []sdui.Node{list}, pg.foundRows(), pg.profileRows(), pg.jobRows())
 }
@@ -398,7 +235,7 @@ func (pg page) item(s Secret) sdui.Item {
 	item := sdui.Item{
 		ID: s.Name, Label: s.Name, Icon: kindIcons[s.Kind], Caption: strings.Join(facts, " · "), Detail: detail,
 		Menu: []sdui.MenuEntry{
-			{Action: actOpen, Label: "Edit…"},
+			{Action: actEdit, Label: "Edit…"},
 			{Action: actShow, Label: "Show in Audit"},
 			{Action: actDelete, Label: "Delete…", Divider: true, Destructive: true, Confirm: "Delete " + s.Name + "? " + s.deleteWords()},
 		},
@@ -498,14 +335,6 @@ func ago(at, now time.Time) string {
 		return strconv.Itoa(days) + " d ago"
 	}
 	return at.Local().Format("2 Jan 2006")
-}
-
-func textOf(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) != nil {
-		return ""
-	}
-	return s
 }
 
 func propertyRow(key string, controls ...sdui.Node) sdui.Node {

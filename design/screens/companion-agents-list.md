@@ -1,28 +1,39 @@
 # Agents list, iPhone and iPad
 
-Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/App/WorkspaceCapsule.swift`, `client/Companion/App/InboxTray.swift`, `client/CompanionKit/Sources/CompanionKit/AgentsTree.swift`, `plugins/agents/rules_closed.go`.
+Use the shared accent for group counts. Needs you uses the shared warning colour for its count, glyph and question text. A completed session has a quiet checkmark. Use danger ink for a failed row.
 
-| Today | Place |
+Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/App/WorkspaceCapsule.swift`, `client/Companion/App/InboxTray.swift`, `client/CompanionKit/Sources/CompanionKit/AgentsTree.swift`, `client/Companion/Plugins/Agents/ClosedRowViews.swift`, `plugins/agents/rules_phonelist.go`.
+
+| Action | Place |
 |---|---|
-| Workspace capsule: the current workspace and whether its Mac is online. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other Mac (Other Macs, with Mac Details); Pair a Mac | top, leading |
+| Workspace capsule: the current workspace and whether its Mac is online; on iPad with two or more computers also the name of the computer. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other Mac (Other Macs, with Mac Details); Pair a Mac | top, leading |
+| Agents title | On iPhone the large title moves into the top bar on scroll. At accessibility text sizes the workspace name can shorten. Agents stays readable and the workspace menu, Inbox and + remain available. |
 | Inbox with an amber dot | top, trailing |
 | Voice | top, trailing |
 | New Session (+) | top, trailing |
-| Search sessions, results, no results, Search Failed | under the title |
-| Needs you | first group |
-| Open (open items); "Answer all" opens the queue | after Needs you |
-| Group per worktree with "New session in ‹folder›" | group header |
-| Starting: a session that is being made, cancel; dismiss queue notes | own section |
-| Paused until ‹time› | own group |
-| Folded parent: count of children, "N need you" | row |
-| Runs including live graphs | after worktree groups |
-| Service | after closed groups |
-| Closed · ‹board›, one group per board | from the Mac |
-| Closed · graphs & cron, including triggers and hooks | from the Mac |
-| Closed, Older with Retry | below |
+| Search the loaded sessions and show matches or no results | under the title |
+| Needs you, oldest requests first | First group. Keep the question visible with its glyph. After an answer the row moves to its current group with the new status glyph. |
+| Open items with the live count, Answer all | After Needs you and before My sessions. First if Needs you is empty. Hidden at zero. |
+| Waiting messages and session starts, including starts from reports | Above the groups, even with My sessions collapsed. Undo here or in More restores the same draft. |
+| My sessions with children, paused time, waits and links back to source reports | Second group |
+| Active runs, including live graphs | Runs |
+| Recently closed sessions | Closed |
+| Scheduled jobs, time of each run, failed runs, ten runs and Show more | Scheduled |
+| Boards, cards and their sessions | Board cards |
+| Graphs and triggers by source with their previous runs | Other runs |
+| Service sessions and older history | Service and Older |
+| Queued first messages, cancel and retry | Shared queue in More |
+| New session in a folder, choose the agent and folder | New Session |
+| New Session from a closed report and link to the current continuation | Report |
 | Hold pill ("1 new") when rows wait to move | top |
-| Pull to refresh; list age line | list |
+| Pull to refresh | list |
 | End rows: Land gates, Graphs, Time and tokens | end |
-| Offline row with Try Again; "Access Revoked" with Pair Again | under the title |
+| Offline row with Try Again; "Access Revoked" or "Pairing Lost" with Pair Again | under the title |
 | Empty list with New Session; No Workspaces; loading | centre |
+| iPad, select a session after leaving a graph node with Back or ×, or while the node is open | The first tap opens the selected chat, including a session with no local copy |
 | iPad, nothing selected: "No Session Selected", Open the oldest waiting, New session | detail |
+
+
+The sessions tree supplies the groups and their counts. Each device saves folds and page sizes for this computer and workspace on each change, including before the app goes to the background. The first list contains counts and source summaries. Expand Older or a source under Scheduled or other runs to load its rows. With no saved rows, a failed load shows Retry. Previously loaded rows open from the device copy while offline. Search requests the full list independently of the folds. Each press of Show more reveals up to ten more runs. A run opens its own page. Its session rows open the corresponding conversations.
+
+The app reads the notices of each paired Mac on its own Inbox screen. Opening a notice records the read mark on that Mac. Each read mark waits silently if the link is down. Clear hides the current notices on this device across refreshes and restarts. A Factory request without a conversation opens its card.

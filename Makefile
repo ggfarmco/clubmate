@@ -77,7 +77,6 @@ test:
 	scripts/release/check-workflows.sh
 	scripts/hooks/pretooluse-test.sh
 	$(MAKE) document-test
-	$(MAKE) store-contract
 	$(MAKE) lint-tests
 	$(MAKE) lint-copies
 	$(MAKE) lint-colours
@@ -113,12 +112,6 @@ push-relay:
 push-relay-linux:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/linux-amd64/clubmate-push-relay ./cmd/clubmate-push-relay
 
-board-server:
-	go build -ldflags "-X main.version=$(VERSION)" -o bin/clubmate-board-server ./cmd/clubmate-board-server
-
-board-server-linux:
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/linux-amd64/clubmate-board-server ./cmd/clubmate-board-server
-
 ghostty:
 	scripts/build-ghostty.sh
 
@@ -140,7 +133,10 @@ document-test:
 shared-test:
 	cd client/ClubmateShared && swift test
 
-kit-test: protocol-test shared-test
+client-test:
+	cd client/ClubmateClient && swift test
+
+kit-test: protocol-test shared-test client-test
 	cd client/ClubmateKit && swift test
 
 nvim-distro:
@@ -161,8 +157,6 @@ gallery-smoke:
 companion-kit-test:
 	cd client/CompanionKit && swift test
 
-store-contract:
-	scripts/store-contract.sh
 
 companion:
 	cd client && xcodegen generate --spec companion.yml && xcodebuild -project Companion.xcodeproj -scheme Companion -sdk iphonesimulator -configuration Debug -derivedDataPath ../build/CompanionDerivedData CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual build
@@ -201,9 +195,18 @@ COMPANION_E2E_SIM ?= cm-e2e
 companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)"
 
-.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux board-server board-server-linux ghostty app app-release run-app protocol-test shared-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
+.PHONY: build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux ghostty app app-release run-app protocol-test shared-test kit-test client-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui
 	go build -o build/mac-ui/fakeagent ./plugins/agents/internal/fakeagent
 	CLUBMATE_TEST_APP="$(CURDIR)/build/DerivedData/Build/Products/Debug/Clubmate Dev.app" caffeinate -d -u go test -count=1 -p 1 -timeout 40m -v ./internal/macui/ $(if $(RUN),-run '$(RUN)')
+
+# Keep the server inventory derived from the same manifests as the desktop.
+SERVER_PLUGINS := $(patsubst %/plugin.json,./%,$(wildcard plugins/*/plugin.json))
+SERVER_TARGETS := ./cmd/... $(SERVER_PLUGINS) ./plugins/agents/toolhook
+SERVER_ARCH ?= arm64
+
+.PHONY: linux-check
+linux-check:
+	GOOS=linux GOARCH=$(SERVER_ARCH) CGO_ENABLED=0 go build -o /dev/null $(SERVER_TARGETS)

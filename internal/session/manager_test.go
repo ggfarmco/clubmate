@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -29,7 +30,11 @@ func stop(t *testing.T, s session.Session) {
 }
 
 func TestManagerSessionsSurviveManagerRestart(t *testing.T) {
-	dirs, bin := testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
+	dirs := testutil.ShortDirs(t)
+	bin := os.Getenv("CM_TEST_SESSION_BINARY")
+	if bin == "" {
+		bin = testutil.BuildBinary(t, "clubmate/cmd/clubmate-session")
+	}
 	s := spawn(t, session.NewManager(dirs, bin), "sh", "-c", "exec cat")
 	list, err := session.NewManager(dirs, bin).List(t.Context(), session.ListFilter{WorkspaceID: "prj_x"})
 	require.NoError(t, err)

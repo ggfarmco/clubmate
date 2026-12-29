@@ -25,21 +25,41 @@
         "id": "backlog",
         "title": "Backlog",
         "icon": "checklist",
-        "order": 27,
-        "views": true
+        "order": 27
       }
+    ],
+    "screens": [
+      {"id": "backlog.list", "params": ["search", "tag"], "presentation": "root", "perPerson": true, "right": "work.see", "offlineIndex": "backlog.offline",
+       "actions": {"status.todo": {"right": "agent.prompt", "repeat": "keyed"}, "status.idea": {"right": "agent.prompt", "repeat": "keyed"}, "status.not-now": {"right": "agent.prompt", "repeat": "keyed"}, "priority.high": {"right": "agent.prompt", "repeat": "keyed"}, "priority.normal": {"right": "agent.prompt", "repeat": "keyed"}, "priority.low": {"right": "agent.prompt", "repeat": "keyed"}, "takeback": {"right": "agent.prompt", "repeat": "keyed"}, "release": {"right": "agent.prompt", "repeat": "keyed"}, "done": {"right": "agent.prompt", "repeat": "keyed"}, "close": {"right": "agent.prompt", "repeat": "keyed"}, "keep": {"right": "agent.prompt", "repeat": "keyed"}, "delete": {"right": "agent.prompt"}, "return": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}, "start": {"right": "agent.prompt", "repeat": "safe"}, "startNow": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}, "discuss": {"right": "agent.prompt", "repeat": "safe"}, "ask.send": {"right": "agent.prompt", "repeat": "safe"}, "ask.return": {"right": "agent.prompt", "repeat": "safe"}, "ask.end-discussion": {"right": "agent.prompt", "repeat": "safe"}, "ask.done": {"right": "agent.prompt", "repeat": "safe"}, "ask.wont-do": {"right": "agent.prompt", "repeat": "safe"}, "ask.delete": {"right": "agent.prompt", "repeat": "safe"}, "open.discussion": {"right": "work.see", "repeat": "safe"}, "open.card": {"right": "work.see", "repeat": "safe"}, "open.session": {"right": "work.see", "repeat": "safe"}}},
+      {"id": "backlog.task", "params": ["id"], "parent": "backlog.list", "detailOf": "backlog.list", "perPerson": true, "right": "work.see", "offlineIndex": "backlog.offline",
+       "actions": {"note": {"right": "agent.prompt", "repeat": "keyed", "offline": "queue"}, "status.todo": {"right": "agent.prompt", "repeat": "keyed"}, "status.idea": {"right": "agent.prompt", "repeat": "keyed"}, "status.not-now": {"right": "agent.prompt", "repeat": "keyed"}, "priority.high": {"right": "agent.prompt", "repeat": "keyed"}, "priority.normal": {"right": "agent.prompt", "repeat": "keyed"}, "priority.low": {"right": "agent.prompt", "repeat": "keyed"}, "takeback": {"right": "agent.prompt", "repeat": "keyed"}, "release": {"right": "agent.prompt", "repeat": "keyed"}, "done": {"right": "agent.prompt", "repeat": "keyed"}, "close": {"right": "agent.prompt", "repeat": "keyed"}, "keep": {"right": "agent.prompt", "repeat": "keyed"}, "delete": {"right": "agent.prompt"}, "return": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}, "start": {"right": "agent.prompt", "repeat": "safe"}, "discuss": {"right": "agent.prompt", "repeat": "safe"}, "ask.send": {"right": "agent.prompt", "repeat": "safe"}, "ask.return": {"right": "agent.prompt", "repeat": "safe"}, "ask.end-discussion": {"right": "agent.prompt", "repeat": "safe"}, "ask.done": {"right": "agent.prompt", "repeat": "safe"}, "ask.wont-do": {"right": "agent.prompt", "repeat": "safe"}, "ask.delete": {"right": "agent.prompt", "repeat": "safe"}, "open.discussion": {"right": "work.see", "repeat": "safe"}, "open.card": {"right": "work.see", "repeat": "safe"}, "open.session": {"right": "work.see", "repeat": "safe"}, "add": {"right": "agent.prompt", "repeat": "keyed", "offline": "queue"}, "save": {"right": "agent.prompt", "repeat": "keyed"}, "link": {"right": "agent.prompt", "repeat": "keyed"}, "unlink": {"right": "agent.prompt", "repeat": "keyed"}, "attach": {"right": "agent.prompt", "repeat": "keyed"}, "drop": {"right": "agent.prompt", "repeat": "keyed"}, "detach": {"right": "agent.prompt", "repeat": "keyed"}, "send": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "openDoc": {"right": "work.see", "repeat": "safe"}, "openFile": {"right": "work.see", "repeat": "safe"}, "openSession": {"right": "work.see", "repeat": "safe"}, "openCard": {"right": "work.see", "repeat": "safe"}, "openMove": {"right": "work.see", "repeat": "safe"}}},
+      {"id": "backlog.new", "parent": "backlog.list", "presentation": "sheet", "right": "agent.prompt",
+       "actions": {"add": {"right": "agent.prompt", "repeat": "keyed", "offline": "queue"}}},
+      {"id": "backlog.edit", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
+       "actions": {"save": {"right": "agent.prompt", "repeat": "keyed"}}},
+      {"id": "backlog.ask", "params": ["id", "way"], "parent": "backlog.task", "presentation": "sheet", "perPerson": true, "right": "agent.prompt",
+       "actions": {"send": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "return": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "keep": {"right": "agent.prompt", "repeat": "keyed"}, "done": {"right": "agent.prompt", "repeat": "keyed"}, "close": {"right": "agent.prompt", "repeat": "keyed"}, "delete": {"right": "agent.prompt"}}},
+      {"id": "backlog.start", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
+       "actions": {"start": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}}},
+      {"id": "backlog.discuss", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
+       "actions": {"discuss": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Discussing this task", "repeat": "keyed"}}},
+      {"id": "backlog.offline", "perPerson": true, "right": "work.see"}
     ],
     "commands": [
       {
         "id": "backlog.new",
+        "right": "agent.prompt", "needs": ["local"],
+        "repeat": "safe",
         "title": "New backlog task",
-        "description": "Show the Backlog section to add a task. Only the user can call it."
+        "description": "Open the sheet New Task on the client that calls. Only the user can call it."
       },
       {
         "id": "backlog.reveal",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Reveal backlog task",
         "hidden": true,
-        "description": "Show a task in the Backlog section: select it, clear the tag filter and the search if they hide it, unfold its status group and focus the task's screen. Only the user can call it, also through a link in the Agents, the Factory or the Wiki section. An unknown number fails with task not found.",
+        "description": "Open the page of a task on the client that presses; a press on a phone never moves the Mac. Only the user can call it, also through a link in the Agents, the Factory or the Wiki section. An unknown number fails with task not found, and a call with no client open with an error that says so.",
         "args": {
           "properties": {
             "id": {
@@ -54,12 +74,13 @@
       },
       {
         "id": "backlog.list",
-        "remote": true,
+        "right": "work.see", "repeat": "safe",
+        "needs": ["local"],
         "title": "List backlog tasks",
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "List this workspace's backlog tasks ordered by priority, then oldest first (done and wont_do: newest first). Workflow: list status todo, pick the first, claim it, record progress with backlog_update note, finish with backlog_done and a note naming the commit, or backlog_release when you give up. Tasks you find yourself go in as idea; use todo only when the user asked for the task to be done. A task that a board works on is in_progress with claimedBy \"‹board› · card #N\". A row with discussion: true is in a talk between the user and an agent: take the next one. An agent gets rows {id, title, status, priority, tags, claimedBy, discussion, updatedAt}; pass full for whole tasks, or read one with backlog_get.",
+        "description": "List this workspace's backlog tasks ordered by priority, then oldest first (done and wont_do: newest first). Workflow: list status todo, pick the first, claim it, record progress with backlog_update note, finish with backlog_done and a note naming the commit, or backlog_release when you give up. Tasks you find yourself go in as idea; use todo only when the user asked for the task to be done. A task that a board works on is in_progress with claimedBy \"‹board› · card #N\", or \"a board\" when that board is closed to you. A row with discussion: true is in a talk between the user and an agent: take the next one. An agent gets rows {id, title, status, priority, tags, claimedBy, discussion, updatedAt}; pass full for whole tasks, or read one with backlog_get.",
         "args": {
           "properties": {
             "since": {
@@ -212,7 +233,8 @@
       },
       {
         "id": "backlog.get",
-        "remote": true,
+        "right": "work.see", "repeat": "safe",
+        "needs": ["local"],
         "title": "Get backlog task",
         "hidden": true,
         "agent": true,
@@ -427,7 +449,8 @@
       },
       {
         "id": "backlog.add",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Add backlog task",
         "hidden": true,
         "agent": true,
@@ -678,7 +701,8 @@
       },
       {
         "id": "backlog.update",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Update backlog task",
         "hidden": true,
         "agent": true,
@@ -687,7 +711,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -946,7 +970,8 @@
       },
       {
         "id": "backlog.start",
-        "remote": true,
+        "right": "agent.prompt", "doing": "Starting an agent", "repeat": "keyed",
+        "needs": ["local", "team-key"],
         "title": "Start agent on backlog task",
         "hidden": true,
         "description": "The user's Start agent: start an agent session on the task (agents.new with the title, description, links and attachments as the prompt) and hand the task to it. Allowed on idea and todo tasks, tasks you own and tasks whose owner session ended; refused while another Start of the same task is still starting its session and while the task is in a discussion or on a board. Without the optional args it starts Claude in the workspace's first git folder in the worktree's last used mode, as the phone does. From the phone the Mac's selection stays where it is. Not for agents.",
@@ -954,7 +979,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1006,7 +1031,8 @@
       },
       {
         "id": "backlog.takeback",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Take back backlog task",
         "hidden": true,
         "description": "The user's Take back: the user becomes the owner of an in-progress task owned by someone else; the task stays in progress. On a task that is on a board it returns the task instead, as backlog.return does, and in a discussion it ends the discussion, as backlog.keep does. Not for agents.",
@@ -1014,7 +1040,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1028,7 +1054,8 @@
       },
       {
         "id": "backlog.send",
-        "remote": true,
+        "right": "board.act", "on": {"board": "board"}, "repeat": "keyed",
+        "needs": ["local"],
         "title": "Send backlog task to a board",
         "hidden": true,
         "description": "The user's Send to board: make a card from the task at the board's first step. The task goes in progress, owned by the card, until the card ends or the user returns it. Not for agents.",
@@ -1037,7 +1064,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1056,7 +1083,8 @@
       },
       {
         "id": "backlog.return",
-        "remote": true,
+        "right": "board.act", "on": "filter", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Return backlog task from its board",
         "hidden": true,
         "description": "The user's Return to backlog: take the task off its board. The card ends, its sessions stop and the task gets the status it had before. Not for agents.",
@@ -1065,7 +1093,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1079,7 +1107,8 @@
       },
       {
         "id": "backlog.discuss",
-        "remote": true,
+        "right": "agent.prompt", "doing": "Discussing this task", "repeat": "keyed",
+        "needs": ["local", "team-key"],
         "title": "Discuss backlog task",
         "hidden": true,
         "description": "The user's Discuss first: start an agent session that reads the task, asks and proposes, and changes no files. The task keeps its status. Not for agents.",
@@ -1088,7 +1117,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1141,7 +1170,8 @@
       },
       {
         "id": "backlog.work-here",
-        "remote": true,
+        "right": "agent.prompt", "doing": "Starting an agent", "repeat": "keyed",
+        "needs": ["local", "team-key"],
         "title": "Start work in the discussion",
         "hidden": true,
         "timeout": 60,
@@ -1151,7 +1181,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1177,7 +1207,8 @@
       },
       {
         "id": "backlog.keep",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "End the discussion of a backlog task",
         "hidden": true,
         "description": "The user's Keep in backlog and End discussion: the task leaves the discussion with its status and text, and the chat closes. Not for agents: they call backlog_release.",
@@ -1186,7 +1217,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1200,6 +1231,7 @@
       },
       {
         "id": "backlog.board-sync",
+        "right": "owner", "from": ["factory"], "needs": ["local"],
         "title": "Boards and cards from the Factory",
         "hidden": true,
         "description": "The Factory tells the Backlog which boards there are and where the cards of its tasks stand. Only the factory plugin.",
@@ -1296,7 +1328,8 @@
       },
       {
         "id": "backlog.claim",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Claim backlog task",
         "hidden": true,
         "timeout": 60,
@@ -1306,7 +1339,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1474,7 +1507,8 @@
       },
       {
         "id": "backlog.release",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Release backlog task",
         "hidden": true,
         "agent": true,
@@ -1483,7 +1517,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1651,7 +1685,8 @@
       },
       {
         "id": "backlog.done",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Finish backlog task",
         "hidden": true,
         "agent": true,
@@ -1660,7 +1695,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -1828,7 +1863,8 @@
       },
       {
         "id": "backlog.close",
-        "remote": true,
+        "right": "agent.prompt", "repeat": "keyed",
+        "needs": ["local"],
         "title": "Close backlog task as won't do",
         "hidden": true,
         "agent": true,
@@ -1837,7 +1873,7 @@
           "properties": {
             "seen": {
               "type": "string",
-              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+              "description": "What the write was made on: a list cursor, or the seen of a screen. Refused with reason stale when the task, or a field that it writes, changed since; omit for no check."
             },
             "id": {
               "type": "integer",
@@ -2006,6 +2042,8 @@
       },
       {
         "id": "backlog.names",
+        "right": "work.see", "needs": ["local"],
+        "repeat": "safe",
         "title": "Name backlog tasks",
         "hidden": true,
         "readOnly": true,

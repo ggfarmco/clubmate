@@ -17,7 +17,10 @@ const (
 	leavingMarker     = "you are leaving"
 )
 
-var errUnknownBranch = errors.New("unknown branch")
+var (
+	errUnknownBranch = errors.New("unknown branch")
+	errSwitchArgs    = errors.New("invalid_params: git.branch-switch needs repo, root and branch")
+)
 
 func listBranches(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]branchInfo, error) {
 	list := []branchInfo{}
@@ -59,6 +62,9 @@ func listBranches(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([
 }
 
 func prepareBranchSwitch(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
+	if args.Repo == "" || args.Root == "" || args.Branch == "" {
+		return nil, errSwitchArgs
+	}
 	f, err := gitFolder(ctx, h, workspaceID, args.Repo)
 	if err != nil {
 		return nil, err
@@ -66,7 +72,11 @@ func prepareBranchSwitch(ctx context.Context, h *pluginsdk.Host, workspaceID str
 	if f.unseen {
 		return nil, errLookFirst
 	}
-	cur := f.currentTree()
+	cur, ok := f.treeAt(args.Root)
+	if !ok {
+		return nil, errNotWorktree
+	}
+	root := f.rootIn(cur)
 	if err := validBranch(ctx, cur.Path, args.Branch); err != nil {
 		return nil, err
 	}
@@ -87,13 +97,10 @@ func prepareBranchSwitch(ctx context.Context, h *pluginsdk.Host, workspaceID str
 	}
 	if i := slices.IndexFunc(f.Trees, func(t gitrepo.Worktree) bool { return !t.Bare && t.Branch == local }); i >= 0 {
 		t := f.Trees[i]
-		return func(ctx context.Context, _ *opReport) (string, error) {
-			_, err := h.SetWorktree(ctx, workspaceID, f.Repo, f.Selection(t))
-			return t.Path, err
-		}, nil
+		return func(context.Context, *opReport) (string, error) { return f.rootIn(t), nil }, nil
 	}
 	users := consumers{h: h, workspaceID: workspaceID}
-	if err := users.switching(ctx, f.root); err != nil {
+	if err := users.switching(ctx, root); err != nil {
 		return nil, err
 	}
 	switchArgs := []string{"switch", "--no-guess", "--", local}
@@ -108,8 +115,8 @@ func prepareBranchSwitch(ctx context.Context, h *pluginsdk.Host, workspaceID str
 		if text := leftBehind(stderr); text != "" {
 			report.notice = text
 		}
-		logError("switched "+f.root, users.switched(ctx, f.root))
-		return cur.Path, nil
+		logError("switched "+root, users.switched(ctx, root))
+		return root, nil
 	}, nil
 }
 

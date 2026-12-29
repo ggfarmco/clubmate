@@ -42,29 +42,25 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		page = cardPage(args.Card)
 		if _, ok := a.store.card(cmd.WorkspaceID, args.Card); !ok {
 			page = a.cardTarget(cmd.WorkspaceID, args.Card)
-			if page == cardPage(args.Card) && a.linkOfCard(cmd.WorkspaceID, args.Card) == nil && !a.people.wasClosed(args.Card) {
+			if page == cardPage(args.Card) {
 				return nil, errCardNotFound
 			}
 		}
 	case !pageIDForm.MatchString(page) || len(page) > maxPageIDBytes:
 		return nil, errRevealPage
 	}
-	if cmd.Viewer != "" {
+	if cmd.By.RemoteApp() {
 		return nil, nil
 	}
 	if isNeeds(page) {
 		page = pageNeeds
 	}
-	if a.ui != nil && a.uiHost != nil {
-		a.openAnew(cmd.WorkspaceID, page)
-		a.arrive(cmd.WorkspaceID, page)
-		a.renderView(ctx, cmd.WorkspaceID, page)
-	}
 	ctx, cancel := context.WithTimeout(ctx, focusTimeout)
 	defer cancel()
-	params := map[string]string{"workspaceId": cmd.WorkspaceID, "section": factorySection, "slot": viewSlotPrefix + page}
-	if field := a.answerFocus(cmd.WorkspaceID, page); field != "" {
-		params["node"] = field
+	if a.uiHost != nil {
+		if shown, err := a.showLive(ctx, cmd.WorkspaceID, page); shown {
+			return nil, err
+		}
 	}
-	return nil, a.host.Call(ctx, "ui.focus", params, nil)
+	return nil, pluginsdk.ErrGone
 }

@@ -38,7 +38,7 @@ struct ClientAction: Equatable {
 }
 
 struct NeedsPassed: Equatable {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.store === rhs.store }
 

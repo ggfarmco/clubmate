@@ -3,6 +3,7 @@ package acp
 import (
 	"bufio"
 	"bytes"
+	"clubmate/pkg/pluginsdk"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,7 +82,7 @@ type Conn struct {
 }
 
 func NewConn(r io.Reader, w io.Writer, h Handler, badLine func([]byte)) *Conn {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(pluginsdk.Own("talk to an agent process"))
 	return &Conn{r: r, w: w, handler: h, badLine: badLine, pending: map[string]pendingCall{}, wake: make(chan struct{}, 1), ctx: ctx, cancel: cancel, done: make(chan struct{})}
 }
 

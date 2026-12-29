@@ -17,12 +17,16 @@ const (
 	droppedQuote   = 120
 )
 
-func (s *session) agentQueueLocked() []queuedPrompt {
+func (s *session) unreadLocked() []queuedPrompt {
 	queue := slices.Clone(s.queue)
 	if s.sending != nil {
 		queue = slices.Insert(queue, 0, *s.sending)
 	}
-	return slices.DeleteFunc(queue, func(q queuedPrompt) bool { return q.From == "" || q.From == unknownCaller })
+	return queue
+}
+
+func fromAgents(queue []queuedPrompt) []queuedPrompt {
+	return slices.DeleteFunc(slices.Clone(queue), func(q queuedPrompt) bool { return q.From == "" || q.From == unknownCaller })
 }
 
 func (a *app) tellDropped(target record, dropped []queuedPrompt, reason string) {

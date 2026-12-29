@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -29,6 +30,9 @@ const (
 var (
 	errAgentOnly = errors.New("only an agent session may ask for a secret; the user adds one in Settings › Secrets")
 	errWhy       = errors.New("why: say in one sentence what the secret is for")
+
+	errRequestGone = pluginsdk.WithReason(contract.ReasonGone, errors.New("the agent asked again later, or the request is too old"))
+	errRequestDone = pluginsdk.WithReason(contract.ReasonGone, errors.New("is stored already"))
 )
 
 type secretRequest struct {
@@ -141,24 +145,38 @@ func (p *plugin) requestOpenCmd(ctx context.Context, cmd pluginsdk.CommandRun) (
 	if err := decode(cmd.Args, &in); err != nil {
 		return nil, err
 	}
+	_, err := p.request(ctx, in.Request)
+	switch {
+	case errors.Is(err, errRequestGone), errors.Is(err, errRequestDone):
+		return secretsapi.RequestOpened{Gone: sentence(err)}, nil
+	case err != nil:
+		return nil, err
+	}
+	return secretsapi.RequestOpened{}, p.h.ShowPlace(ctx, "", routeEdit, sdui.Params{paramRequest: in.Request})
+}
+
+// request stays stored until its secret is, so the form can be closed and opened again.
+func (p *plugin) request(ctx context.Context, id string) (secretRequest, error) {
 	var r secretRequest
-	found, err := p.h.StorageGet(ctx, requestPrefix+in.Request, &r)
+	found, err := p.h.StorageGet(ctx, requestPrefix+id, &r)
 	if err != nil {
-		return nil, fmt.Errorf("read the request: %w", err)
+		return r, fmt.Errorf("read the request: %w", err)
 	}
 	if !found {
-		return secretsapi.RequestOpened{Gone: "The agent asked again later, or the request is too old."}, nil
+		return r, errRequestGone
 	}
 	if _, stored, err := p.secret(ctx, r.Name); err != nil || stored {
-		return secretsapi.RequestOpened{Gone: r.Name + " is stored already."}, err
+		return r, cmp.Or(err, fmt.Errorf("%s %w", r.Name, errRequestDone))
 	}
-	p.view.mu.Lock()
-	p.view.tab = tabSecrets
-	p.view.open("add", sheet{asked: "“" + clipLine(cmp.Or(r.Title, "An agent"), maxNameShown) + "” asks for it: “" + r.Why + "”", draft: draft{kind: r.Kind, name: r.Name, mask: true, policy: policySession, works: worksAll}})
-	p.view.mu.Unlock()
-	if r.Kind == kindReference {
-		p.findNames()
+	return r, nil
+}
+
+func (p *plugin) requestForm(ctx context.Context, id string) (*form, error) {
+	r, err := p.request(ctx, id)
+	if err != nil {
+		return nil, err
 	}
-	p.render(ctx)
-	return secretsapi.RequestOpened{}, p.h.StorageDelete(ctx, requestPrefix+r.ID)
+	f := &form{request: id, asked: "“" + clipLine(cmp.Or(r.Title, "An agent"), maxNameShown) + "” asks for it: “" + r.Why + "”", draft: newDraft(r.Kind)}
+	f.draft.name = r.Name
+	return f, nil
 }

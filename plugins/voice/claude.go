@@ -54,12 +54,6 @@ func (v *voice) claudeMoved() {
 		if v.claude.note() == before {
 			return
 		}
-		v.settingsMu.Lock()
-		defer v.settingsMu.Unlock()
-		s, key, err := v.loadSettings(ctx)
-		if err == nil {
-			err = v.renderSettings(ctx, s, key)
-		}
-		logError("render settings", err)
+		logError("draw the settings", v.reloadSettings(ctx))
 	})
 }

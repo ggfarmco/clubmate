@@ -6,6 +6,7 @@ const BaseNone = "none"
 
 type WorktreeState struct {
 	Path     string   `json:"path"`
+	Changes  string   `json:"changes,omitempty"`
 	Dirty    int      `json:"dirty"`
 	Unpushed int      `json:"unpushed"`
 	Ignored  int      `json:"ignored"`

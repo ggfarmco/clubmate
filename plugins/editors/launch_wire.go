@@ -6,8 +6,8 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/editors/internal/launch"
-	"clubmate/plugins/editors/internal/links"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/editorcall"
@@ -15,7 +15,10 @@ import (
 	"clubmate/plugins/internal/tuihost"
 )
 
-const terminalsSection = "terminals"
+const (
+	terminalsSection = "terminals"
+	terminalPane     = terminalsSection + ".terminal"
+)
 
 type chooseArgs struct {
 	For      string `json:"for"`
@@ -34,16 +37,15 @@ type launchDesk struct {
 
 type workspaceDesk struct {
 	offerDesk
-	editor hosted
 }
 
-func launchPorts(h *pluginsdk.Host, linked *links.Service, editor hosted) launch.Ports {
+func (a *app) launchPorts(h *pluginsdk.Host, editor hosted) launch.Ports {
 	desk := launchDesk{h: h}
 	return launch.Ports{
-		Linked: linked, Hosted: editor, Terminals: desk, Programs: launch.Mac{}, Store: h,
-		Offers: offerDesk{h: h}, Workspaces: workspaceDesk{offerDesk: offerDesk{h: h}, editor: editor}, Agents: desk,
-		Changed: func(ctx context.Context, now launch.Settings) error {
-			if err := renderSettings(ctx, h, now); err != nil {
+		Linked: a.links, Hosted: editor, Terminals: desk, Programs: launch.Mac{}, Store: h,
+		Offers: offerDesk{h: h}, Workspaces: workspaceDesk{offerDesk{h: h}}, Agents: desk,
+		Changed: func(ctx context.Context) error {
+			if err := h.Invalidate(ctx, "", routeSettings, nil); err != nil {
 				return err
 			}
 			_, err := h.Publish(ctx, editorapi.TopicChanged, struct{}{})
@@ -112,22 +114,19 @@ func (d launchDesk) Instances(ctx context.Context, workspace string) ([]contract
 }
 
 func (d launchDesk) Show(ctx context.Context, workspace, id string) error {
-	return d.h.FocusNode(ctx, workspace, terminalsSection, terminalsSection+".main", id)
+	return openPlace(ctx, d.h, workspace, terminalPane, sdui.Params{"id": id})
 }
 
 func (d launchDesk) Ask(ctx context.Context, workspace, title, prompt string) error {
 	return agentcall.Ask(ctx, d.h, workspace, title, prompt, true)
 }
 
-func (d workspaceDesk) Shown(ctx context.Context, workspace string) (string, error) {
-	if root := d.editor.shown(ctx, workspace); root != "" {
-		return root, nil
-	}
+func (d workspaceDesk) Given(ctx context.Context, workspace, root string) (string, error) {
 	p, err := d.h.GetWorkspace(ctx, workspace)
 	if err != nil {
 		return "", err
 	}
-	return editorroot.Home(p, "")
+	return editorroot.Given(ctx, p, root)
 }
 
 func (d workspaceDesk) Locate(ctx context.Context, workspace, path string) (string, error) {

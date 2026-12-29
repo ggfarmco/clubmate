@@ -59,7 +59,7 @@ func (a *app) sendReviewCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		sid = a.reviewRecipient(cmd.WorkspaceID, args.Session, args.Worktree)
 	}
 	if sid != "" {
-		if err := a.prompt(cmd.WorkspaceID, promptArgs{Session: sid, Text: text, Review: sent, User: true}); err != nil {
+		if err := a.prompt(ctx, cmd.WorkspaceID, promptArgs{Session: sid, Text: text, Review: sent, User: true}); err != nil {
 			return nil, err
 		}
 		a.kick(cmd.WorkspaceID)

@@ -29,7 +29,7 @@ const (
 	notifyWorkspaceShow = "workspace.show"
 
 	handleWorkspaceShow = "workspace.show"
-	handleUIConfirm     = "ui.confirm"
+	handleUIConfirm     = contract.CapUIConfirm
 	handleUIReport      = "ui.report"
 )
 
@@ -72,6 +72,7 @@ type pingResult struct {
 	PID             int    `json:"pid"`
 	SessionProtocol int    `json:"sessionProtocol"`
 	Flavor          string `json:"flavor"`
+	Bundle          string `json:"bundle"`
 }
 
 type openResult struct {
@@ -80,9 +81,11 @@ type openResult struct {
 
 func (s *Server) coreMethods() map[string]handlerFunc {
 	svc := s.svc
+	own, _ := proc.Executable(os.Getpid())
+	bundle := proc.BundleOf(own)
 	return map[string]handlerFunc{
 		"core.ping": method(func(context.Context, empty) (pingResult, error) {
-			return pingResult{Version: buildinfo.String(), PID: os.Getpid(), SessionProtocol: sessionhost.Protocol, Flavor: buildinfo.Flavor}, nil
+			return pingResult{Version: buildinfo.String(), PID: os.Getpid(), SessionProtocol: sessionhost.Protocol, Flavor: buildinfo.Flavor, Bundle: bundle}, nil
 		}),
 		"core.shutdown": method(s.shutdownCore),
 		"workspace.create": method(func(ctx context.Context, p contract.CreateWorkspaceParams) (workspace.Workspace, error) {
@@ -90,13 +93,31 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 		}),
 		"workspace.list": method(func(ctx context.Context, _ empty) ([]workspace.Workspace, error) {
 			list, err := svc.ListWorkspaces(ctx)
-			return lists.NonNil(list), err
+			l := lineFrom(ctx)
+			if err != nil || l == nil {
+				return lists.NonNil(list), err
+			}
+			shown := []workspace.Workspace{}
+			for _, ws := range list {
+				if ws, sees := s.workspaceFor(l.who().Person, ws); sees {
+					shown = append(shown, ws)
+				}
+			}
+			return shown, nil
 		}),
 		"workspace.get": method(func(ctx context.Context, p contract.IDParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
-			return svc.GetWorkspace(ctx, p.ID)
+			l := lineFrom(ctx)
+			if l != nil && !s.seesWorkspace(l.who().Person, p.ID) {
+				return workspace.Workspace{}, errNoWorkspace
+			}
+			ws, err := svc.GetWorkspace(ctx, p.ID)
+			if err == nil && l != nil {
+				ws, _ = s.workspaceFor(l.who().Person, ws)
+			}
+			return ws, err
 		}),
 		"workspace.folder.add": method(func(ctx context.Context, p contract.AddFolderParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
@@ -123,11 +144,7 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			if err := svc.DeleteWorkspace(ctx, p.ID); err != nil {
 				return empty{}, err
 			}
-			if u, err := s.uiState(); err == nil {
-				u.store.DropWorkspace(p.ID)
-				u.legacy.Drop(ctx, p.ID)
-				u.screens.DropWorkspace(p.ID)
-			}
+			s.endAccess(ctx, p.ID)
 			return empty{}, nil
 		}),
 		"workspace.rename": method(func(ctx context.Context, p renameParams) (workspace.Workspace, error) {
@@ -143,13 +160,11 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return empty{}, err
 			}
-			return empty{}, svc.TouchWorkspace(ctx, p.ID)
-		}),
-		"workspace.worktree.set": method(func(ctx context.Context, p contract.SetWorktreeParams) (workspace.Workspace, error) {
-			if err := requireID(workspacePrefix, p.ID); err != nil {
-				return workspace.Workspace{}, err
+			if l := lineFrom(ctx); l != nil && l.who().Person != contract.PersonOwner {
+				// The order of the list is the owner's: what a guest opens does not move it.
+				return empty{}, s.requireWorkspace(ctx, p.ID)
 			}
-			return svc.SetWorktree(ctx, p.ID, p.Repo, p.Path)
+			return empty{}, svc.TouchWorkspace(ctx, p.ID)
 		}),
 		"workspace.worktree.check": method(func(ctx context.Context, p contract.IDParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
@@ -291,8 +306,8 @@ type registerParams struct {
 }
 
 func (s *Server) clientRegister(ctx context.Context, p registerParams) (empty, error) {
-	if CallerFrom(ctx).IsPlugin() {
-		return empty{}, invalidParams("client.register is not available to plugins")
+	if l := lineFrom(ctx); l == nil || !l.isLocalApp() {
+		return empty{}, deniedError("only the Clubmate app registers what it handles")
 	}
 	for _, h := range p.Handles {
 		if h != handleWorkspaceShow && h != handleUIConfirm && h != handleUIReport && h != handleUISnapshot && h != handleUIPresent && h != handleUIKey && h != handleUIPointer && h != handleUILatency && h != handleBrowserCall && h != handleBoardRender {

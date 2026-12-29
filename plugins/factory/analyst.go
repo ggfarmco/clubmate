@@ -118,19 +118,24 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 	if len(b.Steps) == 0 {
 		return nil, errNoSteps
 	}
+	made := madeBy(cardIDPrefix, cmd)
+	if c, ok := a.store.card(ws, made); ok {
+		return a.ideaMade(ctx, ws, b, c)
+	}
 	base := strings.TrimSpace(args.Base)
 	if err := a.checkBase(ctx, ws, b.Repo, base, b.Ends == endsPR); err != nil {
 		return nil, err
 	}
 	c := Card{
+		ID:           made,
 		Board:        b.ID,
 		Title:        clip(strings.TrimSpace(strings.SplitN(text, "\n", 2)[0]), maxTitle),
 		Text:         text,
 		Base:         base,
 		Step:         b.Steps[0].ID,
 		State:        stateQueued,
-		Requester:    userLocal,
-		BroughtBy:    userLocal,
+		Requester:    actorOf(ctx),
+		BroughtBy:    actorOf(ctx),
 		BoardVersion: b.Version,
 		Since:        a.now(),
 	}
@@ -141,12 +146,23 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 			return nil, errNoAnalyst
 		}
 		c.Step, c.Draft = step.ID, true
+		if err := mayWake(ctx, wakesAgent); err != nil {
+			return nil, err
+		}
+	}
+	if err := mayEnter(ctx, b, c.Step); err != nil {
+		return nil, err
 	}
 	c, err = a.store.addCard(ctx, ws, c)
 	if err != nil {
 		return nil, err
 	}
-	if args.Talk {
+	return a.ideaMade(ctx, ws, b, c)
+}
+
+// ideaMade gives the draft of a talk to the Analyst. A repeat of the idea comes here with the card it made: a draft that somebody has is left alone.
+func (a *app) ideaMade(ctx context.Context, ws string, b Board, c Card) (any, error) {
+	if _, held := a.store.claim(ws, c.ID); c.Draft && !held && len(a.store.pastRuns(ws, c.ID)) == 0 {
 		if _, err := a.take(ctx, ws, pullItem{Board: b, Card: c}, a.runtimeReader(ctx, ws), false); err != nil {
 			return nil, err
 		}
@@ -197,9 +213,6 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 		if len(to.Steps) == 0 {
 			return nil, errNoSteps
-		}
-		if err := a.still(ctx, ws, to.ID); err != nil {
-			return nil, err
 		}
 	}
 	args.Base = trimmed(args.Base)
@@ -257,6 +270,9 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 			return nil, err
 		}
 	}
+	if to.ID != "" {
+		a.recheck(ctx, ws)
+	}
 	reply := cardWriteReply{Card: a.withColumn(ws, c)}
 	if args.Base != nil {
 		b, _ := a.store.board(ws, c.Board)
@@ -280,9 +296,6 @@ func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if b, ok = a.store.board(ws, args.Board); !ok {
 			return nil, errBoardNotFound
 		}
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return nil, err
 	}
 	key := cmp.Or(b.ID, writerNew)
 	rec, ok, err := a.writer(ctx, ws, key)
@@ -343,7 +356,7 @@ func cardFromBacklogCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRu
 		return nil, errTitleNeeded
 	}
 	text, attachments := cardContent(task)
-	c, err := a.addBacklogCard(ctx, ws, args, Card{Title: title, Text: text, Attachments: attachments})
+	c, err := a.addBacklogCard(ctx, ws, args, task.OnBoard.Card != "", Card{Title: title, Text: text, Attachments: attachments})
 	if err != nil {
 		return nil, err
 	}
@@ -355,14 +368,14 @@ func (a *app) readTask(ctx context.Context, ws string, id int) (backlogTask, err
 	ctx, cancel := context.WithTimeout(ctx, backlogTimeout)
 	defer cancel()
 	var task backlogTask
-	if err := a.host.RunCommand(ctx, cmdid.BacklogGet, ws, map[string]int{"id": id}, &task); err != nil {
+	if err := a.host.RunCommand(byRole(ctx, "read the task that becomes a card"), cmdid.BacklogGet, ws, map[string]int{"id": id}, &task); err != nil {
 		return backlogTask{}, fmt.Errorf("read backlog task #%d: %w", id, err)
 	}
 	return task, nil
 }
 
-func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, content Card) (Card, error) {
-	if err := a.store.mayWrite(ctx, ws, args.Board); err != nil {
+func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, onBoard bool, content Card) (Card, error) {
+	if err := a.store.mayWrite(ctx, ws); err != nil {
 		return Card{}, err
 	}
 	defer a.store.lock(ws)()
@@ -373,7 +386,12 @@ func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArg
 	if len(b.Steps) == 0 {
 		return Card{}, errNoSteps
 	}
-	if c, ok := a.openCardOf(ws, args.Task); ok {
+	if err := mayEnter(ctx, b, b.Steps[0].ID); err != nil {
+		return Card{}, err
+	}
+	if c, ok := a.openCardOf(ws, args.Task); ok && !onBoard && c.Board == args.Board {
+		return c, nil
+	} else if ok {
 		return Card{}, fmt.Errorf("backlog task #%d is already card #%d", args.Task, c.Number)
 	}
 	return a.store.addCardLocked(ctx, ws, Card{
@@ -383,8 +401,8 @@ func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArg
 		Attachments:  content.Attachments,
 		Step:         b.Steps[0].ID,
 		State:        stateQueued,
-		Requester:    userLocal,
-		BroughtBy:    userLocal,
+		Requester:    actorOf(ctx),
+		BroughtBy:    actorOf(ctx),
 		From:         fmt.Sprintf("backlog #%d", args.Task),
 		Backlog:      args.Task,
 		BoardVersion: b.Version,

@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"maps"
+	"errors"
 	"time"
 )
 
@@ -10,6 +10,8 @@ const (
 	newCount      = 5
 	readKeyPrefix = "read/"
 )
+
+var errReadState = errors.New("the read marks cannot be read")
 
 type readState struct {
 	Since  time.Time            `json:"since"`
@@ -20,9 +22,9 @@ func readKey(workspaceID string) string {
 	return readKeyPrefix + workspaceID
 }
 
-func (w *wiki) readState(ctx context.Context, workspaceID string, u *workspaceUI) readState {
+func (w *wiki) readState(ctx context.Context, workspaceID string) readState {
 	w.mu.Lock()
-	cached := u.read
+	cached := w.read[workspaceID]
 	w.mu.Unlock()
 	if cached != nil {
 		return *cached
@@ -42,30 +44,35 @@ func (w *wiki) readState(ctx context.Context, workspaceID string, u *workspaceUI
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if u.read == nil {
-		u.read = &st
+	if w.read[workspaceID] == nil {
+		w.read[workspaceID] = &st
 	}
-	return *u.read
+	return *w.read[workspaceID]
 }
 
-func (w *wiki) markOpened(ctx context.Context, workspaceID string, u *workspaceUI, row recentRow, all []recentRow) {
-	id := pageID(row.Project, row.Page.Path)
+func (w *wiki) markOpened(ctx context.Context, workspaceID string, row recentRow, all []recentRow) error {
+	w.readState(ctx, workspaceID)
 	w.mu.Lock()
-	if u.read == nil || !row.Page.Updated.After(u.read.Opened[id]) {
+	read := w.read[workspaceID]
+	if read == nil {
 		w.mu.Unlock()
-		return
+		return errReadState
 	}
-	opened := map[string]time.Time{id: row.Page.Updated}
+	if !row.Page.Updated.After(read.Opened[row.id()]) {
+		w.mu.Unlock()
+		return nil
+	}
+	opened := map[string]time.Time{}
 	for _, r := range all {
-		k := pageID(r.Project, r.Page.Path)
-		if t, ok := u.read.Opened[k]; ok && k != id {
-			opened[k] = t
+		if t, ok := read.Opened[r.id()]; ok {
+			opened[r.id()] = t
 		}
 	}
-	u.read.Opened = opened
-	st := readState{Since: u.read.Since, Opened: maps.Clone(opened)}
+	opened[row.id()] = row.Page.Updated
+	st := readState{Since: read.Since, Opened: opened}
+	w.read[workspaceID] = &st
 	w.mu.Unlock()
-	logError("save read state "+workspaceID, w.h.StorageSet(ctx, readKey(workspaceID), st))
+	return w.h.StorageSet(ctx, readKey(workspaceID), st)
 }
 
 func newToYou(all []recentRow, st readState) []recentRow {
@@ -85,7 +92,7 @@ func isNew(r recentRow, st readState) bool {
 	if r.Page.Shadow || r.Page.Report || r.Page.By == userName || r.Page.Updated.IsZero() {
 		return false
 	}
-	seen, ok := st.Opened[pageID(r.Project, r.Page.Path)]
+	seen, ok := st.Opened[r.id()]
 	if !ok {
 		seen = st.Since
 	}

@@ -53,7 +53,7 @@ func (a *app) continueCutOff(cut map[*session]string) {
 		go func() {
 			a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
 			if from := a.session(s.snapshot().HandoffFrom); from != nil && from.snapshot().Handing == s.snapshot().ID {
-				a.endHandoff(context.Background(), from, s)
+				a.endHandoff(a.host.Own("go on after a start"), from, s)
 			}
 		}()
 	}
@@ -211,7 +211,7 @@ func (a *app) flushWake(id string) {
 		}
 	}
 	w.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("wake a parent"), callTimeout)
 	defer cancel()
 	told := slices.Clone(rec.NeighboursTold)
 	var lines, added []string
@@ -316,9 +316,6 @@ func (a *app) submitIdle(s *session, args promptArgs) bool {
 }
 
 func (a *app) runIdle(s *session, args promptArgs, add func(*session, promptArgs)) bool {
-	if goes, later := a.mayGoOn(s, args); !goes {
-		return later
-	}
 	a.masks.Wait()
 	s.mu.Lock()
 	s.loadLocked()

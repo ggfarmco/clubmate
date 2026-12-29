@@ -16,7 +16,7 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
   value Asked { request: AskId?; status: AskStatus; next: Text? "what the agent does now" }
   value Paths { docs: list of FilePath }
   value DocMode: popup | card
-  value Gated { queued: Flag; unseen: Flag "it opens when the user selects the session" }
+  value Gated { queued: Flag; unseen: Flag "the offer waits for the user to open it" }
 
   [inherited("Endings takes a doc that waits along")]
   record Doc "an HTML page with questions; one waits for each session" [except left_behind] {
@@ -34,7 +34,7 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
   }
 
   [except left_behind, inherited("it stays with the session that wrote it")]
-  record KeptDoc "it opens when the user selects the session of the agent that wrote it" {
+  record KeptDoc "an unread document offer" {
     session: SessionId [key]; path: FilePath [key]; title: Text?; at: Time
   }
 
@@ -43,9 +43,7 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
     answers(doc: AskId): text(words: Text)
   }
 
-  port Mac "the user's window, and what the agent wrote" [within 10 seconds, once] {
-    [inherited("shown: the keys go to this session and the user does not type")]
-    on_screen(session: SessionId): shown | elsewhere
+  port Mac "what the agent wrote" [within 10 seconds, once] {
     written(workspace: WorkspaceId, session: SessionId?): docs(paths: list of FilePath)
   }
 
@@ -121,14 +119,9 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
 
   [partial("while a Done gate may hold the turn the doc is queued until the turn is released")]
   command doc_gate(session: SessionId, for: SessionId?, path: FilePath, mode: DocMode, title: Text?): Gated
-      "may a doc of an agent come to the screen now" by plugin {
+      "record a document offer or hold a card for review" by plugin {
     reject only_docs if caller.plugin != PluginId("docs")
     if mode = card { return queued = no, unseen = no }
-    ask Mac.on_screen(session) {
-      shown { return queued = no, unseen = no }
-      elsewhere goes on [inherited("an agent never takes the screen while the user looks elsewhere")]
-      no answer { reject unavailable }
-    }
     remove KeptDoc of (session, path) if a KeptDoc of (session, path) exists
     create k: KeptDoc { session; path; title; at = now }
     return queued = yes, unseen = yes
@@ -141,20 +134,6 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
       set d.reason = text
       d becomes dismissed
       do needs(d)
-    }
-  }
-
-  [partial("the older kept docs go to the list in the header of the session")]
-  command selected(session: SessionId) "Agents: the user selected it, so its newest kept doc opens" {
-    let kept = KeptDoc where keptDoc.session = session
-    let newest = first(k in kept: not any(o in kept: o.at > k.at))
-    if newest != none {
-      ask Agents.facts(session) { done(workspace) goes on }
-      ask Docs.open(workspace, newest.path, session = session, gated = yes) [within 10 seconds, once] {
-        done { for each k in KeptDoc where k.session = session { remove KeptDoc of (k.session, k.path) } }
-        [inherited("it opens at the next select; after 5 misses it is dropped")]
-        no answer { change nothing }
-      }
     }
   }
 

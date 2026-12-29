@@ -195,7 +195,7 @@ func heldCopies(rec record) map[string]heldTurn {
 }
 
 func (a *app) reviewHeld(r holdRef) {
-	ctx := context.Background()
+	ctx := a.host.Own("review held work")
 	rec := r.s.snapshot()
 	h := r.of(rec)
 	if h == nil || h.Last != "" || h.Request != "" || rec.closed() {
@@ -387,7 +387,7 @@ func (a *app) heldChanges(r holdRef, h *heldTurn, g gateConfig, v landgate.Verdi
 	n.Last, n.Findings, n.Deferred, n.Summary = gateChanges, v.Findings, v.Deferred, v.Summary
 	capped := r.point() == gatePointTurn && n.Round >= g.Rounds+n.Extra
 	if capped {
-		n.ask(a.heldAskOf(context.Background(), &g))
+		n.ask(a.heldAskOf(a.host.Own("review held work"), &g))
 	}
 	if !r.cas(h, &n) {
 		return
@@ -435,7 +435,7 @@ func (a *app) heldRunEnded(workspaceID, run string) {
 }
 
 func (a *app) heldEnded(r holdRef, h *heldTurn) {
-	ctx := context.Background()
+	ctx := a.host.Own("review held work")
 	ask := a.heldAskOf(ctx, a.gateByID(ctx, h.Gate))
 	a.gateMu.Lock()
 	n := *h
@@ -512,7 +512,7 @@ func (a *app) heldFactsOf(gateID string) heldAsk {
 	if ok && a.graphs.GateGraphStamp(fact.repo, fact.graph) == fact.stamp {
 		return fact.ask
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("show the held work"), checkpointLimit)
 	defer cancel()
 	g := a.gateByID(ctx, gateID)
 	if g == nil {
@@ -685,7 +685,7 @@ func (a *app) trustedHolds(gateID string) {
 }
 
 func (a *app) resumeHolds() {
-	ctx := context.Background()
+	ctx := a.host.Own("go on with held work after a start")
 	for run, workspaceID := range a.unheldRuns() {
 		a.endHoldRun(workspaceID, heldTurn{Run: run}, true, false)
 	}
@@ -767,7 +767,7 @@ func (a *app) holdSynced(s *session) {
 }
 
 func (a *app) endHoldRun(workspaceID string, was heldTurn, run, tree bool) {
-	ctx := context.Background()
+	ctx := a.host.Own("end the review of held work")
 	if run {
 		logError("stop the Done review", a.graphs.StopGate(ctx, was.Run))
 		a.closeGateNodes(ctx, a.gateNodes(workspaceID, was.Run))
@@ -783,7 +783,7 @@ func (a *app) closeHeldRound(r holdRef, h *heldTurn) {
 	}
 	a.gateMu.Lock()
 	defer a.gateMu.Unlock()
-	a.closeGateRound(context.Background(), r.s.snapshot().Workspace, h.Run, nil)
+	a.closeGateRound(a.host.Own("end the review of held work"), r.s.snapshot().Workspace, h.Run, nil)
 }
 
 func (a *app) gateByID(ctx context.Context, gateID string) *gateConfig {

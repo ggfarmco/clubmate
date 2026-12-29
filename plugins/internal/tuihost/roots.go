@@ -4,25 +4,39 @@ import (
 	"context"
 	"slices"
 
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorroot"
 )
 
-func (o *Host[C, X]) Active(ctx context.Context, h *pluginsdk.Host, workspaceID string) (*Instance[C, X], error) {
+func (o *Host[C, X]) track(ctx context.Context, h *pluginsdk.Host, workspaceID string) (string, error) {
+	p, err := h.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	root, err := o.follow(ctx, h, p)
+	if root == "" || err != nil {
+		return "", err
+	}
+	o.watch(ctx, h, p)
+	return root, nil
+}
+
+func (o *Host[C, X]) Given(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) (*Instance[C, X], error) {
 	p, err := h.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	e, moved, err := o.follow(ctx, h, p)
-	if e == nil || err != nil {
-		return e, err
+	if root, err = editorroot.Given(ctx, p, root); err != nil {
+		return nil, err
 	}
-	o.watch(ctx, h, p)
-	if !moved {
-		return e, nil
+	if _, err := o.track(ctx, h, workspaceID); err != nil {
+		return nil, err
 	}
-	return e, o.Show(ctx, h, e)
+	e := o.At(workspaceID, root)
+	if e == nil {
+		return nil, ErrDeleted
+	}
+	return e, nil
 }
 
 func (o *Host[C, X]) CodeRoot(ctx context.Context, h *pluginsdk.Host, workspaceID string, args editorroot.CodeRootArgs) (editorroot.CodeRoot, error) {
@@ -39,11 +53,11 @@ func (o *Host[C, X]) CodeRoot(ctx context.Context, h *pluginsdk.Host, workspaceI
 	o.mu.Lock()
 	o.roots.Choose(workspaceID, args.Folder)
 	o.mu.Unlock()
-	e, err := o.Active(ctx, h, workspaceID)
-	if e == nil || err != nil {
+	root, err := o.track(ctx, h, workspaceID)
+	if root == "" || err != nil {
 		return editorroot.CodeRoot{}, err
 	}
-	return o.describe(ctx, p, e.Root), nil
+	return o.describe(ctx, p, root), nil
 }
 
 func (o *Host[C, X]) describe(ctx context.Context, p pluginsdk.Workspace, root string) editorroot.CodeRoot {
@@ -74,71 +88,34 @@ func (o *Host[C, X]) WorkspaceUpdated(ctx context.Context, h *pluginsdk.Host, p 
 	if !o.Tracked(p.ID) {
 		return
 	}
-	e, moved, err := o.follow(ctx, h, p)
+	root, err := o.follow(ctx, h, p)
 	if err != nil {
 		logError(h, "workspace.updated", err)
 		return
 	}
-	if e == nil {
+	if root == "" {
 		return
 	}
 	o.watch(ctx, h, p)
-	o.refresh(h, e)
-	if moved {
-		o.showMoved(ctx, h, e)
-	}
+	o.redraw(ctx, h, p.ID)
 }
 
-func (o *Host[C, X]) screenChanged(ctx context.Context, h *pluginsdk.Host, screen contract.UIScreen) {
-	o.mu.Lock()
-	o.roots.Scratch(screen.Workspace, screen.ScratchRoot)
-	_, tracked := o.roots.Current(screen.Workspace)
-	p := o.roots.Workspace(screen.Workspace)
-	o.mu.Unlock()
-	if !tracked {
-		return
-	}
-	e, moved, err := o.follow(ctx, h, p)
-	if err != nil {
-		logError(h, contract.TopicUIScreen, err)
-		return
-	}
-	if e != nil && moved {
-		o.showMoved(ctx, h, e)
-	}
-}
-
-func (o *Host[C, X]) showMoved(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) {
-	show := func() {
-		if err := o.Show(ctx, h, e); err != nil && !o.Quiet(err) {
-			logError(h, "show "+e.Root, err)
-		}
-	}
-	if o.spec.OnDemand {
-		show()
-		return
-	}
-	go show()
-}
-
-func (o *Host[C, X]) follow(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace) (*Instance[C, X], bool, error) {
+func (o *Host[C, X]) follow(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace) (string, error) {
 	if err := o.seed(ctx, h, p.ID); err != nil {
 		logError(h, "screen "+p.ID, err)
 	}
 	o.mu.Lock()
 	root, moved, ok, err := o.roots.Follow(p)
-	if !ok || err != nil {
-		o.mu.Unlock()
-		return nil, false, err
-	}
-	e := o.atLocked(p.ID, root)
 	o.mu.Unlock()
+	if !ok || err != nil {
+		return "", err
+	}
 	if moved {
 		if err := editorroot.PublishMoved(ctx, h, p, root); err != nil {
 			logError(h, "publish root", err)
 		}
 	}
-	return e, moved, nil
+	return root, nil
 }
 
 func (o *Host[C, X]) seed(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
@@ -148,13 +125,9 @@ func (o *Host[C, X]) seed(ctx context.Context, h *pluginsdk.Host, workspaceID st
 	if seeded || o.IsDeleted(workspaceID) {
 		return nil
 	}
-	screen, err := h.UIScreen(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.roots.Seed(workspaceID, screen.ScratchRoot)
+	o.roots.Seed(workspaceID, "")
 	return nil
 }
 

@@ -58,6 +58,7 @@ type Pointer struct {
 	Device    string    `json:"device"`
 	Section   string    `json:"section"`
 	Selection Selection `json:"selection"`
+	Page      Page      `json:"page"`
 }
 
 type Selection struct {

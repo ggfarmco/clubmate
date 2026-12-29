@@ -73,6 +73,9 @@ func prMarked(text string) bool {
 
 func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 	who := a.entryWho(ws, e)
+	if e.Kind == entryPost {
+		who += a.handleOf(ws, e.By)
+	}
 	row := sdui.Item{ID: e.ID, Lead: e.At.In(time.Local).Format(clockLayout), Icon: entryIcon(e)}
 	why := func(text string) string {
 		if e.Why == "" {
@@ -136,7 +139,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		}
 		if waitMark(e) {
 			text := e.Text
-			if isUserAddress(e.By) {
+			if isHuman(e.By) {
 				text = userWaitMarks.Replace(text)
 			}
 			row.Label, row.Excerpt = who+keySeparator+text, clip(excerptLines(e.Why), clippedPostChars)

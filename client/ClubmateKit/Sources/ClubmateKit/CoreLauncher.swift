@@ -3,10 +3,12 @@ import Foundation
 public struct CoreLauncher: Sendable {
     public let cliPath: URL
     public let bundledVersion: String
+    public let bundle: String
 
-    public init(cliPath: URL, bundledVersion: String = "") {
+    public init(cliPath: URL, bundledVersion: String = "", bundle: URL? = nil) {
         self.cliPath = cliPath
         self.bundledVersion = bundledVersion
+        self.bundle = bundle.map { Self.realPath($0.fileSystemPath) } ?? ""
     }
 
     @discardableResult
@@ -16,12 +18,23 @@ public struct CoreLauncher: Sendable {
             if let flavor = running.flavor, !flavor.isEmpty, !paths.flavor.isEmpty, flavor != paths.flavor {
                 throw ClubmateError.coreStartFailed("a \(flavor) Clubmate core is running on \(paths.runtime.fileSystemPath); refusing to replace it")
             }
-            if bundledVersion.isEmpty || running.version == bundledVersion { return false }
+            if bundledVersion.isEmpty || running.version == bundledVersion && (bundle.isEmpty || running.bundle == bundle) { return false }
             try await cli(["core", "stop"], paths: paths)
         } catch ClubmateError.notRunning {}
         try await cli(["core", "start", "--wait", "\(wait.components.seconds * 1000 + wait.components.attoseconds / 1_000_000_000_000_000)ms"], paths: paths)
         _ = try await ping(paths)
         return true
+    }
+
+    /// Ends the core only when it does not answer; one that answers again keeps running.
+    public func stopSilent(paths: ClubmatePaths) async throws {
+        try await cli(["core", "stop", "--if-silent"], paths: paths)
+    }
+
+    private static func realPath(_ path: String) -> String {
+        guard let real = realpath(path, nil) else { return path }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     private func ping(_ paths: ClubmatePaths) async throws -> PingResult {

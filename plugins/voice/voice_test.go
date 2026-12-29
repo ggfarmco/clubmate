@@ -33,13 +33,6 @@ type fakeHost struct {
 	methods   map[string]func(params any) (any, error)
 	runs      []commandCall
 	clock     *fakeClock
-	renders   []renderCall
-}
-
-type renderCall struct {
-	workspace string
-	slot      string
-	node      sdui.Node
 }
 
 type commandCall struct {
@@ -97,7 +90,7 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 		methods:  map[string]func(any) (any, error){},
 	}
 	var sessions []map[string]any
-	stubAgents(h, nil, nil)
+	stubAgents(h, nil)
 	h.commands["agents.sessions"] = func(json.RawMessage) (any, error) { return sessions, nil }
 	h.commands["agents.new"] = func(json.RawMessage) (any, error) {
 		sessions = append(sessions, map[string]any{"id": voiceSession, "title": "Voice", "status": "idle", "startModel": voiceModel})
@@ -200,12 +193,7 @@ func (h *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 	return pluginsdk.Event{Topic: topic}, nil
 }
 
-func (h *fakeHost) Render(_ context.Context, workspaceID, slot string, n sdui.Node) (int64, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.renders = append(h.renders, renderCall{workspace: workspaceID, slot: slot, node: n})
-	return int64(len(h.renders)), nil
-}
+func (h *fakeHost) Invalidate(context.Context, string, string, sdui.Params) error { return nil }
 
 func (h *fakeHost) StorageGet(_ context.Context, key string, out any) (bool, error) {
 	h.mu.Lock()

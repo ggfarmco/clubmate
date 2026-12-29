@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -14,18 +12,13 @@ import (
 	"clubmate/plugins/internal/wikiapi"
 )
 
-const (
-	placesNode = "places"
-	wikiPlace  = "wiki:"
-)
-
 type wikiPage struct {
 	wikiapi.Name
 	Title string
 }
 
-func (b *backlog) wikiPages(ctx context.Context, workspaceID string) []wikiPage {
-	return b.wiki.Get(ctx, workspaceID, func(ctx context.Context) ([]wikiPage, error) {
+func (b *backlog) wikiPages(workspaceID string) []wikiPage {
+	return b.wiki.Get(b.h.Own("read the names of the wiki pages"), workspaceID, func(ctx context.Context) ([]wikiPage, error) {
 		return b.readWiki(ctx, workspaceID)
 	}, func(ctx context.Context) { b.redraw(ctx, workspaceID) })
 }
@@ -55,9 +48,7 @@ func (b *backlog) wikiEvent(ctx context.Context, ev pluginsdk.Event) {
 		return
 	}
 	b.wiki.Stale(func(string) bool { return true })
-	for _, id := range b.painter.PresentIDs() {
-		b.redraw(ctx, id)
-	}
+	b.redrawAll(ctx)
 }
 
 func (t *Task) sessions() []string {
@@ -74,15 +65,20 @@ func (t *Task) sessions() []string {
 	return out
 }
 
-func placeItems(t *Task, d detail) []sdui.Item {
+func pageItems(t *Task, pages []wikiPage) []sdui.Item {
 	var items []sdui.Item
-	for _, p := range d.pages {
+	for _, p := range pages {
 		if project, _, _ := strings.Cut(p.ID, "/"); p.In(t.Title, t.Description, t.Note) {
-			items = append(items, sdui.Item{ID: wikiPlace + p.ID, Label: p.Title, Icon: "book.closed", Caption: "Wiki · " + project})
+			items = append(items, sdui.Item{ID: p.ID, Label: p.Title, Icon: "book.closed", Caption: "Wiki · " + project})
 		}
 	}
+	return items
+}
+
+func sessionItems(t *Task, owners map[string]owner) []sdui.Item {
+	var items []sdui.Item
 	for _, id := range t.sessions() {
-		o := d.owners[id]
+		o := owners[id]
 		if o.label == "" || o.label == id {
 			continue
 		}
@@ -96,18 +92,4 @@ func placeItems(t *Task, d detail) []sdui.Item {
 		items = append(items, item)
 	}
 	return items
-}
-
-func (b *backlog) openLinked(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if !ev.ByUser() {
-		return errShowUser
-	}
-	var item string
-	if err := json.Unmarshal(ev.Value, &item); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	if page, ok := strings.CutPrefix(item, wikiPlace); ok {
-		return b.h.RunCommand(ctx, cmdid.WikiReveal, ev.WorkspaceID, map[string]string{"page": page}, nil)
-	}
-	return b.openOwner(ctx, ev.WorkspaceID, item)
 }

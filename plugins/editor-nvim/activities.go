@@ -59,9 +59,6 @@ type worktreeRoot struct {
 func worktreeRoots(ctx context.Context, w pluginsdk.Workspace) []worktreeRoot {
 	var out []worktreeRoot
 	for _, folder := range w.Folders {
-		if folder.Missing {
-			continue
-		}
 		f, err := gitrepo.OpenFolder(ctx, folder.Path)
 		if err != nil {
 			out = append(out, worktreeRoot{root: folder.Path, title: filepath.Base(folder.Path)})
@@ -130,17 +127,48 @@ func (a *app) publishActivitiesNow(ctx context.Context, h *pluginsdk.Host, works
 	if a.host.IsDeleted(workspaceID) {
 		return
 	}
-	w, err := h.GetWorkspace(ctx, workspaceID)
+	rows, err := a.readRows(ctx, h, workspaceID)
 	if err != nil {
 		logError("activities", err)
 		return
 	}
-	roots := worktreeRoots(ctx, w)
-	list := nvimActivities(h.PluginID(), roots, a.host.Instances(workspaceID))
-	if err := pluginsdk.PublishActivities(ctx, h, workspaceID, h.PluginID(), list); err != nil {
+	if err := pluginsdk.PublishActivities(ctx, h, workspaceID, h.PluginID(), rows.list); err != nil {
 		logError("activities", err)
 	}
-	a.renderSidebar(ctx, h, workspaceID, list, dottedRoots(a.waitingRoots(ctx, h, workspaceID), w))
+	a.keepRows(workspaceID, rows)
+	if err := h.Invalidate(ctx, workspaceID, routeList, nil); err != nil {
+		logError("draw "+routeList, err)
+	}
+}
+
+type listRows struct {
+	list    []contract.Activity
+	waiting map[string]bool
+}
+
+func (a *app) readRows(ctx context.Context, h *pluginsdk.Host, workspaceID string) (listRows, error) {
+	w, err := h.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return listRows{}, err
+	}
+	list := nvimActivities(h.PluginID(), worktreeRoots(ctx, w), a.host.Instances(workspaceID))
+	return listRows{list: list, waiting: dottedRoots(a.waitingRoots(ctx, h, workspaceID), w)}, nil
+}
+
+func (a *app) keptRows(workspaceID string) (listRows, bool) {
+	a.needsMu.Lock()
+	defer a.needsMu.Unlock()
+	rows, ok := a.rows[workspaceID]
+	return rows, ok
+}
+
+func (a *app) keepRows(workspaceID string, rows listRows) {
+	a.needsMu.Lock()
+	defer a.needsMu.Unlock()
+	if a.rows == nil {
+		a.rows = map[string]listRows{}
+	}
+	a.rows[workspaceID] = rows
 }
 
 func waitingIn(p contract.Activities) map[string]bool {
@@ -203,6 +231,7 @@ func (a *app) forgetWaiting(workspaceID string) {
 	a.needsMu.Lock()
 	defer a.needsMu.Unlock()
 	delete(a.needs, workspaceID)
+	delete(a.rows, workspaceID)
 }
 
 func dottedRoots(waiting map[string]bool, w pluginsdk.Workspace) map[string]bool {

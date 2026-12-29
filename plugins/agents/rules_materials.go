@@ -89,11 +89,7 @@ func materialsOf(f materialFacts) []material {
 }
 
 func keptDocs(rec record) []gatedDoc {
-	docs := slices.Clone(rec.OpenOnSelect)
-	if rec.DocsLater != nil {
-		docs = append(docs, rec.DocsLater.Docs...)
-	}
-	return docs
+	return slices.Clone(rec.UnreadDocs)
 }
 
 func (f materialFacts) decisions() []material {
@@ -212,6 +208,9 @@ func (f materialFacts) documents() (waits, shown []material) {
 func (f materialFacts) shownAt(file string, turn int) *entry {
 	var last, first *entry
 	for _, en := range f.turns[turn] {
+		if en.Kind == entryReport {
+			return en
+		}
 		says := en.Kind == entryAgent && strings.TrimSpace(en.Text) != ""
 		if en.Hidden || !says && en.Kind != entryUser && en.Kind != entryTool {
 			continue

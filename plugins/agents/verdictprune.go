@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"time"
 
 	"clubmate/plugins/internal/landgate"
@@ -66,7 +65,7 @@ func (a *app) liveVerdictRefs() verdictRefs {
 }
 
 func (a *app) pruneVerdicts(keep time.Duration) {
-	ctx := context.Background()
+	ctx := a.host.Own("delete old verdicts")
 	cutoff := time.Now().Add(-keep)
 	refs := a.liveVerdictRefs()
 	for _, prefix := range []string{verdictKey, verdictTreeKey} {

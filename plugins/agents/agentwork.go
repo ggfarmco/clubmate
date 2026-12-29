@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
@@ -63,7 +64,7 @@ func (sc *setupChecks) launched(agentID string, err error) {
 	}
 }
 
-func (sc *setupChecks) install(agentID string) error {
+func (sc *setupChecks) install(ctx context.Context, agentID string) error {
 	ag, ok := agentByID(agentID).(agent.Installer)
 	if !ok {
 		return errNoInstall
@@ -72,8 +73,9 @@ func (sc *setupChecks) install(agentID string) error {
 		return nil
 	}
 	sc.changed()
+	ctx = pluginsdk.After(ctx)
 	go func() {
-		_, err := ag.Install(context.Background(), agent.InstallInput{StateDir: sc.stateDir, Env: agentEnv(""), Installing: func(bool) {}})
+		_, err := ag.Install(ctx, agent.InstallInput{StateDir: sc.stateDir, Env: agentEnv(""), Installing: func(bool) {}})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "agents: install:", err)
 		}
@@ -95,7 +97,7 @@ func (sc *setupChecks) signInClaude() error {
 }
 
 func (sc *setupChecks) openSignIn(agentID string) (context.Context, context.CancelFunc, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), envDelay(signInTimeoutEnv, browserSignInTimeout))
+	ctx, cancel := context.WithTimeout(sc.host.Own("sign in to an agent"), envDelay(signInTimeoutEnv, browserSignInTimeout))
 	if !sc.work.SignInOpened(agentID, cancel) {
 		cancel()
 		return nil, nil, false
@@ -125,7 +127,7 @@ func (sc *setupChecks) runSignIn(ctx context.Context, cancel context.CancelFunc,
 }
 
 func (sc *setupChecks) proveSignIn() (runtime.Login, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), signInCheckLimit)
+	ctx, cancel := context.WithTimeout(sc.host.Own("check the sign-in"), signInCheckLimit)
 	defer cancel()
 	sc.login.Reset()
 	awaitRun(ctx, sc.recheckSetup())
@@ -210,7 +212,7 @@ func (a *app) agentFacts(agentID string, installed, ran bool) runtime.AgentFacts
 }
 
 func (a *app) pick() string {
-	return runtime.Start{Pick: a.storedDefault(context.Background(), defaultAgentKey), ByUser: true}.ID(agentClaude, agent.IDs())
+	return runtime.Start{Pick: a.storedDefault(a.host.Own("read the default agent"), defaultAgentKey), ByUser: true}.ID(agentClaude, agent.IDs())
 }
 
 func (a *app) picked(agentID string) bool {

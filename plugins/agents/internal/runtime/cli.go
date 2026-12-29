@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/claudecli"
 )
 
@@ -59,15 +60,17 @@ func (c CLI) run(ctx context.Context, cmd *exec.Cmd, groups groups) ([]byte, err
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = killDelay
-	if err := cmd.Start(); err != nil {
+	release, err := procgroups.Start(cmd)
+	if err != nil {
 		return nil, err
 	}
+	defer func() { go release() }()
 	pgid := cmd.Process.Pid
 	if groups != nil {
 		groups.Add(pgid)
 		defer groups.Remove(pgid)
 	}
-	err := cmd.Wait()
+	err = cmd.Wait()
 	if ctx.Err() != nil {
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
 	}

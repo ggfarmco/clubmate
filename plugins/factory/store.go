@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -22,9 +23,19 @@ type storage interface {
 	StorageDeletePrefix(ctx context.Context, prefix string) error
 }
 
+// noStorage is under the copy that a reader sees: the copy is complete, so nothing is read or written there.
+type noStorage struct{}
+
+func (noStorage) StorageList(context.Context, string) ([]string, error) { return nil, nil }
+func (noStorage) StorageGet(context.Context, string, any) (bool, error) { return false, nil }
+func (noStorage) StorageSet(context.Context, string, any) error         { return errReadOnly }
+func (noStorage) StorageDelete(context.Context, string) error           { return errReadOnly }
+func (noStorage) StorageDeletePrefix(context.Context, string) error     { return errReadOnly }
+
 var (
 	errBoardNotFound = errors.New("board not found")
 	errCardNotFound  = errors.New("card not found")
+	errReadOnly      = errors.New("you can only read this board")
 )
 
 type store struct {
@@ -35,7 +46,8 @@ type store struct {
 	state map[string]*workspaceState
 	auto  sync.Map
 
-	guard    func(ctx context.Context, ws, board string) error
+	readOnly bool
+	machine  func(ctx context.Context) (string, error)
 	watchers []func(ws, card, board string)
 	loadMore func(ctx context.Context, ws string) error
 }
@@ -50,25 +62,12 @@ func (s *store) watch(fn func(ws, card, board string)) {
 	s.watchers = append(s.watchers, fn)
 }
 
-func (s *store) mayWrite(ctx context.Context, ws, board string) error {
-	if err := s.ensure(ctx, ws); err != nil || s.guard == nil {
-		return err
+func (s *store) mayWrite(ctx context.Context, ws string) error {
+	if s.readOnly {
+		return errReadOnly
 	}
-	return s.guard(ctx, ws, board)
+	return s.ensure(ctx, ws)
 }
-
-func (s *store) mayWriteCard(ctx context.Context, ws, card string) error {
-	if err := s.ensure(ctx, ws); err != nil || s.guard == nil {
-		return err
-	}
-	c, ok := s.card(ws, card)
-	if !ok {
-		return errCardNotFound
-	}
-	return s.guard(ctx, ws, c.Board)
-}
-
-const noteBoardTimeout = 3 * time.Second
 
 type workspaceState struct {
 	boards   map[string]Board
@@ -76,7 +75,6 @@ type workspaceState struct {
 	logs     map[string][]spell
 	spends   map[string]cardSpending
 	weeks    []agentsapi.SpendWeek
-	period   string
 	requests map[string]Request
 	byCard   map[string]map[string]bool
 	agents   map[string]Agent
@@ -87,13 +85,11 @@ type workspaceState struct {
 	wakes    map[string]heldWake
 	sent     map[string]map[string]delivery
 	stood    map[string]stood
-	shares   map[string]boardShare
 	seq      int
-	last     string
 }
 
 func newStore(h storage, now func() time.Time) *store {
-	return &store{h: h, now: now, state: map[string]*workspaceState{}}
+	return &store{h: h, now: now, machine: readMachine, state: map[string]*workspaceState{}}
 }
 
 func (s *store) board(ws, id string) (Board, bool) {
@@ -140,37 +136,6 @@ func (s *store) boards(ws string) []Board {
 	return out
 }
 
-func (s *store) lastBoard(ws string) string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if st := s.state[ws]; st != nil {
-		return st.last
-	}
-	return ""
-}
-
-func (s *store) noteBoard(ctx context.Context, ws, id string, still func() bool) error {
-	if err := s.ensure(ctx, ws); err != nil {
-		return err
-	}
-	if _, ok := s.storedBoard(ws, id); !ok {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, noteBoardTimeout)
-	defer cancel()
-	defer s.lock(ws)()
-	if s.lastBoard(ws) == id || !still() {
-		return nil
-	}
-	if err := s.h.StorageSet(ctx, lastBoardKey(ws), id); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.state[ws].last = id
-	return nil
-}
-
 func (s *store) card(ws, id string) (Card, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -197,6 +162,9 @@ func (s *store) addBoard(ctx context.Context, ws string, b Board, by Editor) (Bo
 	if stored, ok := s.board(ws, b.ID); ok {
 		return stored, nil
 	}
+	if err := mayBuildAll(ctx); err != nil {
+		return Board{}, err
+	}
 	b.Edit, b.Edited = 1, &by
 	if err := s.h.StorageSet(ctx, boardKey(ws, b.ID), b); err != nil {
 		return Board{}, err
@@ -209,7 +177,7 @@ func (s *store) addBoard(ctx context.Context, ws string, b Board, by Editor) (Bo
 }
 
 func (s *store) mutateBoard(ctx context.Context, ws, id string, by Editor, fn func(*Board) error) (Board, error) {
-	if err := s.mayWrite(ctx, ws, id); err != nil {
+	if err := s.mayWrite(ctx, ws); err != nil {
 		return Board{}, err
 	}
 	defer s.lock(ws)()
@@ -217,8 +185,14 @@ func (s *store) mutateBoard(ctx context.Context, ws, id string, by Editor, fn fu
 	if !ok {
 		return Board{}, errBoardNotFound
 	}
+	if err := mayChange(ctx, b.ID, contract.RightBoardBuild); err != nil {
+		return Board{}, err
+	}
 	before := b.clone()
 	if err := fn(&b); err != nil {
+		return Board{}, err
+	}
+	if err := s.mayFree(ctx, ws, before, b, nil); err != nil {
 		return Board{}, err
 	}
 	err := s.putBoardLocked(ctx, ws, before, &b, by)
@@ -226,7 +200,7 @@ func (s *store) mutateBoard(ctx context.Context, ws, id string, by Editor, fn fu
 }
 
 func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, fn func(*Board, []Card) ([]Card, error)) (Board, []Card, error) {
-	if err := s.mayWrite(ctx, ws, id); err != nil {
+	if err := s.mayWrite(ctx, ws); err != nil {
 		return Board{}, nil, err
 	}
 	defer s.lock(ws)()
@@ -234,9 +208,15 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, 
 	if !ok {
 		return Board{}, nil, errBoardNotFound
 	}
+	if err := mayChange(ctx, b.ID, contract.RightBoardBuild); err != nil {
+		return Board{}, nil, err
+	}
 	before := b.clone()
 	changed, err := fn(&b, s.cards(ws, id))
 	if err != nil {
+		return Board{}, nil, err
+	}
+	if err := s.mayFree(ctx, ws, before, b, changed); err != nil {
 		return Board{}, nil, err
 	}
 	if err := s.putBoardLocked(ctx, ws, before, &b, by); err != nil {
@@ -256,6 +236,21 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, 
 	return b, stored, errors.Join(errs...)
 }
 
+// mayFree asks for the team key when an edit of the board would start an agent on a card that waits for the owner's start. Changed are the cards that the edit moves.
+func (s *store) mayFree(ctx context.Context, ws string, before, after Board, changed []Card) error {
+	was := s.cards(ws, before.ID)
+	now := slices.Clone(was)
+	for _, c := range changed {
+		if i := slices.IndexFunc(now, func(o Card) bool { return o.ID == c.ID }); i >= 0 {
+			now[i] = c
+		}
+	}
+	if !freesUnstarted(before, after, was, now) {
+		return nil
+	}
+	return mayWake(ctx, "Giving a card that a person brought to an agent")
+}
+
 func (s *store) putBoardLocked(ctx context.Context, ws string, before Board, b *Board, by Editor) error {
 	if !settle(before, b, by) {
 		return nil
@@ -272,13 +267,16 @@ func (s *store) putBoardLocked(ctx context.Context, ws string, before Board, b *
 }
 
 func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) error) (Card, error) {
-	if err := s.mayWriteCard(ctx, ws, id); err != nil {
+	if err := s.mayWrite(ctx, ws); err != nil {
 		return Card{}, err
 	}
 	defer s.lock(ws)()
 	c, ok := s.card(ws, id)
 	if !ok {
 		return Card{}, errCardNotFound
+	}
+	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
+		return Card{}, err
 	}
 	if err := fn(&c); err != nil {
 		return Card{}, err
@@ -304,7 +302,7 @@ func (s *store) dropCardLocked(ctx context.Context, ws, id string) error {
 }
 
 func (s *store) addCard(ctx context.Context, ws string, c Card) (Card, error) {
-	if err := s.mayWrite(ctx, ws, c.Board); err != nil {
+	if err := s.mayWrite(ctx, ws); err != nil {
 		return Card{}, err
 	}
 	defer s.lock(ws)()
@@ -312,6 +310,12 @@ func (s *store) addCard(ctx context.Context, ws string, c Card) (Card, error) {
 }
 
 func (s *store) addCardLocked(ctx context.Context, ws string, c Card) (Card, error) {
+	if old, ok := s.card(ws, c.ID); ok {
+		return old, nil
+	}
+	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
+		return Card{}, err
+	}
 	s.mu.RLock()
 	next := s.state[ws].seq + 1
 	s.mu.RUnlock()
@@ -321,8 +325,9 @@ func (s *store) addCardLocked(ctx context.Context, ws string, c Card) (Card, err
 	s.mu.Lock()
 	s.state[ws].seq = next
 	s.mu.Unlock()
-	c.ID = id.New("fc")
+	c.ID = cmp.Or(c.ID, id.New(cardIDPrefix))
 	c.Number = next
+	c.Unstarted = isPerson(c.BroughtBy)
 	if c.Since.IsZero() {
 		c.Since = s.now()
 	}
@@ -374,7 +379,6 @@ func emptyState() *workspaceState {
 		wakes:    map[string]heldWake{},
 		sent:     map[string]map[string]delivery{},
 		stood:    map[string]stood{},
-		shares:   map[string]boardShare{},
 	}
 }
 
@@ -400,7 +404,7 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		if ok, err := s.h.StorageGet(ctx, key, &c); err != nil || !ok {
 			return nil, fmt.Errorf("read %s: %w", key, err)
 		}
-		c.council, c.ballot = c.Council, c.Ballot
+		c.council, c.ballot, c.acts = c.Council, c.Ballot, c.Acts
 		if c.State == stateCapReached && c.CapID == "" {
 			c.CapID = capBefore
 		}
@@ -439,13 +443,10 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	if err := s.loadStood(ctx, ws, st); err != nil {
 		return nil, err
 	}
-	if err := s.loadShares(ctx, ws, st); err != nil {
-		return nil, fmt.Errorf("shared boards: %w", err)
+	if err := s.endShares(ctx, ws, st); err != nil {
+		return nil, fmt.Errorf("boards that were shared: %w", err)
 	}
 	if err := s.loadSpend(ctx, ws, st); err != nil {
-		return nil, err
-	}
-	if err := s.loadPeriod(ctx, ws, st); err != nil {
 		return nil, err
 	}
 	if s.loadMore != nil {
@@ -458,9 +459,6 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		return nil, fmt.Errorf("read seq: %w", err)
 	}
 	st.seq = max(st.seq, seq)
-	if _, err := s.h.StorageGet(ctx, lastBoardKey(ws), &st.last); err != nil {
-		return nil, fmt.Errorf("read the last board: %w", err)
-	}
 	return st, nil
 }
 
@@ -540,10 +538,6 @@ func seqKey(ws string) string {
 	return "seq/" + ws
 }
 
-func lastBoardKey(ws string) string {
-	return "lastboard/" + ws
-}
-
 func tlKey(ws, card string, p piece) string {
 	key := tlPrefix(ws, card) + chunkName(p.chunk)
 	if p.part > 0 {
@@ -581,3 +575,5 @@ func sortBoards(boards []Board) {
 func sortCards(cards []Card) {
 	slices.SortFunc(cards, func(a, b Card) int { return cmp.Or(a.Number-b.Number, a.part()-b.part()) })
 }
+
+func boardRef(ws, board string) string { return ws + "/" + board }

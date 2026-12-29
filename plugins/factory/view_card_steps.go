@@ -28,6 +28,9 @@ type cardSpendings struct {
 }
 
 func (a *app) spendingsOf(ws string, b Board, c Card) cardSpendings {
+	if !a.seesWork() {
+		return cardSpendings{}
+	}
 	tm := a.timesOf(ws, b, c)
 	return cardSpendings{times: tm, spend: a.spendOf(ws, b, c, tm)}
 }
@@ -113,14 +116,14 @@ func (a *app) sideColumn(ws, id, shown string, b Board, c Card, line lineWords) 
 	}
 	span, cost := s.sums()
 	all := sdui.Item{ID: stepsPage(c.ID), Label: nameSteps, Caption: joinRow(span, cost), Icon: "list.number"}
-	if a.atWork(ws, c) {
+	if a.atWork(ws, c) && a.seesWork() {
 		all.Label = nameSpend
 	}
 	return append(rows, pageRows(id+"/pages", all, sdui.Item{ID: boardPage(c.Board), Label: labelOnBoard, Caption: b.Title, Icon: "rectangle.split.3x1"})), s
 }
 
 func (a *app) atWork(ws string, c Card) bool {
-	return (c.State == stateWorking || c.State == stateCouncil) && !a.asksNow(ws, c)
+	return (c.State == stateWorking || c.State == stateCouncil) && !a.asksNow(ws, c) && len(a.waitedPeople(ws, c)) == 0
 }
 
 func (a *app) shortRoute(ws string, b Board, c Card, steps []sdui.RouteStep) []sdui.RouteStep {

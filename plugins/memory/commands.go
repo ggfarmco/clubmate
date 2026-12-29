@@ -117,12 +117,9 @@ func (a *app) searchCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 			return nil, err
 		}
 		if !c.mayRead(scope) {
-			return nil, errReadScope
+			return nil, c.refusal(errReadScope)
 		}
-		scopes = []string{scope}
-		if scope == repoPrefix+c.Repo && c.Repo != "" {
-			scopes = append(scopes, pathPrefix+c.Repo+":*")
-		}
+		scopes = c.withPaths(scope)
 	}
 	hits, err := a.store.Search(ctx, Query{Text: args.Query, Scopes: scopes, Type: args.Type, Limit: min(cmp.Or(args.Limit, defaultSearchLimit), maxSearchLimit)})
 	if err != nil {
@@ -202,7 +199,7 @@ func (a *app) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 		return nil, err
 	}
 	if !c.mayWrite(scope) || strings.HasPrefix(scope, agentPrefix) {
-		return nil, errWriteScope
+		return nil, c.refusal(errWriteScope)
 	}
 	if strings.HasPrefix(scope, pathPrefix) {
 		if _, glob, ok := pathScopeParts(scope); !ok || !validGlob(glob) {
@@ -339,7 +336,7 @@ func (a *app) forgetCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return nil, errNotFound
 	}
 	if !c.mayWrite(f.Scope) || !c.User && strings.HasPrefix(f.Scope, agentPrefix) {
-		return nil, errWriteScope
+		return nil, c.refusal(errWriteScope)
 	}
 	if err := a.store.Tombstone(ctx, f.ID, args.Reason); err != nil {
 		return nil, err

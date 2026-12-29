@@ -57,13 +57,7 @@ CREATE TABLE IF NOT EXISTS repos(
 	seen INTEGER NOT NULL DEFAULT 1,
 	PRIMARY KEY(project_id, path)
 );
-CREATE TABLE IF NOT EXISTS worktrees(
-	project_id TEXT,
-	repo TEXT,
-	path TEXT NOT NULL,
-	PRIMARY KEY(project_id, repo),
-	FOREIGN KEY(project_id, repo) REFERENCES repos(project_id, path) ON DELETE CASCADE
-);`
+DROP TABLE IF EXISTS worktrees;`
 
 var addedColumns = []struct{ table, name, def string }{
 	{table: "projects", name: "home", def: "INTEGER NOT NULL DEFAULT 0"},
@@ -216,7 +210,6 @@ func (s *Store) SetHome(ctx context.Context, id, dir, oldName, newName string) e
 			q    string
 			args []any
 		}{
-			{`DELETE FROM worktrees WHERE project_id = ? AND repo IN (?, ?)`, []any{id, first, dir}},
 			{`DELETE FROM repos WHERE project_id = ? AND path IN (?, ?)`, []any{id, first, dir}},
 			{`INSERT INTO repos(project_id, position, path, added_at) VALUES(?, (SELECT COALESCE(MIN(position), 1) - 1 FROM repos WHERE project_id = ?), ?, ?)`, []any{id, id, dir, time.Now().UnixNano()}},
 		}
@@ -411,7 +404,6 @@ func (s *Store) drop(id string) {
 func withMissing(p Workspace) Workspace {
 	folders := make([]Folder, len(p.Folders))
 	for i, f := range p.Folders {
-		f.Missing = f.Worktree != "" && !isDir(f.Worktree)
 		folders[i] = f
 	}
 	p.Folders = folders
@@ -493,29 +485,6 @@ func (s *Store) MarkFolderSeen(ctx context.Context, id, path string) (Workspace,
 	return s.Get(ctx, id)
 }
 
-func (s *Store) SetWorktree(ctx context.Context, id, repo, path string) (Workspace, error) {
-	if err := s.requireFolder(ctx, id, repo); err != nil {
-		return Workspace{}, err
-	}
-	var err error
-	if path == "" || filepath.Clean(path) == repo {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM worktrees WHERE project_id = ? AND repo = ?`, id, repo)
-	} else {
-		if !isDir(path) {
-			return Workspace{}, ErrNotDirectory
-		}
-		_, err = s.db.ExecContext(ctx,
-			`INSERT INTO worktrees(project_id, repo, path) VALUES(?, ?, ?)
-			 ON CONFLICT(project_id, repo) DO UPDATE SET path = excluded.path`,
-			id, repo, filepath.Clean(path))
-	}
-	s.drop(id)
-	if err != nil {
-		return Workspace{}, fmt.Errorf("set worktree: %w", err)
-	}
-	return s.Get(ctx, id)
-}
-
 func (s *Store) Delete(ctx context.Context, id string) error {
 	defer s.drop(id)
 	return s.exec(ctx, "delete workspace", `DELETE FROM projects WHERE id = ?`, id)
@@ -543,8 +512,8 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(homeIndex); err != nil {
 		return fmt.Errorf("create home index: %w", err)
 	}
-	if _, err := db.Exec(uiStateSchema); err != nil {
-		return fmt.Errorf("create ui state table: %w", err)
+	if _, err := db.Exec("DROP TABLE IF EXISTS ui_state"); err != nil {
+		return fmt.Errorf("drop obsolete ui state table: %w", err)
 	}
 	return nil
 }
@@ -605,34 +574,11 @@ func (s *Store) loadFolders(ctx context.Context, p *Workspace) error {
 	if err != nil {
 		return err
 	}
-	selected, err := s.worktrees(ctx, p.ID)
-	if err != nil {
-		return err
-	}
 	p.Folders = make([]Folder, 0, len(folders))
 	for _, f := range folders {
-		f.Worktree = selected[f.Path]
-		f.Missing = f.Worktree != "" && !isDir(f.Worktree)
 		p.Folders = append(p.Folders, f)
 	}
 	return nil
-}
-
-func (s *Store) worktrees(ctx context.Context, id string) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT repo, path FROM worktrees WHERE project_id = ?`, id)
-	if err != nil {
-		return nil, fmt.Errorf("list worktrees: %w", err)
-	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var repo, path string
-		if err := rows.Scan(&repo, &path); err != nil {
-			return nil, fmt.Errorf("scan worktree: %w", err)
-		}
-		out[repo] = path
-	}
-	return out, rows.Err()
 }
 
 type scanner interface {

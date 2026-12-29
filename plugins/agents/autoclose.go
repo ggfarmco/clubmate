@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -56,7 +57,7 @@ func (a *app) closeDone(after time.Duration) {
 	maps.DeleteFunc(a.unlandedSeen, func(id string, _ unlandedVerdict) bool { return a.sessions[id] == nil })
 	a.unlandedMu.Unlock()
 	a.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("close done sessions"), cleanupLimit)
 	defer cancel()
 	owners := map[string]map[string]bool{}
 	running := map[string]map[string]bool{}
@@ -64,14 +65,14 @@ func (a *app) closeDone(after time.Duration) {
 		rec := root.snapshot()
 		tree := a.subtree(root)
 		if slices.ContainsFunc(tree, func(s *session) bool {
-			return !s.settled(after, s == root && rec.Run != nil, false) || a.gateBusy(ctx, s.snapshot())
+			return !s.settled(after, s == root && rec.Run != nil, false, a.questions.Owed(s.snapshot().ID)) || a.gateBusy(ctx, s.snapshot())
 		}) || !a.asidesSettled(tree, after) {
 			continue
 		}
 		workspace := rec.Workspace
 		if rec.Run != nil {
 			if _, ok := running[workspace]; !ok {
-				running[workspace] = a.runningRuns(workspace)
+				running[workspace] = a.graphs.Running(workspace)
 			}
 			if live := running[workspace]; live == nil || live[rec.Run.ID] {
 				continue
@@ -151,16 +152,12 @@ func (a *app) orphanLocked(rec record) bool {
 	return !ok || parent.snapshot().closed()
 }
 
-func (a *app) runningRuns(workspace string) map[string]bool {
-	return a.graphs.Running(workspace)
-}
-
 func (a *app) closeIfDone(ctx context.Context, root *session) bool {
 	const now = time.Nanosecond
 	tree := a.subtree(root)
 	busy := func(s *session) bool {
 		rec := s.snapshot()
-		return !s.settled(now, false, true) || a.gateBusy(ctx, rec) || a.queues.has(rec.ID) || a.unlanded(ctx, rec)
+		return !s.settled(now, false, true, a.questions.Owed(rec.ID)) || a.gateBusy(ctx, rec) || a.queues.has(rec.ID) || a.unlanded(ctx, rec)
 	}
 	if slices.ContainsFunc(tree, busy) || !a.asidesSettled(tree, now) {
 		return false
@@ -178,15 +175,16 @@ func (a *app) closeIfDone(ctx context.Context, root *session) bool {
 	return true
 }
 
-func (s *session) settled(after time.Duration, idleOK, evenAsking bool) bool {
+// settled takes the count of questions to people as a fact: they have a lock of their own.
+func (s *session) settled(after time.Duration, idleOK, evenAsking bool, asksPeople int) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.askKeepsOpen(evenAsking) && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.talking() && s.idleLocked(after) && (evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
+	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.askKeepsOpen(evenAsking) && !asking.KeepsOpen(asksPeople, s.rec.Card != nil, evenAsking) && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.talking() && s.idleLocked(after) && (evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
 }
 
 func (a *app) asidesSettled(tree []*session, after time.Duration) bool {
 	for _, s := range tree {
-		if slices.ContainsFunc(a.asides(s.snapshot().ID), func(x *session) bool { return !x.settled(after, true, false) }) {
+		if slices.ContainsFunc(a.asides(s.snapshot().ID), func(x *session) bool { return !x.settled(after, true, false, a.questions.Owed(x.snapshot().ID)) }) {
 			return false
 		}
 	}

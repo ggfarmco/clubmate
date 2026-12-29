@@ -155,6 +155,33 @@ func IndexStamp(top string) string {
 	return strconv.FormatInt(info.ModTime().UnixNano(), 36) + "." + strconv.FormatInt(info.Size(), 36)
 }
 
+func InEveryWorktree(ctx context.Context, folder string) []string {
+	folder = Canonical(folder)
+	out := []string{folder}
+	top, ok := RepoRoot(folder)
+	if !ok {
+		return out
+	}
+	trees, err := Worktrees(ctx, top)
+	if err != nil {
+		return out
+	}
+	checkout := Longest(trees, folder)
+	if checkout == nil {
+		return out
+	}
+	rel, err := filepath.Rel(checkout.Real, folder)
+	if err != nil {
+		return out
+	}
+	for _, t := range trees {
+		if dir := filepath.Join(t.Real, rel); !t.Bare && dir != folder {
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
 func Longest(trees []Worktree, path string) *Worktree {
 	var best *Worktree
 	for i, t := range trees {
@@ -187,13 +214,6 @@ func RepoRoot(dir string) (string, bool) {
 type HomeDir struct {
 	path string
 	real string
-}
-
-func MainRoot(root string) string {
-	if main, ok := mainRoot(root); ok {
-		return main
-	}
-	return root
 }
 
 func PrimaryRoot(root string) (string, bool) {

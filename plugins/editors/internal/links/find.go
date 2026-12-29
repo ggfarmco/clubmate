@@ -45,8 +45,21 @@ func (s *Service) Await(ctx context.Context, session, capability string) (Link, 
 	}
 }
 
-func (s *Service) Selection(ctx context.Context, workspace string) (editorapi.Selection, error) {
-	link, ok := s.selecting(workspace, s.ports.Shown(ctx, workspace))
+func (s *Service) Selection(ctx context.Context, workspace, root string) (editorapi.Selection, error) {
+	roots := []string{root}
+	if root == "" {
+		var err error
+		if roots, err = s.ports.Shown(ctx, workspace); err != nil {
+			return editorapi.Selection{}, err
+		}
+	} else if !filepath.IsAbs(root) {
+		return editorapi.Selection{}, errRelativeRoot
+	}
+	dirs := make([]dir, len(roots))
+	for i, r := range roots {
+		dirs[i] = dirAt(r)
+	}
+	link, ok := selecting(s.all(), workspace, dirs)
 	if !ok {
 		return editorapi.Selection{}, errNoSelection
 	}
@@ -93,13 +106,6 @@ func (s *Service) all() []candidate {
 		out = append(out, candidate{link: l.link, dirs: l.dirs, used: l.used})
 	}
 	return out
-}
-
-func (s *Service) selecting(workspace, root string) (Link, bool) {
-	if root == "" {
-		return latest(s.all(), workspace, contract.EditorCanSelection)
-	}
-	return s.Find(root, contract.EditorCanSelection, "")
 }
 
 func (s *Service) guard(ctx context.Context, link Link, root string) error {

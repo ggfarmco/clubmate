@@ -85,7 +85,7 @@ func discussButton(id string, w backlogapi.Way, task, place int, board string) s
 	action := actDiscussWay + "." + w.ID
 	b := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+w.ID, w.Label, w.Icon), action), variant)
 	b = sdui.WithShortcut(b, "opt+"+strconv.Itoa(place+1))
-	if w.Send == nil {
+	if w.Send == nil || len(w.Send.Boards) == 0 {
 		return b
 	}
 	return sdui.WithPopover(b, backlogapi.SendForm{
@@ -94,10 +94,7 @@ func discussButton(id string, w backlogapi.Way, task, place int, board string) s
 	}.Node())
 }
 
-func isDiscussAction(action string) bool {
-	verb, _, _ := strings.Cut(action, ".")
-	return slices.Contains([]string{actDiscussWay, actDiscussBoard, actDiscussTask, actTalkWay, actTalkSteps, actTalkStep, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey}, verb)
-}
+var discussActions = []string{actDiscussWay, actDiscussBoard, actDiscussTask, actTalkWay, actTalkSteps, actTalkStep, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey}
 
 func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, st *sessionUI) error {
 	if talk := s.snapshot().cardTalk(); talk != nil {
@@ -109,8 +106,11 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	switch ev.Action {
 	case actDiscussTask:
-		if !ev.ByUser(pluginsdk.ViaRemote) {
+		if !ev.IsPerson() {
 			return errUserAction
+		}
+		if goesTo(ctx, routeTask, sdui.Params{"id": strconv.Itoa(d.Task)}) {
+			return nil
 		}
 		return a.revealTask(ctx, ev.WorkspaceID, d.Task)
 	case actDiscussBoard:
@@ -207,6 +207,9 @@ func (a *app) talkAct(ctx context.Context, ev pluginsdk.UIEvent, c agentsapi.Car
 	a.uiMu.Lock()
 	st.talk = dock
 	a.uiMu.Unlock()
+	if ev.Route != "" {
+		return nil
+	}
 	switch {
 	case verb == actTalkSteps && dock.Open:
 		a.focusAfterNode(ev.WorkspaceID, ev.Slot, talkNode(sid)+talkKeysNode)
@@ -219,4 +222,84 @@ func (a *app) talkAct(ctx context.Context, ev pluginsdk.UIEvent, c agentsapi.Car
 func (a *app) answerTalk(ctx context.Context, ev pluginsdk.UIEvent, sid string, c agentsapi.CardDiscussion, p talkPress, notes string) error {
 	args := map[string]any{"card": c.Card.ID, "request": c.Request, "session": sid, "way": p.Way, "step": p.Step, "rev": p.Rev, "shown": p.Shown, "notes": notes}
 	return a.host.RunCommandFor(ctx, ev.Caller, cmdid.FactoryDiscussAnswer, ev.WorkspaceID, args, nil)
+}
+
+func discussionItem(rec record) string {
+	if c := rec.cardTalk(); c != nil {
+		return c.Request
+	}
+	if v := rec.discussion(); v != nil {
+		return strconv.Itoa(v.Task)
+	}
+	return ""
+}
+
+func columnDock(p sdui.Params, rec record) talkDock {
+	rev, _ := strconv.Atoi(p["rev"])
+	level, _ := strconv.Atoi(p["level"])
+	dock := talkDock{Whole: p["whole"] == "1", Open: p["form"] == "steps", Picked: p["step"], Rev: rev, Level: level, Again: p["again"] == "1"}
+	if c := rec.cardTalk(); c != nil && dock.Open && c.Rev == rev {
+		dock.Draft = c.Note
+	}
+	return dock
+}
+
+// The manifest authorizes the verb. Keep the revision and the target
+// shown on the button in its id, including when a later frame arrives.
+func discussionEvents(n sdui.Node) sdui.Node {
+	return onEach(n, func(n sdui.Node) sdui.Node {
+		action, _ := n.Props["action"].(string)
+		verb, rest, ok := strings.Cut(action, ".")
+		if ok && slices.Contains(discussActions, verb) {
+			n.ID += "/way/" + rest
+			n = sdui.WithAction(n, verb)
+		}
+		return n
+	})
+}
+
+func (a *app) discussRoute(ctx context.Context, ev pluginsdk.UIEvent, s *session) (sdui.Result, error) {
+	rec := s.snapshot()
+	item := discussionItem(rec)
+	if item == "" || !strings.HasPrefix(ev.NodeID, rec.ID+"/") {
+		return sdui.Result{}, errDiscussOver
+	}
+	p := sdui.Params{paramSession: rec.ID, paramItem: item}
+	if ev.Route == routeDiscuss {
+		p = ev.Params
+	}
+	if _, rest, ok := strings.Cut(ev.NodeID, "/way/"); ok {
+		ev.Action += "." + rest
+	}
+	st := &sessionUI{talk: columnDock(p, rec), discussBoard: p["board"]}
+	if err := a.discussAct(ctx, ev, s, st); err != nil {
+		return sdui.Result{}, err
+	}
+	switch verbOf(ev.Action) {
+	case actDiscussBoard, actTalkSteps, actTalkStep, actTalkKey, actTalkWhole, actTalkReview:
+		p = sdui.Params{paramSession: rec.ID, paramItem: item}
+		if st.discussBoard != "" {
+			p["board"] = st.discussBoard
+		}
+		dock := st.talk
+		if dock.Whole {
+			p["whole"] = "1"
+		}
+		if dock.Again {
+			p["again"] = "1"
+		}
+		if dock.Open {
+			p["form"] = "steps"
+			p["step"] = dock.Picked
+			p["level"] = strconv.Itoa(dock.Level)
+		}
+		if dock.Rev > 0 {
+			p["rev"] = strconv.Itoa(dock.Rev)
+		}
+		if ev.Route == routeDiscuss {
+			return replaceColumn(routeDiscuss, p), nil
+		}
+		goesTo(ctx, routeDiscuss, p)
+	}
+	return sdui.Result{}, nil
 }

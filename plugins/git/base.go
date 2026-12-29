@@ -108,7 +108,7 @@ func (b *baseImport) retry(ctx context.Context, h *pluginsdk.Host, folders []str
 
 func (b *baseImport) start(h *pluginsdk.Host) {
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), baseImportLimit)
+		ctx, cancel := context.WithTimeout(h.Own("import the bases"), baseImportLimit)
 		defer cancel()
 		logError("import bases", b.ensure(ctx, h, ""))
 	}()

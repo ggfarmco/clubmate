@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/factory/internal/dayretro"
@@ -15,29 +17,33 @@ import (
 )
 
 type fakeExecutor struct {
-	mu        sync.Mutex
-	Starts    []StepStart
-	Delivers  []Delivery
-	Reopens   []string
-	OnReopen  func()
-	OnDeliver func()
-	OpenErr   error
-	Answers   []fakeAnswer
-	Lands     []string
-	LandMore  []string
-	Needs     map[string][]Need
-	NeedSets  int
-	StartErr  error
-	Stops     []string
-	StopErr   error
-	Caps      map[string]CapacityState
-	Rts       []RuntimeInfo
-	RtsCold   bool
-	Opens     []string
-	Links     map[string]Link
-	Diffs     map[string]DiffStat
-	Callers   map[string]string
-	Tells     []string
+	mu         sync.Mutex
+	Starts     []StepStart
+	Delivers   []Delivery
+	Reopens    []string
+	OnReopen   func()
+	OnDeliver  func()
+	DeliverErr error
+	OpenErr    error
+	Answers    []fakeAnswer
+	Lands      []string
+	LandMore   []string
+	Needs      map[string][]Need
+	NeedSets   int
+	StartErr   error
+	Stops      []string
+	StopErr    error
+	Caps       map[string]CapacityState
+	Rts        []RuntimeInfo
+	RtsCold    bool
+	Opens      []string
+	Links      map[string]Link
+	Diffs      map[string]DiffStat
+	Callers    map[string]string
+	Tells      []string
+	Questions  map[string]agentsapi.Question
+	PersonErr  error
+	Resting    map[string]bool
 
 	Turns     map[string]int
 	TurnsOver map[string]bool
@@ -90,14 +96,16 @@ var _ Executor = (*fakeExecutor)(nil)
 
 func newFakeExecutor() *fakeExecutor {
 	return &fakeExecutor{
-		Needs:   map[string][]Need{},
-		Caps:    map[string]CapacityState{},
-		Links:   map[string]Link{},
-		Diffs:   map[string]DiffStat{},
-		Callers: map[string]string{},
-		Talks:   map[string]TalkNow{},
-		Who:     PRAccess{Kind: forgeGitHub, Host: hostGitHub, Path: "acme/shop", Account: "sam"},
-		events:  make(chan ExecEvent, 256),
+		Needs:     map[string][]Need{},
+		Questions: map[string]agentsapi.Question{},
+		Resting:   map[string]bool{},
+		Caps:      map[string]CapacityState{},
+		Links:     map[string]Link{},
+		Diffs:     map[string]DiffStat{},
+		Callers:   map[string]string{},
+		Talks:     map[string]TalkNow{},
+		Who:       PRAccess{Kind: forgeGitHub, Host: hostGitHub, Path: "acme/shop", Account: "sam"},
+		events:    make(chan ExecEvent, 256),
 	}
 }
 
@@ -225,7 +233,9 @@ func (f *fakeExecutor) Deliver(_ context.Context, d Delivery) error {
 	if then != nil {
 		then()
 	}
-	return nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.DeliverErr
 }
 
 func (f *fakeExecutor) Reopen(_ context.Context, run string) error {
@@ -415,6 +425,43 @@ func (f *fakeExecutor) AskUser(context.Context, string, agentsapi.PluginAskArgs)
 }
 
 func (f *fakeExecutor) ForgetAsk(context.Context, string, string, string) error { return nil }
+
+func (f *fakeExecutor) AskPerson(_ context.Context, ws string, ask agentsapi.AskPerson) (agentsapi.Question, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.PersonErr != nil {
+		return agentsapi.Question{}, f.PersonErr
+	}
+	q, ok := f.Questions[ask.ID]
+	if !ok {
+		q = agentsapi.Question{Handle: strings.TrimPrefix(ask.To, "prs_"), Question: contract.Question{ID: ask.ID, Workspace: ws, From: ask.From, To: ask.To, About: ask.QuestionAbout, Text: ask.Text, State: agentsapi.QuestionOpen, At: time.Now()}}
+		f.Questions[ask.ID] = q
+	}
+	return q, nil
+}
+
+func (f *fakeExecutor) WithdrawQuestion(_ context.Context, _ string, ref agentsapi.QuestionRef) (agentsapi.Question, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	q, ok := f.Questions[ref.Question]
+	switch {
+	case f.PersonErr != nil:
+		return q, f.PersonErr
+	case !ok:
+		return q, errors.New("no such question")
+	case !q.Open():
+		return q, errors.New("this question is not open any more")
+	}
+	q.State, q.Ended = agentsapi.QuestionWithdrawn, time.Now()
+	f.Questions[q.ID] = q
+	return q, nil
+}
+
+func (f *fakeExecutor) Rests(run string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Resting[run]
+}
 
 func (f *fakeExecutor) Prompt(context.Context, string, string, string) error { return nil }
 

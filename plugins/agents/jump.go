@@ -15,8 +15,6 @@ import (
 
 const (
 	maxNumbered = 9
-	previousKey = "previous/"
-	askLeftKey  = "askleft/"
 
 	actJump  = "jump"
 	actLast  = "last"
@@ -332,39 +330,9 @@ func (a *app) reachable(ctx context.Context, workspaceID, id string) bool {
 func (a *app) previous(ctx context.Context, workspaceID string) (string, error) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	loaded, prev := p.prevSet, p.previous
+	prev := p.previous
 	a.uiMu.Unlock()
-	if loaded {
-		return prev, nil
-	}
-	if _, err := a.saved().Get(ctx, previousKey+workspaceID, &prev); err != nil {
-		return "", err
-	}
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if !p.prevSet {
-		p.previous, p.prevSet = prev, true
-	}
-	return p.previous, nil
-}
-
-func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	restored, old := p.restored, p.selected
-	a.uiMu.Unlock()
-	if !restored {
-		if _, err := a.saved().Get(ctx, selectedKey+workspaceID, &old); err != nil {
-			return err
-		}
-	}
-	if old == "" || old == sid {
-		return nil
-	}
-	a.uiMu.Lock()
-	p.previous, p.prevSet = old, true
-	a.uiMu.Unlock()
-	return a.saved().Set(previousKey+workspaceID, old)
+	return prev, nil
 }
 
 func listShows(sidebar []byte, id string) bool {
@@ -380,12 +348,12 @@ func (a *app) openSession(ctx context.Context, workspaceID, id string) error {
 }
 
 func (a *app) unfoldOver(ctx context.Context, workspaceID, id string) error {
+	if goesToPage(ctx, id) {
+		return nil
+	}
 	p := a.workspaceState(workspaceID)
 	if listShows(p.sentSidebar(), askOwner(id)) {
 		return nil
-	}
-	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
-		return err
 	}
 	runs := a.graphs.Runs(workspaceID)
 	recs := a.refs(workspaceID)
@@ -399,10 +367,10 @@ func (a *app) unfoldOver(ctx context.Context, workspaceID, id string) error {
 }
 
 func (a *app) showNew(ctx context.Context, workspaceID, id string) error {
-	if err := a.selectSession(ctx, workspaceID, id); err != nil {
-		return err
+	if goesToPage(ctx, id) {
+		return nil
 	}
-	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
+	if err := a.selectSession(ctx, workspaceID, id); err != nil {
 		return err
 	}
 	p := a.workspaceState(workspaceID)
@@ -413,10 +381,13 @@ func (a *app) showNew(ctx context.Context, workspaceID, id string) error {
 }
 
 func (a *app) open(ctx context.Context, workspaceID, id string) error {
+	if goesToPage(ctx, id) {
+		return nil
+	}
 	if !pageID(id) {
 		return a.reveal(ctx, workspaceID, id, a.openSession)
 	}
-	if pluginsdk.ViewerFrom(ctx) != "" {
+	if pluginsdk.RemoteApp(ctx) {
 		return nil
 	}
 	a.setSection(workspaceID, sectionID)

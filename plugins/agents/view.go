@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
@@ -58,6 +59,8 @@ const (
 	heldNote        = "Queued, not sent"
 	afterToolNote   = "After the tool call"
 	queuePrefix     = "queue/"
+	unsureNote      = "May have been sent before the connection was lost"
+	sendAgainWord   = "Send again"
 
 	finishHelp = "What the agent does once the task is done"
 	afkLabel   = "AFK"
@@ -73,6 +76,7 @@ var (
 )
 
 type screen struct {
+	ReportLink   *sdui.Node
 	View         transcriptView
 	Chips        []contextChip
 	HandoffLimit int
@@ -122,7 +126,6 @@ type screen struct {
 	ReviewStates map[string]map[int64]string
 	ReviewsOpen  map[string]bool
 	Open         openCardData
-	OpenDraft    openDraft
 	Prefills     map[string]map[int]elicitPrefill
 	Pinned       *sdui.Node
 	Asides       optionAsides
@@ -133,6 +136,7 @@ type screen struct {
 	Back         string
 	SendBack     *sendBackView
 	CloseAsk     string
+	AskPeople    bool
 	Beside       bool
 	BesideDoc    bool
 	Suggestion   string
@@ -146,6 +150,7 @@ type screen struct {
 	AnchorPinned bool
 	FoldRev      int
 	Notes        map[int]string
+	Live         *liveChat
 }
 
 type codePanel struct {
@@ -184,6 +189,9 @@ func mainView(sc screen) sdui.Node {
 		children = append(children, backBar(sc.Back))
 	}
 	children = append(children, header(sc))
+	if sc.ReportLink != nil && !rec.closed() {
+		children = append(children, *sc.ReportLink)
+	}
 	if sc.Installing {
 		children = append(children, sdui.MutedText(installingNote(rec.Agent)))
 	}
@@ -209,6 +217,8 @@ func mainView(sc screen) sdui.Node {
 		children = append(children, contextView(sc))
 	case startable(sc):
 		children = append(children, starterView(sc))
+	case sc.Live != nil:
+		children = append(children, sc.Live.body...)
 	case sc.folded():
 		children = append(children, resultPage(sc))
 	default:
@@ -217,6 +227,9 @@ func mainView(sc screen) sdui.Node {
 	if sc.Continued != nil {
 		children = append(children, continuedFooter(sid, *sc.Continued, sc.Code != nil))
 		return sdui.VStack(children...)
+	}
+	if sc.ReportLink != nil && rec.closed() {
+		children = append(children, *sc.ReportLink)
 	}
 	if rec.closed() && gone(rec) {
 		return sdui.VStack(append(children, sdui.MutedText(goneText(rec)))...)
@@ -236,24 +249,7 @@ func mainView(sc screen) sdui.Node {
 		}
 		return sdui.VStack(children...)
 	}
-	card, docked := dockedPermission(sc)
-	if next, ok := discussCard(sc, docked || sc.View.AskDock != nil || sc.View.AskBar != nil); ok {
-		children = append(children, next)
-	}
-	if docked {
-		children = append(children, card)
-	}
-	if d := sc.View.AskDock; d != nil {
-		children = append(children, askDockNode(sid, *d, sc.Now))
-	} else if b := sc.View.AskBar; b != nil {
-		children = append(children, askBarNode(sid, *b, !docked))
-	}
-	if len(sc.Queue) > 0 {
-		children = append(children, queueView(sc))
-	}
-	if sc.SendBack != nil {
-		children = append(children, sendBackPanel(sid, *sc.SendBack))
-	}
+	children = append(children, dockNodes(sc)...)
 	return sdui.VStack(append(children, composer(sc))...)
 }
 
@@ -284,6 +280,9 @@ func (f firstScreen) node() sdui.Node {
 		note, tone := f.signInNote(f.where(signInHint, signInHintPhone))
 		return f.empty(signInIcon, signInTitleRow, fmt.Sprintf(signInText, f.where("this Mac", "your Mac")), note, tone, firstButton(firstSignIn, signInAction, sdui.VariantPrimary))
 	case runtime.FirstGit:
+		if f.Setup.gitFix == nil {
+			return f.empty(setupIcon, gitTitle, gitText, "Install git on the computer that runs this workspace.", "", add)
+		}
 		if f.Phone {
 			return f.empty(setupIcon, gitTitle, gitText, gitHintPhone, "", add)
 		}
@@ -487,6 +486,13 @@ func starters(file string) []starter {
 	}
 }
 
+func starterFile(file string) string {
+	if file == "" {
+		return ""
+	}
+	return filepath.Base(file)
+}
+
 func starterView(sc screen) sdui.Node {
 	rec := sc.View.Session
 	sid := rec.ID
@@ -500,7 +506,7 @@ func starterView(sc screen) sdui.Node {
 	var buttons []sdui.Node
 	for i, s := range starters(sc.Code.File) {
 		n := strconv.Itoa(i + 1)
-		buttons = append(buttons, sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+starterPrefix+n, s.label, ""), actStarter), "ghost"))
+		buttons = append(buttons, sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+starterPrefix+n+"/"+starterFile(sc.Code.File), s.label, ""), actStarter), "ghost"))
 	}
 	return sdui.CenteredTranscript(sid+"/transcript", append(nodes, sdui.VStack(buttons...))...)
 }
@@ -615,6 +621,9 @@ func header(sc screen) sdui.Node {
 			Menu:       sc.Row.menu(),
 		}, buttons...)
 		top = sdui.WithID(top, sid)
+		if sc.AskPeople {
+			top = sdui.WithAskPerson(top, sid, "")
+		}
 	}
 	children := []sdui.Node{top}
 	if l := sc.Row.Landing; l != nil && sc.Code == nil && l.Into != "" {
@@ -687,6 +696,10 @@ func failureButton(sid string, act failureAction) sdui.Node {
 func queueView(sc screen) sdui.Node {
 	rec := sc.View.Session
 	sid := rec.ID
+	unsure := unsureRows(sid, rec.Unsure)
+	if len(sc.Queue) == 0 {
+		return sdui.VStack(unsure...)
+	}
 	head := []sdui.Node{sdui.MutedText(queuedNote)}
 	switch {
 	case slices.ContainsFunc(sc.Queue, func(q queuedPrompt) bool { return q.AskHold != "" }):
@@ -713,7 +726,24 @@ func queueView(sc screen) sdui.Node {
 		row := append([]sdui.Node{sdui.MutedText(text)}, now...)
 		rows = append(rows, sdui.HStack(append(row, sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue))...))
 	}
-	return sdui.VStack(rows...)
+	return sdui.VStack(append(unsure, rows...)...)
+}
+
+// unsureRows are the prompts that the agent may have got before a cut. Only the person sends one again.
+func unsureRows(sid string, prompts []queuedPrompt) []sdui.Node {
+	var out []sdui.Node
+	for _, q := range prompts {
+		note := unsureNote
+		if !q.mayRun() {
+			note = contract.TeamKeyRefusal(doingMessage)
+		}
+		out = append(out, sdui.HStack(
+			sdui.MutedText(note+" · "+strings.TrimSpace(q.Text)),
+			sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"again/"+q.ID, sendAgainWord, "paperplane"), actSendAgain),
+			sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue),
+		))
+	}
+	return out
 }
 
 func composer(sc screen) sdui.Node {
@@ -775,11 +805,15 @@ func composer(sc screen) sdui.Node {
 		Steers:      sc.Steers,
 		Docked:      docked(sc),
 		Context:     contextLabel,
-		Draft:       composerDraftNode(rec.ComposerDraft),
+		Draft:       composerDraftNode(rec.oldDraft()),
 		Suggestion:  sc.Suggestion,
 		Continue:    askContinue(sc),
 	}
 	askComposerProps(&props, sc.View.AskComposer)
+	if sc.Live != nil {
+		props.Draft = nil
+		return sdui.GiveBack(sdui.Composer(sc.Composer, props), returnedFields(rec, ""))
+	}
 	return sdui.Composer(sc.Composer, props)
 }
 
@@ -832,7 +866,10 @@ func columnHeader(sc screen, meta string) sdui.Node {
 	if b, ok := contextButton(sc); ok {
 		buttons = append(buttons, b)
 	}
-	return sdui.Header(cmp.Or(rec.Title, newSessionLabel), sdui.HeaderProps{
+	if sc.Code.Back.ID != "" {
+		buttons = append(buttons, onTap(sc.Code.Back, sdui.Event(actChatBack)))
+	}
+	h := sdui.Header(cmp.Or(rec.Title, newSessionLabel), sdui.HeaderProps{
 		Icon:           columnIcon(sc, display),
 		Meta:           meta,
 		Status:         status,
@@ -844,6 +881,11 @@ func columnHeader(sc screen, meta string) sdui.Node {
 		SessionsAction: actChatPick,
 		SessionsNew:    actChatNew,
 	}, append(buttons, sdui.WithCorner(hideButton(false)))...)
+	if len(sc.Code.Sessions) > 0 {
+		h = onEvent(sdui.WithID(h, rec.ID), sdui.OnSelect, sdui.Event(actChatPick))
+		h = onEvent(h, sdui.OnMenu, sdui.Event(actChatNew))
+	}
+	return h
 }
 
 func modeOptions(v transcriptView) []sdui.Option {

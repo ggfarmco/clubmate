@@ -55,7 +55,7 @@ Each plugin gives the names of its things in one command, hidden and only for th
 - A thing is recorded when it comes on the screen by your own action (a click, ↩, a key, ⌘K, a button inside a page), and again when you leave it.
 - What an agent, a cron job, a trigger or the phone opens is not recorded.
 - A step with j, k or the arrows in a sidebar records nothing. The row where you stop is recorded when you go on to another thing.
-- A doc is recorded from the popup's event `docs.shown` and only within 2 s of your own action. A doc that you open from Neovim (`,mp`) is not recorded: the app does not see that key as yours.
+- A doc is recorded from the event `docs.shown` and only within 2 s of your own action. A doc that you open from Neovim (`,mp`) is not recorded: the app does not see that key as yours.
 - A session that continues in a new one after a handoff keeps its place.
 - A deleted thing goes away. A thing of a plugin that is off is hidden and comes back with the plugin; the 8 rows are counted without it.
 

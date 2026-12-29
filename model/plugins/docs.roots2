@@ -80,15 +80,11 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
     if caller.session = none or gated != none {
       do put_up(doc, tell = gated != none)
     } else {
-      [decided by agent("a doc of a turn that a gate may hold shows when the turn is released or asks the"
-          "user; one of a session that is not on screen, or while the user types, waits until the user"
-          "selects it")]
       ask AskDocs.doc_gate(caller.session, path = real, mode = popup) [within 15 seconds, once] {
         done(queued, unseen) {
-          if queued { do queue(doc, unseen) } else { do put_up(doc, tell = yes) }
+          if queued { do queue(doc, unseen) } else { reject unavailable }
         }
-        [decided by agent("if `agents` cannot answer, the doc shows at once")]
-        unavailable, no answer { do put_up(doc, tell = yes) }
+        no answer { reject unavailable }
       }
     }
   }
@@ -111,9 +107,9 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
       [within 15 seconds, once]
       ask AskDocs.doc_gate(caller.session, path = real, mode = card, title = title) {
         done(queued, unseen) {
-          if queued { do queue(doc, unseen) } else { do offer(doc) }
+          if queued { return path = doc.path, note = "queued: shown when this turn is reviewed" } else { do offer(doc) }
         }
-        unavailable, no answer { do offer(doc) }
+        no answer { do offer(doc) }
       }
     }
   }
@@ -145,8 +141,8 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
 
   block queue(doc: Shown, unseen: Flag) {
     return path = doc.path,
-      note = if unseen then "queued: opens when the user selects your session"
-        else "queued: shown when this turn is reviewed"
+      note = if unseen then "offered: the user can open the document from the chat or Materials"
+        else "queued: after release the user can open the document from the chat or Materials"
   }
 
   block put_up(doc: Shown, tell: Flag) "in the place of the docs that were open" {

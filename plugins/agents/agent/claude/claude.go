@@ -16,6 +16,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/environ"
@@ -139,7 +140,8 @@ func registered(ctx context.Context, root string, env []string) bool {
 	cmd := exec.CommandContext(ctx, claude, "mcp", "get", name)
 	cmd.Dir = root
 	cmd.Env = environ.Drop(slices.Clone(env), contract.WorkspaceEnv)
-	return cmd.Run() == nil
+	_, err = procgroups.Output(cmd, false)
+	return err == nil
 }
 
 func (Agent) Session(in agent.SessionInput) agent.SessionParams {

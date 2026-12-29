@@ -86,6 +86,11 @@ select_in() {
   sleep 1.5
 }
 
+click() {
+  cm ui click "$1" --workspace "$(ws)" >/dev/null || fail "clicking $1 failed"
+  sleep 1.5
+}
+
 snap() {
   local name="$1" size="${2:-1280x800}" kind="${3:-window}" dir="$OUT/snap/$1" png
   rm -rf "$dir"
@@ -289,15 +294,15 @@ step_mac() {
   snap graph "$ROW"
 
   focus backlog
-  select_in backlog.sidebar tasks "$FLAKY"
+  click "tasks#$FLAKY"
   snap backlog "$ROW"
 
   focus cron
-  select_in cron.sidebar jobs "$BRIEF_JOB"
-  snap cron "$ROW"
+  click "jobs#$BRIEF_JOB"
+  snap cron "$ROW" settings
 
   focus wiki
-  select_in wiki.sidebar pages clubmate/release/checklist.md
+  click "pages#clubmate/release/checklist.md"
   snap wiki "$ROW"
 
   open_session "$RATE"

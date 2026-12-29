@@ -337,7 +337,7 @@ func (c *overlapCache) shared(ctx context.Context, slot treeSlot, key touchedKey
 
 func (c *overlapCache) lead(slot treeSlot, f *touchedFlight, compute func(context.Context) touched) {
 	defer close(f.done)
-	ctx, cancel := context.WithTimeout(context.Background(), touchedLimit)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("compare the open worktrees"), touchedLimit)
 	defer cancel()
 	f.t = compute(ctx)
 	c.mu.Lock()
@@ -838,7 +838,7 @@ func (a *app) refreshOverlaps(workspaceID string) {
 		c.passed[workspaceID] = started
 		c.mu.Unlock()
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("compare the open worktrees"), cleanupLimit)
 	defer cancel()
 	changed := false
 	set := a.overlapSet(ctx, "")

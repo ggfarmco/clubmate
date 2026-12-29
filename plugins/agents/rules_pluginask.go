@@ -25,6 +25,7 @@ const (
 
 var (
 	errAskArgs   = errors.New("session, request, kind, title, text and at least two options with an id and a label are required")
+	errAskOwner  = errors.New("only the owner of this computer answers this request")
 	errAskOnCard = errors.New("only the user answers this request, on its card")
 )
 

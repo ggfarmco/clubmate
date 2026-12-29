@@ -19,11 +19,6 @@ import (
 	"clubmate/pkg/sdui"
 )
 
-const (
-	mainSlot   = "editor-nvim.main"
-	statusSlot = "editor-nvim.status"
-)
-
 type setup struct {
 	missingFirst bool
 	initLua      string
@@ -112,17 +107,20 @@ func startEditorIn(t *testing.T, s setup) *editor {
 	}
 	e := &editor{h: h, workspaceID: p.ID, top: top, repo: repo, repo2: repo2}
 	t.Cleanup(func() { e.killAll(t) })
-	var sub struct {
-		Subscription string `json:"subscription"`
-	}
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, &sub))
 	if s.idle {
 		return e
 	}
-	e.run(t, "start", nil, nil)
-	main := h.WaitSlot(t, p.ID, mainSlot, func(n sdui.Node) bool { return n.Type == "surface" })
-	h.WaitSlot(t, p.ID, statusSlot, func(n sdui.Node) bool { return n.Type == "stack" })
-	e.sessionID = main.Props["sessionId"].(string)
+	pane, err := h.ScreenClient(t).Open(t.Context(), p.ID, "editor-nvim.pane", sdui.Params{"root": repo})
+	require.NoError(t, err)
+	e.run(t, "start", map[string]string{"root": repo}, nil)
+	pane.Wait(t, func(w *testutil.ScreenWindow) bool {
+		var tree sdui.Node
+		if json.Unmarshal(w.Tree(), &tree) != nil || len(tree.Children) != 2 || tree.Children[0].Type != "surface" {
+			return false
+		}
+		e.sessionID, _ = tree.Children[0].Props["sessionId"].(string)
+		return e.sessionID != ""
+	})
 	sess := h.GetSession(t, e.sessionID)
 	assert.Equal(t, "nvim", sess.Title)
 	assert.Equal(t, repo, sess.Cwd)

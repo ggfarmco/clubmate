@@ -39,7 +39,7 @@ func branchesSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 			return nil, err
 		}
 	}
-	b, _, err := a.store.mutateBoardCards(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board, cards []Card) ([]Card, error) {
+	b, _, err := a.store.mutateBoardCards(ctx, ws, args.Board, a.editorOf(ctx, cmd), func(b *Board, cards []Card) ([]Card, error) {
 		if args.ExpectBase != nil && *args.ExpectBase != b.Base || args.ExpectName != nil && cleanTemplate(*args.ExpectName) != b.BranchName {
 			return nil, errBranchesStale
 		}

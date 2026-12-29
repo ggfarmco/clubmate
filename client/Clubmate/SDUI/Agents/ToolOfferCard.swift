@@ -7,7 +7,7 @@ enum ToolOffer {
     static let returnKey = "↩"
     static let fromPromptKeys = "⎋ ↩"
 
-    static func take(_ node: SDUINode, store: WorkspaceUIStore, panes: PaneFocus?) {
+    static func take(_ node: SDUINode, store: WindowShell, panes: PaneFocus?) {
         guard node.string("button") != nil, let session = node.string("session"), let offer = node.string("offer") else { return }
         let browser = node.bool("browser") == true
         Task {

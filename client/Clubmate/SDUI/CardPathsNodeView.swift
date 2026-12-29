@@ -19,7 +19,8 @@ struct CardPathsNodeView: View {
     @Environment(\.theme) private var theme
 
     private var id: String { node.id ?? "" }
-    private var views: SDUITimeViews { .shared }
+    @Environment(FactoryViews.self) private var windowViews: FactoryViews?
+    private var views: SDUITimeViews { windowViews?.times ?? .shared }
 
     var body: some View {
         let paths = node.cardPaths()
@@ -156,7 +157,6 @@ enum CardPathsKeys {
     }
 
     static func id(in node: SDUINode) -> String? {
-        let node = node.newest
         if node.type == "cardpaths" { return node.id }
         return node.children.lazy.compactMap { id(in: $0) }.first
     }

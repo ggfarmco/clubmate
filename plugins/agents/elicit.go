@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/url"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,7 +161,7 @@ func (p *agentProc) completeElicitation(params json.RawMessage) {
 	p.elicited[n.ElicitationID] = true
 }
 
-func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.ElicitationArgs) (any, error) {
+func (a *app) elicitationCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.ElicitationArgs) (any, error) {
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
@@ -179,7 +180,7 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 		}
 		switch args.Action {
 		case actionAskAgain:
-			return nil, a.askAgain(s, args.Request)
+			return nil, a.askAgain(ctx, s, args.Request)
 		case actionAnswerHere:
 			return nil, a.answerHere(s, args.Request)
 		}
@@ -406,6 +407,9 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 	el := &elicitation{Mode: req.Mode, Message: req.Message, ToolCallID: req.ToolCallID}
 	switch req.Mode {
 	case acp.ElicitationURL:
+		if runtime.GOOS == "linux" {
+			return nil, errUnsupportedForm
+		}
 		u, err := url.Parse(req.URL)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return nil, errUnsafeURL

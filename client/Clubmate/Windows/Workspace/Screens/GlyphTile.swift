@@ -100,7 +100,7 @@ enum TileMark: Equatable {
     static let empty = TileMark.symbol("circle.dashed")
 
     @MainActor
-    static func of(_ activity: String?, in store: WorkspaceUIStore) -> TileMark {
+    static func of(_ activity: String?, in store: WindowShell) -> TileMark {
         guard let activity else { return empty }
         let known = store.activities[activity]
         switch ActivityID.kind(of: activity) {

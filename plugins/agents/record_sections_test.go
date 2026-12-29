@@ -47,6 +47,8 @@ func fill(t *testing.T, v reflect.Value, name string, n *int) {
 	switch v.Kind() {
 	case reflect.String:
 		v.SetString(name)
+	case reflect.Interface:
+		v.Set(reflect.ValueOf(name))
 	case reflect.Bool:
 		v.SetBool(true)
 	case reflect.Int, reflect.Int64:

@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"clubmate/pkg/pluginsdk"
 )
 
 const (
@@ -99,6 +101,26 @@ type Task struct {
 	CreatedBy     string       `json:"createdBy"`
 	CreatedAt     time.Time    `json:"createdAt"`
 	UpdatedAt     time.Time    `json:"updatedAt"`
+
+	applied  []pluginsdk.Applied
+	starting *startMark
+	found    string
+	real     *Task
+}
+
+type storedTask struct {
+	Task
+	Applied  []pluginsdk.Applied `json:"applied,omitempty"`
+	Starting *startMark          `json:"starting,omitempty"`
+}
+
+func (s storedTask) task() Task {
+	s.Task.applied, s.Task.starting = s.Applied, s.Starting
+	return s.Task
+}
+
+func (t Task) stored() storedTask {
+	return storedTask{Task: t, Applied: t.applied, Starting: t.starting}
 }
 
 type Link struct {

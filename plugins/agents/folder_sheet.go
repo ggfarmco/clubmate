@@ -1,6 +1,7 @@
 package main
 
 import (
+	"clubmate/plugins/internal/gitapi"
 	"context"
 	"errors"
 	"fmt"
@@ -114,6 +115,9 @@ func (a *app) folderSheetCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 }
 
 func (a *app) openFolderSheet(ctx context.Context, workspaceID, path string) error {
+	if goesTo(ctx, routeFolders, sdui.Params{"root": path}) {
+		return nil
+	}
 	impact, err := a.folderImpact(ctx, workspaceID, path)
 	if err != nil {
 		return err
@@ -128,7 +132,7 @@ func (a *app) openFolderSheet(ctx context.Context, workspaceID, path string) err
 	return nil
 }
 
-func (a *app) folderSheetAct(ev pluginsdk.UIEvent) error {
+func (a *app) folderSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p := a.workspaceState(ev.WorkspaceID)
 	sheet := a.openSheet(p)
 	if sheet == nil {
@@ -161,7 +165,7 @@ func (a *app) folderSheetAct(ev pluginsdk.UIEvent) error {
 			return nil
 		}
 		sheet.busy, sheet.note = true, ""
-		go a.finishFolderRemove(ev.WorkspaceID, sheet.impact.Path)
+		go a.finishFolderRemove(pluginsdk.After(ctx), ev.WorkspaceID, sheet.impact.Path)
 	}
 	return nil
 }
@@ -172,8 +176,8 @@ func (u *uiState) openSheet(p *workspaceUI) *folderSheet {
 	return p.folder
 }
 
-func (a *app) finishFolderRemove(workspaceID, folder string) {
-	ctx, cancel := context.WithTimeout(context.Background(), folderRemoveTimeout)
+func (a *app) finishFolderRemove(ctx context.Context, workspaceID, folder string) {
+	ctx, cancel := context.WithTimeout(ctx, folderRemoveTimeout)
 	defer cancel()
 	p := a.workspaceState(workspaceID)
 	res, err := a.removeWithWorktrees(ctx, workspaceID, p, folder)
@@ -264,6 +268,7 @@ func (a *app) removeSeen(ctx context.Context, workspaceID string, wt folderWorkt
 	a.worktreeMu.Lock()
 	defer a.worktreeMu.Unlock()
 	var op worktreeOp
+	args["seenChanges"] = wt.Changes
 	args["seenDirty"], args["seenSecrets"], args["seenOrphans"] = wt.Dirty, len(wt.Secrets), wt.Orphans
 	if err := a.host.RunCommand(ctx, worktreeRemoveCmd, workspaceID, args, &op); err != nil {
 		return err
@@ -290,9 +295,6 @@ func (a *app) folderHoldsOf(workspaceID string, sheet *folderSheet) folderHolds 
 }
 
 func (a *app) sheetTree(workspaceID string, p *workspaceUI) sdui.Node {
-	if node, ok := a.gateSheetTree(p); ok {
-		return node
-	}
 	if node, ok := a.reposSheetTree(p); ok {
 		return node
 	}
@@ -677,4 +679,254 @@ func mdCode(s string) string {
 		return "`` " + s + " ``"
 	}
 	return "`" + s + "`"
+}
+
+// An impact is built for a read or a single submit. No choice survives in
+// the plugin. Only paths in the fresh plan can become removal rows.
+type impactForm struct {
+	Seen      string   `json:"seen"`
+	Paths     []string `json:"paths"`
+	Folders   []string `json:"folders"`
+	CloseOnly bool     `json:"closeOnly"`
+}
+
+type impactPage struct {
+	node  sdui.Node
+	facts any
+	apply func(impactForm) (any, error)
+}
+
+func checked(paths []string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range paths {
+		out[p] = true
+	}
+	return out
+}
+
+type impactRoutes struct {
+	lookup         func(workspaceID, id string) (*session, error)
+	folderImpact   func(ctx context.Context, workspaceID, path string) (folderImpactResult, error)
+	proveWorktrees func(ctx context.Context, workspaceID string, worktrees []folderWorktree)
+	dropFolder     func(ctx context.Context, w pluginsdk.Workspace, folder string, drop folderDrop) (folderRemoveResult, error)
+	archivePlan    func(ctx context.Context, workspaceID string, s *session) (archivePlan, error)
+	archive        func(ctx context.Context, workspaceID string, s *session, choices []archiveChoice, seen string, done func(int)) (archiveResult, error)
+	cleanupPlan    func(ctx context.Context, workspaceID, folder string) (cleanupPlan, error)
+	proveRows      func(ctx context.Context, workspaceID string, p *cleanupPlan, paths []string)
+	reposIn        func(ctx context.Context, workspaceID, folder string, dates bool) (gitapi.FoundRepos, error)
+	kick           func(string)
+	host           *pluginsdk.Host
+	cleanupOps
+}
+
+func (a impactRoutes) impact(ctx context.Context, ws, route string, p sdui.Params) (impactPage, error) {
+	var zero impactPage
+	root := p["root"]
+	switch route {
+	case routeFolders:
+		w, err := a.host.GetWorkspace(ctx, ws)
+		if err != nil {
+			return zero, err
+		}
+		plan, err := a.folderImpact(ctx, ws, root)
+		if err != nil {
+			return zero, err
+		}
+		for batch := range slices.Chunk(plan.Worktrees, cleanupBatch) {
+			a.proveWorktrees(ctx, ws, batch)
+		}
+		bySession := func(x, y folderSession) int { return strings.Compare(x.Session, y.Session) }
+		slices.SortFunc(plan.Sessions, bySession)
+		slices.SortFunc(plan.Blockers, bySession)
+		slices.Sort(plan.Tasks)
+		sheet := folderSheet{impact: plan}
+		h := folderHolds{sessions: plan.Sessions, blockers: plan.Blockers, tasks: plan.Tasks}
+		return impactPage{sheet.view(h), plan, func(v impactForm) (any, error) {
+			sheet.ticked = checked(v.Paths)
+			trees := sheet.tickedWorktrees()
+			if len(trees) != len(v.Paths) || sheet.refused(h) {
+				return nil, errCostChanged
+			}
+			result, err := a.dropFolder(ctx, w, plan.Path, folderDrop{jobs: plan.CronJobs, ticked: trees})
+			if err == nil && !result.Removed {
+				return nil, pluginsdk.Stale(errCostChanged, nil)
+			}
+			return result, err
+		}}, nil
+	case routeArchive:
+		s, err := a.lookup(ws, p[paramSession])
+		if err != nil {
+			return zero, pluginsdk.ErrGone
+		}
+		plan, err := a.archivePlan(ctx, ws, s)
+		if err != nil {
+			return zero, err
+		}
+		sheet := archiveSheet{plan: plan, session: s}
+		return impactPage{sheet.view(plan.Blockers, plan.Holds, false), plan, func(v impactForm) (any, error) {
+			sheet.ticked, sheet.folders = checked(v.Paths), checked(v.Folders)
+			var choices []archiveChoice
+			if !v.CloseOnly {
+				for _, choice := range sheet.choices() {
+					if choice.Folder || sheet.ticked[choice.Path] {
+						choices = append(choices, choice)
+					}
+				}
+				if len(choices) != len(v.Paths)+len(v.Folders) {
+					return nil, errCostChanged
+				}
+			}
+			by, _ := pluginsdk.SubjectFrom(ctx)
+			if !by.Local && slices.ContainsFunc(choices, func(c archiveChoice) bool { return c.Anyway || c.Folder }) {
+				return nil, errArchiveMac
+			}
+			return a.archive(ctx, ws, s, choices, plan.Seen, nil)
+		}}, nil
+	case routeCleanup:
+		plan, err := a.cleanupPlan(ctx, ws, root)
+		if err != nil {
+			return zero, err
+		}
+		var paths []string
+		for _, row := range plan.Rows {
+			paths = append(paths, row.Path)
+		}
+		a.proveRows(ctx, ws, &plan, paths)
+		plan.regroup()
+		sheet := cleanupSheet{plan: plan, shown: map[string]int{}, ticked: map[string]bool{}}
+		for _, row := range plan.Rows {
+			if row.preTick() {
+				sheet.ticked[row.Path] = true
+			}
+		}
+		for _, g := range plan.Groups {
+			sheet.shown[g.ID] = len(g.Rows)
+		}
+		return impactPage{sheet.view(), plan, func(v impactForm) (any, error) {
+			sheet.ticked = checked(v.Paths)
+			rows := sheet.chosenRows()
+			if len(rows) == 0 || len(rows) != len(v.Paths) {
+				return nil, errCostChanged
+			}
+			return a.cleanRows(ctx, ws, rows, nil)
+		}}, nil
+	case routeRepos:
+		w, err := a.host.GetWorkspace(ctx, ws)
+		if err != nil {
+			return zero, err
+		}
+		folder, ok := folderIn(w, p["request"])
+		if !ok {
+			return zero, errNotFolder
+		}
+		found, err := a.reposIn(ctx, ws, folder, true)
+		if err != nil {
+			return zero, err
+		}
+		sheet := reposSheet{folder: folder, workspace: w.Name, found: found, added: addedPaths(w), loaded: true, all: true}
+		return impactPage{sheet.view(), map[string]any{"repos": found, "added": sheet.added}, func(v impactForm) (any, error) {
+			sheet.ticked = checked(v.Paths)
+			rows := sheet.chosen()
+			if len(rows) == 0 || len(rows) != len(v.Paths) {
+				return nil, errCostChanged
+			}
+			for _, r := range rows {
+				if _, err := a.host.AddFolder(ctx, ws, r.Path, pluginsdk.FolderMeta{}); err != nil {
+					return nil, fmt.Errorf("%s: %w", r.Name, err)
+				}
+			}
+			return v.Paths, nil
+		}}, nil
+	}
+	return zero, pluginsdk.ErrGone
+}
+
+func (a impactRoutes) impactScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	page, err := a.impact(ctx, r.WorkspaceID, r.Route, r.Params)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	seen, err := pluginsdk.Seen(r.WorkspaceID, r.Route, r.Params, page.facts)
+	if err != nil {
+		return sdui.Screen{}, err
+	}
+	page.node.Props["seen"], page.node.Props["plan"] = seen, page.facts
+	localImpact(&page.node)
+	return sdui.Screen{Tree: sdui.VStack(page.node)}, nil
+}
+
+func localImpact(n *sdui.Node) {
+	action, _ := n.Props["action"].(string)
+
+	switch action {
+	case "":
+	case actArchiveCancel, actFolderCancel, actCleanupCancel, actAddReposCancel:
+		n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoDismiss}}
+	case actArchiveConfirm, actArchiveClose, actFolderConfirm, actCleanupConfirm, actAddReposConfirm:
+		// These buttons depend on the client's current selection. The
+		// submit handler also checks that the selection is nonempty.
+		if action == actAddReposConfirm || action == actCleanupConfirm {
+			delete(n.Props, "disabled")
+		}
+		n.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoEvent, Action: "submit", Offline: sdui.OfflineRefuse}}
+
+	default:
+		n.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoNative, Kind: action}}
+	}
+	for i := range n.Children {
+		localImpact(&n.Children[i])
+	}
+}
+
+func (a impactRoutes) submitImpact(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	var zero sdui.Result
+	if !personDevice(ev.IsPerson(), ev.By.Person, ev.By.Device) || (ev.Route == routeCleanup || ev.Route == routeRepos) && !ev.IsOwnerHere() {
+		return zero, errUserAction
+	}
+	var v impactForm
+	if err := decode(ev.Value, &v); err != nil {
+		return zero, err
+	}
+	if ev.Route == routeFolders && len(v.Paths) != 0 && !ev.IsOwnerHere() {
+		return zero, errArchiveMac
+	}
+	if v.Paths == nil || v.Seen == "" {
+		return zero, pluginsdk.Stale(errCostChanged, nil)
+	}
+	page, err := a.impact(pluginsdk.WithSubject(ctx, ev.By), ev.WorkspaceID, ev.Route, ev.Params)
+	if err != nil {
+		return zero, err
+	}
+	seen, err := pluginsdk.Seen(ev.WorkspaceID, ev.Route, ev.Params, page.facts)
+	if err != nil {
+		return zero, err
+	}
+	if v.Seen != seen {
+		// Refresh the shared facts. A second window at this address
+		// would otherwise reopen the same stale plan.
+		logError("refresh changed plan", a.host.Invalidate(ctx, ev.WorkspaceID, ev.Route, ev.Params))
+		return zero, pluginsdk.Stale(errCostChanged, seen)
+	}
+	if ev.NodeID == archiveSheetID+"/closeOnly" {
+		v.CloseOnly = true
+	}
+	result, err := page.apply(v)
+	if err != nil {
+		return zero, err
+	}
+	a.kick(ev.WorkspaceID)
+	// Keep the sheet visible while the client shows retained files and the reasons.
+	var kept []string
+	switch r := result.(type) {
+	case archiveResult:
+		kept = r.Kept
+	case folderRemoveResult:
+		kept = r.Kept
+	case removalResult:
+		kept = r.Kept
+	}
+	if len(kept) > 0 {
+		return sdui.Result{Value: result}, nil
+	}
+	return sdui.Result{Value: result, Nav: &sdui.Nav{Pop: true}}, nil
 }

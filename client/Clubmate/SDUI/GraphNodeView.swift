@@ -58,6 +58,7 @@ struct GraphNodeView: View {
     @State private var width: CGFloat = 0
     @State private var pinch: CGFloat?
     @FocusState private var focused: Bool
+    @Environment(\.focusRouter) private var router
     @Environment(\.isFocused) private var paneFocused
     @Environment(\.paneFocusOwner) private var focusOwner
     @Environment(\.sduiDispatch) private var dispatch
@@ -141,7 +142,10 @@ struct GraphNodeView: View {
             .keyMonitor(active: focused) { handle($0, flow: flow, history: !graph.moves.isEmpty, opens: !graph.isStatic, order: frame.order, edges: edges, zoom: zoom) }
             .reportsFocus(.graph(history: !graph.moves.isEmpty, edges: !edges.isEmpty, output: flow.cards.contains { $0.isStep && $0.id == cursor }, opens: !graph.isStatic, full: full), focused)
             .graphFullScreen(node, focused: $focused)
-            .onChange(of: paneFocused) { _, value in
+            .onFocusPending(router, initial: true) {
+                if router?.pending?.node == id, router?.take(dispatch.slot, node: id) == true { focused = true }
+            }
+            .onChange(of: paneFocused, initial: true) { _, value in
                 if value, focusOwner == nil || focusOwner == node.id { focused = true }
             }
             .onChange(of: focused) { _, value in

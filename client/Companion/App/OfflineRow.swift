@@ -5,20 +5,44 @@ import CompanionKit
 struct OfflineRow: View {
     let connection: ComputerConnection
     @Environment(AppNavigation.self) private var navigation
+    @Environment(ClientHost.self) private var host
+    @Environment(CompanionModel.self) private var model
 
     var body: some View {
-        if connection.showsBanner {
+        let status = connection.link
+        if status.state != .online && (connection.showsBanner || connection.state == .online) {
             Section {
                 HStack(spacing: 8) {
-                    if connection.state == .unauthorized {
+                    if let lost = Self.lost(status.state) {
                         Button {
                             navigation.showingAddComputer = true
                         } label: {
-                            banner
+                            line(lost + " — pair again", icon: "lock.slash", ink: .dangerInk) {
+                                if model.proof(of: connection.computer.id) != nil {
+                                    Text(ConnectionWords.updated(connection.computer.name)).foregroundStyle(Color.captionInk)
+                                }
+                                Text("Pair again").foregroundStyle(.tint)
+                            }
                         }
                     } else {
-                        ConnectionBanner(connection: connection)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            connection.reconnectNow()
+                            host.retry(connection.computer.id)
+                        } label: {
+                            HStack(spacing: 8) {
+                                line(Self.title(status), icon: "wifi.slash", ink: .captionInk) {
+                                    if case .offline(let reason) = status.state {
+                                        if let reason { Text(reason).foregroundStyle(Color.captionInk) }
+                                        if model.proof(of: connection.computer.id) != nil {
+                                            Text(ConnectionWords.updated(connection.computer.name)).foregroundStyle(Color.captionInk)
+                                        }
+                                    }
+                                }
+                                .foregroundStyle(status.state == .connecting ? Color.captionInk : Color.primary)
+                                if status.state != .connecting { Text("Retry").foregroundStyle(.tint) }
+                            }
+                        }
+                        .disabled(status.state == .connecting)
                     }
                     Button {
                         navigation.connectionSheet = ConnectionSheet(computer: connection.computer.id)
@@ -38,14 +62,28 @@ struct OfflineRow: View {
         }
     }
 
-    private var banner: some View {
+    private static func title(_ status: LinkStatus) -> String {
+        if status.state == .connecting { return "Connecting to \(status.computer)…" }
+        return "No connection to \(status.computer)" + (status.lastSeen.map { " since " + LinkStatus.clock($0) } ?? "")
+    }
+
+    private static func lost(_ state: LinkStatus.State) -> String? {
+        switch state {
+        case .revoked(let relay): relay ? "Relay access revoked" : "Access revoked"
+        case .unpaired: "Pairing lost"
+        case .offline, .connecting, .online: nil
+        }
+    }
+
+    private func line(_ title: String, icon: String, ink: Color, @ViewBuilder detail: () -> some View) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
-                Text(connection.state.label)
-                Text("Pair again").font(.footnote).foregroundStyle(.tint)
+                Text(title)
+                detail().font(.footnote)
             }
+            .multilineTextAlignment(.leading)
         } icon: {
-            Image(systemName: "lock.slash").foregroundStyle(Color.dangerInk)
+            Image(systemName: icon).foregroundStyle(ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)

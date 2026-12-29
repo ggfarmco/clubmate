@@ -38,7 +38,7 @@ func TestAgentsPaneKeys(t *testing.T) {
 	in := start(t, "macui-pane-keys", fmt.Sprintf(`{"commands": [{"name": "compact", "description": "c"}, {"name": "context", "description": "c"}], "prompt": [{"match": "Hold", "wait": %q}]}`, release))
 	in.focusPlugin("agents", "agents.sidebar")
 	idle := in.idleSession("Hello")
-	in.pointer("click", idle+"/composer/0")
+	in.pointer("click", idle+"/composer")
 	in.focusIn(idle)
 	in.mode("TYPE")
 
@@ -77,7 +77,7 @@ func TestAgentsPaneKeys(t *testing.T) {
 		in := in.at(t)
 		highlighted := func(name string) func() bool {
 			return func() bool {
-				e := in.snapshot().main().node(idle + "/composer/0#" + name)
+				e := in.snapshot().main().node(idle + "/composer#" + name)
 				return e != nil && strings.Contains(e.Role, "selected")
 			}
 		}
@@ -89,7 +89,7 @@ func TestAgentsPaneKeys(t *testing.T) {
 		in.eventually("ctrl+k moves up", highlighted("compact"))
 		in.mode("TYPE")
 		in.key("esc", "cmd+a", "delete")
-		in.eventually("the list closes", func() bool { return !in.snapshot().main().has(idle + "/composer/0#compact") })
+		in.eventually("the list closes", func() bool { return !in.snapshot().main().has(idle + "/composer#compact") })
 	})
 	t.Run("i in the transcript goes to the composer", func(t *testing.T) {
 		in := in.at(t)
@@ -152,7 +152,7 @@ func TestAgentsPaneKeys(t *testing.T) {
 	})
 	t.Run("cmd+. stops the turn from the composer", func(t *testing.T) {
 		in := in.at(t)
-		in.pointer("click", busy+"/composer/0")
+		in.pointer("click", busy+"/composer")
 		in.focusIn(busy)
 		assert.Equal(t, []string{"monitor"}, in.key("cmd+."))
 		in.eventually("the turn stops", func() bool { return statusOf() != "running" })

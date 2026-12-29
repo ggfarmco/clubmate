@@ -3,6 +3,8 @@ package automation
 import (
 	"encoding/json"
 	"slices"
+
+	"clubmate/pkg/pluginsdk"
 )
 
 type Item struct {
@@ -14,10 +16,21 @@ type Item struct {
 	Enabled   bool            `json:"enabled"`
 	Owner     string          `json:"owner,omitempty"`
 	CreatedBy string          `json:"createdBy,omitempty"`
+	By        string          `json:"by,omitempty"`
 	Failures  int             `json:"failures,omitempty"`
 	LastError string          `json:"lastError,omitempty"`
 	History   []Run           `json:"history,omitempty"`
 	Paused    []Span          `json:"paused,omitempty"`
+
+	Applied []pluginsdk.Applied `json:"applied,omitempty"`
+}
+
+func (i *Item) Ledger() *[]pluginsdk.Applied {
+	return &i.Applied
+}
+
+func (i *Item) Author() *string {
+	return &i.By
 }
 
 func (i *Item) Action() Action {
@@ -29,6 +42,7 @@ func (i *Item) Action() Action {
 		Args:      i.Args,
 		Owner:     i.Owner,
 		CreatedBy: i.CreatedBy,
+		By:        i.By,
 	}
 }
 

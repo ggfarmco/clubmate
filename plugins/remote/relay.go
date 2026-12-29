@@ -72,6 +72,8 @@ type relayClient struct {
 }
 
 type relayPush struct {
+	// to is the person whose devices get it; empty means the owner.
+	to           string
 	pushType     string
 	collapseID   string
 	notification string
@@ -84,8 +86,8 @@ type relayDevices struct {
 	Tokens []string `json:"tokens"`
 }
 
-func newRelayClient(kv kvStore, client *http.Client) *relayClient {
-	return &relayClient{kv: kv, client: relayaddr.NoRedirects(client), reportURL: relayaddr.Default(), mode: relayAuto, now: time.Now, first: signupFirst, max: signupMax}
+func newRelayClient(ctx context.Context, kv kvStore, client *http.Client) *relayClient {
+	return &relayClient{ctx: ctx, kv: kv, client: relayaddr.NoRedirects(client), reportURL: relayaddr.Default(), mode: relayAuto, now: time.Now, first: signupFirst, max: signupMax}
 }
 
 func (c *relayClient) load(ctx context.Context) error {

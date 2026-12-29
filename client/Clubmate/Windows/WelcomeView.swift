@@ -48,7 +48,7 @@ struct WelcomeView: View {
     static let recentPlaceholders = 8
 
     private var entries: [WelcomeEntry] {
-        WelcomeEntry.all(app.workspaceStore?.workspaces ?? [])
+        WelcomeEntry.all(app.workspaces)
     }
 
     private var current: WelcomeEntry? {
@@ -125,7 +125,7 @@ struct WelcomeView: View {
                     Task { await app.setup.fix() }
                 }
             }
-            if let home = Workspace.home(in: app.workspaceStore?.workspaces ?? []) {
+            if let home = Workspace.home(in: app.workspaces) {
                 HomeRow(workspace: home, open: open.contains(home.id), highlighted: current == .workspace(home.id)) {
                     choose(.workspace(home.id))
                 }
@@ -154,7 +154,7 @@ struct WelcomeView: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(recents, id: \.id) { workspace in
-                                    RecentRow(workspace: workspace, open: open.contains(workspace.id), highlighted: current == .workspace(workspace.id)) {
+                                    RecentRow(workspace: workspace, computer: app.computer(of: workspace.id), open: open.contains(workspace.id), highlighted: current == .workspace(workspace.id)) {
                                         choose(.workspace(workspace.id))
                                     } remove: {
                                         actions.remove(workspace.id)
@@ -192,7 +192,7 @@ struct WelcomeView: View {
     }
 
     private var recents: [Workspace] {
-        Workspace.recents(app.workspaceStore?.workspaces ?? [])
+        Workspace.recents(app.workspaces)
     }
 
     private var open: Set<String> {
@@ -353,6 +353,8 @@ private struct HomeRow: View {
 
 private struct RecentRow: View {
     let workspace: Workspace
+    /// Nil on this Mac.
+    let computer: String?
     let open: Bool
     var highlighted = false
     let select: () -> Void
@@ -364,7 +366,7 @@ private struct RecentRow: View {
     var body: some View {
         HStack(spacing: theme.gutter) {
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text(workspace.name)
+                Text([workspace.name, computer].compactMap(\.self).joined(separator: " · "))
                     .font(theme.ui)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
@@ -380,7 +382,7 @@ private struct RecentRow: View {
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.accentInk)
             }
-            if hovering {
+            if hovering, computer == nil {
                 Button(action: remove) {
                     Image(systemName: "trash")
                         .font(theme.uiSmall)
@@ -401,6 +403,6 @@ private struct RecentRow: View {
     }
 
     private var folders: String {
-        workspace.folders.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")
+        workspace.folders.map { computer == nil ? ($0.path as NSString).abbreviatingWithTildeInPath : $0.path }.joined(separator: ", ")
     }
 }

@@ -20,7 +20,6 @@ const (
 	ownerMarker    = "owner"
 	inboxMarker    = "inbox"
 	runsMarker     = "runs"
-	actOpen        = "open"
 	promptedLayout = "Jan 2"
 	outOK          = "ok"
 	outFailed      = "failed"
@@ -102,7 +101,9 @@ func doesFlow(j *Job, titles, statuses map[string]string, agent string) sdui.Nod
 		} else {
 			failed()
 		}
-		return sdui.Flow(doesFlowID, sdui.FlowProps{Cards: cards, Markers: markers, Edges: edges})
+		flow := sdui.Flow(doesFlowID, sdui.FlowProps{Cards: cards, Markers: markers, Edges: edges})
+		flow.On = map[string]sdui.Action{sdui.OnTap: sdui.Event(automation.ActOpen)}
+		return flow
 	}
 	if j.Owner != "" {
 		route(outs[0], owner(), "ok runs go to the owner session")
@@ -186,10 +187,10 @@ func ghostFlow() sdui.Node {
 	})
 }
 
-func runStrip(j *Job, history []Run, selected Run, titles map[string]string, now time.Time) sdui.Node {
+func runStrip(j *Job, titles map[string]string, now time.Time) sdui.Node {
 	loc := jobLocation(j)
-	runs := make([]sdui.StripRun, 0, len(history))
-	for _, r := range history {
+	runs := make([]sdui.StripRun, 0, len(j.History))
+	for _, r := range j.History {
 		label, _ := automation.StatusLabel(r)
 		runs = append(runs, sdui.StripRun{
 			At:      r.At,
@@ -198,15 +199,12 @@ func runStrip(j *Job, history []Run, selected Run, titles map[string]string, now
 			Ref:     automation.RunID(r),
 		})
 	}
-	p := sdui.RunstripProps{Runs: runs, Now: now, Title: "Runs", Collapsed: true, Count: len(history)}
+	p := sdui.RunstripProps{Runs: runs, Now: now, Title: "Runs", Collapsed: true, Count: len(j.History)}
 	if j.Enabled {
 		p.Next = j.NextRun
 	}
 	for _, s := range j.Paused {
 		p.Paused = append(p.Paused, sdui.PausedSpan{From: s.From, To: s.To})
-	}
-	if !selected.At.IsZero() {
-		p.Selected = automation.RunID(selected)
 	}
 	return sdui.Runstrip(j.ID+"/"+stripNode, p)
 }

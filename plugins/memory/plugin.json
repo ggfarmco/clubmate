@@ -10,12 +10,13 @@
     "commands": [
       {
         "id": "memory.search",
+        "right": "work.see", "needs": ["local"],
         "title": "Search memory",
         "hidden": true,
         "agent": true,
         "readOnly": true,
         "description": "With a [Clubmate memory] block in your prompts: search what agents learnt in earlier sessions: rules of the user, facts about this repo and about its files. Search in English before you explore a subsystem and before you write a fact. Default scope: user, your repo and its path facts. Read a hit in full with memory_get.",
-        "details": "Full-text search (title > description > body; English stemming) of the facts you may read: scope user, your repo (repo:<primary worktree path>) and its path facts (path:<repo>:<glob>). Reply {hits: [{id, key, scope, type, title, description, snippet}], next?}, best hit first. next is set when the best hit is 90+ days old: check it, then update it with memory_write and its key. The query is plain words; FTS syntax is ignored. Refuses an empty query, an unknown type, a negative limit and a scope you may not read. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
+        "details": "Full-text search (title > description > body; English stemming) of the facts you may read: scope user, your repo (repo:<primary worktree path>) and its path facts (path:<repo>:<glob>). A session of a person who is not the owner of the computer has no scope user: it reads and writes only the repos of its workspace. Reply {hits: [{id, key, scope, type, title, description, snippet}], next?}, best hit first. next is set when the best hit is 90+ days old: check it, then update it with memory_write and its key. The query is plain words; FTS syntax is ignored. Refuses an empty query, an unknown type, a negative limit and a scope you may not read. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {
             "query": {
@@ -87,6 +88,7 @@
       },
       {
         "id": "memory.get",
+        "right": "work.see", "needs": ["local"],
         "title": "Read a memory fact",
         "hidden": true,
         "agent": true,
@@ -111,6 +113,7 @@
       },
       {
         "id": "memory.write",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Write a memory fact",
         "hidden": true,
         "agent": true,
@@ -158,6 +161,7 @@
       },
       {
         "id": "memory.forget",
+        "right": "agent.prompt", "needs": ["local"],
         "title": "Forget a memory fact",
         "hidden": true,
         "agent": true,
@@ -182,6 +186,7 @@
       },
       {
         "id": "memory.export",
+        "right": "work.see", "needs": ["local"],
         "title": "Export memory",
         "hidden": true,
         "agent": true,
@@ -210,6 +215,7 @@
       },
       {
         "id": "memory.import",
+        "right": "admin", "needs": ["local"],
         "title": "Import Claude Code memory",
         "hidden": true,
         "scope": "app",
@@ -269,6 +275,7 @@
       },
       {
         "id": "memory.engine",
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Memory engine",
         "hidden": true,
         "scope": "app",
@@ -292,6 +299,7 @@
       },
       {
         "id": "memory.block",
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Memory block",
         "hidden": true,
         "scope": "app",
@@ -320,6 +328,7 @@
       },
       {
         "id": "memory.paths",
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Memory path facts",
         "hidden": true,
         "scope": "app",
@@ -356,6 +365,7 @@
       },
       {
         "id": "memory.tidy-candidates",
+        "right": "work.see", "needs": ["local"],
         "title": "Memory tidy candidates",
         "hidden": true,
         "agent": true,
@@ -367,6 +377,7 @@
       },
       {
         "id": "memory.report",
+        "right": "work.see", "needs": ["local"],
         "title": "Memory report",
         "hidden": true,
         "scope": "app",
@@ -389,6 +400,7 @@
       },
       {
         "id": "memory.notes",
+        "right": "owner", "from": ["factory"], "needs": ["local"],
         "title": "Factory agent notes",
         "hidden": true,
         "scope": "app",
@@ -415,6 +427,7 @@
       },
       {
         "id": "memory.apply",
+        "right": "owner", "from": ["factory"], "needs": ["local"],
         "timeout": 30,
         "title": "Apply Factory note changes",
         "hidden": true,

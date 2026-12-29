@@ -116,44 +116,6 @@ func (a *app) catalog(ctx context.Context, workspace string) agentpick.Catalog {
 	return cat
 }
 
-func (a *app) openNode(ctx context.Context, ev pluginsdk.UIEvent, graph string) error {
-	if ev.Action != actOpen {
-		return nil
-	}
-	var node string
-	if err := json.Unmarshal(ev.Value, &node); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	a.mu.Lock()
-	if a.nodeSel == nil {
-		a.nodeSel = map[string]string{}
-	}
-	key := ev.WorkspaceID + "/" + graph
-	if a.nodeSel[key] == node {
-		delete(a.nodeSel, key)
-	} else {
-		a.nodeSel[key] = node
-	}
-	a.touch(ev.WorkspaceID)
-	a.mu.Unlock()
-	a.flush(ctx)
-	return nil
-}
-
-func (a *app) closeNode(ctx context.Context, workspace, graph string) {
-	a.mu.Lock()
-	delete(a.nodeSel, workspace+"/"+graph)
-	a.touch(workspace)
-	a.mu.Unlock()
-	a.flush(ctx)
-}
-
-func (a *app) selectedNode(workspace, graph string) string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.nodeSel[workspace+"/"+graph]
-}
-
 func (a *app) pickNodeAgent(ctx context.Context, ev pluginsdk.UIEvent, owner string) error {
 	pick, err := agentpick.Picked(ev.NodeID, ev.Value)
 	if err != nil {

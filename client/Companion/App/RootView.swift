@@ -5,14 +5,20 @@ import CompanionKit
 struct RootView: View {
     @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
+    @Environment(ClientHost.self) private var host
     @Environment(PairingFlow.self) private var pairing
     @Environment(VoiceSession.self) private var voice
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var size = CGSize.zero
-    @State private var sectionUI: WorkspaceUI?
-    @State private var tabsUI: WorkspaceUI?
-    private static let sectionOwner = "root.section"
-    private static let tabsOwner = "root.tabs"
+
+    private struct Kept: Equatable {
+        let key: WorkspaceKey
+        let screens: ObjectIdentifier?
+    }
+
+    private var kept: Kept? {
+        navigation.workspaceKey.map { Kept(key: $0, screens: host.outbox == nil ? nil : host.computers[$0.computer].map(ObjectIdentifier.init)) }
+    }
 
     var body: some View {
         sheets(tracked(model.computers.isEmpty ? AnyView(WelcomeView()) : AnyView(RootShell())))
@@ -24,6 +30,8 @@ struct RootView: View {
         .overlay { VoiceOverlay() }
         .background { MenuFeed(board: navigation.menu) }
         .background { TrailFeed() }
+        .background { InboxFeeds(model: model) }
+        .background { ReadingFeed() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in navigation.typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in navigation.typing = false }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -32,29 +40,10 @@ struct RootView: View {
             navigation.layout = layout
         }
         .onChange(of: ColumnStep.Room(width: size.width), initial: true) { _, room in navigation.room = room }
-        .onChange(of: shownAgents, initial: true) { old, new in
-            if let old, old.store != new?.store { model.agents(computer: old.store.computer, workspace: old.store.workspace)?.show(nil) }
-            if let new { model.agents(computer: new.store.computer, workspace: new.store.workspace)?.show(new.detail) }
-        }
-        .onChange(of: shownSection, initial: true) { _, shown in
-            sectionUI?.hide(owner: Self.sectionOwner)
-            sectionUI = shown.flatMap { model.connection($0.computer)?.workspaceUI($0.workspace) }
-            if let shown { sectionUI?.show([shown.section + ".sidebar", shown.section + ".main"], owner: Self.sectionOwner) }
-        }
-        .onChange(of: tabsSource, initial: true) { _, key in
-            tabsUI?.hide(owner: Self.tabsOwner)
-            tabsUI = key.flatMap { model.connection($0.key.computer)?.workspaceUI($0.key.workspace) }
-            tabsUI?.show([], owner: Self.tabsOwner)
-        }
-        .onChange(of: decides, initial: true) { old, new in
-            for (source, on) in [(old, false), (new, true)] where old != new || on {
-                source.flatMap { model.connection($0.key.computer)?.workspaceUI($0.key.workspace) }?.decide(on)
-            }
-        }
         .onChange(of: navigation.liveTabs(model), initial: true) { _, live in
             if let live { navigation.remember(live) }
         }
-        .onChange(of: fetched) { _, _ in navigation.prune() }
+        .onChange(of: kept, initial: true) { _, kept in if let kept { host.show(kept.key) } }
         .task { navigation.follow(model) }
         .onChange(of: model.computers) { _, _ in navigation.follow(model) }
         .onChange(of: workspaceIDs) { _, _ in navigation.follow(model) }
@@ -67,10 +56,6 @@ struct RootView: View {
             AddComputerView()
                 .onAppear { navigation.pairingSheetAppeared() }
         }
-        .sheet(item: Binding(get: { navigation.showingAddComputer ? nil : pairing.review }, set: { pairing.review = $0 }), onDismiss: navigation.pairingSheetDismissed) { review in
-            PairingConfirmView(review: review)
-                .onAppear { navigation.pairingSheetAppeared() }
-        }
         .sheet(item: $navigation.connectionSheet) { sheet in
             ConnectionView(computerID: sheet.computer)
         }
@@ -81,49 +66,20 @@ struct RootView: View {
             ClaudeUsageView(computerID: sheet.computer)
         }
         .modifier(CaptureHost())
-        .overlay {
-            if case .pairing(let name) = pairing.phase {
-                PairingOverlay(name: name)
-            }
-        }
-        .alert("Couldn't Pair", isPresented: Binding(get: { pairing.failureMessage != nil && !navigation.showingAddComputer }, set: { if !$0 { pairing.dismissFailure() } })) {
-            Button("OK") { pairing.dismissFailure() }
-        } message: {
-            Text(pairing.failureMessage ?? "")
-        }
+        .modifier(BeforeUpdateHost(isClear: isClear))
         .sensoryFeedback(.success, trigger: pairing.paired)
     }
 
-    private var tabsSource: TabsSource? {
-        navigation.workspaceKey.flatMap { key in model.connection(key.computer).map { TabsSource(key: key, connection: $0.instance) } }
-    }
-
-    private var decides: TabsSource? {
-        navigation.decidesIn.flatMap { key in model.connection(key.computer).map { TabsSource(key: key, connection: $0.instance) } }
+    private var isClear: Bool {
+        let sheets = navigation.showingAddComputer || navigation.connectionSheet != nil || navigation.reportSheet != nil || navigation.usageSheet != nil || navigation.captureSheet != nil
+        return !sheets && !model.computers.isEmpty
     }
 
     private var workspaceIDs: [[String]] {
         model.computers.map { computer in model.connection(computer.id)?.workspaces.map(\.id) ?? [] }
     }
 
-    private var fetched: [Bool] {
-        guard let key = navigation.workspaceKey else { return [] }
-        return [model.agents(computer: key.computer, workspace: key.workspace, settled: false)?.fetched == true, model.backlog(computer: key.computer, workspace: key.workspace, settled: false)?.fetched == true]
-    }
 
-    private var shownAgents: ShownAgents? {
-        guard let current = navigation.workspaceKey else { return nil }
-        let top = navigation.path.last { $0.destination.tab == .agents || navigation.tab == .agents && [.more, .factory].contains($0.destination.tab) }
-        let key = top?.workspace ?? current
-        let detail = top.flatMap { AppNavigation.tag($0.destination) }
-        return ShownAgents(store: ShownAgents.Store(computer: key.computer, workspace: key.workspace), detail: detail)
-    }
-
-    private var shownSection: ShownSection? {
-        guard let top = navigation.path.last, let key = top.workspace ?? navigation.workspaceKey, case .section(let section, _) = top.destination,
-              section != InboxPluginInfo.id, navigation.tab == .more || navigation.tab == .factory || navigation.tab == .agents && section.hasPrefix(AgentsPluginInfo.id + ".") else { return nil }
-        return ShownSection(computer: key.computer, workspace: key.workspace, section: section, connection: model.connection(key.computer)?.instance)
-    }
 }
 
 struct RootShell: View {
@@ -194,9 +150,10 @@ struct TabRoot: View {
     var body: some View {
         if let computer = navigation.computer, let connection = model.connection(computer), let plugin = CompanionPlugins.plugin(for: tab) {
             let context = PluginContext(model: model, connection: connection, navigation: navigation)
+            let root = root(plugin, context)
             if navigation.layout == .compact {
                 NavigationStack(path: Binding(get: { navigation.path(tab) }, set: { navigation.setPath($0, tab: tab) })) {
-                    plugin.makeRoot(context: context)
+                    root
                         .navigationDestination(for: StackEntry.self) { entry in
                             DestinationView(entry: entry, tab: tab, context: context)
                         }
@@ -206,17 +163,15 @@ struct TabRoot: View {
             } else {
                 NavigationSplitView(columnVisibility: columns) {
                     NavigationStack(path: decks) {
-                        listColumn(plugin.makeRoot(context: context))
+                        listColumn(root)
                             .navigationDestination(for: InboxColumn.self) { _ in listColumn(InboxPlugin().makeRoot(context: context)) }
                     }
                     .navigationSplitViewColumnWidth(ListColumn.width)
                 } detail: {
-                    ChatDock(tab: tab, connection: connection) {
-                        TabDetail(tab: tab, plugin: plugin, context: context)
-                            .background { SplitHidden() }
-                    }
+                    TabDetail(tab: tab, plugin: plugin, context: context)
+                        .background { SplitHidden() }
                 }
-                .modifier(SplitStyle(over: navigation.overlays(tab)))
+                .navigationSplitViewStyle(SplitStyle(over: navigation.overlays(tab)))
                 .environment(\.ownerTab, tab)
                 .onChange(of: navigation.path(tab).first) { _, first in
                     if first != nil, tab == navigation.listTab { navigation.listOver = false }
@@ -227,8 +182,20 @@ struct TabRoot: View {
         }
     }
 
+    private func root(_ plugin: any CompanionPluginUI, _ context: PluginContext) -> AnyView {
+        if context.connection.sample, tab == .agents || tab == .factory, let route = tab.route {
+            return AnyView(ScreenRoot(context: context, route: route).tabRootChrome(context, title: plugin.title))
+        }
+        return plugin.makeRoot(context: context)
+    }
+
     private func listColumn(_ list: some View) -> some View {
-        list.toolbar { if tab == navigation.listTab { ListColumnTabs(tabs: navigation.tabs(model), owner: tab) } }
+        list.overlay(alignment: .leading) {
+            if tab == .agents && navigation.menu.panes.listFocused {
+                PaneBar(label: "Session list has keyboard focus", id: "list.focus")
+            }
+        }
+        .toolbar { if tab == navigation.listTab { ListColumnTabs(tabs: navigation.tabs(model), owner: tab) } }
     }
 
     private var decks: Binding<[InboxColumn]> {
@@ -334,48 +301,20 @@ extension EnvironmentValues {
     @Entry var stackEntry: StackEntry?
 }
 
-struct TabShownWatch: ViewModifier {
-    let ui: WorkspaceUI
-    let slots: Set<String>
-    let owner: UUID
-    @Environment(\.tabShown) private var shown
-    @State private var appeared = false
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                appeared = true
-                if shown { ui.show(slots, owner: owner) }
-            }
-            .onDisappear {
-                appeared = false
-                ui.hide(owner: owner)
-            }
-            .onChange(of: shown) { _, shown in
-                guard appeared else { return }
-                if shown {
-                    ui.show(slots, owner: owner)
-                } else {
-                    ui.hide(owner: owner)
-                }
-            }
-    }
-}
-
 struct TabFetch: Hashable {
     let workspace: String
     let shown: Bool
 }
 
-struct SplitStyle: ViewModifier {
+// Keep a single NavigationSplitView when a resize changes the list presentation.
+private struct SplitStyle: NavigationSplitViewStyle {
     let over: Bool
 
-    func body(content: Content) -> some View {
+    func makeBody(configuration: Configuration) -> AnyView {
         if over {
-            content.navigationSplitViewStyle(.prominentDetail)
-        } else {
-            content.navigationSplitViewStyle(.balanced)
+            return AnyView(ProminentDetailNavigationSplitViewStyle().makeBody(configuration: configuration))
         }
+        return AnyView(BalancedNavigationSplitViewStyle().makeBody(configuration: configuration))
     }
 }
 
@@ -388,21 +327,26 @@ struct TabDetail: View {
     var body: some View {
         Group {
             if let first = navigation.detail(tab).first {
-                NavigationStack(path: Binding(get: { Array(navigation.detail(tab).dropFirst()) }, set: { navigation.setDetail([first] + $0, tab: tab) })) {
-                    DestinationView(entry: first, tab: tab, context: context)
+                // Keep the split view's stack mounted. Replacing it after Back can
+                // deliver a late onDisappear to the newly selected page.
+                NavigationStack(path: Binding(get: { Array(navigation.detail(tab).dropFirst()) }, set: { path in
+                    guard navigation.detail(tab).first == first else { return }
+                    navigation.setDetail([first] + path, tab: tab)
+                })) {
+                    ChatDock(tab: tab, connection: context.connection) { DestinationView(entry: first, tab: tab, context: context) }
+                        .id(first)
                         .modifier(DetailCapsule(tab: tab, context: context))
                         .navigationDestination(for: StackEntry.self) { entry in
-                            DestinationView(entry: entry, tab: tab, context: context)
+                            ChatDock(tab: tab, connection: context.connection) { DestinationView(entry: entry, tab: tab, context: context) }
                         }
                 }
-                .id(first)
             } else {
-                (navigation.deck(tab) == nil ? plugin : InboxPlugin()).makeEmptyDetail(context: context)
+                ChatDock(tab: tab, connection: context.connection) { (navigation.deck(tab) == nil ? plugin : InboxPlugin()).makeEmptyDetail(context: context) }
                     .modifier(DetailCapsule(tab: tab, context: context))
             }
         }
         .onChange(of: navigation.path(tab).first, initial: true) { _, first in
-            guard tab == .wiki, let first, case .wikiPage = first.destination, let key = navigation.workspaceKey else { return }
+            guard tab == .wiki, let first, first.destination.wikiPage != nil, let key = navigation.workspaceKey else { return }
             navigation.lastWiki[key] = first
         }
     }
@@ -414,17 +358,15 @@ struct DestinationView: View {
     let context: PluginContext
     @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
-    @State private var reading = false
+    @State private var reading = DocumentReading()
 
     var body: some View {
         let context = entry.workspace.flatMap { key in model.connection(key.computer).map { PluginContext(model: model, connection: $0, navigation: navigation, workspace: key.workspace) } } ?? context
         (CompanionPlugins.destination(entry.destination, tab: tab, context: context) ?? AnyView(ContentUnavailableView("Not Found", systemImage: "questionmark")))
-            .frame(maxWidth: readingView && entry.destination.isSession ? 680 : .infinity)
             .frame(maxWidth: .infinity)
-            .onPreferenceChange(ReadingActiveKey.self) { reading = $0 }
-            .onChange(of: reading) { _, reading in navigation.reading(reading, entry) }
+            .readingMode(reading)
+            .onChange(of: reading.active) { _, active in navigation.reading(active, entry) }
             .environment(\.readingView, readingView)
-            .modifier(ReadingViewBars(hidden: readingView, owned: entry.destination.readsInPlace))
             .modifier(BackChipModifier(entry: entry, tab: tab))
             .modifier(SectionLineModifier(entry: entry, tab: tab))
             .environment(\.stackEntry, entry)
@@ -441,27 +383,7 @@ struct DestinationView: View {
     }
 }
 
-struct ReadingViewBars: ViewModifier {
-    let hidden: Bool
-    let owned: Bool
-
-    func body(content: Content) -> some View {
-        if owned {
-            content
-        } else {
-            content.toolbarVisibility(hidden ? .hidden : .automatic, for: .navigationBar)
-        }
-    }
-}
-
 extension Destination {
-    var readsInPlace: Bool {
-        switch self {
-        case .wikiPage, .doc: true
-        default: false
-        }
-    }
-
     var isGatePage: Bool {
         if case .section(FactoryPluginInfo.id, let page?) = self { return page.hasPrefix("gate:") }
         return false
@@ -490,47 +412,10 @@ extension CompanionTab {
     }
 }
 
-struct ShownAgents: Equatable {
-    struct Store: Equatable {
-        let computer: String
-        let workspace: String
-    }
-
-    let store: Store
-    let detail: String?
-}
-
-struct ShownSection: Equatable {
-    let computer: String
-    let workspace: String
-    let section: String
-    let connection: UUID?
-}
-
-struct TabsSource: Equatable {
-    let key: WorkspaceKey
-    let connection: UUID
-}
-
-struct PairingOverlay: View {
-    let name: String
-
-    var body: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.large)
-            Text("Pairing with \(name)…")
-                .font(.headline)
-        }
-        .padding(28)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black.opacity(0.15))
-    }
-}
-
 struct WelcomeView: View {
+    @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
+    @Environment(PairingFlow.self) private var pairing
     @Environment(DemoMode.self) private var demo: DemoMode?
 
     var body: some View {
@@ -548,6 +433,15 @@ struct WelcomeView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
+            ForEach(model.joining.waits) { wait in
+                Button { pairing.open(wait, navigation: navigation) } label: {
+                    Label("\(wait.workspace) · \(wait.failure?.title ?? InvitationWords.waiting(wait.from))", systemImage: "person.badge.clock")
+                        .lineLimit(2)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityIdentifier("welcome.wait." + wait.computerID)
+            }
             if let demo, demo.available, demo.session == nil {
                 Button {
                     Task { await demo.enter() }

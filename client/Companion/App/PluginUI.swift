@@ -9,7 +9,8 @@ struct PluginContext {
     var workspace: String? = nil
 
     @MainActor var shownWorkspace: Workspace? {
-        workspace.flatMap { id in connection.workspaces.first { $0.id == id } } ?? navigation.workspace(for: connection)
+        guard let workspace else { return navigation.workspace(for: connection) }
+        return connection.workspaces.first { $0.id == workspace }
     }
 }
 
@@ -25,6 +26,12 @@ protocol CompanionPluginUI: CompanionPlugin {
 extension CompanionPluginUI {
     var tab: CompanionTab? { nil }
     var needsUI: Bool { false }
+
+    /// The first page of a tab is the list that the plugin draws.
+    @MainActor func makeRoot(context: PluginContext) -> AnyView {
+        guard let tab, let route = tab.route else { return AnyView(EmptyView()) }
+        return AnyView(ScreenRoot(context: context, route: route).tabRootChrome(context, title: title))
+    }
 }
 
 @MainActor
@@ -32,21 +39,21 @@ enum CompanionPlugins {
     static let all: [any CompanionPluginUI] = [AgentsPlugin(), FactoryPlugin(), BacklogPlugin(), WikiPlugin(), InboxPlugin(), MorePlugin()]
     static let registry = PluginRegistry(all)
 
-    static func supported(by connection: ComputerConnection) -> [any CompanionPluginUI] {
+    static func supported(by connection: ComputerConnection, in workspace: String) -> [any CompanionPluginUI] {
         guard connection.state != .unauthorized else { return [] }
-        let ids = Set(registry.supported(by: connection.hello).map(\.id))
+        let ids = Set(registry.supported(by: connection, in: workspace).map(\.id))
         return all.filter { ids.contains($0.id) && (!$0.needsUI || connection.supportsUI) }
     }
 
     static func liveTabs(_ connection: ComputerConnection?, ui: WorkspaceUI?, known: [CompanionTab]? = nil) -> [CompanionTab]? {
-        guard let connection, connection.state == .unauthorized || connection.hello != nil && (!connection.supportsUI || ui?.sectionsLoaded == true) else { return nil }
-        let boards = connection.workspaces.first { $0.id == ui?.workspace }?.factory?.boards
-        return tabs(connection, sections: ui?.sections ?? [], boards: boards, known: known)
+        guard let connection, connection.state != .unauthorized, connection.hello != nil, !connection.supportsUI || ui?.sectionsLoaded == true else { return nil }
+        let boards = ui.flatMap { connection.boardCount?($0.workspace) }
+        return tabs(connection, in: ui?.workspace ?? "", sections: ui?.sections ?? [], boards: boards, known: known)
     }
 
-    static func tabs(_ connection: ComputerConnection?, sections: [SectionInfo], boards: Int? = nil, known: [CompanionTab]? = nil) -> [CompanionTab] {
-        let supported = Set(connection.map(supported(by:))?.compactMap(\.tab) ?? [])
-        let tabs = CompanionTab.shown(sections: sections, boards: boards, answers: connection?.listsWaiting == true, known: known).filter(supported.contains)
+    static func tabs(_ connection: ComputerConnection?, in workspace: String = "", sections: [SectionInfo], boards: Int? = nil, known: [CompanionTab]? = nil) -> [CompanionTab] {
+        let supported = Set(connection.map { supported(by: $0, in: workspace) }?.compactMap(\.tab) ?? [])
+        let tabs = CompanionTab.shown(sections: sections, boards: boards, known: known).filter(supported.contains)
         return tabs.isEmpty ? [.agents] : tabs
     }
 
@@ -59,11 +66,13 @@ enum CompanionPlugins {
     }
 
     static func destination(_ destination: Destination, tab: CompanionTab, context: PluginContext) -> AnyView? {
-        if case .doc(let path, let anchor) = destination, let workspace = context.shownWorkspace {
-            return AnyView(DocPageView(connection: context.connection, workspace: workspace.id, path: path, anchor: anchor).readingMode().id(destination))
-        }
         let order = all.filter { $0.tab == tab } + all.filter { $0.tab != tab }
-        guard let page = order.lazy.compactMap({ $0.makeDestination(destination, context: context) }).first else { return nil }
+        let place = destination.place
+        if context.connection.sample, [ScreenRoute.session, "factory.board"].contains(place.route) {
+            return AnyView(ScreenDestination(context: context, route: place.route, params: place.params))
+        }
+        let own = order.lazy.compactMap { $0.makeDestination(destination, context: context) }.first
+        guard let page = own ?? (ScreenRoute.isOwn(place.route) ? nil : AnyView(ScreenDestination(context: context, route: place.route, params: place.params))) else { return nil }
         return destination.hasOwnMic ? page : AnyView(page.modifier(PageVoiceSlot(context: context)))
     }
 }
@@ -87,10 +96,11 @@ struct ListHeader: View {
 
 struct CapsuleSlot: ToolbarContent {
     let context: PluginContext
+    var compactLabel = false
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            WorkspaceCapsule(context: context)
+            WorkspaceCapsule(context: context, compactLabel: compactLabel)
         }
         .sharedBackgroundVisibility(.hidden)
     }
@@ -172,13 +182,14 @@ struct TabRootChrome<Create: ToolbarContent>: ViewModifier {
     let context: PluginContext
     let title: String
     let create: Create
+    @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
         let bar = content
             .scrollEdgeEffectStyle(.soft, for: .top)
             .navigationTitle(title)
             .toolbar {
-                CapsuleSlot(context: context)
+                CapsuleSlot(context: context, compactLabel: context.navigation.layout == .compact && textSize.isAccessibilitySize)
                 InboxSlot(context: context)
                 VoiceSlot(context: context)
                 create.visibilityPriority(.high)

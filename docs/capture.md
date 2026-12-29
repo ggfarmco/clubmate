@@ -6,18 +6,17 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 
 ⌥⌘N (File › Quick Session…, "Quick session" in ⌘K) opens the field over any screen, also over a terminal and nvim. Start shows the same field with the same draft, and Continue under it: the session, the task and the wiki page the user opened last (nothing opened: no rows). ⌥⌘N on Start puts the keys in that field and opens no second one. The keys are in `docs/shortcuts.md` § Quick session.
 
-- **↩ starts a session** with the whole text as its first message: `agents.new {prompt, worktree, session}`. The client makes the id (`agt_` and 16 hex digits). The line under the text names the worktree and the agent, from `agents.place` for the worktree on screen; with no answer yet the line is empty and the session starts in the worktree on screen at ↩. The new session opens at once, as with ⌘N.
-- **It needs the core and the Agents plugin**, not the Capture plugin. Without them ↩ sends nothing, the text stays and the field says why; the reason goes away with the next edit, or when the plugin answers.
+- **↩ starts a session** with the whole text as its first message: `agents.new {prompt, worktree, session}`. The client makes the id (`agt_` and 16 hex digits). The line under the text names the worktree and the agent, from `agents.place` for the worktree on screen; with no answer yet the line is empty and the session starts in the worktree on screen at ↩. The page of the new session opens at once, as with ⌘N, and stays while the session is still being made or the message waits for the other computer.
+- **The message goes through the outbox** of the client: the field is empty as soon as the message is on the disk, and the same request id goes out again after a lost answer or a restart, so a session never starts twice.
+- **It needs the core and the Agents plugin**, not the Capture plugin. While one of them does not answer, the message waits in the outbox.
 - **The draft** is one per workspace (`captureDraft.<workspace>` in the app's defaults). It survives a restart and is removed with the workspace.
 
 | What happened | What the user sees |
 |---|---|
-| The agent refuses (an RPC error) and the session does not exist | the text comes back into the field with the reason; Manage folders (the Folders page in Settings) when the reason is about a folder |
-| No answer in 12 s, or the call broke | Clubmate looks the session up in `agents.sessions`. Found: it opens and the draft is empty. Not found: the text comes back with "Agents did not answer…", Send again and Open Agents |
-| The first call succeeds later | the field closes and the session opens; a text edited since then stays in the draft |
-| Send again | the lookup first; while the first call still runs, no second call. The same id goes out again, so a session never starts twice. A text edited meanwhile stays in the draft; an emptied field cancels it |
-| The user went to another screen meanwhile | a banner with the reason; the field does not open over that screen, the text is in the draft |
-| The app quit during the call, or old thoughts of the capture field are there | "Not sent" with Put back and ×; nothing is sent by itself. A row whose session was started after all goes away when the field looks for it again |
+| The start is refused | the page before comes back; the text is in Queued in the status bar |
+| The computer is offline | the page of the new session stays, with Queued in the status bar; the session starts when the computer is back |
+| The message cannot be written to the disk | the text stays in the field with the reason |
+| Thoughts that an older version did not send are there | "Not sent" with Put back and ×; nothing is sent by itself. A row whose session was started after all goes away when the field looks for it again |
 
 ## On the phone
 
@@ -32,7 +31,7 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 | Start agent | a session in the worktree on screen (before the rows have their answer: what `agents.place` says) | `agents.new {prompt, worktree, background: true, session}` |
 
 - **The proposal** is `capture.propose {text, kinds}` in the `capture` plugin, a rule with no model: a question (it ends with `?`, or starts with как, почему, зачем, what, why, how) is a session, anything else the first possible one of card, task, session. A row the user picked stays picked until the text is sent, the field closes empty, or the row is gone or blocked.
-- **The rows** are `capture.look {board?, worktree?, selected?}`, read when the field opens and every 5 s while it is open. It asks `factory.places` (where a card would go and when it starts, a dry run of the pull loop) and `agents.place` (where a session would start) with 2 s each. A plugin that is off gives no row. A plugin that runs and does not answer is named in `silent`: the client keeps the row it already showed.
+- **The rows** are `capture.look {board?, worktree?, selected?}`, read when the field opens (`selected` with no `worktree` means the session that the asking device has open: `capture` asks the core for that device's screens, and with none or several open it takes home) and every 5 s while it is open. It asks `factory.places` (where a card would go and when it starts, a dry run of the pull loop) and `agents.place` (where a session would start) with 2 s each. A plugin that is off gives no row. A plugin that runs and does not answer is named in `silent`: the client keeps the row it already showed.
 - With no answer from `capture` the field shows the rows of its last answer, or Add to backlog and Start agent when it never had one, and it still sends.
 - **Only the user chooses to send.** The proposal never sends; ↩ sends the picked row, a click on a row only picks it.
 

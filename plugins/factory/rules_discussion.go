@@ -84,7 +84,7 @@ func checkNote(note, next string, may func(step string) bool) error {
 }
 
 func talkOpenable(c Card, r Request) bool {
-	return r.Kind == requestGate && r.Verdict == nil && !r.GivenBack && isUserAddress(r.To) && r.Step == c.Step
+	return r.Kind == requestGate && r.Verdict == nil && !r.GivenBack && isHuman(r.To) && r.Step == c.Step
 }
 
 func (ev ExecEvent) ofTalk() (ExecEvent, bool) {

@@ -21,6 +21,12 @@ const (
 	opMove   = "move"
 	opRows   = "rows"
 	opPatch  = "patch"
+
+	opTrim        = "trim"
+	opChanged     = "changed"
+	opGone        = "gone"
+	opScreenState = "state"
+	opScreenMeta  = "meta"
 )
 
 var ErrUnresolvedPatch = errors.New("patch does not resolve against its base")
@@ -30,6 +36,10 @@ type Op struct {
 	ID     string                     `json:"id,omitempty"`
 	Parent string                     `json:"parent,omitempty"`
 	Before string                     `json:"before,omitempty"`
+	After  string                     `json:"after,omitempty"`
+	First  string                     `json:"first,omitempty"`
+	IDs    []string                   `json:"ids,omitempty"`
+	Total  int                        `json:"total,omitempty"`
 	Prop   string                     `json:"prop,omitempty"`
 	Tail   string                     `json:"tail,omitempty"`
 	Props  map[string]json.RawMessage `json:"props,omitempty"`
@@ -38,10 +48,33 @@ type Op struct {
 	Rows   []RowOp                    `json:"rows,omitempty"`
 }
 
+func (op Op) HasNode() bool {
+	return op.Op == opInsert || op.Op == opSet && len(op.Node) > 0
+}
+
+func (op Op) Check() error {
+	missing := false
+	switch op.Op {
+	case opSet, opAppend, opRows, opMove, opRemove, opChanged, opGone:
+		missing = op.ID == ""
+	case opTrim:
+		missing = op.ID == "" || op.First == ""
+	case opInsert, opScreenState, opScreenMeta:
+		missing = len(op.Node) == 0
+	default:
+		return unresolved("unknown op %q", op.Op)
+	}
+	if missing {
+		return unresolved("op %q lacks a field", op.Op)
+	}
+	return nil
+}
+
 type RowOp struct {
 	Op     string                     `json:"op"`
 	ID     string                     `json:"id,omitempty"`
 	Before string                     `json:"before,omitempty"`
+	After  string                     `json:"after,omitempty"`
 	Row    json.RawMessage            `json:"row,omitempty"`
 	Props  map[string]json.RawMessage `json:"props,omitempty"`
 }
@@ -58,6 +91,7 @@ func Diff(base, next *Keyed) []Op {
 	if d.frozen[0] {
 		return d.ops
 	}
+	d.lostTails()
 	d.prune()
 	d.removals(0)
 	for _, j := range d.live {
@@ -159,8 +193,34 @@ func (d *differ) parentsKept(j int32) bool {
 	return k >= 0 && d.kept[k]
 }
 
+func (d *differ) lostTails() {
+	for _, j := range d.live[1:] {
+		if !d.kept[j] || d.frozen[j] || d.next.above(j) == "" {
+			continue
+		}
+		old := d.base.nodes[d.m[j]].children
+		d.kept[j] = len(old) == 0 || slices.ContainsFunc(old, func(c int32) bool { return d.stays(c, j) })
+	}
+}
+
+func (d *differ) stays(c, j int32) bool {
+	k := d.r[c]
+	return k >= 0 && d.kept[k] && d.next.nodes[k].parent == j
+}
+
 func (d *differ) removals(b int32) {
-	for _, c := range d.base.nodes[b].children {
+	children := d.base.nodes[b].children
+	if j := d.r[b]; len(d.next.nodes[j].children) > 0 {
+		was, above := d.base.above(b), d.next.above(j)
+		first := slices.IndexFunc(children, func(c int32) bool { return d.stays(c, j) })
+		if first > 0 && above != "" || was != above {
+			d.ops = append(d.ops, Op{Op: opTrim, ID: d.base.nodes[b].id, First: d.next.nodes[d.next.nodes[j].children[0]].id})
+		}
+		if above != "" {
+			children = children[max(first, 0):]
+		}
+	}
+	for _, c := range children {
 		switch k := d.r[c]; {
 		case k < 0 || !d.kept[k]:
 			d.ops = append(d.ops, Op{Op: opRemove, ID: d.base.nodes[c].id})
@@ -184,7 +244,7 @@ func (d *differ) node(j int32) {
 				continue
 			}
 			if rows := diffRows(k, o, v); rows != nil {
-				rest = append(rest, Op{Op: opRows, ID: n.id, Prop: k, Rows: rows})
+				rest = append(rest, Op{Op: opRows, ID: n.id, Prop: k, Rows: rows, Total: countRows(v)})
 				continue
 			}
 		}
@@ -263,11 +323,15 @@ func (d *differ) children(j int32, n, b *keyedNode) {
 		if i+1 < len(n.children) {
 			before = d.next.nodes[n.children[i+1]].id
 		}
+		after := d.next.above(j)
+		if i > 0 {
+			after = d.next.nodes[n.children[i-1]].id
+		}
 		if d.kept[c] {
-			d.ops = append(d.ops, Op{Op: opMove, ID: d.next.nodes[c].id, Parent: n.id, Before: before})
+			d.ops = append(d.ops, Op{Op: opMove, ID: d.next.nodes[c].id, Parent: n.id, Before: before, After: after})
 			continue
 		}
-		d.ops = append(d.ops, Op{Op: opInsert, Parent: n.id, Before: before, Node: d.next.appendNode(nil, c, false)})
+		d.ops = append(d.ops, Op{Op: opInsert, Parent: n.id, Before: before, After: after, Node: d.next.appendNode(nil, c, false)})
 	}
 }
 
@@ -385,52 +449,67 @@ func diffRows(prop string, old, cur json.RawMessage) []RowOp {
 	if !ok {
 		return nil
 	}
-	oldAt := make(map[string]int, len(o.ids))
-	for i, id := range o.ids {
-		oldAt[id] = i
-	}
-	newAt := make(map[string]int, len(c.ids))
-	for i, id := range c.ids {
-		newAt[id] = i
-	}
-	var ops []RowOp
-	for _, id := range o.ids {
-		if _, ok := newAt[id]; !ok {
-			ops = append(ops, RowOp{Op: opRemove, ID: id})
-		}
-	}
-	for i, id := range c.ids {
-		if j, ok := oldAt[id]; ok && !bytes.Equal(o.rows[j], c.rows[i]) {
-			ops = append(ops, RowOp{Op: opSet, ID: id, Row: c.rows[i]})
-		}
-	}
-	seq := make([]int32, 0, len(o.ids))
-	for _, id := range o.ids {
-		if i, ok := newAt[id]; ok {
-			seq = append(seq, int32(i))
-		}
-	}
-	stay := stayMarks(seq, len(c.ids))
-	for i := len(c.ids) - 1; i >= 0; i-- {
-		if stay[i] {
-			continue
-		}
-		before := ""
-		if i+1 < len(c.ids) {
-			before = c.ids[i+1]
-		}
-		if _, ok := oldAt[c.ids[i]]; ok {
-			ops = append(ops, RowOp{Op: opMove, ID: c.ids[i], Before: before})
-			continue
-		}
-		ops = append(ops, RowOp{Op: opInsert, Before: before, Row: c.rows[i]})
-	}
+	oldAt := positions(o.ids)
+	ops := c.changes(o.ids, 0, len(c.ids), "", false, func(i int) bool { return bytes.Equal(o.rows[oldAt[c.ids[i]]], c.rows[i]) })
 	cost := 0
 	for _, op := range ops {
 		cost += rowOpOverhead + len(op.ID) + len(op.Before) + len(op.Row)
 	}
 	if len(ops) == 0 || cost >= len(cur) {
 		return nil
+	}
+	return ops
+}
+
+func positions(ids []string) map[string]int {
+	at := make(map[string]int, len(ids))
+	for i, id := range ids {
+		at[id] = i
+	}
+	return at
+}
+
+func (rs *rowSet) changes(old []string, lo, hi int, above string, whole bool, same func(i int) bool) []RowOp {
+	oldAt, newAt := positions(old), positions(rs.ids)
+	held := func(id string) bool {
+		i, ok := newAt[id]
+		return ok && i >= lo && i < hi
+	}
+	var ops []RowOp
+	seq := make([]int32, 0, len(old))
+	for _, id := range old {
+		if !held(id) {
+			ops = append(ops, RowOp{Op: opRemove, ID: id})
+			continue
+		}
+		seq = append(seq, int32(newAt[id]))
+	}
+	stay := stayMarks(seq, len(rs.ids))
+	fresh := make([]bool, len(rs.ids))
+	for i := lo; i < hi; i++ {
+		switch _, ok := oldAt[rs.ids[i]]; {
+		case !ok || whole && !same(i):
+			stay[i], fresh[i] = false, true
+		case !same(i):
+			ops = append(ops, RowOp{Op: opSet, ID: rs.ids[i], Row: rs.rows[i]})
+		}
+	}
+	for i := hi - 1; i >= lo; i-- {
+		if stay[i] {
+			continue
+		}
+		before, after := "", above
+		if i+1 < len(rs.ids) {
+			before = rs.ids[i+1]
+		}
+		if i > 0 {
+			after = rs.ids[i-1]
+		}
+		if !fresh[i] {
+			ops = append(ops, RowOp{Op: opMove, ID: rs.ids[i], Before: before, After: after})
+			continue
+		}
+		ops = append(ops, RowOp{Op: opInsert, Before: before, After: after, Row: rs.rows[i]})
 	}
 	return ops
 }

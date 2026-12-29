@@ -7,6 +7,7 @@ import CompanionKit
 struct ReportView: View {
     let sheet: ReportSheet
     @Environment(CompanionModel.self) private var model
+    @Environment(ClientHost.self) private var host
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var files: [ReportFile] = []
@@ -15,6 +16,9 @@ struct ReportView: View {
     @State private var preview: URL?
     @State private var failure: String?
     @State private var loaded = false
+    @State private var sending = false
+    @State private var readingPhoto = false
+    @State private var attached: ComputerConnection?
 
     var body: some View {
         NavigationStack {
@@ -27,10 +31,19 @@ struct ReportView: View {
         .onDisappear { Self.clearPreviews() }
         .task {
             guard !loaded else { return }
-            loaded = true
             Self.clearPreviews()
-            files = model.reportFiles(computer: sheet.computer, screenshot: nil)
-            if let about = sheet.about { text = about + "\n\n" }
+            attached = model.connection(sheet.computer)
+            do {
+                if let draft = try model.reports.load(sheet.computer) {
+                    text = draft.text
+                    files = draft.files
+                    mac = draft.mac
+                } else {
+                    files = model.reportFiles(computer: sheet.computer, screenshot: nil) + host.reportFiles(sheet.computer)
+                    if let about = sheet.about { text = about + "\n\n" }
+                }
+                loaded = true
+            } catch { failure = "Couldn't read the saved report." }
         }
     }
 
@@ -83,6 +96,11 @@ struct ReportView: View {
             }
         }
         .formList()
+        .disabled(!loaded || sending)
+        .interactiveDismissDisabled(sending)
+        .onChange(of: text) { save() }
+        .onChange(of: files) { save() }
+        .onChange(of: mac) { save() }
         .environment(\.defaultMinListRowHeight, 44)
         .navigationTitle("Report a Problem")
         .navigationBarTitleDisplayMode(.inline)
@@ -90,11 +108,15 @@ struct ReportView: View {
         .quickLookPreview($preview)
         .onChange(of: photo) { _, item in
             guard let item else { return }
-            Task { await attach(item) }
+            readingPhoto = true
+            Task {
+                await attach(item)
+                readingPhoto = false
+            }
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { dismiss() }.disabled(sending)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Send") { send() }
@@ -127,7 +149,7 @@ struct ReportView: View {
     }
 
     private func canSend(_ connection: ComputerConnection) -> Bool {
-        !trimmed.isEmpty && !tooLong && !tooBig && connection.state != .unauthorized
+        loaded && !sending && !readingPhoto && !trimmed.isEmpty && !tooLong && !tooBig && connection.state == .online
     }
 
     private func sendLine(_ connection: ComputerConnection) -> String? {
@@ -136,16 +158,34 @@ struct ReportView: View {
         switch connection.state {
         case .unauthorized: return "Pair \(name) again to send a report."
         case .online: return "Goes to the Clubmate developers through \(name)."
-        case .offline, .connecting: return "\(name) is offline · the report waits in the outbox and goes out when it's back."
+        case .offline, .connecting: return "\(name) is offline. Connect to send. Your draft stays on this device."
+        }
+    }
+
+    @discardableResult
+    private func save() -> ReportDraft? {
+        guard loaded, !sending, let attached, attached === model.connection(sheet.computer) else { return nil }
+        do {
+            let draft = ReportDraft(text: text, files: files, mac: mac)
+            return try model.reports.save(draft, for: sheet.computer)
+        } catch {
+            failure = "Couldn't save the draft on this device."
+            return nil
         }
     }
 
     private func send() {
-        do {
-            try model.sendReport(computer: sheet.computer, text: trimmed, files: files, mac: mac)
-            dismiss()
-        } catch {
-            failure = "Couldn't save the report on this phone: \(error.localizedDescription)"
+        guard let draft = save() else { return }
+        sending = true
+        Task {
+            guard attached === model.connection(sheet.computer) else { return }
+            do {
+                try await model.sendReport(computer: sheet.computer, draft: draft)
+                dismiss()
+            } catch {
+                sending = false
+                failure = "Couldn't send the report. Your draft is saved."
+            }
         }
     }
 

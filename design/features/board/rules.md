@@ -62,7 +62,7 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 
 ## The Factory screen (Mac, its own dock slot)
 
-**Sidebar.** (Card #59.) Filter cards (`/`) · Needs you (count) · Stuck (count, only while a card is stuck) · Daily retro · Boards (a row each, no count) · New board · Open a team link. New card is the + of the screen title (⌘N), with no row (card #60). No agents in the sidebar (user ruling: "very strange"), and no card: a wait stands once, on Needs you.
+**Sidebar.** (Card #59.) Filter cards (`/`) · Needs you (count) · Stuck (count, only while a card is stuck) · Daily retro · Boards (a row each, no count) · New board. New card is the + of the screen title (⌘N), with no row (card #60). No agents in the sidebar (user ruling: "very strange"), and no card: a wait stands once, on Needs you.
 
 **Board header.** The board name; Board · Team · Workflow · Journal (⇧B ⇧T ⇧W ⇧J); •••. No team line (card #59): who works on what is on Team.
 
@@ -174,7 +174,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Gate | A approve · Q ask · B send back · ⇧Q ask again · forms: ⌘↩ ask or send back, ⌥1–⌥9 pick a step, Esc close |
 | Morning list (now While you were away in Agents, without M: ⇧M marks all read) | G give it back to me · M mark read · Stuck: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
 | Workflow | j k step · Tab the rows of the step · ↩ open · ⇧Z the picture · T check the change · C change (asks the Board writer) · M merge settings · B branches · ⌘↩ switch it on · ⇧E export · Esc the board |
-| Team | j k move · ↩ open the role or the agent · C change who has the role · E instructions · N new agent · R new role · P invite a person; form of a role: j k, ↩ check, ⌘↩ apply, Esc cancel |
+| Team | j k move · ↩ open the role or the agent · C change who has the role · E instructions · N new agent · R new role; form of a role: j k, ↩ check, ⌘↩ apply, Esc cancel |
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |
 | Agents | ⌘[ back to the card (on a card session's page; local executor only) |

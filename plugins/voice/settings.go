@@ -18,7 +18,8 @@ import (
 
 const (
 	settingsKey      = "settings"
-	settingsSlot     = "voice.settings"
+	routeSettings    = "voice.settings"
+	actionKey        = "scribeKey"
 	settingsTopic    = "voice.settings-changed"
 	defaultModel     = "nemotron"
 	defaultSpeed     = "1.25"
@@ -38,6 +39,7 @@ var (
 	errScribeNoKey = errors.New("ElevenLabs Scribe needs a key; add it in Settings › Voice")
 	errKeyUserOnly = errors.New("only the user sets the ElevenLabs key")
 
+	settingNames = []string{"enabled", "microphone", "voice", "speechSpeed", "dictationSend", "endOfPhrase", "sendAfter", "workSpeech", "speakerBarge", "sounds", "model", actionKey, "keepTurnAudio"}
 	speechSpeeds = []string{"1", "1.25", "1.5"}
 	sendAfters   = map[string]time.Duration{"0.5": 500 * time.Millisecond, "1": time.Second, "1.5": 1500 * time.Millisecond}
 
@@ -252,16 +254,51 @@ func (v *voice) use(ctx context.Context, s settings, key string) settingsResult 
 		v.conversationOff()
 		v.convLife.Unlock()
 	}
-	logError("render settings", v.renderSettings(ctx, s, key))
+	logError("draw the settings", v.showSettings(ctx, s, key))
 	res := result(s, key)
 	_, err := v.h.Publish(ctx, settingsTopic, res)
 	logError("publish "+settingsTopic, err)
 	return res
 }
 
-func (v *voice) renderSettings(ctx context.Context, s settings, key string) error {
-	placeholder := "Paste an ElevenLabs key"
+type settingsPage struct {
+	settings settings
+	hasKey   bool
+	mics     []microphone
+	claude   string
+}
+
+func (v *voice) showSettings(ctx context.Context, s settings, key string) error {
 	if key != "" {
+		v.refreshVoices(key)
+	}
+	v.page.Store(&settingsPage{settings: s, hasKey: key != "", mics: v.loadMicrophones(ctx), claude: v.claude.note()})
+	return v.h.Invalidate(ctx, "", routeSettings, nil)
+}
+
+func (v *voice) reloadSettings(ctx context.Context) error {
+	v.settingsMu.Lock()
+	defer v.settingsMu.Unlock()
+	s, key, err := v.loadSettings(ctx)
+	if err != nil {
+		return err
+	}
+	return v.showSettings(ctx, s, key)
+}
+
+func (v *voice) settingsScreen(ctx context.Context, _ pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	if v.page.Load() == nil {
+		if err := v.reloadSettings(ctx); err != nil {
+			return sdui.Screen{}, err
+		}
+	}
+	return sdui.Screen{Tree: v.settingsTree(*v.page.Load()), Meta: sdui.ScreenMeta{Title: "Voice"}}, nil
+}
+
+func (v *voice) settingsTree(page settingsPage) sdui.Node {
+	s := page.settings
+	placeholder := "Paste an ElevenLabs key"
+	if page.hasKey {
 		placeholder = "Key stored · type a new one to replace it"
 	}
 	options := make([]sdui.Option, 0, len(models))
@@ -273,31 +310,30 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 		options = append(options, sdui.Option{Value: m.ID, Label: label})
 	}
 	chosen, _ := findModel(s.Model)
-	_, err := v.h.Render(ctx, "", settingsSlot, sdui.VStack(
+	return sdui.VStack(
 		sdui.SettingsMain(
-			sdui.SettingRow("Voice input", strings.Join(slices.DeleteFunc([]string{voiceInputHint, v.claude.note()}, func(s string) bool { return s == "" }), "\n"), sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
-			microphoneRow(v.loadMicrophones(ctx), s),
-			sdui.SettingRow("Agent's voice", s.voiceHint(), sdui.WithAction(sdui.Select("voice", v.voiceOptions(s, key), s.Voice), "voice")),
-			sdui.SettingRow("Speech speed", "", sdui.WithAction(sdui.WithSegmented(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed)), "speechSpeed")),
+			sdui.SettingRow("Voice input", strings.Join(slices.DeleteFunc([]string{voiceInputHint, page.claude}, func(s string) bool { return s == "" }), "\n"), changes(sdui.Toggle("enabled", s.Enabled))),
+			microphoneRow(page.mics, s),
+			sdui.SettingRow("Agent's voice", s.voiceHint(), changes(sdui.Select("voice", v.voiceOptions(s, page.hasKey), s.Voice))),
+			sdui.SettingRow("Speech speed", "", changes(sdui.WithSegmented(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed)))),
 		),
 		sdui.SettingsGroup("send", "When to send", s.sendSummary(),
-			sdui.SettingRow("Send dictation at once", s.dictationHint(), sdui.WithAction(sdui.Toggle("dictationSend", *s.DictationSend), "dictationSend")),
-			sdui.SettingRow("End of phrase", s.phraseHint(), sdui.WithAction(sdui.WithSegmented(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase)), "endOfPhrase")),
-			sdui.SettingRowUnder("Send after", sdui.WithAction(sdui.WithSegmented(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter)), "sendAfter"), s.pauseExample()...),
+			sdui.SettingRow("Send dictation at once", s.dictationHint(), changes(sdui.Toggle("dictationSend", *s.DictationSend))),
+			sdui.SettingRow("End of phrase", s.phraseHint(), changes(sdui.WithSegmented(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase)))),
+			sdui.SettingRowUnder("Send after", changes(sdui.WithSegmented(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter))), s.pauseExample()...),
 		),
 		sdui.SettingsGroup("work", "While the agent works", s.workSummary(),
-			sdui.WithKeywords(sdui.SettingRow("Spoken updates", "A short line about what the agent is about to do.", sdui.WithAction(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech), "workSpeech")), "While the agent works"),
-			sdui.SettingRow("Interrupt by voice on speakers", "Turn it off if the agent interrupts itself. ⌥Space always interrupts.", sdui.WithAction(sdui.Toggle("speakerBarge", *s.SpeakerBarge), "speakerBarge")),
-			sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error.", sdui.WithAction(sdui.Toggle("sounds", *s.Sounds), "sounds")),
+			sdui.WithKeywords(sdui.SettingRow("Spoken updates", "A short line about what the agent is about to do.", changes(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech))), "While the agent works"),
+			sdui.SettingRow("Interrupt by voice on speakers", "Turn it off if the agent interrupts itself. ⌥Space always interrupts.", changes(sdui.Toggle("speakerBarge", *s.SpeakerBarge))),
+			sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error.", changes(sdui.Toggle("sounds", *s.Sounds))),
 		),
 		sdui.SettingsGroup("recognition", "Recognition and privacy", s.recognitionSummary(chosen),
-			sdui.SettingRow("Model", chosen.Detail, sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
-			sdui.SettingRow("ElevenLabs key", "With Scribe, audio and your dictionary's words go to ElevenLabs. With its voices, the text of spoken answers goes there too. The key needs access to Speech to Text, Text to Speech and to read voices.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
-			sdui.SettingRow("Keep turn recordings", "To tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
+			sdui.SettingRow("Model", chosen.Detail, changes(sdui.Select("model", options, s.Model))),
+			sdui.SettingRow("ElevenLabs key", "With Scribe, audio and your dictionary's words go to ElevenLabs. With its voices, the text of spoken answers goes there too. The key needs access to Speech to Text, Text to Speech and to read voices.", keyField(placeholder)),
+			sdui.SettingRow("Keep turn recordings", "To tune the end of phrase. Nothing leaves this Mac.", changes(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio))),
 			sdui.WithID(sdui.SettingRow("Privacy", chosen.privacy(), sdui.Spacer()), "privacy"),
 		),
-	))
-	return err
+	)
 }
 
 func (m model) privacy() string {
@@ -400,12 +436,11 @@ func (v *voice) elevenName(id string) string {
 	return id
 }
 
-func (v *voice) voiceOptions(s settings, key string) []sdui.Option {
+func (v *voice) voiceOptions(s settings, hasKey bool) []sdui.Option {
 	options := []sdui.Option{{Value: "", Label: "Local voice"}}
-	if key == "" {
+	if !hasKey {
 		return options
 	}
-	v.refreshVoices(key)
 	known := v.elevenKnown()
 	for _, e := range known {
 		label := "ElevenLabs · " + e.Name
@@ -438,106 +473,52 @@ func (v *voice) refreshVoices(key string) {
 			v.elevenMu.Unlock()
 			return
 		}
-		v.settingsMu.Lock()
-		defer v.settingsMu.Unlock()
 		v.elevenMu.Lock()
 		if v.elevenKey == key {
 			v.elevenList = list
 		}
 		v.elevenMu.Unlock()
-		s, now, err := v.loadSettings(v.ctx)
-		if err == nil {
-			err = v.renderSettings(v.ctx, s, now)
-		}
-		logError("render settings", err)
+		logError("draw the settings", v.reloadSettings(v.ctx))
 	}()
 }
 
-func (v *voice) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
-	var args settingsArgs
-	switch {
-	case ev.Slot == settingsSlot && ev.Action == "enabled":
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return nil, fmt.Errorf("enabled: %w", err)
-		}
-		args.Enabled = &on
-	case ev.Slot == settingsSlot && ev.Action == "model":
-		var id string
-		if err := json.Unmarshal(ev.Value, &id); err != nil {
-			return nil, fmt.Errorf("model: %w", err)
-		}
-		args.Model = &id
-	case ev.Slot == settingsSlot && ev.Action == "endOfPhrase":
-		var mode string
-		if err := json.Unmarshal(ev.Value, &mode); err != nil {
-			return nil, fmt.Errorf("endOfPhrase: %w", err)
-		}
-		args.EndOfPhrase = &mode
-	case ev.Slot == settingsSlot && ev.Action == "keepTurnAudio":
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return nil, fmt.Errorf("keepTurnAudio: %w", err)
-		}
-		args.KeepTurnAudio = &on
-	case ev.Slot == settingsSlot && ev.Action == "workSpeech":
-		var mode string
-		if err := json.Unmarshal(ev.Value, &mode); err != nil {
-			return nil, fmt.Errorf("workSpeech: %w", err)
-		}
-		args.WorkSpeech = &mode
-	case ev.Slot == settingsSlot && ev.Action == "microphone":
-		var mode string
-		if err := json.Unmarshal(ev.Value, &mode); err != nil {
-			return nil, fmt.Errorf("microphone: %w", err)
-		}
-		args.Microphone = &mode
-	case ev.Slot == settingsSlot && ev.Action == "voice":
-		var id string
-		if err := json.Unmarshal(ev.Value, &id); err != nil {
-			return nil, fmt.Errorf("voice: %w", err)
-		}
-		args.Voice = &id
-	case ev.Slot == settingsSlot && ev.Action == "speechSpeed":
-		var speed string
-		if err := json.Unmarshal(ev.Value, &speed); err != nil {
-			return nil, fmt.Errorf("speechSpeed: %w", err)
-		}
-		args.SpeechSpeed = &speed
-	case ev.Slot == settingsSlot && ev.Action == "sounds":
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return nil, fmt.Errorf("sounds: %w", err)
-		}
-		args.Sounds = &on
-	case ev.Slot == settingsSlot && ev.Action == "speakerBarge":
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return nil, fmt.Errorf("speakerBarge: %w", err)
-		}
-		args.SpeakerBarge = &on
-	case ev.Slot == settingsSlot && ev.Action == "sendAfter":
-		var after string
-		if err := json.Unmarshal(ev.Value, &after); err != nil {
-			return nil, fmt.Errorf("sendAfter: %w", err)
-		}
-		args.SendAfter = &after
-	case ev.Slot == settingsSlot && ev.Action == "dictationSend":
-		var on bool
-		if err := json.Unmarshal(ev.Value, &on); err != nil {
-			return nil, fmt.Errorf("dictationSend: %w", err)
-		}
-		args.DictationSend = &on
-	case ev.Slot == settingsSlot && ev.Action == "scribeKey":
-		var key string
-		if err := json.Unmarshal(ev.Value, &key); err != nil {
-			return nil, fmt.Errorf("scribeKey: %w", err)
-		}
-		args.ScribeKey = &key
-	default:
-		return nil, fmt.Errorf("unknown action %q", ev.Action)
+func (v *voice) addRoutes(h *pluginsdk.Host) {
+	h.Route(routeSettings, v.settingsScreen)
+	for _, name := range settingNames {
+		h.On(routeSettings, name, v.press)
 	}
-	return v.setSettings(ctx, args, ev.Agent)
+}
+
+func (v *voice) press(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	var args settingsArgs
+	if ev.Action == actionKey {
+		if err := json.Unmarshal(ev.Value, &args.ScribeKey); err != nil || args.ScribeKey == nil {
+			return sdui.Result{}, fmt.Errorf("%s: want the text of the field", ev.Action)
+		}
+		_, err := v.setSettings(ctx, args, !ev.IsOwnerHere())
+		return sdui.Result{}, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(ev.Value, &fields); err != nil || len(fields) != 1 || fields[ev.Action] == nil {
+		return sdui.Result{}, fmt.Errorf("%s: want one value of that name", ev.Action)
+	}
+	if err := json.Unmarshal(ev.Value, &args); err != nil {
+		return sdui.Result{}, fmt.Errorf("%s: the value has another type", ev.Action)
+	}
+	_, err := v.setSettings(ctx, args, !ev.IsOwnerHere())
+	return sdui.Result{}, err
+}
+
+func changes(n sdui.Node) sdui.Node {
+	n.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoEvent, Action: n.ID, Value: map[string]any{n.ID: sdui.X("field('" + n.ID + "')")}}}
+	return n
+}
+
+// keyField names no value: no expression may read a secure field, so the client sends its text as the value.
+func keyField(placeholder string) sdui.Node {
+	n := sdui.WithSecure(sdui.TextField(actionKey, "", placeholder))
+	n.On = map[string]sdui.Action{sdui.OnChange: {Do: sdui.DoEvent, Action: actionKey, Secret: true}}
+	return n
 }
 
 func (s settings) withDefaults() settings {
@@ -623,7 +604,7 @@ func (v *voice) apply(s settings, key string) {
 	if s.Enabled {
 		m, _ := findModel(s.Model)
 		if m.engine == engineScribe {
-			v.rec = newScribeRecognizer(v.scribeURL, m.repo, key, v.keyterms)
+			v.rec = newScribeRecognizer(v.ctx, v.scribeURL, m.repo, key, v.keyterms)
 		} else {
 			local = newProcRecognizer(v.asr(m), v.lost)
 			v.rec = local

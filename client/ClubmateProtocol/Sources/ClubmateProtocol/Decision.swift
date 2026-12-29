@@ -290,3 +290,63 @@ public struct DecisionGuard: Sendable, Equatable {
         }
     }
 }
+
+/// Open has one form per session and one submit button above all the forms.
+public struct OpenAnswers {
+    public struct Row {
+        public let session: String
+        public let field: String
+        public let items: [String]
+        fileprivate let answer: JSONValue?
+        fileprivate let offers: [JSONValue]
+    }
+
+    public private(set) var rows: [Row] = []
+
+    public init(_ tree: SDUINode) {
+        func visit(_ node: SDUINode) {
+            if node.type == "choice", let id = node.id {
+                let parts = id.components(separatedBy: "/")
+                guard parts.count == 3, parts[1] == "open" else { return }
+                let options = node.props["options"]?.arrayValue ?? []
+                let picked = options.filter { $0["on"]?.boolValue == true }.compactMap { $0["value"] }
+                let next = parts[2] == "next"
+                let other = node.props["other"]?["value"]?.stringValue ?? ""
+                var answer: [String: JSONValue] = ["item": .string(parts[2])]
+                if node.string("style") == "check" {
+                    if !picked.isEmpty { answer["options"] = .array(picked) }
+                } else if let value = picked.first ?? node.props["value"], value.stringValue?.isEmpty == false {
+                    answer["option"] = value
+                }
+                if !other.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { answer["other"] = .string(other) }
+                let items = next ? options.compactMap { $0["value"]?.stringValue } : [parts[2]]
+                rows.append(Row(session: parts[0], field: id, items: items,
+                                answer: next || answer.count == 1 ? nil : .object(answer), offers: next ? picked : []))
+            }
+            node.children.forEach(visit)
+        }
+        visit(tree)
+    }
+
+    public func fields(for session: String) -> JSONValue {
+        var fields: [String: JSONValue] = [:]
+        for row in rows where row.session == session {
+            if !row.offers.isEmpty { fields[row.field] = .array(row.offers) }
+            if let answer = row.answer {
+                fields[row.field] = answer["option"] ?? answer["options"]
+                fields[row.field + "/other"] = answer["other"]
+            }
+        }
+        return .object(fields)
+    }
+
+    public var batch: JSONValue {
+        let groups = Dictionary(grouping: rows, by: \.session)
+        return .object(["sessions": .array(groups.keys.sorted().compactMap { id -> JSONValue? in
+            let rows = groups[id] ?? []
+            let answers = rows.compactMap(\.answer), offers = rows.flatMap(\.offers)
+            guard !answers.isEmpty || !offers.isEmpty else { return nil }
+            return .object(["session": .string(id), "answers": .array(answers), "offers": .array(offers)])
+        })])
+    }
+}

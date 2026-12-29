@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import WebKit
 
+import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
 
@@ -21,6 +22,8 @@ struct DocumentNodeView: View {
     @Environment(\.chatColumnShown) private var chatShown
     @Environment(\.focusRouter) private var router
     @Environment(\.decisionDesk) private var desk
+    @Environment(AppModel.self) private var app
+    @Environment(\.chatScreen) private var screen
     @State private var ask = DocumentAsk()
 
     private var kind: DocumentKind {
@@ -32,7 +35,7 @@ struct DocumentNodeView: View {
     }
 
     private var content: DocumentContent {
-        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, remote: !(node.bool("offline") ?? false), ask: asks ? node.string("ask") : nil)
+        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, remote: !(node.bool("offline") ?? false), ask: asks ? askState : nil)
     }
 
     private var fit: Bool {
@@ -55,7 +58,7 @@ struct DocumentNodeView: View {
     var body: some View {
         let content = content
         let key = placeKey
-        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil) { link in
+        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil, menuItem: menuItem) { link in
             open(link)
         }
         .frame(maxWidth: .infinity, maxHeight: fit ? nil : .infinity)
@@ -91,6 +94,11 @@ struct DocumentNodeView: View {
         }
     }
 
+    private var menuItem: DocumentMenuItem? {
+        guard node.askPerson != nil else { return nil }
+        return DocumentMenuItem(title: SDUIAskPerson.label, icon: SDUIAskPerson.icon) { [node, dispatch] quote in dispatch.askPerson(node, quote: quote) }
+    }
+
     private func takeFocus() {
         if desk?.takes != false { ask.takeFocus() }
     }
@@ -101,9 +109,34 @@ struct DocumentNodeView: View {
         ask.focus(anchor.block, urgent: true)
     }
 
+    private var askState: String? {
+        guard let id = node.id, let raw = node.string("ask"),
+              let ref = screen?.model.ref,
+              var body = (try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)))?.objectValue,
+              body["readOnly"]?.boolValue != true else { return node.string("ask") }
+        let edits = node.props["draftEdits"]?.objectValue ?? [:]
+        let queued = app.hosts.queue(dispatch.workspaceID).filter { $0.act.node == id && $0.act.route == ref.route && ($0.act.params ?? [:]) == ref.params }
+        guard !queued.isEmpty || !edits.isEmpty else { return raw }
+        body["queuedEdits"] = .array(queued.compactMap { DocumentEdit(id, $0.act.value?.stringValue)?.event })
+        body["localEdits"] = .array(edits.keys.sorted().compactMap { DocumentEdit(id, edits[$0]?.stringValue)?.event })
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(body)).map { String(decoding: $0, as: UTF8.self) } ?? raw
+    }
+
     private func answer(_ json: String) {
         if let event = try? JSONDecoder().decode(AskCopy.self, from: Data(json.utf8)), event.op == "copy" {
             return Clipboard.copy(event.text ?? "")
+        }
+        if let model = screen?.model, let id = node.id, asks {
+            let op = (try? JSONDecoder().decode(AskCopy.self, from: Data(json.utf8)))?.op
+            let action = op == "comment" ? "submit" : (op == "note" || op == "docNote" ? "tap" : "change")
+            if let edit = DocumentEdit(id, json) { model.set(edit.key, .string(json)) }
+            ask.post(json) {
+                model.send(node: id, action: action, value: .string(json))
+                return action != "change" || model.status == .live
+            }
+            return
         }
         ask.post(json) {
             await withCheckedContinuation { reply in

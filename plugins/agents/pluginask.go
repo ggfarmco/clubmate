@@ -55,7 +55,7 @@ func (a *app) pluginAskWithdrawCommand(ctx context.Context, cmd pluginsdk.Comman
 		return nil, err
 	}
 	s := a.handedTo(a.session(args.Session))
-	if s == nil {
+	if s == nil || s.snapshot().Workspace != cmd.WorkspaceID {
 		return nil, nil
 	}
 	if closed, found := s.dropPluginAsk(cmd.Via, args.Request); found {
@@ -74,7 +74,7 @@ func (a *app) askFactsOf(rec record) askFacts {
 }
 
 func (a *app) answerPluginAsk(ctx context.Context, s *session, entry, option string) (bool, error) {
-	ask, found, err := s.answerPluginAsk(entry, option)
+	ask, found, err := s.answerPluginAsk(ctx, entry, option)
 	if !found || err != nil {
 		return found, err
 	}
@@ -169,12 +169,16 @@ func (s *session) dropPluginAsk(plugin, request string) (closed []string, found 
 	return closed, true
 }
 
-func (s *session) answerPluginAsk(entry, option string) (ask pluginAsk, found bool, err error) {
+func (s *session) answerPluginAsk(ctx context.Context, entry, option string) (ask pluginAsk, found bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ask, found = s.rec.openAsk(entry)
 	if !found {
 		return ask, false, nil
+	}
+	// The plugin then acts by itself, so a change of a board would skip the right of the person who answers.
+	if !ownerAnswers(pluginsdk.SubjectFrom(ctx)) {
+		return ask, true, errAskOwner
 	}
 	s.loadLocked()
 	i, ok := s.index[key(entryPermission, entry)]

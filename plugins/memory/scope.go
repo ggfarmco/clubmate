@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -24,6 +26,8 @@ const (
 var (
 	errWriteScope  = errors.New("you can write facts only in user, your repo or its paths; Factory notes go through factory_memory_note")
 	errReadScope   = errors.New("you can read facts only in user, your repo and its paths")
+	errGuestScope  = errors.New("you can read and write facts only in the repos of this workspace")
+	errGuestRepo   = errors.New("this workspace has more than one repo or none: name one as repo:<path>")
 	errUserOnly    = errors.New("only the user may run this command")
 	errPluginOnly  = errors.New("only the agents or factory plugin may run this command")
 	errEngineFiles = errors.New("memory.engine is files in this workspace: this tool is off, use your memory files (MEMORY.md)")
@@ -37,6 +41,14 @@ type Caller struct {
 	Repo      string
 	User      bool
 	Plugin    string
+	Guest     *guest
+}
+
+// guest is a person who is not the owner, also when an agent session acts for them. They know the facts of the repos of
+// this workspace and nothing about the owner.
+type guest struct {
+	person string
+	repos  []string
 }
 
 type sessionIn struct {
@@ -46,6 +58,8 @@ type sessionIn struct {
 
 func (c Caller) author() string {
 	switch {
+	case c.Guest != nil && c.Session == "":
+		return c.Guest.person
 	case c.User:
 		return "user"
 	case c.Session != "":
@@ -54,8 +68,12 @@ func (c Caller) author() string {
 	return c.Plugin
 }
 
+func isGuest(cmd pluginsdk.CommandRun) bool {
+	return cmd.By.Kind != "" && cmd.By.Person != contract.PersonOwner
+}
+
 func isUser(cmd pluginsdk.CommandRun) bool {
-	return cmd.ByUser(pluginsdk.ViaRemote)
+	return cmd.IsOwner() && !isGuest(cmd)
 }
 
 func pluginCaller(cmd pluginsdk.CommandRun, plugins ...string) bool {
@@ -68,6 +86,9 @@ func pluginCaller(cmd pluginsdk.CommandRun, plugins ...string) bool {
 }
 
 func (a *app) callerOf(ctx context.Context, cmd pluginsdk.CommandRun) (Caller, error) {
+	if isGuest(cmd) {
+		return a.guestCaller(ctx, cmd)
+	}
 	if isUser(cmd) {
 		return Caller{Workspace: cmd.WorkspaceID, User: true}, nil
 	}
@@ -79,6 +100,31 @@ func (a *app) callerOf(ctx context.Context, cmd pluginsdk.CommandRun) (Caller, e
 		return Caller{}, err
 	}
 	return Caller{Workspace: cmd.WorkspaceID, Session: cmd.Caller, Repo: repo, Plugin: cmd.Via}, nil
+}
+
+func (a *app) guestCaller(ctx context.Context, cmd pluginsdk.CommandRun) (Caller, error) {
+	ws, err := a.workspace(ctx, cmd.WorkspaceID)
+	if err != nil {
+		return Caller{}, err
+	}
+	repos, err := a.reposOf(ctx, ws)
+	if err != nil {
+		return Caller{}, err
+	}
+	c := Caller{Workspace: cmd.WorkspaceID, Session: cmd.Caller, Plugin: cmd.Via, Guest: &guest{person: cmd.By.Person, repos: repos}}
+	if cmd.Caller != "" {
+		repo, err := a.sessionRepo(ctx, cmd.WorkspaceID, cmd.Caller)
+		if err != nil {
+			return Caller{}, err
+		}
+		if slices.Contains(repos, repo) {
+			c.Repo = repo
+		}
+	}
+	if c.Repo == "" && len(repos) == 1 {
+		c.Repo = repos[0]
+	}
+	return c, nil
 }
 
 func (a *app) sessionRepo(ctx context.Context, workspaceID, session string) (string, error) {
@@ -127,6 +173,14 @@ func readScopes(c Caller) []string {
 	if c.User {
 		return nil
 	}
+	if c.Guest != nil {
+		// Never nil: no scopes at all means every fact.
+		scopes := []string{}
+		for _, repo := range c.Guest.repos {
+			scopes = append(scopes, repoPrefix+repo, pathPrefix+repo+":*")
+		}
+		return scopes
+	}
 	if c.Repo == "" {
 		return []string{scopeUser}
 	}
@@ -137,17 +191,40 @@ func (c Caller) mayRead(scope string) bool {
 	if c.User {
 		return true
 	}
+	if c.Guest != nil {
+		return slices.ContainsFunc(c.Guest.repos, func(repo string) bool { return inRepo(repo, scope) })
+	}
 	if scope == scopeUser {
 		return true
 	}
 	if c.Repo == "" {
 		return false
 	}
-	if scope == repoPrefix+c.Repo {
+	return inRepo(c.Repo, scope)
+}
+
+func inRepo(repo, scope string) bool {
+	if scope == repoPrefix+repo {
 		return true
 	}
-	repo, glob, ok := pathScopeParts(scope)
-	return ok && repo == c.Repo && validGlob(glob)
+	of, glob, ok := pathScopeParts(scope)
+	return ok && of == repo && validGlob(glob)
+}
+
+// withPaths adds the facts of the paths of a repo to the repo that the caller named.
+func (c Caller) withPaths(scope string) []string {
+	repo, ok := strings.CutPrefix(scope, repoPrefix)
+	if ok && repo != "" && (c.Guest != nil || repo == c.Repo) {
+		return []string{scope, pathPrefix + repo + ":*"}
+	}
+	return []string{scope}
+}
+
+func (c Caller) refusal(err error) error {
+	if c.Guest != nil {
+		return errGuestScope
+	}
+	return err
 }
 
 func (c Caller) mayWrite(scope string) bool {
@@ -162,6 +239,9 @@ func (c Caller) resolveScope(s string) (string, error) {
 	case s == "":
 		if c.Repo != "" {
 			return repoPrefix + c.Repo, nil
+		}
+		if c.Guest != nil {
+			return "", errGuestRepo
 		}
 		return scopeUser, nil
 	case s == scopeUser:

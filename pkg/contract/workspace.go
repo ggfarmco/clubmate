@@ -19,8 +19,6 @@ type Workspace struct {
 
 type Folder struct {
 	Path     string    `json:"path"`
-	Worktree string    `json:"worktree,omitempty"`
-	Missing  bool      `json:"missing,omitempty"`
 	AddedBy  string    `json:"addedBy,omitempty"`
 	AddedAt  time.Time `json:"addedAt,omitzero"`
 	AddedAfk bool      `json:"addedAfk,omitempty"`
@@ -60,19 +58,4 @@ func (w Workspace) Roots() []string {
 	return out
 }
 
-func (w Workspace) MissingWorktrees() []string {
-	var out []string
-	for _, f := range w.Folders {
-		if f.Missing {
-			out = append(out, f.Worktree)
-		}
-	}
-	return out
-}
-
-func (f Folder) Root() string {
-	if f.Worktree == "" || f.Missing {
-		return f.Path
-	}
-	return f.Worktree
-}
+func (f Folder) Root() string { return f.Path }

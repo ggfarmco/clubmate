@@ -5,6 +5,7 @@ import ClubmateKit
 struct PaneStateView: View {
     var icon: String?
     let text: String
+    var detail: String?
     var action: String?
     var running = false
     var failed = false
@@ -25,6 +26,17 @@ struct PaneStateView: View {
                 .foregroundStyle(failed ? theme.dangerInk : theme.muted)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
+            if let detail {
+                Text(detail)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .frame(maxWidth: CGFloat(FactorySection.readingMax))
+                    .textSelection(.enabled)
+                    .help(detail)
+                    .testNode("pane.state/detail", role: "text", label: detail)
+            }
             if let action {
                 button(action)
             }
@@ -60,7 +72,7 @@ struct PaneStateView: View {
 }
 
 struct TerminalPane: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let id: String
     let slot: String
 
@@ -93,7 +105,7 @@ struct TerminalPane: View {
     }
 
     private var keyed: Bool {
-        store.keysTerminal == id && app.sessions.existing(store.workspaceID)?.overlay == nil && store.popup == nil
+        store.keysTerminal == id && app.sessions.existing(store.workspaceID).map { $0.overlay == nil && $0.popup == nil } == true
     }
 
     private func claim(_ terminal: TerminalInstance?) {

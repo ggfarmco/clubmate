@@ -2,7 +2,9 @@ package docrender
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -63,6 +65,22 @@ func Images(src []byte, path string, allowed func(abs string) bool) []string {
 	return out
 }
 
+func BlobRef(data []byte) string {
+	return fmt.Sprintf("blob:%x", sha256.Sum256(data))
+}
+
+func FindBlob(src []byte, path, ref string, allowed func(abs string) bool) (string, bool) {
+	found := ""
+	Render(src, Options{Path: path, Allowed: allowed, Image: func(abs string, data []byte) string {
+		got := BlobRef(data)
+		if got == ref {
+			found = abs
+		}
+		return got
+	}})
+	return found, found != ""
+}
+
 func (s *state) image(n *ast.Image, src []byte) {
 	uri, tooLarge := s.load(string(n.Destination))
 	switch {
@@ -109,6 +127,9 @@ func (s *state) load(dest string) (string, bool) {
 	s.images += int64(len(data))
 	if s.opts.Loaded != nil {
 		s.opts.Loaded(abs)
+	}
+	if s.opts.Image != nil {
+		return s.opts.Image(abs, data), false
 	}
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), false
 }

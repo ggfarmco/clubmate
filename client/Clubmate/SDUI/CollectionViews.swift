@@ -165,6 +165,12 @@ struct TabButton: View {
 
 struct ListNodeView: View {
     let node: SDUINode
+    private let allItems: [SDUIItem]
+
+    init(node: SDUINode) {
+        self.node = node
+        allItems = node.items()
+    }
 
     @State private var selected: String?
     @State private var cursor: String?
@@ -188,7 +194,7 @@ struct ListNodeView: View {
     @Environment(\.theme) private var theme
 
     private var routedSlot: String? {
-        sidebarSlot ?? focusSlot ?? (picking && dispatch.slot.hasSuffix(".chat") ? dispatch.slot : nil)
+        sidebarSlot ?? focusSlot ?? (picking && ChatColumn.section(ofSlot: dispatch.slot) != nil ? dispatch.slot : nil)
     }
 
     private var picking: Bool { node.string("focus") != nil }
@@ -205,7 +211,7 @@ struct ListNodeView: View {
         rowPicked != nil && rows.contains { $0.activity.map { ActivityID.kind(of: $0) != .page } == true }
     }
 
-    private var current: String? { rowPicked?.shown(in: node.items()) ?? (node.pickLocal ? nil : node.string("selected")) }
+    private var current: String? { rowPicked?.shown(in: allItems) ?? (node.pickLocal ? nil : node.string("selected")) }
 
     private var marked: String? { selected == nil && current == nil ? node.string("marked") : nil }
 
@@ -219,7 +225,7 @@ struct ListNodeView: View {
     }
 
     private var items: [SDUIItem] {
-        let all = node.items().filter { !$0.phoneOnly }
+        let all = allItems.filter { !$0.phoneOnly }
         guard let rowPicked, all.contains(where: { $0.hiddenOn != nil }) else { return all }
         return SDUIItem.visible(all, on: rowPicked.page ?? all.first { $0.id == node.string("marked") }?.activity)
     }
@@ -270,7 +276,7 @@ struct ListNodeView: View {
     private var active: Bool { pageCursor ? keysFocused && node.bool("cursorIdle") != true : focused || searches && filterFocused }
 
     @ViewBuilder var body: some View {
-        if node.items().contains(where: { $0.grid != nil }) {
+        if allItems.contains(where: { $0.grid != nil }) {
             GridRowsView(node: node)
         } else if pageCursor {
             pagedRows
@@ -287,21 +293,30 @@ struct ListNodeView: View {
             }
     }
 
-    private var rowStack: some View {
-        let leadWidth = EventRow.leadWidth(drawn, widest: node.string("lead"), theme: theme)
-        return LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(drawn.enumerated()), id: \.element.id) { index, item in
-                if item.section {
-                    SectionRow(item: item, first: index == 0)
-                        .id(item.id)
-                } else {
-                    listRow(item, leadWidth: leadWidth, ruled: index > 0 && !drawn[index - 1].section)
+    @ViewBuilder private var rowStack: some View {
+        let items = drawn
+        let leadWidth = EventRow.leadWidth(items, widest: node.string("lead"), theme: theme)
+        // Sidebar actions are often lists of one. They do not need a lazy layout.
+        if items.count == 1, let item = items.first {
+            row(item, first: true, ruled: false, leadWidth: leadWidth)
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    row(item, first: index == 0, ruled: index > 0 && !items[index - 1].section, leadWidth: leadWidth)
                 }
             }
         }
     }
 
-    @ViewBuilder private var rowsBody: some View {
+    @ViewBuilder private func row(_ item: SDUIItem, first: Bool, ruled: Bool, leadWidth: CGFloat?) -> some View {
+        if item.section {
+            SectionRow(item: item, first: first).id(item.id)
+        } else {
+            listRow(item, leadWidth: leadWidth, ruled: ruled)
+        }
+    }
+
+    @ViewBuilder private var selectableRows: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let filter {
                 filterField(filter)
@@ -326,16 +341,6 @@ struct ListNodeView: View {
             selected = value
             if let value { scroll?.scrollTo(value, anchor: .center) }
         }
-        .onChange(of: node.string("focus"), initial: true) { _, value in
-            if let value { cursor = value }
-        }
-        .onChange(of: node.string("query"), initial: true) { _, value in
-            if let value, !searches || !filterFocused { query = value }
-        }
-        .onChange(of: cursor, initial: true) { report() }
-        .onChange(of: query) { report() }
-        .onChange(of: query) { clampCursor() }
-        .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
             if picking, sidebarSlot == nil, let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true {
                 if filter != nil { scroll?.scrollTo(filterAnchor) }
@@ -346,11 +351,30 @@ struct ListNodeView: View {
             if starting { cursor = selected ?? rows.first?.id }
             focused = true
         }
-        .task(id: popover == nil) {
-            if picking, popover != nil { focused = true }
-        }
-        .onChange(of: focused) { _, on in
-            if picking { popover?.listFocused = on }
+    }
+
+    @ViewBuilder private var rowsBody: some View {
+        // A static sidebar list has no query, creation cursor or popover to track.
+        if sidebarSlot != nil, node.pickLocal, !picking, filter == nil, create == nil, popover == nil, node.string("query") == nil, !starting {
+            selectableRows
+        } else {
+            selectableRows
+                .onChange(of: node.string("focus"), initial: true) { _, value in
+                    if let value { cursor = value }
+                }
+                .onChange(of: node.string("query"), initial: true) { _, value in
+                    if let value, !searches || !filterFocused { query = value }
+                }
+                .onChange(of: cursor, initial: true) { report() }
+                .onChange(of: query) { report() }
+                .onChange(of: query) { clampCursor() }
+                .onChange(of: rows.map(\.id)) { clampCursor() }
+                .task(id: popover == nil) {
+                    if picking, popover != nil { focused = true }
+                }
+                .onChange(of: focused) { _, on in
+                    if picking { popover?.listFocused = on }
+                }
         }
     }
 
@@ -585,10 +609,20 @@ struct SectionRow: View {
 
 struct TreeNodeView: View {
     let node: SDUINode
+    // Selection, layout and key handling use the same immutable tree.
+    private let items: [SDUITreeItem]
+    private let dock: [SDUITreeDock]
+
+    init(node: SDUINode) {
+        self.node = node
+        items = node.treeItems()
+        dock = node.treeDock()
+    }
 
     @State private var selected: String?
     @State private var cursor: String?
     @State private var activated: String?
+    @State private var awaited: String?
     @State private var origin: String?
     @State private var leader = false
     @State private var ownScroll: ScrollViewProxy?
@@ -628,7 +662,10 @@ struct TreeNodeView: View {
         case first, next, open, openTitled
     }
 
-    private var grouped: Bool { sidebarSlot == AgentsSection.sidebarSlot }
+    @Environment(\.agentsFocus) private var agentsFocus
+    @Environment(\.chatScreen) private var screen
+
+    private var grouped: Bool { screen?.model.ref.route == "agents.list" }
 
     private struct Columns {
         let chevron: Bool
@@ -637,7 +674,6 @@ struct TreeNodeView: View {
 
     private var rows: [Row] {
         var rows: [Row] = []
-        let items = node.treeItems()
         func visit(_ items: [SDUITreeItem], _ depth: Int, _ block: SDUITreeBlock?) {
             for item in items {
                 let section = depth == 0 && item.heading
@@ -656,10 +692,10 @@ struct TreeNodeView: View {
         return rows
     }
 
-    private var dock: [SDUITreeDock] { node.treeDock() }
-
     private var current: String? {
-        node.pickLocal ? rowPicked?.shown(in: node.treeItems().flatMap(\.visibleItems)) : node.string("selected")
+        // Open items keeps the queue on screen while the sidebar follows its cursor.
+        if node.id == "sessions", rowPicked?.page.flatMap(PageAddress.route(of:))?.route == "agents.open" { return node.string("selected") }
+        return node.pickLocal ? rowPicked?.shown(in: items.flatMap(\.visibleItems)) : node.string("selected")
     }
 
     private var scroller: ScrollViewProxy? { scroll ?? ownScroll }
@@ -714,23 +750,31 @@ struct TreeNodeView: View {
         let primary = TreeSelection.primary(rows.map { TreeSelection.Row(id: $0.id, target: $0.item.target, mirror: $0.item.mirrorOf != nil) }, selected: selected, origin: origin)
         let blocked = Array(rows.prefix { $0.block != nil })
         let measured = grouped || rows.contains { $0.item.lines > 1 }
-        return LazyVStack(alignment: .leading, spacing: 0) {
-            if !blocked.isEmpty {
-                TreeBlockFrame(sections: TreeBlockFrame.sections(blocked.map { ($0.id, $0.section, $0.block) })) { id in
-                    if let row = blocked.first(where: { $0.id == id }) {
-                        treeRow(row, columns: Columns(chevron: false, icon: columns.icon), primary: primary)
+        // A scrolled lazy stack can leave its last row offscreen when the
+        // pinned copy disappears. Lay out a lone row at its actual height.
+        return Group {
+            if rows.count == 1, let row = rows.first, blocked.isEmpty {
+                treeRow(row, columns: columns, primary: primary)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !blocked.isEmpty {
+                        TreeBlockFrame(sections: TreeBlockFrame.sections(blocked.map { ($0.id, $0.section, $0.block) })) { id in
+                            if let row = blocked.first(where: { $0.id == id }) {
+                                treeRow(row, columns: Columns(chevron: false, icon: columns.icon), primary: primary)
+                            }
+                        }
+                    }
+                    ForEach(rows.dropFirst(blocked.count)) { row in
+                        treeRow(row, columns: columns, primary: primary)
                     }
                 }
-            }
-            ForEach(rows.dropFirst(blocked.count)) { row in
-                treeRow(row, columns: columns, primary: primary)
             }
         }
         .disclosureAnimation(Set(rows.filter(\.item.expanded).map(\.id)))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .top) {
             if scroller != nil, !node.pageKeys {
-                let tree = TreeCursor.rows(node.treeItems())
+                let tree = TreeCursor.rows(items)
                 StickyHeaders(rows: tree, limit: Self.stickyLimit, heights: measured ? rows.map(height) : nil, pinned: measured ? rows.map(pinnedHeight) : []) { id in
                     if let found = rows.first(where: { $0.id == id }) {
                         let row = Row(item: found.item, depth: found.depth, section: found.section, first: true, list: found.list == nil ? nil : .open)
@@ -812,6 +856,7 @@ struct TreeNodeView: View {
         .onChange(of: current, initial: true) { _, value in
             guard value != selected else { return }
             selected = value
+            awaited = value.flatMap { id in rows.contains { $0.item.target == id } ? nil : id }
             if let value { scroller?.scrollTo(rowID(value), anchor: .center) }
         }
         .onFocusPending(router, initial: true) {
@@ -822,8 +867,13 @@ struct TreeNodeView: View {
             if let wanted { scroller?.scrollTo(wanted) }
             focused = true
         }
-        .onChange(of: TreeCursor.rows(node.treeItems(), dock: dock).map(\.id)) { old, new in
+        .onChange(of: TreeCursor.rows(items, dock: dock).map(\.id)) { old, new in
             defer { activated = nil }
+            if let awaited, rows.contains(where: { $0.item.target == awaited }) {
+                self.awaited = nil
+                scroller?.scrollTo(rowID(awaited), anchor: .center)
+                return
+            }
             if let list = rows.first(where: { $0.item.opensList && $0.id == cursor }), old.contains(list.id), new.contains(list.id) {
                 scroller?.scrollTo(list.id, anchor: list.item.expanded ? .top : nil)
                 return
@@ -874,12 +924,16 @@ struct TreeNodeView: View {
         return rows.first(where: { $0.id == node.string("selectedIn") })?.id ?? selected
     }
 
+    private func pick(_ target: String, activity: String?, action: Bool = false) {
+        if !(node.pickLocal && rowPicked != nil && activity != nil) { dispatch(node, .select(target)) }
+        if !action || activity != nil { rowPicked?(target, activity) }
+    }
+
     private func select(_ id: String) {
         if let page = dock.first(where: { $0.id == id }), let open = page.open {
             selected = open
             origin = id
-            dispatch(node, .select(open))
-            rowPicked?(open, page.activity)
+            pick(open, activity: page.activity)
             return
         }
         let item = rows.first(where: { $0.id == id })?.item ?? dock.flatMap(\.rows).first(where: { $0.id == id })
@@ -893,8 +947,7 @@ struct TreeNodeView: View {
             return
         }
         if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }
-        if !(node.pickLocal && rowPicked != nil && item?.item.activity != nil) { dispatch(node, .select(target)) }
-        if item?.action != true || item?.item.activity != nil { rowPicked?(target, item?.item.activity) }
+        pick(target, activity: item?.item.activity, action: item?.action == true)
         if let item, case .open(_, unfold: true) = item.tap { dispatch(node, .expand(id)) }
     }
 
@@ -903,7 +956,7 @@ struct TreeNodeView: View {
         let plain = flags.intersection([.command, .control, .option, .shift]).isEmpty
         if leader {
             leader = false
-            let sessions = sidebarSlot == AgentsSection.sidebarSlot
+            let sessions = grouped
             guard !TreeChord.passes(command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift), sessions: sessions) else { return false }
             chord(TreeChord.resolve(event.keyCode, shift: flags.contains(.shift), sessions: sessions))
             return true
@@ -912,7 +965,7 @@ struct TreeNodeView: View {
             leader = true
             return true
         }
-        if sidebarSlot == AgentsSection.sidebarSlot, let panes, flags.intersection([.command, .control, .option]).isEmpty, event.charactersIgnoringModifiers == "?" {
+        if grouped, let panes, flags.intersection([.command, .control, .option]).isEmpty, event.charactersIgnoringModifiers == "?" {
             panes.keysShown.toggle()
             return true
         }
@@ -922,11 +975,11 @@ struct TreeNodeView: View {
         }
         if plain, let key = event.charactersIgnoringModifiers, menuKey(key) { return true }
         if plain, event.charactersIgnoringModifiers == RowMenu.key, openRowMenu() { return true }
-        if sidebarSlot == AgentsSection.sidebarSlot, AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) { return false }
-        let rows = TreeCursor.rows(node.treeItems(), dock: dock)
+        if grouped, AgentsChord.control(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) { return false }
+        let rows = TreeCursor.rows(items, dock: dock)
         guard let action = TreeKeys.action(keyCode: event.keyCode, control: flags.contains(.control), command: flags.contains(.command), side: side, shift: flags.contains(.shift), option: flags.contains(.option)) else { return false }
         let command = TreeCursor.resolve(action, cursor: cursor, in: rows)
-        if action == .escape, command == .focusMain, sidebarSlot == AgentsSection.sidebarSlot { return false }
+        if action == .escape, command == .focusMain, grouped { return false }
         switch command {
         case .cursor(let id):
             if !dock.contains(where: { $0.id == id }), !dock.flatMap(\.rows).contains(where: { $0.id == id }), let target = TreeCursor.scrollTarget(id, from: cursor, in: rows, limit: Self.stickyLimit) { scroller?.scrollTo(target) }
@@ -978,9 +1031,8 @@ struct TreeNodeView: View {
         case .focusField:
             guard let sidebarSlot, sidebarHasField else { return }
             router?.request(sidebarSlot + SidebarField.suffix)
-        case .jump(let n): dispatch(node, .named(TreeChord.jumpAction, .number(Double(n))))
-        case .needs(let by): dispatch(node, .named(TreeChord.needsAction, .number(Double(by))))
-        case .last: dispatch(node, .named(TreeChord.lastAction, .null))
+        case .jump, .needs, .last:
+            if let chord { agentsFocus?.go(chord, from: .main) }
         case .composer: router?.requestMain(from: sidebarSlot ?? dispatch.slot)
         case .tree, nil: break
         }

@@ -22,7 +22,7 @@ import (
 
 const (
 	reportSubmitMethod = "report.submit"
-	reportSubmitPlugin = "remote"
+
 	reportSource       = "phone"
 	phoneMaxFiles      = 20
 	phoneMaxAppVersion = 128
@@ -30,6 +30,7 @@ const (
 
 var (
 	errReportSubmitCaller = deniedError("report.submit is only for the remote plugin")
+	errReportMacLogs      = deniedError("Only the owner sends the logs of this computer. Turn them off and send again.")
 	errReportInFlight     = invalidParams("a report from this phone is still being sent")
 	phoneFileName         = regexp.MustCompile(`^phone/[a-z0-9_-][a-z0-9._-]{0,63}$`)
 )
@@ -38,12 +39,36 @@ type reportSubmitResult struct {
 	ID string `json:"id"`
 }
 
-func (s *Server) reportSubmit(ctx context.Context, p contract.PhoneReport) (reportSubmitResult, error) {
-	if CallerFrom(ctx).PluginID != reportSubmitPlugin {
+type phoneSubmission struct {
+	contract.PhoneReport
+	Admission *contract.LineAdmission `json:"admission"`
+}
+
+func (s *Server) reportSubmit(ctx context.Context, in phoneSubmission) (reportSubmitResult, error) {
+	p := in.PhoneReport
+	var check, person string
+	allowed := func() bool {
+		s.remote.Lock()
+		defer s.remote.Unlock()
+		if s.onlyRemote(ctx, "submits reports", true) != nil {
+			return false
+		}
+		if check != "" && s.remote.ready.Check != check {
+			return false
+		}
+		check = s.remote.ready.Check
+		g, err := s.active(ctx, grant{pipe: s.remote.pipe, GrantParams: contract.GrantParams{Device: p.DeviceID, Person: person, Admission: in.Admission}})
+		person = g.Person
+		return err == nil
+	}
+	if !allowed() {
 		return reportSubmitResult{}, errReportSubmitCaller
 	}
 	if err := checkPhoneReport(p); err != nil {
 		return reportSubmitResult{}, err
+	}
+	if p.Mac && person != s.people.Owner() {
+		return reportSubmitResult{}, errReportMacLogs
 	}
 	if s.dirs == nil {
 		return reportSubmitResult{}, errNoDiagnostics
@@ -76,6 +101,9 @@ func (s *Server) reportSubmit(ctx context.Context, p contract.PhoneReport) (repo
 		return reportSubmitResult{}, err
 	}
 	zipPath := filepath.Join(s.dirs.DiagnosticsDir(), reportDirPrefix+now.Format(reportTimeLayout)+"-"+rand.Text()+".zip")
+	if !allowed() {
+		return reportSubmitResult{}, errReportSubmitCaller
+	}
 	reportID, err := s.uploadReport(ctx, zipPath, now, entries)
 	if err != nil {
 		return reportSubmitResult{}, err

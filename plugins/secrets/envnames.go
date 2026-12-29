@@ -4,16 +4,10 @@ import (
 	"context"
 	"os"
 	"slices"
-	"strings"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/secretsapi"
-)
-
-const (
-	actImport    = "import"
-	importPrefix = "import/"
 )
 
 var wellKnownEnv = []string{"ASC_KEY_ID", "ASC_KEY_PATH", "CLOUDFLARE_API_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "LINEAR_API_KEY"}
@@ -61,24 +55,13 @@ func foundInEnv(secrets []Secret) []string {
 	})
 }
 
-func (p *plugin) openImport(_ context.Context, ev pluginsdk.UIEvent) error {
-	name := strings.TrimPrefix(ev.NodeID, importPrefix)
-	if !slices.Contains(foundInEnv(p.all()), name) {
-		return errBadEvent
-	}
-	p.view.mu.Lock()
-	defer p.view.mu.Unlock()
-	p.view.open("add", sheet{fromEnv: name, draft: draft{kind: kindEnv, name: name, env: name, mask: true, policy: policySession, works: worksAll}})
-	return nil
-}
-
 func (pg page) foundRows() []sdui.Node {
 	if len(pg.found) == 0 {
 		return nil
 	}
 	rows := []sdui.Node{sdui.StrongText("Found in the environment")}
 	for _, name := range pg.found {
-		button := sdui.WithVariant(sdui.WithAction(sdui.Button(importPrefix+name, "Import…", ""), actImport), sdui.VariantSecondary)
+		button := sdui.WithOn(sdui.WithVariant(sdui.Button("import/"+name, "Import…", ""), sdui.VariantSecondary), sdui.OnTap, present(routeEdit, map[string]any{paramEnv: name}))
 		rows = append(rows, sdui.WithGap(sdui.HStack(sdui.Text(name), sdui.Spacer(), button), rowGap))
 	}
 	return append(rows, sdui.MutedText("Agent sessions can read this value now. After the import, new sessions start without it."))

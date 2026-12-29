@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
@@ -25,6 +27,7 @@ const (
 	resetPart    = "reset"
 	defaultWord  = "Default"
 	defaultValue = "default"
+	ownerAgent   = "The owner's agent"
 	fallbackID   = "claude"
 	blockedWord  = "can't run here"
 )
@@ -63,14 +66,19 @@ type Call func(ctx context.Context, args json.RawMessage) (json.RawMessage, erro
 
 var errNoPick = errors.New("no agent picked")
 
-func Load(ctx context.Context, workspace string, workspaces func(context.Context) ([]pluginsdk.Workspace, error), run func(context.Context, automation.CommandRequest) (json.RawMessage, error)) (Catalog, error) {
+func Load(ctx context.Context, workspace, owner string, workspaces func(context.Context) ([]pluginsdk.Workspace, error), sessions func(context.Context, string) ([]agentsapi.Session, error), run func(context.Context, automation.CommandRequest) (json.RawMessage, error)) (Catalog, error) {
 	var root string
 	if all, err := workspaces(ctx); err == nil {
 		root = Root(all, workspace)
 	}
-	return Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+	cat, err := Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 		return run(ctx, automation.CommandRequest{ID: Command, WorkspaceID: workspace, Args: args})
 	}, root, agentsapi.ModelsForJob)
+	if owner == "" {
+		return cat, err
+	}
+	all, listErr := sessions(ctx, workspace)
+	return cat.StartedBy(owner, all), errors.Join(err, listErr)
 }
 
 func Fetch(ctx context.Context, call Call, root, starts string) (Catalog, error) {
@@ -120,6 +128,49 @@ func (c Catalog) Agent(id string) Agent {
 	}
 	id = cmp.Or(id, fallbackID)
 	return Agent{Agent: id, Label: automation.Capitalize(id)}
+}
+
+func (c Catalog) StartedBy(owner string, sessions []agentsapi.Session) Catalog {
+	s, known := agentcall.Find(sessions, owner)
+	starts := s.Agent
+	if known && starts == "" {
+		return c
+	}
+	agents := slices.Clone(c.Agents)
+	found := false
+	for i := range agents {
+		a := &agents[i]
+		a.Default = known && a.Agent == starts
+		found = found || a.Default
+		if a.Word == defaultValue {
+			a.Word = ""
+		}
+		if a.Default && a.Word == "" {
+			a.Word = defaultValue
+		}
+	}
+	if !found {
+		a := Agent{Label: ownerAgent, Default: true}
+		if known {
+			a = Agent{Agent: starts, Label: automation.Capitalize(starts), Default: true}
+		}
+		agents = slices.Insert(agents, 0, a)
+	}
+	return Catalog{Agents: agents}
+}
+
+func (c Catalog) shown(agent string) string {
+	if agent == "" && len(c.Agents) == 0 {
+		return ""
+	}
+	return c.Agent(agent).Agent
+}
+
+func (p Pick) pinned(shown string) Pick {
+	if p.Agent == "" && (p.Model != "" || p.Effort != "") {
+		p.Agent = shown
+	}
+	return p
 }
 
 func (c Catalog) Words(p Pick) string {
@@ -250,19 +301,14 @@ func form(id string, c Catalog, p Pick, panel Panel) sdui.Node {
 		agentCol = append(agentCol, r)
 	}
 	model, effort := normal(p.Model), normal(p.Effort)
-	tuned := func(next Pick) Pick {
-		if next.Model != "" || next.Effort != "" {
-			next.Agent = picked.Agent
-		}
-		return next
-	}
+	shown := c.shown(p.Agent)
 	modelCol := []sdui.Node{sdui.MutedText("Model")}
 	for i, o := range withDefault(picked.Models) {
-		modelCol = append(modelCol, radio("m", i, o.Label, normal(o.Value) == model, tuned(Pick{Agent: p.Agent, Model: normal(o.Value), Effort: effort})))
+		modelCol = append(modelCol, radio("m", i, o.Label, normal(o.Value) == model, Pick{Agent: p.Agent, Model: normal(o.Value), Effort: effort}.pinned(shown)))
 	}
 	effortCol := []sdui.Node{sdui.MutedText("Effort")}
 	for i, o := range withDefault(picked.Efforts) {
-		effortCol = append(effortCol, radio("e", i, o.Label, normal(o.Value) == effort, tuned(Pick{Agent: p.Agent, Model: model, Effort: normal(o.Value)})))
+		effortCol = append(effortCol, radio("e", i, o.Label, normal(o.Value) == effort, Pick{Agent: p.Agent, Model: model, Effort: normal(o.Value)}.pinned(shown)))
 	}
 	note := "Models and efforts as " + picked.Label + " reported them in its latest session."
 	if len(picked.Models) == 0 && len(picked.Efforts) == 0 {
@@ -294,9 +340,7 @@ func Root(workspaces []pluginsdk.Workspace, id string) string {
 			continue
 		}
 		for _, f := range ws.Folders {
-			if !f.Missing {
-				return f.Path
-			}
+			return f.Path
 		}
 	}
 	return ""

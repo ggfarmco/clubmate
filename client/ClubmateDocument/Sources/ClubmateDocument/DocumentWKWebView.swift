@@ -3,6 +3,7 @@ import WebKit
 final class DocumentWKWebView: WKWebView {
     var passesVerticalScroll = false
     private var passing = false
+    var item: (title: String, icon: String, run: () -> Void)?
 
     #if os(macOS)
     weak var page: DocumentController?
@@ -17,7 +18,29 @@ final class DocumentWKWebView: WKWebView {
     }
     #endif
 
+    #if os(macOS)
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard let item else { return }
+        let entry = NSMenuItem(title: item.title, action: #selector(runItem), keyEquivalent: "")
+        entry.target = self
+        menu.insertItem(entry, at: 0)
+        menu.insertItem(.separator(), at: 1)
+    }
+
+    @objc private func runItem() {
+        item?.run()
+    }
+    #endif
+
     #if os(iOS)
+    override func buildMenu(with builder: any UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard let item, builder.system == .context else { return }
+        let entry = UIAction(title: item.title, image: UIImage(systemName: item.icon)) { _ in item.run() }
+        builder.insertSibling(UIMenu(options: .displayInline, children: [entry]), beforeMenu: .standardEdit)
+    }
+
     var header: UIView? {
         didSet {
             guard header !== oldValue else { return }

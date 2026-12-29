@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	councils "clubmate/plugins/factory/internal/council"
@@ -62,6 +63,7 @@ type Request struct {
 	Past          *PastDecision `json:"past,omitempty"`
 	WaitsOn       []string      `json:"waitsOn,omitempty"`
 	Discuss       *Discussion   `json:"discuss,omitempty"`
+	Person        *personAsk    `json:"person,omitempty"`
 
 	Ref        string         `json:"ref,omitempty"`
 	Answer     *RequestAnswer `json:"answer,omitempty"`
@@ -127,6 +129,11 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			return errNothingToGiveBack
 		}
 		b, _ := a.store.board(ws, c.Board)
+		asked := old
+		asked.To = old.Decider
+		if err := a.mayAnswer(ctx, ws, b, asked); err != nil {
+			return err
+		}
 		if s, ok := stepOf(b, old.Step); ok && isFinal(s) && old.Verdict.Kind == verdictApprove {
 			if c.State == stateDone && c.Landing != nil && c.Landing.Commit != "" {
 				return errLandedRevert
@@ -137,6 +144,10 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			opened = a.returnToUser(ws, c, b, noFallbackTakenBack, now, put)
 			return nil
 		}
+		human := userLocal
+		if isPerson(old.Decider) {
+			human = old.Decider
+		}
 		old.GivenBack = true
 		old.Read = true
 		put(old)
@@ -145,8 +156,8 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			Step:      old.Step,
 			Kind:      requestGate,
 			From:      old.From,
-			To:        userLocal,
-			Decider:   userLocal,
+			To:        human,
+			Decider:   human,
 			Created:   now,
 			GivenBack: true,
 			Past:      old.decided(),
@@ -156,7 +167,7 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	stored, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: opened.Step, Text: markGivenBack}})
+	stored, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: opened.Step, Text: markGivenBack}})
 	if err != nil {
 		return nil, err
 	}
@@ -168,18 +179,11 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, limited fu
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return nil, err
 	}
-	runs := map[string]bool{}
-	for _, b := range a.store.boards(ws) {
-		_, runs[b.ID] = a.loopAction(ctx, ws, b.ID)
-	}
 	defer a.store.lock(ws)()
 	var changed, due []Request
 	var stands []stoodMark
 	for _, r := range a.store.allRequests(ws) {
 		if r.Verdict != nil || !a.cardOpen(ws, r.Card) {
-			continue
-		}
-		if board, _ := a.boardOf(ws, r.Card); !runs[liveBoard(board)] {
 			continue
 		}
 		if _, closing := a.closingOf(ws, r.Card); closing {
@@ -270,7 +274,7 @@ func (a *app) applyMerge(ws string, r *Request, now time.Time, tips map[string]s
 }
 
 func refit(r *Request, g Gate, now time.Time) bool {
-	if r.Kind != requestGate || !isUserAddress(r.To) || r.GivenBack || r.NoFallback != "" {
+	if r.Kind != requestGate || !isHuman(r.To) || r.GivenBack || r.NoFallback != "" {
 		return false
 	}
 	if r.Fallback == nil && g.Fallback == nil || r.Fallback != nil && g.Fallback != nil && *r.Fallback == *g.Fallback {
@@ -334,7 +338,7 @@ func (a *app) returnToUser(ws string, c *Card, b Board, noFallback string, now t
 		put(old)
 		c.Marks.DecidedForYou = a.decidedElsewhere(ws, c.ID, old.ID)
 	}
-	g := Gate{Decider: userLocal}
+	g := Gate{Decider: humanDecider(b, *c, c.Step)}
 	if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && noFallback == "" {
 		g.Fallback = s.Gate.Fallback
 	}
@@ -387,6 +391,7 @@ func (st *workspaceState) keepRequest(r Request) {
 	st.byCard[r.Card][r.ID] = true
 }
 
+// requestsOf leaves out the questions to people: they are no decision, so nothing that settles, closes or counts the requests of a card touches them.
 func (s *store) requestsOf(ws, card string) []Request {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -396,14 +401,21 @@ func (s *store) requestsOf(ws, card string) []Request {
 	}
 	var out []Request
 	for id := range st.byCard[card] {
-		out = append(out, st.requests[id].clone())
+		if r := st.requests[id]; r.Kind != requestPerson {
+			out = append(out, r.clone())
+		}
 	}
 	slices.SortFunc(out, oldestFirst)
 	return out
 }
 
 func (s *store) allRequests(ws string) []Request {
-	return s.requestsWhere(ws, func(Request) bool { return true })
+	return s.requestsWhere(ws, func(r Request) bool { return r.Kind != requestPerson })
+}
+
+// personAsks are the questions to people, of one card or of the whole workspace.
+func (s *store) personAsks(ws, card string) []Request {
+	return s.requestsWhere(ws, func(r Request) bool { return r.asksPerson() && (card == "" || r.Card == card) })
 }
 
 func (s *store) requestsWhere(ws string, keep func(Request) bool) []Request {
@@ -428,13 +440,16 @@ func oldestFirst(x, y Request) int {
 }
 
 func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Card, put func(Request) Request) error) (Card, []Request, error) {
-	if err := s.mayWriteCard(ctx, ws, cardID); err != nil {
+	if err := s.mayWrite(ctx, ws); err != nil {
 		return Card{}, nil, err
 	}
 	defer s.lock(ws)()
 	c, ok := s.card(ws, cardID)
 	if !ok {
 		return Card{}, nil, errCardNotFound
+	}
+	if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
+		return Card{}, nil, err
 	}
 	var puts []Request
 	put := func(r Request) Request {
@@ -463,10 +478,15 @@ func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Ca
 }
 
 func (s *store) changeRequest(ctx context.Context, ws string, r Request, set func(*Request) bool) error {
-	if err := s.mayWriteCard(ctx, ws, r.Card); err != nil {
+	if err := s.mayWrite(ctx, ws); err != nil {
 		return err
 	}
 	defer s.lock(ws)()
+	if c, ok := s.card(ws, r.Card); ok {
+		if err := mayChange(ctx, c.Board, contract.RightBoardAct); err != nil {
+			return err
+		}
+	}
 	cur, ok := s.request(ws, r.ID)
 	if !ok || !set(&cur) {
 		return nil
@@ -545,6 +565,10 @@ func (r Request) clone() Request {
 	if r.Discuss != nil {
 		talk := *r.Discuss
 		r.Discuss = &talk
+	}
+	if r.Person != nil {
+		asked := *r.Person
+		r.Person = &asked
 	}
 	return r
 }

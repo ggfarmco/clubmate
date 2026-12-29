@@ -74,7 +74,6 @@ func open(t *testing.T, repo string, dirs ...string) (*testutil.PluginHarness, s
 	h.Start(t, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")}, dirs...)...)
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo})
 	require.NoError(t, err)
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, nil))
 	waitReady(t, h)
 	return h, p.ID
 }
@@ -209,7 +208,15 @@ func TestWorktreeRemoveKeepsAWorktreeThatCostsMoreThanSeen(t *testing.T) {
 	git(t, detached, "commit", "-qm", "loose")
 	h, id := open(t, repo)
 
+	var states []struct{ Changes string }
+	require.NoError(t, h.PluginCallResult(t, "agents", "command.run", map[string]any{
+		"id": "git.worktree-state", "workspaceId": id, "args": map[string]any{"paths": []string{dirty}},
+	}, &states))
+	require.Len(t, states, 1)
+	require.NotEmpty(t, states[0].Changes)
+	write(t, filepath.Join(dirty, "x.go"), "two\n")
 	for _, args := range []map[string]any{
+		{"path": dirty, "discard": true, "seenDirty": 2, "seenChanges": states[0].Changes},
 		{"path": dirty, "discard": true, "seenDirty": 1},
 		{"path": dirty, "discard": true},
 		{"path": ignored, "left": true, "repo": repo},
@@ -229,22 +236,17 @@ func TestWorktreeRemoveKeepsAWorktreeThatCostsMoreThanSeen(t *testing.T) {
 	assert.NoDirExists(t, detached)
 }
 
-func TestRemovedWorktreeFallsBack(t *testing.T) {
+func TestWorktreeSwitchNeverRepointsTheWorkspace(t *testing.T) {
 	t.Parallel()
 	repo := committedRepo(t)
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feature", feat)
 	h, id := open(t, repo)
-	require.NoError(t, runCommand(t, h, id, "git.worktree-switch", map[string]string{"path": feat}, nil))
-	require.Equal(t, feat, firstRoot(t, h, id))
-
-	require.NoError(t, os.RemoveAll(feat))
-
-	assert.Equal(t, []outcomeEntry{{Workspace: id, Message: "Worktree feature no longer exists — back on main"}}, outcomes(t, h, 1))
+	require.Error(t, runCommand(t, h, id, "git.worktree-switch", map[string]string{"path": feat}, nil)) // this harness has no editor
+	require.Equal(t, repo, firstRoot(t, h, id))
 	p, err := h.Svc.GetWorkspace(t.Context(), id)
 	require.NoError(t, err)
 	assert.Equal(t, []string{repo}, p.Paths())
-	assert.Empty(t, p.Folders[0].Worktree)
 }
 
 func TestABranchThatIsOnlyOnOriginIsNotMadeWithBaseNone(t *testing.T) {

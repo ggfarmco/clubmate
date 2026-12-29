@@ -3,31 +3,29 @@ package main
 import (
 	"cmp"
 	"context"
-	"slices"
+	"errors"
 	"strconv"
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/editorapi"
 )
 
 const (
-	noteLines  = 6
-	openKey    = "cmd+opt+o"
-	onYourMac  = "on your Mac"
-	openOnMac  = "now open " + onYourMac
+	noteLines = 6
+	openKey   = "cmd+opt+o"
+
 	readsDiff  = "reading the diff…"
 	sendsWords = "Sending…"
 )
 
 func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.Node) sdui.Node {
 	b, s, cards, picked, ok := a.gateOf(ws, ref)
-	if !ok || a.watches() || a.stoppedHere(ws, b.ID) {
+	if !ok || a.watches() {
 		return older
 	}
 	id := kindGate + ":" + ref
 	_, q := pageQuery(ref)
-	want := cmp.Or(q.Get("card"), a.shownCard(ws, id))
+	want := q.Get("card")
 	if want == "" || want == picked.ID {
 		if picked.ID == "" {
 			return older
@@ -46,7 +44,7 @@ func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.N
 	p.Heading = a.gateQuestion(ws, b, at)
 	p.Left = &sdui.DecisionLeft{ID: id + "/left", Label: "#" + cardNo(c) + " left this gate", Detail: "Now at " + titleOfStep(b, c.Step), Action: actionGateCard}
 	d := a.stepContent(ctx, ws, b, c, s.ID)
-	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(gateBody(a.editors.State(), id, c.ID, d, isFinal(s), a.gateSummary(ws, id, b, c, s.ID, false))...), sdui.HStack())
+	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(gateBody(id, c.ID, s.ID, d, isFinal(s), a.gateSummary(ws, id, b, c, s.ID, false))...), sdui.HStack())
 }
 
 func gateHead(b Board, c Card) sdui.DecisionProps {
@@ -60,7 +58,17 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	p.Key, p.Place, p.Icon, p.Heading = r.ID, ask.Who, ask.Icon, ask.Question
 	p.Open = &sdui.DecisionLink{ID: id + "/card", Label: labelOpenCard, Action: actionGateCard, Key: openKey}
 	buttons := a.gateButtons(ws, id, b, c, r, d, yes.Button, &p)
-	lines := yes.Lines
+	lines, answers := yes.Lines, a.mayAnswerHere(ws, b, r)
+	switch {
+	case errors.Is(answers, errNeedsMerge):
+		buttons = disabled(buttons)
+		lines = append([]agentsapi.DecisionLine{{Text: errNeedsMerge.Error()}}, lines...)
+	case answers != nil && p.Cancel == nil:
+		buttons, lines, yes = nil, nil, gateYes{}
+	}
+	if a.forOther() {
+		p.Tone = ""
+	}
 	if d.End != nil {
 		if text := a.endsNote(ws, id, c, a.endOf(ws, b, c)); text != "" {
 			lines = append([]agentsapi.DecisionLine{{Text: text, Tone: toneWarning}}, lines...)
@@ -86,7 +94,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if result, ok := a.resultNodes(ctx, b, s, c); ok {
 		summary = []sdui.Node{section(result...)}
 	}
-	body = append(body, gateBody(a.editors.State(), id, c.ID, d, r.merges(s), summary)...)
+	body = append(body, gateBody(id, c.ID, s.ID, d, r.merges(s), summary)...)
 	body = append(body, opinions...)
 	if n, ok := a.gateWaits(ws, id, b, c, false); ok {
 		body = append(body, n)
@@ -99,7 +107,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(body...), sdui.HStack(buttons...))
 }
 
-func gateBody(st editorapi.State, id, card string, d agentsapi.Decision, merges bool, summary []sdui.Node) []sdui.Node {
+func gateBody(id, card, step string, d agentsapi.Decision, merges bool, summary []sdui.Node) []sdui.Node {
 	row := func(node, label, detail, icon, action string) sdui.Node {
 		return sdui.WithDetail(sdui.WithFill(sdui.WithAction(sdui.Button(id+node, label, icon), action)), detail)
 	}
@@ -110,21 +118,18 @@ func gateBody(st editorapi.State, id, card string, d agentsapi.Decision, merges 
 		return []sdui.Node{sdui.WithGap(sdui.VStack(nodes...), 0)}
 	}
 	var docs, approve, review []sdui.Node
+	revision := revisionOf(card, step, d.Docs)
 	for i, doc := range d.Docs {
-		node := "/doc/" + strconv.Itoa(i)
+		node := stepDocNode(revision, strconv.Itoa(i))
 		docs = append(docs, row(node, doc.Title, doc.Rel, "doc.richtext", actionStepDoc))
 		approve = append(approve, row(node, doc.Title, joinRow(labelToApprove, doc.Rel), "doc.richtext", actionStepDoc))
 	}
-	if label, _, ok := st.ReviewLabel(labelChanges); ok && d.Review {
+	if d.Review {
 		diff := d.Diff
 		if d.DiffPending {
 			diff = readsDiff
 		}
-		where := onYourMac
-		if slices.Contains(st.ToolCards, card) {
-			where = openOnMac
-		}
-		review = append(review, row("/review", label, joinRow(diff, where), "arrow.triangle.branch", actionReview))
+		review = append(review, row("/review", labelChanges, diff, "arrow.triangle.branch", actionChanges))
 	}
 	var body []sdui.Node
 	if d.Note != "" {
@@ -157,17 +162,13 @@ func (a *app) gateButtons(ws, id string, b Board, c Card, r Request, d agentsapi
 	case f.Kind == formAskRun && len(d.AskRuns) > 0:
 		return form(false, append(a.askRunHead(ws, b, c, f.Step), agentsapi.RunChoice(id+runsNode, d.AskRuns), send("askRun", "Ask", actionAskRun))...)
 	case f.Kind == formBack && len(d.BackSteps) > 0:
-		rows := a.returnRows(ws, id, b, c, r)
-		return form(true, append(rows, append(agentsapi.NoteField(notes(holderBack), f.Note), send("send", agentsapi.SendBack, actionSendBack))...)...)
+		rows := a.returnRows(ws, id, b, c, r, false)
+		return form(true, append(rows, append(agentsapi.NoteField(notes(holderBack), r.backNote(f)), send("send", agentsapi.SendBack, actionSendBack))...)...)
 	case f.Kind == formDiscuss:
 		p.Typing = true
 		return form(false, append(a.talkForm(ws, id, c, r, false).Rows(), send("discuss", agentsapi.LabelDiscuss, actionDiscuss))...)
 	}
-	mark := ""
-	if d.End != nil {
-		mark = d.End.Shown
-	}
-	yes := sdui.WithSending(button("/approve/"+r.ID, label, actionApprove+agentsapi.ApproveMark(mark, r.noteRev()), "a", sdui.VariantPrimary), "Approving…")
+	yes := sdui.WithSending(button("/approve/"+r.ID, label, actionApprove, "a", sdui.VariantPrimary), "Approving…")
 	out := a.approveAndTalk(ws, id, c, yes, sdui.WithShortcut)
 	if len(d.BackSteps) > 0 {
 		out = append(out, button("/backOpen", agentsapi.SendBack, actionBackOpen, "b", sdui.VariantSecondary))

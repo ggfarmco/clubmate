@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
+
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 )
@@ -132,10 +132,6 @@ func (e *Engine) Command(ctx context.Context, cmd pluginsdk.CommandRun) (any, er
 	return e.a.command(ctx, nil, cmd)
 }
 
-func (e *Engine) UIEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	return e.a.uiEvent(ctx, nil, ev)
-}
-
 func (e *Engine) Running(workspace string) map[string]bool {
 	select {
 	case <-e.a.ready:
@@ -157,20 +153,6 @@ func (e *Engine) Running(workspace string) map[string]bool {
 	return running
 }
 
-type pageKey struct{}
-
-func fromPage(ctx context.Context) context.Context {
-	return context.WithValue(ctx, pageKey{}, true)
-}
-
-func onPage(ctx context.Context) bool {
-	return ctx.Value(pageKey{}) != nil
-}
-
-func (e *Engine) PageEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
-	return e.a.uiEvent(fromPage(ctx), nil, ev)
-}
-
 func (e *Engine) Refused(workspace string) int {
 	e.a.mu.Lock()
 	defer e.a.mu.Unlock()
@@ -190,10 +172,6 @@ func (e *Engine) Redraw(ctx context.Context) {
 	}
 	e.a.mu.Unlock()
 	e.a.flush(ctx)
-}
-
-func (e *Engine) Page(ctx context.Context, workspace, id string) sdui.Node {
-	return e.a.page(ctx, workspace, id)
 }
 
 func (a *app) waitReady(ctx context.Context) error {

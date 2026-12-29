@@ -70,7 +70,7 @@ extension AgentSession {
         if isRun, needsYou { return pending.contains { $0.hasPrefix(GraphRun.stepRequest) } ? .step : .cap }
         if needsYou {
             if pendingSummary?.kind == .connect { return .connect }
-            if pendingSummary?.kind == .askDoc { return .question }
+            if pendingSummary?.kind == .askDoc || QuestionEntry.matches(id) { return .question }
             if pendingSummary?.kind == .question, pending.contains(where: AgentSession.isQuestion) { return .question }
             return status == .waiting || !pending.isEmpty || answersOnMac ? .permission : .question
         }

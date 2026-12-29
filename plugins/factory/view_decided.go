@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	actionDecided    = "decided"
 	actionShowThread = "showThread"
 
 	papersSuffix = "/papers"
@@ -28,36 +27,75 @@ var cardRowKeys = []string{"j", "k", "down", "up", gateKey}
 
 func (a *app) decidedBadge() string { return a.voice("decided for you", "decided for %s") }
 
-func (v *cardBlocks) decisionNodes(id string, rows []decidedRow, path func(dossier.Version) string, all bool, open string, mac bool) {
+const (
+	decisionOpen = "decisionOpen"
+	allDecisions = "allDecisions"
+)
+
+func (a *app) decisionNodes(v *cardBlocks, id string, rows []decidedRow, path func(dossier.Version) string, mac bool) {
 	if len(rows) == 0 {
 		return
 	}
+	if a.visit != nil {
+		if a.visit.state == nil {
+			a.visit.state = map[string]sdui.StateDef{}
+		}
+		a.visit.state[decisionOpen] = sdui.StateDef{Type: "string", Default: "", Scope: sdui.ScopeKept}
+		a.visit.state[allDecisions] = sdui.StateDef{Type: "bool", Default: false, Scope: sdui.ScopeKept}
+	}
 	short := shortDecisions(rows)
-	hidden := len(rows) - len(short)
-	shown := short
-	if all {
-		shown = rows
+	keep := map[string]bool{}
+	for _, r := range short {
+		keep[r.ID] = true
 	}
-	lead := widestLead(shown)
-	lists := rowLists{id: id + decidedSuffix, action: actionDecided, mac: mac, at: v.at, lead: lead}
-	for _, row := range shown {
+	lead := widestLead(rows)
+	var nodes []sdui.Node
+	for _, row := range rows {
+		token := revisionOf(row.ID)
+		base := id + decidedSuffix + "/" + token
 		stop := stopDecided + row.ID
-		v.stops = append(v.stops, stop)
-		lists.add(row.item(open == row.ID), stop)
-		if open == row.ID {
-			lists.put(sdui.WithLead(v.opened(id, row, path, mac), lead))
+		if keep[row.ID] {
+			v.stops = append(v.stops, stop)
 		}
+		header := func(suffix, next string, open bool) sdui.Node {
+			n := sdui.List(base+suffix, []sdui.Item{row.item(open)}, "")
+			if mac {
+				n = n.WithKeyCursor()
+				if v.at == stop {
+					n = n.WithFocus(row.ID)
+				}
+				if lead != "" {
+					n = sdui.WithLead(n, lead)
+				}
+			}
+			return sdui.WithOn(n, sdui.OnSelect, sdui.Action{Do: sdui.DoSet, State: decisionOpen, Value: next})
+		}
+		closed := header("/open", token, false)
+		// Papers in a hidden detail must not become page cursor stops.
+		details := cardBlocks{paths: map[string]string{}}
+		opened := sdui.VStack(header("/close", "", true), sdui.WithLead(details.opened(base, row, path, mac), lead))
+		closed.ShowIf = sdui.Expr(decisionOpen + " != '" + token + "'")
+		opened.ShowIf = sdui.Expr(decisionOpen + " == '" + token + "'")
+		pair := sdui.VStack(closed, opened)
+		if !keep[row.ID] {
+			pair.ShowIf = allDecisions
+		}
+		nodes = append(nodes, pair)
 	}
-	lists.flush()
-	if hidden > 0 {
-		label := "Show " + countNoun(hidden, "more decision")
-		if all {
-			label = showLess
+	if hidden := len(rows) - len(short); hidden > 0 {
+		toggle := sdui.Action{Do: sdui.DoToggle, State: allDecisions}
+		for _, all := range []bool{false, true} {
+			label, suffix, when := "Show "+countNoun(hidden, "more decision"), moreSuffix, "!"+allDecisions
+			if all {
+				label, suffix, when = showLess, "/less", allDecisions
+			}
+			n := moreRow(id+decidedSuffix+suffix, label, all, mac, v.at, stopMoreDecided, toggle)
+			n.ShowIf = sdui.Expr(when)
+			nodes = append(nodes, n)
 		}
-		lists.put(moreRow(id+decidedSuffix+moreSuffix, label, all, mac, v.at, stopMoreDecided))
 		v.stops = append(v.stops, stopMoreDecided)
 	}
-	v.decisions = []sdui.Node{section(sdui.StrongText(counted("Decisions", len(rows))), sdui.VStack(lists.nodes...))}
+	v.decisions = []sdui.Node{section(sdui.StrongText(counted("Decisions", len(rows))), sdui.VStack(nodes...))}
 }
 
 func widestLead(rows []decidedRow) string {
@@ -167,41 +205,21 @@ func (a *app) blocksAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c 
 		}
 		return a.show(ctx, ws, timelineAt(c.ID, paramAt, entry, false), mac)
 	}
-	row, err := stringValue(ev.Value)
-	if err != nil {
-		return nil, err
-	}
-	a.toggleDecided(ws, id, row, mac)
-	return nil, nil
-}
-
-func (a *app) toggleDecided(ws, id, row string, mac bool) {
-	if mac {
-		a.moveCursor(ws, cursorPage(id), func(string) string { return stopDecided + row })
-	}
-	page := foldPage(id+decidedSuffix, mac)
-	f := pageForm{Kind: formPick, Step: row}
-	if a.form(ws, page).Step == row {
-		f = pageForm{}
-	}
-	a.setForm(ws, page, f)
+	return nil, errCardNotFound
 }
 
 func (a *app) showMore(ws, id, list string, c Card, mac bool) {
-	if list != id+filesSuffix && list != id+decidedSuffix {
+	if list != id+filesSuffix {
 		return
 	}
 	b, _ := a.store.board(ws, c.Board)
 	before := a.blocksOf(ws, id, b, c, false, mac).stops
-	a.fold(ws, foldPage(list, mac))
+	a.fold(foldPage(list, mac))
 	if !mac {
 		return
 	}
 	next := stopMoreFiles
 	prefix := stopFile
-	if list == id+decidedSuffix {
-		next, prefix = stopMoreDecided, stopDecided
-	}
 	for _, stop := range a.blocksOf(ws, id, b, c, false, mac).stops {
 		if strings.HasPrefix(stop, prefix) && !slices.Contains(before, stop) {
 			next = stop
@@ -297,10 +315,9 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 	switch {
 	case s.at == stopMoreFiles:
 		a.showMore(ws, id, id+filesSuffix, c, true)
-	case s.at == stopMoreDecided:
-		a.showMore(ws, id, id+decidedSuffix, c, true)
-	case strings.HasPrefix(s.at, stopDecided):
-		a.toggleDecided(ws, id, strings.TrimPrefix(s.at, stopDecided), true)
+	case s.at == stopMoreDecided || strings.HasPrefix(s.at, stopDecided):
+		// Return on a local list goes through the same binding as a click.
+		return nil, true, nil
 	case strings.HasPrefix(s.at, stopPlace):
 		ev.Action = actionPlaceOpen
 		ev.Value, _ = json.Marshal(strings.TrimPrefix(s.at, stopPlace))
@@ -308,7 +325,7 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 	default:
 		ev.Action = actionOpenDoc
 		ev.Value, _ = json.Marshal(s.view.paths[s.at])
-		err = a.openDoc(ctx, ev, s.view.paths[s.at], true)
+		err = a.openDoc(ctx, ev, c.ID, s.view.paths[s.at], true)
 	}
 	return nil, true, err
 }

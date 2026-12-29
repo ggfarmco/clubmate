@@ -47,23 +47,31 @@ func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (js
 		return nil, &apiError{Code: codeInvalidParams, Message: "requestId is required: at most 64 letters, digits, '-' or '_'"}
 	}
 	return s.requests.do(ctx, p.RequestID, func(ctx context.Context) (json.RawMessage, error) {
-		size := 0
-		for _, f := range p.Files {
-			size += len(f.Data)
-		}
-		id, err := s.backend.SubmitReport(ctx, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
+		id, err := s.submitReport(ctx, d, p)
 		if err != nil {
-			api := toAPIError(err)
-			logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)
-			if outcomeUnknown(err) || api.Code == codeInvalidParams {
-				return nil, err
-			}
-			if finalReportError(api.Message) {
-				return nil, &apiError{Code: codeRefused, Message: api.Message}
-			}
-			return nil, &apiError{Code: codeFailed, Message: api.Message}
+			return nil, err
 		}
-		logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "id", id)
 		return json.Marshal(phoneReportResult{ID: id})
 	})
+}
+
+func (s *server) submitReport(ctx context.Context, d device, p phoneReportRequest) (string, error) {
+	size := 0
+	for _, f := range p.Files {
+		size += len(f.Data)
+	}
+	id, err := s.backend.SubmitReport(ctx, d, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
+	if err != nil {
+		api := toAPIError(err)
+		logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)
+		if outcomeUnknown(err) || api.Code == codeInvalidParams {
+			return "", err
+		}
+		if finalReportError(api.Message) {
+			return "", &apiError{Code: codeRefused, Message: api.Message}
+		}
+		return "", &apiError{Code: codeFailed, Message: api.Message}
+	}
+	logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "id", id)
+	return id, nil
 }

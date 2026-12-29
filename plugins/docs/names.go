@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"path"
 	"path/filepath"
 	"time"
 
@@ -21,14 +20,10 @@ func (d *docs) namesCmd(ctx context.Context, h *pluginsdk.Host, workspaceID stri
 	out := contract.Names{Items: make([]contract.Name, 0, len(res.Docs))}
 	for _, doc := range res.Docs {
 		at, _ := time.Parse(time.RFC3339, doc.Modified)
-		dir := path.Dir(doc.Rel)
-		if dir == "." {
-			dir = ""
-		}
 		out.Items = append(out.Items, contract.Name{
 			Activity: contract.ActivityID(docsID, fileLocal+doc.Path),
 			Title:    filepath.Base(doc.Path),
-			State:    dir,
+			State:    folderOf(doc.Rel),
 			At:       at.Unix(),
 			Path:     doc.Path,
 		})

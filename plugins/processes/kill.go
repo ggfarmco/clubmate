@@ -2,9 +2,20 @@ package main
 
 import (
 	"context"
-	"strings"
+	"errors"
+	"slices"
 
+	"github.com/sourcegraph/jsonrpc2"
+
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+)
+
+const killTries = 3
+
+var (
+	errCoreProcess = errors.New("a process of the Clubmate core is not killed here")
+	errOrphanScope = errors.New("invalid_params: name one session, or pass all: true")
 )
 
 type killedEvent struct {
@@ -12,61 +23,70 @@ type killedEvent struct {
 	PIDs      []int  `json:"pids"`
 }
 
-func killSelected(ctx context.Context, h *pluginsdk.Host, workspaceID string, st workspaceState) error {
-	if st.pid == 0 || st.session == coreID {
-		return nil
-	}
-	nodes, err := h.ProcessTree(ctx, workspaceID, st.session)
-	if err != nil {
-		return err
-	}
-	pids := subtree(nodes, st.pid)
-	if len(pids) == 0 {
-		return nil
-	}
-	_, err = h.KillProcesses(ctx, pluginsdk.KillRequest{PIDs: pids, WorkspaceID: workspaceID, SessionID: st.session})
-	return err
+type orphanScope struct {
+	Session string `json:"session,omitempty"`
+	All     bool   `json:"all,omitempty"`
 }
 
-func killOrphans(ctx context.Context, h *pluginsdk.Host, workspaceID, sessionID string) ([]int, error) {
-	if sessionID == coreID {
-		return nil, nil
+func (a *app) killTree(ctx context.Context, h *pluginsdk.Host, workspaceID string, target procRef) error {
+	if _, ok := target.in(a.coreNodes()); ok {
+		return errCoreProcess
 	}
-	return h.KillProcesses(ctx, pluginsdk.KillRequest{WorkspaceID: workspaceID, SessionID: sessionID, OrphansOnly: true})
-}
-
-func (a *app) loadAutoKill(ctx context.Context, h *pluginsdk.Host) {
-	keys, err := h.StorageList(ctx, autoKillPrefix)
-	if err != nil {
-		logError("list "+autoKillPrefix, err)
-		return
-	}
-	for _, key := range keys {
-		id := strings.TrimPrefix(key, autoKillPrefix)
-		if _, err := h.GetWorkspace(ctx, id); err != nil {
-			continue
+	for try := 1; ; try++ {
+		nodes, err := h.ProcessTree(ctx, workspaceID, "")
+		if err != nil {
+			return err
 		}
-		_, err := a.state(ctx, h, id)
-		logError("load "+key, err)
-	}
-}
-
-func (a *app) autoKill(ctx context.Context, h *pluginsdk.Host) {
-	a.mu.Lock()
-	var enabled []string
-	for id, st := range a.workspaces {
-		if st.auto {
-			enabled = append(enabled, id)
+		if _, ok := target.in(nodes); !ok || !target.lives() {
+			return pluginsdk.ErrGone
+		}
+		_, err = h.KillProcesses(ctx, pluginsdk.KillRequest{Processes: living(nodes, target), WorkspaceID: workspaceID})
+		if !changed(err) || try == killTries {
+			return err
 		}
 	}
-	a.mu.Unlock()
-	for _, id := range enabled {
+}
+
+// changed tells that a process ended between the list and the kill: the core then signals none of them.
+func changed(err error) bool {
+	refused, ok := errors.AsType[*jsonrpc2.Error](err)
+	return ok && refused.Code == contract.CodeNotTracked
+}
+
+func living(nodes []pluginsdk.ProcessNode, target procRef) []contract.ProcessRef {
+	var out []contract.ProcessRef
+	for _, r := range subtree(nodes, target) {
+		if n, ok := r.in(nodes); ok && r.lives() {
+			out = append(out, contract.ProcessRef{PID: r.pid, Start: n.Process.StartTime})
+		}
+	}
+	return out
+}
+
+func killOrphans(ctx context.Context, h *pluginsdk.Host, workspaceID string, scope orphanScope) ([]int, error) {
+	if (scope.Session == "") == !scope.All {
+		return nil, errOrphanScope
+	}
+	if !scope.All {
+		groups, err := listGroups(ctx, h, workspaceID)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(groups, func(g group) bool { return g.ID == scope.Session }) {
+			return nil, pluginsdk.ErrGone
+		}
+	}
+	return h.KillProcesses(ctx, pluginsdk.KillRequest{WorkspaceID: workspaceID, SessionID: scope.Session, OrphansOnly: true})
+}
+
+func (a *app) sweepAll(ctx context.Context, h *pluginsdk.Host) {
+	for _, id := range a.autoKilled() {
 		sweep(ctx, h, id)
 	}
 }
 
 func sweep(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
-	killed, err := killOrphans(ctx, h, workspaceID, "")
+	killed, err := killOrphans(ctx, h, workspaceID, orphanScope{All: true})
 	if err != nil {
 		logError("auto-kill "+workspaceID, err)
 		return
@@ -78,25 +98,22 @@ func sweep(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
 	logError("publish "+killedTopic, err)
 }
 
-func subtree(nodes []pluginsdk.ProcessNode, root int) []int {
-	children := make(map[int][]int, len(nodes))
-	found := false
-	for _, n := range nodes {
-		children[n.Process.PPID] = append(children[n.Process.PPID], n.Process.PID)
-		found = found || n.Process.PID == root
-	}
-	if !found {
+func subtree(nodes []pluginsdk.ProcessNode, root procRef) []procRef {
+	if _, ok := root.in(nodes); !ok {
 		return nil
 	}
-	pids := []int{root}
-	seen := map[int]bool{root: true}
-	for i := 0; i < len(pids); i++ {
-		for _, child := range children[pids[i]] {
+	children := make(map[int][]procRef, len(nodes))
+	for _, n := range nodes {
+		children[n.Process.PPID] = append(children[n.Process.PPID], refOf(n))
+	}
+	out, seen := []procRef{root}, map[procRef]bool{root: true}
+	for i := 0; i < len(out); i++ {
+		for _, child := range children[out[i].pid] {
 			if !seen[child] {
 				seen[child] = true
-				pids = append(pids, child)
+				out = append(out, child)
 			}
 		}
 	}
-	return pids
+	return out
 }

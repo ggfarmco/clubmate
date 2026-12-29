@@ -5,7 +5,7 @@ import ClubmateDocument
 import ClubmateKit
 
 struct WorkspaceLayout: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let section: String
     @Binding var rowWidth: CGFloat
 
@@ -44,18 +44,6 @@ struct WorkspaceLayout: View {
                     .opacity(0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                }
-                .background {
-                    if store.isOpen(CodeSection.reviewSlot) {
-                        SlotPane(store: store, slot: CodeSection.reviewSlot)
-                            .frame(width: 0, height: 0)
-                            .clipped()
-                    }
-                    if store.isOpen(AgentsSection.sheetSlot), app.settingsNavigator.sheets != store.workspaceID {
-                        SlotPane(store: store, slot: AgentsSection.sheetSlot)
-                            .frame(width: 0, height: 0)
-                            .clipped()
-                    }
                 }
                 .frame(maxHeight: .infinity)
                 .clipped()
@@ -107,12 +95,6 @@ struct WorkspaceLayout: View {
                     }
             }
         }
-        .onChange(of: reviewLayout, initial: true) { _, layout in
-            guard let layout else { return }
-            Task { [store] in
-                _ = await store.send(UIEvent(workspaceId: store.workspaceID, slot: CodeSection.reviewSlot, nodeId: "review", action: "layout", value: .string(layout)))
-            }
-        }
         .onChange(of: section) { mainFind?.hide() }
         .onChange(of: app.voiceSettings.isOn) { _, on in
             if !on { app.sessions.existing(store.workspaceID)?.voice.cancel() }
@@ -146,7 +128,7 @@ struct WorkspaceLayout: View {
 
     private var agentsFocus: AgentsFocus? {
         guard section == AgentsSection.id, let panes, let router else { return nil }
-        return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands)
+        return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands(in: store.workspaceID))
     }
 
     private func lightsAlign(inDrawer: Bool, corner: Bool, gap: CGFloat) -> LightsAlign {
@@ -167,25 +149,21 @@ struct WorkspaceLayout: View {
         app.sessions.existing(store.workspaceID)?.mainFind
     }
 
-    private var reviewLayout: String? {
-        guard rowWidth > 0, store.connected, store.hasSlot(CodeSection.reviewSlot) else { return nil }
-        return CodeSection.reviewLayout(width: Double(rowWidth))
-    }
-
     private var voice: VoiceController? {
-        guard app.voiceSettings.isOn else { return nil }
+        guard app.voiceSettings.isOn, store.isLocal else { return nil }
         return app.sessions.existing(store.workspaceID)?.voice
     }
 }
 
 private struct BottomBand: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let voice: VoiceController?
     let showSidebar: (() -> Void)?
 
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.paneFocus) private var panes
+    @Environment(\.workspaceWindow) private var windowID
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -210,9 +188,12 @@ private struct BottomBand: View {
             bell: store.sidebarSlot == nil,
             needsCount: needsShown ? needYou : 0,
             newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
-            slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false
-        ) { [app] in
-            app.retry()
+            slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false,
+            queued: app.hosts.queue(store.workspaceID), online: host?.online ?? false, problem: problem
+        ) { [app, windowID] kind in
+            app.showLinkPanel(kind, in: windowID)
+        } retry: { [app, store] in
+            app.retry(store.workspaceID)
         } showFolders: { [app, store] in
             app.showSettings(foldersOf: store.workspaceID)
         } seenFolders: { [app, store] in
@@ -250,8 +231,20 @@ private struct BottomBand: View {
         StatusLine.needsShown(sidebar: store.sidebarSlot.flatMap(store.slot)?.tree, count: needYou, passed: store.needsPassed)
     }
 
+    private var host: ClientHost? { app.hosts.host(store.workspaceID) }
+
+    /// What the bar says about the line: the loss of another computer is not a trouble of the core of this Mac.
+    private var problem: String? {
+        guard let host else { return nil }
+        if host.remote != nil { return host.connection.status.line }
+        return host.switchFailure == nil ? nil : "text not saved"
+    }
+
     private var connection: ConnectionStatus {
-        switch app.phase {
+        if let host, host.remote != nil { return !host.online ? .reconnecting(attempt: 0) : store.connected ? .connected : .connecting }
+        if let failure = app.client.switchFailure { return .failed(failure) }
+        return switch app.phase {
+        case .ready where !app.client.online: .reconnecting(attempt: 0)
         case .ready: store.connected ? .connected : .connecting
         case .connecting: .connecting
         case .reconnecting(let attempt): .reconnecting(attempt: attempt)
@@ -261,7 +254,7 @@ private struct BottomBand: View {
 }
 
 private struct DockBand: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
     let width: CGFloat
 
     @Environment(AppModel.self) private var app
@@ -302,12 +295,13 @@ private struct DockBand: View {
         let others = open.filter { $0 != store.workspaceID }
         let remote = app.remoteDevices.status
         return DockWorkspace(
-            name: app.workspace(store.workspaceID)?.name ?? "",
+            name: app.placeName(store.workspaceID) ?? "",
+            remote: !WorkspaceKey(store.workspaceID).isLocal,
             unread: others.reduce(0) { $0 + app.notifications.count($1) },
-            dot: remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
+            dot: WorkspaceKey(store.workspaceID).isLocal && remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
             open: open.filter { app.workspace($0)?.home != true }.map { id in
                 let tally = app.notifications.agents[id]
-                return DockWorkspace.Open(id: id, name: app.workspace(id)?.name ?? id, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
+                return DockWorkspace.Open(id: id, name: app.placeName(id) ?? id, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
             }
         )
     }
@@ -318,7 +312,7 @@ private struct DockBand: View {
 }
 
 private struct PageFindKeys: ViewModifier {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     @Environment(AppModel.self) private var app
     @Environment(\.focusRouter) private var router
@@ -333,7 +327,7 @@ private struct PageFindKeys: ViewModifier {
 
     private var pageFindActive: Bool {
         guard let session = app.sessions.existing(store.workspaceID), session.overlay == nil else { return false }
-        guard store.popup == nil || session.popupPoppedOut || session.popupHidden else { return false }
+        guard session.popup == nil || session.popupPoppedOut || session.popupHidden else { return false }
         return keysSlot.flatMap { store.slot($0)?.tree.hasPageDocument } == true
     }
 

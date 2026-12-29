@@ -45,7 +45,7 @@ type fakePhone struct {
 	ch     *tunnel.Channel
 }
 
-func TestTunnelCarriesHelloAndCommands(t *testing.T) {
+func TestTunnelReturnsTheUpdateMessage(t *testing.T) {
 	f, tr := newTunnelFixture(t)
 	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
 	require.NoError(t, tc.configure(t.Context(), true))
@@ -60,11 +60,10 @@ func TestTunnelCarriesHelloAndCommands(t *testing.T) {
 	bs, _ := phone.rpc(t, token, "command", map[string]any{"id": "agents.sessions", "args": map[string]string{"blob": hex.EncodeToString(big)}})
 
 	assert.Equal(t, [3]int{200, 200, 200}, [3]int{hs.Status, cs.Status, bs.Status})
-	assert.Contains(t, string(hello.Result), `"id":"cmp"`)
-	assert.JSONEq(t, `{"ran":"agents.sessions"}`, string(said.Result))
-	runs := f.backend.calls()
-	require.Len(t, runs, 2)
-	assert.Contains(t, runs[1].args, hex.EncodeToString(big))
+	require.NotNil(t, hello.Error)
+	assert.Equal(t, "Update Clubmate on this device", hello.Error.Message)
+	require.Equal(t, hello.Error, said.Error)
+	require.Empty(t, f.backend.calls())
 	assert.Equal(t, tunnelStatus{On: true, URL: tr.ts.URL, Connected: true, Channels: 1, State: tunnelConnected, Detail: "Connected through " + relayHost(tr.ts.URL)}, tc.status())
 }
 
@@ -79,7 +78,7 @@ func newTunnelFixture(t *testing.T) (*fixture, *testRelay) {
 
 func newTestTunnel(t *testing.T, f *fixture, keys keyStore) *tunnelClient {
 	t.Helper()
-	tc := newTunnelClient(context.Background(), f.srv.relay, f.kv, keys, f.srv.handler(), func() {})
+	tc := newTunnelClient(context.Background(), f.srv.relay, f.kv, keys, f.srv.relayHandler(), func() {})
 	tc.backoffFirst, tc.backoffMax = 10*time.Millisecond, 50*time.Millisecond
 	tc.allowed = true
 	tc.tickets = func(keep ...string) []tunnelrelay.Ticket {

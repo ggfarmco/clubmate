@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 import ClubmateDocument
+import ClubmateClient
 import CompanionKit
 
 private struct OpenAskDocKey: EnvironmentKey {
@@ -464,7 +465,12 @@ struct AskAnswerBar: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             if wide { row(wide: true) }
-            row(wide: false)
+            row(wide: false).fixedSize(horizontal: true, vertical: false)
+            VStack(spacing: 6) {
+                if footer.sent == nil { openLines(wide: false) }
+                row(wide: false, separate: true)
+            }
+            .padding(.vertical, 8)
         }
         .font(.subheadline.weight(.semibold))
         .padding(.leading, 18)
@@ -475,7 +481,7 @@ struct AskAnswerBar: View {
         .accessibilityIdentifier("askdoc.answer")
     }
 
-    private func row(wide: Bool) -> some View {
+    private func row(wide: Bool, separate: Bool = false) -> some View {
         HStack(spacing: 10) {
             if let sent = footer.sent {
                 sentLines(sent, wide: wide)
@@ -495,11 +501,12 @@ struct AskAnswerBar: View {
                     .accessibilityIdentifier("askdoc.answer.nextSession")
                 }
             } else {
-                openLines(wide: wide)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
+                if !separate {
+                    openLines(wide: wide).layoutPriority(1)
+                    Spacer(minLength: 4)
+                }
                 if wide, change == nil, footer.canSkip, let skip = footer.skip {
-                    Button(skip, action: self.skip)
+                    Button(skip, action: self.skip).disabled(busy)
                         .buttonStyle(.plain)
                         .font(.subheadline)
                         .accessibilityIdentifier("askdoc.answer.skip")
@@ -538,10 +545,13 @@ struct AskAnswerBar: View {
                     .accessibilityIdentifier("askdoc.answer.cancel")
                 }
                 if let button = footer.send {
-                    Button(button.label, action: send)
+                    Button(action: send) {
+                        if separate {
+                            Text(button.label).lineLimit(2).minimumScaleFactor(0.75)
+                        } else { Text(button.label) }
+                    }
                         .buttonStyle(.glassProminent)
-                        .lineLimit(1)
-                        .fixedSize()
+                        .fixedSize(horizontal: !separate, vertical: true)
                         .opacity(button.ready ? 1 : 0.45)
                         .disabled(busy)
                         .accessibilityLabel(button.a11y)
@@ -598,152 +608,42 @@ private struct TrailingIcon: LabelStyle {
     }
 }
 
-struct AskDocPageView: View {
-    let context: PluginContext
-    let store: AgentsStore
-    let session: String
-    let request: String
-    var close: ((String) async throws -> Void)?
+struct LiveAskDocument: View {
+    let node: SDUINode
+    let context: SDUIContext
     @State private var ask = DocumentAsk()
     @State private var urgent = false
-    @State private var sheetAside: AsideItem?
-    @State private var failure: String?
-    @State private var notice: String?
-    @State private var inFlight = 0
-    @State private var find = DocumentFind()
     @State private var figure: DocumentFigure?
-    @Environment(AppNavigation.self) private var navigation
-    @Environment(\.backChipShown) private var chip
+    @Environment(\.chatSeat) private var seat
+    @Environment(\.canCloseDecisionDoc) private var close
+    @Environment(\.documentReading) private var reading
+    @Environment(\.objectQueue) private var queue
+    @Environment(\.horizontalSizeClass) private var size
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
-    @Environment(\.demoMode) private var demoMode
+    @Environment(AppNavigation.self) private var navigation
 
-    private var key: AskDocKey { AskDocKey(session: session, request: request) }
-    private var page: AskDocPage? { store.askPages[key] }
-    private var destination: Destination { .askDoc(session: session, request: request) }
-    private var pad: Bool { PadLayout.on(sizeClass) }
-    private var inFlow: Bool { close != nil }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            content
-                .holdsScreen(when: page?.state.footer.map { $0.sent == nil && $0.bars.contains(.answered) } ?? false)
-            if let aside = columnAside {
-                Divider()
-                NavigationStack {
-                    SessionDetailView(context: context, store: store, sessionID: aside, role: .asideSheet)
-                }
-                .frame(width: AppNavigation.askColumnWidth)
-                .transition(.move(edge: .trailing))
-                .id(aside)
-                .accessibilityIdentifier("askdoc.asideColumn")
-            }
-        }
-        .animation(.easeInOut(duration: 0.3), value: columnAside)
-        .modifier(AskDocTitle(title: page?.title ?? "", shown: !inFlow))
-        .toolbar {
-            if pad, let reject = page?.state.reject {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { post(AskEvent.json(["op": "reject"])) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "xmark.circle")
-                            Text(reject.label)
-                                .lineLimit(1)
-                            if let key = reject.key {
-                                Text(key)
-                                    .font(.caption)
-                                    .foregroundStyle(Color.captionInk)
-                            }
-                        }
-                    }
-                    .keyboardShortcut("x", modifiers: .option)
-                    .disabled(inFlight > 0)
-                    .accessibilityLabel(reject.label)
-                    .accessibilityIdentifier("askdoc.reject")
-                }
-            }
-            if page != nil, !chip, !inFlow {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Find", systemImage: "magnifyingglass") { find.show() }
-                }
-            }
-            if let state = page?.state, chip || inFlow || state.nextAside != nil || !state.menuItems.isEmpty || state.change != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("More", systemImage: "ellipsis") {
-                        ForEach(state.firstMenuItems, id: \.op) { item in
-                            Button(item.label, systemImage: "xmark.circle") { ask.menu(item.op) }
-                        }
-                        if chip || inFlow {
-                            Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
-                        }
-                        if let aside = state.nextAside {
-                            Button(aside.label, systemImage: AsideGlyph.symbol) { show(aside: aside.session) }
-                        }
-                        ForEach(state.otherMenuItems, id: \.op) { item in
-                            Button(item.label, role: item.danger ? .destructive : nil) { ask.menu(item.op) }
-                        }
-                        if let change = state.change {
-                            Button(change.cancel, systemImage: "xmark", action: cancelChange)
-                        }
-                    }
-                    .menuOrder(.fixed)
-                    .accessibilityIdentifier("askdoc.more")
-                }
-            }
-        }
-        .background {
-            Button("Back to the Session") { navigation.pop() }
-                .keyboardShortcut("q", modifiers: .option)
-                .disabled(inFlow)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
-        .sheet(item: Binding(get: { sheetAside.flatMap { liveAside($0.id) ? $0 : nil } }, set: { sheetAside = $0 })) { item in
-            NavigationStack {
-                SessionDetailView(context: context, store: store, sessionID: item.id, role: .asideSheet)
-            }
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
-        .onChange(of: navigation.askColumnFits) { _, fits in
-            guard let spot = navigation.askAside, spot.doc == destination else { return }
-            if !fits {
-                navigation.askAside = nil
-                sheetAside = AsideItem(id: spot.aside)
-            }
-        }
-        .task(id: key) { await store.loadAskDoc(key) }
-        .onChange(of: navigation.askAside.map { $0.doc == destination && !liveAside($0.aside) }, initial: true) { _, closed in
-            if closed == true { navigation.askAside = nil }
-        }
-        .onChange(of: sheetAside.map { liveAside($0.id) }) { _, live in
-            if live == false { sheetAside = nil }
-        }
-        .onChange(of: navigation.askAsideRequest, initial: true) { _, spot in
-            guard let spot, spot.doc == destination else { return }
-            navigation.askAsideRequest = nil
-            show(aside: spot.aside)
-        }
-        .onChange(of: store.transcripts[session]?.cursor) {
-            Task { await store.loadAskDoc(key) }
-        }
-        .onChange(of: store.transcripts[session]?.askNotice, initial: true) { _, next in
-            guard let next, store.askOnce.take("notice/" + next.id) else { return }
-            notice = next.text
-        }
-        .onChange(of: page?.state.footer?.left) { _, left in
-            if left == nil { urgent = false }
-        }
+    private var pad: Bool { PadLayout.on(size) }
+    private var online: Bool { seat?.screens.computer.line != nil }
+    private var state: AskDocState? {
+        guard let raw = node.string("ask") else { return nil }
+        return try? JSONDecoder().decode(AskDocState.self, from: Data(raw.utf8))
     }
 
-    private var columnAside: String? {
-        guard navigation.askColumn, let spot = navigation.askAside, spot.doc == destination, liveAside(spot.aside) else { return nil }
-        return spot.aside
+    private var drafts: [String] {
+        guard state?.readOnly == false else { return [] }
+        return (node.props["draftEdits"]?.objectValue ?? [:]).sorted { $0.key < $1.key }.compactMap { $0.value.stringValue }
     }
 
-    private func liveAside(_ id: String) -> Bool {
-        store.asideOpen(id)
+    private var preview: String? {
+        guard let id = node.id, let raw = node.string("ask"),
+              var body = (try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)))?.objectValue else { return nil }
+        let queued = queue.filter { $0.act.node == id }.compactMap { $0.act.value?.stringValue }
+        body["queuedEdits"] = .array(queued.compactMap { DocumentEdit(id, $0)?.event })
+        body["localEdits"] = .array(drafts.compactMap { DocumentEdit(id, $0)?.event })
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(body)).map { String(decoding: $0, as: UTF8.self) }
     }
 
     private var theme: DocumentTheme {
@@ -753,176 +653,99 @@ struct AskDocPageView: View {
             theme.inset = PadLayout.margin
             theme.column = PadLayout.measure
         }
-        theme.bottom = AskDocPageView.barRoom
+        theme.bottom = 120
         theme.nativeChrome = true
         return theme
     }
 
-    static let barRoom = 120.0
-
-    @ViewBuilder
-    private var content: some View {
-        if let page {
-            ZStack(alignment: .bottom) {
-                DocumentWebView(content: DocumentContent(path: page.path, html: page.html, rev: 1, kind: .ask, remote: !demoMode, ask: page.stateJSON), theme: theme, size: .fill, find: find, onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, onLink: follow)
-                    .ignoresSafeArea(.container, edges: [.top, .bottom])
-                    .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
+    var body: some View {
+        let content = DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "",
+                                      rev: Int(node.props["rev"]?.numberValue ?? 1), anchor: node.string("anchor"),
+                                      kind: .ask, remote: true, ask: preview)
+        DocumentWebView(content: content, theme: theme, size: .fill, find: seat?.find,
+                        onScroll: reading.map { value in { value.scroll($0) } },
+                        onTextTap: reading.map { value in { value.tap() } }, hardTopEdge: reading?.active == true,
+                        onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
+            .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
+            .toolbar {
+                let items = state?.menuItems ?? []
+                if !items.isEmpty || node.askPerson != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            if node.askPerson != nil { AskPersonButton(node: node, context: context) }
+                            ForEach(items, id: \.op) { item in
+                                Button(item.label, role: item.danger ? .destructive : nil) { ask.menu(item.op) }
+                            }
+                            .disabled(!online)
+                        } label: { Label("Document", systemImage: "ellipsis") }
+                        .disabled(!online && node.askPerson == nil)
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    if let notice {
-                        Text(notice)
-                            .font(.footnote.weight(.semibold))
-                            .lineLimit(2)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .glassEffect(.regular, in: .capsule)
-                            .accessibilityIdentifier("askdoc.notice")
-                            .task(id: notice) {
-                                try? await Task.sleep(for: .seconds(4))
-                                self.notice = nil
-                            }
-                    }
-                    if let failure {
-                        Label(failure, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(Color.dangerInk)
-                            .lineLimit(2)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .glassEffect(.regular, in: .capsule)
-                            .task(id: failure) {
-                                try? await Task.sleep(for: .seconds(4))
-                                self.failure = nil
-                            }
-                    }
-                    if !navigation.typing, let footer = page.state.footer {
-                        AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: inFlight > 0, next: next, send: send, skip: { post(AskEvent.json(["op": "skipRest"])) }, nextSession: openNext, back: { if !inFlow { navigation.pop() } }, change: page.state.change, cancel: cancelChange)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    QueueRows(entries: queue)
+                    if !online { Text("Connect to send answers.").font(.footnote) }
+                    if !navigation.typing, let draft = drafts.first {
+                        let fields = AskEvent.fields(draft)
+                        HStack {
+                            Text(fields["text"] ?? "").lineLimit(2)
+                            Spacer()
+                            Button("Send") { handle(draft) }
+                                .disabled((!online && ["other", "text"].contains(fields["op"])) || seat?.drawn?.acting != nil)
+                        }
+                    } else if !navigation.typing, let state, let footer = state.footer {
+                        AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: !online || seat?.drawn?.acting != nil,
+                                     next: { if let target = footer.next?.target { ask.focus(target) } },
+                                     send: {
+                            if footer.send?.ready == true { post("send") }
+                            else if let target = footer.next?.target { urgent = true; ask.focus(target, urgent: true) }
+                        }, skip: { post("skipRest") }, nextSession: {
+                            if let id = footer.sent?.next?.session { navigation.openSession(id) }
+                        }, back: { if close == nil { navigation.pop() } }, change: state.change, cancel: { post("cancelChange") })
                     }
                 }
                 .frame(maxWidth: pad ? PadLayout.measure : .infinity)
                 .padding(.horizontal, pad ? PadLayout.margin : 12)
-                .padding(.bottom, 8)
-                .animation(.snappy, value: navigation.typing)
             }
-        } else if let error = store.askErrors[key] {
-            ContentUnavailableView("Can't Open the Doc", systemImage: "doc.questionmark", description: Text(error))
-        } else {
-            ProgressView()
-        }
     }
 
-    private func next() {
-        guard let target = page?.state.footer?.next?.target else { return }
-        ask.focus(target)
-    }
-
-    private func send() {
-        guard let footer = page?.state.footer, let button = footer.send else { return }
-        if button.ready {
-            post(AskEvent.json(["op": "send"]))
-            return
-        }
-        urgent = true
-        if let target = footer.next?.target { ask.focus(target, urgent: true) }
-    }
-
-    private func cancelChange() {
-        post(AskEvent.json(["op": "cancelChange"]))
-    }
-
-    private func openNext() {
-        guard !inFlow, let id = page?.state.footer?.sent?.next?.session else { return }
-        navigation.openSession(id)
-    }
+    private func post(_ op: String) { handle(AskEvent.json(["op": op])) }
 
     private func handle(_ json: String) {
         let fields = AskEvent.fields(json)
-        switch fields["op"] {
-        case "copy":
-            UIPasteboard.general.string = fields["text"] ?? ""
-        case "openFile":
-            break
-        case "back":
-            if !inFlow { navigation.pop() }
-        case "next":
-            openNext()
-        case "asideOpen":
-            if let id = fields["session"] { show(aside: id) }
-        case "aside":
-            guard let anchor = AskEvent.asideAnchor(request: request, event: json) else { return }
-            Task {
-                do {
-                    show(aside: try await store.askAside(session, anchor: anchor))
-                } catch {
-                    failure = (error as? RemoteError)?.message ?? error.localizedDescription
-                }
-            }
-        default:
-            post(json)
+        let op = fields["op"] ?? ""
+        if op == "copy" { UIPasteboard.general.string = fields["text"]; return }
+        if op == "back" { if close == nil { navigation.pop() }; return }
+        if op == "asideOpen", let id = fields["session"] { navigation.openSession(id); return }
+        let action: String
+        switch op {
+        case "comment": action = "submit"
+        case "note", "docNote": action = "tap"
+        default: action = "change"
         }
-    }
-
-    private func post(_ json: String) {
-        inFlight += 1
+        if let id = node.id, let edit = DocumentEdit(id, json) {
+            context.draft?(edit.key, .string(json))
+            if action == "change" && !online { return }
+        }
         ask.post(json) {
-            defer { inFlight -= 1 }
-            do {
-                if let close, DecisionAskDoc.closes(AskEvent.op(json)) {
-                    try await close(json)
-                } else {
-                    try await store.askEvent(key, json)
-                    leaveAfter(AskEvent.op(json))
-                }
-                return true
-            } catch is CancellationError {
-                return false
-            } catch {
-                failure = (error as? RemoteError)?.message ?? error.localizedDescription
-                await store.loadAskDoc(key)
+            guard let seat, let id = node.id else { return false }
+            if action == "change" && !online {
+                seat.problem = "Connect to send answers."
                 return false
             }
-        }
-    }
-
-    private func leaveAfter(_ op: String?) {
-        let held = store.askPages[key]?.state.held == true || store.transcripts[session]?.askDock?.request == request
-        guard !inFlow, op == "reject" || op == "cancelChange" || op == "send" && held, navigation.path.last?.destination == destination else { return }
-        if op == "reject" { store.askFocus = session }
-        navigation.pop()
-    }
-
-    private func show(aside id: String) {
-        if navigation.askColumnFits, !inFlow {
-            navigation.askAside = AskAsideSpot(doc: destination, aside: id)
-        } else {
-            sheetAside = AsideItem(id: id)
+            if DecisionAskDoc.closes(op), close?() == false { return false }
+            seat.send(id, action, .string(json))
+            return true
         }
     }
 
     private func follow(_ link: DocumentLink) {
         switch link {
-        case .doc(let target, let fragment):
-            navigation.openLink(target, anchor: fragment, from: Origin(tab: .agents, title: page?.title ?? ""))
-        case .external(let url):
-            openURL(url)
-        case .file, .anchor, .ignore:
-            break
-        }
-    }
-}
-
-private struct AskDocTitle: ViewModifier {
-    let title: String
-    let shown: Bool
-
-    func body(content: Content) -> some View {
-        if shown {
-            content
-                .navigationTitle(title)
-                .toolbarTitleDisplayMode(.inline)
-                .toolbar(removing: .title)
-        } else {
-            content
+        case .doc(let path, let anchor):
+            context.run { await $0.fire(node, .named("openDoc", .string(anchor.map { "\(path)#\($0)" } ?? path))) }
+        case .external(let url): openURL(url)
+        case .file, .anchor, .ignore: break
         }
     }
 }

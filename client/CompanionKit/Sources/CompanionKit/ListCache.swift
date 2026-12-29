@@ -33,7 +33,7 @@ public struct ListCache: Sendable {
     }
 
     public func load<T: Decodable>(_ key: Key, as type: T.Type) -> T? {
-        guard let file = file(key) else { return nil }
+        guard let file = file(key), !refused(key) else { return nil }
         return Self.queue(file).sync {
             guard let data = try? Data(contentsOf: file) else { return nil }
             return try? JSONDecoder.clubmate.decode(T.self, from: data)
@@ -41,7 +41,7 @@ public struct ListCache: Sendable {
     }
 
     public func loadOffMain<T: Decodable, R: Sendable>(_ key: Key, as type: T.Type, _ prepare: @escaping @Sendable (T) -> R?) -> CacheLoad<R>? {
-        guard let file = file(key) else { return nil }
+        guard let file = file(key), !refused(key) else { return nil }
         return CacheLoad {
             guard let data = Self.queue(file).sync(execute: { try? Data(contentsOf: file) }), let value = try? JSONDecoder.clubmate.decode(T.self, from: data) else { return nil }
             return prepare(value)
@@ -67,14 +67,19 @@ public struct ListCache: Sendable {
         Self.queue(file).async { try? FileManager.default.removeItem(at: file) }
     }
 
-    public func forget(computer: String) {
-        forgotten.computers.withLock { _ = $0.insert(computer) }
+    public func forget(computer: String) throws {
+        close(computer: computer)
         guard let dir else { return }
         let folder = dir.appending(path: Self.hash(computer), directoryHint: .isDirectory)
         for queue in Self.queues {
             queue.sync {}
         }
-        try? FileManager.default.removeItem(at: folder)
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+    }
+
+    /// Until `allow`, nothing of the computer is read or kept.
+    public func close(computer: String) {
+        forgotten.computers.withLock { _ = $0.insert(computer) }
     }
 
     public func allow(computer: String) {
@@ -102,7 +107,7 @@ public struct ListCache: Sendable {
 
     public static func ageLine(syncedAt: Date?, error: String?, empty: Bool, now: Date) -> String? {
         guard error != nil, !empty, let syncedAt, now.timeIntervalSince(syncedAt) > staleAfter else { return nil }
-        return "as of " + ComputerConnection.clock(syncedAt)
+        return "as of " + LinkStatus.clock(syncedAt)
     }
 
     private func file(_ key: Key) -> URL? {

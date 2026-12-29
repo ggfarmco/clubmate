@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/agentsapi"
@@ -89,6 +92,8 @@ type coreSection struct {
 	Error          string    `json:"error,omitempty"`
 	Suspended      bool      `json:"suspended,omitempty"`
 	Notify         string    `json:"notify,omitempty"`
+	// StartedByPerson is empty for the owner. StartedBy is the session that started this one.
+	StartedByPerson string `json:"startedByPerson,omitempty"`
 }
 
 type originSection struct {
@@ -96,6 +101,7 @@ type originSection struct {
 	Card        *agentsapi.Card `json:"card,omitempty"`
 	CronJob     string          `json:"cronJob,omitempty"`
 	Trigger     string          `json:"trigger,omitempty"`
+	BacklogTask int             `json:"backlogTask,omitempty"`
 	Job         *jobMark        `json:"job,omitempty"`
 	StartedBy   string          `json:"startedBy,omitempty"`
 	Review      bool            `json:"review,omitempty"`
@@ -105,6 +111,9 @@ type originSection struct {
 }
 
 type startSection struct {
+	ClientStart *startIdentity   `json:"clientStart,omitempty"`
+	Making      *worktreeNewArgs `json:"making,omitempty"`
+
 	DisallowedTools []string       `json:"disallowedTools,omitempty"`
 	SystemPrompt    string         `json:"systemPrompt,omitempty"`
 	StartMode       string         `json:"startMode,omitempty"`
@@ -131,7 +140,13 @@ type turnQueueSection struct {
 	QueueSpilled bool              `json:"queueSpilled,omitempty"`
 	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait        `json:"limitWait,omitempty"`
-	Elsewhere    bool              `json:"elsewhere,omitempty"`
+	unsaved      bool
+
+	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
+	Applied       []pluginsdk.Applied `json:"applied,omitempty"`
+	Returned      []sdui.Returned     `json:"returned,omitempty"`
+	ComposerDraft *composerDraft      `json:"composerDraft,omitempty"`
+	DraftRev      int64               `json:"draftRev,omitempty"`
 }
 
 type landingSection struct {
@@ -179,6 +194,7 @@ type askingSection struct {
 	PluginAsks    []pluginAsk `json:"pluginAsks,omitempty"`
 	AskDeclined   []string    `json:"askDeclined,omitempty"`
 	LastEnd       *turnMark   `json:"lastEnd,omitempty"`
+	PeopleTold    string      `json:"peopleTold,omitempty"`
 }
 
 type askDocsSection struct {
@@ -188,17 +204,14 @@ type askDocsSection struct {
 	AskHoldUntil time.Time  `json:"askHoldUntil,omitzero"`
 	AskPress     *askPress  `json:"askPress,omitempty"`
 	GatedDocs    []gatedDoc `json:"gatedDocs,omitempty"`
-	OpenOnSelect []gatedDoc `json:"openOnSelect,omitempty"`
-	DocsLater    *docsLater `json:"docsLater,omitempty"`
+	UnreadDocs   []gatedDoc `json:"unreadDocs,omitempty"`
 	DocIndex     *docIndex  `json:"docIndex,omitempty"`
 }
 
 type sideTalksSection struct {
-	Aside         *asideInfo   `json:"asideInfo,omitempty"`
-	Discuss       *discussInfo `json:"discuss,omitempty"`
-	talk          *agentsapi.CardDiscussion
-	ComposerDraft *composerDraft `json:"composerDraft,omitempty"`
-	DraftRev      int64          `json:"draftRev,omitempty"`
+	Aside   *asideInfo   `json:"asideInfo,omitempty"`
+	Discuss *discussInfo `json:"discuss,omitempty"`
+	talk    *agentsapi.CardDiscussion
 }
 
 type taskLinksSection struct {
@@ -230,12 +243,15 @@ type slotsSection struct {
 }
 
 type transcriptSection struct {
-	HasResult  bool        `json:"hasResult,omitempty"`
-	ResultFold *resultFold `json:"resultFold,omitempty"`
+	HasResult bool `json:"hasResult,omitempty"`
 }
 
 type sessionInfo struct {
 	*record
+	Unsure          *struct{}                 `json:"unsure,omitempty"`
+	Applied         *struct{}                 `json:"applied,omitempty"`
+	Returned        *struct{}                 `json:"returned,omitempty"`
+	ComposerDraft   *composerDraft            `json:"composerDraft,omitempty"`
 	LastEnd         *turnMark                 `json:"lastEnd,omitempty"`
 	AgentLabel      string                    `json:"agentLabel,omitempty"`
 	AgentWords      string                    `json:"agentWords,omitempty"`
@@ -252,6 +268,7 @@ type sessionInfo struct {
 	CardRequests    []string                  `json:"cardRequests,omitempty"`
 	PendingSummary  *pendingSummary           `json:"pendingSummary,omitempty"`
 	AskWait         *agentsapi.AskWait        `json:"askWait,omitempty"`
+	AskedPeople     []agentsapi.PersonAsk     `json:"askedPeople,omitempty"`
 	TurnStartedAt   *time.Time                `json:"turnStartedAt,omitempty"`
 	NotifyEffective string                    `json:"notifyEffective"`
 	NeedsYou        bool                      `json:"needsYou"`
@@ -378,6 +395,25 @@ type sessionStore interface {
 	StorageDelete(ctx context.Context, key string) error
 }
 
+// Unread reports belong to the session. A previous client also kept the
+// order in which it wanted to open them. Only import the unread reports.
+type savedRecord struct {
+	record
+	Open  []gatedDoc `json:"openOnSelect"`
+	Later struct {
+		Docs []gatedDoc `json:"docs"`
+	} `json:"docsLater"`
+}
+
+func (r savedRecord) current() record {
+	for _, d := range append(r.Open, r.Later.Docs...) {
+		if !slices.ContainsFunc(r.UnreadDocs, func(other gatedDoc) bool { return sameDoc(d, other) }) {
+			r.UnreadDocs = append(r.UnreadDocs, d)
+		}
+	}
+	return r.record
+}
+
 func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	keys, err := kv.StorageList(ctx, sessionKey)
 	if err != nil {
@@ -387,10 +423,11 @@ func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	latest := map[string]record{}
 	legacy := map[string]string{}
 	for _, k := range keys {
-		var rec record
-		if found, err := kv.StorageGet(ctx, k, &rec); err != nil || !found || !agentsapi.Valid(rec.ID) {
+		var stored savedRecord
+		if found, err := kv.StorageGet(ctx, k, &stored); err != nil || !found || !agentsapi.Valid(stored.ID) {
 			continue
 		}
+		rec := stored.current()
 		if !strings.Contains(strings.TrimPrefix(k, sessionKey), "/") {
 			legacy[rec.ID] = k
 		}
@@ -434,7 +471,16 @@ func (r record) forWire() record {
 	r.DocIndex, r.NeighboursTold, r.QueueTold, r.LandOverlap = nil, nil, nil, nil
 	r.Prompts, r.PromptArms, r.Routed = nil, nil, false
 	r.PermAskedAt, r.Discuss, r.talk = nil, nil, r.cardTalk()
+	return r.hideStart()
+}
+
+func (r record) hideStart() record {
+	r.BacklogTask, r.Making, r.ClientStart = 0, nil, nil
 	return r
+}
+
+func (r record) startOf(workspace string, task int) bool {
+	return task > 0 && r.Workspace == workspace && r.BacklogTask == task
 }
 
 func (r record) closed() bool {

@@ -154,11 +154,23 @@ struct SettingsWideSummaryKey: PreferenceKey {
     }
 }
 
+struct SettingsFoldAction {
+    let label: String
+    /// Nil: the action opens the fold.
+    var run: (() -> Void)?
+}
+
 struct SettingsFold<Content: View>: View {
     let page: SettingsPage
     let title: String
     let summary: String
     var forced = false
+    /// The name under which the fold keeps its state, when the title is a value.
+    var name: String?
+    /// The summary comes straight after the title.
+    var leads = false
+    var openSummary: String?
+    var action: ((_ open: Bool) -> SettingsFoldAction?)?
     @ViewBuilder let content: Content
 
     @State private var hovering = false
@@ -166,13 +178,18 @@ struct SettingsFold<Content: View>: View {
     @Environment(\.settingsSummaryBelow) private var below
     @Environment(\.theme) private var theme
 
-    private var key: String { SettingsNavigator.fold(page, title) }
+    private var key: String { SettingsNavigator.fold(page, name ?? title) }
     private var open: Bool { forced || navigator.open.contains(key) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .settingsControl("fold", radius: theme.radius.m, run: toggle)
+            HStack(spacing: 0) {
+                header.settingsControl("fold", radius: theme.radius.m, run: toggle)
+                if let action = action?(open) {
+                    SettingsButton(label: action.label, kind: .ghost, last: true, action: action.run ?? toggle)
+                        .padding(.trailing, SettingsMetrics.inset)
+                }
+            }
                 .environment(\.settingsRow, "fold/\(key)")
                 .transformPreference(SettingsPageRowsKey.self) { $0.rows.insert("fold/\(key)", at: 0) }
                 .id("fold/\(key)")
@@ -194,8 +211,10 @@ struct SettingsFold<Content: View>: View {
                         .font(open ? theme.strong : theme.ui)
                         .foregroundStyle(theme.foreground)
                         .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if !open, !below { summaryText }
+                    if !leads { Spacer(minLength: 0) }
+                    if !open, !below { summaryText(summary) }
+                    if open, let openSummary { summaryText(openSummary) }
+                    if leads { Spacer(minLength: 0) }
                 }
                 .overlay(alignment: .leading) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
@@ -204,7 +223,7 @@ struct SettingsFold<Content: View>: View {
                         .frame(width: SettingsMetrics.inset)
                         .offset(x: -SettingsMetrics.inset - theme.spacing.s)
                 }
-                if !open, below { summaryText }
+                if !open, below { summaryText(summary) }
             }
             .padding(.horizontal, SettingsMetrics.inset)
             .padding(.vertical, below && !open ? theme.spacing.m : 0)
@@ -219,7 +238,7 @@ struct SettingsFold<Content: View>: View {
         .testNode("settings.fold.\(key)", role: "button", label: open ? "\(title) · open" : "\(title) · \(summary)")
     }
 
-    private var summaryText: some View {
+    private func summaryText(_ summary: String) -> some View {
         Text(summary)
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
@@ -721,6 +740,7 @@ struct SettingsTextField: View {
     var prompt = ""
     var secure = false
     var width: CGFloat = 240
+    var takesFocus = false
     var submit: () -> Void = {}
     var left: () -> Void = {}
 
@@ -748,6 +768,7 @@ struct SettingsTextField: View {
                     left()
                 }
             }
+            .onAppear { if takesFocus { focused = true } }
             .onDisappear { if focused { navigator.fieldFocused = false } }
             .settingsControl(title) { focused = true }
             .testNode("settings.field.\(title)", role: "field", label: secure ? "\(text.count) characters" : text)

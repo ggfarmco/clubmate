@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +34,8 @@ type waitingRow struct {
 	NeedSession    string                     `json:"needSession,omitempty"`
 	NeedDeadline   *waitingDeadline           `json:"needDeadline,omitempty"`
 	Talk           *agentsapi.NeedTalk        `json:"talk,omitempty"`
+	// Place is the page of a question to a person.
+	Place *contract.Place `json:"place,omitempty"`
 }
 
 type waitingDeadline struct {
@@ -47,6 +48,7 @@ type liveWaits struct {
 	asks            bool
 	summary, askDoc *pendingSummary
 	askWait         *agentsapi.AskWait
+	askedPeople     []agentsapi.PersonAsk
 }
 
 func (s *session) liveWaits(rec record) liveWaits {
@@ -76,7 +78,7 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 			info.PendingSummary = live.askDoc
 		}
 	}
-	info.AskWait = live.askWait
+	info.AskWait, info.AskedPeople = live.askWait, live.askedPeople
 	if w := info.AskWait; w != nil && w.State == agentsapi.AskWaitNone && info.PendingSummary == nil {
 		info.PendingSummary = &pendingSummary{Kind: pendingAskDoc, Text: askNoDocWord, Lead: askSummaryLead, Subject: askNoDocWord, At: w.Since, OnMac: true}
 	}
@@ -123,9 +125,7 @@ func waitingRows(infos []sessionInfo, live func(record) liveWaits, branch func(r
 		}
 		out = append(out, waitingRowOf(info))
 	}
-	slices.SortStableFunc(out, func(x, y waitingRow) int {
-		return cmp.Or(x.NeedsYouSince.Compare(*y.NeedsYouSince), cmp.Compare(x.ID, y.ID))
-	})
+	sortWaiting(out)
 	names := make([]string, len(out))
 	for i, row := range out {
 		names[i] = row.Title
@@ -166,9 +166,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 	case kindCard:
 		e := info.entry
 		row.NeedTitleFirst, row.Talk = agentsapi.NeedTitleFirst(e.Kind), e.Talk
-		if e.Page != "" {
-			row.Target = &contract.NotificationOpen{Section: info.Home, Page: e.Page}
-		}
+		row.Target = needTarget(info.Home, *e)
 		if e.Deadline != nil {
 			row.NeedDeadline = &waitingDeadline{At: *e.Deadline, By: e.DeadlineBy}
 		}

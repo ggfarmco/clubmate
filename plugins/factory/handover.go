@@ -42,7 +42,7 @@ func handoverPosts(b Board, entries []Entry, run string) []Entry {
 			}
 		case e.Kind == entryMark && e.Run != "" && e.Run == run && strings.HasPrefix(e.Text, markRefused):
 			refused = i
-		case e.Kind == entryVerdict && e.Step == final.ID && isUserAddress(e.By) && strings.TrimSpace(e.Why) != "":
+		case e.Kind == entryVerdict && e.Step == final.ID && isHuman(e.By) && strings.TrimSpace(e.Why) != "":
 			verdict = i
 		}
 	}
@@ -124,7 +124,7 @@ func handoverFrom(b Board, e Entry) string {
 	switch {
 	case e.Kind == entryVerdict:
 		who = handoverApproved
-	case isUserAddress(e.By):
+	case isHuman(e.By):
 		who = handoverByUser
 	}
 	return stepName(b, e.Step) + " (" + e.Step + ") · " + who + " · " + e.At.UTC().Format("Jan 2 15:04")

@@ -40,6 +40,7 @@ const (
 
 var (
 	errSecretsOnly = errors.New("only the secrets plugin may run this command")
+	errSecretOwner = errAskOwner
 	errSecretArgs  = errors.New("session, request, title and text are required")
 
 	secretAnswers = map[string]string{secretOnce: secretsapi.AnswerOnce, secretSession: secretsapi.AnswerSession, secretDeny: secretsapi.AnswerDeny}
@@ -102,7 +103,7 @@ func (sk *secretAsks) secretWithdrawCommand(_ context.Context, cmd pluginsdk.Com
 	if err := secretsCaller(cmd); err != nil {
 		return nil, err
 	}
-	if s := sk.core.session(args.Session); s != nil {
+	if s := sk.core.session(args.Session); s != nil && s.snapshot().Workspace == cmd.WorkspaceID {
 		s.cancelRequest(args.Request)
 	}
 	return nil, nil
@@ -227,7 +228,7 @@ func (sk *secretAsks) finishSecret(s *session, id string, perm *pendingPermissio
 	if sk.host == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(sk.host.Own("publish the answer to a secret question"), callTimeout)
 	defer cancel()
 	_, err := sk.host.Publish(ctx, secretsapi.TopicAnswer, answer)
 	logError("publish "+secretsapi.TopicAnswer, err)

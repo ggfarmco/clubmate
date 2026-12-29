@@ -128,22 +128,25 @@ func countedAs(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + plural(n, one, many)
 }
 
-func (s *session) toolGroupsLocked() map[*entry]string {
-	tools := map[string]bool{}
-	for _, en := range s.entries {
-		if en.Kind == entryTool && !en.Hidden {
-			tools[en.ID] = true
+// toolGroupsLocked names the group of each entry, by its index.
+func (s *session) toolGroupsLocked() []string {
+	var tools, under map[string]bool
+	if slices.ContainsFunc(s.entries, func(en *entry) bool { return en.Kind == entryUser && en.Gate != nil }) {
+		tools, under = map[string]bool{}, map[string]bool{}
+		for _, en := range s.entries {
+			if en.Kind == entryTool && !en.Hidden {
+				tools[en.ID] = true
+			}
+		}
+		for _, en := range s.entries {
+			if en.Kind == entryUser && en.Gate != nil && tools[en.Gate.Call] {
+				under[en.Gate.Call] = true
+			}
 		}
 	}
-	under := map[string]bool{}
-	for _, en := range s.entries {
-		if en.Kind == entryUser && en.Gate != nil && tools[en.Gate.Call] {
-			under[en.Gate.Call] = true
-		}
-	}
-	out := map[*entry]string{}
+	out := make([]string, len(s.entries))
 	var g toolGrouper
-	for _, en := range s.entries {
+	for i, en := range s.entries {
 		switch {
 		case en.Kind == entryTool && en.Hidden:
 		case en.Kind == entryTool && blockShown(en):
@@ -153,7 +156,7 @@ func (s *session) toolGroupsLocked() map[*entry]string {
 			if en.sub != nil {
 				kind = subagentKind
 			}
-			out[en] = g.add(en.ID, kind, false)
+			out[i] = g.add(en.ID, kind, false)
 			if under[en.ID] || en.sub != nil && len(heldInside(en.sub)) > 0 {
 				g.split()
 			}
@@ -205,8 +208,8 @@ func (s *session) stampGroupsLocked() {
 		}
 	}
 	var since, chain int64
-	for _, en := range s.entries {
-		en.group = groups[en]
+	for i, en := range s.entries {
+		en.group = groups[i]
 		if en.group == "" {
 			since = max(since, en.seq)
 			continue

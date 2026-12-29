@@ -12,7 +12,7 @@ public struct VoiceTarget: Equatable, Sendable {
         self.pointer = pointer
     }
 
-    public static func phone(computer: String, workspace: String, plugin: String?, detail: String?) -> VoiceTarget {
+    public static func phone(computer: String, workspace: String, plugin: String?, detail: String?, page: ScreenPlace? = nil) -> VoiceTarget {
         let section: String
         var selection: VoicePointer.Selection?
         switch plugin ?? AgentsPluginInfo.id {
@@ -27,7 +27,7 @@ public struct VoiceTarget: Equatable, Sendable {
         case let other:
             section = other
         }
-        return VoiceTarget(computer: computer, workspace: workspace, pointer: VoicePointer(device: "phone", section: section, selection: selection))
+        return VoiceTarget(computer: computer, workspace: workspace, pointer: VoicePointer(device: "phone", section: section, page: page.flatMap { ScreenRoute.isOwn($0.route) ? nil : .init(route: $0.route, params: $0.params) }, selection: selection))
     }
 }
 
@@ -128,6 +128,11 @@ public final class VoiceSession: VoiceStatus {
 
     public var acceptsConfirm: Bool {
         state?.phase == .confirm && failure == nil && !confirming
+    }
+
+    /// Something is said, or its text is on the way: the line has to stay.
+    public var isWorking: Bool {
+        visible && failure == nil && state?.phase != .confirm && state?.phase.finished != true
     }
 
     public var status: String {
@@ -291,6 +296,10 @@ public final class VoiceSession: VoiceStatus {
     }
 
     public func handle(_ signal: ConnectionSignal, from computer: String) {
+        // The change could come while there was no line.
+        if case .online = signal, computer == target?.computer, let id = utterance, !failed, !active, state?.phase.finished == false {
+            Task { await refresh(id) }
+        }
         guard case .event(let event) = signal, event.topic == Self.changedTopic, computer == target?.computer,
               let id = utterance, !failed, event.payload["utterance"]?.stringValue == id,
               Int(event.payload["rev"]?.numberValue ?? 0) > state?.rev ?? -1 else { return }

@@ -48,7 +48,7 @@ func (o dayCouncil) Free(ref councils.Ref, c councils.Council, s seat) councils.
 	if !ok {
 		return councils.Room{Hold: councils.Hold{Missing: true, Why: whyDayGone}}
 	}
-	b, ok := a.dayBoard(noWait(context.Background()), ws, d.Cards)
+	b, ok := a.dayBoard(ownContext("the day council looks for a free agent"), ws, d.Cards)
 	if !ok {
 		return councils.Room{}
 	}
@@ -111,9 +111,6 @@ func (o dayCouncil) start(ctx context.Context, ref councils.Ref, s seat) error {
 	}
 	if !s.Reuse {
 		return a.startDaySession(ctx, ws, d, b, s.Work, prompt)
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
 	}
 	if err := a.exec.Reopen(ctx, s.Run); err != nil {
 		return fmt.Errorf("reopen its session: %w", err)

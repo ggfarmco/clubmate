@@ -5,6 +5,7 @@ import CompanionKit
 struct RequestBannerHost: View {
     @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
+    @Environment(\.documentReading) private var reading
 
     var body: some View {
         let banner = current.flatMap { RequestBanner(model.needsYou(), current: $0) }
@@ -17,6 +18,9 @@ struct RequestBannerHost: View {
             }
         }
         .animation(.snappy, value: banner)
+        .onChange(of: banner?.item.key) { _, key in
+            if key != nil { reading?.show() }
+        }
     }
 
     private var current: String? {

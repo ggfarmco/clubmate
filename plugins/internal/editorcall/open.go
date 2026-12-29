@@ -43,11 +43,14 @@ func Plain(err error) error {
 	return err
 }
 
-func From(call interface{ ByUser(vias ...string) bool }) string {
+func From(call interface {
+	IsOwner(plugins ...string) bool
+	IsOwnerHere(plugins ...string) bool
+}) string {
 	switch {
-	case call.ByUser():
+	case call.IsOwnerHere():
 		return editorapi.FromMac
-	case call.ByUser(pluginsdk.ViaRemote):
+	case call.IsOwner():
 		return editorapi.FromPhone
 	}
 	return ""

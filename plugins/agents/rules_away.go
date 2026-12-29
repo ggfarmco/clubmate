@@ -170,7 +170,7 @@ func (p awayPage) acts(node string) (awayMove, error) {
 		return awayMove{}, fmt.Errorf("%w: %s", errUnknownAction, node)
 	}
 	it, ok := p.item(row)
-	if !ok {
+	if !ok || it.Rev != rev || !slices.ContainsFunc(it.Acts, func(a agentsapi.NewsAct) bool { return a.ID == act }) {
 		return awayMove{}, errAwayGone
 	}
 	return awayMove{act: &agentsapi.AwayAct{Card: it.Open.Ref, Act: act, Rev: rev}}, nil

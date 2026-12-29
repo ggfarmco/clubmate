@@ -17,6 +17,7 @@ type Node struct {
 	On       map[string]Action `json:"on,omitempty"`
 	Bind     map[string]Expr   `json:"bind,omitempty"`
 	ShowIf   Expr              `json:"showIf,omitempty"`
+	Right    string            `json:"right,omitempty"`
 }
 
 type When struct {
@@ -128,7 +129,21 @@ type MenuEntry struct {
 	Plain        bool        `json:"plain,omitempty"`
 	Children     []MenuEntry `json:"children,omitempty"`
 	Now          string      `json:"now,omitempty"`
+	Offline      string      `json:"offline,omitempty"`
+	Swipe        *Swipe      `json:"swipe,omitempty"`
+	When         *When       `json:"when,omitempty"`
 }
+
+type Swipe struct {
+	Edge string `json:"edge"`
+	Icon string `json:"icon,omitempty"`
+	Tone string `json:"tone,omitempty"`
+}
+
+const (
+	SwipeLeading  = "leading"
+	SwipeTrailing = "trailing"
+)
 
 type Changes struct {
 	Added   int `json:"added"`
@@ -178,6 +193,10 @@ type TreeItem struct {
 	Lines       int           `json:"lines,omitempty"`
 	MenuOff     []string      `json:"menuOff,omitempty"`
 	PhoneTone   bool          `json:"phoneTone,omitempty"`
+	Tags        []string      `json:"tags,omitempty"`
+	Seen        string        `json:"seen,omitempty"`
+	TouchIcon   string        `json:"touchIcon,omitempty"`
+	TouchDetail string        `json:"touchDetail,omitempty"`
 }
 
 type TreeRoot struct {
@@ -241,6 +260,7 @@ type TableRow struct {
 	Group       bool   `json:"group,omitempty"`
 	Cells       []Cell `json:"cells"`
 	Was         []Cell `json:"was,omitempty"`
+	Closed      []Cell `json:"closed,omitempty"`
 }
 
 type Cell struct {
@@ -498,6 +518,16 @@ func WithID(n Node, id string) Node {
 	return n
 }
 
+// WithOn adds the action of an event and keeps the ones that the node has.
+func WithOn(n Node, event string, a Action) Node {
+	on := map[string]Action{event: a}
+	for name, other := range n.On {
+		on[name] = other
+	}
+	n.On = on
+	return n
+}
+
 func WithGap(n Node, gap int) Node {
 	return withProp(n, "gap", gap)
 }
@@ -514,6 +544,18 @@ const (
 
 func WithInset(n Node, inset string) Node {
 	return withProp(n, "inset", inset)
+}
+
+// WithAskPerson offers to put a question to a person about this session, this document or both. The client opens the form itself.
+func WithAskPerson(n Node, session, doc string) Node {
+	about := map[string]string{}
+	if session != "" {
+		about["session"] = session
+	}
+	if doc != "" {
+		about["doc"] = doc
+	}
+	return withProp(n, "askPerson", about)
 }
 
 func WithNotes(n Node) Node {
@@ -1218,6 +1260,11 @@ func TextField(id, value, placeholder string) Node {
 	return Node{Type: "textField", ID: id, Props: withOptional(props, "placeholder", placeholder)}
 }
 
+// WithFieldLabel names a text field in a few words for a place that shows only its name, such as the send queue.
+func WithFieldLabel(n Node, label string) Node {
+	return withProp(n, "label", label)
+}
+
 func Toggle(id string, value bool) Node {
 	return Node{Type: "toggle", ID: id, Props: map[string]any{"value": value}}
 }
@@ -1564,6 +1611,7 @@ type HeaderState struct {
 	Place string `json:"place"`
 	Text  string `json:"text,omitempty"`
 	Tone  string `json:"tone,omitempty"`
+	Idle  bool   `json:"idle,omitempty"`
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1891,6 +1939,21 @@ func Composer(id string, p ComposerProps) Node {
 	return Node{Type: "composer", ID: id, Props: props}
 }
 
+// Mention is a name that a text field offers after @. Kind is person, agent or role.
+type Mention struct {
+	Name   string `json:"name"`
+	Handle string `json:"handle"`
+	About  string `json:"about,omitempty"`
+	Kind   string `json:"kind"`
+}
+
+func WithMentions(field Node, names []Mention) Node {
+	if len(names) == 0 {
+		return field
+	}
+	return withProp(field, "mentions", names)
+}
+
 func WithLines(n Node, lines int) Node {
 	props := make(map[string]any, len(n.Props)+1)
 	for k, v := range n.Props {
@@ -2204,7 +2267,7 @@ func WithDrop(n Node) Node {
 }
 
 func WithSecure(textField Node) Node {
-	return withProp(textField, "secure", true)
+	return withProp(textField, propSecure, true)
 }
 
 func WithAnchor(n Node, id string) Node {

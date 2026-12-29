@@ -1,0 +1,529 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "id": "search",
+          "on": {
+            "submit": {
+              "action": "search",
+              "do": "event"
+            }
+          },
+          "props": {
+            "placeholder": "Search sessions"
+          },
+          "type": "textField"
+        },
+        {
+          "id": "newWith",
+          "on": {
+            "tap": {
+              "do": "present",
+              "route": "agents.new"
+            }
+          },
+          "props": {
+            "icon": "plus",
+            "label": "New Session"
+          },
+          "right": "agent.prompt",
+          "type": "button"
+        }
+      ],
+      "id": "$/stack#0",
+      "props": {
+        "direction": "horizontal"
+      },
+      "type": "stack"
+    },
+    {
+      "children": [
+        {
+          "id": "foldersTitle",
+          "props": {
+            "text": "demo · 1 folder"
+          },
+          "type": "text"
+        },
+        {
+          "id": "folders",
+          "props": {
+            "items": [
+              {
+                "id": "wt:/demo",
+                "label": "008",
+                "detail": "2",
+                "icon": "folder",
+                "menu": [
+                  {
+                    "action": "folder.nvim",
+                    "label": "Start nvim"
+                  },
+                  {
+                    "action": "folder.terminal",
+                    "label": "Open terminal"
+                  },
+                  {
+                    "action": "folder.newSession",
+                    "label": "New session in…"
+                  },
+                  {
+                    "action": "folder.switchBranch",
+                    "label": "Switch branch…",
+                    "divider": true,
+                    "clientAction": "switchBranch"
+                  },
+                  {
+                    "action": "folder.newWorktree",
+                    "label": "New worktree…",
+                    "clientAction": "newWorktree"
+                  },
+                  {
+                    "action": "folder.cleanUp",
+                    "label": "Clean up worktrees…"
+                  },
+                  {
+                    "action": "folder.remove",
+                    "label": "Remove from demo…",
+                    "destructive": true
+                  },
+                  {
+                    "action": "folder.manage",
+                    "label": "Manage folders",
+                    "divider": true,
+                    "clientAction": "manageFolders"
+                  },
+                  {
+                    "action": "folder.reveal",
+                    "label": "Reveal in Finder"
+                  }
+                ],
+                "mirrorOf": "agt_8fb0073a253080f1",
+                "help": "/demo"
+              },
+              {
+                "id": "add",
+                "label": "Add folder",
+                "icon": "plus",
+                "menu": [
+                  {
+                    "action": "folder.addFolder",
+                    "label": "Add folder",
+                    "clientAction": "addFolder"
+                  }
+                ],
+                "action": true
+              }
+            ]
+          },
+          "type": "tree"
+        }
+      ],
+      "id": "$/stack#1",
+      "props": {
+        "direction": "vertical"
+      },
+      "type": "stack"
+    },
+    {
+      "id": "sessions",
+      "props": {
+        "continuedIn": {},
+        "continues": {},
+        "dock": [
+          {
+            "id": "times",
+            "label": "Time and tokens",
+            "icon": "stopwatch",
+            "cap": 6,
+            "open": "times",
+            "activity": "agents:page/times"
+          }
+        ],
+        "historyMenus": [
+          {
+            "items": [
+              "agt_b2c0e131c0a95548"
+            ],
+            "menu": [
+              {
+                "action": "handoff",
+                "label": "Hand Off to New Session"
+              },
+              {
+                "action": "context",
+                "label": "Context",
+                "key": "cmd+i",
+                "divider": true
+              },
+              {
+                "action": "times",
+                "label": "Time and tokens",
+                "key": "opt+cmd+i"
+              },
+              {
+                "action": "notifyNeedsInput",
+                "label": "Notify Only When It Needs Input",
+                "divider": true
+              },
+              {
+                "action": "notifyMuted",
+                "label": "Mute Notifications"
+              },
+              {
+                "action": "delete",
+                "label": "Delete Session",
+                "confirm": "Delete this agent session, its transcript and its checkpoints?",
+                "key": "cmd+delete",
+                "divider": true
+              }
+            ]
+          }
+        ],
+        "hold": "sessions",
+        "inboxCap": 4,
+        "items": [
+          {
+            "id": "wt:mac:mine",
+            "label": "My sessions",
+            "detail": "2",
+            "action": true,
+            "hasChildren": true,
+            "expanded": true,
+            "children": [
+              {
+                "id": "agt_8fb0073a253080f1",
+                "label": "New session",
+                "menu": [
+                  {
+                    "action": "handoff",
+                    "label": "Hand Off to New Session"
+                  },
+                  {
+                    "action": "folderMenu",
+                    "label": "008 / main",
+                    "divider": true,
+                    "children": [
+                      {
+                        "action": "folder.nvim",
+                        "label": "Start nvim",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.terminal",
+                        "label": "Open terminal",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.newSession",
+                        "label": "New session in…",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.switchBranch",
+                        "label": "Switch branch…",
+                        "divider": true,
+                        "clientAction": "switchBranch",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.newWorktree",
+                        "label": "New worktree…",
+                        "clientAction": "newWorktree",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.cleanUp",
+                        "label": "Clean up worktrees…",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.remove",
+                        "label": "Remove from demo…",
+                        "destructive": true,
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.manage",
+                        "label": "Manage folders",
+                        "divider": true,
+                        "clientAction": "manageFolders",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.reveal",
+                        "label": "Reveal in Finder",
+                        "item": "wt:/demo"
+                      }
+                    ]
+                  },
+                  {
+                    "action": "context",
+                    "label": "Context",
+                    "key": "cmd+i",
+                    "divider": true
+                  },
+                  {
+                    "action": "times",
+                    "label": "Time and tokens",
+                    "key": "opt+cmd+i"
+                  },
+                  {
+                    "action": "notifyNeedsInput",
+                    "label": "Notify Only When It Needs Input",
+                    "divider": true
+                  },
+                  {
+                    "action": "notifyMuted",
+                    "label": "Mute Notifications"
+                  },
+                  {
+                    "action": "close",
+                    "label": "Close Session",
+                    "divider": true
+                  },
+                  {
+                    "action": "delete",
+                    "label": "Delete Session",
+                    "confirm": "Delete this agent session, its transcript and its checkpoints?",
+                    "key": "cmd+delete",
+                    "divider": true
+                  }
+                ],
+                "open": "session",
+                "keepFolded": true,
+                "help": "idle\nClaude · 01:19 · just now",
+                "number": 1,
+                "activity": "agents:session/agt_8fb0073a253080f1",
+                "second": "Idle · main"
+              },
+              {
+                "id": "agt_82a08d01d50c29ea",
+                "label": "New session",
+                "menu": [
+                  {
+                    "action": "handoff",
+                    "label": "Hand Off to New Session"
+                  },
+                  {
+                    "action": "folderMenu",
+                    "label": "008 / main",
+                    "divider": true,
+                    "children": [
+                      {
+                        "action": "folder.nvim",
+                        "label": "Start nvim",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.terminal",
+                        "label": "Open terminal",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.newSession",
+                        "label": "New session in…",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.switchBranch",
+                        "label": "Switch branch…",
+                        "divider": true,
+                        "clientAction": "switchBranch",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.newWorktree",
+                        "label": "New worktree…",
+                        "clientAction": "newWorktree",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.cleanUp",
+                        "label": "Clean up worktrees…",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.remove",
+                        "label": "Remove from demo…",
+                        "destructive": true,
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.manage",
+                        "label": "Manage folders",
+                        "divider": true,
+                        "clientAction": "manageFolders",
+                        "item": "wt:/demo"
+                      },
+                      {
+                        "action": "folder.reveal",
+                        "label": "Reveal in Finder",
+                        "item": "wt:/demo"
+                      }
+                    ]
+                  },
+                  {
+                    "action": "context",
+                    "label": "Context",
+                    "key": "cmd+i",
+                    "divider": true
+                  },
+                  {
+                    "action": "times",
+                    "label": "Time and tokens",
+                    "key": "opt+cmd+i"
+                  },
+                  {
+                    "action": "notifyNeedsInput",
+                    "label": "Notify Only When It Needs Input",
+                    "divider": true
+                  },
+                  {
+                    "action": "notifyMuted",
+                    "label": "Mute Notifications"
+                  },
+                  {
+                    "action": "close",
+                    "label": "Close Session",
+                    "divider": true
+                  },
+                  {
+                    "action": "delete",
+                    "label": "Delete Session",
+                    "confirm": "Delete this agent session, its transcript and its checkpoints?",
+                    "key": "cmd+delete",
+                    "divider": true
+                  }
+                ],
+                "open": "session",
+                "keepFolded": true,
+                "help": "idle\nClaude · 01:19 · just now",
+                "number": 2,
+                "activity": "agents:session/agt_82a08d01d50c29ea",
+                "second": "Idle · main"
+              }
+            ]
+          },
+          {
+            "id": "wt:mac:closed",
+            "label": "Closed",
+            "detail": "1",
+            "action": true,
+            "hasChildren": true,
+            "children": [
+              {
+                "id": "agt_b2c0e131c0a95548",
+                "label": "New session",
+                "detail": "01:19",
+                "open": "session",
+                "keepFolded": true,
+                "help": "New session\nmain\nStarted 01:19 · closed 01:19\nClaude",
+                "number": 3,
+                "activity": "agents:session/agt_b2c0e131c0a95548"
+              }
+            ]
+          }
+        ],
+        "phoneDock": [
+          {
+            "id": "service",
+            "label": "Service",
+            "icon": "gearshape.2",
+            "detail": "0",
+            "phoneDetail": "0"
+          },
+          {
+            "id": "gates",
+            "label": "Land gates",
+            "icon": "checkmark.shield",
+            "detail": "0",
+            "phoneDetail": "0"
+          },
+          {
+            "id": "graphs",
+            "label": "Graphs",
+            "icon": "point.3.connected.trianglepath.dotted",
+            "detail": "5",
+            "phoneDetail": "5"
+          },
+          {
+            "id": "times",
+            "label": "Time and tokens",
+            "icon": "stopwatch",
+            "detail": "",
+            "phoneDetail": ""
+          }
+        ],
+        "phoneGroups": [
+          {
+            "key": "needsYou",
+            "label": "Needs you",
+            "count": 0
+          },
+          {
+            "key": "mine",
+            "label": "My sessions",
+            "count": 2,
+            "rows": [
+              "agt_8fb0073a253080f1",
+              "agt_82a08d01d50c29ea"
+            ]
+          },
+          {
+            "key": "runs",
+            "label": "Runs",
+            "count": 0
+          },
+          {
+            "key": "closed",
+            "label": "Closed",
+            "count": 1,
+            "rows": [
+              "agt_b2c0e131c0a95548"
+            ]
+          },
+          {
+            "key": "scheduled",
+            "label": "Scheduled",
+            "count": 0
+          },
+          {
+            "key": "cards",
+            "label": "Board cards",
+            "count": 0
+          },
+          {
+            "key": "otherRuns",
+            "label": "Other runs",
+            "count": 0
+          },
+          {
+            "key": "service",
+            "label": "Service",
+            "count": 0
+          },
+          {
+            "key": "older",
+            "label": "Older",
+            "count": 0
+          }
+        ],
+        "roots": [
+          {
+            "path": "/demo",
+            "name": "main"
+          }
+        ],
+        "runs": []
+      },
+      "type": "tree"
+    }
+  ],
+  "id": "$",
+  "props": {
+    "direction": "vertical"
+  },
+  "type": "stack"
+}

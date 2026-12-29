@@ -9,10 +9,13 @@ struct EventLabel: View {
     var opens = false
     @Environment(\.rowFaintInk) private var faintInk
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var journal: Bool { item.strong && item.lead?.hasPrefix("#") == true && !hasIcon }
     private var hasIcon: Bool { item.icon?.isEmpty == false }
 
     private var under: String? {
-        let line = [hasIcon ? item.lead : nil, item.detail].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: SDUIItem.separator)
+        let line = [hasIcon || journal ? item.lead : nil, item.detail].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: SDUIItem.separator)
         return line.isEmpty ? nil : line
     }
 
@@ -28,7 +31,7 @@ struct EventLabel: View {
                     .foregroundStyle(Color.tone(item.tone) ?? (item.strong ? Color.text : Color.captionInk))
                     .frame(width: 28)
                     .accessibilityHidden(true)
-            } else if let longestLead {
+            } else if !journal, let longestLead {
                 Text(longestLead)
                     .hidden()
                     .overlay(alignment: .trailing) { Text(item.lead ?? "") }
@@ -47,17 +50,13 @@ struct EventLabel: View {
                         BadgeView(text: badge, tone: item.tone)
                     }
                 }
-                if let under {
-                    Text(under.textGlyphs)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                }
-                if let excerpt = item.excerpt {
-                    Text(excerpt.textGlyphs)
-                        .font(.footnote)
-                        .foregroundStyle(item.faint || item.excerptTone == "neutral" ? Color.captionInk : Color.tone(item.excerptTone) ?? Color.text)
-                        .lineLimit(2)
-                        .padding(.top, 2)
+                if journal && PadLayout.on(sizeClass) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) { details }.fixedSize()
+                        VStack(alignment: .leading, spacing: 2) { details }
+                    }
+                } else {
+                    details
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -70,6 +69,19 @@ struct EventLabel: View {
         .padding(.vertical, padding)
         .frame(minHeight: 44)
         .contentShape(.rect)
+    }
+
+    @ViewBuilder private var details: some View {
+        if let under {
+            Text(under.textGlyphs).font(.footnote).foregroundStyle(Color.captionInk)
+        }
+        if let excerpt = item.excerpt {
+            Text(excerpt.textGlyphs)
+                .font(.footnote)
+                .foregroundStyle(item.faint || item.excerptTone == "neutral" ? Color.captionInk : Color.tone(item.excerptTone) ?? Color.text)
+                .lineLimit(2)
+                .padding(.top, 2)
+        }
     }
 
     static func longestLead(_ items: [SDUIItem]) -> String? {

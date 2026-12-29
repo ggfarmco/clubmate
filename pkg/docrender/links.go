@@ -18,14 +18,20 @@ func (s *state) link(n *ast.Link) {
 }
 
 func (s *state) autoLink(n *ast.AutoLink, src []byte) {
-	if web(string(n.URL(src))) {
+	if web(string(n.URL(src))) && !s.opts.Closed {
 		return
 	}
 	n.Parent().ReplaceChild(n.Parent(), n, ast.NewString(n.Label(src)))
 }
 
 func (s *state) href(dest string) (string, bool) {
-	if strings.HasPrefix(dest, "#") || web(dest) {
+	if strings.HasPrefix(dest, "#") {
+		return dest, true
+	}
+	if s.opts.Closed {
+		return "", false
+	}
+	if web(dest) {
 		return dest, true
 	}
 	u, err := url.Parse(dest)

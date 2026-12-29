@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	awayPageID   = "away"
-	awaySection  = "agents.away"
-	awayMainSlot = awaySection + ".main"
+	awayPageID  = "away"
+	awaySection = "agents.away"
+
 	awayTitle    = "While you were away"
 	awayIcon     = "sun.horizon"
 	awayTree     = "away/rows"
@@ -312,9 +312,7 @@ func (p awayPage) folds() []sdui.TreeItem {
 	var out []sdui.TreeItem
 	fold := func(id, label, detail, tone string, rows func() []sdui.TreeItem) {
 		it := sdui.TreeItem{ID: id, Label: label, Detail: detail, DetailTone: tone, HasChildren: true, Action: true, Expanded: !p.folded(id, false)}
-		if it.Expanded {
-			it.Children = rows()
-		}
+		it.Children = rows()
 		out = append(out, it)
 	}
 	if n := p.View.Away.Done(); n > 0 {
@@ -359,9 +357,7 @@ func (p awayPage) group(id, label string, count int, open bool, rows func() []sd
 	if p.Phone {
 		it.Label, it.Detail = label+" · "+it.Detail, ""
 	}
-	if it.Expanded {
-		it.Children = rows()
-	}
+	it.Children = rows()
 	return it
 }
 
@@ -431,9 +427,7 @@ func (p awayPage) row(it news.Item, at string) sdui.TreeItem {
 	out.Caption = strings.Join(nonEmpty(when, out.Caption), " · ")
 	if len(it.Acts) > 0 {
 		out.HasChildren, out.Expanded = true, !p.folded(foldRow+it.ID, false)
-		if out.Expanded {
-			out.Children = phoneActs(it, p.Editors)
-		}
+		out.Children = phoneActs(it, p.Editors)
 	}
 	return out
 }

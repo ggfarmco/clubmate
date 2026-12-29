@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/docrender"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
@@ -278,7 +280,11 @@ func (t *transcriptState) evidence() bool {
 	})
 }
 
-func (a *app) askAgain(s *session, id string) error {
+func (a *app) askAgain(ctx context.Context, s *session, id string) error {
+	// It can be pressed after each turn, so it is no single answer that a guest gives without the team key.
+	if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingAgain); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	s.loadLocked()
 	en, m := s.pressEntryLocked(id)
@@ -292,7 +298,11 @@ func (a *app) askAgain(s *session, id string) error {
 	before := s.turn
 	en.alterPressed(func(c *cardAsk) { c.sending = true })
 	s.mu.Unlock()
-	err := a.submit(s, &promptArgs{Text: askDocSteer(p.Picks), Queued: true, User: true})
+	steer := promptArgs{Text: askDocSteer(p.Picks), Queued: true, User: true}
+	err := steer.sign(ctx)
+	if err == nil {
+		err = a.submit(s, &steer)
+	}
 	s.mu.Lock()
 	if sent, _ := s.pressEntryLocked(id); sent != nil {
 		sent.alterPressed(func(c *cardAsk) { c.sending = false })

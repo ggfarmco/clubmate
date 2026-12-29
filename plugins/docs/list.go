@@ -147,7 +147,7 @@ func (d *docs) collect(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 		}
 		logError(cmdid.AgentsDocs, err)
 	}
-	l := newLister(ws, d.listScope(ctx, ws, lazySessions(ctx, h, ws.ID)))
+	l := newLister(ctx, ws, d.listScope(ctx, ws, lazySessions(ctx, h, ws.ID)))
 	l.most = most
 	for _, doc := range written.Docs {
 		if !l.add(doc.Path, "", true) {
@@ -172,15 +172,11 @@ func (d *docs) collect(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 	return l.res, nil
 }
 
-func newLister(ws contract.Workspace, allow func(string) bool) *lister {
+func newLister(ctx context.Context, ws contract.Workspace, allow func(string) bool) *lister {
 	labels := fileindex.Labels(ws.Paths())
 	l := &lister{allow: allow, seen: map[string]bool{}, res: listResult{Docs: []listItem{}}}
 	for i, f := range ws.Folders {
-		dirs := []string{gitrepo.Canonical(f.Path)}
-		if r := gitrepo.Canonical(f.Root()); r != dirs[0] {
-			dirs = append(dirs, r)
-		}
-		l.roots = append(l.roots, listRoot{label: labels[i], dirs: dirs})
+		l.roots = append(l.roots, listRoot{label: labels[i], dirs: gitrepo.InEveryWorktree(ctx, f.Path)})
 	}
 	return l
 }

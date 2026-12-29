@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
@@ -25,7 +27,6 @@ type sendPorts struct {
 }
 
 type Editor interface {
-	FrontOf(root string) (id string, ok bool)
 	About(ctx context.Context, id string, about About) error
 }
 
@@ -52,7 +53,13 @@ type Store interface {
 }
 
 type Screen interface {
-	Render(ctx context.Context, workspace, slot string, n sdui.Node) (int64, error)
+	Invalidate(ctx context.Context, workspace, route string, params sdui.Params) error
+	OpenPlace(ctx context.Context, p contract.ClientOpenParams) (contract.ClientOpenResult, error)
+}
+
+type Routes interface {
+	Route(route string, fn pluginsdk.ScreenFunc)
+	On(route, action string, fn pluginsdk.ActionFunc)
 }
 
 type commands struct {

@@ -20,7 +20,7 @@ struct DecisionKey: Equatable {
 extension DecisionKey {
     private static let named: [UIKeyboardHIDUsage: String] = [
         .keyboardReturnOrEnter: "return", .keypadEnter: "return", .keyboardEscape: "esc", .keyboardDeleteOrBackspace: "delete", .keyboardSpacebar: "space",
-        .keyboardUpArrow: "up", .keyboardDownArrow: "down", .keyboardLeftArrow: "left", .keyboardRightArrow: "right", .keyboard0: "0",
+        .keyboardUpArrow: "up", .keyboardDownArrow: "down", .keyboardLeftArrow: "left", .keyboardRightArrow: "right", .keyboard0: "0", .keyboardSlash: "/",
     ]
 
     init?(_ key: UIKey) {
@@ -64,7 +64,7 @@ struct DecisionKeys: ViewModifier {
     }
 }
 
-private struct KeyCatcher: UIViewRepresentable {
+struct KeyCatcher: UIViewRepresentable {
     let listens: Bool
     let settled: Bool
     let commands: [String]
@@ -85,7 +85,7 @@ private struct KeyCatcher: UIViewRepresentable {
     }
 }
 
-private final class KeyCatcherView: UIView {
+final class KeyCatcherView: UIView {
     var press: ((DecisionKey) -> Bool)?
     private var listens = false
     private var settled = false
@@ -151,6 +151,8 @@ private final class KeyCatcherView: UIView {
                 resignFirstResponder()
             } else if !(UIResponder.first is UITextInput) {
                 becomeFirstResponder()
+            } else {
+                retake()
             }
         }
     }
@@ -159,7 +161,7 @@ private final class KeyCatcherView: UIView {
         given.forEach { owner?.removeKeyCommand($0) }
         given = []
         owner = window == nil ? nil : sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
-        guard let owner else { return }
+        guard let owner, !combos.isEmpty else { return }
         given = combos.compactMap(UIKeyCommand.decision)
         given.forEach(owner.addKeyCommand)
         DecisionCommand.press = { [weak self] in self?.press?($0) }

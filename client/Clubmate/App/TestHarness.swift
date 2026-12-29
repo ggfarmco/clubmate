@@ -13,7 +13,7 @@ final class TestHarness {
         let arguments = CommandLine.arguments
         guard let index = arguments.firstIndex(of: "--remote-fixture") else { return nil }
         let next = arguments.indices.contains(index + 1) ? arguments[index + 1] : ""
-        return next.hasPrefix("relay-") ? next : "devices"
+        return next.isEmpty || next.hasPrefix("-") ? "devices" : next
     }()
 
     private let probes = NSHashTable<TestProbeNSView>.weakObjects()
@@ -121,6 +121,11 @@ final class TestHarness {
     func present(_ request: PresentRequest) throws -> Bool {
         if request.target.hasPrefix("card:") {
             ToolExpansion.shared.set(card: String(request.target.dropFirst(5)), expanded: request.shown)
+            return request.shown
+        }
+        if request.target.hasPrefix("core.delay:") {
+            guard let seconds = Double(request.target.dropFirst(11)) else { throw TestModeError("core.delay:<seconds> holds each answer of the core") }
+            SlowChannel.delay = request.shown ? .seconds(seconds) : .zero
             return request.shown
         }
         if request.target.hasPrefix("image:") {

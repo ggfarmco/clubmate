@@ -18,11 +18,7 @@ var dayWaits = map[string]string{
 
 func (a *app) dayBoards(ctx context.Context, ws string) []Board {
 	return slices.DeleteFunc(a.store.boards(ws), func(b Board) bool {
-		if !b.Live || derivedBoard(b.ID) {
-			return true
-		}
-		_, here := a.loopAction(ctx, ws, b.ID)
-		return !here
+		return !b.Live || derivedBoard(b.ID)
 	})
 }
 
@@ -147,7 +143,7 @@ func (a *app) addThread(ctx context.Context, ws string, c Card, day *dayretro.Ca
 		if e.Kind == entryVerdict {
 			text = e.Why
 		}
-		if isUserAddress(e.By) && (e.Kind == entryPost || e.Kind == entryVerdict) && !told[e.ID] && strings.TrimSpace(text) != "" && !ownPost(text) {
+		if isHuman(e.By) && (e.Kind == entryPost || e.Kind == entryVerdict) && !told[e.ID] && strings.TrimSpace(text) != "" && !ownPost(text) {
 			day.Words = append(day.Words, dayretro.Words{ID: e.ID, At: e.At, Text: text})
 		}
 	}
@@ -194,7 +190,7 @@ func (a *app) dayWho(ws string, by Address) dayretro.Who {
 	switch {
 	case by == "":
 		return dayretro.Who{}
-	case isUserAddress(by):
+	case isHuman(by):
 		return dayretro.Who{Name: "The user"}
 	}
 	return dayretro.Who{Agent: agentID(by), Name: a.whoName(ws, by)}

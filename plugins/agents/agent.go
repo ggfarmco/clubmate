@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/procgroups"
 )
 
 const (
@@ -85,6 +86,9 @@ type ring struct {
 }
 
 func startProc(l launch, agent, root string, onExit func(p *agentProc, reason string), onUsage func(agentSession, session string, update json.RawMessage)) (*agentProc, error) {
+	if err := procgroups.Check(); err != nil {
+		return nil, err
+	}
 	stdinR, stdinW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -104,7 +108,8 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 	cmd.Env = l.env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdinR, stdoutW, stderrW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	release, err := procgroups.Start(cmd)
+	if err != nil {
 		closeAll(stdinR, stdinW, stdoutR, stdoutW, stderrR, stderrW)
 		return nil, fmt.Errorf("start %s: %w", l.argv[0], err)
 	}
@@ -126,7 +131,7 @@ func startProc(l launch, agent, root string, onExit func(p *agentProc, reason st
 		fmt.Fprintf(os.Stderr, "agents: %s: skipped non-JSON line: %.200s\n", agent, line)
 	})
 	p.conn.Start()
-	go p.wait(stdoutR, stderrR, stderrDone)
+	go func() { defer release(); p.wait(stdoutR, stderrR, stderrDone) }()
 	return p, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -80,6 +81,10 @@ func (c CLI) Command(ctx context.Context, model, system string, extra ...string)
 }
 
 func Offline() bool {
+	// Both PATH and the setup fallback can execute outside the agent launcher.
+	if runtime.GOOS == "linux" {
+		return true
+	}
 	return os.Getenv(testModeEnv) == "1" && os.Getenv(testClaudeEnv) != "1" && pluginsdk.Flavor() != "release"
 }
 

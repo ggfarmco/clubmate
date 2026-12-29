@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -30,16 +31,16 @@ func TestOnlyTheAwayPageActsAndOnlyOnTheRowItShowed(t *testing.T) {
 		args agentsapi.AwayAct
 		want error
 	}{
-		{"an agent", pluginsdk.CommandRun{Via: viaAgents, WorkspaceID: testWS, Agent: true}, act, errAwayDoor},
-		{"a session behind the call", pluginsdk.CommandRun{Via: viaAgents, WorkspaceID: testWS, Caller: "agt_1"}, act, errAwayDoor},
-		{"another plugin", pluginsdk.CommandRun{Via: "cron", WorkspaceID: testWS}, act, errAwayDoor},
-		{"an old row", pluginsdk.CommandRun{Via: viaAgents, WorkspaceID: testWS}, agentsapi.AwayAct{Card: c.ID, Act: actMoreRounds, Rev: "old"}, errNewsStamp},
+		{"an agent", pluginsdk.CommandRun{By: testutil.Owner, Via: viaAgents, WorkspaceID: testWS, Agent: true}, act, errAwayDoor},
+		{"a session behind the call", pluginsdk.CommandRun{By: testutil.Owner, Via: viaAgents, WorkspaceID: testWS, Caller: "agt_1"}, act, errAwayDoor},
+		{"another plugin", pluginsdk.CommandRun{By: testutil.Owner, Via: "cron", WorkspaceID: testWS}, act, errAwayDoor},
+		{"an old row", pluginsdk.CommandRun{By: testutil.Owner, Via: viaAgents, WorkspaceID: testWS}, agentsapi.AwayAct{Card: c.ID, Act: actMoreRounds, Rev: "old"}, errNewsStamp},
 	} {
 		_, err := awayActCommand(a, t.Context(), tt.cmd, tt.args)
 		assert.ErrorIs(t, err, tt.want, tt.name)
 	}
 
-	_, err = awayActCommand(a, t.Context(), pluginsdk.CommandRun{Via: viaAgents, WorkspaceID: testWS}, act)
+	_, err = awayActCommand(a, t.Context(), pluginsdk.CommandRun{By: testutil.Owner, Via: viaAgents, WorkspaceID: testWS}, act)
 	require.NoError(t, err)
 	got, _ := a.store.card(testWS, c.ID)
 	assert.Equal(t, stateQueued, got.State)

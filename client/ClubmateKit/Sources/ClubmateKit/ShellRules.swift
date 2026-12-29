@@ -13,7 +13,7 @@ public enum ShellRules {
     private static let ownNew: Set<String> = [FactorySection.id, "wiki", "backlog"]
 }
 
-extension WorkspaceUIStore {
+extension WindowShell {
     public var newTarget: ShellNew {
         ShellRules.newTarget(place: place, picked: place == .sidebar ? screens.tree : front)
     }

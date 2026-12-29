@@ -15,7 +15,7 @@ func linkPorts(h *pluginsdk.Host, events links.Events) links.Ports {
 	return links.Ports{
 		Events: events, Host: h, App: buildinfo.String(),
 		Nrev:  nrevPath(),
-		Shown: hosted{h: h}.shown,
+		Shown: hosted{h: h}.onScreen,
 	}
 }
 

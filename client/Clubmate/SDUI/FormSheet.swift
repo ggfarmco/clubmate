@@ -7,9 +7,22 @@ struct FormSheetHost: View {
     static let width: CGFloat = 560
     static let cancelAction = "cancel"
     static let cancelHint = "⎋"
+
+    static func cancels(_ button: SDUINode) -> Bool {
+        [cancelAction, SDUIPopover.dismissAction].contains(button.string("action"))
+    }
+
+    static func hint(_ button: SDUINode) -> String? { cancels(button) ? cancelHint : SDUIPopover.keyLabel(button) }
+
+    static func sends(_ form: SDUINode) -> Bool { form.actionRow?.children.contains { $0.type == "button" && $0.bool("disabled") != true && SDUIPopover.keyLabel($0) == "↩" } == true }
+
     static let windowID = NSUserInterfaceItemIdentifier("clubmate.formSheet")
 
-    let node: SDUINode
+    /// Nil while the form loads.
+    let node: SDUINode?
+    var routed = false
+    var reason: String?
+    var close: () -> Void = {}
 
     @State private var shown = true
     @State private var room = CGFloat.infinity
@@ -23,7 +36,12 @@ struct FormSheetHost: View {
         Color.clear
             .frame(width: 0, height: 0)
             .sheet(isPresented: $shown, onDismiss: cancel) {
-                FormNodeView(node: node)
+                VStack(spacing: theme.spacing.m) {
+                    if let reason {
+                        ScreenStrip(id: "screen.offline", text: reason, tone: theme.muted, action: nil)
+                    }
+                    content
+                }
                     .padding(.horizontal, theme.spacing.xl)
                     .padding(.vertical, theme.spacing.m)
                     .frame(width: Self.width)
@@ -39,7 +57,28 @@ struct FormSheetHost: View {
             }
     }
 
+    @ViewBuilder private var content: some View {
+        if let node {
+            if node.type == "form" {
+                FormNodeView(node: node)
+            } else if node.type == "scroll", node.children.count == 1, let form = node.children.first, form.type == "form" {
+                FormNodeView(node: form)
+            } else {
+                // A link sheet can also contain a header and rows to restore removed boards.
+                SDUINodeView(node: node)
+                    .environment(\.formSheet, false)
+                    .frame(maxHeight: room)
+            }
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, minHeight: theme.control * 4)
+                .testNode("form.loading", role: "state", label: "loading")
+        }
+    }
+
     private func cancel() {
+        guard !routed, let node else { return close() }
         dispatch(node, .named(Self.cancelAction, .null))
     }
 }

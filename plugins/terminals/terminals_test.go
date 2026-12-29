@@ -8,7 +8,6 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
-	"clubmate/pkg/sdui"
 )
 
 func TestTerminalRootSurvivesRestart(t *testing.T) {
@@ -54,7 +53,6 @@ func run(t *testing.T, h *testutil.PluginHarness, workspaceID, command string, a
 
 func newTerminal(t *testing.T, h *testutil.PluginHarness, workspaceID string, args map[string]any) created {
 	t.Helper()
-	h.WaitSlot(t, workspaceID, "terminals.sidebar", func(sdui.Node) bool { return true })
 	var out created
 	run(t, h, workspaceID, "terminals.new", args, &out)
 	return out

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
@@ -15,38 +14,38 @@ const (
 	nameSpend = "Time and cost"
 )
 
-func spendPage(board, card string) string {
-	id := kindSpend + ":" + board
-	if card != "" {
-		id += "?" + url.Values{"card": {card}}.Encode()
-	}
-	return id
+var historyActs = map[string]sceneAct{
+	actionJournalAgent: scene.pickFilter, actionJournalCard: scene.pickFilter, actionJournalPeriod: scene.pickFilter,
+	actionKey: scene.historyKey,
 }
 
-func (a *app) boardSpendView(ws, id, ref string, mac bool) sdui.Node {
-	base, q := pageQuery(ref)
-	f := journalFilter{Card: q.Get("card")}
-	b, ok := a.store.board(ws, base)
-	if !ok {
-		return sdui.Empty(textGone)
+func (s scene) historyView(ctx context.Context) sdui.Node {
+	if s.filter().View != viewSpend {
+		return s.journalView(ctx)
 	}
-	period := a.period(ws)
+	s.loadJournal(ctx)
+	return s.spendView()
+}
+
+func (s scene) spendView() sdui.Node {
+	b, f, id := s.b, s.filter(), s.id
+	period := periodOf(f.Period)
 	page := func(meta string, body ...sdui.Node) sdui.Node {
 		header := sdui.Header(nameSpend, sdui.HeaderProps{Meta: meta, Large: true})
-		return pageKeys(id, spendActions(mac && !a.watches() && f.Card == ""), sdui.VStack(header, asideBody(body...)))
+		return pageKeys(id, spendActions(!s.watches() && f.Card == ""), sdui.VStack(header, asideBody(body...)))
 	}
-	if a.watches() {
+	if s.watches() {
 		return page(b.Title, sdui.Empty("Only the owner of the board sees its cost"))
 	}
-	h := a.historyOf(ws, b, f)
-	if c, ok := a.store.card(ws, f.Card); ok {
+	h := s.historyOf(s.ws, b, f)
+	if c, ok := s.store.card(s.ws, f.Card); ok {
 		if len(h.cards()) == 0 {
 			return page("#"+cardNo(c), sdui.Empty(textNoContent))
 		}
-		return page("#"+cardNo(c), a.spendTable(ws, id, b, f, h, h.sum(b)))
+		return page("#"+cardNo(c), s.spendTable(s.ws, id, b, f, h, h.sum(b)))
 	}
 	if len(h.cards()) == 0 {
-		return page(period.label, sdui.Empty(period.empty), a.periodPick(ws, id))
+		return page(period.label, sdui.Empty(period.empty), periodPick(id, f))
 	}
 	sum := h.sum(b)
 	var body []sdui.Node
@@ -54,25 +53,25 @@ func (a *app) boardSpendView(ws, id, ref string, mac bool) sdui.Node {
 		total := sum.summary()
 		body = append(body, sdui.TimebarOf(id+spendSuffix, sdui.TimebarProps{Title: total.Title, Span: total.Span, Rows: total.Rows}))
 	}
-	if part, used, ok := a.boardWeek(ws, b); ok {
+	if part, used, ok := s.boardWeek(s.ws, b); ok {
 		body = append(body, sdui.MutedText(fmt.Sprintf("This week: %s of Claude’s limit on this board, %s in all.", weekPart(part), strings.TrimPrefix(weekPart(used), "≈"))))
 	}
-	return page(period.label, append(body, a.spendTable(ws, id, b, f, h, sum))...)
+	return page(period.label, append(body, s.spendTable(s.ws, id, b, f, h, sum))...)
 }
 
-func (a *app) boardSpendAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
-	value, err := stringValue(ev.Value)
-	switch {
-	case ev.Action == actionJournalPeriod && !a.watches():
-		if err != nil {
-			return nil, err
-		}
-		return nil, a.setPeriod(ctx, ev.WorkspaceID, value)
-	case ev.Action == actionKey && value == "p" && !a.watches():
-		if _, q := pageQuery(ref); q.Get("card") != "" {
-			return nil, nil
-		}
-		return nil, a.setPeriod(ctx, ev.WorkspaceID, a.period(ev.WorkspaceID).next())
+func (s scene) historyKey(ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
+	f := s.filter()
+	if f.View != viewSpend {
+		return s.journalKey(ctx, ev)
 	}
-	return a.subpageAct(ctx, ev, id, mac)
+	combo, err := stringValue(ev.Value)
+	switch {
+	case err != nil:
+		return nil, err
+	case combo == "p" && !s.watches() && f.Card == "":
+		return s.turnTo(f.with(actionJournalPeriod, periodOf(f.Period).next())), nil
+	case combo == sdui.KeyEsc, combo == keyBack:
+		return &sdui.Nav{Pop: true}, nil
+	}
+	return s.viewKey(combo)
 }

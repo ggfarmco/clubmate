@@ -31,7 +31,9 @@ func TestFlakyTestIsNamedAfterAPluginRestart(t *testing.T) {
 	require.NoError(t, test())
 
 	require.NoError(t, h.Sup.Restart("git"))
-	testutil.Eventually(t, func() bool { return runCommand(t, h, id, "git.worktree-index", nil, nil) == nil }, readyWait)
+	testutil.Eventually(t, func() bool {
+		return h.PluginCall(t, "agents", "command.run", map[string]any{"id": "git.worktree-index", "workspaceId": id}) == nil
+	}, readyWait)
 	write(t, filepath.Join(feat, "b.go"), "three\n")
 	git(t, feat, "commit", "-qam", "three")
 

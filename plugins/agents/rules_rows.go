@@ -14,6 +14,8 @@ type listRows struct {
 type rowSkip struct {
 	roots map[string]string
 	out   map[string]bool
+	// guest leaves out what waits for the owner: the rows of cards, graph runs and new gates.
+	guest bool
 }
 
 func skipQuiet(recs []*record, roots map[string]string) rowSkip {

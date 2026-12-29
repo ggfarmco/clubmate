@@ -24,6 +24,7 @@ type Who struct {
 
 type Open struct {
 	Workspace string
+	Root      string
 	Path      string
 	From      string
 	Line      int

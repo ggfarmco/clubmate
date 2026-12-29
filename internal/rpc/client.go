@@ -10,7 +10,9 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/internal/buildinfo"
 	"clubmate/internal/paths"
+	"clubmate/pkg/contract"
 )
 
 const notificationBuffer = 64
@@ -43,6 +45,15 @@ func Dial(ctx context.Context, socket string) (*Client, error) {
 	in := &inbox{notes: make(chan Notification, notificationBuffer)}
 	conn := jsonrpc2.NewConn(context.WithoutCancel(ctx), jsonrpc2.NewPlainObjectStream(nc), in)
 	return &Client{conn: conn, inbox: in}, nil
+}
+
+func (c *Client) SignIn(ctx context.Context) error {
+	params := contract.SignInParams{App: contract.ClientApp{Build: buildinfo.String(), Protocol: contract.ClientProtocol, Caps: []string{}}}
+	err := c.Call(ctx, contract.MethodSignIn, params, nil)
+	if errors.Is(err, ErrMethodNotFound) {
+		return nil
+	}
+	return err
 }
 
 func (c *Client) Call(ctx context.Context, method string, params, result any) error {

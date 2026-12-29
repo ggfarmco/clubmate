@@ -19,5 +19,5 @@ func needsActions(askDoc string) []pageAction {
 }
 
 func ideaActions() []pageAction {
-	return []pageAction{held("add card", keySend), newLineAction(), press(labelStop, "esc")}
+	return []pageAction{held("add card", keySend), newLineAction(), held(labelStop, "esc")}
 }

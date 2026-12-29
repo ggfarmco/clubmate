@@ -65,6 +65,7 @@ func (a *app) stepWho(ws string, b Board, s Step) (names, full string, vacant bo
 
 func (a *app) deciderSentence(ws string, b Board, s Step) string {
 	g := s.Gate
+	a = a.forGate(ws, b, s)
 	var line string
 	switch {
 	case opensPR(b, s):

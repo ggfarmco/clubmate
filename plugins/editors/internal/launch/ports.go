@@ -16,7 +16,7 @@ type Ports struct {
 	Offers     Offers
 	Workspaces Workspaces
 	Agents     Agents
-	Changed    func(ctx context.Context, now Settings) error
+	Changed    func(ctx context.Context) error
 }
 
 type Linked interface {
@@ -61,7 +61,7 @@ type Offers interface {
 type Workspaces interface {
 	Folders(ctx context.Context, workspace string) ([]string, error)
 	AgentWorktree(ctx context.Context, workspace, session string) (string, error)
-	Shown(ctx context.Context, workspace string) (root string, err error)
+	Given(ctx context.Context, workspace, root string) (string, error)
 	Locate(ctx context.Context, workspace, path string) (root string, err error)
 	Show(ctx context.Context, workspace string) error
 }

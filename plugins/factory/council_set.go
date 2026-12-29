@@ -63,7 +63,7 @@ func councilSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	ws := cmd.WorkspaceID
-	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(ctx, cmd), func(b *Board) error {
 		s := stepAt(b, args.Step)
 		if s == nil {
 			return fmt.Errorf("invalid_params: the board has no step %q", args.Step)

@@ -620,7 +620,7 @@ func (s *session) spareLocked(gate, key string) *callSpare {
 }
 
 func (a *app) dropVerdict(gate, key string) error {
-	err := a.host.StorageDelete(context.Background(), holdRef{gate: gate}.verdictPath(gate, key))
+	err := a.host.StorageDelete(a.host.Own("drop the approval of a held call"), holdRef{gate: gate}.verdictPath(gate, key))
 	logError("drop the gate's approval", err)
 	return err
 }
@@ -677,7 +677,7 @@ func (a *app) decideCall(r holdRef, key string, keep bool) {
 		a.settleCall(s, ready)
 	}
 	if join != nil {
-		a.askCall(s, join, a.gatesOrLast(context.Background()))
+		a.askCall(s, join, a.gatesOrLast(a.host.Own("settle a held call")))
 	}
 }
 
@@ -700,7 +700,7 @@ func decidedHold(c *callHold, keep bool) *callHold {
 }
 
 func (a *app) settleCall(s *session, c *heldCall) {
-	gates := a.gatesOrLast(context.Background())
+	gates := a.gatesOrLast(a.host.Own("settle a held call"))
 	s.mu.Lock()
 	var refused, asked bool
 	for _, d := range c.decided {
@@ -723,7 +723,7 @@ func (a *app) settleCall(s *session, c *heldCall) {
 }
 
 func (a *app) askCall(s *session, c *heldCall, gates []gateConfig) {
-	ctx := context.Background()
+	ctx := a.host.Own("ask about a held call")
 	s.mu.Lock()
 	var asking []string
 	for gate, d := range c.decided {
@@ -818,7 +818,7 @@ func (a *app) runAnyway(ctx context.Context, s *session, request string) error {
 		}
 		v := landgate.Verdict{Tree: c.Hold.Key, Outcome: gateApproved, By: landgate.ByUser, At: time.Now().UTC()}
 		if err := a.host.StorageSet(ctx, prior.path, v); err != nil {
-			a.restoreVerdicts(stored)
+			a.restoreVerdicts(ctx, stored)
 			a.gateMu.Unlock()
 			return err
 		}
@@ -827,7 +827,7 @@ func (a *app) runAnyway(ctx context.Context, s *session, request string) error {
 	s.mu.Lock()
 	if s.rec.closed() || slices.ContainsFunc(asked, func(c *callHold) bool { return s.rec.call(c.Hold.Gate) != c }) || slices.ContainsFunc(runs, func(c *heldCall) bool { return !slices.Contains(s.calls, c) }) {
 		s.mu.Unlock()
-		a.restoreVerdicts(stored)
+		a.restoreVerdicts(ctx, stored)
 		a.gateMu.Unlock()
 		return errLandStale
 	}
@@ -983,7 +983,7 @@ func (a *app) joinCard(r holdRef) {
 	}
 	s.mu.Unlock()
 	if held != nil {
-		a.askCall(s, held, a.gatesOrLast(context.Background()))
+		a.askCall(s, held, a.gatesOrLast(a.host.Own("ask about a held call")))
 	}
 }
 
@@ -992,8 +992,8 @@ type priorVerdict struct {
 	was  *landgate.Verdict
 }
 
-func (a *app) restoreVerdicts(stored []priorVerdict) {
-	ctx := context.Background()
+func (a *app) restoreVerdicts(ctx context.Context, stored []priorVerdict) {
+	ctx = context.WithoutCancel(ctx)
 	for _, p := range stored {
 		if p.was != nil {
 			logError("restore a verdict", a.host.StorageSet(ctx, p.path, *p.was))
@@ -1070,7 +1070,7 @@ func (a *app) roundResetLoop(after time.Duration) {
 }
 
 func (a *app) refuseCall(s *session, c *heldCall) {
-	gates := a.gatesOrLast(context.Background())
+	gates := a.gatesOrLast(a.host.Own("settle a held call"))
 	s.mu.Lock()
 	if !slices.Contains(s.calls, c) || s.rec.closed() {
 		s.mu.Unlock()
@@ -1371,7 +1371,7 @@ func (a *app) sentMessage(rec record, c *callHold) gateMessage {
 		return *c.Message
 	}
 	holds := slices.DeleteFunc(slices.Clone(rec.Calls), func(x *callHold) bool { return x.Sent != c.Sent })
-	return callMessage(a.gatesOrLast(context.Background()), c.Sent, holds)
+	return callMessage(a.gatesOrLast(a.host.Own("tell the findings of a gate")), c.Sent, holds)
 }
 
 func (s *session) tellOnce(call string) bool {
@@ -1441,7 +1441,7 @@ func (s *session) hideGateEntry(call string) {
 }
 
 func (a *app) releaseCall(s *session, c *heldCall) {
-	ctx := context.Background()
+	ctx := a.host.Own("settle a held call")
 	rec := s.snapshot()
 	tree, head, err := gitrepo.Snapshot(ctx, cmp.Or(c.tree, rec.Worktree))
 	if err != nil {
@@ -1823,7 +1823,7 @@ func (a *app) answered(s *session, finish bool) {
 	if finish && s.idled != nil {
 		go s.idled()
 	}
-	go a.takeCalls(context.Background(), s)
+	go a.takeCalls(a.host.Own("take the next held calls"), s)
 }
 
 func (s *session) refuseCallsLocked() {
@@ -1874,7 +1874,7 @@ func (a *app) logRefusals(s *session) {
 	rec := s.rec
 	s.mu.Unlock()
 	for _, r := range out {
-		a.logGateVerdict(context.Background(), gateVerdict{Gate: r.gate, Workspace: rec.Workspace, Outcome: gateRefused, By: byNoTurn, Lander: rec.ID, Title: rec.Title, Call: r.call, Round: r.round, Summary: r.reason, At: time.Now().UTC()})
+		a.logGateVerdict(a.host.Own("log the refused calls"), gateVerdict{Gate: r.gate, Workspace: rec.Workspace, Outcome: gateRefused, By: byNoTurn, Lander: rec.ID, Title: rec.Title, Call: r.call, Round: r.round, Summary: r.reason, At: time.Now().UTC()})
 	}
 }
 
@@ -1923,7 +1923,7 @@ func heldOf(dropped []droppedHold) []heldTurn {
 }
 
 func (a *app) dropVerdicts(holds []heldTurn) {
-	ctx := context.Background()
+	ctx := a.host.Own("drop the approvals of ended calls")
 	for _, h := range holds {
 		logError(callResetLog, a.host.StorageDelete(ctx, holdRef{gate: h.Gate}.verdictPath(h.Gate, h.Key)))
 	}
@@ -2064,7 +2064,7 @@ func (a *app) callViews(rec record) []callView {
 	if len(rec.Calls) == 0 {
 		return nil
 	}
-	gates, _ := a.knownGates(context.Background())
+	gates, _ := a.knownGates(a.host.Own("show the held calls"))
 	out := make([]callView, 0, len(rec.Calls))
 	for _, c := range rec.Calls {
 		h := c.Hold
@@ -2093,7 +2093,7 @@ func (a *app) callLanding(rec record) (landingView, bool) {
 	facts := a.heldFactsOf(first.Gate)
 	match := strings.TrimPrefix(facts.name, gateNameTool)
 	of := first.Round
-	if gates, _ := a.knownGates(context.Background()); gates != nil {
+	if gates, _ := a.knownGates(a.host.Own("show the held calls")); gates != nil {
 		if i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == first.Gate }); i >= 0 {
 			of = gates[i].Rounds + first.Extra
 		}
@@ -2293,7 +2293,7 @@ func (a *app) judgeCall(s *session, c endedCall) {
 	if c.tool == "" || !filled(c.input) || c.at.IsZero() {
 		return
 	}
-	ctx := context.Background()
+	ctx := a.host.Own("judge an ended call")
 	rec := s.snapshot()
 	if !hookable(rec) {
 		return

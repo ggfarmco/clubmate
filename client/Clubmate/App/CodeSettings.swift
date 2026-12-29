@@ -75,8 +75,8 @@ struct CodeSettings: View {
     }
 
     private func importConfig() {
-        guard let workspace = app.windows.activeWorkspace, let client = app.supervisor.client else {
-            banner?.show("Open a workspace first: the import runs as an agent session there.")
+        guard let workspace = app.windows.activeWorkspace, WorkspaceKey(workspace).isLocal, let client = app.supervisor.client else {
+            banner?.show("Open a workspace of this Mac first: the import runs as an agent session there.")
             return
         }
         Task { [banner] in

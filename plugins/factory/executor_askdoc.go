@@ -65,13 +65,13 @@ func (e *localExecutor) AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card
 		return AskReply{}, err
 	}
 	var reply AskReply
-	args := map[string]string{"session": rec.Session, "request": request, "event": event, "from": editorcall.From(ev)}
+	args := map[string]string{"session": rec.Session, "request": request, "event": event, "from": editorcall.From(ev), "requestId": ev.RequestID}
 	err = e.askCall(ctx, ev, cmdid.AgentsAskDocEvent, rec.Workspace, args, &reply)
 	return reply, err
 }
 
 func (e *localExecutor) askCall(ctx context.Context, ev pluginsdk.UIEvent, id, ws string, args, out any) error {
-	if !ev.ByUser(pluginsdk.ViaRemote) {
+	if !ev.IsOwner() {
 		return errUserOnlyAnswerCard
 	}
 	ctx, cancel := context.WithTimeout(ctx, execCallTimeout)

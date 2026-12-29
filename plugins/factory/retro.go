@@ -205,9 +205,6 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 	if !ok {
 		return nil, errCardNotFound
 	}
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return nil, err
-	}
 	rec := a.newRetro(c, ag)
 	if err := a.store.addRetro(ctx, ws, rec); err != nil {
 		return nil, err
@@ -278,9 +275,6 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 			fmt.Fprintf(os.Stderr, "factory: the retro of card #%d runs in the main checkout: %v\n", c.Number, err)
 		}
 		start.Worktree = place.Path
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
 	}
 	if _, err := a.store.updateRetro(ctx, ws, rec.Run, func(r *Retro) {
 		if r.ShownAt.IsZero() {
@@ -697,9 +691,6 @@ func (r applied) why() string {
 func (a *app) postRetros(ctx context.Context, ws string) {
 	for _, r := range a.store.retroList(ws) {
 		if !r.unposted() {
-			continue
-		}
-		if _, ok := a.cardAction(ctx, ws, r.Card); !ok {
 			continue
 		}
 		a.launchAsync(ws, "retro-post/"+r.Run, func(ctx context.Context) error {

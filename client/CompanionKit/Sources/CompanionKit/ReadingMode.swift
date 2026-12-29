@@ -49,3 +49,28 @@ public struct ReadingMode: Equatable, Sendable {
         }
     }
 }
+
+/// One state of a scroll view. The pull of the finger is the difference of two states; a change of the page itself (new text, a turn of the device, a header that goes) is a new base and moves nothing.
+public struct ReadingScroll: Equatable, Sendable {
+    public let y: Double
+    public let top: Double
+    public let bottom: Double
+    public let content: Double
+    public let width: Double
+    public let height: Double
+
+    public init(y: Double, top: Double, bottom: Double, content: Double, width: Double, height: Double) {
+        (self.y, self.top, self.bottom, self.content, self.width, self.height) = (y, top, bottom, content, width, height)
+    }
+
+    /// How far the page can go.
+    public var range: Double { max(content + top + bottom - height, 0) }
+
+    /// The place without the bounce at the two ends.
+    public var offset: Double { min(max(y + top, 0), range) }
+
+    public func delta(from old: ReadingScroll) -> Double? {
+        guard old.content == content, old.top == top, old.bottom == bottom, old.width == width, old.height == height else { return nil }
+        return offset - old.offset
+    }
+}

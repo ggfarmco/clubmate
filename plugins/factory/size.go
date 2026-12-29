@@ -226,7 +226,7 @@ func (a *app) tellPart(ctx context.Context, ws string, p Card, text string) erro
 	if code, found := developerStep(b); !held || !ok || !found || cl.Step != code.ID {
 		return nil
 	}
-	return a.store.putWake(ctx, ws, heldWake{ID: id.New("fw"), Card: p.ID, Run: cl.Run, Agent: cl.Agent, Text: text, At: a.now()})
+	return a.store.putWake(ctx, ws, heldWake{ID: id.New(heldPrefix), Card: p.ID, Run: cl.Run, Agent: cl.Agent, Text: text, At: a.now()})
 }
 
 func partsUnder(parts []Card, part Card) map[string]bool {

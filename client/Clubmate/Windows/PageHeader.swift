@@ -7,7 +7,7 @@ struct PageBar: Equatable {
         case whole, top, below
     }
 
-    let store: WorkspaceUIStore
+    let store: WindowShell
     var part = Part.whole
     var lights = false
     var sidebar = false
@@ -156,7 +156,7 @@ private extension SDUIMenuEntry {
 }
 
 struct PlusButton: View {
-    let store: WorkspaceUIStore
+    let store: WindowShell
 
     @State private var hovering = false
     @Environment(AppModel.self) private var app
@@ -164,7 +164,7 @@ struct PlusButton: View {
 
     var body: some View {
         if let words {
-            Button { session?.new(target, commands: app.commands) } label: {
+            Button { session?.new(target, commands: app.commands(in: session?.workspaceID)) } label: {
                 Image(systemName: "plus")
                     .font(theme.ui)
                     .foregroundStyle(hovering ? theme.foreground : theme.text2)
@@ -216,7 +216,7 @@ struct PlusButton: View {
 
     private func pick() {
         store.revealSidebar(AgentsSection.id)
-        session?.send("newWith", to: AgentsSection.sidebarSlot, value: .object(["open": .bool(true)]))
+        _ = session?.screens?.openForm(ScreenRoute.newSession)
     }
 
 }

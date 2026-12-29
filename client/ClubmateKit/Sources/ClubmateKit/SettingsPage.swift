@@ -28,7 +28,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .code: "Code and terminal"
         case .text: "Text and layout"
         case .awake: "Keep Awake"
-        case .phone: "iPhone and iPad"
+        case .phone: "Connections"
         case .secrets: "Secrets"
         case .privacy: "Privacy"
         case .shortcuts: "Shortcuts"
@@ -45,7 +45,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .code: "chevron.left.forwardslash.chevron.right"
         case .text: "textformat"
         case .awake: "clubmate.gourd"
-        case .phone: "iphone"
+        case .phone: "laptopcomputer.and.iphone"
         case .secrets: "key"
         case .privacy: "hand.raised"
         case .shortcuts: "command"
@@ -56,7 +56,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 
     public var formerly: String? {
         switch self {
-        case .phone: "Remote"
+        case .phone: "iPhone and iPad"
         case .text: "General"
         default: nil
         }
@@ -122,6 +122,8 @@ public enum WorkspacePage: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    public var route: String { section + ".list" }
+
     public var title: String {
         switch self {
         case .cron: "Cron"
@@ -167,7 +169,7 @@ public struct SettingsRequest: Hashable, Sendable {
         case "this-mac", "mac": self.init(.thisMac)
         case "general", "text": self.init(.text)
         case "code": self.init(.code)
-        case "devices", "phone": self.init(.phone)
+        case "connections", "devices", "phone": self.init(.phone)
         case "shortcuts": self.init(.shortcuts)
         case "privacy": self.init(.privacy)
         case "plugins": self.init(.plugins)

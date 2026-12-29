@@ -61,11 +61,12 @@ func newRoot(stdout, stderr io.Writer, launch func(ctx context.Context, workspac
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.PersistentFlags().BoolVar(&a.asJSON, "json", false, "print raw result as JSON")
-	root.AddCommand(a.workspaceCmd(), a.sessionCmd(), a.processCmd(), a.attachCmd(), a.busCmd(), a.pluginCmd(), a.uiCmd(), a.commandCmd(), a.agentCmd(), a.openCmd(), a.editorCmd(), a.holdCmd(), a.addCmd(), a.mcpCmd(), a.coreCmd(), a.diagnosticsCmd(), a.debugCmd(), a.notifyCmd(), a.slotCmd(), a.secretsCmd(), a.versionCmd())
+	root.AddCommand(a.serverCmd(), a.workspaceCmd(), a.sessionCmd(), a.processCmd(), a.attachCmd(), a.busCmd(), a.pluginCmd(), a.uiCmd(), a.commandCmd(), a.agentCmd(), a.openCmd(), a.editorCmd(), a.holdCmd(), a.addCmd(), a.mcpCmd(), a.coreCmd(), a.diagnosticsCmd(), a.debugCmd(), a.notifyCmd(), a.slotCmd(), a.secretsCmd(), a.versionCmd())
 	return root
 }
 
 func Execute() int {
+	useLoginRuntime()
 	root := NewRoot(os.Stdout, os.Stderr)
 	err := root.Execute()
 	if err == nil {
@@ -118,6 +119,10 @@ func (a *app) dial(ctx context.Context) (*rpc.Client, error) {
 		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) {
 			return nil, fmt.Errorf("%w (socket %s)", errCoreNotRunning, socket)
 		}
+		return nil, err
+	}
+	if err := c.SignIn(ctx); err != nil {
+		c.Close()
 		return nil, err
 	}
 	return c, nil

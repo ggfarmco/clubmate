@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"time"
 
@@ -184,6 +185,9 @@ type convState struct {
 }
 
 func (v *voice) conversationInit(ctx context.Context) {
+	if runtime.GOOS == "linux" {
+		return
+	}
 	var rec conversation
 	_, err := v.h.StorageGet(ctx, conversationKey, &rec)
 	logError("load conversation", err)
@@ -233,6 +237,9 @@ func (v *voice) conversation() ConversationState {
 }
 
 func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, agent bool) (ConversationState, error) {
+	if runtime.GOOS == "linux" {
+		return ConversationState{}, errConvNotHere
+	}
 	if agent {
 		return ConversationState{}, errConvUserOnly
 	}
@@ -841,6 +848,9 @@ func (v *voice) startConversation(ctx context.Context, workspace string, args st
 }
 
 func (v *voice) setActive(args activeArgs, agent bool) (ConversationState, error) {
+	if runtime.GOOS == "linux" {
+		return ConversationState{}, errConvNotHere
+	}
 	if agent {
 		return ConversationState{}, errConvUserOnly
 	}

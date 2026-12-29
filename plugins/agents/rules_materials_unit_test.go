@@ -21,7 +21,7 @@ import (
 func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	t.Parallel()
 	root := gitrepo.Canonical(t.TempDir())
-	for _, name := range []string{"named", "edited", "inner", "both", "kept", "bulk0", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8"} {
+	for _, name := range []string{"named", "edited", "inner", "both", "kept", "late", "bulk0", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8"} {
 		require.NoError(t, os.WriteFile(filepath.Join(root, name+".md"), []byte("# "+name+"\n"), 0o600))
 	}
 	doc := func(name string) string { return filepath.Join(root, name+".md") }
@@ -101,6 +101,8 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	say(6, "m6", "Shown again.")
 	add(6, kindTurnEnd, turnEndPayload{})
 	prompt(7)
+	// Release a report for the silent fifth turn after later turns started.
+	add(5, kindPresented, presentedDoc{Path: doc("late")})
 	for i := range 3000 {
 		tool(7, "bulk"+strconv.Itoa(i), "Read", nil)
 	}
@@ -114,7 +116,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	require.NoError(t, f.Close())
 	rec := record{ID: "s", Worktree: root}
 	rec.Status = statusClosed
-	rec.OpenOnSelect = []gatedDoc{{For: "s", Path: doc("kept"), Turn: 4}}
+	rec.UnreadDocs = []gatedDoc{{For: "s", Path: doc("kept"), Turn: 4}}
 	s := newSession(rec, newEventLog(path), false, func(string, bool) {})
 
 	began := time.Now()
@@ -137,7 +139,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 			assert.Equal(t, again, m.At)
 		}
 	}
-	assert.Equal(t, []string{"kept", `"Keep errors"`, "Yes", "Per folder", "both", "named", "inner", "bulk8", "bulk7", "bulk6", "bulk5", "bulk4", "bulk3", "bulk2", "bulk1", "bulk0"}, titles)
+	assert.Equal(t, []string{"kept", `"Keep errors"`, "Yes", "Per folder", "late", "both", "named", "inner", "bulk8", "bulk7", "bulk6", "bulk5", "bulk4", "bulk3", "bulk2", "bulk1", "bulk0"}, titles)
 	assert.True(t, items[0].Waits)
 	assert.Equal(t, "askdoc/ask-1", at[`"Keep errors"`])
 	assert.Equal(t, "elicitation/q1", at["Per folder"])
@@ -145,4 +147,13 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	assert.Equal(t, "tool/sub", at["inner"])
 	assert.Equal(t, "tool/c3", at["both"])
 	assert.Equal(t, "agent/m3", at["bulk8"])
+	require.Equal(t, "report/5", at["late"])
+	log := logOf(screen{View: s.view(0)})
+	k, _, ok := log.find("s/msg/report/5")
+	require.True(t, ok)
+	require.Less(t, k, len(log.rows)-1)
+	require.Equal(t, 6, log.shown[log.rows[k+1].at].Turn)
+	rows := log.pick([]string{"s/msg/report/5", "s/msg/report/6"})
+	require.Len(t, rows, 1, "the sixth turn already has an agent reply")
+	assert.Contains(t, fmt.Sprint(rows[0].Props["docCards"]), doc("late"))
 }

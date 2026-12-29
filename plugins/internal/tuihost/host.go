@@ -18,14 +18,12 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
 	RootBudget           = 55 * time.Second
-	autoRestartGuard     = 10 * time.Second
 	instancesPrefix      = "instances/"
 	instancesTopicSuffix = ".instances"
 )
@@ -38,8 +36,6 @@ var (
 	ErrUnsavedSwitch = errors.New("Save or discard unsaved changes first")
 	errStopRoot      = errors.New("stop-root: root must be absolute")
 	errCloseRoot     = errors.New("close: root must be absolute")
-	errStartRoot     = errors.New("start: root must be an existing absolute directory")
-	errStartOutside  = errors.New("start: root is not in a folder or worktree of the workspace")
 	errUnsavedRoot   = errors.New("unsaved: root must be absolute")
 )
 
@@ -47,12 +43,10 @@ type Spec[C Conn, X any] struct {
 	Name        string
 	Pane        string
 	Title       string
-	MainSlot    string
-	OnDemand    bool
+	Route       string
 	Launch      func(ctx context.Context, inst *Instance[C, X]) (Launch, error)
 	Owns        func(s pluginsdk.Session, workspaceID, root string) (string, bool)
 	Attach      func(ctx context.Context, h *pluginsdk.Host, inst *Instance[C, X], addr string) (C, error)
-	OnEnsure    func(ctx context.Context, h *pluginsdk.Host, workspaceID string)
 	OnAttach    func(h *pluginsdk.Host, inst *Instance[C, X], c C)
 	Refresh     func(h *pluginsdk.Host, inst *Instance[C, X])
 	OnReset     func(inst *Instance[C, X])
@@ -67,7 +61,6 @@ type Host[C Conn, X any] struct {
 	spec      Spec[C, X]
 	unknown   error
 	busy      error
-	slotMu    sync.Mutex
 	mu        sync.Mutex
 	instances map[key]*Instance[C, X]
 	roots     editorroot.Roots
@@ -79,14 +72,6 @@ type RootArgs struct {
 	Root  string `json:"root"`
 	Force bool   `json:"force"`
 	Save  bool   `json:"save"`
-}
-
-type startArgs struct {
-	Root string `json:"root"`
-}
-
-type restartArgs struct {
-	Force bool `json:"force"`
 }
 
 func New[C Conn, X any](spec Spec[C, X]) *Host[C, X] {
@@ -115,7 +100,7 @@ func (o *Host[C, X]) Init(ctx context.Context, h *pluginsdk.Host, from int64) er
 	if err != nil {
 		return err
 	}
-	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicUIScreen, contract.TopicSessionExited, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted} {
+	for _, pattern := range []string{contract.TopicUIOpened, contract.TopicSessionExited, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted} {
 		if _, err := h.Subscribe(ctx, pattern, from); err != nil {
 			return err
 		}
@@ -126,23 +111,19 @@ func (o *Host[C, X]) Init(ctx context.Context, h *pluginsdk.Host, from int64) er
 			workspaces = append(workspaces, s.WorkspaceID)
 		}
 	}
-	if o.spec.OnDemand {
-		stored, err := h.StorageList(ctx, instancesPrefix)
-		if err != nil {
-			return err
-		}
-		for _, k := range stored {
-			workspaces = append(workspaces, strings.TrimPrefix(k, instancesPrefix))
-		}
+	stored, err := h.StorageList(ctx, instancesPrefix)
+	if err != nil {
+		return err
+	}
+	for _, k := range stored {
+		workspaces = append(workspaces, strings.TrimPrefix(k, instancesPrefix))
 	}
 	slices.Sort(workspaces)
 	for _, id := range slices.Compact(workspaces) {
-		if o.spec.OnDemand {
-			if err := o.restore(ctx, h, id, sessions); err != nil && !o.Quiet(err) {
-				logError(h, "restore "+id, err)
-			}
+		if err := o.restore(ctx, h, id, sessions); err != nil && !o.Quiet(err) {
+			logError(h, "restore "+id, err)
 		}
-		go o.EnsureLogged(ctx, h, id)
+		go o.trackLogged(ctx, h, id)
 	}
 	return nil
 }
@@ -155,14 +136,7 @@ func (o *Host[C, X]) BusEvent(ctx context.Context, h *pluginsdk.Host, ev plugins
 			logError(h, ev.Topic, err)
 			return true
 		}
-		go o.EnsureLogged(ctx, h, opened.Workspace)
-	case contract.TopicUIScreen:
-		var screen contract.UIScreen
-		if err := json.Unmarshal(ev.Payload, &screen); err != nil {
-			logError(h, ev.Topic, err)
-			return true
-		}
-		o.screenChanged(ctx, h, screen)
+		go o.trackLogged(ctx, h, opened.Workspace)
 	case contract.TopicSessionExited:
 		var exited contract.SessionExited
 		if err := json.Unmarshal(ev.Payload, &exited); err != nil {
@@ -186,26 +160,13 @@ func (o *Host[C, X]) BusEvent(ctx context.Context, h *pluginsdk.Host, ev plugins
 			return true
 		}
 		o.Drop(p.Workspace)
-		if o.spec.OnDemand {
-			if err := h.StorageDelete(ctx, instancesPrefix+p.Workspace); err != nil {
-				logError(h, ev.Topic, err)
-			}
+		if err := h.StorageDelete(ctx, instancesPrefix+p.Workspace); err != nil {
+			logError(h, ev.Topic, err)
 		}
 	default:
 		return false
 	}
 	return true
-}
-
-func (o *Host[C, X]) UIEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (bool, error) {
-	if ev.Action != RestartAction {
-		return false, nil
-	}
-	e, err := o.Active(ctx, h, ev.WorkspaceID)
-	if e == nil || err != nil {
-		return true, err
-	}
-	return true, o.Restart(ctx, h, e, false, false)
 }
 
 func (o *Host[C, X]) Command(ctx context.Context, h *pluginsdk.Host, name string, cmd pluginsdk.CommandRun) (any, bool, error) {
@@ -219,12 +180,13 @@ func (o *Host[C, X]) Command(ctx context.Context, h *pluginsdk.Host, name string
 		return r, true, err
 	case "instances":
 		return o.Instances(cmd.WorkspaceID), true, nil
-	case "start":
-		var args startArgs
-		if len(cmd.Args) > 0 {
-			if err := json.Unmarshal(cmd.Args, &args); err != nil {
-				return nil, true, fmt.Errorf("start args: %w", err)
-			}
+	case "start", "restart":
+		var args RootArgs
+		if err := json.Unmarshal(cmd.Args, &args); err != nil {
+			return nil, true, fmt.Errorf("%s args: %w", name, err)
+		}
+		if name == "restart" {
+			return nil, true, o.Restart(ctx, h, cmd.WorkspaceID, args.Root, args.Force)
 		}
 		info, err := o.Start(ctx, h, cmd.WorkspaceID, args.Root)
 		return info, true, err
@@ -265,18 +227,6 @@ func (o *Host[C, X]) Command(ctx context.Context, h *pluginsdk.Host, name string
 		ctx, cancel := context.WithTimeout(ctx, RootBudget)
 		defer cancel()
 		return nil, true, o.ReleaseRoot(ctx, h, cmd.WorkspaceID, args.Root)
-	case "restart":
-		var args restartArgs
-		if len(cmd.Args) > 0 {
-			if err := json.Unmarshal(cmd.Args, &args); err != nil {
-				return nil, true, fmt.Errorf("restart args: %w", err)
-			}
-		}
-		e, err := o.Active(ctx, h, cmd.WorkspaceID)
-		if e == nil || err != nil {
-			return nil, true, err
-		}
-		return nil, true, o.Restart(ctx, h, e, true, args.Force)
 	}
 	return nil, false, nil
 }
@@ -291,34 +241,6 @@ func DecodeRoot(name string, raw json.RawMessage, errRelative error) (RootArgs, 
 	}
 	args.Root = filepath.Clean(args.Root)
 	return args, nil
-}
-
-func (o *Host[C, X]) Render(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X], slot string, n sdui.Node) error {
-	o.slotMu.Lock()
-	defer o.slotMu.Unlock()
-	if !o.IsCurrent(e) {
-		return nil
-	}
-	_, err := h.Render(ctx, e.ID, slot, n)
-	return err
-}
-
-func (o *Host[C, X]) renderState(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X]) error {
-	o.slotMu.Lock()
-	defer o.slotMu.Unlock()
-	if !o.IsCurrent(e) {
-		return nil
-	}
-	info := e.info()
-	n := IdleView(o.paneName())
-	switch {
-	case info.Session != "":
-		n = RunningView(info.Session)
-	case info.State == PhaseExited:
-		n = ExitedView(o.paneName(), e.exitCode())
-	}
-	_, err := h.Render(ctx, e.ID, o.spec.MainSlot, n)
-	return err
 }
 
 func (o *Host[C, X]) At(workspaceID, root string) *Instance[C, X] {
@@ -392,13 +314,6 @@ func (o *Host[C, X]) Clients() []C {
 	return clients
 }
 
-func (o *Host[C, X]) IsCurrent(e *Instance[C, X]) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	root, ok := o.roots.Current(e.ID)
-	return ok && o.findLocked(e.ID, root) == e
-}
-
 func (o *Host[C, X]) Instances(workspaceID string) []Info {
 	list := []Info{}
 	for _, e := range o.Workspace(workspaceID) {
@@ -412,16 +327,20 @@ func (o *Host[C, X]) Instances(workspaceID string) []Info {
 	return list
 }
 
-func (o *Host[C, X]) mark(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X], phase string) {
-	e.setPhase(phase)
+func (o *Host[C, X]) redraw(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
+	if err := h.Invalidate(ctx, workspaceID, o.spec.Route, nil); err != nil {
+		logError(h, "draw "+o.spec.Route, err)
+	}
+}
+
+func (o *Host[C, X]) mark(ctx context.Context, h *pluginsdk.Host, e *Instance[C, X], phase string, failed error) {
+	e.setPhase(phase, failed)
 	o.changed(ctx, h, e.ID)
 }
 
 func (o *Host[C, X]) changed(ctx context.Context, h *pluginsdk.Host, workspaceID string) {
-	if !o.spec.OnDemand {
-		return
-	}
 	ctx = context.WithoutCancel(ctx)
+	defer o.redraw(ctx, h, workspaceID)
 	o.publishMu.Lock()
 	defer o.publishMu.Unlock()
 	if o.IsDeleted(workspaceID) {

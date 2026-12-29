@@ -24,6 +24,10 @@ type Trigger struct {
 	RunTitle string          `json:"runTitle,omitempty"`
 }
 
+func (t *Trigger) Work() automation.Work {
+	return automation.Work{Command: t.Command, Args: t.Args, When: []any{t.On, t.Match}}
+}
+
 func (t *Trigger) Clone() *Trigger {
 	c := *t
 	c.Detach()

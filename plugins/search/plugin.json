@@ -9,6 +9,7 @@
     "commands": [
       {
         "id": "search.files",
+        "right": "work.see", "needs": ["local"],
         "title": "Find file",
         "hidden": true,
         "description": "Fuzzy-find files by path across the workspace folders, honoring .gitignore. Returns {matches:[{path, absPath, positions, line?}], truncated, capped, indexing?}; positions are rune indexes of the matched characters in path, and a query ending in :N matches without the suffix and puts line N on every match.",
@@ -29,10 +30,10 @@
       },
       {
         "id": "search.workspace",
+        "right": "work.see",
         "title": "Search workspace",
         "hidden": true,
-        "remote": true,
-        "description": "Searches the workspace's agent sessions (agents.search), backlog tasks (backlog.list), wiki pages (wiki.search) and docs (docs.list, name or relative path, any case) at once. Returns {groups:[{id, title, total, items:[{kind, id, title, line, target}]}], errors?:[{id, error}]} in the order sessions, tasks, wiki, docs; a group with no match is left out, a source that is missing or fails is left out and named in errors. A number query puts that task first.",
+        "description": "Searches the workspace's agent sessions (agents.search), backlog tasks (backlog.list), wiki pages (wiki.search) and docs (docs.list, name or relative path, any case) at once. Returns {groups:[{id, title, total, items:[{kind, id, title, line, target}]}], errors?:[{id, error}]} in the order sessions, tasks, wiki, docs; a group with no match is left out, a source that is missing or fails is left out and named in errors, for a person who is not the owner without the cause. A number query puts that task first.",
         "args": {
           "properties": {
             "query": {"type": "string", "description": "Text to find; empty returns no groups."},

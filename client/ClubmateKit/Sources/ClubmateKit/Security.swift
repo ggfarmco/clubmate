@@ -30,6 +30,10 @@ public enum ClubmateError: Error, Equatable {
 
     public static let noWorkspace = ClubmateError.rpc(code: 0, message: "Open a workspace to change this")
 
+    public static func onlyHere(_ what: String) -> ClubmateError {
+        .rpc(code: 0, message: "\(what) open only in a workspace of this Mac")
+    }
+
     public var commandText: String {
         switch self {
         case .rpc(_, let message), .outcomeUnknown(let message): Self.commandText(message)
@@ -38,7 +42,7 @@ public enum ClubmateError: Error, Equatable {
     }
 
     static func commandText(_ message: String) -> String {
-        if message.hasPrefix("plugin "), let range = message.range(of: " command.run: ") ?? message.range(of: " ui.event: ") {
+        if message.hasPrefix("plugin "), let range = message.range(of: " command.run: ") ?? message.range(of: " ui.act: ") {
             return String(message[range.upperBound...])
         }
         return message

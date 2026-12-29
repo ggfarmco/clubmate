@@ -135,7 +135,7 @@ func (ns *nightShift) nightRunCommand(ctx context.Context, _ pluginsdk.CommandRu
 	}
 	go func() {
 		defer ns.nightMu.Unlock()
-		if err := ns.night(context.Background()); err != nil {
+		if err := ns.night(pluginsdk.After(ctx)); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: night:", err)
 		}
 	}()
@@ -146,12 +146,12 @@ func (ns *nightShift) nightTick(now time.Time) {
 	if !inNightWindow(now) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(ns.host.Own("run the night"), callTimeout)
 	defer cancel()
 	if !ns.core.selfEnabled(ctx) || !nightDue(now, ns.lastNight(ctx)) {
 		return
 	}
-	if err := ns.runNight(context.Background()); err != nil {
+	if err := ns.runNight(ns.host.Own("run the night")); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night:", err)
 	}
 }
@@ -383,7 +383,7 @@ func (ns *nightShift) sealNight(s *session) {
 }
 
 func (ns *nightShift) closeNight(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(ns.host.Own("close a night session"), callTimeout)
 	defer cancel()
 	if !ns.core.closeIdle(ctx, s) {
 		ns.core.closeSession(ctx, s, false)

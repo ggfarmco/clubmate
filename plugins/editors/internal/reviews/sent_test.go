@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
@@ -48,16 +48,13 @@ func TestReviewCommentReachesItsCardOnce(t *testing.T) {
 			require.NoError(t, w.StorageSet(t.Context(), recordPrefix+"rv_one", Record{ID: "rv_one", Workspace: "one", Worktree: tree, Card: &editorapi.ReviewCard{ID: "fc_1", Number: 48}}))
 			require.NoError(t, w.StorageSet(t.Context(), recordPrefix+"rv_two", Record{ID: "rv_two", Workspace: "two", Worktree: tree}))
 			before := newSends(w.ports(t))
-			require.NoError(t, before.open(t.Context(), "rv_one"))
-			require.NoError(t, post(t, before, "one"))
-			_, sheet, _ := before.sheetOf("one")
-			require.Equal(t, "Can't tell if the last send reached #48. Try again in a moment.", sheet.Err)
+			require.NoError(t, before.open(t.Context(), "rv_one", ""))
+			require.EqualError(t, post(t, before, "rv_one"), "Can't tell if the last send reached #48. Try again in a moment.")
 
 			w.offline, w.crashes, w.now = false, false, w.now.Add(tc.later)
 			after := newSends(w.ports(t))
-			if err := after.open(t.Context(), tc.review); err == nil {
-				rec, _ := after.ports.Records.ByID(tc.review)
-				require.NoError(t, post(t, after, rec.Workspace))
+			if err := after.open(t.Context(), tc.review, ""); err == nil {
+				require.NoError(t, post(t, after, tc.review))
 			}
 
 			assert.Len(t, w.entries, 1)
@@ -67,12 +64,11 @@ func TestReviewCommentReachesItsCardOnce(t *testing.T) {
 	}
 }
 
-func post(t *testing.T, s *sends, ws string) error {
+func post(t *testing.T, s *sends, id string) error {
 	t.Helper()
-	_, sheet, ok := s.sheetOf(ws)
+	rec, ok := s.ports.Records.ByID(id)
 	require.True(t, ok)
-	_, err := s.act(t.Context(), pluginsdk.UIEvent{WorkspaceID: ws, Action: actionSendCard, NodeID: sheet.id() + choicePost, Value: json.RawMessage(`{}`)})
-	return err
+	return s.submitToCard(t.Context(), rec, sendInput{Mode: modePost, Seen: seenOf(rec, s.sendable(rec))})
 }
 
 func (w *world) ports(t *testing.T) sendPorts {
@@ -114,8 +110,6 @@ func (w *world) MarkSent(_ context.Context, _ string, sent []sentComment, _ stri
 	return nil
 }
 
-func (w *world) FrontOf(string) (string, bool) { return "rv_one", true }
-
 func (w *world) About(context.Context, string, About) error { return nil }
 
 func (w *world) Sessions(context.Context, string) ([]agentsapi.Session, error) { return nil, nil }
@@ -124,7 +118,11 @@ func (w *world) SendToSession(context.Context, string, editorapi.SendReviewArgs)
 	return editorapi.SendReviewResult{}, nil
 }
 
-func (w *world) Render(context.Context, string, string, sdui.Node) (int64, error) { return 0, nil }
+func (w *world) Invalidate(context.Context, string, string, sdui.Params) error { return nil }
+
+func (w *world) OpenPlace(context.Context, contract.ClientOpenParams) (contract.ClientOpenResult, error) {
+	return contract.ClientOpenResult{Delivered: true}, nil
+}
 
 func (w *world) StorageGet(_ context.Context, key string, out any) (bool, error) {
 	raw, ok := w.kept[key]

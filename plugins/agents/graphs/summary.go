@@ -38,7 +38,7 @@ func (a *app) queueSummary(runID string, move int, system string, input func(ctx
 	a.summarizing[key] = true
 	a.mu.Unlock()
 	a.spawn(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), summaryTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("write the summary of a step"), summaryTimeout)
 		defer cancel()
 		text, err := input(ctx)
 		if err == nil && strings.TrimSpace(text) != "" {
@@ -61,7 +61,7 @@ func (a *app) queueSummary(runID string, move int, system string, input func(ctx
 		a.touch(r.Workspace)
 		a.mu.Unlock()
 		a.persistLogged(ctx)
-		a.flush(context.Background())
+		a.flush(a.host.Own("write the summary of a step"))
 	})
 }
 

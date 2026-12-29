@@ -125,7 +125,7 @@ func (a *app) acrossTarget(home, id string) (record, error) {
 
 func (a *app) deliverAcross(ctx context.Context, from, to record, text string) error {
 	message := hub.Message(from.Title, from.ID, hub.PlaceName(ctx, a.host, from.Workspace), text)
-	if err := a.prompt(to.Workspace, promptArgs{Session: to.ID, Text: message, From: from.ID}); err != nil {
+	if err := a.prompt(ctx, to.Workspace, promptArgs{Session: to.ID, Text: message, From: from.ID}); err != nil {
 		logError("across: deliver", err)
 		return hub.ErrUndelivered
 	}
@@ -159,7 +159,7 @@ func (a *app) openAcross(ctx context.Context, s *session, ask hub.Ask, params js
 
 func (a *app) awaitAcross(s *session, entryID string, perm *pendingPermission) {
 	out := <-perm.reply
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("wait for the answer to a message across workspaces"), callTimeout)
 	defer cancel()
 	s.mu.Lock()
 	request, asks := perm.secret.request, s.rec.HubAsks

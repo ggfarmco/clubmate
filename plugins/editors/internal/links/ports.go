@@ -12,7 +12,7 @@ type Ports struct {
 	Host   Host
 	App    string
 	Nrev   string
-	Shown  func(ctx context.Context, workspace string) (root string)
+	Shown  func(ctx context.Context, workspace string) (roots []string, err error)
 }
 
 type Host interface {

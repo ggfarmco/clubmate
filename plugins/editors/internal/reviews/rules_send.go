@@ -131,6 +131,18 @@ func sendable(rec Record, list []editorapi.ReviewComment, held heldComments) []e
 	return stillOpen(list, held)
 }
 
+func seenFields(rec Record, open []editorapi.ReviewComment) []any {
+	left, right := sides(rec)
+	fields := []any{rec.ID, left, right, rec.SentAt}
+	if rec.Card != nil {
+		fields = append(fields, rec.Card.ID, rec.Card.Step)
+	}
+	for _, c := range open {
+		fields = append(fields, c.ID, c.UpdatedAt, c.Text)
+	}
+	return fields
+}
+
 func recipientsOf(list []agentsapi.Session, worktree, opener string) recipients {
 	open := slices.DeleteFunc(slices.Clone(list), func(s agentsapi.Session) bool {
 		return s.Worktree != worktree || s.Status == statusClosed || s.Service

@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
+import ClubmateClient
 import ClubmateDocument
 import ClubmateKit
 import ClubmateShared
@@ -13,7 +14,6 @@ final class SettingsPlugins {
     private(set) var error: String?
     private(set) var restarting: Set<String> = []
     private(set) var switching: [String: Bool] = [:]
-    private(set) var store: WorkspaceUIStore?
 
     @ObservationIgnored private var client: CoreClient?
 
@@ -37,15 +37,10 @@ final class SettingsPlugins {
             error = "Not connected to the core"
             return
         }
-        if self.client !== client {
-            await store?.stop()
-            self.client = client
-            store = nil
-        }
+        self.client = client
         guard active || list == nil else { return }
         let events = active ? try? await client.busEvents(pattern: Topic.pluginChanged) : nil
         await load(client)
-        await attach(client)
         guard let events else { return }
         for await _ in events {
             await load(client)
@@ -121,17 +116,6 @@ final class SettingsPlugins {
             self.error = error.localizedDescription
         }
     }
-
-    private func attach(_ client: CoreClient) async {
-        guard store == nil else { return }
-        let store = WorkspaceUIStore(client: client, workspaceID: "")
-        self.store = store
-        do {
-            try await store.start()
-        } catch {
-            if self.store === store { self.error = error.localizedDescription }
-        }
-    }
 }
 
 struct SettingsPluginActions {
@@ -201,20 +185,52 @@ struct PluginSlot: View {
 
     var body: some View {
         let slot = SettingsPage.slot(plugin: plugin.id)
-        if let store = plugins.store, let view = store.slot(slot), page.drawnByPlugin {
-            PluginDrawnPage(tree: view.tree, slot: slot, rev: view.rev, send: sink(store))
-        } else if let store = plugins.store, let view = store.slot(slot) {
-            SDUISettingsRows(page: page, tree: view.tree, slot: slot, rev: view.rev, send: sink(store), group: group)
+        let screens = app.client.screens("")
+        let seat = screens?.seat(slot)
+        if let screens, let seat, let model = seat.drawn, let tree = model.tree {
+            Group {
+                if page.drawnByPlugin {
+                    PluginDrawnPage(tree: tree, slot: slot, rev: model.revision, drafts: seat.drafts, send: sink(screens, slot))
+                } else {
+                    let blocked = screens.status().blocked("change settings")
+                    if let blocked {
+                        SettingsNotice(text: blocked)
+                            .testNode("settings.offline.\(slot)", role: "notice", label: blocked)
+                    }
+                    SDUISettingsRows(page: page, tree: tree, slot: slot, rev: model.revision, send: sink(screens, slot), group: group)
+                        .disabled(blocked != nil)
+                }
+            }
+            .screenFields(screens, slot)
+        } else if let screens, let words = words(seat, screens) {
+            SettingsSurface {
+                SettingsLabelRow(anchor: "unread/\(plugin.id)", title: "Can't load this page", caption: words) {
+                    SettingsButton(label: "Try again") {
+                        app.retry()
+                        screens.retry(slot)
+                    }
+                }
+            }
         } else if plugin.declaresSettings, group == nil {
             ProgressView().controlSize(.small).padding(.horizontal, SettingsMetrics.inset)
         }
     }
 
-    private func sink(_ store: WorkspaceUIStore) -> UIEventSink {
-        { [app, store] event in
-            var event = event
-            event.front = await app.windows.activeWorkspace
-            return await store.send(event)
+    private func words(_ seat: ScreenSeat?, _ screens: WorkspaceScreens) -> String? {
+        if let refusal = seat?.refusal { return refusal }
+        guard seat?.drawn?.status == .missing, screens.status().state != .connecting else { return nil }
+        return CopyLine.missing("this page", from: screens.status().computer)
+    }
+
+    private func sink(_ screens: WorkspaceScreens, _ slot: String) -> UIEventSink {
+        let rows = !page.drawnByPlugin
+        return { @MainActor [screens] event in
+            // A key or a menu already open when the line dropped can bypass .disabled.
+            if rows, let reason = screens.status().blocked("change settings") {
+                return .failure(.protocolError(reason))
+            }
+            screens.send(event, from: slot)
+            return .success(.null)
         }
     }
 }
@@ -223,9 +239,9 @@ private struct PluginDrawnPage: View {
     let tree: SDUINode
     let slot: String
     let rev: Int64
+    let drafts: ComposerDrafts
     let send: UIEventSink
 
-    @State private var drafts = ComposerDrafts()
     @FocusState private var inside: Bool
     @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme

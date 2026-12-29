@@ -48,9 +48,6 @@ func prActCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args pr
 	if !ok {
 		return nil, errCardNotFound
 	}
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return nil, err
-	}
 	if args.Do == prActBack {
 		c, err := a.sendPRBack(ctx, ws, c.ID)
 		return prActReply{Card: a.withColumn(ws, c)}, err
@@ -94,13 +91,16 @@ func (a *app) sendPRBack(ctx context.Context, ws, card string) (Card, error) {
 		if !ok {
 			return errNoCodeStep
 		}
+		if err := mayEnter(ctx, b, to.ID); err != nil {
+			return err
+		}
 		text := backText(*c)
 		from := c.Step
 		enter(c, b, to.ID)
 		c.Why = ""
 		entries = []Entry{
-			{Kind: entryMove, By: userLocal, From: from, To: to.ID, Back: true},
-			{Kind: entryPost, By: userLocal, Step: to.ID, Text: text},
+			{Kind: entryMove, By: actorOf(ctx), From: from, To: to.ID, Back: true},
+			{Kind: entryPost, By: actorOf(ctx), Step: to.ID, Text: text},
 		}
 		return nil
 	})
@@ -115,6 +115,9 @@ func (a *app) retryPR(ctx context.Context, ws, card string) error {
 	c, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
 		if !stuckOnPR(*c) {
 			return errNoPRToOpen
+		}
+		if err := mayWake(ctx, "Trying again"); err != nil {
+			return err
 		}
 		l := c.Landing
 		fail := l.Fail
@@ -133,7 +136,7 @@ func (a *app) retryPR(ctx context.Context, ws, card string) error {
 		return err
 	}
 	a.markFailed(prKey+card, false)
-	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markPRRetry}})
+	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: markPRRetry}})
 	return err
 }
 
@@ -142,7 +145,7 @@ func (a *app) sameCause(ws string, c Card) []Card {
 		return nil
 	}
 	return slices.DeleteFunc(a.store.cards(ws, ""), func(o Card) bool {
-		return o.ID == c.ID || !stuckOnPR(o) || o.Landing.Fail == nil || !o.Landing.Fail.same(*c.Landing.Fail) || a.stoppedHere(ws, o.Board)
+		return o.ID == c.ID || !stuckOnPR(o) || o.Landing.Fail == nil || !o.Landing.Fail.same(*c.Landing.Fail)
 	})
 }
 
@@ -152,10 +155,6 @@ func (a *app) askNewYes(ctx context.Context, ws string) {
 		if !ok || !stuckOnPR(c) || endsOf(b, c) == endsPR {
 			continue
 		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
-			continue
-		}
 		var opened *Request
 		cur, _, err := a.store.mutateGate(ctx, ws, c.ID, func(c *Card, put func(Request) Request) error {
 			b, ok := a.store.board(ws, c.Board)
@@ -163,7 +162,7 @@ func (a *app) askNewYes(ctx context.Context, ws string) {
 				return errNoChange
 			}
 			c.Landing, c.Why = nil, ""
-			r := put(openGate(*c, Gate{Decider: userLocal}, userLocal, a.now()))
+			r := put(openGate(*c, Gate{Decider: humanDecider(b, *c, c.Step)}, userLocal, a.now()))
 			c.State, opened = stateWaitsForApproval, &r
 			return nil
 		})

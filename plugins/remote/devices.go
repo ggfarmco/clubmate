@@ -13,160 +13,166 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/notify"
 	"clubmate/internal/tunnelrelay"
+	"clubmate/pkg/contract"
 )
 
 const (
-	legacyDevicesKey = "devices"
-	devicePrefix     = "device/"
-	forgetPrefix     = "forget/"
-	pairingsKey      = "pairings"
-	tokenPrefix      = "cmt_"
-	tokenBytes       = 32
-	ticketPrefix     = "cmk_"
-	seenPersistAt    = time.Minute
+	// Main kept credentials in device/ and forget/. A row there makes the core refuse this computer.
+	displayPrefix = "display/"
+	tokenPrefix   = "cmt_"
+	tokenBytes    = 32
+	ticketPrefix  = "cmk_"
+	seenPersistAt = time.Minute
 )
 
 var errUnknownDevice = errors.New("unknown device")
 
+// device joins what the core says about a pairing with what this plugin shows about it.
+// Only the fields with a name in JSON are stored here, and none of them gives access.
 type device struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Model     string    `json:"model"`
-	PairedAt  time.Time `json:"pairedAt"`
-	LastSeen  time.Time `json:"lastSeen"`
-	TokenHash string    `json:"tokenHash"`
-
-	TicketHash string    `json:"ticketHash,omitempty"`
+	// Person is whose device it is, as the core says. It is the owner's when the core names nobody.
+	Person     string    `json:"-"`
+	ID         string    `json:"id"`
+	Generation string    `json:"generation"`
+	Name       string    `json:"name"`
+	Model      string    `json:"model"`
+	PairedAt   time.Time `json:"pairedAt"`
+	LastSeen   time.Time `json:"lastSeen"`
 	Macs       []macInfo `json:"macs,omitempty"`
 
 	PushToken       string `json:"pushToken,omitempty"`
 	PushEnvironment string `json:"pushEnvironment,omitempty"`
 
 	App *phoneApp `json:"app,omitempty"`
+	// Caps is what the app said it can do when it signed in on its line.
+	Caps []string `json:"caps,omitempty"`
 
-	Pairing int64 `json:"-"`
+	TokenHash  string                  `json:"-"`
+	TicketHash string                  `json:"-"`
+	PublicKey  []byte                  `json:"-"`
+	Admission  *contract.LineAdmission `json:"-"`
 }
 
 type phoneApp struct {
 	Version  string   `json:"version"`
 	Build    string   `json:"build"`
 	Features []string `json:"features,omitempty"`
-	UI       *phoneUI `json:"ui,omitempty"`
 }
 
 type deviceStore struct {
 	kv  kvStore
 	now func() time.Time
 
-	writeMu  sync.Mutex
-	saveMu   sync.Mutex
-	mu       sync.Mutex
-	devices  []device
-	saved    map[string]time.Time
-	pairings int64
+	writeMu sync.Mutex
+	saveMu  sync.Mutex
+	mu      sync.Mutex
+	devices []device
+	saved   map[string]time.Time
 }
 
 func newDeviceStore(kv kvStore, now func() time.Time) *deviceStore {
 	return &deviceStore{kv: kv, now: now, saved: map[string]time.Time{}}
 }
 
-func (s *deviceStore) load(ctx context.Context) error {
-	keys, err := s.kv.StorageList(ctx, devicePrefix)
-	if err != nil {
-		return err
-	}
-	list := make([]device, 0, len(keys))
-	for _, k := range keys {
-		var d device
-		found, err := s.kv.StorageGet(ctx, k, &d)
-		if err != nil {
-			return err
-		}
-		if found && d.ID != "" {
-			list = append(list, d)
-		}
-	}
-	if list, err = s.migrate(ctx, list); err != nil {
-		return err
-	}
-	marks, err := s.kv.StorageList(ctx, forgetPrefix)
-	if err != nil {
-		return err
-	}
-	list = slices.DeleteFunc(list, func(d device) bool { return slices.Contains(marks, forgetPrefix+d.ID) })
-	var pairings int64
-	if _, err := s.kv.StorageGet(ctx, pairingsKey, &pairings); err != nil {
-		return err
-	}
+// index takes the pairings that the core returned with a verified computer, also after a new machine key.
+func (s *deviceStore) index(machine string, list []contract.DeviceBinding) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.devices, s.pairings = list, pairings
-	for i, d := range list {
-		s.saved[d.ID] = d.LastSeen
-		s.devices[i].Pairing = pairings
+	next := make([]device, 0, len(list))
+	for _, b := range list {
+		d := device{ID: b.Device, Generation: b.Generation}
+		if i := slices.IndexFunc(s.devices, d.same); i >= 0 {
+			d = s.devices[i]
+		}
+		next = append(next, d.bound(machine, b))
+	}
+	s.devices = next
+}
+
+func (d device) bound(machine string, b contract.DeviceBinding) device {
+	d.Person = b.Person
+	d.TokenHash, d.TicketHash, d.PublicKey = b.TokenHash, b.TicketHash, b.PublicKey
+	d.Admission = &contract.LineAdmission{MachineGeneration: machine, DeviceGeneration: b.Generation, Operation: b.Operation}
+	return d
+}
+
+// gets reports whether a notification for to goes to this device.
+func (d device) gets(to string) bool { return notify.For(to, notify.Person(d.Person)) }
+
+func (d device) guest() bool { return d.Person != "" && d.Person != contract.PersonOwner }
+
+// same is true for the same pairing, not only for the same phone.
+func (d device) same(other device) bool {
+	return d.ID == other.ID && d.Generation == other.Generation
+}
+
+// load adds the names and settings of the devices that the core knows, and drops the rows of older pairings.
+func (s *deviceStore) load(ctx context.Context) error {
+	keys, err := s.kv.StorageList(ctx, displayPrefix)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		var d device
+		if _, err := s.kv.StorageGet(ctx, key, &d); err != nil {
+			logEvent("load device", "device", logID(strings.TrimPrefix(key, displayPrefix)), "err", err.Error())
+			continue
+		}
+		if key == displayPrefix+d.ID && s.show(d) {
+			continue
+		}
+		if err := s.kv.StorageDelete(ctx, key); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (s *deviceStore) nextPairing(ctx context.Context) (int64, error) {
-	next := s.lastPairing() + 1
-	if err := s.kv.StorageSet(ctx, pairingsKey, next); err != nil {
-		return 0, err
+func (s *deviceStore) show(d device) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.devices, d.same)
+	if i < 0 {
+		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pairings = next
-	return next, nil
+	cur := s.devices[i]
+	d.Person = cur.Person
+	d.TokenHash, d.TicketHash, d.PublicKey, d.Admission = cur.TokenHash, cur.TicketHash, cur.PublicKey, cur.Admission
+	s.devices[i], s.saved[d.ID] = d, d.LastSeen
+	return true
 }
 
-func (s *deviceStore) lastPairing() int64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.pairings
-}
-
-func (s *deviceStore) renumber(id string, pairing int64) {
+func (s *deviceStore) byID(id string) (device, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-		s.devices[i].Pairing = max(s.devices[i].Pairing, pairing)
+		return s.devices[i], true
 	}
+	return device{}, false
 }
 
-func (s *deviceStore) tokenHash(id string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-		return s.devices[i].TokenHash
-	}
-	return ""
-}
-
-func (s *deviceStore) add(ctx context.Context, info deviceInfo, pairing int64) (string, string, error) {
-	token := newSecret(tokenPrefix)
-	ticket := newSecret(ticketPrefix)
+// accept shows a pairing that the core has made. The caller then calls persist, outside its locks.
+func (s *deviceStore) accept(info deviceInfo, line contract.LineAdmission, b contract.DeviceBinding) device {
 	now := s.now()
-	id := info.ID
-	d := device{ID: id, Name: info.Name, Model: info.Model, PairedAt: now, LastSeen: now, TokenHash: hashToken(token), TicketHash: hashToken(ticket), Pairing: pairing}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
+	b.Generation = line.DeviceGeneration
+	d := device{ID: info.ID, Generation: b.Generation, Name: info.Name, Model: info.Model, PairedAt: now, LastSeen: now}.bound(line.MachineGeneration, b)
 	s.mu.Lock()
-	i := slices.IndexFunc(s.devices, func(old device) bool { return old.ID == id })
-	var prev *device
-	if i >= 0 {
-		prev = new(s.devices[i])
-		s.devices = slices.Delete(s.devices, i, i+1)
-	}
-	prevSaved, hadSaved := s.saved[id]
+	defer s.mu.Unlock()
+	s.devices = slices.DeleteFunc(s.devices, func(old device) bool { return old.ID == d.ID })
 	s.devices = append(s.devices, d)
-	s.saved[id] = now
-	s.mu.Unlock()
-	if err := s.persist(ctx, id); err != nil {
-		s.undoAdd(d, prev, prevSaved, hadSaved)
-		return "", "", err
+	s.saved[d.ID] = now
+	return d
+}
+
+// pinned keeps the key that the core has just accepted for an older pairing.
+func (s *deviceStore) pinned(d device, key []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.IndexFunc(s.devices, d.same); i >= 0 {
+		s.devices[i].PublicKey = slices.Clone(key)
 	}
-	return token, ticket, nil
 }
 
 func (s *deviceStore) hasTicket(hash string) bool {
@@ -189,82 +195,110 @@ func (s *deviceStore) tickets() []tunnelrelay.Ticket {
 	return out
 }
 
-func (s *deviceStore) authenticate(ctx context.Context, token string) (device, bool) {
-	sum := hashToken(token)
-	now := s.now()
+// byToken finds the device of a token and changes nothing. A token alone gives no access.
+func (s *deviceStore) byToken(token string) (device, bool) {
+	sum := []byte(hashToken(token))
 	s.mu.Lock()
-	i := slices.IndexFunc(s.devices, func(d device) bool {
-		return subtle.ConstantTimeCompare([]byte(d.TokenHash), []byte(sum)) == 1
-	})
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.devices, func(d device) bool { return subtle.ConstantTimeCompare([]byte(d.TokenHash), sum) == 1 })
 	if i < 0 {
-		s.mu.Unlock()
 		return device{}, false
 	}
+	return s.devices[i], true
+}
+
+// seen marks a device whose proof was accepted.
+func (s *deviceStore) seen(ctx context.Context, d device) {
+	now := s.now()
+	s.mu.Lock()
+	i := slices.IndexFunc(s.devices, d.same)
+	if i < 0 {
+		s.mu.Unlock()
+		return
+	}
 	s.devices[i].LastSeen = now
-	d := s.devices[i]
 	persist := now.Sub(s.saved[d.ID]) >= seenPersistAt
 	if persist {
 		s.saved[d.ID] = now
 	}
 	s.mu.Unlock()
 	if persist {
-		if err := s.persist(ctx, d.ID); err != nil {
-			logEvent("save device", "device", logID(d.ID), "err", err.Error())
-		}
+		s.keep(ctx, d.ID)
 	}
-	return d, true
+}
+
+// keep stores what is shown about a device. Its access does not depend on it, so a failure is only logged.
+func (s *deviceStore) keep(ctx context.Context, id string) {
+	if err := s.persist(ctx, id); err != nil {
+		logEvent("save device", "device", logID(id), "err", err.Error())
+	}
 }
 
 func (s *deviceStore) valid(d device) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.devices, func(cur device) bool {
-		return cur.ID == d.ID && subtle.ConstantTimeCompare([]byte(cur.TokenHash), []byte(d.TokenHash)) == 1
+	return d.Admission != nil && slices.ContainsFunc(s.devices, func(cur device) bool {
+		return cur.same(d) && cur.Admission != nil && *cur.Admission == *d.Admission
 	})
 }
 
-func (s *deviceStore) revoke(ctx context.Context, id string) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	if s.tokenHash(id) == "" {
-		return errUnknownDevice
-	}
-	if err := s.kv.StorageSet(ctx, forgetPrefix+id, true); err != nil {
-		return errors.Join(err, s.kv.StorageDelete(ctx, forgetPrefix+id))
-	}
+// drop forgets one pairing. A later pairing of the same phone stays.
+func (s *deviceStore) drop(d device) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.devices = slices.DeleteFunc(s.devices, func(d device) bool { return d.ID == id })
-	delete(s.saved, id)
-	return nil
+	n := len(s.devices)
+	if s.devices = slices.DeleteFunc(s.devices, d.same); len(s.devices) < n {
+		delete(s.saved, d.ID)
+	}
 }
 
-func (s *deviceStore) revoking(ctx context.Context, id string) (bool, error) {
-	var marked bool
-	_, err := s.kv.StorageGet(ctx, forgetPrefix+id, &marked)
-	return marked, err
+func (s *deviceStore) setMacs(ctx context.Context, d device, macs []macInfo) (bool, error) {
+	return s.edit(ctx, d, func(d *device) bool {
+		same := slices.Equal(d.Macs, macs)
+		d.Macs = slices.Clone(macs)
+		return !same
+	})
 }
 
-func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (bool, error) {
+func (s *deviceStore) setApp(ctx context.Context, d device, app *phoneApp) error {
+	_, err := s.edit(ctx, d, func(d *device) bool {
+		same := sameApp(d.App, app)
+		d.App = app
+		return !same
+	})
+	return err
+}
+
+func (s *deviceStore) setCaps(ctx context.Context, d device, caps []string) error {
+	_, err := s.edit(ctx, d, func(d *device) bool {
+		same := slices.Equal(d.Caps, caps)
+		d.Caps = caps
+		return !same
+	})
+	return err
+}
+
+func (s *deviceStore) edit(ctx context.Context, of device, change func(*device) bool) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
-	i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id })
+	i := slices.IndexFunc(s.devices, of.same)
 	if i < 0 {
 		s.mu.Unlock()
 		return false, errUnknownDevice
 	}
-	prev := s.devices[i].Macs
-	if slices.Equal(prev, macs) {
+	prev := s.devices[i]
+	next := prev
+	if !change(&next) {
 		s.mu.Unlock()
 		return false, nil
 	}
-	s.devices[i].Macs = slices.Clone(macs)
+	s.devices[i].Macs, s.devices[i].App, s.devices[i].Caps = next.Macs, next.App, next.Caps
 	s.mu.Unlock()
-	if err := s.persist(ctx, id); err != nil {
+	if err := s.persist(ctx, of.ID); err != nil {
 		s.mu.Lock()
-		if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-			s.devices[i].Macs = prev
+		if i := slices.IndexFunc(s.devices, of.same); i >= 0 {
+			s.devices[i].Macs, s.devices[i].App, s.devices[i].Caps = prev.Macs, prev.App, prev.Caps
 		}
 		s.mu.Unlock()
 		return false, err
@@ -272,48 +306,25 @@ func (s *deviceStore) setMacs(ctx context.Context, id string, macs []macInfo) (b
 	return true, nil
 }
 
-func (s *deviceStore) setApp(ctx context.Context, id string, app *phoneApp) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	s.mu.Lock()
-	i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id })
-	if i < 0 {
-		s.mu.Unlock()
-		return errUnknownDevice
-	}
-	prev := s.devices[i].App
-	if sameApp(prev, app) {
-		s.mu.Unlock()
-		return nil
-	}
-	s.devices[i].App = app
-	s.mu.Unlock()
-	if err := s.persist(ctx, id); err != nil {
-		s.mu.Lock()
-		if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == id }); i >= 0 {
-			s.devices[i].App = prev
-		}
-		s.mu.Unlock()
-		return err
-	}
-	return nil
-}
-
 func (p *phoneApp) has(feature string) bool {
 	return p != nil && slices.Contains(p.Features, feature)
+}
+
+func (d device) opensPages() bool {
+	return d.App.has(featureOpensPages) || slices.Contains(d.Caps, contract.CapNav)
 }
 
 func sameApp(a, b *phoneApp) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.Version == b.Version && a.Build == b.Build && slices.Equal(a.Features, b.Features) && samePhoneUI(a.UI, b.UI)
+	return a.Version == b.Version && a.Build == b.Build && slices.Equal(a.Features, b.Features)
 }
 
-func (s *deviceStore) setPush(ctx context.Context, id, token, env string) error {
-	return s.editPush(ctx, id, func(d device) (string, string) {
+func (s *deviceStore) setPush(ctx context.Context, of device, token, env string) error {
+	return s.editPush(ctx, &of, func(d device) (string, string) {
 		switch {
-		case d.ID == id:
+		case d.same(of):
 			return token, env
 		case token != "" && d.PushToken == token:
 			return "", ""
@@ -323,7 +334,7 @@ func (s *deviceStore) setPush(ctx context.Context, id, token, env string) error 
 }
 
 func (s *deviceStore) dropPush(ctx context.Context, token string) error {
-	return s.editPush(ctx, "", func(d device) (string, string) {
+	return s.editPush(ctx, nil, func(d device) (string, string) {
 		if d.PushToken == token {
 			return "", ""
 		}
@@ -364,25 +375,16 @@ func (s *deviceStore) list() []device {
 	return out
 }
 
-func (s *deviceStore) undoAdd(added device, prev *device, prevSaved time.Time, hadSaved bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.devices = slices.DeleteFunc(s.devices, func(d device) bool { return d.TokenHash == added.TokenHash })
-	if prev != nil {
-		s.devices = append(s.devices, *prev)
-	}
-	if hadSaved {
-		s.saved[added.ID] = prevSaved
-	} else {
-		delete(s.saved, added.ID)
-	}
+// owners are the devices of the owner. What the owner sees of their own phones and Macs does not count a guest.
+func (s *deviceStore) owners() []device {
+	return slices.DeleteFunc(s.list(), device.guest)
 }
 
-func (s *deviceStore) editPush(ctx context.Context, need string, edit func(device) (string, string)) error {
+func (s *deviceStore) editPush(ctx context.Context, need *device, edit func(device) (string, string)) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
-	if need != "" && !slices.ContainsFunc(s.devices, func(d device) bool { return d.ID == need }) {
+	if need != nil && !slices.ContainsFunc(s.devices, need.same) {
 		s.mu.Unlock()
 		return errUnknownDevice
 	}
@@ -409,25 +411,10 @@ func (s *deviceStore) restorePush(prev []device) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range prev {
-		if i := slices.IndexFunc(s.devices, func(d device) bool { return d.ID == p.ID }); i >= 0 {
+		if i := slices.IndexFunc(s.devices, p.same); i >= 0 {
 			s.devices[i].PushToken, s.devices[i].PushEnvironment = p.PushToken, p.PushEnvironment
 		}
 	}
-}
-
-func (s *deviceStore) migrate(ctx context.Context, list []device) ([]device, error) {
-	var legacy []device
-	if found, err := s.kv.StorageGet(ctx, legacyDevicesKey, &legacy); err != nil || !found {
-		return list, err
-	}
-	for _, d := range legacy {
-		if err := s.kv.StorageSet(ctx, deviceKey(d.ID), d); err != nil {
-			return nil, err
-		}
-		list = slices.DeleteFunc(list, func(cur device) bool { return cur.ID == d.ID })
-		list = append(list, d)
-	}
-	return list, s.kv.StorageDelete(ctx, legacyDevicesKey)
 }
 
 func (s *deviceStore) persist(ctx context.Context, id string) error {
@@ -441,13 +428,9 @@ func (s *deviceStore) persist(ctx context.Context, id string) error {
 	}
 	s.mu.Unlock()
 	if i < 0 {
-		return s.kv.StorageDelete(ctx, deviceKey(id))
+		return s.kv.StorageDelete(ctx, displayPrefix+id)
 	}
-	return s.kv.StorageSet(ctx, deviceKey(id), d)
-}
-
-func deviceKey(id string) string {
-	return devicePrefix + id
+	return s.kv.StorageSet(ctx, displayPrefix+id, d)
 }
 
 func newSecret(prefix string) string {

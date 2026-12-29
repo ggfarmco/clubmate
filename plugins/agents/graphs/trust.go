@@ -145,7 +145,12 @@ func repoRoot(ctx context.Context, dir string) string {
 	return trees[0].Path
 }
 
+type viewRoot struct{}
+
 func rootOf(ctx context.Context, dir string) func() string {
+	if root, ok := ctx.Value(viewRoot{}).(func(string) string); ok {
+		return func() string { return root(dir) }
+	}
 	return sync.OnceValue(func() string { return repoRoot(ctx, dir) })
 }
 
@@ -238,6 +243,7 @@ func (a *app) trustGraph(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	a.mu.Lock()
 	clear(a.untrusted)
 	clear(a.refused)
+	a.touch(cmd.WorkspaceID)
 	a.mu.Unlock()
 	return a.kvSet(ctx, repoKey(trustedPrefix, root, g.Name), trustedSteps{Hash: hash, Steps: stepsOf(g), Routing: routingOf(g), Limits: limitsOf(g), At: a.now()})
 }

@@ -29,17 +29,9 @@ type uiActOptions struct {
 	requestID   string
 }
 
-type uiEventOptions struct {
-	workspaceID string
-	slot        string
-	node        string
-	action      string
-	value       string
-}
-
 func (a *app) uiCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "ui", Short: "Inspect and drive plugin UI"}
-	cmd.AddCommand(a.uiSectionsCmd(), a.uiScreensCmd(), a.uiOpenCmd(), a.uiActCmd(), a.uiDumpCmd(), a.uiEventCmd(), a.uiSnapshotCmd(), a.uiPresentCmd(), a.uiKeyCmd(), a.uiLatencyCmd(), a.uiPointerCmd("click"), a.uiPointerCmd("hover"), a.uiPointerCmd("drag"), a.uiPointerCmd("menu"), a.uiPointerCmd("scroll"), a.uiPointerCmd("drop"))
+	cmd.AddCommand(a.uiSectionsCmd(), a.uiScreensCmd(), a.uiOpenCmd(), a.uiActCmd(), a.uiDumpCmd(), a.uiSnapshotCmd(), a.uiPresentCmd(), a.uiKeyCmd(), a.uiLatencyCmd(), a.uiPointerCmd("click"), a.uiPointerCmd("hover"), a.uiPointerCmd("drag"), a.uiPointerCmd("menu"), a.uiPointerCmd("scroll"), a.uiPointerCmd("drop"))
 	return cmd
 }
 
@@ -69,24 +61,23 @@ func (a *app) uiDumpCmd() *cobra.Command {
 	var workspaceID string
 	cmd := &cobra.Command{
 		Use:   "dump",
-		Short: "Print the UI trees rendered for a workspace",
+		Short: "Print the UI trees of a workspace: its slots and the live screens that apps show",
+		Long:  "Print the UI trees of a workspace: each live screen that an app shows, by route and params.\nA live screen is drawn for a desktop with a pointer and without the state of the client (folds, typed text, selection).",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var views []internalsdui.SlotView
-			if err := a.call(cmd.Context(), "ui.get", map[string]string{"workspaceId": workspaceID}, &views); err != nil {
+			views, err := a.liveViews(cmd.Context(), workspaceID, cmd.ErrOrStderr())
+			if err != nil {
 				return err
 			}
-			trees := make([]sdui.Node, 0, len(views))
-			for _, v := range views {
-				n, err := v.Node()
-				if err != nil {
+			trees := make([]outlineNode, len(views))
+			for i, v := range views {
+				if err := json.Unmarshal(v.Tree, &trees[i]); err != nil {
 					return fmt.Errorf("decode %s tree: %w", v.Slot, err)
 				}
-				trees = append(trees, n)
 			}
 			return a.render(views, func(w io.Writer) {
 				for i, v := range views {
-					fmt.Fprintf(w, "%s rev=%d owner=%s\n", v.Slot, v.Rev, v.Owner)
+					fmt.Fprintf(w, "%s rev=%d\n", v.Slot, v.Rev)
 					writeOutline(w, trees[i], 1)
 				}
 			})
@@ -94,31 +85,6 @@ func (a *app) uiDumpCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&workspaceID, "workspace", "", "workspace id")
 	_ = cmd.MarkFlagRequired("workspace")
-	return cmd
-}
-
-func (a *app) uiEventCmd() *cobra.Command {
-	var opts uiEventOptions
-	cmd := &cobra.Command{
-		Use:   "event",
-		Short: "Send a UI event to the plugin owning a slot",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			params := withCaller(map[string]any{"workspaceId": opts.workspaceID, "slot": opts.slot, "nodeId": opts.node, "action": opts.action})
-			if err := setJSONParam(params, "value", opts.value); err != nil {
-				return err
-			}
-			return a.callAndPrint(cmd.Context(), "ui.event", params)
-		},
-	}
-	cmd.Flags().StringVar(&opts.workspaceID, "workspace", "", "workspace id")
-	cmd.Flags().StringVar(&opts.slot, "slot", "", "slot, e.g. terminals.main")
-	cmd.Flags().StringVar(&opts.node, "node", "", "node id")
-	cmd.Flags().StringVar(&opts.action, "action", "", "action name")
-	cmd.Flags().StringVar(&opts.value, "value", "", "event value as JSON")
-	for _, name := range []string{"workspace", "slot", "node", "action"} {
-		_ = cmd.MarkFlagRequired(name)
-	}
 	return cmd
 }
 
@@ -191,14 +157,71 @@ func setJSONParam(params map[string]any, key, value string) error {
 	return nil
 }
 
-func writeOutline(w io.Writer, n sdui.Node, depth int) {
+// liveViews opens each live screen that an app shows, one by one: a screen that went away does not hide the others.
+type dumpView struct {
+	WorkspaceID string          `json:"workspaceId"`
+	Slot        string          `json:"route"`
+	Rev         int64           `json:"rev"`
+	Tree        json.RawMessage `json:"tree"`
+}
+
+func (a *app) liveViews(ctx context.Context, workspaceID string, warn io.Writer) ([]dumpView, error) {
+	c, err := a.dial(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	var shown []contract.ClientScreen
+	if err := c.Call(ctx, contract.MethodWhere, contract.WhereParams{}, &shown); err != nil {
+		return nil, err
+	}
+	var views []dumpView
+	read := map[string]bool{}
+	for _, at := range shown {
+		slot := at.Route
+		if key := sdui.ParamsKey(at.Params); key != "" {
+			slot += "?" + key
+		}
+		if at.Workspace != workspaceID && at.Workspace != "" || read[slot] {
+			continue
+		}
+		read[slot] = true
+		ask := contract.ScreenOpen{Workspace: at.Workspace, Route: at.Route, Params: at.Params, Env: sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}}
+		var got contract.ScreenOpened
+		if err := c.Call(ctx, "ui.open", ask, &got); err != nil {
+			fmt.Fprintf(warn, "%s: %v\n", slot, err)
+			continue
+		}
+		if err := c.Call(ctx, "ui.close", contract.Subscription{Subscription: got.Sub}, nil); err != nil {
+			return nil, err
+		}
+		var screen struct {
+			Tree json.RawMessage `json:"tree"`
+		}
+		if err := json.Unmarshal(got.Reset, &screen); err != nil {
+			return nil, fmt.Errorf("decode %s: %w", slot, err)
+		}
+		views = append(views, dumpView{WorkspaceID: at.Workspace, Slot: slot, Rev: got.Rev, Tree: screen.Tree})
+	}
+	return views, nil
+}
+
+// outlineNode is what the outline shows of a node, of a slot and of a live screen.
+type outlineNode struct {
+	Type     string         `json:"type"`
+	ID       string         `json:"id"`
+	Props    map[string]any `json:"props"`
+	Children []outlineNode  `json:"children"`
+}
+
+func writeOutline(w io.Writer, n outlineNode, depth int) {
 	fmt.Fprintln(w, strings.Repeat("  ", depth)+nodeLine(n))
 	for _, child := range n.Children {
 		writeOutline(w, child, depth+1)
 	}
 }
 
-func nodeLine(n sdui.Node) string {
+func nodeLine(n outlineNode) string {
 	var b strings.Builder
 	b.WriteString(n.Type)
 	if n.ID != "" {

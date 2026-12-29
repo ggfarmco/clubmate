@@ -1,6 +1,11 @@
 package main
 
-import "clubmate/plugins/agents/internal/textsearch"
+import (
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/textsearch"
+	"context"
+)
 
 type searchArgs struct {
 	Query string `json:"query"`
@@ -24,4 +29,12 @@ func (a *app) logPaths(recs []record) []string {
 		out[i] = logPath(a.stateDir, rec.ID)
 	}
 	return out
+}
+
+func (a listRoutes) searchList(_ context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+	var q searchArgs
+	if err := decode(ev.Value, &q); err != nil {
+		return sdui.Result{}, err
+	}
+	return sdui.Result{Value: a.search(ev.WorkspaceID, q.Query)}, nil
 }

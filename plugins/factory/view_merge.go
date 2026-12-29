@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -64,7 +64,15 @@ type mergeAt struct {
 
 func (a *app) mergeAtOf(b Board) (mergeAt, bool) {
 	s, ok := finalStep(b)
-	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID], Yours: ok && a.isOwner(s.Gate.Decider)}, ok
+	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID], Yours: ok && s.Gate.Decider == userLocal}, ok
+}
+
+// mergeVoice speaks to the one whose answer a card waits for at the last gate, which can be the person of its role.
+func (a *app) mergeVoice(ws string, b Board, m mergeAt) *app {
+	if !m.Yours {
+		return a
+	}
+	return a.forGate(ws, b, m.Step)
 }
 
 func (m mergeAt) free() bool { return m.Step.Gate.Decider == "" }
@@ -122,6 +130,7 @@ func (d mergeDraft) ready(m mergeAt) bool {
 }
 
 func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
+	a = a.mergeVoice(ws, b, m)
 	s := mergeOf(b)
 	if s.Ends == endsPR {
 		return a.endsSentence(ws, b, m)
@@ -217,9 +226,10 @@ func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Nod
 		return sdui.MutedText("At " + m.Name + ", " + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you.")
 	}
 	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d.Base.To, d.Now.To), string(d.Now.To)), actionMergeWho)
-	rows := []sdui.Node{sdui.StrongText(headingAnswer), labeled("Who decides", who)}
+	a = a.mergeVoice(ws, b, m)
+	rows := []sdui.Node{sdui.StrongText("If " + a.noAnswer()), labeled("Who decides", who)}
 	if d.Now.To == "" {
-		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for you."))...)
+		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for "+a.whom()+"."))...)
 	}
 	after := sdui.WithAction(sdui.Select(id+"/form/after", afterOptions(d), strconv.FormatInt(d.Now.After, 10)), actionMergeAfter)
 	note := a.shortName(ws, d.Now.To) + " approves the card or sends it back, and reads the summary and the start of the diff, not all of it."
@@ -331,6 +341,9 @@ func cancelButton(id string, mac bool) sdui.Node {
 
 func (a *app) mergeFoot(ws, id string, b Board, m mergeAt, d mergeDraft, mac bool) sdui.Node {
 	apply := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/apply", "Apply", ""), actionApply), sdui.VariantPrimary), "cmd+return")
+	if isLive(screenWorkflow) {
+		apply = applySettings(apply, b, pageForm{Kind: formMerge, Merge: d})
+	}
 	if !d.ready(m) {
 		return sdui.HStack(sdui.WithDisabled(apply), cancelButton(id, mac))
 	}
@@ -387,7 +400,7 @@ func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSett
 	var cards []Card
 	for _, c := range a.store.cards(ws, b.ID) {
 		r, ok := a.waitingRequest(ws, c)
-		if ok && c.Step == m.Step.ID && r.Kind == requestGate && isUserAddress(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
+		if ok && c.Step == m.Step.ID && r.Kind == requestGate && isHuman(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
 			cards = append(cards, c)
 		}
 	}
@@ -537,7 +550,7 @@ func (a *app) decidesText(ws string, b Board, m mergeAt) string {
 	case !m.Yours:
 		return a.shortName(ws, m.Step.Gate.Decider) + " decides"
 	case s.To == "":
-		return "the card waits for you"
+		return "the card waits for " + a.mergeVoice(ws, b, m).whom()
 	}
 	return a.shortName(ws, s.To) + " decides after " + secondsText(s.After)
 }
@@ -592,6 +605,17 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	default:
 		return nil, false, nil
 	}
+	if action == actionApply && ev.Route == screenWorkflow {
+		if ev.Params[paramForm] != formMerge {
+			return nil, true, errNoPage
+		}
+		f, err := submittedSettings(ev, b, formMerge)
+		if err != nil {
+			return nil, true, err
+		}
+		out, err = a.applyMergeForm(ctx, ev, id, b, f, mac)
+		return out, true, err
+	}
 	f := a.mergeFormOf(ws, id, ref, b, mac)
 	if !merging(f) {
 		return nil, false, nil
@@ -609,6 +633,9 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		fields := fieldsValue(ev.Value)
 		d, ok := d.withRule(fields[id+"/"+d.ruleField("name")], fields[id+"/"+d.ruleField("path")])
 		if !ok {
+			if ev.Route == screenWorkflow {
+				return nil, true, fmt.Errorf("%s%s", invalidParams, strings.TrimSpace(d.NameErr+" "+d.PathErr))
+			}
 			a.setForm(ws, id, pageForm{Kind: formRule, Merge: d})
 			return nil, true, nil
 		}
@@ -629,7 +656,7 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	case actionChoose:
 		if value == choiceAddRule {
 			d.Rule = strconv.FormatInt(a.now().UnixNano(), 36)
-			if !mac {
+			if !mac && a.visit == nil {
 				a.setForm(ws, id, pageForm{Kind: formMerge, Merge: d})
 				a.setForm(ws, rulePage(b.ID), pageForm{Kind: formRule, Merge: d})
 				return openPage(rulePage(b.ID)), true, nil
@@ -697,7 +724,7 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 	d.Name, d.Path, d.NameErr, d.PathErr = "", "", "", ""
 	back := pageForm{Kind: formMerge, Merge: d}
 	switch {
-	case f.Kind == formRule && mac:
+	case f.Kind == formRule && (mac || a.visit != nil):
 		a.setForm(ws, id, back)
 		return nil, a.focusNode(ctx, ws, id, "form/rules")
 	case f.Kind == formRule:
@@ -715,6 +742,9 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (any, error) {
 	m, ok := a.mergeAtOf(b)
 	if !ok || f.Kind != formMerge || !f.Merge.ready(m) {
+		if ev.Route == screenWorkflow {
+			return nil, errNoPage
+		}
 		return nil, nil
 	}
 	args := mergeSetArgs{Board: b.ID, mergeSettings: f.Merge.next(m)}
@@ -723,10 +753,57 @@ func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id strin
 		args.Ends = new(endsWord(args.mergeSettings.Ends))
 	}
 	if _, err := a.run(ctx, ev, cmdid.FactoryMergeSet, args); err != nil {
-		if errors.Is(err, errMergeStale) {
-			return nil, nil
-		}
+
 		return nil, err
 	}
+	if ev.Route == screenWorkflow {
+		return replacePage(howtoPage(b.ID)), nil
+	}
 	return a.closeMerge(ctx, ev.WorkspaceID, id, b, f, mac)
+}
+
+// The workflow owns the route. Apply carries the displayed settings, including
+// the two ends that mergeSettings deliberately omits from command JSON.
+type settingsChoice struct {
+	Kind             string
+	Merge            mergeDraft
+	BaseEnd, NextEnd string
+	Branch           branchPick
+	Branches         branchesDraft
+}
+
+func settingsSeen(b Board, kind string) string {
+	if kind == formBranches {
+		return revisionOf(b.ID, kind, b.Base, b.BranchName)
+	}
+	return revisionOf(b.ID, kind, mergeOf(b), b.Ends, b.EndsProposed)
+}
+
+func applySettings(n sdui.Node, b Board, f pageForm) sdui.Node {
+	choice := settingsChoice{Kind: f.Kind, Merge: f.Merge, BaseEnd: f.Merge.Base.Ends, NextEnd: f.Merge.Now.Ends, Branch: f.Branch, Branches: f.Branches}
+	raw, _ := json.Marshal(choice)
+	apply := sdui.Event(actionApply)
+	apply.Offline = sdui.OfflineRefuse
+	apply.Value = map[string]any{"settings": string(raw), "seen": settingsSeen(b, f.Kind)}
+	on := sdui.OnTap
+	if n.Type == "form" {
+		on = sdui.OnSubmit
+	}
+	n.On = map[string]sdui.Action{on: apply}
+	return n
+}
+
+func submittedSettings(ev pluginsdk.UIEvent, b Board, kind string) (pageForm, error) {
+	var choice settingsChoice
+	if ev.Params[paramBoard] != b.ID || json.Unmarshal([]byte(fieldsValue(ev.Value)["settings"]), &choice) != nil || choice.Kind != kind {
+		return pageForm{}, errNoPage
+	}
+	if ev.Seen != settingsSeen(b, kind) {
+		if kind == formMerge {
+			return pageForm{}, errMergeStale
+		}
+		return pageForm{}, errBranchesStale
+	}
+	choice.Merge.Base.Ends, choice.Merge.Now.Ends = choice.BaseEnd, choice.NextEnd
+	return pageForm{Kind: kind, Merge: choice.Merge, Branches: choice.Branches, Branch: choice.Branch}, nil
 }

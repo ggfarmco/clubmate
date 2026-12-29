@@ -19,18 +19,18 @@ public struct PluginStatus: Decodable, Sendable, Equatable, Identifiable {
     public struct Contributes: Decodable, Sendable, Equatable {
         public let sections: [Item]
         public let commands: [Item]
-        public let views: [View]
+        public let screens: [Screen]
         public let shortcuts: [DeclaredShortcut]
 
         private enum CodingKeys: String, CodingKey {
-            case sections, commands, views, shortcuts
+            case sections, commands, screens, shortcuts
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             sections = try container.decode([Item].self, forKey: .sections)
             commands = try container.decode([Item].self, forKey: .commands)
-            views = try container.decodeIfPresent([View].self, forKey: .views) ?? []
+            screens = try container.decodeIfPresent([Screen].self, forKey: .screens) ?? []
             shortcuts = try container.decodeIfPresent([DeclaredShortcut].self, forKey: .shortcuts) ?? []
         }
     }
@@ -41,8 +41,8 @@ public struct PluginStatus: Decodable, Sendable, Equatable, Identifiable {
         public let when: String?
     }
 
-    public struct View: Decodable, Sendable, Equatable {
-        public let slot: String
+    public struct Screen: Decodable, Sendable, Equatable {
+        public let id: String
     }
 
     public struct Item: Decodable, Sendable, Equatable {
@@ -65,7 +65,7 @@ public struct PluginStatus: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public var declaresSettings: Bool {
-        manifest.contributes.views.contains { $0.slot == SettingsPage.slot(plugin: id) }
+        manifest.contributes.screens.contains { $0.id == SettingsPage.slot(plugin: id) }
     }
 
     public static let shortcutGroupPrefix = "plugin."

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
@@ -163,7 +164,7 @@ func lastAgentMessageUpTo(v transcriptView, upTo int) string {
 	return ""
 }
 
-func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
+func (a *app) openSendBack(ctx context.Context, workspaceID string, s *session, slot string) error {
 	rec := s.snapshot()
 	if !rec.isAside() {
 		return errNotAside
@@ -186,7 +187,7 @@ func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
 	}
 	a.uiMu.Unlock()
 	if !open {
-		if err := a.fillSendBack(workspaceID, s, st, false); err != nil {
+		if err := a.fillSendBack(ctx, workspaceID, s, st, false); err != nil {
 			a.dropSendBack(st)
 			return err
 		}
@@ -195,7 +196,7 @@ func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
 	return nil
 }
 
-func (a *app) fillSendBack(workspaceID string, s *session, st *sessionUI, pick bool) error {
+func (a *app) fillSendBack(ctx context.Context, workspaceID string, s *session, st *sessionUI, pick bool) error {
 	a.uiMu.Lock()
 	d := st.sendBack
 	if d == nil || d.edited() {
@@ -225,7 +226,7 @@ func (a *app) fillSendBack(workspaceID string, s *session, st *sessionUI, pick b
 		return nil
 	}
 	turn := s.currentTurn()
-	if err := a.prompt(workspaceID, promptArgs{Session: s.snapshot().ID, Text: asideSummaryText}); err != nil {
+	if err := a.prompt(ctx, workspaceID, promptArgs{Session: s.snapshot().ID, Text: asideSummaryText}); err != nil {
 		return err
 	}
 	a.uiMu.Lock()
@@ -241,16 +242,19 @@ func (a *app) sendBackScreen(workspaceID string, s *session, v transcriptView) *
 		return nil
 	}
 	st := a.sessionState(workspaceID, rec.ID)
-	n, answerable := a.answerQuestion(rec)
-	parent := ""
-	if p := a.session(rec.ParentSession); p != nil {
-		parent = p.snapshot().Title
-	}
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	d := st.sendBack
 	if d == nil {
 		return nil
+	}
+	return a.returnView(rec, v, d)
+}
+func (a *app) returnView(rec record, v transcriptView, d *sendBackDraft) *sendBackView {
+	n, answerable := a.answerQuestion(rec)
+	parent := ""
+	if p := a.session(rec.ParentSession); p != nil {
+		parent = p.snapshot().Title
 	}
 	var ask *askTarget
 	if an := rec.Aside.Anchor; an.AskDoc != "" {
@@ -295,7 +299,7 @@ func (a *app) sendBackScreen(workspaceID string, s *session, v transcriptView) *
 	return &view
 }
 
-func sendBackPanel(sid string, v sendBackView) sdui.Node {
+func sendBackPanel(sid string, v sendBackView, live bool) sdui.Node {
 	form := sendBackFormID(sid)
 	d := v.Draft
 	toOptions := []sdui.ChoiceOption{}
@@ -322,8 +326,8 @@ func sendBackPanel(sid string, v sendBackView) sdui.Node {
 		placeholder = sendBackWriting
 	}
 	text := sdui.WithLines(sdui.TextField(form+"/text", d.text, placeholder), sendBackTextLines)
-	send := sdui.WithHint(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(form+"/send", sendBackLabel, ""), actSendBackSend)), sdui.VariantPrimary), "cmd+return")
-	if v.Writing || strings.TrimSpace(d.text) == "" {
+	send := sdui.WithShortcut(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(form+"/send", sendBackLabel, ""), actSendBackSend)), sdui.VariantPrimary), "cmd+return")
+	if v.Writing || !live && strings.TrimSpace(d.text) == "" {
 		send = sdui.WithDisabled(send)
 	}
 	cancel := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(form+"/cancel", sendBackCancel, ""), actSendBackCancel), sdui.VariantGhost), "esc")
@@ -338,7 +342,11 @@ func sendBackPanel(sid string, v sendBackView) sdui.Node {
 	if v.Note != "" {
 		rows = slices.Insert(rows, len(rows)-1, sdui.WithTone(sdui.MutedText(v.Note), "warning"))
 	}
-	card := sdui.WithAction(sdui.WithAutosave(sdui.Form(form, sdui.WithRows(sdui.Card("", sendBackIcon, rows...)))), actSendBackDraft)
+	card := sdui.Form(form, sdui.WithRows(sdui.Card("", sendBackIcon, rows...)))
+	if live {
+		return sdui.WithDock(sdui.WithAction(card, actSendBackSend))
+	}
+	card = sdui.WithAction(sdui.WithAutosave(card), actSendBackDraft)
 	return sdui.WithDock(sdui.WithHints(sdui.WithAction(sdui.Keys(sendBackID(sid), sendBackKeys, card), actSendBackKey), sendBackHints))
 }
 
@@ -368,7 +376,7 @@ func (a *app) sendBackAct(ctx context.Context, ev pluginsdk.UIEvent, s *session)
 	st := a.sessionState(ev.WorkspaceID, rec.ID)
 	switch ev.Action {
 	case actSendBackOpen:
-		return a.openSendBack(ev.WorkspaceID, s, ev.Slot)
+		return a.openSendBack(ctx, ev.WorkspaceID, s, ev.Slot)
 	case actSendBackCancel:
 		a.dropSendBack(st)
 		return nil
@@ -398,7 +406,7 @@ func (a *app) sendBackAct(ctx context.Context, ev pluginsdk.UIEvent, s *session)
 		return nil
 	}
 	if changed {
-		if err := a.fillSendBack(ev.WorkspaceID, s, st, true); err != nil {
+		if err := a.fillSendBack(ctx, ev.WorkspaceID, s, st, true); err != nil {
 			return err
 		}
 	}
@@ -427,7 +435,7 @@ func (a *app) sendBack(ctx context.Context, ev pluginsdk.UIEvent, s *session, st
 	}
 	rec := s.snapshot()
 	parent := rec.ParentSession
-	cmd := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID}
+	cmd := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID, By: ev.By}
 	closeAfter := draft.close
 	if _, err := a.asideSendCommand(ctx, cmd, asideSendArgs{Session: rec.ID, To: draft.to, Text: draft.text, Close: &closeAfter}); err != nil {
 		return err
@@ -446,6 +454,76 @@ func (a *app) sendBack(ctx context.Context, ev pluginsdk.UIEvent, s *session, st
 	if draft.to == sendAnswer {
 		a.anchorAside(ev.WorkspaceID, rec)
 	}
-	a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(parent), parent+"/composer")
+	a.focusNext(ev.WorkspaceID, focusComposer, parent)
 	return nil
+}
+
+func (a *app) returnForm(rec record, v transcriptView, p sdui.Params) *sendBackView {
+	d := sendBackDraft{to: sendDraft, from: fromLast, close: true}
+	if _, ok := a.answerQuestion(rec); ok {
+		d.to = sendAnswer
+	}
+	d.put(lastAgentMessageUpTo(v, 0))
+	if turn, err := strconv.Atoi(p["turn"]); err == nil && turn >= 0 {
+		if p["from"] == fromSummary {
+			d.from, d.pending, d.summaryAfter = fromSummary, true, turn
+			d.put("")
+		} else {
+			d.put(lastAgentMessageUpTo(v, turn))
+		}
+	}
+	return a.returnView(rec, v, &d)
+}
+
+func (a *app) asideFormAction(ctx context.Context, ev pluginsdk.UIEvent, s *session) (sdui.Result, error) {
+	rec := s.snapshot()
+	if !rec.isAside() || rec.closed() {
+		return sdui.Result{}, errNotAside
+	}
+	p := sdui.Params{paramSession: rec.ParentSession, "aside": rec.ID}
+	switch ev.Action {
+	case actSendBackOpen, actSendBackFrom:
+		p["form"] = sendBackNode
+		from := fromSummary
+		if ev.Action == actSendBackFrom {
+			var values map[string]any
+			if err := decode(ev.Value, &values); err != nil {
+				return sdui.Result{}, err
+			}
+			from, _ = values[sendBackFormID(rec.ID)+"/from"].(string)
+		}
+		if ev.Params["turn"] != "" {
+			p["turn"], p["from"] = ev.Params["turn"], from
+		} else if from == fromSummary && !turnActive(rec) {
+			p["turn"], p["from"] = strconv.Itoa(s.currentTurn()), fromSummary
+			if err := a.prompt(ctx, ev.WorkspaceID, promptArgs{Session: rec.ID, Text: asideSummaryText, ID: ev.RequestID}); err != nil {
+				return sdui.Result{}, err
+			}
+		}
+	case actSendBackSend:
+		var fields map[string]any
+		if err := decode(ev.Value, &fields); err != nil {
+			return sdui.Result{}, err
+		}
+		draft := sendBackDraft{close: true}
+		draft.fill(rec.ID, fields)
+		if strings.TrimSpace(draft.text) == "" {
+			return sdui.Result{}, errSendTo
+		}
+		_, err := a.asideSendCommand(ctx, pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID, By: ev.By}, asideSendArgs{Session: rec.ID, Text: draft.text, To: draft.to, Close: &draft.close, Key: ev.RequestID})
+		if err != nil {
+			return sdui.Result{}, err
+		}
+		if draft.close {
+			return sdui.Result{Nav: &sdui.Nav{Pop: true}}, nil
+		}
+	case actSendBackCancel, actSendBackKey:
+	default:
+		return sdui.Result{}, errSendTo
+	}
+	if ev.Route == routeAside {
+		return replaceColumn(routeAside, p), nil
+	}
+	goesTo(ctx, routeAside, p)
+	return sdui.Result{}, nil
 }

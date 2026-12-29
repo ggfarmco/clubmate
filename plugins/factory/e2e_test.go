@@ -1,12 +1,14 @@
 package main_test
 
 import (
+	"clubmate/pkg/contract"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -202,7 +204,9 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	assert.Empty(t, fromFactory(posted))
 
 	f.waitPage("steps:"+card, "2 visits")
-	f.waitPage("journal:"+b.ID+"?card="+card, "sent it back")
+	journal, err := f.h.ScreenClient(t).Open(t.Context(), f.ws, "factory.journal", sdui.Params{"board": b.ID, "card": card})
+	require.NoError(t, err)
+	testutil.Eventually(t, func() bool { return strings.Contains(string(journal.Tree()), "sent it back") }, flowWait)
 }
 
 func withRequest(events []bus.Event, request string) []bus.Event {
@@ -274,7 +278,7 @@ func TestPullRequestUntilMerged(t *testing.T) {
 	t.Run("github", func(t *testing.T) {
 		f := newPRFlow(t, "github.com")
 		card, dev, sam := f.toGate("security")
-		require.NoError(t, f.user("factory.gate-answer", map[string]any{"card": card, "verdict": "approve"}, nil))
+		f.approveTogether(card)
 		f.waitPR(card, func(c prCard) bool { return c.Card.Landing != nil && c.Card.Landing.Asked })
 		open := map[string]any{"card": card, "title": "Add a page", "body": "Why"}
 		require.ErrorContains(t, f.as(sam.ID, "factory.pr-open", open, nil), "no passing test run")
@@ -516,7 +520,6 @@ func newFlowOn(t *testing.T, script string, env ...string) *flow {
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{f.repo})
 	require.NoError(t, err)
 	f.ws = p.ID
-	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": f.ws}, nil))
 	testutil.Eventually(t, func() bool { return f.user("agents.sessions", map[string]any{}, nil) == nil }, flowWait)
 	return f
 }
@@ -722,11 +725,16 @@ func (f *flow) sessionsPerStep(card string) map[string]int {
 
 func (f *flow) waitPage(page, text string) {
 	f.t.Helper()
-	require.NoError(f.t, f.user("factory.reveal", map[string]any{"page": page}, nil))
-	f.h.WaitSlotWithin(f.t, f.ws, "factory.view/page/"+page, flowWait, func(n sdui.Node) bool {
-		raw, err := json.Marshal(n)
-		return err == nil && strings.Contains(string(raw), text)
-	})
+	kind, card, _ := strings.Cut(page, ":")
+	params := sdui.Params{"card": card}
+	if kind != "card" {
+		params["view"] = kind
+	}
+	client := f.h.ScreenClient(f.t)
+	client.Env = sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}
+	sc, err := client.Open(f.t.Context(), f.ws, "factory.card", params)
+	require.NoError(f.t, err)
+	testutil.Eventually(f.t, func() bool { return strings.Contains(string(sc.Tree()), text) }, flowWait)
 }
 
 func fromFactory(events []bus.Event) []bus.Event {
@@ -754,4 +762,58 @@ func routeOf(entries []flowEntry) []string {
 		}
 	}
 	return out
+}
+
+func (f *flow) approveTogether(card string) {
+	t := f.t
+	p := sdui.Params{"card": card, "request": f.openGate(card)}
+	clients := []*testutil.ScreenClient{f.h.ScreenClient(t), f.h.ScreenClient(t)}
+	clients[0].Env = sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"}
+	var presses [2]contract.ScreenAct
+	var pages [2]*testutil.OpenScreen
+	for i, c := range clients {
+		sc, err := c.Open(t.Context(), f.ws, "factory.gate", p)
+		require.NoError(t, err)
+		pages[i] = sc
+	}
+	// Read the destination and the approval token from the same update on each client.
+	testutil.Eventually(t, func() bool {
+		for i, sc := range pages {
+			tree := sc.Tree()
+			if !strings.Contains(string(tree), "acme/shop") || !strings.Contains(string(tree), "as sam") {
+				return false
+			}
+			presses[i] = contract.ScreenAct{}
+			var root sdui.Node
+			require.NoError(t, json.Unmarshal(tree, &root))
+			var walk func(sdui.Node)
+			walk = func(n sdui.Node) {
+				if n.Props["action"] == "approve" {
+					seen, _ := n.On["tap"].Value.(map[string]any)
+					token, _ := seen["seen"].(string)
+					presses[i] = contract.ScreenAct{Workspace: f.ws, Route: "factory.gate", Params: p, Node: n.ID, Action: "approve", Seen: token, RequestID: []string{"rq_mac_gate", "rq_phone_gate"}[i]}
+				}
+				for _, ch := range n.Children {
+					walk(ch)
+				}
+			}
+			walk(root)
+		}
+		return presses[0].Seen != "" && strings.Contains(presses[1].Node, presses[0].Seen)
+	}, flowWait)
+	var wg sync.WaitGroup
+	var replies [2]contract.ScreenActed
+	var errs [2]error
+	for i, c := range clients {
+		wg.Go(func() { errs[i] = c.Call(t.Context(), "ui.act", presses[i], &replies[i]) })
+	}
+	wg.Wait()
+	require.True(t, replies[0].OK || replies[1].OK, "%+v %v", replies, errs)
+	n := 0
+	for _, entry := range f.cardReply(card).Timeline {
+		if entry.Kind == "verdict" && entry.Step == "merge" {
+			n++
+		}
+	}
+	require.Equal(t, 1, n)
 }

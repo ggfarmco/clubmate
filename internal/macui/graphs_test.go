@@ -44,7 +44,7 @@ func TestGraphHoverAndTrustSheetKeys(t *testing.T) {
 	sheet := func() bool { s := in.snapshot(); return s.kind("sheet") != nil && s.kind("sheet").Key }
 	gone := func() bool { return in.snapshot().kind("sheet") == nil }
 	back := func() {
-		in.pointer("click", "graph:review-gate/run/header")
+		in.pointer("click", "graph:review-gate/run/header#0")
 		in.eventually("Settings has the keys again", func() bool { return settings().Key })
 	}
 	untrusted := func() { assert.True(t, settings().has("graph:review-gate/trust")) }
@@ -126,9 +126,13 @@ func TestGraphRunPageInAgents(t *testing.T) {
 		w := in.snapshot().main()
 		return w.screen() == "agents:page/run:"+run.ID && w.mainHasKeys()
 	})
+	in.key("cmd+.")
+	in.eventually("cmd+. asks to stop the graph run", func() bool { return in.alert() != nil })
+	in.key("esc")
+	in.eventually("cancel keeps the step waiting", func() bool { return in.alert() == nil && waiting() })
 	in.key("opt+1")
 	in.eventually("opt+1 answers the step card", func() bool { return !waiting() })
-	in.eventually("the run leaves Needs you", func() bool { return !in.snapshot().main().has("sessions#wt:inbox:needs") })
+	in.eventually("the run leaves Needs you", func() bool { return !in.updatedSessions().has("sessions#wt:inbox:needs") })
 	in.pointer("click", "sessions#"+session.Session)
 	in.eventually("a click on the session row shows the session", func() bool { return in.shows("agents:session/" + session.Session) })
 }

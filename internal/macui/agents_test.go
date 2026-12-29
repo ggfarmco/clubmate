@@ -117,3 +117,16 @@ func TestReturnOnASessionRowOpensItAndNeverUnfoldsIt(t *testing.T) {
 	in.key("return")
 	in.focusIn(child)
 }
+
+func TestTimeReportFromSessionDock(t *testing.T) {
+	in := start(t, "macui-times-dock", "")
+	in.focusPlugin("agents", "agents.sidebar")
+	session := in.idleSession("Paper")
+	in.pointer("click", "sessions#"+session)
+	in.focusIn(session)
+	in.pointer("click", "sessions#times")
+	in.eventually("time report", func() bool { return in.snapshot().main().has("times/days") })
+	testutil.Never(t, func() bool { return in.snapshot().main().has("banner") }, testutil.Timeout(time.Second))
+	in.pointer("click", "sessions#"+session)
+	in.focusIn(session)
+}

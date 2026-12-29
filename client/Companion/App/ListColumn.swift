@@ -17,8 +17,8 @@ struct ColumnList: ViewModifier {
         let wide = (navigation?.layout ?? .compact) != .compact
         content
             .listStyle(.insetGrouped)
-            .scrollContentBackground(wide ? .hidden : .automatic)
-            .background(wide ? Color.listGround : Color.clear)
+            .scrollContentBackground(.hidden)
+            .background(wide ? Color.listGround : Color.ground)
     }
 }
 

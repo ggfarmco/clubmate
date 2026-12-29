@@ -12,10 +12,11 @@ import (
 const sessionEnvPrefix = "CLUBMATE_SESSION_ID="
 
 type SessionRoot struct {
-	SessionID string
-	RootPID   int
-	PGID      int
-	Owned     bool
+	SessionID  string
+	AgentScope string
+	RootPID    int
+	PGID       int
+	Owned      bool
 }
 
 type Node = contract.ProcessNode
@@ -55,7 +56,15 @@ func (t *Tracker) Attribute(procs []Process, roots []SessionRoot) []Node {
 	rootByPID := make(map[int]string)
 	rootIDs := make(map[string]bool, len(roots))
 	owned := make(map[string]bool)
+	byScope := make(map[string]string)
 	for _, r := range roots {
+		// Scoped roots cannot be claimed by an environment marker, cached
+		// attribution or process ancestry. Keep tracking orphans for cleanup.
+		if r.AgentScope != "" {
+			byScope[r.AgentScope] = r.SessionID
+			owned[r.SessionID] = r.Owned
+			continue
+		}
 		rootIDs[r.SessionID] = true
 		if r.PGID > 1 {
 			rootByPGID[r.PGID] = r.SessionID
@@ -68,11 +77,26 @@ func (t *Tracker) Attribute(procs []Process, roots []SessionRoot) []Node {
 
 	present := make(map[procKey]bool, len(procs))
 	owner := make(map[int]string)
+	noInherit := make(map[int]bool)
 	for _, p := range procs {
 		key := keyOf(p)
 		present[key] = true
 		if t.self[p.PID] {
 			continue
+		}
+		if len(byScope) > 0 {
+			scope, start, err := AgentScope(p.PID)
+			if err != nil || !start.Equal(p.StartTime) {
+				noInherit[p.PID] = true
+				continue
+			}
+			if scope != "" {
+				noInherit[p.PID] = true
+				if id, ok := byScope[scope]; ok {
+					owner[p.PID] = id
+				}
+				continue
+			}
 		}
 		if id, ok := rootByPID[p.PID]; ok {
 			owner[p.PID] = id
@@ -86,20 +110,20 @@ func (t *Tracker) Attribute(procs []Process, roots []SessionRoot) []Node {
 	for changed := true; changed; {
 		changed = false
 		for _, p := range procs {
-			if t.self[p.PID] {
+			if t.self[p.PID] || noInherit[p.PID] {
 				continue
 			}
 			if _, ok := owner[p.PID]; ok {
 				continue
 			}
-			if id, ok := owner[p.PPID]; ok {
+			if id, ok := owner[p.PPID]; ok && rootIDs[id] {
 				owner[p.PID] = id
 				changed = true
 			}
 		}
 	}
 
-	nodes := t.collect(procs, owner, owned)
+	nodes := t.collect(procs, owner, owned, noInherit)
 	t.prune(present)
 	markDuplicates(nodes)
 	sortNodes(nodes)
@@ -131,15 +155,26 @@ func (t *Tracker) marker(key procKey, pid int) string {
 	return id
 }
 
-func (t *Tracker) collect(procs []Process, owner map[int]string, owned map[string]bool) []Node {
+func (t *Tracker) collect(procs []Process, owner map[int]string, owned map[string]bool, noInherit map[int]bool) []Node {
 	var nodes []Node
 	for _, p := range procs {
 		id, ok := owner[p.PID]
 		if !ok {
 			continue
 		}
-		t.sessions[keyOf(p)] = id
-		nodes = append(nodes, Node{Process: p, SessionID: id, Orphan: p.PPID == 1 && !owned[id]})
+		if !noInherit[p.PID] {
+			t.sessions[keyOf(p)] = id
+		}
+		// A Linux subreaper (for example systemd --user) can adopt a
+		// detached process instead of PID 1. Only the top of each remaining
+		// branch has a parent outside the ended launch scope.
+		orphan := p.PPID == 1
+		if !orphan && !owned[id] && noInherit[p.PID] && owner[p.PPID] != id {
+			// An incomplete snapshot alone cannot authorize orphan cleanup.
+			parentScope, _, err := AgentScope(p.PPID)
+			orphan = err == nil && parentScope == ""
+		}
+		nodes = append(nodes, Node{Process: p, SessionID: id, Orphan: orphan && !owned[id]})
 	}
 	return nodes
 }

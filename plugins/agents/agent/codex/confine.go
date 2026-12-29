@@ -14,6 +14,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/environ"
 )
 
@@ -112,7 +113,7 @@ func userServers(ctx context.Context, codex, root string, env []string) ([]userS
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killDelay
-	out, err := cmd.Output()
+	out, err := procgroups.Output(cmd, false)
 	if err != nil {
 		return nil, err
 	}

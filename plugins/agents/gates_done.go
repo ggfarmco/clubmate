@@ -395,7 +395,7 @@ func (a *app) heldRound(rec record) *heldRoundView {
 	if !a.turnHeld(rec) || rec.Held.Unread || !a.heldShown(rec.Held) {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("show the held turn"), checkpointLimit)
 	defer cancel()
 	b := a.heldBlockOf(ctx, rec)
 	if b == nil {

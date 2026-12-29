@@ -78,7 +78,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "agents.graph-reveal":
 		return nil, a.reveal(ctx, cmd)
 	case "agents.graph-new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.ByUser(pluginsdk.ViaRemote))
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsPerson())
 	case "agents.graph-approve":
 		return nil, a.approveStep(ctx, cmd)
 	case "agents.graph-continue":
@@ -201,6 +201,10 @@ func (a *app) rerunDirs(ctx context.Context, r *Run) ([]string, error) {
 }
 
 func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller string, dirs []string, args runArgs) (*Run, error) {
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingRun); err != nil {
+		return nil, err
+	}
 	g, from, err := loadGraph(dirs, a.home, args.Graph)
 	if err != nil {
 		return nil, err
@@ -228,7 +232,7 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 	if err != nil {
 		return nil, err
 	}
-	r.CronJob = args.CronJob
+	r.CronJob, r.By = args.CronJob, by
 	r.Builtin, r.User = from == fromBuiltin, from == fromUser
 	r.Dir = graphDir(dirs, args.Graph)
 	r.Starts = a.startCommits(ctx, cmd.WorkspaceID, append(dirs, r.Dir))
@@ -362,7 +366,7 @@ func (a *app) stopRun(ctx context.Context, cmd pluginsdk.CommandRun, forget bool
 		return nil, nil
 	}
 	delete(a.runs, r.ID)
-	delete(a.stepSel, r.ID)
+
 	a.touch(r.Workspace)
 	a.removeOutput(r.ID)
 	a.unstore(live)
@@ -511,15 +515,6 @@ func (a *app) reveal(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	if _, err := a.lookup(cmd.WorkspaceID, args.ID); err != nil {
 		return err
 	}
-	if cmd.Viewer != "" {
-		return nil
-	}
-	if err := a.host.StorageSet(ctx, selectedPrefix+cmd.WorkspaceID, args.ID); err != nil {
-		return err
-	}
-	a.unfoldRunsFor(cmd.WorkspaceID, args.ID)
-	a.invalidate(cmd.WorkspaceID)
-	a.flush(ctx)
 	return a.showRun(ctx, cmd.WorkspaceID, args.ID)
 }
 

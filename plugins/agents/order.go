@@ -138,7 +138,7 @@ func setListRows(l listRows) listTree {
 		row := sessionRow{Rec: infos[i].record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, AgentWords: info.AgentWords}
 		row.attachNeeds(l.needs, l.nests)
 		rows = append(rows, row)
-		for _, doc := range info.OpenOnSelect {
+		for _, doc := range info.UnreadDocs {
 			if !slices.ContainsFunc(infos[i].DocsWaiting, func(w docWaiting) bool { return docFile(w.Path) == docFile(doc.Path) }) {
 				infos[i].DocsWaiting = append(infos[i].DocsWaiting, waitingDoc(doc, info.Worktree))
 			}
