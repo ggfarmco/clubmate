@@ -112,6 +112,8 @@ final class ClientHost {
     @ObservationIgnored private var sectionsCatalog = PlacedCatalog<JSONValue>("ui.sections")
     @ObservationIgnored private var commandsCatalog = PlacedCatalog<JSONValue>("command.list")
     @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
+    /// All windows share one connection to this computer, so the open parts of its lists have one limit.
+    @ObservationIgnored private let parts = TreeParts()
     /// Tells the views that the screens they hold are replaced.
     private var epoch = 0
     @ObservationIgnored private var started = false
@@ -307,7 +309,7 @@ final class ClientHost {
         guard !ended, let computer, let outbox = shelf.outbox, let storage = paired else { return nil }
         if let space = spaces[workspace] { return space }
         let key = key(workspace)
-        let space = WorkspaceScreens(ref: WorkspaceRef(computer: computer, workspace: workspace), key: key, storage: storage, queue: outbox, store: { [weak self] in self?.store?(key) }, status: { [connection] in connection.status }) { [weak self] in self?.banner?(key) }
+        let space = WorkspaceScreens(ref: WorkspaceRef(computer: computer, workspace: workspace), key: key, storage: storage, queue: outbox, parts: parts, store: { [weak self] in self?.store?(key) }, status: { [connection] in connection.status }) { [weak self] in self?.banner?(key) }
         space.showInbox = { [weak self] in self?.showInbox?(key) }
         space.showFolders = { [weak self] in self?.showFolders?(key) }
         space.isFront = workspace.isEmpty || isFront?(key) != false
@@ -546,14 +548,14 @@ final class WorkspaceScreens {
     @ObservationIgnored var searched: String?
     @ObservationIgnored let status: () -> LinkStatus
 
-    init(ref: WorkspaceRef, key: String, storage: any ClientStorage, queue: Outbox, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
+    init(ref: WorkspaceRef, key: String, storage: any ClientStorage, queue: Outbox, parts: TreeParts, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
         self.ref = ref
         self.key = key
         self.banner = banner
         self.store = store
         self.status = status
         place = ClubmateClient.Place(window: "main", storage: storage)
-        client = ClientWorkspace(ref: ref, env: ScreenEnv(idiom: "desktop", width: "regular", input: "pointer"), caps: ClientWorkspace.caps(nodes: SDUINodeView.types), storage: storage, queue: queue) { [weak self] in self?.follow($0, $1) }
+        client = ClientWorkspace(ref: ref, env: ScreenEnv(idiom: "desktop", width: "regular", input: "pointer"), caps: ClientWorkspace.caps(nodes: SDUINodeView.types), storage: storage, queue: queue, parts: parts) { [weak self] in self?.follow($0, $1) }
         prefetch = Prefetch(client, storage: storage)
         Task {
             do {
@@ -1001,7 +1003,10 @@ final class ScreenSeat {
     private var currentDrafts = ComposerDrafts()
     private var previousDrafts: ComposerDrafts?
     var drafts: ComposerDrafts { drawn === last ? previousDrafts ?? currentDrafts : currentDrafts }
-    var picked: String?
+    var picked: String? {
+        didSet { if picked != oldValue { pick() } }
+    }
+
     private(set) var limits: [String: Int] = [:]
     @ObservationIgnored weak var banner: EventBanner?
 
@@ -1095,8 +1100,15 @@ final class ScreenSeat {
         model = ref.map(client.open)
         last = kept ?? ref.flatMap { Self.bare($0) == $0 ? nil : client.open(Self.bare($0)) }
         serial += 1
+        pick()
         for model in old where model !== kept { client.close(model.ref) }
         settle()
+    }
+
+    /// The list of sessions is short: it asks for the way to a session that it does not show.
+    private func pick() {
+        guard let ref = model?.ref, ref.route == "agents.list" else { return }
+        client.pick(picked.flatMap { AgentsSection.isSession($0) || $0.hasPrefix("run:") ? $0 : nil }, on: ref, by: slot)
     }
 
     private func settle() {

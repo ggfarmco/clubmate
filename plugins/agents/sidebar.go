@@ -907,6 +907,9 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	if !known {
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}
+	if err := a.chat.ready(ctx); err != nil {
+		return sdui.Screen{}, err
+	}
 	ws := r.WorkspaceID
 	w, err := a.host.GetWorkspace(ctx, ws)
 	if err != nil {

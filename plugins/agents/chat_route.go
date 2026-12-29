@@ -177,11 +177,19 @@ func (c *chatRoutes) registerChat(h *pluginsdk.Host, route string, wrap func(plu
 	}
 }
 
-func (c *chatRoutes) find(ctx context.Context, workspaceID string, params sdui.Params) (*session, error) {
+// ready waits for the sessions to come from the disk: before that each of them seems to be gone.
+func (c *chatRoutes) ready(ctx context.Context) error {
 	select {
 	case <-c.loaded:
+		return nil
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
+	}
+}
+
+func (c *chatRoutes) find(ctx context.Context, workspaceID string, params sdui.Params) (*session, error) {
+	if err := c.ready(ctx); err != nil {
+		return nil, err
 	}
 	s, err := c.core.lookup(workspaceID, params[paramSession])
 	if err != nil {

@@ -84,6 +84,11 @@ extension LiveScreen {
             if let local = selection(root) { return send(local) }
         }
         let picked = node.rowProp == nil ? nil : press.item ?? press.value?.stringValue
+        if node.id == TreePart.tree, node.type == "tree", let picked {
+            if picked.hasPrefix(TreePart.more), !picked.hasPrefix(TreePart.more + "group:") { return grow(String(picked.dropFirst(TreePart.more.count))) }
+            // The core finds an action only on the screen that has the row.
+            if !["select", "expand", "collapse"].contains(press.action), let part = supplier(of: picked) { return part.send(press) }
+        }
         switch press.action {
         case "reposToggle", "reposShow", "reposRow", "reposKey":
             let card = switch press.action {
@@ -107,6 +112,7 @@ extension LiveScreen {
         case "expand", "collapse":
             guard let row = picked ?? press.value?.stringValue else { break }
             local.folds[node.id, default: [:]][row] = press.action == "expand"
+            if node.id == TreePart.tree, press.action == "collapse", let key = part(of: row) { partCounts[key] = nil }
             node.touch()
             changed()
         case "sort":
@@ -202,7 +208,8 @@ extension LiveScreen {
     }
 
     private func effect(_ effect: ScreenEffect) {
-        workspace.onEffect(model, effect)
+        // The views know only the list, not its parts.
+        workspace.onEffect((base ?? self).model, effect)
     }
 
     private func ask(_ event: JSONValue, _ press: ScreenPress, on node: ScreenNode, item: String?, _ eval: @escaping (JSONValue) -> JSONValue, then next: @escaping @MainActor @Sendable () -> Void) {

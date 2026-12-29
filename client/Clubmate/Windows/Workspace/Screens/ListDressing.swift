@@ -3,7 +3,7 @@ import Foundation
 import ClubmateKit
 
 struct ListDressing: Equatable {
-    static let more = "more:"
+    static let more = "more:group:"
     static let page = 100
     private static let paged = "group:"
 
@@ -50,7 +50,7 @@ struct ListDressing: Equatable {
         let left = rows.count - kept.count
         guard left > 0 else { return kept }
         let label = left > Self.page ? "Show \(Self.page) more · \(left) left" : "Show \(left) more"
-        kept.append(.object(["id": .string(Self.more + id), "label": .string(label), "faint": .bool(true), "action": .bool(true)]))
+        kept.append(.object(["id": .string("more:" + id), "label": .string(label), "faint": .bool(true), "action": .bool(true)]))
         return kept
     }
 

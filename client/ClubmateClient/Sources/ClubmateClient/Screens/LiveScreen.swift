@@ -61,6 +61,20 @@ final class LiveScreen {
     var refreshing = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
+    /// This screen is a part of the list on another one.
+    weak var base: LiveScreen?
+    var parts: [String: (open: OpenPart, order: Int)] = [:]
+    var partOrder = 0
+    /// How many rows of a part the person asked for.
+    var partCounts: [String: Int] = [:]
+    var wantedParts: [String: (wishes: [PartWish], dropped: (Set<String>) -> Void)] = [:]
+    /// The rows that the windows show as selected.
+    var picks: [String: String] = [:]
+    var rowSource: [String: String] = [:]
+    var knownRows: Set<String> = []
+    /// Picked rows that the list does not have. The next frame of the base asks again.
+    var lostRows: Set<String> = []
+
     init(ref: ScreenRef, in workspace: ClientWorkspace, presence: Bool) {
         self.ref = ref
         self.workspace = workspace
@@ -100,6 +114,7 @@ final class LiveScreen {
         stopCatching()
         isGone = false
         tick(false)
+        releaseParts()
         if let copy { local.leave(copy.tree.state) }
         local.forgetSecrets(in: copy?.tree)
         saveDraft()
@@ -116,6 +131,12 @@ final class LiveScreen {
             copy.tree.cut(list, to: start..<(start + Self.keptRows))
         }
         if sub == nil { keep() }
+    }
+
+    private func releaseParts() {
+        guard !isPart else { return }
+        workspace.parts.release(self)
+        copy?.tree.root.map { Materialiser.forget($0) }
     }
 
     private func stopCatching() {
@@ -225,7 +246,9 @@ final class LiveScreen {
         } else {
             copy == nil ? .missing : .copy(since: at)
         }
-        if model.status != status { model.status = status }
+        guard model.status != status else { return }
+        model.status = status
+        base?.partChanged(self)
     }
 
     private func catchUp() {
@@ -293,6 +316,7 @@ final class LiveScreen {
             (copy, model.tree, model.refusal, model.goneReason) = (nil, nil, nil, message)
             workspace.keep(ScreenCopy.gone, at: workspace.now(), for: ref)
             model.goneOnPress = pending.contains { $0.pressed != nil }
+            workspace.parts.release(self)
             showStatus()
             return true
         case "stopped":
@@ -300,11 +324,15 @@ final class LiveScreen {
         case _ where code == CoreLine.deniedCode:
             // The person may not see this any more, so nothing of it stays here. What they typed does.
             (copy, model.tree) = (nil, nil)
+            workspace.parts.release(self)
             borrowed = false
             workspace.keep(ScreenCopy.gone, at: workspace.now(), for: ref)
             model.refusal = AccessWords.refused("this page", message)
+            base?.partLost(self)
         default:
             if stumbles > 0 { model.refusal = message }
+            // The computer keeps no more screens for this connection. Other failures, such as a plugin that starts, pass.
+            if code == CoreLine.invalidCode { base?.partLost(self) }
         }
         stumbles += 1
         return false
@@ -324,6 +352,7 @@ final class LiveScreen {
             return stale()
         }
         rev = frame.rev
+        lostRows = []
         frames += 1
         stumbles = 0
         if asking > 0 { late.append(frame) }
@@ -387,9 +416,11 @@ final class LiveScreen {
         let drawing = Self.signposts.beginInterval("draw")
         defer { Self.signposts.endInterval("draw", drawing) }
         let overlay = pending.reduce(into: [:]) { all, act in all.merge(act.overlay) { $0 + $1 } }
-        model.tree = Materialiser(tree: copy.tree, local: local, overlay: overlay, problems: problems, sending: Set(pending.filter { !$0.queued && !$0.answered }.map(\.node)), env: workspace.env, now: workspace.now()).draw()
+        model.tree = Materialiser(tree: copy.tree, local: local, assemble: { [unowned self] in assemble(&$0) }, overlay: overlay, problems: problems, sending: Set(pending.filter { !$0.queued && !$0.answered }.map(\.node)), env: workspace.env, now: workspace.now()).draw()
         model.revision += 1
         tick(root.drawn?.ticks == true)
+        base?.partChanged(self)
+        claimParts()
     }
 
     private func tick(_ on: Bool) {

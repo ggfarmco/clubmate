@@ -640,7 +640,7 @@ final class AppNavigation {
 
     var askColumn: Bool {
         guard let askAside, askColumnFits, path(.agents).last?.destination == askAside.doc, let key = workspaceKey else { return false }
-        return screens?.screens(key)?.sessionIDs.contains(askAside.aside) == true
+        return screens?.screens(key)?.isOpen(askAside.aside) == true
     }
 
     var canChat: Bool {

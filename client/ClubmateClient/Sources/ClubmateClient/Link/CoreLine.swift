@@ -8,6 +8,7 @@ public actor CoreLine: CoreChannel {
     static let pingMethod = "core.ping"
     static let signInMethod = "client.sign-in"
     static let deniedCode = -32014
+    static let invalidCode = -32602
     static let updated = "updated"
     static let noMethodCode = -32601
     static let openMethod = "ui.open"

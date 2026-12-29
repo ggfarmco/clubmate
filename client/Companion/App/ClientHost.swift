@@ -546,6 +546,7 @@ final class ComputerScreens {
     @ObservationIgnored fileprivate let storage: any ClientStorage
     @ObservationIgnored fileprivate let outbox: Outbox
     @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
+    @ObservationIgnored fileprivate let parts = TreeParts()
     @ObservationIgnored private var known: Task<Void, Never>?
     @ObservationIgnored private var watch: UUID?
     @ObservationIgnored fileprivate var trust: @MainActor () -> QueueTrust? = { nil }
@@ -812,7 +813,7 @@ final class WorkspaceScreens {
         place = pad && !ref.workspace.isEmpty ? ClubmateClient.Place(window: "main", storage: computer.storage) : nil
         sparing = Sparing()
         let env = ScreenEnv(idiom: pad ? "pad" : "phone", width: pad ? "regular" : "compact", input: "touch")
-        client = ClientWorkspace(ref: ref, env: env, caps: ClientWorkspace.caps(nodes: SDUIKind.versions), storage: computer.storage, queue: computer.outbox) { [weak self] in self?.follow($0, $1) }
+        client = ClientWorkspace(ref: ref, env: env, caps: ClientWorkspace.caps(nodes: SDUIKind.versions), storage: computer.storage, queue: computer.outbox, parts: computer.parts) { [weak self] in self?.follow($0, $1) }
         prefetch = Prefetch(client, storage: computer.storage)
         sparing.changed = { [weak self] in self?.prefetch.isAllowed = !$0 }
         if let place { Task { try? await place.show(ref) } }
@@ -834,10 +835,20 @@ final class WorkspaceScreens {
 
     func title(_ ref: ScreenRef) -> String? { titles[ref] }
 
-    var sessionIDs: [String] {
+    private var sessionList: PhoneSessions? {
         let pages = seats.values.compactMap { $0.seat?.drawn }
-        guard let node = pages.first(where: { $0.ref.route == CompanionKit.ScreenRoute.agentsList })?.tree?.node("sessions") else { return [] }
-        let list = PhoneSessions(node)
+        return pages.first { $0.ref.route == CompanionKit.ScreenRoute.agentsList }?.tree?.node("sessions").map(PhoneSessions.init)
+    }
+
+    /// The list has only the first hundred open sessions: an open one below them can be absent.
+    func isOpen(_ session: String) -> Bool {
+        guard let list = sessionList else { return false }
+        return sessionIDs.contains(session) || list.groups.contains { $0.key == "mine" && $0.part != nil }
+    }
+
+    /// The open sessions in the order of the list.
+    var sessionIDs: [String] {
+        guard let list = sessionList else { return [] }
         var ids: [String] = []
         var seen = Set<String>()
         func collect(_ row: SDUITreeItem) {

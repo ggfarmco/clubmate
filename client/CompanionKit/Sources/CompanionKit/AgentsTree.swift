@@ -1,5 +1,6 @@
 import Foundation
 
+import ClubmateClient
 import ClubmateProtocol
 
 public struct ListSection: Sendable, Equatable, Identifiable {
@@ -319,6 +320,8 @@ public struct PhoneSessions {
         public let key, label: String
         public let count: Int
         public let words, tone: String?
+        /// The part of the list with the rows, and what is known about it: `loading`, `missing`.
+        public let part, state: String?
         public let rows: [String]?
         public let sources: [Source]?
         public var id: String { key }
@@ -326,7 +329,9 @@ public struct PhoneSessions {
 
     public struct Source: Decodable, Identifiable {
         public let key, label, words, time: String
-        public let runs: [Run]
+        public let count: Int?
+        public let part, state: String?
+        public let runs: [Run]?
         public var id: String { key }
     }
 
@@ -389,8 +394,57 @@ public struct PhoneSessions {
     }
 
     public func roots(_ group: Group) -> [SDUITreeItem] {
-        if group.key == "cards" { return items["wt:mac:cards"]?.children ?? [] }
+        if group.key == "cards" { return (items["wt:mac:cards"]?.children ?? []).filter { !$0.id.hasPrefix("more:") } }
         return (group.rows ?? []).compactMap { items[$0] }
+    }
+
+    /// True when the rows on the screen stay where they are: a part has come or has closed.
+    public func continues(_ old: PhoneSessions) -> Bool {
+        guard sections.map(\.id) == old.sections.map(\.id) else { return false }
+        return zip(groups, old.groups).allSatisfy { now, before in
+            let ids = [roots(now).map(\.id) + (now.sources ?? []).map(\.id), old.roots(before).map(\.id) + (before.sources ?? []).map(\.id)]
+            return ids[0].starts(with: ids[1]) || now.part != nil && ids[0].isEmpty
+        }
+    }
+
+    /// How many rows of a group or a source the screen shows, and how many it adds.
+    public static func page(_ key: String, _ limits: [String: Int]) -> (limit: Int, step: Int) {
+        let step = ["closed", "older", "service"].contains(key) || key.hasPrefix("src:") ? 10 : 100
+        return (limits[key] ?? step, step)
+    }
+
+    /// The core sends rows by hundreds.
+    public static func asked(_ limit: Int) -> Int { min(most, (max(limit, 1) + 99) / 100 * 100) }
+    public static let most = 1000
+
+    /// The parts that the unfolded groups and rows need. `open` has those of the last time: a row keeps its part when the part shows that it has more.
+    public func wishes(expanded: Set<String>, limits: [String: Int], open: Set<String>) -> [PartWish] {
+        var out: [PartWish] = []
+        func visit(_ row: SDUITreeItem, _ above: [String]) {
+            guard expanded.contains(row.id) else { return }
+            var above = above
+            if let key = row.part, row.left == 0 || open.contains(key) {
+                out.append(PartWish(key: key, row: row.id, above: above))
+                above.append(key)
+            }
+            for child in row.children { visit(child, above) }
+        }
+        for group in groups where expanded.contains(group.key) {
+            var above: [String] = []
+            let limit = Self.page(group.key, limits).limit
+            // The first hundred open sessions are in the list itself.
+            if let part = group.part, group.key != "mine" || limit > 100 {
+                out.append(PartWish(key: part, count: Self.asked(limit), row: group.key))
+                above = [part]
+            }
+            for row in roots(group).prefix(limit) { visit(row, above) }
+            for source in group.sources ?? [] where expanded.contains(source.key) {
+                let limit = Self.page(source.key, limits).limit
+                if let part = source.part { out.append(PartWish(key: part, count: Self.asked(limit), row: source.key, above: above)) }
+                for run in (source.runs ?? []).prefix(limit) { if let row = items[run.id] { visit(row, above + [source.part].compactMap(\.self)) } }
+            }
+        }
+        return out
     }
 
     public static func destination(_ key: String) -> Destination? {

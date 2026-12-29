@@ -531,6 +531,10 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let opensList: Bool
     public let lines: Int
     public let menuOff: [String]
+    /// The part of the list that has the other children of this row.
+    public let part: String?
+    /// How many children are only in that part.
+    public let left: Int
     public let phoneTone: Bool
     public let touchIcon: String?
     public let touchDetail: String?
@@ -599,6 +603,8 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         opensList = fields["opensList"]?.boolValue ?? false
         lines = max(1, Int(fields["lines"]?.numberValue ?? 1))
         menuOff = fields["menuOff"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        part = fields["part"]?.stringValue
+        left = fields["left"]?.numberValue.map(Int.init) ?? 0
         phoneTone = fields["phoneTone"]?.boolValue ?? false
         touchIcon = fields["touchIcon"]?.stringValue
         touchDetail = fields["touchDetail"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }

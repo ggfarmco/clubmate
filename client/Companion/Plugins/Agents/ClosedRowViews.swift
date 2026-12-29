@@ -6,22 +6,24 @@ import CompanionKit
 
 struct PhoneAgentList: View {
     let node: SDUINode
+    let seat: ScreenSeat
     let context: SDUIContext
     let connection: ComputerConnection
     let refresh: @Sendable () async -> Void
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.objectQueue) private var queue
     @AppStorage private var saved: Data?
-    @State private var histories: [String: ScreenModel] = [:]
+    @State private var asked: Set<String> = []
     @State private var query = ""
     private struct Folds: Codable, Equatable {
         var expanded: Set<String>
         var limits: [String: Int]
     }
 
-    init(node: SDUINode, context: SDUIContext, connection: ComputerConnection, workspace: String,
+    init(node: SDUINode, seat: ScreenSeat, context: SDUIContext, connection: ComputerConnection, workspace: String,
          refresh: @escaping @Sendable () async -> Void) {
         self.node = node
+        self.seat = seat
         self.context = context
         self.connection = connection
         self.refresh = refresh
@@ -66,13 +68,12 @@ struct PhoneAgentList: View {
                         }
                     }
                 } else {
-                    history("search") { full in
-                        let found = full.items.values.filter {
-                            PhoneSessions.destination($0.target) != nil && SDUIListFilter.matches($0.item, query)
-                        }.sorted { $0.id < $1.id }
-                        if found.isEmpty { ContentUnavailableView.search(text: query) }
-                        ForEach(found) { row($0, full) }
+                    let answer = seat.search.query == query ? seat.search.results : nil
+                    let found = answer == nil ? loaded(data) : seat.search.resultsTree()?.treeItems() ?? []
+                    if found.isEmpty {
+                        if answer == nil, connection.state == .online { ProgressView() } else { ContentUnavailableView.search(text: query) }
                     }
+                    ForEach(found) { row($0, data) }
                 }
             }
         }
@@ -84,17 +85,21 @@ struct PhoneAgentList: View {
                 expanded = folds.expanded
                 limits = folds.limits
             }
-            syncHistory(requests(data))
+            syncParts(wishes(data))
         }
-        .onChange(of: requests(data)) { _, keys in syncHistory(keys) }
-        .onDisappear { syncHistory([]) }
+        .onChange(of: wishes(data)) { _, wishes in syncParts(wishes) }
+        .onDisappear { syncParts([]) }
+        .task(id: query) {
+            if !query.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            if !Task.isCancelled { seat.find(query) }
+        }
         .onChange(of: Folds(expanded: expanded, limits: limits)) { _, folds in
             saved = try? JSONEncoder().encode(folds)
         }
         .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
         .onChange(of: node, initial: true) { _, value in
             let latest = PhoneSessions(value)
-            if let current, visible, scrolling || pending != nil, current.order != latest.order {
+            if let current, visible, scrolling || pending != nil, !latest.continues(current) {
                 let added = Set(latest.order).subtracting(current.order).count
                 held = added > 0 ? "\(added) new" : "List changed"
                 pending = latest
@@ -114,22 +119,23 @@ struct PhoneAgentList: View {
     private func sessionGroup(_ group: PhoneSessions.Group, _ data: PhoneSessions) -> some View {
         Section {
             if expanded.contains(group.key) {
-                if group.key == "older" {
-                    history(group.key) { page in
-                        if let older = page.groups.first(where: { $0.key == group.key }) {
-                            roots(older, page)
-                        }
-                    }
-                } else {
-                    roots(group, data)
-                }
-                ForEach(group.sources ?? []) { source in
-                    sourceRows(source)
-                }
+                let rows = data.roots(group), sources = group.sources ?? []
+                let limit = PhoneSessions.page(group.key, limits).limit
+                ForEach(rows.prefix(limit)) { row($0, data) }
+                ForEach(sources.prefix(limit)) { sourceRows($0, data) }
+                more(group.key, group.part, group.state, of: group.key == "cards" ? rows.count : group.count, loaded: rows.count + sources.count)
             }
         } header: {
             fold(group.key, group.label, group.words ?? String(group.count))
         }
+    }
+
+    private func wishes(_ data: PhoneSessions) -> [PartWish] {
+        data.wishes(expanded: expanded, limits: limits, open: asked)
+    }
+
+    private func loaded(_ data: PhoneSessions) -> [SDUITreeItem] {
+        data.items.values.filter { PhoneSessions.destination($0.target) != nil && SDUIListFilter.matches($0.item, query) }.sorted { $0.id < $1.id }
     }
 
     private func link(_ entry: AgentDockRow) -> some View {
@@ -167,78 +173,68 @@ struct PhoneAgentList: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private func more(_ key: String, _ count: Int, _ limit: Int) -> some View {
-        if count > limit {
-            let next = min(10, count - limit)
-            Button("Show \(next) more") { limits[key] = limit + next }
+    @ViewBuilder private func more(_ key: String, _ part: String?, _ state: String?, of count: Int, loaded: Int) -> some View {
+        let (limit, step) = PhoneSessions.page(key, limits)
+        let shown = min(limit, loaded), left = count - shown
+        if state == "loading", shown == loaded {
+            ProgressView()
+        } else if let part, state == "missing" {
+            Button("Not loaded. Try again") { grow(part) }
+        } else if left > 0 {
+            if shown == loaded, PhoneSessions.asked(limit) == PhoneSessions.most {
+                Text("\(left) more. Search to find them.").foregroundStyle(Color.captionInk)
+            } else {
+                let next = min(step, left)
+                Button("Show \(next) more") {
+                    // A long part can come with fewer rows than it was asked for.
+                    limits[key] = (loaded >= shown + next ? shown : PhoneSessions.asked(limit)) + next
+                }
+            }
         }
     }
 
-    @ViewBuilder private func sourceRows(_ source: PhoneSessions.Source) -> some View {
+    @ViewBuilder private func sourceRows(_ source: PhoneSessions.Source, _ data: PhoneSessions) -> some View {
         fold(source.id, source.label, source.words + " · " + source.time)
         if expanded.contains(source.id) {
-            history(source.id) { page in
-                let runs = page.groups.lazy.compactMap { $0.sources?.first { $0.id == source.id } }.first?.runs ?? []
-                let limit = limits[source.id, default: 10]
-                ForEach(runs.prefix(limit)) { run in
-                    if let item = page.items[run.id] {
-                        row(item, page, detail: run.time, failed: run.failed == true, report: true)
-                    } else {
-                        Button(run.time) { open(run.id) }
-                    }
+            let runs = source.runs ?? []
+            ForEach(runs.prefix(PhoneSessions.page(source.key, limits).limit)) { run in
+                if let item = data.items[run.id] {
+                    row(item, data, detail: run.time, failed: run.failed == true, report: true)
+                } else {
+                    Button(run.time) { open(run.id) }
                 }
-                more(source.id, runs.count, limit)
             }
+            more(source.key, source.part, source.state, of: source.count ?? runs.count, loaded: runs.count)
         }
     }
 
-    @ViewBuilder private func roots(_ group: PhoneSessions.Group, _ data: PhoneSessions) -> some View {
-        let roots = data.roots(group)
-        let limit = ["closed", "older", "service"].contains(group.key) ? limits[group.key, default: 10] : roots.count
-        ForEach(roots.prefix(limit)) { row($0, data) }
-        more(group.key, roots.count, limit)
+    private func syncParts(_ wishes: [PartWish]) {
+        guard let model = seat.drawn else { return }
+        asked = Set(wishes.map(\.key))
+        seat.screens.client.want(wishes, on: model.ref, by: "phone") { expanded.subtract($0) }
     }
 
-    private func requests(_ data: PhoneSessions) -> Set<String> {
-        if !query.isEmpty { return ["search"] }
-        var keys = Set<String>()
-        for group in data.groups where expanded.contains(group.key) {
-            if group.key == "older" { keys.insert(group.key) }
-            for source in group.sources ?? [] where expanded.contains(source.id) {
-                keys.insert(source.id)
-            }
-        }
-        return keys
+    /// The next rows below a row, or one more try for a part that did not load.
+    private func grow(_ part: String) {
+        seat.drawn?.send(node: node.id ?? "sessions", action: "select", value: .string("more:" + part))
+        asked.insert(part)
     }
 
-    // The list owns subscriptions. SwiftUI can recycle individual rows while a fold stays open.
-    private func syncHistory(_ keys: Set<String>) {
-        guard let screens = embeds?.screens else { return }
-        for key in Set(histories.keys).subtracting(keys) {
-            if let model = histories.removeValue(forKey: key) { screens.client.close(model.ref) }
-        }
-        for key in keys where histories[key] == nil {
-            let ref = ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.agentsList,
-                                params: key == "search" ? [:] : ["history": key])
-            histories[key] = screens.client.open(ref)
-        }
-    }
-
-    @ViewBuilder private func history<Content: View>(_ key: String, @ViewBuilder content: (PhoneSessions) -> Content) -> some View {
-        if let model = histories[key], let tree = model.tree?.node("sessions") {
-            content(PhoneSessions(tree))
-        } else if let model = histories[key], model.status != .loading || model.refusal != nil || connection.state != .online {
-            Button("Retry") { embeds?.screens.client.retry(model.ref) }
+    @ViewBuilder private func row(_ item: SDUITreeItem, _ data: PhoneSessions, detail: String? = nil, failed: Bool = false, report: Bool = false) -> some View {
+        if !item.id.hasPrefix("more:") {
+            sessionRow(item, data, detail: detail, failed: failed, report: report)
+        } else if item.action {
+            Button(item.item.label) { grow(String(item.id.dropFirst("more:".count))) }
         } else {
-            ProgressView()
+            Text(item.item.label).foregroundStyle(Color.captionInk)
         }
     }
 
-    private func row(_ item: SDUITreeItem, _ data: PhoneSessions, detail: String? = nil, failed: Bool = false, report: Bool = false) -> some View {
+    private func sessionRow(_ item: SDUITreeItem, _ data: PhoneSessions, detail: String?, failed: Bool, report: Bool) -> some View {
         let key = item.target
         let waiting = data.waiting.contains(item.id)
         let children = item.children.filter { !$0.id.hasPrefix("wt:mac:past:") }
-        let child = !children.isEmpty
+        let child = !children.isEmpty || item.children.isEmpty && item.hasChildren
         let menu = data.menus[item.id] ?? item.item.menu
         return Group {
             HStack(spacing: 8) {

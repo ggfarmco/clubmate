@@ -408,7 +408,7 @@ extension WorkspaceScreens: RoutedSections {
         }
         guard SectionRoute.lists.contains(slot), let row = event.value.stringValue else { return false }
         if event.action == "select", row.hasPrefix(ListDressing.more) {
-            seat(slot).more(String(row.dropFirst(ListDressing.more.count)))
+            seat(slot).more(String(row.dropFirst("more:".count)))
             return true
         }
         if event.action == "collapse" { seat(slot).fold(row) }

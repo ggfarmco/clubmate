@@ -22,15 +22,18 @@ struct Materialiser {
 
     let tree: ScreenTree
     let local: LocalState
+    /// Adds the parts of a long tree to its rows.
+    let assemble: (inout [String: JSONValue]) -> Void
     let overlay: [String: [JSONValue]]
     let problems: [String: String]
     /// The forms whose text is on its way to the core.
     let sending: Set<String>
     var scope: ExpressionScope
 
-    init(tree: ScreenTree, local: LocalState, overlay: [String: [JSONValue]] = [:], problems: [String: String] = [:], sending: Set<String> = [], env: ScreenEnv, now: Date) {
+    init(tree: ScreenTree, local: LocalState, assemble: @escaping (inout [String: JSONValue]) -> Void = { _ in }, overlay: [String: [JSONValue]] = [:], problems: [String: String] = [:], sending: Set<String> = [], env: ScreenEnv, now: Date) {
         self.tree = tree
         self.local = local
+        self.assemble = assemble
         self.overlay = overlay
         self.problems = problems
         self.sending = sending
@@ -47,6 +50,11 @@ struct Materialiser {
         if let drawn = node.drawn, !(ticking ? drawn.ticks : drawn.moves) { return }
         node.drawn = nil
         for child in node.children { refresh(child, ticking: ticking) }
+    }
+
+    static func forget(_ node: ScreenNode) {
+        node.drawn = nil
+        node.children.forEach(forget)
     }
 
     private func draw(_ node: ScreenNode, root: Bool = false) -> Drawn {
@@ -67,6 +75,7 @@ struct Materialiser {
             if Self.fits(bound, prop, of: node.type) { props[prop] = bound }
         }
         ScreenField.put(local.fields, on: node, into: &props)
+        if node.type == "tree", node.id == TreePart.tree { assemble(&props) }
         overlay[node.id]?.forEach { Self.lay($0, over: &props) }
         fold(node, &props)
         if node.type == "tree" { RowRules.tagged(&props) }

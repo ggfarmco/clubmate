@@ -11,7 +11,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Inbox with an amber dot | top, trailing |
 | Voice | top, trailing |
 | New Session (+) | top, trailing |
-| Search the loaded sessions and show matches or no results | under the title |
+| Search all sessions of the workspace, with no connection only the loaded ones, and show matches or no results | under the title |
 | Needs you, oldest requests first | First group. Keep the question visible with its glyph. After an answer the row moves to its current group with the new status glyph. |
 | Open items with the live count, Answer all | After Needs you and before My sessions. First if Needs you is empty. Hidden at zero. |
 | Waiting messages and session starts, including starts from reports | Above the groups, even with My sessions collapsed. Undo here or in More restores the same draft. |
@@ -34,6 +34,6 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | iPad, nothing selected: "No Session Selected", Open the oldest waiting, New session | detail |
 
 
-The sessions tree supplies the groups and their counts. Each device saves folds and page sizes for this computer and workspace on each change, including before the app goes to the background. The first list contains counts and source summaries. Expand Older or a source under Scheduled or other runs to load its rows. With no saved rows, a failed load shows Retry. Previously loaded rows open from the device copy while offline. Search requests the full list independently of the folds. Each press of Show more reveals up to ten more runs. A run opens its own page. Its session rows open the corresponding conversations.
+The sessions tree supplies the groups and their counts. Each device saves folds and page sizes for this computer and workspace on each change, including before the app goes to the background. The first list contains the sessions with work, and the counts of all groups. A group, a card or a source loads its rows when it is opened. While they load it shows a spinner. With no saved rows, a failed load shows "Not loaded. Try again". Previously loaded rows open from the device copy while offline. Search asks the computer and covers all sessions. Each press of Show 10 more reveals up to ten more rows. After 1,000 rows the last line says how many are left and names search. At most 12 groups, cards and sources are open at once: one more folds the one that was opened first. A run opens its own page. Its session rows open the corresponding conversations.
 
 The app reads the notices of each paired Mac on its own Inbox screen. Opening a notice records the read mark on that Mac. Each read mark waits silently if the link is down. Clear hides the current notices on this device across refreshes and restarts. A Factory request without a conversation opens its card.

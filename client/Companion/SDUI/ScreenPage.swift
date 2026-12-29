@@ -24,6 +24,7 @@ final class ScreenSeat {
     let sends = SDUISends()
     let liveFocus = SDUILiveFocus()
     var material: String?
+    var search = AgentSearch()
     var question: ScreenQuestion?
     var problem: String?
     private(set) var answeredElsewhere = false
@@ -156,6 +157,14 @@ final class ScreenSeat {
         return Destination.leaves(row?.activity, slot: CompanionKit.ScreenRoute.section(model.ref.route) + ".main").flatMap(Destination.numbered)
     }
 
+    func find(_ query: String) {
+        guard query != search.query else { return }
+        search = AgentSearch()
+        search.query = query
+        guard !query.isEmpty, screens.computer.line != nil else { return }
+        drawn?.send(node: "search", action: "submit", value: AgentSearch.request(query))
+    }
+
     func appeared() {
         if let model { screens.client.appear(model.ref) }
     }
@@ -201,6 +210,7 @@ final class ScreenSeat {
                 checkAnswers([target], failure: nil)
             }
         case .refused(let press, let refusal):
+            if press.node == "search", press.value?["query"]?.stringValue == search.query { search.results = [] }
             if let target = ScreenPress.chatAnswer(press.node, press.action) { answers.refused(target) }
             let label = drawn?.tree?.node(press.node)?.string("label")
             let text = refusal.text(label, on: screens.computer.status)
@@ -212,6 +222,10 @@ final class ScreenSeat {
             // The foot of a decision says it beside the button.
             if drawn?.tree?.firstNode(type: "decision")?.bool("page") != true { problem = text }
         case .acted(let press, let answer):
+            if press.node == "search", model?.ref.route == CompanionKit.ScreenRoute.agentsList {
+                if press.value?["query"]?.stringValue == search.query { search.results = answer.current?.arrayValue ?? [] }
+                return
+            }
             if let target = ScreenPress.chatAnswer(press.node, press.action) { answers.accepted(target) }
             sends.end(press.node)
             if model?.ref.route == "agents.beside", press.value?["page"] != nil {
@@ -429,7 +443,7 @@ struct ScreenPage: View {
     @ViewBuilder
     private func content(_ tree: SDUINode, _ model: ScreenModel) -> some View {
         if model.ref.route == CompanionKit.ScreenRoute.agentsList, let list = tree.node("sessions"), list.props["phoneGroups"] != nil {
-            PhoneAgentList(node: list, context: context, connection: connection, workspace: screens.ref.workspace, refresh: refresh)
+            PhoneAgentList(node: list, seat: seat, context: context, connection: connection, workspace: screens.ref.workspace, refresh: refresh)
         } else if model.ref.route == CompanionKit.ScreenRoute.newSession, let start = tree.firstNode(type: "composer") {
             SessionStartForm(node: start, model: model, online: status.state == .online)
         } else if model.ref.route == CompanionKit.ScreenRoute.wikiList {
@@ -767,8 +781,7 @@ struct ScreenRoot: View {
     var body: some View {
         if let workspace = context.navigation.workspace(for: context.connection) {
             if let screens = host.screens(WorkspaceKey(computer: context.connection.computer.id, workspace: workspace.id)) {
-                let params = route == CompanionKit.ScreenRoute.agentsList ? ["history": "summary"] : [:]
-                ScreenPage(ScreenRef(workspace: screens.ref, route: route, params: params), in: screens, connection: context.connection, isRoot: true)
+                ScreenPage(ScreenRef(workspace: screens.ref, route: route), in: screens, connection: context.connection, isRoot: true)
                     .id(ObjectIdentifier(screens))
             } else {
                 ProgressView()

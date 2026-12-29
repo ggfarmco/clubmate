@@ -13,6 +13,7 @@ public final class ClientWorkspace {
     let caps: ScreenCaps?
     let storage: any ClientStorage
     let queue: any ActionQueue
+    let parts: TreeParts
     let now: () -> Date
     let onEffect: (ScreenModel, ScreenEffect) -> Void
 
@@ -23,12 +24,13 @@ public final class ClientWorkspace {
     private var writing: Task<Void, Never>?
     private var listening: Task<Void, Never>?
 
-    public init(ref: WorkspaceRef, env: ScreenEnv, caps: ScreenCaps?, storage: any ClientStorage, queue: any ActionQueue, now: @escaping () -> Date = { Date() }, onEffect: @escaping (ScreenModel, ScreenEffect) -> Void) {
+    public init(ref: WorkspaceRef, env: ScreenEnv, caps: ScreenCaps?, storage: any ClientStorage, queue: any ActionQueue, parts: TreeParts = TreeParts(), now: @escaping () -> Date = { Date() }, onEffect: @escaping (ScreenModel, ScreenEffect) -> Void) {
         self.ref = ref
         self.env = env
         self.caps = caps
         self.storage = storage
         self.queue = queue
+        self.parts = parts
         self.now = now
         self.onEffect = onEffect
         let changes = queue.changes(of: ref.computer)
@@ -44,7 +46,10 @@ public final class ClientWorkspace {
     /// The computer is gone from this client: a press that comes late must not reach the next pairing with it.
     public func end() {
         guard !isEnded else { return }
-        for screen in screens.values { screen.saveDraft() }
+        for screen in screens.values {
+            screen.saveDraft()
+            parts.release(screen)
+        }
         isEnded = true
         listening?.cancel()
         disconnect()
@@ -103,6 +108,23 @@ public final class ClientWorkspace {
         screens[ref] = screen
         screen.start()
         return screen.model
+    }
+
+    func part(_ ref: ScreenRef, of base: LiveScreen) -> LiveScreen {
+        _ = open(ref, presence: false)
+        let screen = screens[ref]!
+        screen.base = base
+        return screen
+    }
+
+    /// The parts of a long list that a view with folds of its own shows. `dropped` names the rows that have to fold: a computer sends only some parts at once.
+    public func want(_ parts: [PartWish], on ref: ScreenRef, by owner: String, dropped: @escaping (Set<String>) -> Void) {
+        screens[ref]?.want(parts, by: owner, dropped: dropped)
+    }
+
+    /// A long list holds the path to the row that a view shows as selected.
+    public func pick(_ row: String?, on ref: ScreenRef, by owner: String) {
+        screens[ref]?.pick(row, by: owner)
     }
 
     public func close(_ ref: ScreenRef) {

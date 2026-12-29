@@ -69,7 +69,7 @@ extension AppNavigation {
         let id: String?
         switch command {
         case .jump(let index): id = ids.dropFirst(index - 1).first
-        case .last: id = lastSession.flatMap { ids.contains($0) ? $0 : nil }
+        case .last: id = lastSession
         case .needs(let direction):
             let waiting = model.needsYou().filter { $0.place == key }.compactMap { item -> String? in
                 if case .session(let id) = item.destination { return id }
