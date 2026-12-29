@@ -21,6 +21,8 @@ func (a *app) wire() {
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
 	a.grants = hub.NewGrants(a.host)
+	a.hubLog = hub.NewLog(a.host)
+	a.hubFeed = hub.NewFeed(a.hubLog)
 	a.nightShift = nightShift{core: a, quit: a.quit, host: a.host, self: a.self, stateDir: a.stateDir, notes: a.notes}
 }
 

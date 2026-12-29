@@ -818,7 +818,7 @@ The texts show at most 4 neighbours and 10 files for each, then `and N more`. Ev
 
 ## Hub
 
-Agent sessions talk in shared channels without the orchestrator relaying each message. Code: `plugins/agents/hub.go`.
+Agent sessions talk in shared channels without the orchestrator relaying each message. Code: `plugins/agents/hub.go` has the commands, the wake and what a session has seen; the package `plugins/agents/internal/hub` owns the log and its lock (`log.go`), the rules (`rules_log.go`, `rules_feed.go`) and the feed file (`feed.go`).
 
 **Channels.** `family` is a session tree: the root session and all its descendants. Its key is the lineage root (`root` of the record, else its id), so a handoff of the root or of any member keeps the channel. `workspace` is every member of the workspace. A member is an open agent session that is not an aside, a night session, a land gate reviewer, a graph node or a session started with its own system prompt, start mode or disallowed tools (a voice session, for example); the user is not a member.
 

@@ -118,6 +118,8 @@ type app struct {
 	trustNeeds  trustNeeds
 	flows       asking.Flows
 	grants      *hub.Grants
+	hubLog      *hub.Log
+	hubFeed     *hub.Feed
 	graphs      *graphs.Engine
 	runSigsMu   sync.Mutex
 	runSigs     map[string]map[string]string
@@ -127,9 +129,6 @@ type app struct {
 	inbox       inboxMemo
 
 	spawnMu        sync.Mutex
-	hubMu          sync.Mutex
-	hubFeedMu      sync.Mutex
-	hubExcluded    sync.Map
 	asideMu        sync.Mutex
 	leaving        map[string]int
 	worktreeMu     sync.Mutex

@@ -13,6 +13,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -75,7 +76,7 @@ type worktreeSession struct {
 
 type policyTold struct {
 	neighbours []string
-	hub        hubTold
+	hub        hub.Told
 	memory     bool
 }
 
@@ -116,7 +117,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
-	text, told.hub = hubBlock(ctx, a.host, rec)
+	text, told.hub = hubBlock(ctx, a.hubLog, rec)
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
