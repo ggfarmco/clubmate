@@ -407,31 +407,29 @@ func hitSession(id string) (string, bool) {
 }
 
 func sidebarTree(rows []sessionRow) ([]sessionRow, map[string][]sessionRow) {
-	byID := make(map[string]bool, len(rows))
-	open := make(map[string]bool, len(rows))
-	for _, row := range rows {
-		byID[row.Rec.ID] = true
-		open[row.Rec.ID] = !row.Rec.closed()
-	}
-	kids := map[string][]sessionRow{}
-	roots := make([]sessionRow, 0, len(rows))
-	for _, row := range rows {
-		parent := row.Rec.ParentSession
-		if n := row.Nest; n != nil {
-			if !n.Shown {
-				continue
-			}
-			parent = ""
-			if open[n.Lander] {
-				parent = n.Lander
-			}
+	open := openByID(rows)
+	sizes := map[string]int{}
+	total := 0
+	for i := range rows {
+		if parent, shown := treeParent(&rows[i], open); shown {
+			sizes[parent]++
+			total++
 		}
-		if parent != "" && byID[parent] {
-			kids[parent] = append(kids[parent], row)
-			continue
-		}
-		roots = append(roots, row)
 	}
+	buf := make([]sessionRow, total)
+	kids := make(map[string][]sessionRow, len(sizes))
+	at := 0
+	for parent, n := range sizes {
+		kids[parent] = buf[at : at : at+n]
+		at += n
+	}
+	for i := range rows {
+		if parent, shown := treeParent(&rows[i], open); shown {
+			kids[parent] = append(kids[parent], rows[i])
+		}
+	}
+	roots := kids[""]
+	delete(kids, "")
 	return roots, kids
 }
 
