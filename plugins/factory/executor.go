@@ -239,13 +239,16 @@ type Link struct {
 }
 
 type DiffStat struct {
-	Tip     string `json:"tip"`
-	Files   int    `json:"files"`
-	Added   int    `json:"added"`
-	Removed int    `json:"removed"`
-	Patch   string `json:"patch"`
+	ResolvedBase string `json:"resolvedBase,omitempty"`
+	Truncated    bool   `json:"truncated,omitempty"`
+	Tip          string `json:"tip"`
+	Files        int    `json:"files"`
+	Added        int    `json:"added"`
+	Removed      int    `json:"removed"`
+	Patch        string `json:"patch"`
 
-	base string
+	base   string
+	failed bool
 }
 
 type ResultWords struct {

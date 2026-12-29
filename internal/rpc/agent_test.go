@@ -114,6 +114,14 @@ func newApprover(t *testing.T, h *testutil.PluginHarness) *approver {
 	h.IsApp = func(pid int) bool { return pid == 0 }
 	serverSide, clientSide := net.Pipe()
 	server := h.Srv.ServeConn(context.Background(), jsonrpc2.NewPlainObjectStream(serverSide), rpc.Caller{})
+	a := answerOn(t, clientSide)
+	t.Cleanup(func() { server.Close() })
+	require.NoError(t, a.conn.Call(t.Context(), "client.sign-in", map[string]any{"app": map[string]any{"protocol": 1}}, nil))
+	require.NoError(t, a.conn.Call(t.Context(), "client.register", map[string]any{"handles": []string{"ui.confirm"}}, nil))
+	return a
+}
+
+func answerOn(t *testing.T, clientSide net.Conn) *approver {
 	a := &approver{asked: make(chan confirmRequest, 4), reply: make(chan bool), withdrawn: make(chan string, 4)}
 	handler := jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
 		if req.Method == "ui.confirm.cancelled" {
@@ -137,12 +145,7 @@ func newApprover(t *testing.T, h *testutil.PluginHarness) *approver {
 		return map[string]bool{"approved": <-a.reply}, nil
 	})
 	a.conn = jsonrpc2.NewConn(context.Background(), jsonrpc2.NewPlainObjectStream(clientSide), jsonrpc2.AsyncHandler(handler))
-	t.Cleanup(func() {
-		a.conn.Close()
-		server.Close()
-	})
-	require.NoError(t, a.conn.Call(t.Context(), "client.sign-in", map[string]any{"app": map[string]any{"protocol": 1}}, nil))
-	require.NoError(t, a.conn.Call(t.Context(), "client.register", map[string]any{"handles": []string{"ui.confirm"}}, nil))
+	t.Cleanup(func() { a.conn.Close() })
 	return a
 }
 

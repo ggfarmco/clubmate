@@ -52,9 +52,10 @@ final class OutboxTests: XCTestCase {
     private func checkReplay(_ act: ScreenAct) async throws {
         let folder = folder()
         let first = try await Outbox.open(storage(folder))
+        try await first.goOffline("c1")
         try await first.enqueue(QueuedAction(act: act, computer: "c1", object: "task/48", title: "Mark #48 done", at: .now))
         let lost = Channel(loses: true)
-        first.connect("c1", .init(channel: lost, local: false))
+        try await first.connectAdmitted("c1", .init(channel: lost, local: false))
         try await until { first.actions.first?.nextTry != nil }
         first.disconnect("c1")
         let attempts = await lost.calls
@@ -68,7 +69,7 @@ final class OutboxTests: XCTestCase {
 
         let second = try await Outbox.open(storage(folder))
         let channel = Channel(loses: false)
-        second.connect("c1", .init(channel: channel, local: false))
+        try await second.connectAdmitted("c1", .init(channel: channel, local: false))
         try await until { second.actions.isEmpty }
         let calls = await channel.calls
         XCTAssertEqual(calls, [act])
@@ -87,7 +88,7 @@ final class OutboxTests: XCTestCase {
 
             let second = try await Outbox.open(storage(folder)), channel = Channel(loses: false)
             XCTAssertEqual(second.actions.map(\.state), [state])
-            second.connect("c1", .init(channel: channel, local: false))
+            try await second.connectAdmitted("c1", .init(channel: channel, local: false))
             try await Task.sleep(for: .milliseconds(50))
             let calls = await channel.calls
             XCTAssertEqual(calls, [])
@@ -145,7 +146,7 @@ final class OutboxTests: XCTestCase {
             let other = try Database(folder.appending(path: KeptStore.name), version: 1, schema: "", synchronous: "FULL")
             try other.run("CREATE TRIGGER full BEFORE INSERT ON queue \(heals ? "WHEN NOT EXISTS(SELECT 1 FROM meta WHERE key='tried')" : "") BEGIN SELECT RAISE(FAIL, 'full'); END")
             let channel = Channel(loses: true)
-            outbox.connect("c1", .init(channel: channel, local: true))
+            try await outbox.connect("c1", client: queueClient("c1", TestQueueChannel(inner: channel, hostKey: nil), local: true)) { .local }
             let act = ScreenAct(workspace: "w1", route: "backlog.new", node: "form", action: "add", requestId: "r1")
             let press = Task { try await outbox.enqueue(QueuedAction(act: act, computer: "c1", object: "add/1", title: "Add A", at: .now, draft: ActionDraft(ref: page, value: text))) }
             try await until { outbox.actions.first?.unanswered == true }
@@ -229,11 +230,12 @@ extension OutboxTests {
             let first = try await Outbox.open(storage(folder))
             let act = ScreenAct(workspace: "w1", route: "agents.new", node: "start", action: "start",
                 value: .object(["session": .string("agt_0123456789abcdef"), "text": .string("First")]), requestId: "rq_1")
+            try await first.goOffline("c1")
             try await first.enqueue(QueuedAction(act: act, computer: "c1", object: "agents.new/start", title: "New Session", at: .now))
             if revoked { try await first.revoked("c1").value }
             let second = try await Outbox.open(storage(folder))
             let channel = Channel(loses: false)
-            second.connect("c1", .init(channel: channel, local: false))
+            try await second.connectAdmitted("c1", .init(channel: channel, local: false))
             if revoked {
                 XCTAssertEqual(second.actions.map(\.state), [.refused])
                 try await Task.sleep(for: .milliseconds(50))
@@ -254,5 +256,20 @@ extension OutboxTests {
             let text = try XCTUnwrap(LegacyRules.entry(item)?.text)
             for word in [decision, "run_22", "build"] { XCTAssertTrue(text.contains(word)) }
         }
+    }
+}
+
+extension OutboxTests {
+    func testDisconnectBeforeScheduledLocalSendLeavesActionUntouched() async throws {
+        let queue = try await Outbox.open(storage(folder()))
+        let act = ScreenAct(workspace: "w1", route: "backlog.task", node: "done", action: "done", requestId: "r1")
+        try await queue.enqueue(.init(act: act, computer: "c1", object: "task", title: "Done", at: .now))
+        let channel = Channel(loses: false)
+        try await queue.connect("c1", client: queueClient("c1", TestQueueChannel(inner: channel, hostKey: nil), local: true)) { .local }
+        queue.disconnect("c1")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(queue.actions.first?.nextTry)
+        let calls = await channel.calls
+        XCTAssertEqual(calls, [])
     }
 }

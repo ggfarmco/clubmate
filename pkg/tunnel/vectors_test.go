@@ -76,9 +76,6 @@ type vectors struct {
 	StreamDevice  string         `json:"streamDevice"`
 	StreamSign    string         `json:"streamSign"`
 	SocketChannel string         `json:"socketChannel"`
-	HostKeyToken  string         `json:"hostKeyToken"`
-	HostKeyNonce  string         `json:"hostKeyNonce"`
-	HostKeyProof  string         `json:"hostKeyProof"`
 	Buckets       []vectorBucket `json:"buckets"`
 	Packs         []vectorPack   `json:"packs"`
 	Records       []vectorRecord `json:"records"`
@@ -137,8 +134,8 @@ func makeVectors(t *testing.T) []byte {
 	dev, err := ini.Finish(ch, msg2)
 	require.NoError(t, err)
 
-	const device, token = "device-1", "cmt_vector"
-	seed, nonce, tokenHash := sha256.Sum256([]byte("device sign")), sha256.Sum256([]byte("nonce")), sha256.Sum256([]byte(token))
+	const device = "device-1"
+	seed := sha256.Sum256([]byte("device sign"))
 	signer := ed25519.NewKeyFromSeed(seed[:])
 	public := signer.Public().(ed25519.PublicKey)
 	sign := dev.Sign(signer, device)
@@ -151,9 +148,6 @@ func makeVectors(t *testing.T) []byte {
 		StreamDevice:  device,
 		StreamSign:    hex.EncodeToString(sign),
 		SocketChannel: SocketChannel(msg1),
-		HostKeyToken:  token,
-		HostKeyNonce:  hex.EncodeToString(nonce[:]),
-		HostKeyProof:  hex.EncodeToString(HostKeyProof(tokenHash[:], nonce[:], s.Public())),
 		Layout:        layout,
 		MacStaticPriv: hex.EncodeToString(s.Bytes()),
 		MacStaticPub:  hex.EncodeToString(s.Public()),

@@ -19,14 +19,14 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 
 | Keys | Action | Where defined |
 |---|---|---|
-| ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home. Offline, the cached New Session form takes the first message and queues it with the session. On the Factory, Wiki and Backlog screens, in the tree and on the page, what the + of the screen makes (the New card sheet, a new wiki page, the New task sheet); while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
+| ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home. In a workspace of another computer it opens the New Session form. Offline, the cached New Session form takes the first message and queues it with the session. On the Factory, Wiki and Backlog screens, in the tree and on the page, what the + of the screen makes (the New card sheet, a new wiki page, the New task sheet); while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
 | ⌥⌘N | Quick Session: one field over any screen, also over a terminal and nvim; the whole text becomes the first message of a new session (`docs/capture.md`). Again closes it, and gives the keys back when they are elsewhere. It opens also while the core starts and with the Capture plugin off. A menu key | `ClubmateApp.swift`, `Windows/Workspace/QuickFieldView.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
 | ⌘O | Open Folder… | `ClubmateApp.swift` |
 | ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder…) | `ClubmateApp.swift` |
 | ⇧⌘D | Open Doc…: fuzzy picker over `docs.list` (agent-written docs first), ↩ opens the doc in the popup | `ClubmateApp.swift` |
 | ⌘W | By where the keys are. The chat column (Neovim, Wiki): hides it, as ⌘B. An aside or the context beside a session: hides it (⌘] shows an aside again). A terminal: closes it, asking first while it runs a process. A session, an nvim, a page and the sidebar: nothing. A window with no workspace closes; the popup has its own row | `ClubmateApp.swift` (`CloseKeyOwner`), `App/WorkspaceSession.swift` (`closeKey`) |
-| ⌥⌘⌫ | Ends the thing with the keys; the menu entry is named by kind. Close Session: the agent session with its child sessions (asking first while a turn runs or waits, `agents.busy`); one that never got a prompt is deleted. In the chat column on Neovim the column then shows the session list of the worktree. Quit nvim: stops the nvim on screen (`editor-nvim.close`); with unsaved buffers it asks first: Save All and Quit · Discard · Cancel. Its row goes to "Not started" and the main area shows "nvim is not running · ↩ Start", also after `:qa`; a crash shows "nvim exited · ↩ Restart". Close Terminal: the terminal (asking first while it runs a process). A page has nothing to end (a page with its own session runs its plugin's close). ⌘K has "Quit nvim" and "Close terminal" for each running one. With focus anywhere in an aside beside its session (its prompt, a message, a card), that aside (Close without sending? when something is unsent) | `ClubmateApp.swift`, `App/WorkspaceSession.swift` (`Ending`), `ClubmateKit/CommandInvocation.swift` (`AgentsSection`) |
+| ⌥⌘⌫ | Ends the thing with the keys; the menu entry is named by kind. Close Session: the agent session with its child sessions (asking first while a turn runs or waits, `agents.busy`); one that never got a prompt is deleted. In the chat column on Neovim the column then shows the session list of the worktree. Quit nvim: stops the nvim on screen (`editor-nvim.close`); with unsaved buffers it asks first: Save All and Quit · Discard · Cancel. Its row goes to "Not started" and the main area shows "nvim is not running · ↩ Start", also after `:qa`; a crash shows "nvim exited · ↩ Restart". Close Terminal: the terminal (asking first while it runs a process). A page has nothing to end (a page with its own session runs its plugin's close). ⌘K has "Quit nvim" and "Close terminal" for each running one. With focus anywhere in an aside beside its session (its prompt, a message, a card), that aside (Close without sending? when something is unsent). Off in a workspace of another computer; the menu of the session closes it there. | `ClubmateApp.swift`, `App/WorkspaceSession.swift` (`Ending`), `ClubmateKit/CommandInvocation.swift` (`AgentsSection`) |
 | ⌘K | Command Palette: find a session, task, card, wiki page, doc or command by name; `>` first keeps only commands ([⌘K](command-palette.md)) | `ClubmateApp.swift`, `Windows/CommandPaletteView.swift` |
 | ↩ | While a pane with no process has the keys: Start on "nvim is not running", Restart on "nvim exited" and Restart on a terminal's "exited". The button prints ↩ and is filled with the accent while the key works; a click works from anywhere | `Windows/Workspace/TerminalPane.swift` (`PaneStateView`) |
 | ↩, q | In a Clubmate terminal that opened a file or a review in a console program, after the program failed or ended at once: its text stays with the line `vim exited (code 1).  ↩ restart · q close` under it. ↩ runs the program again (a review with the changes of now), q closes the terminal. A normal end (`:q`) closes it by itself; both ways give the keys back to the screen before when the terminal had them | `internal/cli/hold.go`, `ClubmateKit/ScreenRules.swift` (`closed`) |
@@ -88,7 +88,7 @@ A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) work
 | ⌘F | Search the settings: the field at the top of the sidebar takes the keyboard with the last query selected; a hidden page list (⌃⌘S) opens first |
 | ↑ ↓ | In the page list: the page above, below. In the search field: the result above, below. On a row: the row above, below. On a focused stepper or segmented control: its value |
 | ⇥ ⇧⇥, → ← | The next, previous control of the page. The first ⇥ (or →) goes from the page list into the page |
-| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow companion devices, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in…, an import) prints none and needs ⇥ first |
+| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow connections to this Mac, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in…, an import) prints none and needs ⇥ first |
 | ⎋ | One step back: close the resource limit form, clear the search, or leave the row for the page list. On the workspace page it also goes one level up: an object → its list → the overview |
 | On the workspace page | ⇥ goes through the header (back, New…) and then into the list of Cron, Graphs, Hooks, Land gates or Processes; there ↑ ↓ choose and ↩ opens. ⎋ or ← leaves the list, the next ⎋ goes one level up |
 | In Folders of the workspace page | ↑ ↓ (j k) move, ↩ opens the folder's first session in the window (a folder with no session opens its menu; Add folder: do it), m opens its menu, ⎋ goes back. ⇥ ⇧⇥ go to the header (back, Add folder) and from its end back to the list; while a header button has the ring, ↩ presses it |
@@ -174,7 +174,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you, on a board page | factory |
 | ⇧B / ⇧W / ⇧T / ⇧J | The board's Board view / Workflow / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board (on Workflow it first goes from the rows of the step to the list, then clears the picked step) | factory |
-| ⌘[ , Esc | Back on a card, gate or profile page, on the Discussion and on the Memory cleanup of a daily retro: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
+| ⌘[ , Esc | Back on a card, gate or profile page, on the changes of a card (to the gate or the card that opened them), on the Discussion and on the Memory cleanup of a daily retro: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Check the change: run a trial card along the route (any view of a board: on Workflow by key, on the others in •••; only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page; also in ••• of each view) | factory |
 | j / k, ↓ / ↑ | Next / previous step of the list, or row of the panel after Tab (Workflow page) | factory |
@@ -287,7 +287,7 @@ The list of the Materials button in the header of a session; "Materials" in the 
 
 ## Lists: palette, file picker, pickers, switcher
 
-Pickers are the fuzzy lists: the branch picker, opened by Switch branch… in the palette or in a folder row's menu, and Open doc… (⇧⌘D). The file picker is the composer's attach list, also opened by @ in Backlog's empty Attachments field.
+Pickers are the fuzzy lists: the branch picker, opened by Switch branch… in the palette or in a folder row's menu, and Open doc… (⇧⌘D). The file picker is the composer's attach list (in a workspace of another computer the composer opens the system dialog), also opened by @ in Backlog's empty Attachments field.
 
 | Keys | Action |
 |---|---|
@@ -436,7 +436,7 @@ Focus moving to the Agents main pane (switching to the section, Esc or ⌃L/⌃H
 | ⇧↩ / ⌥↩ | Insert a newline |
 | Esc, ⌃[ | Agents: step out to the transcript (to the tree when the session has no messages); the turn keeps running. The first 20 times on this Mac that Esc leaves the prompt of a running turn, the status bar says "⎋ left the prompt · ⌘. stops" for 4 s. With the command list open, Esc closes it first. Wiki chat panel: stop the running turn |
 | ⌘. | Agents: stop the running turn (see § App and windows) |
-| @ (at the start of a word) | Attach a file through the file picker |
+| @ (at the start of a word) | Attach a file through the file picker. In a workspace of another computer @ stays text |
 | ⌘V | With an image on the clipboard (a screenshot copied with ⌃⇧⌘4, an image copied in a browser) or image files copied in Finder: attach them as images (`Pasted image.png`) instead of pasting; text on the clipboard pastes as usual. A pasted or dropped path to an image file is taken out of the text and attached too |
 | / (at the start of the prompt) | List the agent's commands, filtered by what follows |
 | ↑ ↓, ⌃J ⌃N / ⌃K ⌃P, ↩ / ⇥ | Move in the command list, insert the command |
@@ -510,7 +510,7 @@ A connect request (`Connect a repo?`), a Land request (`Land ‹repo›?`) or a 
 
 | Keys | Action |
 |---|---|
-| ⌥1 ⌥2 ⌥3 | Connect card: Connect the ticked repos · other folder for the focused repo · Don't connect |
+| ⌥1 ⌥2 ⌥3 | Connect card: Connect the ticked repos · other folder for the focused repo (not in a workspace of another computer) · Don't connect |
 | Space | Connect card: un-tick or tick the focused repo; un-ticked repos are skipped |
 | ↑ ↓ | Connect card: move between repos; moving past the third opens the folded ones |
 | ⌥1 ⌥2 ⌥3 | Land card: Review… (opens the repo's diff, never merges) · Merge · Leave it unlanded… (⌥3 again confirms, Esc or ↩ cancels) |

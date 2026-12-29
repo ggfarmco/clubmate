@@ -32,19 +32,22 @@ struct CompanionApp: App {
         FrameMonitor.startIfAsked()
         DebugLaunch.prepareStoreShots()
         #endif
-        let store = ComputerStore(file: support.appending(path: "computers.json"), vault: KeychainTokenVault())
+        // The app also needs the tokens in the background, when the phone is locked.
+        let vault = KeychainTokenVault(service: "com.clubmate.companion.token", accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        let store = ComputerStore(file: support.appending(path: "computers.json"), vault: vault)
         #if DEBUG
         let policy = HostPolicy.tailnetAndLoopback
-        let transport: any HTTPTransport = DebugLaunch.transport() ?? URLSessionTransport()
         #else
         let policy = HostPolicy.tailnet
-        let transport = URLSessionTransport()
         #endif
         let queueFile = support.appending(path: "queue.json")
         #if DEBUG
         QueueFixture.seed(queueFile)
         #endif
-        let model = CompanionModel(store: store, transport: transport, device: device, policy: policy, cursors: .standard, folds: AppNavigation.restores ? .standard : nil, queueFile: queueFile, reportsDir: support.appending(path: "reports", directoryHint: .isDirectory), listsDir: support.appending(path: "lists", directoryHint: .isDirectory))
+        let model = CompanionModel(store: store, device: device, policy: policy, cursors: .standard, folds: AppNavigation.restores ? .standard : nil, queueFile: queueFile, reportsDir: support.appending(path: "reports", directoryHint: .isDirectory), listsDir: support.appending(path: "lists", directoryHint: .isDirectory))
+        #if DEBUG
+        model.exchange = DebugLaunch.exchange(store)
+        #endif
         let navigation = AppNavigation()
         navigation.model = model
         #if DEBUG
@@ -68,6 +71,7 @@ struct CompanionApp: App {
         VoiceActivityBridge.toggleMute = { [weak mode] in if let mode { mode.setMuted(!mode.muted) } }
         VoiceActivityBridge.end = { [weak mode] in Task { await mode?.stop() } }
         notifier.keepsConnection = { mode.running }
+        host.isTalking = { [weak voice, weak mode] in voice?.isWorking == true || mode?.running == true }
         model.received = { [weak voice, weak mode] computer, signal in
             voice?.handle(signal, from: computer)
             mode?.handle(signal, from: computer)
@@ -176,7 +180,7 @@ struct CompanionApp: App {
             launch.opened("a link")
             guard PairingLink.isPairingURL(url) else { return }
             if demo.session != nil { demo.exit() }
-            pairing.received(url.absoluteString, from: .link, model: model, navigation: navigation)
+            pairing.received(url.absoluteString, model: model, navigation: navigation)
         }
         .onChange(of: pairing.paired) { _, _ in notifier.requestAuthorization() }
         .task {

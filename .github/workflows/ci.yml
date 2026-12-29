@@ -49,6 +49,9 @@ jobs:
       - name: Runner
         run: sysctl -n hw.ncpu hw.memsize
 
+      - name: Linux server targets
+        run: make linux-check
+
       - name: Go tests
         run: scripts/ci/go-test.sh "$(go list ./... | grep -v /dist/ | xargs)"
 

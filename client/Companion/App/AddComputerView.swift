@@ -11,62 +11,153 @@ struct AddComputerView: View {
     @Environment(PairingFlow.self) private var pairing
     @Environment(\.dismiss) private var dismiss
     @State private var scanning = false
-    @State private var typed = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    VStack(spacing: 12) {
-                        Image(systemName: "macbook.and.iphone")
-                            .font(.system(size: 52))
-                            .foregroundStyle(.tint)
-                            .symbolRenderingMode(.hierarchical)
-                        Text("Pair a Mac")
-                            .font(.title2.bold())
-                        Text("On your Mac, choose Clubmate › Pair iPhone or iPad…, then scan the code. Works over Tailscale, or through the relay without it.")
-                            .font(.callout)
-                            .foregroundStyle(Color.captionInk)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .bareRow()
-                }
-                Section {
-                    Button {
-                        scanning = true
-                    } label: {
-                        Label("Scan code", systemImage: "qrcode.viewfinder")
-                    }
-                    .disabled(!QRScannerView.isAvailable && QRScannerView.fixtureCode == nil)
-                    PasteButton(payloadType: String.self) { strings in
-                        guard let text = strings.first else { return }
-                        pair(text)
-                    }
-                    .labelStyle(.titleAndIcon)
-                } footer: {
-                    if !QRScannerView.isAvailable {
-                        Text("The camera scanner isn't available here. Copy the link from the Mac and paste it.")
-                    }
-                }
-                Section("Pairing Link") {
-                    TextField("clubmate://pair?…", text: $typed, axis: .vertical)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.mono(.callout))
-                        .submitLabel(.go)
-                        .onSubmit { pair(typed) }
-                    Button("Pair") { pair(typed) }
-                        .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if let message = pairing.failureMessage {
+                if let trouble = pairing.trouble {
                     Section {
-                        Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color.dangerInk)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(trouble.title).font(.headline)
+                            Text(trouble.detail).foregroundStyle(Color.captionInk)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("pair.trouble")
                     }
+                }
+                if let review = pairing.review {
+                    InvitationSections(review: review)
+                } else {
+                    entry
+                    damaged
                 }
             }
-            .navigationTitle("Add Mac")
+            .navigationTitle("Open invitation")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(pairing.isWorking ? "Stop" : "Cancel", systemImage: "xmark") { pairing.isWorking ? pairing.cancel() : dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if pairing.review != nil { connect }
+            }
+            .fullScreenCover(isPresented: $scanning) {
+                ScannerSheet { code in
+                    scanning = false
+                    open(code)
+                }
+            }
+            .interactiveDismissDisabled(pairing.isWorking)
+            .onDisappear { pairing.closed() }
+            .task {
+                guard navigation.scanOnPair else { return }
+                navigation.scanOnPair = false
+                scanning = QRScannerView.canScan
+            }
+        }
+    }
+
+    private var entry: some View {
+        Section {
+            Button("Scan QR code", systemImage: "qrcode.viewfinder") { scanning = true }
+                .disabled(!QRScannerView.canScan)
+                .accessibilityIdentifier("pair.scan")
+            PasteButton(payloadType: String.self) { strings in strings.first.map(open) }
+                .labelStyle(.titleAndIcon)
+                .accessibilityIdentifier("pair.paste")
+        } header: {
+            Text("Link or QR code")
+        } footer: {
+            Text((QRScannerView.isAvailable ? "" : "The camera scanner isn't available here. Copy the link on the computer and paste it. ") + "On the computer, choose Clubmate › Pair iPhone or iPad…. " + ConnectionWords.invitation)
+        }
+    }
+
+    /// Their rows cannot be read, so they are not in the list of computers. Only a choice made here lets an invitation take the place of one.
+    @ViewBuilder
+    private var damaged: some View {
+        let ids = model.store.damagedIDs.sorted(), lost = model.store.unidentifiedRows
+        if !ids.isEmpty || lost > 0 {
+            Section {
+                ForEach(ids, id: \.self) { id in
+                    Button {
+                        pairing.recovering = pairing.recovering == id ? nil : id
+                    } label: {
+                        HStack {
+                            Text(verbatim: id).font(.mono(.footnote)).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            if pairing.recovering == id { Image(systemName: "checkmark").fontWeight(.semibold) }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .accessibilityAddTraits(pairing.recovering == id ? .isSelected : [])
+                    .accessibilityIdentifier("pair.damaged." + id)
+                }
+            } header: {
+                Text("Damaged pairings")
+            } footer: {
+                Text(ids.isEmpty ? "\(lost) saved pairings can't be read. Pair these computers again." : "Choose the computer, then open a new invitation from it. Its drafts stay here.")
+            }
+        }
+    }
+
+    private var connect: some View {
+        Button {
+            pairing.connect(model: model, navigation: navigation)
+        } label: {
+            HStack(spacing: 8) {
+                if pairing.isWorking { ProgressView() }
+                Text(pairing.isWorking ? "Connecting…" : pairing.trouble == nil ? "Connect" : "Try again")
+            }
+            .frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .buttonStyle(.glassProminent)
+        .disabled(pairing.isWorking)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+        .accessibilityIdentifier("pair.connect")
+    }
+
+    private func open(_ text: String) {
+        pairing.received(text, model: model, navigation: navigation)
+    }
+}
+
+/// A code from the original computer for a pairing that this device kept but cannot prove. The user came here from that computer's page.
+struct VerifyComputerView: View {
+    let computer: Computer
+    let proof: CompanionModel.Proof
+    @Environment(CompanionModel.self) private var model
+    @Environment(ClientHost.self) private var host
+    @Environment(\.dismiss) private var dismiss
+    @State private var scanning = false
+    @State private var isWorking = false
+    @State private var trouble: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let trouble {
+                    Section {
+                        Label(trouble, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Color.dangerInk)
+                            .accessibilityIdentifier("verify.trouble")
+                    }
+                }
+                Section {
+                    LabeledContent("Computer", value: computer.name)
+                    Button("Scan QR code", systemImage: "qrcode.viewfinder") { scanning = true }
+                        .disabled(!QRScannerView.canScan)
+                    PasteButton(payloadType: String.self) { strings in strings.first.map(verify) }
+                        .labelStyle(.titleAndIcon)
+                } footer: {
+                    Text(proof == .witness
+                         ? "\(computer.name) shows the code when it has to prove that it is the same computer. This \(ClientHost.device.name) confirms the key that it kept."
+                         : "This \(ClientHost.device.name) has no key for \(computer.name). Scan the code on that computer only.")
+                }
+            }
+            .disabled(isWorking)
+            .navigationTitle(ConnectionWords.verify)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -76,23 +167,31 @@ struct AddComputerView: View {
             .fullScreenCover(isPresented: $scanning) {
                 ScannerSheet { code in
                     scanning = false
-                    pairing.received(code, from: .scan, model: model, navigation: navigation)
+                    verify(code)
                 }
-            }
-            .onDisappear { pairing.dismissFailure() }
-            .task {
-                guard navigation.scanOnPair else { return }
-                navigation.scanOnPair = false
-                scanning = QRScannerView.isAvailable || QRScannerView.fixtureCode != nil
-            }
-            .sheet(item: Binding(get: { pairing.review }, set: { pairing.review = $0 })) { review in
-                PairingConfirmView(review: review)
             }
         }
     }
 
-    private func pair(_ text: String) {
-        pairing.received(text, from: .paste, model: model, navigation: navigation)
+    private func verify(_ text: String) {
+        trouble = nil
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw PairingLink.Problem.notAPairingLink }
+                try await model.verify(url, computer: computer.id)
+                host.retry(computer.id)
+                dismiss()
+            } catch {
+                trouble = switch error {
+                case AdmissionProblem.unknownKey: ConnectionWords.unknownKey
+                case is PairingLink.Problem: "This isn't a verification code of \(computer.name)."
+                case is AdmissionProblem: "\(computer.name) didn't accept it. " + ConnectionWords.missingProof
+                default: InvitationFailure(LinkFailure.from(error), computer: computer.name, device: ClientHost.device).detail
+                }
+            }
+        }
     }
 }
 
@@ -110,7 +209,7 @@ struct ScannerSheet: View {
                 }
                 .ignoresSafeArea()
                 .overlay(alignment: .bottom) {
-                    Text("Point the camera at the code in Clubmate on your Mac.")
+                    Text("Point the camera at the code in Clubmate on the computer.")
                         .font(.callout)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
@@ -133,9 +232,11 @@ struct QRScannerView: UIViewControllerRepresentable {
         DataScannerViewController.isSupported && DataScannerViewController.isAvailable
     }
 
+    static var canScan: Bool { isAvailable || fixtureCode != nil }
+
     static var fixtureCode: String? {
         #if DEBUG
-        UserDefaults.standard.string(forKey: "scan")
+        UserDefaults.standard.string(forKey: "scan").map(FixtureMac.invitation)
         #else
         nil
         #endif

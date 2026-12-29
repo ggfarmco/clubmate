@@ -13,8 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/factoryapi"
@@ -470,7 +472,15 @@ func (a *app) openSettings(ev pluginsdk.UIEvent) any {
 	return map[string]any{"open": map[string]string{"settings": page}}
 }
 
+// revealCard opens the card in the window of the press. A press with no page of its own asks the Factory to show it on this Mac.
 func (a *app) revealCard(ctx context.Context, workspace, card string) error {
+	route, params := cmdid.FactoryCard, sdui.Params{"card": card}
+	if factoryapi.IsDay(card) {
+		route, params = cmdid.FactoryDay, sdui.Params{"day": card}
+	}
+	if goesTo(ctx, route, params) {
+		return nil
+	}
 	if err := cardcall.Reveal(ctx, a.host, workspace, card); err != nil {
 		logError("reveal card", err)
 	}

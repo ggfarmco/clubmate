@@ -61,8 +61,10 @@ func (s *Server) boardRender(ctx context.Context, p contract.RenderBoardParams) 
 func (s *Server) noBoardApp() error {
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
-	if app, _ := s.pickClient(handleUIConfirm, nil); app != nil {
-		return errOldBoardApp
+	for _, c := range s.clients {
+		if _, ok := c.handles[handleUIConfirm]; ok {
+			return errOldBoardApp
+		}
 	}
 	return errNoBoardApp
 }

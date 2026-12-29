@@ -31,6 +31,11 @@ type testLine struct {
 
 func openLine(t *testing.T, f *fixture, mac []byte, token string) *testLine {
 	t.Helper()
+	return openLineWithProof(t, f, mac, token, phoneKey, "", http.StatusOK)
+}
+
+func openLineWithProof(t *testing.T, f *fixture, mac []byte, token string, key ed25519.PrivateKey, ticket string, want int) *testLine {
+	t.Helper()
 	conn, _, err := websocket.Dial(t.Context(), f.ts.URL+tunnel.StreamPath, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() })
@@ -42,9 +47,7 @@ func openLine(t *testing.T, f *fixture, mac []byte, token string) *testLine {
 	require.NoError(t, err)
 	l.ch, err = hs.Finish(tunnel.SocketChannel(msg1), msg2)
 	require.NoError(t, err)
-	public, key, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-	body, err := json.Marshal(tunnel.StreamOpen{Key: public, Sign: l.ch.Sign(key, "phone")})
+	body, err := json.Marshal(tunnel.StreamOpen{Key: key.Public().(ed25519.PublicKey), Sign: l.ch.Sign(key, "phone"), RelayTicket: ticket})
 	require.NoError(t, err)
 	head := tunnel.RequestHead{Method: http.MethodGet, Path: tunnel.StreamPath, Header: map[string]string{"Authorization": "Bearer " + token}}
 	plain, flags, err := tunnel.PackRequest(head, body, l.ch.Dict)
@@ -57,7 +60,11 @@ func openLine(t *testing.T, f *fixture, mac []byte, token string) *testLine {
 	require.NoError(t, err)
 	reply, _, err := tunnel.Unpack(m, l.ch.Dict, maxTunnelHead)
 	require.NoError(t, err)
-	require.Contains(t, string(reply), `"s":200`)
+	var headReply struct {
+		Status int `json:"s"`
+	}
+	require.NoError(t, json.Unmarshal(reply, &headReply))
+	require.Equal(t, want, headReply.Status)
 	return l
 }
 
@@ -86,7 +93,7 @@ func (l *testLine) closed(t *testing.T) {
 	}
 }
 
-func TestLineTakesEachRecordOnceAndEndsOnRevoke(t *testing.T) {
+func TestLineTakesEachRecordOnce(t *testing.T) {
 	f, _ := newTunnelFixture(t)
 	tc := newTestTunnel(t, f, fileStore{path: filepath.Join(t.TempDir(), "key")})
 	require.NoError(t, tc.configure(t.Context(), true))
@@ -118,9 +125,4 @@ func TestLineTakesEachRecordOnceAndEndsOnRevoke(t *testing.T) {
 	l.write(t, late)
 	l.closed(t)
 	assert.NotContains(t, <-heard, "second", "a record out of order")
-
-	l = openLine(t, f, mac, token)
-	l.write(t, l.seal(t, testSignIn))
-	require.NoError(t, f.srv.revoke(t.Context(), "phone"))
-	l.closed(t)
 }

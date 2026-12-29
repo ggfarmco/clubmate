@@ -16,8 +16,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"clubmate/pkg/metrics"
 	"clubmate/plugins/internal/relayaddr"
 )
@@ -246,19 +244,6 @@ func recent(days map[string]string, day, value string, now time.Time) map[string
 	maps.DeleteFunc(next, func(d, _ string) bool { return d < oldest })
 	next[day] = value
 	return next
-}
-
-func thisMachine() machine {
-	m := machine{chip: "other"}
-	version, err := unix.Sysctl("kern.osproductversion")
-	if err == nil {
-		m.os, _, _ = strings.Cut(version, ".")
-	}
-	brand, err := unix.Sysctl("machdep.cpu.brand_string")
-	if err == nil {
-		m.chip = chip(brand)
-	}
-	return m
 }
 
 func chip(brand string) string {

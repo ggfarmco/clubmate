@@ -319,7 +319,7 @@ func (c *Channel) Seal(h Header, payload []byte) ([]byte, error) {
 		return nil, ErrTooLarge
 	}
 	c.sendMu.Lock()
-	if c.counter >= MaxRecords {
+	if c.counter >= MaxRecords || c.strict && c.counter >= StreamRecords {
 		c.sendMu.Unlock()
 		return nil, ErrExhausted
 	}
@@ -339,7 +339,7 @@ func (c *Channel) Open(rec []byte) (Header, []byte, error) {
 	}
 	n := binary.BigEndian.Uint64(rec)
 	c.recvMu.Lock()
-	refused := c.window.seen(n) || c.strict && n != c.window.top+1
+	refused := c.window.seen(n) || c.strict && (n != c.window.top+1 || n > StreamRecords)
 	c.recvMu.Unlock()
 	if refused {
 		return Header{}, nil, ErrReplay

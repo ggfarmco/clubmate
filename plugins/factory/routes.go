@@ -82,7 +82,7 @@ func livePages() map[string]livePage {
 }
 
 // liveRoutes are the routes that draw. The other routes of plugin.json still open their old page.
-var liveRoutes = []string{screenBoard, screenJournal, screenHistory, screenIdea, screenCard, screenGate, screenNeeds, screenDoc}
+var liveRoutes = []string{screenBoard, screenJournal, screenHistory, screenIdea, screenCard, screenGate, screenNeeds, screenDoc, screenChanges}
 
 func isLive(route string) bool {
 	return slices.Contains(liveRoutes, route) || slices.Contains(roomRoutes, route)
@@ -112,7 +112,7 @@ func (a *app) addLiveRoutes(h *pluginsdk.Host) {
 
 func (a *app) refreshLive(ctx context.Context, ws string, sc scope) {
 	if sc.touchesBoard() || sc.clock {
-		for _, route := range slices.Concat(cardRoutes, roomRoutes) {
+		for _, route := range slices.Concat(cardRoutes, roomRoutes, []string{screenChanges}) {
 			logUI("draw "+route, a.uiHost.Invalidate(ctx, ws, route, nil))
 		}
 	}

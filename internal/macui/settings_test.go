@@ -120,8 +120,10 @@ func TestSettingsPushKeepsConfirmedValue(t *testing.T) {
 	in.key("cmd+,")
 	in.eventually("Devices topic", func() bool { return in.snapshot().kind("settings").has("settings.sidebar.phone") })
 	in.pointer("click", "settings.sidebar.phone")
-	const toggle = "settings.switch.repo"
-	const notice = "settings.offline.remote.settings"
+	in.eventually("Push fold", func() bool { return in.snapshot().kind("settings").has("settings.fold.phone/Push to phone") })
+	in.pointer("click", "settings.fold.phone/Push to phone")
+	const toggle = "settings.switch.Push to phone from repo"
+	const notice = "settings.offline.connections"
 	check := func(offline, on bool) bool {
 		w := in.snapshot().kind("settings")
 		n := w.node(toggle)

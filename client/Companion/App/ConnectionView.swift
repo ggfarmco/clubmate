@@ -55,17 +55,31 @@ struct ConnectionView: View {
             Section {
                 LabeledContent("Path", value: pathValue(connection, link))
                     .accessibilityIdentifier("connection.path")
+                if link.path == nil, let words = link.words {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(words.title).foregroundStyle(Color.dangerInk)
+                        if let hint = words.hint { Text(hint).font(.footnote) }
+                        if model.proof(of: computerID) != nil { Text(ConnectionWords.updated(connection.computer.name)).font(.footnote) }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("connection.words")
+                }
+                if canRetry(link.status.state) {
+                    Button("Retry") {
+                        connection.reconnectNow()
+                        host.retry(computerID)
+                    }
+                    .disabled(link.status.state == .connecting)
+                    .accessibilityIdentifier("connection.retry")
+                }
             } footer: {
-                if !connection.pathChoices.isEmpty {
+                if !link.pathChoices.isEmpty {
                     Text("Change it in \(connection.computer.name)'s details › Connect through.")
                 }
             }
             Section {
                 Button {
-                    Task {
-                        await check.run()
-                        if connection.state != .online { connection.reconnectNow() }
-                    }
+                    Task { await check.run() }
                 } label: {
                     HStack(spacing: 10) {
                         if check.running {
@@ -139,9 +153,17 @@ struct ConnectionView: View {
         }
     }
 
+    /// The button stays during each try of the app, so that "Run check" under it does not move.
+    private func canRetry(_ state: LinkStatus.State) -> Bool {
+        switch state {
+        case .offline, .connecting: true
+        default: false
+        }
+    }
+
     private func pathValue(_ connection: ComputerConnection, _ link: any PhoneLink) -> String {
         let active = link.path?.label ?? "Not connected"
-        return connection.pathChoices.isEmpty ? active : active + " · " + connection.computer.path.label
+        return link.pathChoices.isEmpty ? active : active + " · " + connection.computer.path.label
     }
 
     private var probe: (any NetworkProbe)? {

@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/url"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -406,6 +407,9 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 	el := &elicitation{Mode: req.Mode, Message: req.Message, ToolCallID: req.ToolCallID}
 	switch req.Mode {
 	case acp.ElicitationURL:
+		if runtime.GOOS == "linux" {
+			return nil, errUnsupportedForm
+		}
 		u, err := url.Parse(req.URL)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return nil, errUnsafeURL

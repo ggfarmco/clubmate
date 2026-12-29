@@ -5,17 +5,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -45,33 +41,6 @@ type line struct {
 	send  func(body []byte) error
 	recv  func() ([]byte, error)
 	close func()
-}
-
-func askHostKey(ctx context.Context, o options) ([]byte, error) {
-	nonce := make([]byte, tunnel.KeyNonceSize)
-	_, _ = rand.Read(nonce)
-	q := url.Values{"device": {o.device}, "nonce": {base64.RawURLEncoding.EncodeToString(nonce)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.mac+tunnel.HostKeyPath+"?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, refused(res)
-	}
-	var got tunnel.HostKey
-	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
-		return nil, err
-	}
-	token := sha256.Sum256([]byte(o.token))
-	if !hmac.Equal(got.Proof, tunnel.HostKeyProof(token[:], nonce, got.Key)) {
-		return nil, errors.New("the key of the computer is not proved")
-	}
-	return got.Key, nil
 }
 
 func openLine(ctx context.Context, o options) (*line, error) {

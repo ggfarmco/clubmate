@@ -27,14 +27,15 @@ final class PairingKeysTests: XCTestCase {
     func testAnAccessKeyThatIsNotThereIsNotARevoke() async throws {
         for isThere in [false, true] {
             let vault = Vault(), store = ComputerStore(file: nil, vault: vault)
-            let computer = Computer(id: "mac1", name: "Studio", hosts: ["100.64.0.1"], port: 47621)
+            var computer = mac
+            computer.key = try link().publicKey.map(Tunnel.encodeKey)
             try store.save(computer, token: "t")
-            if isThere { vault.isLocked.withLock { $0 = true } } else { vault.removeToken(for: "mac1") }
+            let kept = vault.items.withLock { $0 }
+            if isThere { vault.isLocked.withLock { $0 = true } } else { vault.items.withLock { $0 = [:] } }
             let transport = FakeTransport(reply: { request in
                 request.value(forHTTPHeaderField: "Authorization") == "Bearer t" ? (FakeTransport.result(helloJSON), 200) : (Data(), 401)
             })
-            let device = DeviceIdentity(id: "d", name: "Phone", model: "iPhone")
-            let model = CompanionModel(store: store, transport: transport, device: device, sleep: { _ in try await Task.sleep(for: .milliseconds(5)) })
+            let model = CompanionModel(store: store, device: device, sleep: { _ in try await Task.sleep(for: .milliseconds(5)) })
             let link = Connection(computer: computer, store: store, identity: device, device: .phone, app: ClientApp(build: "1"), transport: transport)
             var revokes = 0
             link.observe { if case .revoked = $0 { revokes += 1 } }
@@ -53,7 +54,7 @@ final class PairingKeysTests: XCTestCase {
             XCTAssertEqual(link.status.state, isThere ? .offline(reason) : .unpaired)
 
             vault.isLocked.withLock { $0 = false }
-            vault.setToken("t", for: "mac1")
+            vault.items.withLock { $0 = kept }
             model.reconnectAll()
             model.line = { _ in TestLine { _, _ in .array([]) } }
             let again = await connection.access()
@@ -63,72 +64,119 @@ final class PairingKeysTests: XCTestCase {
         }
     }
 
+    private let device = DeviceIdentity(id: "d", name: "Phone", model: "iPhone")
+    private let mac = Computer(id: "mac1", name: "Studio", hosts: ["100.64.0.1"], port: 47621)
+
+    private func link() throws -> PairingLink {
+        try PairingLink.parse("clubmate://pair?v=3&c=ABCDEF&h=100.64.0.1&id=mac1&n=Studio&k=B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw&e=\(Int(Date.now.timeIntervalSince1970) + 200)")
+    }
+
+    private func begin(_ link: PairingLink, _ pending: UUID?, _ store: ComputerStore) throws -> PairingAttempt {
+        var computer = Computer(id: link.computerID, name: link.computerName, hosts: link.hosts, port: link.port)
+        computer.key = Tunnel.encodeKey(try XCTUnwrap(link.publicKey))
+        return try store.beginPairing(computer, superseding: pending)
+    }
+
+    private func commit(_ attempt: PairingAttempt, _ link: PairingLink, _ store: ComputerStore) throws -> Computer {
+        let proof = try JSONDecoder().decode(LineAdmission.self, from: Data(#"{"machineGeneration":"m","deviceGeneration":"g","operation":"\#(attempt.operation)"}"#.utf8))
+        try store.commit(attempt, proof: proof, hostKey: try XCTUnwrap(link.publicKey), token: "new")
+        return try XCTUnwrap(attempt.candidate)
+    }
+
     /// The Mac replaces the token before it answers a new pairing, so it refuses the old one because of that: before the answer arrives, or with an old request that ends after it.
     func testANewPairingIsNotARevoke() async throws {
-        let store = ComputerStore(file: nil, vault: Vault())
-        let computer = Computer(id: "mac1", name: "Studio", hosts: ["100.64.0.1"], port: 47621)
-        try store.save(computer, token: "old")
-        let gates = Mutex<[String: CheckedContinuation<Void, Never>]>([:])
-        let wait: @Sendable (String) async -> Void = { name in
-            await withCheckedContinuation { gate in gates.withLock { $0[name] = gate } }
+        let store = ComputerStore(file: nil, vault: Vault()), link = try link()
+        try store.save(mac, token: "old")
+        try store.setPath(.tailnet, for: "mac1")
+        let model = CompanionModel(store: store, device: device)
+        var gates: [String: CheckedContinuation<Void, Never>] = [:]
+        model.exchange = { [self] link, _, pending in
+            let attempt = try begin(link, pending, store)
+            await withCheckedContinuation { gates["pair"] = $0 }
+            return try commit(attempt, link, store)
         }
-        let open: (String) -> Void = { name in gates.withLock { $0.removeValue(forKey: name) }?.resume() }
-        let holds = Mutex(false)
-        let transport = FakeTransport(reply: { request in
-            if request.url?.path() == "/v2/pair" {
-                await wait("pair")
-                return (Data(#"{"token":"new","computer":{"id":"mac1","name":"Studio"}}"#.utf8), 200)
-            }
-            return (Data(), 401)
-        })
-        let device = DeviceIdentity(id: "d", name: "Phone", model: "iPhone")
-        let model = CompanionModel(store: store, transport: transport, device: device)
-        let link = Connection(computer: computer, store: store, identity: device, device: .phone, app: ClientApp(build: "1"), transport: transport, policy: .tailnetAndLoopback)
-        var isRefused = false
-        link.observe { if case .revoked = $0 { isRefused = true } }
+        var isRefused = false, lives: [LinkLife] = []
         model.willReplace = { _, isRevoked in { if isRevoked { isRefused = true } } }
-        model.life = { life in
-            if case .paused = life { link.stop() }
-        }
+        model.life = { lives.append($0) }
         let old = try XCTUnwrap(model.connection("mac1"))
-        holds.withLock { $0 = true }
+        let holds = Mutex(true), asked = Mutex(0)
+        let gate = AsyncStream<Void>.makeStream()
         model.line = { _ in TestLine { _, _ in
+            asked.withLock { $0 += 1 }
             if holds.withLock({ hold in defer { hold = false }; return hold }) {
-                await wait("old")
+                for await _ in gate.stream { break }
                 throw ChannelError.revoked
             }
             return .array([])
         } }
         let late = Task { try? await old.uiSections() }
-        try await waitUntil { gates.withLock { $0["old"] != nil } }
+        try await waitUntil { asked.withLock { $0 } == 1 }
 
-        let pairing = Task { try await model.pair(PairingLink(code: "ABCDEF", hosts: ["100.64.0.1"], port: 47621, computerID: "mac1", computerName: "Studio", expiresAt: .distantFuture)) }
-        try await waitUntil { gates.withLock { $0["pair"] != nil } }
-        let asked = transport.requests.count
-        model.reconnectAll()
-        link.start()
-        link.retry()
+        let pairing = Task { try await model.pair(link) }
+        try await waitUntil { gates["pair"] != nil }
+        XCTAssertEqual(lives, [.paused("mac1")])
+        let before = asked.withLock { $0 }
         _ = try? await old.uiSections()
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(transport.requests.count, asked)
+        XCTAssertEqual(asked.withLock { $0 }, before)
 
-        open("pair")
+        gates["pair"]?.resume()
         _ = try await pairing.value
-        open("old")
+        gate.continuation.yield()
         _ = await late.value
         XCTAssertFalse(isRefused)
         XCTAssertNil(old.revokedBy)
-        XCTAssertNil(store.replacing("mac1"))
-        model.disconnectAll()
+        XCTAssertFalse(model.isUnfinished("mac1"))
+        XCTAssertEqual(model.computers.first?.path, .tailnet)
+        XCTAssertEqual(try store.token(for: "mac1"), "new")
+    }
+
+    /// With no answer nobody knows which token the Mac holds: the lines and the waiting work stay closed, also after a restart, until one more pairing.
+    func testAPairingWithNoAnswerStaysClosedUntilTheNextOne() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let vault = Vault()
+        var store = ComputerStore(file: file, vault: vault)
+        try store.save(mac, token: "old")
+        for isRestarted in [false, true] {
+            if isRestarted { store = ComputerStore(file: file, vault: vault) }
+            let model = CompanionModel(store: store, device: device)
+            var lives: [LinkLife] = []
+            model.life = { lives.append($0) }
+            model.line = { _ in TestLine { _, _ in .array([]) } }
+            model.start()
+            XCTAssertEqual(model.connection("mac1")?.link.state == .unpaired, isRestarted)
+            model.exchange = { [self, store] link, _, pending in
+                _ = try begin(link, pending, store)
+                throw URLError(.timedOut)
+            }
+            do {
+                _ = try await model.pair(try link())
+                XCTFail("no answer")
+            } catch { XCTAssertEqual(error as? AdmissionProblem, .pending) }
+            XCTAssertFalse(lives.contains(.resumed("mac1")))
+            XCTAssertEqual(model.connection("mac1")?.link.state, .unpaired)
+            do {
+                _ = try await model.connection("mac1")?.uiSections()
+                XCTFail("closed")
+            } catch {}
+            guard isRestarted else { continue }
+            model.exchange = { [self, store] link, _, pending in try commit(begin(link, pending, store), link, store) }
+            _ = try await model.pair(try link())
+            XCTAssertTrue(lives.contains(.attached("mac1")))
+            _ = try await model.connection("mac1")?.uiSections()
+        }
     }
 
     /// Forget ends a pairing that has not asked the Mac yet, and a new one works.
     func testAForgottenMacIsNotPairedByAnOlderPairing() async throws {
-        let store = ComputerStore(file: nil, vault: Vault())
-        try store.save(Computer(id: "mac1", name: "Studio", hosts: ["100.64.0.1"], port: 47621), token: "old")
-        let transport = FakeTransport(reply: { _ in (Data(#"{"token":"new","computer":{"id":"mac1","name":"Studio"}}"#.utf8), 200) })
-        let model = CompanionModel(store: store, transport: transport, device: DeviceIdentity(id: "d", name: "Phone", model: "iPhone"))
-        let link = PairingLink(code: "ABCDEF", hosts: ["100.64.0.1"], port: 47621, computerID: "mac1", computerName: "Studio", expiresAt: .distantFuture)
+        let store = ComputerStore(file: nil, vault: Vault()), link = try link()
+        try store.save(mac, token: "old")
+        let model = CompanionModel(store: store, device: device)
+        var asked = 0
+        model.exchange = { [self] link, _, pending in
+            asked += 1
+            return try commit(begin(link, pending, store), link, store)
+        }
         var gate: CheckedContinuation<Void, Never>?
         model.willReplace = { _, _ in
             await withCheckedContinuation { gate = $0 }
@@ -140,7 +188,7 @@ final class PairingKeysTests: XCTestCase {
         gate?.resume()
         let older = await pairing.result
         XCTAssertThrowsError(try older.get())
-        XCTAssertFalse(transport.requests.contains { $0.url?.path() == "/v2/pair" })
+        XCTAssertEqual(asked, 0)
         XCTAssertEqual(store.computers, [])
 
         model.willReplace = nil
@@ -153,7 +201,7 @@ extension PairingKeysTests {
     private func phone() throws -> CompanionModel {
         let store = ComputerStore(file: nil, vault: Vault())
         try store.save(Computer(id: "mac", name: "Studio", hosts: [], port: 47621), token: "t")
-        return CompanionModel(store: store, transport: FakeTransport(), device: DeviceIdentity(id: "phone", name: "Phone", model: "iPhone"))
+        return CompanionModel(store: store, device: DeviceIdentity(id: "phone", name: "Phone", model: "iPhone"))
     }
 
     private func join(_ model: CompanionModel) throws -> ComputerConnection {

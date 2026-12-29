@@ -46,7 +46,7 @@ We use this data only to find what became slower or faster in Clubmate. We do no
 | You start a session with Claude | The first 2,000 characters of the first prompt once more, to label the kind of work | Anthropic, with your Claude login |
 | You dictate, or use the voice mode | The recognised text, to clean it up, and the texts that are read aloud, to shorten them | Anthropic, with your Claude login |
 | You picked an ElevenLabs model or voice and added your key | The audio of your phrases and your voice dictionary, or the text that is read aloud | ElevenLabs, with your key |
-| You allow companion devices | Your sessions and tasks, for your own phone, encrypted end to end. The relay can't read them. It sees sizes, times and IP addresses | The Clubmate relay |
+| You allow connections to this Mac | Your sessions and tasks, for your own phone, encrypted end to end. The relay can't read them. It sees sizes, times and IP addresses | The Clubmate relay |
 | A notification goes to your phone | Its title and text. The relay passes them on and does not store or log them | The Clubmate relay, then Apple |
 | You put a Factory board on a team server | That board: see [A board on a team server](#a-board-on-a-team-server) | The server that your team runs |
 | You send a problem report | What you wrote and the files in the report. You see each file before you send it | The Clubmate relay, where we read it |

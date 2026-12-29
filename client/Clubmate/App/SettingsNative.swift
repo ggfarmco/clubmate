@@ -15,7 +15,7 @@ struct SettingsNativeFacts {
         thisMac(&state)
         code(&state)
         text(&state)
-        state.hidden.formUnion(NativeSetting.allCases.filter { $0.page == .phone })
+        Self.phone(app.remoteDevices, computers: app.connecting.source.used().count, &state)
         return state
     }
 
@@ -54,20 +54,21 @@ struct SettingsNativeFacts {
     }
 
     @MainActor
-    static func phone(_ model: RemoteDevicesModel) -> NativeSettingsState {
+    static func phone(_ model: RemoteDevicesModel, computers: Int) -> NativeSettingsState {
         var state = NativeSettingsState()
-        phone(model, &state)
+        phone(model, computers: computers, &state)
         return state
     }
 
     @MainActor
-    private static func phone(_ model: RemoteDevicesModel, _ state: inout NativeSettingsState) {
-        guard model.phase == .ready, let status = model.status else {
+    private static func phone(_ model: RemoteDevicesModel, computers: Int, _ state: inout NativeSettingsState) {
+        state.values[.usedComputers] = String(computers)
+        if computers == 0 { state.hidden.insert(.usedComputers) }
+        guard model.pairReady, let status = model.status else {
             state.hidden.formUnion([.allowDevices, .pairDevice, .pairedDevices, .relay, .relayKey])
             return
         }
         state.values[.allowDevices] = status.enabled ? "On" : "Off"
-        if !model.pairHint.isEmpty { state.captions[.pairDevice] = model.pairHint }
         state.values[.pairedDevices] = String(model.devices.count)
         if model.devices.isEmpty { state.hidden.insert(.pairedDevices) }
         guard status.enabled, let tunnel = status.tunnel else {

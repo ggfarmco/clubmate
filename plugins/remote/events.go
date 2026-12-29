@@ -21,7 +21,6 @@ const (
 
 	pathTailnet = "tailnet"
 	pathRelay   = "relay"
-	probeQuery  = "probe"
 )
 
 var (
@@ -46,9 +45,9 @@ type hub struct {
 type stream struct {
 	id     string
 	device string
-	token  string
 	path   string
-	probe  bool
+	// line is the pairing that this stream was opened for.
+	line   contract.LineAdmission
 	front  bool
 	heard  time.Time
 	opened time.Time
@@ -61,13 +60,12 @@ func newHub(changed func()) *hub {
 	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, seen: map[string]time.Time{}, streams: map[*stream]struct{}{}}
 }
 
-func (h *hub) openLine(d device, path string, probe bool, valid func() bool) (*stream, bool) {
-	st := newStream(d, path, probe)
+func (h *hub) openLine(d device, path string, valid func() bool) (*stream, bool) {
+	st := &stream{id: rand.Text(), device: d.ID, path: path, done: make(chan struct{})}
+	if d.Admission != nil {
+		st.line = *d.Admission
+	}
 	return h.admit(st, valid)
-}
-
-func newStream(d device, path string, probe bool) *stream {
-	return &stream{id: rand.Text(), device: d.ID, token: d.TokenHash, path: path, probe: probe, done: make(chan struct{})}
 }
 
 func (h *hub) admit(st *stream, valid func() bool) (*stream, bool) {
@@ -77,11 +75,9 @@ func (h *hub) admit(st *stream, valid func() bool) (*stream, bool) {
 		return nil, false
 	}
 	first := !h.connectedLocked(st.device)
-	if !st.probe {
-		for other := range h.streams {
-			if other.device == st.device && other.path != st.path && !other.probe {
-				other.stopWith(closeSwitched)
-			}
+	for other := range h.streams {
+		if other.device == st.device && other.path != st.path {
+			other.stopWith(closeSwitched)
 		}
 	}
 	h.streams[st] = struct{}{}
@@ -95,10 +91,6 @@ func (h *hub) admit(st *stream, valid func() bool) (*stream, bool) {
 		h.changed()
 	}
 	return st, true
-}
-
-func (st *stream) of(device, token string) bool {
-	return st.device == device && st.token == token && !st.stopped()
 }
 
 func (h *hub) close(st *stream) {
@@ -119,13 +111,14 @@ func (h *hub) close(st *stream) {
 	}
 }
 
-func (h *hub) revoke(device string) {
+// revoke closes the lines of one pairing. A newer pairing of the same phone keeps its lines.
+func (h *hub) revoke(d device) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	delete(h.closed, device)
-	delete(h.seen, device)
+	delete(h.closed, d.ID)
+	delete(h.seen, d.ID)
 	for st := range h.streams {
-		if st.device == device {
+		if st.device == d.ID && st.line.DeviceGeneration == d.Generation {
 			st.front = false
 			st.stopWith(closeRevoked)
 		}
@@ -141,16 +134,17 @@ func (h *hub) closeAll() {
 }
 
 func (h *hub) handLocked(st *stream) handLine {
-	return handLine{front: st.front, probe: st.probe, heard: st.heard}
+	return handLine{front: st.front, heard: st.heard}
 }
 
 // tell keeps what the app of a device said last: in front on this line, or in the back.
-func (h *hub) tell(device, line string, front bool) {
+func (h *hub) tell(told contract.ClientState) {
+	device, line, front := told.Device, told.Line, told.Front
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now, known := h.now(), false
 	for st := range h.streams {
-		known = known || st.device == device && st.id == line
+		known = known || st.device == device && st.id == line && told.Admission != nil && st.line == *told.Admission
 	}
 	if !front {
 		delete(h.closed, device)
@@ -176,7 +170,7 @@ func (h *hub) heard(st *stream) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	st.heard = h.now()
-	if st.front && !st.probe {
+	if st.front {
 		h.seen[st.device] = st.heard
 	}
 }
@@ -207,17 +201,12 @@ func (h *hub) connected(device string) bool {
 func (h *hub) path(device string) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	path := ""
 	for st := range h.streams {
-		if st.device != device {
-			continue
-		}
-		if !st.probe {
+		if st.device == device {
 			return st.path
 		}
-		path = st.path
 	}
-	return path
+	return ""
 }
 
 func (h *hub) inUse(now time.Time, grace bool) bool {

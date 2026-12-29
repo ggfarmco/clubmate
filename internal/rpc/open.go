@@ -22,6 +22,7 @@ type clientOpenParams struct {
 func (s *Server) clientMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
 		contract.MethodSignIn:     method(s.signIn),
+		contract.MethodAdmission:  method(s.admission),
 		contract.MethodGrant:      method(s.clientGrant),
 		contract.MethodDevicePin:  method(s.devicePin),
 		contract.MethodDeviceDrop: method(s.deviceForget),

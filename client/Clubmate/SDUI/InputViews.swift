@@ -349,7 +349,7 @@ enum Confirmation {
     private static let bodySize = NSSize(width: 560, height: 300)
 
     static func ask(_ request: ConfirmRequest, font: NSFont, window: NSWindow?, expiry: ConfirmExpiry?) async -> Bool {
-        await ask(request.message, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
+        await ask(request.question, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
     }
 
     static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, font: NSFont? = nil, action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
@@ -559,6 +559,7 @@ struct TextFieldNodeView: View {
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.treeHold) private var treeHold
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.chatScreen) private var screen
 
     static let liveDelay: Duration = .milliseconds(250)
 
@@ -741,6 +742,11 @@ struct TextFieldNodeView: View {
     private func drop(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL).map { $0.standardizedFileURL.path }
         if !files.isEmpty {
+            // The field takes a path, and the other computer would read its own file under it.
+            guard screen?.isLocal != false else {
+                dispatch.banner?.show("This field takes files of the other computer. A file of this Mac can't be dropped here.")
+                return true
+            }
             dispatch(node, .named("drop", .array(files.map(JSONValue.string))))
             return true
         }

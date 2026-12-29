@@ -54,9 +54,17 @@ struct WorkspaceCapsule: View {
                 Image(systemName: online ? "circle.fill" : "circle")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(model.tag(context.connection.computer.id)?.color ?? Color.accentColor)
-                Text(navigation.workspace(for: context.connection)?.name ?? context.connection.computer.name)
-                    .lineLimit(1)
-                    .frame(maxWidth: nameWidth, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(navigation.workspace(for: context.connection)?.name ?? context.connection.computer.name)
+                    if navigation.layout != .compact, model.namesMacs, navigation.workspace(for: context.connection) != nil {
+                        Text(context.connection.computer.name)
+                            .font(.caption2)
+                            .foregroundStyle(Color.captionInk)
+                            .accessibilityIdentifier("workspace.capsule.computer")
+                    }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: nameWidth, alignment: .leading)
                 if !compactLabel {
                     Image(systemName: "chevron.down")
                         .font(.footnote.weight(.semibold))

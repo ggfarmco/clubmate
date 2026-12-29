@@ -2,9 +2,28 @@ import Foundation
 
 import ClubmateProtocol
 
+/// What carries the calls of a client: the socket of this Mac or the line to another computer.
+public protocol CoreTransport: Sendable {
+    var notifications: AsyncStream<RPCNotification> { get }
+    var requests: AsyncStream<RPCRequest> { get }
+
+    func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P, timeout: Duration) async throws -> R
+    func reply<R: Encodable & Sendable>(id: Int, result: R) async throws
+    func replyError(id: Int, code: Int, message: String) async throws
+    func close() async
+}
+
+extension CoreTransport {
+    func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P) async throws -> R {
+        try await call(method, params, timeout: .seconds(10))
+    }
+}
+
+extension RPCConnection: CoreTransport {}
+
 @MainActor
 public final class CoreClient {
-    private let connection: RPCConnection
+    private let connection: any CoreTransport
     private var subscribers: [UUID: AsyncStream<RPCNotification>.Continuation] = [:]
     private var pumpFinished = false
     public private(set) var stoppedIntentionally = false
@@ -22,7 +41,7 @@ public final class CoreClient {
 
     var isAlive: Bool { !pumpFinished }
 
-    public init(connection: RPCConnection) {
+    public init(connection: any CoreTransport) {
         self.connection = connection
         Task { [weak self, notifications = connection.notifications] in
             for await notification in notifications {

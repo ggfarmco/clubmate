@@ -25,6 +25,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/hookrun"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -500,12 +501,14 @@ func (p *plugin) startAsAgent(ctx context.Context, cmd *exec.Cmd, session, works
 	}
 	defer begin.Close()
 	cmd.ExtraFiles = []*os.File{wait}
-	err = cmd.Start()
+	release, err := hookrun.StartAgent(cmd)
 	wait.Close()
 	if err != nil {
 		logError("run a program", errors.New("clubmate secrets run did not start"))
 		return errNoStart
 	}
+	// The caller owns Wait. Cleanup retries while this CLI or a descendant lives.
+	defer func() { go release() }()
 	rctx, cancel := context.WithTimeout(ctx, agentsWait)
 	defer cancel()
 	_, err = p.h.RegisterAgentProcess(rctx, workspace, cmd.Process.Pid, clipLine(program, maxNameShown)+" · with secrets")

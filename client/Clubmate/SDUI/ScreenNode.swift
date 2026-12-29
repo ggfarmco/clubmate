@@ -22,7 +22,7 @@ struct ScreenNodeView: View {
     var body: some View {
         if embedded {
             if let fallback = node.props["fallback"].flatMap(SDUINode.init) { SDUINodeView(node: fallback).equatable() }
-        } else if let screens = app.client.screens(dispatch.workspaceID), let ref = node.screenRef(in: screens.ref), !SectionRoute.columns.contains(ref.route) {
+        } else if let screens = app.hosts.screens(dispatch.workspaceID), let ref = node.screenRef(in: screens.ref), !SectionRoute.columns.contains(ref.route) {
             let slot = Self.slot(node, in: dispatch.slot)
             ScreenPane(screens: screens, slot: slot) { EmptyNodeView(text: "") }
                 .environment(\.screenEmbedded, true)

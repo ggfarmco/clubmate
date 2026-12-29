@@ -152,9 +152,6 @@ func (a *app) talkAct(ctx context.Context, ev pluginsdk.UIEvent, c agentsapi.Car
 	verb, rest, _ := strings.Cut(ev.Action, ".")
 	switch verb {
 	case actTalkCard:
-		if goesTo(ctx, cmdid.FactoryCard, sdui.Params{"card": c.Card.ID}) {
-			return nil
-		}
 		return a.revealCard(ctx, ev.WorkspaceID, c.Card.ID)
 	case actTalkWay:
 		p, ok := talkPressOf(ev.Action)

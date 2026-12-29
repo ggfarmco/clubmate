@@ -226,6 +226,9 @@ func (a *app) openDoc(ctx context.Context, ev pluginsdk.UIEvent, path string, ma
 	switch {
 	case ev.Agent || ev.Caller != "":
 		return errUserOnlyDoc
+	case !mac && a.visit != nil && a.guest == nil:
+		a.visit.openStepDoc(path)
+		return nil
 	case !mac:
 		return errDocOnMac
 	case path == "":

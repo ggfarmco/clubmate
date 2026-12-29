@@ -26,14 +26,14 @@ func TestPhoneMayDetachButCannotDiscardWorktree(t *testing.T) {
 	path := addWorktree(t, r, "unmerged")
 	file := filepath.Join(path, "scratch.go")
 	write(t, file, "keep\n")
-	var grant contract.GrantResult
-	require.NoError(t, f.h.PluginCallResult(t, "remote", contract.MethodGrant, contract.GrantParams{Device: "testphone", Line: "line_1"}, &grant))
+	host := testutil.AdmitHost(t, f.h)
+	ticket := host.Ticket(t, "testphone", host.Bind(t, "testphone", nil))
 	child.Store(true)
 	phone, err := rpc.Dial(t.Context(), f.h.Dirs.CoreSocket())
 	require.NoError(t, err)
 	t.Cleanup(func() { phone.Close() })
 	var signed contract.SignInResult
-	require.NoError(t, phone.Call(t.Context(), contract.MethodSignIn, map[string]any{"app": contract.ClientApp{Build: "1", Protocol: contract.ClientProtocol}, "ticket": grant.Ticket}, &signed))
+	require.NoError(t, phone.Call(t.Context(), contract.MethodSignIn, map[string]any{"app": contract.ClientApp{Build: "1", Protocol: contract.ClientProtocol}, "ticket": ticket}, &signed))
 	require.False(t, signed.Subject.Local)
 	c := testutil.NewScreenClient(phone)
 	sheet, err := c.Open(t.Context(), ws, "agents.folders", sdui.Params{"root": r})

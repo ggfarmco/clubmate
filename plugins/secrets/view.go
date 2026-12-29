@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -178,7 +179,11 @@ func addButton(id string) sdui.Node {
 }
 
 func (pg page) secretRows() []sdui.Node {
-	rows := []sdui.Node{sdui.MutedText(pageText)}
+	note := pageText
+	if runtime.GOOS == "linux" {
+		note = "Clubmate encrypts stored values with the service key. Processes running as the same user can still read them."
+	}
+	rows := []sdui.Node{sdui.MutedText(note)}
 	if len(pg.secrets) == 0 {
 		add := addButton("addFirst")
 		return append(append(rows, sdui.EmptyState("Add a token or a key. Agents use it by name and never see the value.", sdui.EmptyProps{Title: "No secrets yet", Icon: "key", Action: &add})), append(pg.foundRows(), pg.profileRows()...)...)

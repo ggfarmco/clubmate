@@ -43,3 +43,10 @@ func TestTheClientMessagesAreTheOnesSwiftReads(t *testing.T) {
 		assert.JSONEq(t, string(kept[name]), string(again), name)
 	}
 }
+
+func TestRemoteBaseLineAdmission(t *testing.T) {
+	require.Equal(t, "ui.confirm", contract.CapUIConfirm)
+	raw, err := json.Marshal(contract.LineAdmission{MachineGeneration: "m", DeviceGeneration: "d", Operation: "o"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"machineGeneration":"m","deviceGeneration":"d","operation":"o"}`, string(raw))
+}

@@ -24,15 +24,20 @@ var errGateChanged = errors.New("This decision has changed. Read it again before
 // Only the client keeps these selections. Each read and press starts from
 // its own params. Text fields travel on submit, never in the address.
 type cardVisit struct {
-	Forms     map[string]pageForm `json:"forms,omitempty"`
-	Folds     map[string]bool     `json:"folds,omitempty"`
-	Cursors   map[string]string   `json:"cursors,omitempty"`
-	Answered  []string            `json:"answered,omitempty"`
-	First     string              `json:"-"`
-	nav       *sdui.Nav
-	state     map[string]sdui.StateDef
-	seen, end string
-	rev       int
+	Forms       map[string]pageForm `json:"forms,omitempty"`
+	Folds       map[string]bool     `json:"folds,omitempty"`
+	Cursors     map[string]string   `json:"cursors,omitempty"`
+	Answered    []string            `json:"answered,omitempty"`
+	First       string              `json:"-"`
+	nav         *sdui.Nav
+	state       map[string]sdui.StateDef
+	seen, end   string
+	docRevision string
+	rev         int
+}
+
+func (v *cardVisit) openStepDoc(path string) {
+	v.nav = navTo(place{"docs.doc", sdui.Params{"path": path}})
 }
 
 func (v *cardVisit) open(a *app, ws, target string, replace bool) error {
@@ -57,6 +62,10 @@ func (v *cardVisit) encoded() string {
 }
 
 func (a *app) addCardRoutes(h *pluginsdk.Host) {
+	h.Route(screenChanges, a.changesScreen)
+	for _, r := range []string{screenCard, screenGate} {
+		h.On(r, actionChanges, a.changesPress)
+	}
 	h.On(screenDoc, "comment", a.cardPress)
 	h.On(screenDoc, "note", a.cardPress)
 	for _, route := range cardRoutes {
@@ -261,6 +270,7 @@ func cardNodesFor(n sdui.Node, touch bool, seen string) sdui.Node {
 		n.Fallback = &fb
 	}
 	action, _ := n.Props["action"].(string)
+
 	if seen != "" {
 		switch action {
 		case actionApprove, actionSendBack, actionAsk:

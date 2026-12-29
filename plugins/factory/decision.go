@@ -140,9 +140,7 @@ func (a *app) stepContent(ctx context.Context, ws string, b Board, c Card, step 
 			d.SummaryBy = roleTitle(b, from)
 		}
 	}
-	for _, doc := range a.stepDocs(ctx, ws, c, step) {
-		d.Docs = append(d.Docs, agentsapi.DecisionDoc{Path: doc.Path, Title: doc.Title, Rel: doc.Rel})
-	}
+	d.Docs = decisionDocs(a.stepDocs(ctx, ws, c, step))
 	if !d.Review {
 		return d
 	}

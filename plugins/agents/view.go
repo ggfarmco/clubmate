@@ -278,6 +278,9 @@ func (f firstScreen) node() sdui.Node {
 		note, tone := f.signInNote(f.where(signInHint, signInHintPhone))
 		return f.empty(signInIcon, signInTitleRow, fmt.Sprintf(signInText, f.where("this Mac", "your Mac")), note, tone, firstButton(firstSignIn, signInAction, sdui.VariantPrimary))
 	case runtime.FirstGit:
+		if f.Setup.gitFix == nil {
+			return f.empty(setupIcon, gitTitle, gitText, "Install git on the computer that runs this workspace.", "", add)
+		}
 		if f.Phone {
 			return f.empty(setupIcon, gitTitle, gitText, gitHintPhone, "", add)
 		}

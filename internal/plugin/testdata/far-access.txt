@@ -254,6 +254,7 @@ action agents.list notifyMuted
 action agents.list notifyNeedsInput
 action agents.list restore
 action agents.list search
+action agents.list select
 action agents.list showSession
 action agents.list stop
 action agents.list times
@@ -474,6 +475,7 @@ action factory.board prCheck
 action factory.board switchOff
 action factory.board trial
 action factory.card attachPick
+action factory.card changes
 action factory.card post
 action factory.card waitSave
 action factory.council apply
@@ -492,6 +494,7 @@ action factory.day dayRun
 action factory.day dayUndo
 action factory.gate approve
 action factory.gate ask
+action factory.gate changes
 action factory.gate sendBack
 action factory.history automation
 action factory.history engineTake
@@ -655,6 +658,7 @@ screen docs.recent
 screen factory.agent
 screen factory.board
 screen factory.card
+screen factory.changes
 screen factory.council
 screen factory.day
 screen factory.doc

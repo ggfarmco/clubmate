@@ -117,7 +117,8 @@ public final class QuickPrompt {
     }
 
     /// Keep the original text until the common outbox has taken responsibility for it.
-    public func enqueue(_ put: @escaping @MainActor (CaptureThought) async throws -> Void) {
+    /// `put` returns the wait for the session: its page is open before the session exists.
+    public func enqueue(_ put: @escaping @MainActor (CaptureThought) async throws -> @MainActor () async -> Bool) {
         guard ready else { return }
         let thought = CaptureThought(text: draft.text, kind: .session, worktree: worktree)
         sending = thought.session
@@ -125,10 +126,11 @@ public final class QuickPrompt {
         Task {
             defer { sending = nil }
             do {
-                try await put(thought)
+                let made = try await put(thought)
                 guard draft.text == thought.text else { return }
                 text = ""
-                if screen.fieldShown() { screen.open(thought.session)?.done(true) }
+                guard screen.fieldShown(), let opening = screen.open(thought.session) else { return }
+                Task { opening.done(await made()) }
             } catch {
                 block = error.localizedDescription
             }

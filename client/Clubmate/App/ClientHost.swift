@@ -7,99 +7,55 @@ import ClubmateKit
 
 let clientLog = AppLogger("client")
 
+/// The drafts, the kept screens and the queue of all computers. There is one queue, so an action goes out once.
 @MainActor
 @Observable
-final class ClientHost {
-    let connection: Connection
-
-    @ObservationIgnored var inbox: ((WorkspaceScreens, Outbox) -> Void)?
-    @ObservationIgnored var showInbox: ((String) -> Void)?
-    @ObservationIgnored var onNav: ((ScreenRef, String?) -> Void)?
-    @ObservationIgnored var showFolders: ((String) -> Void)?
-    @ObservationIgnored var banner: ((String) -> EventBanner?)?
-    @ObservationIgnored var store: ((String) -> WindowShell?)?
-
-    private var computer: String?
+final class HostShelf {
+    let storage: Storage?
     private(set) var outbox: Outbox?
-    private(set) var line: ClientLine?
-    @ObservationIgnored private var routes = ClientRoutes()
-    @ObservationIgnored private let storage: Storage?
-    @ObservationIgnored private let known: URL
-    @ObservationIgnored private let attempts: URL
-    @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
-    @ObservationIgnored private var started = false
+    /// What the user typed for this Mac under an id that it had before. It can be read and copied only.
+    private(set) var recovered: [RecoveryEntry] = []
+    @ObservationIgnored private var opening: Task<Void, Never>?
 
-    init(paths: ClubmatePaths) {
-        let folder = paths.state.appending(path: "client")
-        known = folder.appending(path: "computer")
-        attempts = folder.appending(path: "attempts.json")
-        storage = Self.storage(in: folder)
-        computer = try? String(contentsOf: known, encoding: .utf8)
-        connection = Connection(
-            socket: paths.coreSocket.path(percentEncoded: false),
-            computer: ChannelWords.thisMac,
-            app: ClientApp(build: Bundle.main.clubmateVersion, caps: ["nav"]),
-            log: (try? JSONDecoder().decode(ConnectionLog.self, from: Data(contentsOf: attempts))) ?? ConnectionLog()
-        )
-    }
-
-    private static func storage(in folder: URL) -> Storage? {
+    init(folder: URL) {
         do {
-            return try Storage(folder: folder, fold: ScreenFold.fold)
+            storage = try Storage(folder: folder, fold: ScreenFold.fold)
         } catch {
             clientLog.error("cannot open the kept screens: \(error)")
-            return try? Storage(folder: FileManager.default.temporaryDirectory.appending(path: "clubmate-client-\(UUID().uuidString)"), isLasting: false, fold: ScreenFold.fold)
+            storage = try? Storage(folder: FileManager.default.temporaryDirectory.appending(path: "clubmate-client-\(UUID().uuidString)"), isLasting: false, fold: ScreenFold.fold)
         }
     }
 
-    func start() {
-        guard let storage, !started else { return }
-        started = true
-        connection.observe { [weak self] in self?.changed($0) }
-        if TestMode.current { TestHarness.shared.register("core.cut") { [connection] in $0 ? connection.stop() : connection.start() } }
-        Task {
-            if let computer { routes = await ClientRoutes.load(computer, from: storage) }
+    func open() async {
+        guard let storage else { return }
+        let task = opening ?? Task {
             do {
                 outbox = try await Outbox.open(storage)
             } catch {
                 clientLog.error("cannot read the queue: \(error)")
                 AppAlert.inform(OutboxWords.notKeptTitle, detail: OutboxWords.notKept)
             }
-            if let hold = TestMode.startHold.flatMap(Double.init) { try? await Task.sleep(for: .seconds(hold)) }
-            subscribeInbox()
-            connection.start()
+            await recover()
         }
-        Task { [connection, attempts] in
-            for await log in Observations({ connection.log }).dropFirst() {
-                do {
-                    try JSONEncoder().encode(log).write(to: attempts, options: .atomic)
-                } catch {
-                    clientLog.error("cannot keep the connection attempts: \(error)")
-                }
-            }
-        }
-        if storage.setAside != nil || !storage.isLasting {
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                if let file = storage.setAside { AppAlert.warning(OutboxWords.setAside(file)) } else { AppAlert.inform(OutboxWords.notKeptTitle, detail: OutboxWords.notKept) }
-            }
+        opening = task
+        await task.value
+    }
+
+    func recover() async {
+        guard let storage, let outbox else { return }
+        do {
+            recovered = try await outbox.recovery(for: storage.localHistory().references)
+        } catch {
+            clientLog.error("cannot read the text of the previous connections: \(error)")
         }
     }
 
-    var online: Bool { connection.status.state == .online }
-
-    func queue(_ workspace: String) -> [QueuedAction] {
-        guard let computer, let outbox else { return [] }
-        return outbox.entries(in: WorkspaceRef(computer: computer, workspace: workspace)).sorted { $0.at < $1.at }
-    }
-
-    func hurry() {
-        if connection.signedIn == nil { connection.retry() }
-    }
-
-    func retry() {
-        connection.retry()
-        if let computer { outbox?.retry(computer) }
+    func warn() {
+        guard let storage, storage.setAside != nil || !storage.isLasting else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            if let file = storage.setAside { AppAlert.warning(OutboxWords.setAside(file)) } else { AppAlert.inform(OutboxWords.notKeptTitle, detail: OutboxWords.notKept) }
+        }
     }
 
     func flush() {
@@ -110,6 +66,215 @@ final class ClientHost {
             done.signal()
         }
         _ = done.wait(timeout: .now() + 1)
+    }
+}
+
+/// The line to one computer with its screens. A host of another computer never starts or stops a core and reads no local socket.
+@MainActor
+@Observable
+final class ClientHost {
+    let connection: Connection
+    /// The id of the pairing. Nil for this Mac.
+    let remote: String?
+
+    @ObservationIgnored var inbox: ((WorkspaceScreens, Outbox) -> Void)?
+    @ObservationIgnored var showInbox: ((String) -> Void)?
+    @ObservationIgnored var onNav: ((ScreenRef, String?) -> Void)?
+    @ObservationIgnored var showFolders: ((String) -> Void)?
+    @ObservationIgnored var banner: ((String) -> EventBanner?)?
+    @ObservationIgnored var store: ((String) -> WindowShell?)?
+    @ObservationIgnored var isFront: ((String) -> Bool)?
+    /// Another computer: its list of workspaces came.
+    @ObservationIgnored var onList: (() -> Void)?
+    /// Another computer: its plugins changed.
+    @ObservationIgnored var onCatalog: (() -> Void)?
+    @ObservationIgnored var onNotice: ((BusEvent) -> Void)?
+
+    /// A view can ask for a screen while a switch waits for the disk. That screen has the old id, and no line would ever take it.
+    private(set) var computer: String? {
+        didSet { if computer != oldValue, !spaces.isEmpty { endScreens() } }
+    }
+    private(set) var line: ClientLine?
+    /// Why this Mac still has the id that it had before. The old text stays, and nothing of it goes out.
+    private(set) var switchFailure: String?
+    /// The workspaces of another computer, under their keys on this Mac.
+    private(set) var workspaces: [Workspace] = []
+    private(set) var commands: [Command] = []
+    @ObservationIgnored let core: CoreClient?
+    @ObservationIgnored let shelf: HostShelf
+    @ObservationIgnored private let transport: RemoteTransport?
+    /// It closes when the pairing is forgotten, so what the old screens write later does not reach the next pairing.
+    @ObservationIgnored private let paired: (any ClientStorage)?
+    @ObservationIgnored private let trust: @MainActor () -> QueueTrust?
+    @ObservationIgnored private let attempts: URL?
+    @ObservationIgnored private var routes = ClientRoutes()
+    @ObservationIgnored private var routesCatalog = ClientCatalog<ClientRoutes.Route>("ui.screens")
+    @ObservationIgnored private var sectionsCatalog = ClientCatalog<JSONValue>("ui.sections")
+    @ObservationIgnored private var commandsCatalog = ClientCatalog<JSONValue>("command.list")
+    @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
+    /// Tells the views that the screens they hold are replaced.
+    private var epoch = 0
+    @ObservationIgnored private var started = false
+    private var ended = false
+    @ObservationIgnored private var joined: (channel: any CoreChannel, signedIn: ClientSignedIn)?
+    @ObservationIgnored private var proven: String?
+    /// The place of the last notice: after a cut the host asks for those that it missed.
+    @ObservationIgnored private var lastNotice: Int?
+    @ObservationIgnored private lazy var admitting = LatestFetch { [weak self] in await self?.admit() ?? true }
+    @ObservationIgnored private lazy var learning = LatestFetch { [weak self] in await self?.learn() ?? true }
+    @ObservationIgnored private lazy var switching = LatestFetch { [weak self] in await self?.switchLocal() ?? true }
+
+    private static let app = ClientApp(build: Bundle.main.clubmateVersion, caps: [ClientProtocol.nav])
+
+    init(paths: ClubmatePaths, shelf: HostShelf) {
+        let folder = paths.state.appending(path: "client"), attempts = folder.appending(path: "attempts.json")
+        remote = nil
+        core = nil
+        transport = nil
+        trust = { .local }
+        self.shelf = shelf
+        paired = shelf.storage
+        self.attempts = attempts
+        computer = try? String(contentsOf: folder.appending(path: "computer"), encoding: .utf8)
+        connection = Connection(
+            socket: paths.coreSocket.path(percentEncoded: false),
+            computer: ChannelWords.thisMac,
+            app: Self.app,
+            log: (try? JSONDecoder().decode(ConnectionLog.self, from: Data(contentsOf: attempts))) ?? ConnectionLog()
+        )
+    }
+
+    init(_ computer: Computer, store: ComputerStore, identity: DeviceIdentity, policy: HostPolicy, shelf: HostShelf) {
+        let transport = RemoteTransport(name: computer.name)
+        remote = computer.id
+        self.computer = computer.id
+        self.transport = transport
+        core = CoreClient(connection: transport)
+        trust = { [id = computer.id] in .verified(id, device: identity.id, in: store) }
+        self.shelf = shelf
+        paired = shelf.storage?.pairing(with: computer.id)
+        attempts = nil
+        connection = Connection(computer: computer, store: store, identity: identity, device: .mac, app: Self.app, policy: policy)
+    }
+
+    func start() {
+        guard !started, shelf.storage != nil else { return }
+        started = true
+        connection.observe { [weak self] in self?.changed($0) }
+        Task {
+            await shelf.open()
+            await restore()
+            guard !ended else { return }
+            if remote == nil {
+                if TestMode.current { TestHarness.shared.register("core.cut") { [connection] in $0 ? connection.stop() : connection.start() } }
+                if let hold = TestMode.startHold.flatMap(Double.init) { try? await Task.sleep(for: .seconds(hold)) }
+            }
+            subscribeInbox()
+            connection.start()
+        }
+        guard let attempts else { return }
+        Task { [connection] in
+            for await log in Observations({ connection.log }).dropFirst() {
+                do {
+                    try JSONEncoder().encode(log).write(to: attempts, options: .atomic)
+                } catch {
+                    clientLog.error("cannot keep the connection attempts: \(error)")
+                }
+            }
+        }
+    }
+
+    /// Before the first line: what the last one left.
+    private func restore() async {
+        guard let storage = shelf.storage else { return }
+        // A stop between the two writes of a switch leaves the file behind: the history is right.
+        if remote == nil, let active = try? await storage.localHistory().active { computer = active }
+        guard let computer else { return }
+        routes = await ClientRoutes.load(computer, from: storage)
+        for space in spaces.values { space.learn(routes) }
+        if let transport, let kept = try? await storage.local(catalogPlace(computer))?.objectValue {
+            transport.keep(kept)
+            adoptCatalog()
+        }
+    }
+
+    private func catalogPlace(_ computer: String) -> ScreenRef {
+        ScreenRef(workspace: WorkspaceRef(computer: computer, workspace: ""), route: "#catalog")
+    }
+
+    private func keepCatalog(_ answers: [String: JSONValue]) {
+        guard let transport, let computer, transport.keep(answers) else { return }
+        adoptCatalog()
+        guard let storage = shelf.storage else { return }
+        Task { [kept = transport.kept, place = catalogPlace(computer)] in
+            do { try await storage.write(local: .object(kept), of: place) } catch { clientLog.error("cannot keep the catalog of a computer: \(error)") }
+        }
+    }
+
+    private func adoptCatalog() {
+        guard let transport, let remote else { return }
+        let kept = transport.kept
+        let listed = ((try? kept["workspace.list"]?.decode([Workspace].self)) ?? []).map { $0.on(remote) }
+        if listed != workspaces { workspaces = listed }
+        let commands = ((try? kept["command.list"]?.decode([Command].self)) ?? []).filter(\.worksRemotely)
+        if commands != self.commands { self.commands = commands }
+        if kept["ui.sections"] != sections {
+            sections = kept["ui.sections"]
+            onCatalog?()
+        }
+    }
+
+    @ObservationIgnored private var sections: JSONValue?
+
+    /// The key of a workspace of this computer in the windows of this Mac.
+    func key(_ workspace: String) -> String { WorkspaceKey.mark(workspace, of: remote) }
+
+    var name: String { connection.status.computer }
+
+    func pluginName(_ id: String) -> String { line?.plugins[id]?.name ?? id.capitalized }
+    var online: Bool { connection.status.state == .online }
+
+    func queue(_ workspace: String) -> [QueuedAction] {
+        guard let computer, let outbox = shelf.outbox else { return [] }
+        return outbox.entries(in: WorkspaceRef(computer: computer, workspace: workspace)).sorted { $0.at < $1.at }
+    }
+
+    func hurry() {
+        if connection.signedIn == nil { connection.retry() }
+    }
+
+    func retry() {
+        connection.retry()
+        if joined != nil { switching.ask() }
+        if let computer { shelf.outbox?.retry(computer) }
+    }
+
+    /// A new core signs this app in with a temporary id until it proved the computer. The next sign-in has the real one.
+    func proved(_ id: String) {
+        guard remote == nil, proven != id, let joined, joined.1.computer.id != id else { return }
+        proven = id
+        Task {
+            await connection.settle()
+            guard !ended, self.joined?.1.computer.id != id else { return }
+            connection.stop()
+            connection.start()
+        }
+    }
+
+    /// The pairing is gone, or another one takes its place.
+    func end() {
+        ended = true
+        connection.setConfirmationHandler(nil)
+        connection.stop()
+        leave()
+        endScreens()
+    }
+
+    /// Each screen gives what is typed in it to the disk.
+    private func endScreens() {
+        for space in spaces.values { space.client.end() }
+        spaces = [:]
+        epoch += 1
     }
 
     func restart(plugin: String, banner: EventBanner?) {
@@ -122,12 +287,16 @@ final class ClientHost {
         }
     }
 
+    /// The screens of a workspace by the id that this computer knows.
     func screens(_ workspace: String) -> WorkspaceScreens? {
-        guard let computer, let outbox, let storage else { return nil }
+        _ = epoch
+        guard !ended, let computer, let outbox = shelf.outbox, let storage = paired else { return nil }
         if let space = spaces[workspace] { return space }
-        let space = WorkspaceScreens(ref: WorkspaceRef(computer: computer, workspace: workspace), storage: storage, queue: outbox, store: { [weak self] in self?.store?(workspace) }, status: { [connection] in connection.status }) { [weak self] in self?.banner?(workspace) }
-        space.showInbox = { [weak self] in self?.showInbox?(workspace) }
-        space.showFolders = { [weak self] in self?.showFolders?(workspace) }
+        let key = key(workspace)
+        let space = WorkspaceScreens(ref: WorkspaceRef(computer: computer, workspace: workspace), key: key, storage: storage, queue: outbox, store: { [weak self] in self?.store?(key) }, status: { [connection] in connection.status }) { [weak self] in self?.banner?(key) }
+        space.showInbox = { [weak self] in self?.showInbox?(key) }
+        space.showFolders = { [weak self] in self?.showFolders?(key) }
+        space.isFront = workspace.isEmpty || isFront?(key) != false
         space.learn(routes)
         spaces[workspace] = space
         if let line { space.client.connect(line) }
@@ -137,48 +306,125 @@ final class ClientHost {
 
     private func changed(_ change: Connection.Change) {
         switch change {
-        case .joined(let channel, let signedIn): join(TestMode.current ? SlowChannel(inner: channel) : channel, signedIn)
-        case .left:
-            line?.end()
-            line = nil
-            if let computer { outbox?.disconnect(computer) }
-        case .revoked, .unsure: break
+        case .joined(let channel, let signedIn): join(remote == nil && TestMode.current ? SlowChannel(inner: channel) : channel, signedIn)
+        case .left: leave()
+        case .revoked: remote.map { _ = shelf.outbox?.revoked($0) }
+        case .unsure: remote.map { _ = shelf.outbox?.unsure($0) }
         }
     }
 
+    private func leave() {
+        joined = nil
+        line?.end()
+        line = nil
+        transport?.use(nil, name: name)
+        if let computer { shelf.outbox?.disconnect(computer) }
+    }
+
     private func subscribeInbox() {
-        if let outbox, let space = screens("") { inbox?(space, outbox) }
+        if let outbox = shelf.outbox, let space = screens("") { inbox?(space, outbox) }
     }
 
     private func join(_ channel: any CoreChannel, _ signedIn: ClientSignedIn) {
         let id = signedIn.computer.id
-        if computer != id {
-            for space in spaces.values { space.client.disconnect() }
-            spaces = [:]
-            do {
-                try id.write(to: known, atomically: true, encoding: .utf8)
-            } catch {
-                clientLog.error("cannot keep the computer id: \(error)")
-            }
-            computer = id
+        guard signedIn.subject.local == (remote == nil), remote == nil || remote == id else {
+            clientLog.error("another computer answered: its line is closed")
+            return connection.stop()
         }
+        joined = (channel, signedIn)
+        if computer == id { open(channel, signedIn) } else { switching.ask() }
+    }
+
+    private func open(_ channel: any CoreChannel, _ signedIn: ClientSignedIn) {
+        switchFailure = nil
         let line = ClientLine(channel: channel, signedIn: signedIn)
         line.onNav = { [weak self] in self?.onNav?($0, $1) }
+        line.onEvent = { [weak self] in self?.heard($0) }
+        if remote != nil { line.onPluginChange = { [weak self] in self?.learning.ask() } }
+        transport?.use(channel, name: name)
         subscribeInbox()
         self.line = line
         for space in spaces.values { space.client.connect(line) }
-        outbox?.connect(id, Outbox.Line(channel: channel, local: true))
-        Task { await learn(line) }
+        admitting.ask()
+        learning.ask()
+        guard remote != nil else { return }
+        Task { [lastNotice] in await line.listen(to: Topic.notifyPosted, after: lastNotice) }
     }
 
-    private func learn(_ line: ClientLine) async {
-        guard let storage else { return }
+    private func heard(_ event: BusEvent) {
+        guard event.topic == Topic.notifyPosted else { return admitting.ask() }
+        lastNotice = event.seq
+        onNotice?(event)
+    }
+
+    /// This Mac has a new id. The old queue stops first, then what is typed goes to the disk, and only then the new id counts.
+    /// After a failure the old text stays in its place and Retry does the same steps again.
+    private func switchLocal() async -> Bool {
+        guard remote == nil, let (channel, signedIn) = joined, let outbox = shelf.outbox, let storage = shelf.storage else { return true }
+        let id = signedIn.computer.id
+        guard computer != id else {
+            if line == nil { open(channel, signedIn) }
+            return true
+        }
         do {
-            routes = try await ClientRoutes.ask(line, storage: storage)
+            let history = try await storage.localHistory()
+            for old in Set([computer, history.active].compactMap(\.self)) where old != id { outbox.freeze(old) }
+            endScreens()
+            _ = try await outbox.switchLocal(from: history, to: id, pending: false)
         } catch {
-            return clientLog.error("cannot read the pages of the plugins: \(error)")
+            clientLog.error("cannot keep the new id of this Mac: \(error)")
+            switchFailure = "Couldn't save your unsent text before the connection changed. Your text is safe. Free some disk space and try again."
+            return false
+        }
+        computer = id
+        routes = ClientRoutes()
+        let kept = shelf.recovered.count
+        await shelf.recover()
+        // The line can be another one by now.
+        if let (channel, signedIn) = joined, signedIn.computer.id == id { open(channel, signedIn) }
+        if shelf.recovered.count > kept {
+            AppAlert.inform("This Mac has a new connection", detail: "Your unsent text is kept. You can read and copy it: open the command palette and choose “Queued”.")
+        }
+        return true
+    }
+
+    /// The queue sends only after the computer proved itself and named its workspaces.
+    private func admit() async -> Bool {
+        guard let line, let computer, let outbox = shelf.outbox else { return true }
+        do {
+            let list = try await outbox.connect(computer, client: line, trust: trust)
+            guard self.line === line, remote != nil else { return true }
+            keepCatalog(["workspace.list": list])
+            onList?()
+            return true
+        } catch {
+            guard self.line === line else { return true }
+            clientLog.error("the queue of a computer waits: \(error)")
+            return false
+        }
+    }
+
+    private func learn() async -> Bool {
+        guard let line, let storage = shelf.storage, let channel = joined?.channel else { return true }
+        do {
+            if remote == nil {
+                routes = try await ClientRoutes.ask(line, storage: storage)
+            } else {
+                let screens = try await routesCatalog.refreshed(over: channel)
+                let commands = try await commandsCatalog.refreshed(over: channel), sections = try await sectionsCatalog.refreshed(over: channel)
+                guard self.line === line else { return true }
+                (routesCatalog, commandsCatalog, sectionsCatalog) = (screens, commands, sections)
+                let next = ClientRoutes(screens.items)
+                if next != routes { try await ClientRoutes.save(screens.items, for: line.signedIn.computer.id, in: storage) }
+                routes = next
+                keepCatalog(["command.list": .array(commands.items), "ui.sections": .array(sections.items)])
+            }
+        } catch {
+            clientLog.error("cannot read the pages of the plugins: \(error)")
+            return self.line !== line
         }
         for space in spaces.values { space.learn(routes) }
+        return true
     }
 }
 
@@ -242,6 +488,8 @@ enum ScreenSlot {
 @Observable
 final class WorkspaceScreens {
     let ref: WorkspaceRef
+    /// The name of the workspace in the windows of this Mac.
+    let key: String
     let place: ClubmateClient.Place
     private(set) var docOpens = 0
     private(set) var reviewOwner: String?
@@ -262,7 +510,6 @@ final class WorkspaceScreens {
     @ObservationIgnored private(set) var seats: [String: ScreenSeat] = [:]
     @ObservationIgnored var showInbox: () -> Void = {}
     @ObservationIgnored var showFolders: () -> Void = {}
-    @ObservationIgnored var pairDevice: (() -> Void)?
     @ObservationIgnored private var prefetch: Prefetch!
     @ObservationIgnored private var pages: Set<WorkspacePage> = []
     @ObservationIgnored private var plugins: Set<String> = []
@@ -278,8 +525,9 @@ final class WorkspaceScreens {
     @ObservationIgnored var searched: String?
     @ObservationIgnored let status: () -> LinkStatus
 
-    init(ref: WorkspaceRef, storage: Storage, queue: Outbox, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
+    init(ref: WorkspaceRef, key: String, storage: any ClientStorage, queue: Outbox, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
         self.ref = ref
+        self.key = key
         self.banner = banner
         self.store = store
         self.status = status
@@ -543,7 +791,7 @@ final class WorkspaceScreens {
     private func enter(_ ref: ScreenRef, _ section: SectionRoute, from slot: String? = nil) {
         let row = ref.params[section.param] ?? ref.params.sorted { $0.key < $1.key }.first?.value
         last[section.settings] = row
-        guard let navigator, navigator.workspace == self.ref.workspace, navigator.page == .workspace else { return }
+        guard let navigator, navigator.workspace == key, navigator.page == .workspace else { return }
         if navigator.level == .object(.gates), slot == SectionRoute.settings(.gates)?.main, section.settings == .graphs {
             return navigator.openGateGraph(row: row)
         }
@@ -557,7 +805,7 @@ final class WorkspaceScreens {
         guard let section = place.current?.stacks.first(where: { $0.value.last?.ref == ref })?.key else { return }
         if let route = SectionRoute.of(section) { return leave(ref, in: route) }
         edit { $0.pop(in: section) }
-        if let page = SectionRoute.settings(section)?.settings, steps(section).count == 1, navigator?.workspace == self.ref.workspace, navigator?.level == .object(page) { navigator?.enter(.list(page)) }
+        if let page = SectionRoute.settings(section)?.settings, steps(section).count == 1, navigator?.workspace == key, navigator?.level == .object(page) { navigator?.enter(.list(page)) }
     }
 
     func dismissForm(_ ref: ScreenRef) {
@@ -676,8 +924,6 @@ final class WorkspaceScreens {
                 return
             }
             if let reply = answer.current { store()?.follow(reply) }
-        case .native(let call) where model.ref.route == SettingsPage.slot(plugin: ThisMacIdentity.plugin) && call.kind == SDUIClientAction.pairDevice:
-            pairDevice?()
         case .native, .scrollTo, .inlineRefused: break
         }
     }
@@ -687,6 +933,8 @@ final class WorkspaceScreens {
 @Observable
 final class ScreenSeat {
     private static let typed = [ScreenRoute.processes: [ScreenRoute.filter], "backlog.list": ["search", "tag"], "wiki.list": ["search"], "wiki.page": ["find"]]
+
+    private static let cards: Set = ["factory.card", "factory.gate", "factory.needs", "factory.doc"]
 
     let slot: String
     // A cached page stays visible until its replacement is ready. Keep its
@@ -748,6 +996,12 @@ final class ScreenSeat {
     static func bare(_ ref: ScreenRef) -> ScreenRef {
         guard let typed = typed[ref.route] else { return ref }
         return ScreenRef(workspace: ref.workspace, route: ref.route, params: ref.params.filter { !typed.contains($0.key) })
+    }
+
+    /// The page that a view keeps. Factory puts the row under the cursor and the open forms in `form`: a new one is the same page, so it keeps the keys.
+    static func page(_ ref: ScreenRef) -> ScreenRef {
+        guard cards.contains(ref.route) else { return bare(ref) }
+        return ScreenRef(workspace: ref.workspace, route: ref.route, params: ref.params.filter { $0.key != "form" })
     }
 
     var isGone: Bool { model?.status == .gone }

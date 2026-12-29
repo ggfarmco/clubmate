@@ -8,16 +8,22 @@
   "contributes": {
     "screens": [
       {"id": "remote.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
-       "actions": {"allow": {"right": "owner", "repeat": "safe"}, "revoke": {"right": "owner", "repeat": "safe"}, "push": {"right": "owner", "repeat": "safe"}, "tunnel": {"right": "owner", "repeat": "safe"}, "rotate": {"right": "owner", "repeat": "keyed"}}}
+       "actions": {"verify": {"right":"owner","needs":["local"]}, "recover": {"right":"owner","needs":["local"]}, "reset": {"right":"owner","needs":["local"]}, "invite": {"right":"owner","needs":["local"]}, "cancelInvite": {"right":"owner","needs":["local"]}, "replace": {"right":"owner","needs":["local"]}, "allow": {"right": "owner", "repeat": "safe"}, "revoke": {"right": "owner", "repeat": "safe"}, "push": {"right": "owner", "repeat": "safe"}, "tunnel": {"right": "owner", "repeat": "safe"}, "rotate": {"right": "owner", "repeat": "keyed"}}}
     ],
     "commands": [
+      {"id":"remote.cancel-invite","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Cancel the invitation","description":"End the open invitation link and the listener that waits for a paired phone (remote.recover). Works while this computer is not verified. Returns null."},
+      {"id":"remote.replace","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Replace a paired device","description":"Make a one-time link for a phone that is paired already: {link, code, expiresAt, relay}. The new pairing ends the old one, with its token and lines. Same limits as remote.invite."},
+      {"id":"remote.invite","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Invite an owner device","description":"Turn remote access on and make a private link that pairs one new device: {link, code, expiresAt, relay}. It lives 5 minutes, works once and ends the link before it. relay is true when the link works through the relay too. Refused while this computer is not verified, or when no phone could reach it."},
+      {"id":"remote.reset","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Set up as a new computer","description":"Set this computer up as a new one, when its proof does not match (a copy of the state folder). Phones pair again; the original computer keeps its own pairings. Refused on a verified computer. Returns the status."},
+      {"id":"remote.recover","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Recover access on this computer","description":"Make a QR code for a phone that was paired before: {link, expiresAt?}. While this computer needs a confirmation (access.state phone), it opens a listener for 5 minutes on one Tailscale address that takes only that confirmation; without Tailscale it fails and can be tried again. On a verified computer the link carries its public key. It never turns remote access on."},
+      {"id":"remote.verify","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Verify this computer","description":"Check now that this is the computer the pairings were made for, and open remote access as it was set when it is. Returns the status, or the reason of the refusal."},
       {
         "id": "remote.status",
         "right": "owner", "needs": ["local"],
         "title": "Companion status",
         "hidden": true,
         "scope": "app",
-        "description": "Whether companion access is on, the port, the addresses it listens on, the hosts a pairing link carries, why it is not listening, this Mac's identity, the title-bar colour setting, the other Macs paired phones reported and whether the title bar shows this Mac's dot and whether a push relay is set, the host problem reports go to, and the Clubmate relay (mode auto|manual|off, its URL, state none|signing-up|ready|error and a one-line detail the UI shows as is), the relay path's state (on, the URL it uses, whether its stream to the relay is up, why not, open phone channels, state off|connecting|connected|error and a one-line detail) the Tailscale path as the UI shows it (state ok|off|error, severity ok|note|warn|error: Tailscale off while the relay path is connected is a note, and a one-line detail the UI shows as is) and whether a phone can be paired now (a Tailscale address exists, or the relay path is connected; pairHint says why not while access is on), and the companion state the Mac UI shows (state unpaired|offer|dismissed|paired: paired while any device is paired, else the stored state; via tailscale|relay|empty: the route a pairing link uses now; host: the Tailscale host when via is tailscale): {enabled, port, listening, hosts, error, computer: {id, name, colour}, titleBarColour, otherMacs: [{name, colour, devices}], titleDot, push, reportRelay, relay: {mode, url, state, detail}, tunnel: {on, url, connected, error, channels, state, detail}, tailnet: {state, severity, detail}, pairReady, pairHint, companion: {state, via, host}}."
+        "description": "Whether companion access is on, the port, the addresses it listens on, the hosts a pairing link carries, why it is not listening, this Mac's identity, the title-bar colour setting, the other Macs paired phones reported and whether the title bar shows this Mac's dot and whether a push relay is set, the host problem reports go to, and the Clubmate relay (mode auto|manual|off, its URL, state none|signing-up|ready|error and a one-line detail the UI shows as is), the relay path's state (on, the URL it uses, whether its stream to the relay is up, why not, open phone channels, state off|connecting|connected|error and a one-line detail) the Tailscale path as the UI shows it (state ok|off|error, severity ok|note|warn|error: Tailscale off while the relay path is connected is a note, and a one-line detail the UI shows as is) and whether a phone can be paired now (a Tailscale address exists, or the relay path is connected; pairHint says why not while access is on), and the companion state the Mac UI shows (state unpaired|offer|dismissed|paired: paired while any device is paired, else the stored state; via tailscale|relay|empty: the route a pairing link uses now; host: the Tailscale host when via is tailscale): {enabled, port, listening, hosts, error, computer: {id, name, colour}, titleBarColour, otherMacs: [{name, colour, devices}], titleDot, push, reportRelay, relay: {mode, url, state, detail}, tunnel: {on, url, connected, error, channels, state, detail}, tailnet: {state, severity, detail}, pairReady, pairHint, companion: {state, via, host}}. access {state ready|phone|waiting|retry|denied, detail, link?, expiresAt?} says whether the core accepted this computer; while it is not ready the other lists are empty. https is the address of a proxy that a link carries, when one is set."
       },
       {
         "id": "remote.enable",
@@ -97,7 +103,7 @@
         "title": "Pair device",
         "hidden": true,
         "scope": "app",
-        "description": "Turn companion access on and issue a one-time pairing code (5 minutes, replaces the previous one): {link, code, expiresAt, relay}. While the relay path is on (remote.set-tunnel) the link is version 2 and relay is true: it also carries the relay URL, this Mac's relay key and key id, and a pairing ticket (registered at the relay; good for one pair request until the code expires, is used or is cancelled), and it needs no Tailscale address. Otherwise it is version 1 and relay is false."
+        "description": "Turn remote access on and make a private link that pairs one new device: the same as remote.invite."
       },
       {
         "id": "remote.offer",
@@ -121,7 +127,7 @@
         "title": "Cancel pairing",
         "hidden": true,
         "scope": "app",
-        "description": "Drop the active pairing code and its relay pairing ticket."
+        "description": "End the open pairing link and its relay ticket."
       },
       {
         "id": "remote.devices",
@@ -139,7 +145,7 @@
         "scope": "app",
         "destructive": true,
         "confirm": "Revoke this device's access to Clubmate?",
-        "description": "Forget a paired device: its token and its relay ticket stop working, and its open streams close on both paths.",
+        "description": "Forget a paired device: its token and its relay ticket stop working, and its open lines close at once on every path. When the core does not answer, it returns an error, the device stays closed here and the plugin asks the core again by itself.",
         "args": {
           "properties": {
             "device": {"type": "string", "description": "Device id."}

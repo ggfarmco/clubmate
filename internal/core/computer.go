@@ -1,10 +1,9 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/json"
-	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -14,40 +13,55 @@ import (
 )
 
 const (
-	computerNamespace = "core"
-	computerOldHome   = "remote"
-	computerKey       = "computer"
+	computerNamespace  = "core"
+	pendingComputerKey = "computer.pending"
+	computerKey        = "computer"
+	bindingKey         = "computer.binding"
+	intentKey          = "computer.intent"
+	retiredKey         = "computer.retired"
 )
 
 type Computer struct {
 	store *kv.Store
 	mu    sync.Mutex
 	now   contract.Computer
+	key   string
+	check string
+	ready bool
 }
 
 func OpenComputer(ctx context.Context, store *kv.Store) (*Computer, error) {
-	c := &Computer{store: store}
-	for _, namespace := range []string{computerNamespace, computerOldHome} {
-		raw, found, err := store.Get(ctx, namespace, computerKey)
-		if err != nil {
-			return nil, fmt.Errorf("read the computer id: %w", err)
-		}
-		if !found {
-			continue
-		}
-		if err := json.Unmarshal(raw, &c.now); err != nil {
-			return nil, fmt.Errorf("read the computer id: %w", err)
-		}
-		if c.now.ID == "" {
-			continue
-		}
-		if namespace == computerNamespace {
-			return c, nil
-		}
-		return c, c.save(ctx, c.now)
-	}
+	c := &Computer{store: store, key: pendingComputerKey}
 	name, _ := os.Hostname()
-	return c, c.save(ctx, contract.Computer{ID: rand.Text(), Name: strings.TrimSuffix(name, ".local")})
+	err := store.Update(ctx, func(tx *kv.Tx) error {
+		s, err := preflight(tx)
+		if err != nil {
+			return err
+		}
+		return pending(tx, s, cmp.Or(s.name, strings.TrimSuffix(name, ".local")), &c.now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func pending(tx *kv.Tx, s MigrationSnapshot, name string, out *contract.Computer) error {
+	ok, err := tx.Read(computerNamespace, pendingComputerKey, out)
+	if !ok && err != nil {
+		return err
+	}
+	if ok && (err != nil || out.ID == "") {
+		if err := tx.Put(computerNamespace, intentKey, machineIntent{Mode: contract.AdmissionDenied}); err != nil {
+			return err
+		}
+		ok = false
+	}
+	if ok && out.ID != "" && out.ID != s.CoreID && out.ID != s.RemoteID && out.ID != s.intent.Computer {
+		return nil
+	}
+	*out = contract.Computer{ID: rand.Text(), Name: name}
+	return tx.Put(computerNamespace, pendingComputerKey, out)
 }
 
 func (c *Computer) Get() contract.Computer {
@@ -60,24 +74,26 @@ func (c *Computer) Get() contract.Computer {
 }
 
 func (c *Computer) Rename(ctx context.Context, name string) (contract.Computer, error) {
-	next := c.Get()
-	if name == "" || name == next.Name {
-		return next, nil
-	}
-	next.Name = name
-	return next, c.save(ctx, next)
-}
-
-func (c *Computer) save(ctx context.Context, next contract.Computer) error {
-	raw, err := json.Marshal(next)
-	if err != nil {
-		return err
-	}
-	if err := c.store.Set(ctx, computerNamespace, computerKey, raw); err != nil {
-		return fmt.Errorf("store the computer id: %w", err)
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.now = next
-	return nil
+	if name == "" || name == c.now.Name {
+		return c.now, nil
+	}
+	next := c.now
+	next.Name = name
+	err := c.store.Update(ctx, func(tx *kv.Tx) error {
+		var old contract.Computer
+		ok, err := tx.Read(computerNamespace, c.key, &old)
+		if err != nil {
+			return err
+		}
+		if !ok || old.ID != next.ID {
+			return ErrAdmissionPending
+		}
+		return tx.Put(computerNamespace, c.key, next)
+	})
+	if err == nil {
+		c.now = next
+	}
+	return c.now, err
 }

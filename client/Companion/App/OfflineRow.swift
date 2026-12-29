@@ -6,6 +6,7 @@ struct OfflineRow: View {
     let connection: ComputerConnection
     @Environment(AppNavigation.self) private var navigation
     @Environment(ClientHost.self) private var host
+    @Environment(CompanionModel.self) private var model
 
     var body: some View {
         let status = connection.link
@@ -17,6 +18,9 @@ struct OfflineRow: View {
                             navigation.showingAddComputer = true
                         } label: {
                             line(lost + " — pair again", icon: "lock.slash", ink: .dangerInk) {
+                                if model.proof(of: connection.computer.id) != nil {
+                                    Text(ConnectionWords.updated(connection.computer.name)).foregroundStyle(Color.captionInk)
+                                }
                                 Text("Pair again").foregroundStyle(.tint)
                             }
                         }
@@ -25,12 +29,18 @@ struct OfflineRow: View {
                             connection.reconnectNow()
                             host.retry(connection.computer.id)
                         } label: {
-                            line(status.state == .connecting ? "Connecting…" : "Offline", icon: "wifi.slash", ink: .captionInk) {
-                                if let detail = status.offlineDetail {
-                                    Text(detail).foregroundStyle(Color.captionInk)
+                            HStack(spacing: 8) {
+                                line(Self.title(status), icon: "wifi.slash", ink: .captionInk) {
+                                    if case .offline(let reason) = status.state {
+                                        if let reason { Text(reason).foregroundStyle(Color.captionInk) }
+                                        if model.proof(of: connection.computer.id) != nil {
+                                            Text(ConnectionWords.updated(connection.computer.name)).foregroundStyle(Color.captionInk)
+                                        }
+                                    }
                                 }
+                                .foregroundStyle(status.state == .connecting ? Color.captionInk : Color.primary)
+                                if status.state != .connecting { Text("Retry").foregroundStyle(.tint) }
                             }
-                            .foregroundStyle(status.state == .connecting ? Color.captionInk : Color.primary)
                         }
                         .disabled(status.state == .connecting)
                     }
@@ -50,6 +60,11 @@ struct OfflineRow: View {
                 .columnRow()
             }
         }
+    }
+
+    private static func title(_ status: LinkStatus) -> String {
+        if status.state == .connecting { return "Connecting to \(status.computer)…" }
+        return "No connection to \(status.computer)" + (status.lastSeen.map { " since " + LinkStatus.clock($0) } ?? "")
     }
 
     private static func lost(_ state: LinkStatus.State) -> String? {

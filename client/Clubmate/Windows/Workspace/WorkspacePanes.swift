@@ -27,7 +27,7 @@ struct SlotPane: View {
     }
 
     @ViewBuilder private var pane: some View {
-        let screens = app.client.screens(store.workspaceID)
+        let screens = app.hosts.screens(store.workspaceID)
         Group {
             if slot == RoutedSlots.status {
                 if let screens, let view = store.slot(slot) { status(view, screens) }

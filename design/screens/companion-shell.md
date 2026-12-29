@@ -48,8 +48,8 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Scan code" (opens AddComputerView) | welcome |
 | "Try demo", when the build has it | welcome |
 | "No Clubmate on your Mac yet?" and a link to the project | welcome |
-| Confirmation before a pairing (PairingConfirmView); "Pairing with ‹Mac›…" while it runs | sheet, overlay |
-| **Pairing failed**: "Couldn't Pair", "OK" | alert |
+| What the invitation gives, "Connect", "Connecting…" (AddComputerView) | sheet "Open invitation" |
+| **Pairing failed**: what is wrong and what to do; "Try again" when the same invitation still works | the same sheet |
 | Open Agents or Factory in the demo | A sample session and a product board open without a network connection. |
 | **Demo**: "Demo · sample data, no Mac connected", "Exit Demo" | bar at the top |
 | **Paired, nothing loaded yet**: "Connecting", "Waiting for your Mac's workspaces." | whole screen |
@@ -59,14 +59,14 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron when space permits | top left; on iPad also over the page when the list is hidden |
+| Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron when space permits; on iPad with two or more computers the name of the computer under it | top left; on iPad also over the page when the list is hidden |
 | Large tab title that moves into the top bar on scroll | iPhone. At accessibility text sizes in a compact tab root, the workspace menu keeps the status dot and fits the workspace name to the window. It omits the chevron and shortens the name if needed to leave room for the title. Tap for the full workspace name. |
 | Inbox tray, amber dot when something waits (⇧⌘I) | top right |
 | Voice button, when voice can work | top right |
 | +: "New Session", "New Task" or "New Card" (⌘N); Wiki and More have none | top right |
 | When the Mac can do it, + in Agents and in Backlog opens the Capture sheet, with the matching row picked; else the form of the tab | top right |
 | Usage line of the agent account; a tap opens the usage sheet | above the list |
-| Offline line (OfflineRow): tap reconnects, "Check connection" opens ConnectionView, "Pair again" opens AddComputerView | first row of the list |
+| Offline line (OfflineRow): "Retry" reconnects, "Check connection" opens ConnectionView, "Pair again" opens AddComputerView | first row of the list |
 
 ## Workspace menu (tap on the capsule)
 

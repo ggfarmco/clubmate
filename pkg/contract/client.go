@@ -20,7 +20,8 @@ const (
 	MethodComputer   = "core.computer"
 	NotifyNav        = "nav"
 
-	CapNav = "nav"
+	CapNav       = "nav"
+	CapUIConfirm = "ui.confirm"
 
 	TargetLocal = "local"
 
@@ -91,11 +92,12 @@ type PluginState struct {
 }
 
 type SignInResult struct {
-	Computer Computer      `json:"computer"`
-	Core     CoreVersion   `json:"core"`
-	Subject  Subject       `json:"subject"`
-	Plugins  []PluginState `json:"plugins"`
-	Caps     []string      `json:"caps"`
+	Admission *LineAdmission `json:"admission,omitempty"`
+	Computer  Computer       `json:"computer"`
+	Core      CoreVersion    `json:"core"`
+	Subject   Subject        `json:"subject"`
+	Plugins   []PluginState  `json:"plugins"`
+	Caps      []string       `json:"caps"`
 }
 
 type PluginChanged struct {
@@ -111,7 +113,8 @@ type ComputerParams struct {
 }
 
 type GrantParams struct {
-	Device string `json:"device"`
+	Admission *LineAdmission `json:"admission,omitempty"`
+	Device    string         `json:"device"`
 	// Line is the name that the plugin gives to the line: client.state comes back to it with this name.
 	Line   string `json:"line,omitempty"`
 	Person string `json:"person,omitempty"`
@@ -126,18 +129,41 @@ type ClientStateParams struct {
 }
 
 type ClientState struct {
-	Device string `json:"device"`
-	Line   string `json:"line"`
-	Front  bool   `json:"front"`
+	Admission *LineAdmission `json:"admission,omitempty"`
+	Device    string         `json:"device"`
+	Line      string         `json:"line"`
+	Front     bool           `json:"front"`
 }
 
 type DeviceParams struct {
-	Device string `json:"device"`
+	Admission *LineAdmission `json:"admission,omitempty"`
+	Device    string         `json:"device"`
 }
 
 type DeviceKey struct {
-	Device    string `json:"device"`
-	PublicKey []byte `json:"publicKey"`
+	Admission *LineAdmission `json:"admission,omitempty"`
+	Device    string         `json:"device"`
+	PublicKey []byte         `json:"publicKey"`
+}
+
+const (
+	PinCheck       = "check"
+	PinLegacyProof = "legacyProof"
+)
+
+// DevicePinParams carries hashes of the values presented on this line.
+// Mode describes the attempt. Only the stored binding can authorize a pin.
+type DevicePinParams struct {
+	DeviceKey
+	Computer   string `json:"computer"`
+	Mode       string `json:"mode"`
+	TokenHash  string `json:"tokenHash"`
+	TicketHash string `json:"ticketHash,omitempty"`
+}
+
+type DevicePinResult struct {
+	PublicKey     []byte `json:"publicKey,omitempty"`
+	ProofRequired bool   `json:"proofRequired,omitempty"`
 }
 
 type WhereParams struct {

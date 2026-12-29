@@ -41,14 +41,16 @@ struct ThisMacIdentity: Equatable {
         let cannot = "so the name and colour can't change now."
         if loaded {
             guard let remote else { return "The Remote plugin is not installed, \(cannot)" }
-            if !remote.isEnabled { return "Remote is off, \(cannot) Turn it on in iPhone and iPad." }
-            if remote.state == "failed" || remote.state == "backoff" { return "Remote has crashed, \(cannot) Restart it in iPhone and iPad." }
+            if !remote.isEnabled { return "Remote is off, \(cannot) Turn it on in Connections." }
+            if remote.state == "failed" || remote.state == "backoff" { return "Remote has crashed, \(cannot) Restart it in Connections." }
             if !remote.healthy { return "Remote is starting, \(cannot)" }
         }
         switch model.phase {
         case .loading: return model.status == nil ? "Asking Remote for this Mac's name…" : nil
         case .unavailable(let detail): return "Remote doesn't answer (\(detail)), \(cannot)"
-        case .ready: return model.status?.computer == nil ? "Remote sent no name for this Mac, \(cannot)" : nil
+        case .ready:
+            if model.access != .ready { return "This Mac is not confirmed, \(cannot) Confirm it or set it up as new in Connections." }
+            return model.status?.computer == nil ? "Remote sent no name for this Mac, \(cannot)" : nil
         }
     }
 

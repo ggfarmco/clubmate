@@ -170,7 +170,8 @@ private struct ConnectionPanel: View {
     private static let run = "connection.run"
     private static let more = "connection.more"
 
-    private var connection: Connection { app.client.connection }
+    /// The computer of the workspace that the window shows.
+    private var connection: Connection { (app.windows.window(windowID)?.active.flatMap(app.hosts.host) ?? app.client).connection }
 
     var body: some View {
         LinkPanelFrame(title: "Connection", actions: [Self.run, Self.more], cursor: $cursor, run: { $0 == Self.run ? start() : openMenu() }) {

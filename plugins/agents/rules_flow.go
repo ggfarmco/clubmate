@@ -97,8 +97,8 @@ func planFlow(ev flowEvent, f flowAsked) (flowPlan, error) {
 	case flowAskDoc:
 		return planWhy(ev, f)
 	case flowBrowser:
-		if ev.id.Client == flowPhone {
-			return flowPlan{}, errFlowMac
+		if err := ev.away(); err != nil {
+			return flowPlan{}, err
 		}
 	case flowPermission, flowQuestion, flowConnect, flowLand:
 	default:
@@ -169,8 +169,8 @@ func planForm(ev flowEvent, s flowSession) (flowPlan, error) {
 		switch {
 		case ev.option() == acp.ElicitationDecline:
 			return flowPlan{Out: flowOutcome{Done: "You declined: " + to}, Respond: &acp.ElicitationResponse{Action: acp.ElicitationDecline}}, nil
-		case ev.id.Client == flowPhone:
-			return flowPlan{}, errFlowMac
+		case ev.away() != nil:
+			return flowPlan{}, ev.away()
 		case !s.Pending:
 			return flowPlan{}, errNotAnElicitation
 		}

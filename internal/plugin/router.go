@@ -304,11 +304,18 @@ func callConn(ctx context.Context, conn *jsonrpc2.Conn, pluginID, method string,
 
 func callLate(ctx, late context.Context, conn *jsonrpc2.Conn, pluginID, method string, params json.RawMessage, done func(replied bool)) (json.RawMessage, error) {
 	type reply struct {
-		out json.RawMessage
-		err error
+		out     json.RawMessage
+		err     error
+		refused error
 	}
 	replies := make(chan reply, 1)
 	go func() {
+		// Do not classify a refusal before dispatch as an unknown outcome.
+		if err := rpc.CheckDispatch(ctx); err != nil {
+			done(false)
+			replies <- reply{refused: err}
+			return
+		}
 		var out json.RawMessage
 		err := conn.Call(late, method, params, &out)
 		var rpcErr *jsonrpc2.Error
@@ -317,6 +324,9 @@ func callLate(ctx, late context.Context, conn *jsonrpc2.Conn, pluginID, method s
 	}()
 	select {
 	case r := <-replies:
+		if r.refused != nil {
+			return nil, r.refused
+		}
 		if r.err != nil {
 			return nil, callError(pluginID, method, r.err)
 		}

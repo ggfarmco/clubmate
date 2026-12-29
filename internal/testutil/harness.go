@@ -137,8 +137,21 @@ func (h *PluginHarness) PluginCall(t *testing.T, pluginID, method string, params
 
 func (h *PluginHarness) PluginCallResult(t *testing.T, pluginID, method string, params, result any) error {
 	t.Helper()
+	return h.pluginCall(t, t.Context(), pluginID, method, params, result)
+}
+
+type AdmittedRemote struct{}
+
+func (AdmittedRemote) Current() bool  { return true }
+func (AdmittedRemote) Admitted() bool { return true }
+func (h *PluginHarness) AdmittedRemoteCall(t *testing.T, method string, params, result any) error {
+	t.Helper()
+	return h.pluginCall(t, rpc.WithRemoteInstance(t.Context(), AdmittedRemote{}), "remote", method, params, result)
+}
+func (h *PluginHarness) pluginCall(t *testing.T, ctx context.Context, pluginID, method string, params, result any) error {
+	t.Helper()
 	serverSide, clientSide := net.Pipe()
-	server := h.Srv.ServeConn(context.Background(), jsonrpc2.NewPlainObjectStream(serverSide), rpc.Caller{PluginID: pluginID})
+	server := h.Srv.ServeConn(ctx, jsonrpc2.NewPlainObjectStream(serverSide), rpc.Caller{PluginID: pluginID})
 	defer server.Close()
 	client := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(clientSide), noopHandler{})
 	defer client.Close()

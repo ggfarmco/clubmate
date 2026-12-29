@@ -101,8 +101,8 @@ public struct NotificationInbox: Sendable, Equatable, Codable {
         }
     }
 
-    public mutating func keep(_ workspaces: Set<String>) {
-        entries.removeAll { !workspaces.contains($0.note.workspace) }
+    mutating func keep(where stays: (String) -> Bool) {
+        entries.removeAll { !stays($0.note.workspace) }
     }
 
     @discardableResult

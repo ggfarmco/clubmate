@@ -164,7 +164,7 @@ struct PlusButton: View {
 
     var body: some View {
         if let words {
-            Button { session?.new(target, commands: app.commands) } label: {
+            Button { session?.new(target, commands: app.commands(in: session?.workspaceID)) } label: {
                 Image(systemName: "plus")
                     .font(theme.ui)
                     .foregroundStyle(hovering ? theme.foreground : theme.text2)

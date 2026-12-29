@@ -128,7 +128,7 @@ struct WorkspaceLayout: View {
 
     private var agentsFocus: AgentsFocus? {
         guard section == AgentsSection.id, let panes, let router else { return nil }
-        return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands)
+        return AgentsFocus(store: store, panes: panes, router: router, side: app.settings.sidebarSide, commands: app.commands(in: store.workspaceID))
     }
 
     private func lightsAlign(inDrawer: Bool, corner: Bool, gap: CGFloat) -> LightsAlign {
@@ -150,7 +150,7 @@ struct WorkspaceLayout: View {
     }
 
     private var voice: VoiceController? {
-        guard app.voiceSettings.isOn else { return nil }
+        guard app.voiceSettings.isOn, store.isLocal else { return nil }
         return app.sessions.existing(store.workspaceID)?.voice
     }
 }
@@ -189,11 +189,11 @@ private struct BottomBand: View {
             needsCount: needsShown ? needYou : 0,
             newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
             slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false,
-            queued: app.client.queue(store.workspaceID), online: app.client.online
+            queued: app.hosts.queue(store.workspaceID), online: host?.online ?? false, problem: problem
         ) { [app, windowID] kind in
             app.showLinkPanel(kind, in: windowID)
-        } retry: { [app] in
-            app.retry()
+        } retry: { [app, store] in
+            app.retry(store.workspaceID)
         } showFolders: { [app, store] in
             app.showSettings(foldersOf: store.workspaceID)
         } seenFolders: { [app, store] in
@@ -231,8 +231,19 @@ private struct BottomBand: View {
         StatusLine.needsShown(sidebar: store.sidebarSlot.flatMap(store.slot)?.tree, count: needYou, passed: store.needsPassed)
     }
 
+    private var host: ClientHost? { app.hosts.host(store.workspaceID) }
+
+    /// What the bar says about the line: the loss of another computer is not a trouble of the core of this Mac.
+    private var problem: String? {
+        guard let host else { return nil }
+        if host.remote != nil { return host.connection.status.line }
+        return host.switchFailure == nil ? nil : "text not saved"
+    }
+
     private var connection: ConnectionStatus {
-        switch app.phase {
+        if let host, host.remote != nil { return !host.online ? .reconnecting(attempt: 0) : store.connected ? .connected : .connecting }
+        if let failure = app.client.switchFailure { return .failed(failure) }
+        return switch app.phase {
         case .ready where !app.client.online: .reconnecting(attempt: 0)
         case .ready: store.connected ? .connected : .connecting
         case .connecting: .connecting
@@ -284,12 +295,13 @@ private struct DockBand: View {
         let others = open.filter { $0 != store.workspaceID }
         let remote = app.remoteDevices.status
         return DockWorkspace(
-            name: app.workspace(store.workspaceID)?.name ?? "",
+            name: app.placeName(store.workspaceID) ?? "",
+            remote: !WorkspaceKey(store.workspaceID).isLocal,
             unread: others.reduce(0) { $0 + app.notifications.count($1) },
-            dot: remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
+            dot: WorkspaceKey(store.workspaceID).isLocal && remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil,
             open: open.filter { app.workspace($0)?.home != true }.map { id in
                 let tally = app.notifications.agents[id]
-                return DockWorkspace.Open(id: id, name: app.workspace(id)?.name ?? id, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
+                return DockWorkspace.Open(id: id, name: app.placeName(id) ?? id, needYou: tally?.needYou ?? 0, running: tally?.active ?? 0, current: id == store.workspaceID)
             }
         )
     }

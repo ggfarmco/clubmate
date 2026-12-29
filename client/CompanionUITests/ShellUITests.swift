@@ -3,7 +3,7 @@ import XCTest
 @MainActor
 final class ShellUITests: XCTestCase {
     private static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
-    private static let link = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
+    private static let link = "mac-mock"
     func testDemoFromWelcome() {
         let app = XCUIApplication()
         app.launchArguments = ["-fresh", "YES", "-fixtures", Self.fixtures]

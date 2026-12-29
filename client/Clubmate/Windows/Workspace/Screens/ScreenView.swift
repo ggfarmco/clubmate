@@ -52,7 +52,7 @@ struct ScreenView: View {
             .onChange(of: ColumnRoom(front: store.front, fits: fits(width)), initial: true) { [store] old, room in
                 store.fitColumn(room.fits, resized: old.front == room.front && old.fits != room.fits)
             }
-            .onChange(of: ColumnSeat(slot: store.columnSlot, ref: app.client.screens(store.workspaceID)?.column)) { [app, store] in app.client.screens(store.workspaceID)?.sync() }
+            .onChange(of: ColumnSeat(slot: store.columnSlot, ref: app.hosts.screens(store.workspaceID)?.column)) { [app, store] in app.hosts.screens(store.workspaceID)?.sync() }
             .onChange(of: columnHold) { _, hold in keepKeys(hold) }
             .onChange(of: store.asideShown) { [store] _, shown in
                 if !shown, store.askDocShown, store.screens.place == .column { store.focus(.main) }
@@ -170,7 +170,7 @@ private struct MainPane: View {
     @Environment(\.paneGap) private var gap
     @Environment(\.theme) private var theme
 
-    private var routed: WorkspaceScreens? { app.client.screens(store.workspaceID) }
+    private var routed: WorkspaceScreens? { app.hosts.screens(store.workspaceID) }
 
     private var asideColumn: CGFloat? {
         guard !store.chatShown, let side = FactorySection.asideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
@@ -192,6 +192,18 @@ private struct MainPane: View {
                     .environment(\.pageBar, bar.of(.top))
                     .screenFields(routed, store.mainFocus)
                     .frame(height: theme.pageHeader)
+            } else if let bar, !pinned, let routed, let (page, under) = routed.laid(over: store.front) {
+                PageHeader(bar: bar, title: page.title ?? "") {
+                    HStack(spacing: theme.spacing.m) {
+                        HeaderBackChip(label: under, id: "page.back", key: Self.backKeys[0].label) { back(from: page.ref, routed) }
+                        PageTitle(text: page.title ?? "")
+                    }
+                }
+                .keyMonitor(active: keyed) { event in
+                    guard Self.backKeys.contains(where: { $0.fires(on: event) }) else { return false }
+                    back(from: page.ref, routed)
+                    return true
+                }
             } else if let bar, !pinned {
                 PageHeader(bar: bar, title: title(activity)) { PageTitle(text: title(activity)) }
             }
@@ -200,12 +212,19 @@ private struct MainPane: View {
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
         }
         .modifier(PaneEdge(keyed: keyed))
-        .background { SectionSheet(screens: app.client.screens(store.workspaceID), slot: ScreenSlot.sheet) }
+        .background { SectionSheet(screens: app.hosts.screens(store.workspaceID), slot: ScreenSlot.sheet) }
         .environment(\.chatColumnShown, store.chatShown)
         .environment(\.chatKeys, ChatKeys(store: store))
         .environment(\.asideColumn, asideColumn)
         .onChange(of: store.mainFocus) { old, slot in GraphViews.shared.moved(from: old, to: slot, in: store.workspaceID) }
         .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
+    }
+
+    private static let backKeys = ["cmd+[", "esc"].compactMap(KeyCombo.init)
+
+    private func back(from ref: ScreenRef, _ screens: WorkspaceScreens) {
+        screens.leave(ref)
+        store.focus(.main)
     }
 
     private func start(_ activity: String?) -> Bool {
@@ -224,12 +243,12 @@ private struct MainPane: View {
         case .nvim:
             let root = activity.flatMap(ActivityID.nvimRoot(of:)) ?? ""
             NvimPane(store: store, root: root, slot: slot, keyed: keyed)
-                .modifier(ScreenAppear(screens: app.client.screens(store.workspaceID), slot: SectionRoute.pane))
+                .modifier(ScreenAppear(screens: app.hosts.screens(store.workspaceID), slot: SectionRoute.pane))
                 .id(root)
         case .terminal:
             let id = activity.flatMap(ActivityID.terminalID(of:)) ?? ""
             TerminalPane(store: store, id: id, slot: slot)
-                .modifier(ScreenAppear(screens: app.client.screens(store.workspaceID), slot: SectionRoute.terminal))
+                .modifier(ScreenAppear(screens: app.hosts.screens(store.workspaceID), slot: SectionRoute.terminal))
                 .id(id)
         case .session:
             view(slot)
@@ -274,7 +293,7 @@ struct SectionSheet: View {
         ZStack {
             if let screens, let seat, let model, model.tree != nil || slow == model.ref {
                 let sheet = model.tree?.rootSheet
-                let dispatch = SDUIDispatch(slot: slot, workspaceID: screens.ref.workspace, sink: { @MainActor [screens, slot] event in
+                let dispatch = SDUIDispatch(slot: slot, workspaceID: screens.key, sink: { @MainActor [screens, slot] event in
                     screens.send(event, from: slot)
                     return .success(.null)
                 }, banner: banner)
@@ -285,7 +304,7 @@ struct SectionSheet: View {
                             // current plan and local choices inside the presentation.
                             let current = model.tree.map { seat.dressed($0) }.flatMap { $0.rootSheet } ?? sheet
                             let seen = current.node.string("seen")
-                            let actions = SDUIDispatch(slot: slot, workspaceID: screens.ref.workspace, sink: { @MainActor event in
+                            let actions = SDUIDispatch(slot: slot, workspaceID: screens.key, sink: { @MainActor event in
                                 guard seat.drawn === model, model.tree?.rootSheet?.node.string("seen") == seen else { return .success(.null) }
                                 screens.send(event, from: slot)
                                 return .success(.null)
@@ -329,8 +348,8 @@ struct SectionSheet: View {
         guard model.tree == nil else { return nil }
         if let refusal = model.refusal { return Failed(ref: model.ref, text: "Can't open the form: \(refusal)") }
         switch model.status {
-        case .missing: return Failed(ref: model.ref, text: ScreenRefusal.offline(action: "Open form").text(nil, on: LinkStatus(computer: ChannelWords.thisMac)))
-        case .stopped(let stop): return Failed(ref: model.ref, text: stop.title(app.client.line?.plugins[stop.plugin]?.name ?? stop.plugin.capitalized))
+        case .missing: return Failed(ref: model.ref, text: ScreenRefusal.offline(action: "Open form").text(nil, on: LinkStatus(computer: screens?.status().computer ?? ChannelWords.thisMac)))
+        case .stopped(let stop): return Failed(ref: model.ref, text: stop.title(screens.flatMap { app.hosts.host($0.key) }?.pluginName(stop.plugin) ?? stop.plugin.capitalized))
         default: return nil
         }
     }

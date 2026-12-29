@@ -4,11 +4,7 @@ import XCTest
 final class CompanionUITests: XCTestCase {
     private static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures").path()
-    private static let pairLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000"
-    private static let relayQuery = "&r=https%3A%2F%2Frelay.clubmate.test&k=B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw&kid=aaa8fff703b50b22&pt=pt_mac-mock"
-    private static let relayOnlyLink = "clubmate://pair?v=2&c=ABCDEF&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000" + relayQuery
-    private static let bothPathsLink = "clubmate://pair?v=2&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000" + relayQuery
-    private static let proLink = "clubmate://pair?v=1&c=ABCDEF&h=100.101.1.3&p=47622&id=mac-pro&n=MacBook%20Pro&e=4000000000"
+    private static let pairLink = "mac-mock"
 
     override func setUp() {
         continueAfterFailure = false

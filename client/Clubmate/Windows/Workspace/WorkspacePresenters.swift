@@ -18,10 +18,10 @@ struct WorkspacePresenters: ViewModifier {
             .testPresenter("inbox", inboxPresented)
             .testPresenter("switcher", switcherPresented)
             .testPresenter("settings", settingsPresented)
-            .onChange(of: app.settingsOpens) { openSettings() }
+            .onChange(of: app.settingsOpens, initial: true) { if app.takesSettings() { openSettings() } }
             .sheet(isPresented: reportPresented) { ReportSheet(model: app.reports) }
             .sheet(isPresented: pairPresented) {
-                if let windowID { PairDeviceSheet(model: app.remoteDevices, presenter: windowID) }
+                if let windowID { CodeSheet(model: app.remoteDevices, presenter: windowID) }
             }
             .testPresenter("pair", pairPresented)
             .testPresenter("report", reportFixture(over: false))

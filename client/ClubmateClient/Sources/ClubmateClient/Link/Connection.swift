@@ -33,13 +33,27 @@ public final class Connection {
     @ObservationIgnored private let socket: String
     @ObservationIgnored private let probe: any NetworkProbe
     @ObservationIgnored private var line: CoreLine?
+    @ObservationIgnored private var opening: CoreLine?
+    @ObservationIgnored private var confirmation: CoreLine.ConfirmationHandler?
+
+    /// Changing readiness retires the signed-in capability with its transport.
+    public func setConfirmationHandler(_ handler: CoreLine.ConfirmationHandler?) {
+        guard far != nil, handler != nil || confirmation != nil else { return }
+        confirmation = handler
+        if task != nil { reopen() }
+    }
+
+    /// Waits until the calls on the line have their answers, so that a new line loses none.
+    public func settle() async {
+        await line?.settle()
+    }
+
     @ObservationIgnored private var listeners: [UUID: @MainActor (Change) -> Void] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var goodHost: String?
     @ObservationIgnored private var networkKnown = false
     @ObservationIgnored private var trying: NetworkPath?
-    @ObservationIgnored private var probedAt = ContinuousClock.now
     @ObservationIgnored private var front: Bool?
     /// What this line knows about `front`.
     @ObservationIgnored private var toldFront: Bool?
@@ -144,6 +158,8 @@ public final class Connection {
         listeners[id] = nil
     }
 
+    public var isLocal: Bool { far == nil }
+
     public func start(background: Bool = false) {
         self.background = background
         guard task == nil, far?.replacing?.isOpen != true else { return }
@@ -185,15 +201,29 @@ public final class Connection {
     }
 
     public var pathChoices: [PathChoice] {
-        selector.paths.count > 1 ? PathChoice.allCases : []
+        let paths = selector.paths
+        return paths.count > 1 ? PathChoice.allCases.filter { choice in
+            choice == .auto || NetworkPath(rawValue: choice.rawValue).map(paths.contains) == true
+        } : []
     }
 
     public func makeCheck(probe: (any NetworkProbe)? = nil) -> ConnectionCheck {
-        let passed: @MainActor () -> Void = { [weak self] in self?.retry() }
-        guard let far, let computer = far.computer else {
-            return ConnectionCheck(local: status.computer, talker: LineTalker(socket: socket, app: app), passed: passed)
+        guard let far else {
+            let talker = LineTalker(socket: socket) { [weak self] in
+                guard let self else { throw LinkFailure.closed }
+                return try await self.localDiagnostics()
+            }
+            return ConnectionCheck(local: status.computer, talker: talker)
         }
-        let dial = Result { try dial(computer, far) }.mapError(LinkFailure.from)
+        guard let computer = far.computer else {
+            return ConnectionCheck(blocked: status.computer, device: device, failure: .unknownKey)
+        }
+        let dial: LineDial
+        do {
+            dial = try self.dial(computer, far, checking: true)
+        } catch {
+            return ConnectionCheck(blocked: computer.name, device: device, failure: .from(error))
+        }
         let ticket = Result { try far.store.relayTicket(for: far.id) }
         let relay: ConnectionCheck.Relay? = if selector.paths.contains(.relay), let route = computer.relay, let key = computer.hostKey, let ticket = try? ticket.get() {
             ConnectionCheck.Relay(url: route.url, macKey: key, kid: Tunnel.keyID(key), ticket: ticket, computer: computer.id)
@@ -201,13 +231,41 @@ public final class Connection {
             nil
         }
         let unreachable: LinkFailure = if case .failure = ticket { .keyUnreadable } else { .noAddress }
-        return ConnectionCheck(hosts: far.policy.filter(computer.hosts), port: computer.port, transport: far.transport, policy: far.policy, probe: probe ?? self.probe, talker: LineTalker(dial: dial, app: app), relay: relay, unreachable: unreachable, computer: computer.name, device: device, first: path ?? selector.order.first ?? .tailnet, passed: passed)
+        return ConnectionCheck(hosts: far.policy.directHosts(computer.hosts), port: computer.port, transport: far.transport, policy: far.policy, probe: probe ?? self.probe, talker: LineTalker(dial: .success(dial)), relay: relay, unreachable: unreachable, computer: computer.name, device: device, first: path ?? selector.order.first ?? .tailnet)
+    }
+
+    /// Ping only proves that the socket answers. Read the supervisor on the
+    /// existing signed-in line, without signing in or subscribing on the probe.
+    private func localDiagnostics() async throws -> [ClientPlugin] {
+        guard let line, let signedIn else { throw failure ?? LinkFailure.closed }
+        struct Status: Decodable {
+            let id, state, lastError: String
+        }
+        let statuses: [Status]
+        do {
+            statuses = try await line.call("plugin.list", .object([:]), timeout: ConnectionCheck.streamTimeout)
+                .decode([Status].self)
+        } catch ChannelError.refused(CoreLine.noMethodCode, _, _) {
+            guard self.line === line else { throw failure ?? LinkFailure.closed }
+            return signedIn.plugins
+        } catch {
+            guard self.line === line else { throw failure ?? LinkFailure.closed }
+            throw LinkFailure.coreSilent
+        }
+        guard self.line === line else { throw failure ?? LinkFailure.closed }
+        return statuses.map { status in
+            var plugin = signedIn.plugins.first { $0.id == status.id } ?? ClientPlugin(id: status.id, state: status.state)
+            plugin.state = status.state
+            plugin.lastError = status.lastError
+            return plugin
+        }
     }
 
     private var selector: PathSelector {
         guard let far, let computer = far.computer else { return PathSelector(choice: .auto, paths: [.local]) }
         var paths: Set<NetworkPath> = far.policy.filter(computer.hosts).isEmpty ? [] : [.tailnet]
-        if let relay = computer.relay, computer.hostKey != nil, far.policy.allowsRelay(relay.url), far.hasTicket { paths.insert(.relay) }
+        if computer.hosts.contains(where: { far.policy.https($0) != nil }) { paths.insert(.https) }
+        if device != .mac, let relay = computer.relay, computer.hostKey != nil, far.policy.allowsRelay(relay.url), far.hasTicket { paths.insert(.relay) }
         return PathSelector(choice: computer.path, paths: paths, answered: computer.answered)
     }
 
@@ -236,9 +294,13 @@ public final class Connection {
     }
 
     private func leave() {
+        if let opening {
+            self.opening = nil
+            opening.retire()
+        }
         guard let line else { return }
         hear(line)
-        Task { await line.close() }
+        line.retire()
         self.line = nil
         toldFront = nil
         signedIn = nil
@@ -285,7 +347,7 @@ public final class Connection {
             let closed: LinkStatus.State? = switch why {
             case .revoked: .revoked(relay: false)
             case .relayRevoked where selector.order == [.relay]: .revoked(relay: true)
-            case .keyMissing, .unrecognised, .replaced: .unpaired
+            case .unknownKey, .missingProof, .keyMissing, .unrecognised, .replaced: .unpaired
             default: nil
             }
             if let closed {
@@ -303,17 +365,16 @@ public final class Connection {
 
     private func join(_ opened: Opened) {
         line = opened.line
+        opened.line.admitConfirmation()
         signedIn = opened.answer
         path = opened.path
         host = opened.host
         failure = nil
-        probedAt = .now
         status.computer = opened.answer.computer.name
         status.state = .online
         hear(opened.line)
         if let far {
             try? far.store.setAnswered(opened.path, for: far.id)
-            if let key = opened.line.hostKey { try? far.store.setKey(key, for: far.id) }
         }
         _ = tellFront()
         tell(.joined(opened.line, opened.answer))
@@ -327,15 +388,6 @@ public final class Connection {
     private func beat() async {
         guard let line else { return }
         hear(line)
-        guard let far, let computer = far.computer, selector.probeDue(active: path, elapsed: .now - probedAt) else { return }
-        probedAt = .now
-        guard var dial = try? dial(computer, far) else { return }
-        dial.access.probe = true
-        guard let found = try? await openDirect(dial, HostTrace(), far) else { return }
-        await found.line.close()
-        guard path == .relay else { return }
-        try? far.store.setAnswered(.tailnet, for: far.id)
-        reopen()
     }
 
     private func open(_ trace: HostTrace) async throws -> Opened {
@@ -350,47 +402,59 @@ public final class Connection {
         for path in order {
             trying = path
             do {
-                return try await path == .relay ? openRelay(computer, far, dial, trace) : openDirect(dial, trace, far)
+                return try await path == .relay ? openRelay(computer, far, dial, trace) : openDirect(dial, trace, far, path)
             } catch {
                 try Task.checkCancellation()
                 let why = LinkFailure.from(error)
-                guard why.fallsOver else { throw why }
+                guard why.fallsOver, !dial.retried else { throw why }
                 if why.weight > failure.weight { failure = why }
             }
         }
         throw failure
     }
 
-    private func dial(_ computer: Computer, _ far: Far) throws -> LineDial {
+    private func dial(_ computer: Computer, _ far: Far, checking: Bool = false) throws -> LineDial {
         let replacing = far.replacing
         guard replacing?.isOpen != true else { throw LinkFailure.other("\(computer.name) is being paired again") }
         let access: LineAccess
         do {
+            guard let key = computer.hostKey else { throw LinkFailure.unknownKey }
+            try far.store.verify(far.id, key: key)
             guard let token = try far.store.token(for: far.id) else { throw LinkFailure.keyMissing }
-            access = LineAccess(token: token, device: far.identity.id, signer: try far.store.signer(for: far.id), isReplaced: replacing != nil)
+            let signer = try checking ? far.store.existingSigner(for: far.id) : far.store.signer(for: far.id)
+            access = LineAccess(token: token, device: far.identity.id, signer: signer, isReplaced: replacing != nil,
+                                probe: checking, clientProtocol: app.protocol)
+        } catch let problem as AdmissionProblem {
+            throw problem == .pending ? LinkFailure.replaced : .from(problem)
         } catch let failure as LinkFailure {
             throw failure
         } catch {
             throw LinkFailure.keyUnreadable
         }
-        return LineDial(hosts: far.policy.filter(computer.hosts), port: computer.port, key: computer.hostKey, access: access, transport: far.transport)
+        let ticket: String?
+        var unreadable = false
+        do { ticket = checking ? nil : try far.store.relayTicket(for: far.id) }
+        catch { ticket = nil; unreadable = true }
+        return LineDial(hosts: far.policy.directHosts(computer.hosts), port: computer.port, key: computer.hostKey, access: access, transport: far.transport,
+                        policy: far.policy, resolver: probe, originalTicket: ticket, ticketUnreadable: unreadable, trust: far.store.trust(for: far.id))
     }
 
-    private func openDirect(_ dial: LineDial, _ trace: HostTrace, _ far: Far) async throws -> Opened {
-        guard far.policy.allowLoopback || !probe.tailnetAddresses().isEmpty else {
+    private func openDirect(_ dial: LineDial, _ trace: HostTrace, _ far: Far, _ path: NetworkPath) async throws -> Opened {
+        guard path == .https || far.policy.allowLoopback || !probe.tailnetAddresses().isEmpty else {
             trace.add(HostTry(host: NetworkPath.tailnet.label, milliseconds: 0, outcome: "off", ok: false))
             throw LinkFailure.tailscaleOff
         }
         var failure = LinkFailure.noAddress
         for host in dial.hosts.sorted(by: { a, b in a == goodHost && b != goodHost }) {
+            guard (far.policy.https(host) != nil) == (path == .https) else { continue }
             do {
-                let opened = try await tried(host, .tailnet, trace) { try await dial.direct(host) }
+                let opened = try await tried(host, path, trace, trust: dial.trust) { try await dial.direct(host) }
                 goodHost = host
                 return opened
             } catch {
                 try Task.checkCancellation()
                 let why = LinkFailure.from(error)
-                guard why.fallsOver else { throw why }
+                guard why.fallsOver, !dial.retried else { throw why }
                 if why.weight > failure.weight { failure = why }
             }
         }
@@ -402,7 +466,7 @@ public final class Connection {
         guard case .success(let ticket) = saved else { throw LinkFailure.keyUnreadable }
         guard let route = computer.relay, let key = computer.hostKey, let ticket else { throw LinkFailure.noAddress }
         let tunnel = TunnelTransport(relay: route.url, macKey: key, ticket: ticket, outer: far.transport)
-        return try await tried(tunnel.relayHost, .relay, trace) { try await dial.relay(tunnel) }
+        return try await tried(tunnel.relayHost, .relay, trace, trust: dial.trust) { try await dial.relay(tunnel) }
     }
 
     private func openLocal(_ trace: HostTrace) async throws -> Opened {
@@ -413,23 +477,49 @@ public final class Connection {
         #endif
     }
 
-    private func tried(_ host: String, _ path: NetworkPath, _ trace: HostTrace, _ open: @escaping @Sendable () async throws -> CoreLine) async throws -> Opened {
+    private func tried(_ host: String, _ path: NetworkPath, _ trace: HostTrace, trust: TrustRecord? = nil, _ open: @escaping @Sendable () async throws -> CoreLine) async throws -> Opened {
         let started = ContinuousClock.now
         func add(_ outcome: String, ok: Bool) {
             trace.add(HostTry(host: host, milliseconds: HostTrace.milliseconds(since: started), outcome: outcome, ok: ok))
         }
         do {
+            if let far {
+                guard let trust, trust == far.store.trust(for: far.id), let key = trust.currentKey else { throw LinkFailure.replaced }
+                try far.store.verify(far.id, key: key)
+            }
             let line = try await open()
+            if Task.isCancelled { await line.close(); throw CancellationError() }
+            opening = line
+            defer { if opening === line { opening = nil } }
             let life = Task { await line.run() }
             do {
-                let answer = try await line.signIn(app, timeout: Self.signInTimeout)
+                var client = app
+                client.caps.removeAll { $0 == ClientProtocol.uiConfirm }
+                if let confirmation, far != nil {
+                    try await line.installConfirmationHandler(confirmation)
+                    client.caps.append(ClientProtocol.uiConfirm)
+                }
+                try Task.checkCancellation()
+                let answer = try await line.signIn(client, timeout: Self.signInTimeout)
+                try Task.checkCancellation()
+                if let far {
+                    guard let trust, let key = trust.currentKey, trust == far.store.trust(for: far.id),
+                          answer.computer.id == far.id, !answer.subject.local, answer.subject.kind == "app",
+                          answer.subject.person == "owner", answer.subject.device == far.identity.id,
+                          answer.subject.rights.contains("owner"), answer.subject.session?.isEmpty != false,
+                          let proof = answer.admission else { throw LinkFailure.replaced }
+                    try far.store.acceptSignIn(proof, for: far.id, authenticatedBy: key, current: line.hostKey)
+                }
                 add("signed in", ok: true)
-                return Opened(line: line, life: life, answer: answer, path: path, host: path == .tailnet ? host : nil)
+                return Opened(line: line, life: life, answer: answer, path: path, host: path == .tailnet || path == .https ? host : nil)
             } catch {
                 await line.close()
                 throw path == .local ? LinkFailure.from(error).onThisMac : error
             }
         } catch {
+            if let far, far.store.trust(for: far.id) != trust || far.store.attempt(for: far.id) != nil {
+                throw LinkFailure.replaced
+            }
             add(LinkFailure.from(error).words(computer: status.computer, device: device).title, ok: false)
             throw error
         }

@@ -55,8 +55,9 @@ final class KeptStore {
         try db.rows("SELECT value FROM drafts WHERE key=?", .text(ref.key)) { Self.read($0) }.first ?? nil
     }
 
-    func drafts(of computer: String) throws -> [ActionDraft] {
-        try db.rows("SELECT ref, value FROM drafts WHERE computer=? ORDER BY at", .text(computer)) { row -> ActionDraft? in
+    func drafts(of computer: String, retiredOnly: Bool = false) throws -> [ActionDraft] {
+        let archived = retiredOnly ? " AND substr(key,1,1)<>'['" : ""
+        return try db.rows("SELECT ref, value FROM drafts WHERE computer=?" + archived + " ORDER BY at", .text(computer)) { row -> ActionDraft? in
             guard let ref: ScreenRef = Self.read(row), let value: JSONValue = Self.read(row, 1) else { return nil }
             return ActionDraft(ref: ref, value: value)
         }.compactMap(\.self)
@@ -176,6 +177,39 @@ final class KeptStore {
                 try db.run("DELETE FROM \(table) WHERE computer=?", .text(computer))
             }
             try db.run("UPDATE legacy SET body=NULL WHERE computer=?", .text(computer))
+        }
+    }
+}
+
+/// Only the local Mac shell advances this record. The plain "computer" file
+/// is a compatibility copy. After interruption this transaction wins.
+public struct LocalHistory: Codable, Sendable, Equatable {
+    public internal(set) var active: String?
+    public internal(set) var references = LocalReferences()
+    public internal(set) var retiredRequests: Set<String> = []
+    public internal(set) var revision = UUID()
+}
+
+extension KeptStore {
+    func history() throws -> LocalHistory? {
+        try db.rows("SELECT value FROM meta WHERE key='local-history'") {
+            try StorageCoding.value(Data($0.text(0).utf8)) as LocalHistory
+        }.first
+    }
+
+    func advance(_ next: LocalHistory, retiring previous: String?, expected: UUID?) throws {
+        try db.transaction {
+            guard try history()?.revision == expected else { throw StorageError.changed }
+            if let previous {
+                // ScreenRef.key always starts with '['. Preserve the original ref
+                // for unsent, but do not preload this draft on a returning id.
+                try db.run("""
+                    UPDATE drafts SET key=? || key
+                    WHERE computer=? AND substr(key,1,1)='['
+                    """, .text(next.revision.uuidString), .text(previous))
+            }
+            let json = String(decoding: try StorageCoding.data(next), as: UTF8.self)
+            try db.run("INSERT OR REPLACE INTO meta(key,value) VALUES('local-history',?)", .text(json))
         }
     }
 }

@@ -24,9 +24,9 @@ func TestOnlyARealLookAtThePhoneEndsAnAbsence(t *testing.T) {
 		}
 	}
 	stream := func(d time.Duration, front bool) {
-		st, ok := f.srv.hub.openLine(device{ID: "phone"}, pathRelay, false, func() bool { return true })
+		st, ok := f.srv.hub.openLine(device{ID: "phone"}, pathRelay, func() bool { return true })
 		assert.True(t, ok)
-		f.srv.hub.tell(st.device, st.id, front)
+		f.srv.hub.tell(told(st, front))
 		for ; d > 0; d -= time.Second {
 			f.srv.hub.heard(st)
 			pass(time.Second)

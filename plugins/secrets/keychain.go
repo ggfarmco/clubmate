@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
 	"strconv"
 	"strings"
 	"syscall"
@@ -57,6 +58,9 @@ type noStore struct {
 }
 
 func newValueStore() valueStore {
+	if store := platformStore(); store != nil {
+		return store
+	}
 	if os.Getenv(testModeEnv) == "1" || os.Getenv(testFileEnv) == "1" {
 		return fileStore{dir: filepath.Join(pluginsdk.StateDir(), "values")}
 	}

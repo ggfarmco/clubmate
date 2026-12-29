@@ -56,7 +56,7 @@ func (f *fixture) pushNotification(t *testing.T, payload string) pushResult {
 
 func (f *fixture) setPushToken(t *testing.T, token, push, env string) {
 	t.Helper()
-	d, ok := f.srv.devices.authenticate(t.Context(), token)
+	d, ok := f.srv.devices.byToken(token)
 	require.True(t, ok)
 	raw, err := json.Marshal(pushTokenRequest{Token: push, Environment: env})
 	require.NoError(t, err)

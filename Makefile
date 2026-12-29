@@ -207,3 +207,12 @@ mac-ui-test:
 	mkdir -p build/mac-ui
 	go build -o build/mac-ui/fakeagent ./plugins/agents/internal/fakeagent
 	CLUBMATE_TEST_APP="$(CURDIR)/build/DerivedData/Build/Products/Debug/Clubmate Dev.app" caffeinate -d -u go test -count=1 -p 1 -timeout 40m -v ./internal/macui/ $(if $(RUN),-run '$(RUN)')
+
+# Keep the server inventory derived from the same manifests as the desktop.
+SERVER_PLUGINS := $(patsubst %/plugin.json,./%,$(wildcard plugins/*/plugin.json))
+SERVER_TARGETS := ./cmd/... $(SERVER_PLUGINS) ./plugins/agents/toolhook
+SERVER_ARCH ?= arm64
+
+.PHONY: linux-check
+linux-check:
+	GOOS=linux GOARCH=$(SERVER_ARCH) CGO_ENABLED=0 go build -o /dev/null $(SERVER_TARGETS)

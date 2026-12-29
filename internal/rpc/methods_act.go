@@ -79,6 +79,7 @@ func (s *Server) uiAct(ctx context.Context, wire wireActParams) (json.RawMessage
 		p.Via = viewerPlugin
 	}
 	req := actRequest(p, act)
+	req.bind(ctx)
 	if !act.Secret {
 		p.RequestID = req.pluginID()
 	}

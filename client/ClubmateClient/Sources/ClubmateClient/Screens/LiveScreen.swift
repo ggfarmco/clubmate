@@ -45,6 +45,7 @@ final class LiveScreen {
     private var damaged = false
     private var fresh = false
     private var borrowed = false
+    /// What the core said since the page opened. The stored mark only takes the old copy off the disk: the object can be there again.
     private var isGone = false
     private var stop: PluginStop?
     private var nextStop: PluginStop?
@@ -73,7 +74,6 @@ final class LiveScreen {
             let draft = try? await workspace.storage.draft(ref)
             guard uses > 0 else { return }
             if let (screen, exact) = stored {
-                isGone = ScreenCopy.isGone(screen.body)
                 copy = try? ScreenCopy(body: screen.body)
                 at = screen.at
                 if exact {
@@ -98,6 +98,7 @@ final class LiveScreen {
     func end() {
         waitingSubmit = nil
         stopCatching()
+        isGone = false
         tick(false)
         if let copy { local.leave(copy.tree.state) }
         local.forgetSecrets(in: copy?.tree)
@@ -173,6 +174,7 @@ final class LiveScreen {
 
     func retry() {
         stumbles = 0
+        isGone = false
         model.refusal = nil
         reopen()
     }
@@ -341,7 +343,7 @@ final class LiveScreen {
     }
 
     func saveDraft() {
-        if loaded { workspace.storage.type(ref, local.draft) }
+        if loaded, !workspace.isEnded { workspace.storage.type(ref, local.draft) }
     }
 
     func reached(_ wanted: Int64, on asked: String) async -> Bool {

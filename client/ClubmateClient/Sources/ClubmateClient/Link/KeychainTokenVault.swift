@@ -1,9 +1,8 @@
 import Foundation
 import Security
 
-import CompanionKit
-
-struct KeychainTokenVault: TokenVault {
+/// The tokens of the computers that this device connects to. They never leave its Keychain.
+public struct KeychainTokenVault: TokenVault {
     enum Failure: LocalizedError {
         case status(OSStatus)
         case unreadable
@@ -18,9 +17,17 @@ struct KeychainTokenVault: TokenVault {
         }
     }
 
-    static let service = "com.clubmate.companion.token"
+    /// Another name loses every saved pairing.
+    let service: String
+    /// When the item can be read, a `kSecAttrAccessible` value. Nil leaves the choice to the system.
+    let accessible: String?
 
-    func token(for computerID: String) throws -> String? {
+    public init(service: String, accessible: String? = nil) {
+        self.service = service
+        self.accessible = accessible
+    }
+
+    public func token(for computerID: String) throws -> String? {
         var query = base(computerID)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -31,24 +38,22 @@ struct KeychainTokenVault: TokenVault {
         return text
     }
 
-    func setToken(_ token: String, for computerID: String) throws {
-        let data = Data(token.utf8)
-        let update: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+    public func setToken(_ token: String, for computerID: String) throws {
+        var update: [String: Any] = [kSecValueData as String: Data(token.utf8)]
+        if let accessible { update[kSecAttrAccessible as String] = accessible }
         let status = SecItemUpdate(base(computerID) as CFDictionary, update as CFDictionary)
         if status == errSecSuccess { return }
         guard status == errSecItemNotFound else { throw Failure.status(status) }
-        var add = base(computerID)
-        add.merge(update) { $1 }
-        let added = SecItemAdd(add as CFDictionary, nil)
+        let added = SecItemAdd(base(computerID).merging(update) { $1 } as CFDictionary, nil)
         guard added == errSecSuccess else { throw Failure.status(added) }
     }
 
-    func removeToken(for computerID: String) throws {
+    public func removeToken(for computerID: String) throws {
         let status = SecItemDelete(base(computerID) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.status(status) }
     }
 
     private func base(_ computerID: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: computerID]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: computerID]
     }
 }

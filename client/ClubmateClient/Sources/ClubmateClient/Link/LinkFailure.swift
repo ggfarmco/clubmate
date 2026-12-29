@@ -1,9 +1,11 @@
+import ClubmateProtocol
 import Foundation
 
 public enum LinkFailure: Error, Equatable, Sendable {
     case noAnswer(Int?)
     case refused(Int)
     case tailscaleOff
+    case certificate, unknownKey, dns, offline, slow, missingProof
     case noAddress
     case localNetworkDenied
     case relayDown
@@ -38,7 +40,7 @@ public enum LinkFailure: Error, Equatable, Sendable {
 
     var fallsOver: Bool {
         switch self {
-        case .revoked, .replaced, .wrongKey, .appTooOld, .computerTooOld: false
+        case .unknownKey, .certificate, .missingProof, .keyLocked, .unrecognised, .keyMissing, .keyUnreadable, .revoked, .replaced, .wrongKey, .appTooOld, .computerTooOld: false
         default: true
         }
     }
@@ -62,6 +64,18 @@ public enum LinkFailure: Error, Equatable, Sendable {
         let silence = "\(computer) isn't answering"
         let unanswered = "Clubmate didn't answer"
         return switch self {
+        case .certificate:
+            Words(title: "HTTPS certificate error", reason: "Certificate not trusted", detail: "The HTTPS certificate could not be verified.", hint: ConnectionWords.certificate, skip: "certificate not trusted")
+        case .unknownKey:
+            Words(title: "Unknown computer key", reason: "Computer key missing", detail: "No verified key for \(computer).", hint: ConnectionWords.unknownKey, skip: "unknown computer key")
+        case .missingProof:
+            Words(title: "Pairing lost", reason: "Pairing lost", detail: "This device cannot prove the previous pairing.", hint: ConnectionWords.missingProof, skip: "pairing lost")
+        case .offline:
+            Words(title: "No network", reason: "Offline", detail: "This device has no network connection.", hint: "Connect to a network and try again.", skip: "offline")
+        case .dns:
+            Words(title: "DNS failed", reason: "Address not found", detail: "No usable address for \(computer).", hint: "Check the server name and DNS settings.", skip: "address not found")
+        case .slow:
+            Words(title: "Slow connection", reason: "Slow connection", detail: "Updates are delayed.", hint: "Check the network and proxy.", skip: "slow connection")
         case .noAnswer(let seconds):
             Words(title: "No answer", reason: silence, detail: seconds.map { "No answer in \($0) s." } ?? "No answer.", hint: "Wake \(computer) and check that Clubmate is running.", skip: unanswered)
         case .refused(let port):
@@ -137,11 +151,26 @@ public enum LinkFailure: Error, Equatable, Sendable {
             case .unreachable(let why), .notSent(let why): .other(why)
             default: .other(remote.message)
             }
-        case TunnelError.handshake:
+        case AdmissionProblem.unknownKey: return .unknownKey
+        case AdmissionProblem.missingProof, AdmissionProblem.denied, AdmissionProblem.proofRequired: return .missingProof
+        case AdmissionProblem.replaced: return .replaced
+        case AdmissionProblem.certificate: return .certificate
+        case TunnelError.handshake, TunnelError.open, TunnelError.bind:
             return .wrongKey
         case is TunnelError, is Gone, is CancellationError:
             return .closed
         case let url as URLError:
+            switch url.code {
+            case .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+                 .clientCertificateRequired: return .certificate
+            // TLS ended before any certificate was judged: a port or a proxy that closes at once. Another path may work.
+            case .secureConnectionFailed: return .other("No secure connection was made.")
+            case .notConnectedToInternet: return .offline
+            case .cannotFindHost, .dnsLookupFailed: return .dns
+            case .timedOut: return .noAnswer(nil)
+            default: break
+            }
             let why = url.localizedDescription
             if why == TunnelTransport.macOffline { return .notAtRelay }
             if why == TunnelTransport.relayUnreachable { return .relayDown }

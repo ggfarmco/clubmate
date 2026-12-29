@@ -103,7 +103,7 @@ func run() error {
 	flag.StringVar(&o.ticket, "ticket", "", "relay ticket of the device")
 	flag.StringVar(&o.device, "device", "", "id of the paired device")
 	flag.StringVar(&o.token, "token", "", "token of the paired device")
-	hostKey := flag.String("host-key", "", "key of the computer in base64url; empty asks for it at -mac")
+	hostKey := flag.String("host-key", "", "key of the computer in base64url, the k of its pairing link")
 	identity := flag.String("identity", "", "file with the seed of the device key; made when it is missing")
 	workspace := flag.String("workspace", "", "workspace for the tasks of -for")
 	during := flag.Duration("for", 0, "how long to send and to read")
@@ -117,12 +117,7 @@ func run() error {
 	if o.signer, err = deviceKey(*identity); err != nil {
 		return err
 	}
-	if *hostKey == "" {
-		o.hostKey, err = askHostKey(ctx, o)
-	} else {
-		o.hostKey, err = base64.RawURLEncoding.DecodeString(*hostKey)
-	}
-	if err != nil {
+	if o.hostKey, err = base64.RawURLEncoding.DecodeString(*hostKey); err != nil {
 		return err
 	}
 	if *during == 0 {

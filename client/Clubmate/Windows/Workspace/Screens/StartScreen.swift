@@ -12,7 +12,7 @@ struct StartScreen<Page: View>: View {
     var body: some View {
         if store.showsStart, let session = app.sessions.existing(store.workspaceID) {
             StartField(store: store, session: session, slot: slot)
-        } else if let tree = store.startTree, let screens = app.client.screens(store.workspaceID) {
+        } else if let tree = store.startTree, let screens = app.hosts.screens(store.workspaceID) {
             ScreenPane(screens: screens, slot: AgentsSection.sidebarSlot, change: { _ in tree }) { page }
         } else {
             page

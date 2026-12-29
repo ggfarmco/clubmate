@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
+	"clubmate/internal/core"
 	"clubmate/internal/paths"
 	"clubmate/internal/proc"
 	"clubmate/internal/rpc"
@@ -77,7 +79,7 @@ func (a *app) coreStartCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := spawnCore(dirs); err != nil {
+			if err := startCore(cmd.Context(), dirs); err != nil {
 				return err
 			}
 			info, ok := a.waitUp(cmd.Context(), wait)
@@ -101,7 +103,7 @@ func (a *app) ensureCore(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := spawnCore(dirs); err != nil {
+	if err := startCore(ctx, dirs); err != nil {
 		return err
 	}
 	if _, ok := a.waitUp(ctx, coreStartWait); !ok {
@@ -241,6 +243,26 @@ func poll(ctx context.Context, wait time.Duration, done func(context.Context) bo
 		case <-ticker.C:
 		}
 	}
+}
+
+// startCore leaves the start to the system service when this computer has one, so
+// that no second core runs beside it. On a Mac the app still gets a core when launchd refuses.
+func startCore(ctx context.Context, dirs paths.Dirs) error {
+	bin, err := coreBinaryPath()
+	if err != nil {
+		return err
+	}
+	service, err := core.NewAutostart(bin, dirs)
+	if err != nil && !errors.Is(err, core.ErrNoAutostart) {
+		return err
+	}
+	if err == nil && service.Installed() {
+		if err = service.Start(ctx); err == nil || runtime.GOOS == "linux" {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "launchd did not start the core, starting it directly:", err)
+	}
+	return spawnCore(dirs)
 }
 
 func spawnCore(dirs paths.Dirs) error {

@@ -102,3 +102,9 @@ final class TypedDrafts: Sendable {
         }
     }
 }
+
+extension TypedDrafts {
+    func hasHeldDrafts(of id: String) -> Bool {
+        state.withLock { $0.held.values.contains { $0.workspace.computer == id } }
+    }
+}

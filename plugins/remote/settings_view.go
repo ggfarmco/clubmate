@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/parallel"
@@ -55,19 +56,37 @@ type settingsChange struct {
 	Workspace string `json:"workspace"`
 }
 
-func (a *app) addSettings(h *pluginsdk.Host) {
+func (g *access) addSettings(h *pluginsdk.Host) {
 	h.Route(routeSettings, func(ctx context.Context, _ pluginsdk.ScreenRequest) (sdui.Screen, error) {
+		a := g.app()
+		if a == nil {
+			return sdui.Screen{}, errAdmission
+		}
 		page := settingsPage{status: a.status(), devices: a.devices(), rules: a.pushRules(ctx)}
 		return sdui.Screen{Tree: page.tree(), Meta: sdui.ScreenMeta{Title: "Phone and iPad"}}, nil
 	})
-	for _, action := range []string{actAllow, actRevoke, actPushOn, actTunnel, actRotate} {
-		h.On(routeSettings, action, a.settingsAction)
+	for _, action := range []string{actAllow, actRevoke, actPushOn, actTunnel, actRotate, "verify", "recover", "reset", "invite", "cancelInvite", "replace"} {
+		h.On(routeSettings, action, g.settingsAction)
 	}
 }
 
-func (a *app) settingsAction(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
+// accessActions are the settings actions that run a command of the same meaning.
+var accessActions = map[string]string{
+	"verify": cmdid.RemoteVerify, "recover": cmdid.RemoteRecover, "reset": cmdid.RemoteReset,
+	"invite": cmdid.RemoteInvite, "replace": cmdid.RemoteReplace, "cancelInvite": cmdid.RemoteCancelInvite,
+}
+
+func (g *access) settingsAction(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
 	if !ev.IsOwnerHere() {
 		return sdui.Result{}, fmt.Errorf("%s: %w", ev.Action, errSettingsUser)
+	}
+	if id, ok := accessActions[ev.Action]; ok {
+		out, err := g.run(ctx, id)
+		return sdui.Result{Value: out}, err
+	}
+	a := g.app()
+	if a == nil {
+		return sdui.Result{}, errAdmission
 	}
 	var to settingsChange
 	if ev.Action != actRotate {
@@ -86,7 +105,7 @@ func (a *app) applySetting(ctx context.Context, action string, to settingsChange
 	case actRevoke:
 		return a.srv.revoke(ctx, to.Device)
 	case actRotate:
-		return a.tun.rotate(ctx)
+		return a.rotate(ctx)
 	}
 	if to.On == nil {
 		return fmt.Errorf("%s: name the new state in on", action)
@@ -157,8 +176,12 @@ func (p settingsPage) paired() sdui.Node {
 		if strings.Contains(strings.ToLower(d.Name+" "+d.Model), "ipad") {
 			icon = "ipad"
 		}
-		about := sdui.MutedText(joined(d.Model, "Paired "+d.PairedAt.Local().Format("Jan 2, 2006")))
-		row := sdui.HStack(sdui.VStack(sdui.HStack(sdui.Icon(icon), sdui.Text(cmp.Or(d.Name, d.Model, d.ID))), d.presence(), about), revoke)
+		since := ""
+		if !d.PairedAt.IsZero() {
+			since = "Paired " + d.PairedAt.Local().Format("Jan 2, 2006")
+		}
+		about := sdui.MutedText(joined(d.Model, since))
+		row := sdui.HStack(sdui.VStack(sdui.HStack(sdui.Icon(icon), sdui.Text(cmp.Or(d.Name, d.Model, "Unnamed device"))), d.presence(), about), revoke)
 		rows = append(rows, sdui.WithKeywords(sdui.WithID(row, "device/"+d.ID), deviceWords))
 	}
 	return sdui.SettingsMain(rows...)

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,10 +67,20 @@ func StripDefaults(env []string) []string {
 }
 
 func defaultState(home string) string {
+	if runtime.GOOS == "linux" {
+		base := os.Getenv("XDG_STATE_HOME")
+		if !filepath.IsAbs(base) {
+			base = filepath.Join(home, ".local", "state")
+		}
+		return filepath.Join(base, dirName())
+	}
 	return filepath.Join(home, "Library", "Application Support", dirName())
 }
 
 func defaultRuntime() string {
+	if base := os.Getenv("XDG_RUNTIME_DIR"); runtime.GOOS == "linux" && filepath.IsAbs(base) {
+		return filepath.Join(base, dirName())
+	}
 	return "/tmp/" + dirName() + "-" + strconv.Itoa(os.Getuid())
 }
 
@@ -98,27 +108,6 @@ func (d Dirs) CheckRuntime() error {
 		if err := CheckPrivate(dir); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-func VerifyPeer(conn *net.UnixConn) error {
-	raw, err := conn.SyscallConn()
-	if err != nil {
-		return fmt.Errorf("peer credentials: %w", err)
-	}
-	var cred *unix.Xucred
-	var credErr error
-	if err := raw.Control(func(fd uintptr) {
-		cred, credErr = unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED)
-	}); err != nil {
-		return fmt.Errorf("peer credentials: %w", err)
-	}
-	if credErr != nil {
-		return fmt.Errorf("peer credentials: %w", credErr)
-	}
-	if int(cred.Uid) != os.Getuid() {
-		return ErrUntrustedPeer
 	}
 	return nil
 }

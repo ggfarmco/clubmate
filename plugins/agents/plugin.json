@@ -58,7 +58,7 @@
     ],
     "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}, {"id": "agents.times", "title": "Time and tokens", "icon": "stopwatch", "order": 39, "rail": false}, {"id": "agents.away", "title": "While you were away", "icon": "sun.horizon", "order": 40, "rail": false}],
     "screens": [
-      {"id": "agents.list", "params": ["history"], "presentation": "root", "right": "work.see", "actions": {"search": {"right": "work.see", "repeat": "safe"}, "first": {"right":"admin","needs":["local"]},
+      {"id": "agents.list", "params": ["history"], "presentation": "root", "right": "work.see", "actions": {"search": {"right": "work.see", "repeat": "safe"}, "select": {"right": "work.see", "repeat": "safe"}, "first": {"right":"admin","needs":["local"]},
          "close": {"right": "agent.prompt"}, "delete": {"right": "admin", "needs": ["local"]}, "archive": {"right": "agent.prompt"}, "restore": {"right": "agent.prompt"},
          "handoff": {"right": "agent.prompt"}, "showSession": {"right": "work.see", "repeat": "safe"}, "stop": {"right": "agent.prompt", "repeat": "safe"}, "context": {"right": "work.see", "repeat": "safe"},
          "times": {"right": "work.see", "repeat": "safe"}, "openReview": {"right": "work.see", "needs": ["local"]}, "closeReviews": {"right": "agent.prompt", "needs": ["local"]}, "backToCard": {"right": "work.see", "repeat": "safe"},

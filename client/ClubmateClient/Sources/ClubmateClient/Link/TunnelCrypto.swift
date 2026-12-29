@@ -22,7 +22,7 @@ public enum Tunnel {
     public static let keySize = 32
     public static let counterSize = 8
     public static let tagSize = 16
-    public static let maxRecords: UInt64 = 1 << 32
+    public static let maxRecords: UInt64 = 1 << 31
     public static let windowSize: UInt64 = 1 << 16
     public static let dictNone = 0
     public static let dictV1 = 1

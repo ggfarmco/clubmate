@@ -48,6 +48,8 @@ const (
 var errStreamClosed = errors.New("stream closed")
 
 type server struct {
+	access    func() bool
+	attempts  attemptBudget
 	backend   backend
 	devices   *deviceStore
 	companion *companionStore
@@ -73,9 +75,11 @@ type server struct {
 	pushBudget time.Duration
 	lineWait   time.Duration
 
-	pairMu   sync.Mutex
-	uiMu     sync.Mutex
-	sections map[string][]string
+	pairMu sync.Mutex
+	// unsettled holds the devices whose last change has no known outcome yet; true means revoke it after that. pairMu guards it.
+	unsettled map[string]bool
+	uiMu      sync.Mutex
+	sections  map[string][]string
 
 	boards boardCounts
 
@@ -103,23 +107,6 @@ type errorBody struct {
 
 type resultBody struct {
 	Result any `json:"result"`
-}
-
-type pairRequest struct {
-	Code   string     `json:"code"`
-	Device deviceInfo `json:"device"`
-}
-
-type deviceInfo struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Model string `json:"model"`
-}
-
-type pairResponse struct {
-	Token       string   `json:"token"`
-	Computer    computer `json:"computer"`
-	RelayTicket string   `json:"relayTicket,omitempty"`
 }
 
 type rpcRequest struct {
@@ -178,14 +165,16 @@ type workspaceInfo struct {
 
 type deviceCtxKey struct{}
 
-type authedHandler func(w http.ResponseWriter, r *http.Request, d device)
-
+// handler answers what came out of a protected channel, and the few old paths that only ask for an update.
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+tunnel.PairPath, gzipped(s.pair))
-	mux.HandleFunc("GET "+tunnel.StreamPath, s.stream)
+	mux.HandleFunc("POST "+tunnel.PairPath, s.pair)
+	mux.HandleFunc("POST "+tunnel.ProbePath, s.probe)
+	mux.HandleFunc("GET "+tunnel.StreamPath, s.line)
 	mux.HandleFunc("POST "+tunnel.StreamUpPath, s.lineUp)
-	mux.HandleFunc("GET "+tunnel.HostKeyPath, s.hostKey)
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusForbidden, codeNotAllowed, errAdmission.Error())
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/v1" {
 			status := http.StatusUpgradeRequired
@@ -196,6 +185,10 @@ func (s *server) handler() http.Handler {
 				status = http.StatusOK
 			}
 			writeError(w, status, "update_required", "Update Clubmate on this device")
+			return
+		}
+		if !s.admitted() || s.attempts == nil || linkFrom(r.Context()) == nil {
+			writeError(w, http.StatusForbidden, codeNotAllowed, errAdmission.Error())
 			return
 		}
 		switch mode := pairingMode(r.Context()); {
@@ -219,67 +212,6 @@ func newHTTPServer(h http.Handler) *http.Server {
 		IdleTimeout:       idleTimeout,
 		MaxHeaderBytes:    maxHeaderBytes,
 	}
-}
-
-func (s *server) pair(w http.ResponseWriter, r *http.Request) {
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(requestTimeout))
-	var req pairRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidParams, "invalid request body")
-		return
-	}
-	if !validDevice(req.Device) {
-		logEvent("pair", "result", "invalid")
-		writeError(w, http.StatusBadRequest, codeInvalidParams, "device id, name and model must be at most 128 characters; id is required")
-		return
-	}
-	gen, result := s.pairing.try(req.Code, remoteHost(r.RemoteAddr))
-	logEvent("pair", "result", result)
-	if result != pairOK {
-		writeError(w, http.StatusForbidden, codePairingFailed, "the pairing code is wrong, expired or already used")
-		return
-	}
-	token, ticket, err := s.pairDevice(r.Context(), req.Device)
-	if err != nil {
-		s.pairing.reopen(gen)
-		writeError(w, http.StatusInternalServerError, codeFailed, err.Error())
-		return
-	}
-	s.hub.revoke(req.Device.ID)
-	if _, err := s.companion.paired(r.Context()); err != nil {
-		logf("end the pairing offer: %v", err)
-	}
-	s.changed()
-	s.relayDevicesChanged(r.Context())
-	_ = s.syncTickets(r.Context(), s.pairing.ticketHash())
-	onReplySent(r.Context(), func() { _ = s.syncTickets(context.Background()) })
-	writeJSON(w, http.StatusOK, pairResponse{Token: token, Computer: s.identity.get(), RelayTicket: ticket})
-}
-
-func (s *server) pairDevice(ctx context.Context, info deviceInfo) (token, ticket string, err error) {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
-	revoking, err := s.devices.revoking(ctx, info.ID)
-	if err == nil && revoking {
-		err = s.finishRevoke(ctx, info.ID)
-	}
-	if err != nil {
-		return "", "", err
-	}
-	pairing, err := s.devices.nextPairing(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	tell, cancel := context.WithTimeout(ctx, pairWait)
-	defer cancel()
-	err = s.backend.ForgetDevice(tell, info.ID)
-	if err == nil {
-		token, ticket, err = s.devices.add(ctx, info, pairing)
-	}
-	if err != nil {
-		s.devices.renumber(info.ID, pairing)
-	}
-	return token, ticket, err
 }
 
 func (s *server) syncTickets(ctx context.Context, keep ...string) error {
@@ -319,43 +251,17 @@ func (s *server) ticketSet(keep ...string) []tunnelrelay.Ticket {
 	}
 	for _, h := range keep {
 		if h != "" && !slices.ContainsFunc(list, func(t tunnelrelay.Ticket) bool { return t.Hash == h }) {
-			list = append(list, tunnelrelay.Ticket{Hash: h, Exp: s.pairing.expiry().Unix()})
+			list = append(list, tunnelrelay.Ticket{Hash: h, Exp: s.pairing.ticket().Exp})
 		}
 	}
 	return list
-}
-
-func (s *server) revoke(ctx context.Context, id string) error {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
-	if err := s.devices.revoke(ctx, id); err != nil {
-		return err
-	}
-	s.hub.revoke(id)
-	err := s.devices.persist(ctx, id)
-	if err == nil {
-		if err := s.forgetDevice(ctx, id); err != nil {
-			logEvent("forget device", "device", logID(id), "err", err.Error())
-		}
-	}
-	s.changed()
-	s.relayDevicesChanged(ctx)
-	_ = s.syncTickets(ctx)
-	return err
-}
-
-func (s *server) finishRevoke(ctx context.Context, id string) error {
-	if err := s.devices.persist(ctx, id); err != nil {
-		return err
-	}
-	return s.forgetDevice(ctx, id)
 }
 
 func (s *server) macs(ctx context.Context, d device, macs []macInfo) error {
 	if !validMacs(macs) {
 		return &apiError{Code: codeInvalidParams, Message: "at most 64 macs, names and colours at most 128 characters"}
 	}
-	changed, err := s.devices.setMacs(ctx, d.ID, macs)
+	changed, err := s.devices.setMacs(ctx, d, macs)
 	if err != nil {
 		return err
 	}
@@ -436,17 +342,6 @@ func validMacs(macs []macInfo) bool {
 	})
 }
 
-func remoteHost(addr string) string {
-	if strings.HasPrefix(addr, relayAddrPrefix) {
-		return addr
-	}
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return addr
-	}
-	return host
-}
-
 func decodeParams(raw json.RawMessage, v any) error {
 	if len(raw) == 0 {
 		return nil
@@ -490,45 +385,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
-func (s *server) forgetDevice(ctx context.Context, id string) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pairWait)
-	defer cancel()
-	if err := s.backend.ForgetDevice(ctx, id); err != nil {
-		return err
-	}
-	return s.devices.kv.StorageDelete(ctx, forgetPrefix+id)
-}
 
-func (s *server) forgetRevoked(ctx context.Context) error {
-	s.pairMu.Lock()
-	defer s.pairMu.Unlock()
-	keys, err := s.devices.kv.StorageList(ctx, forgetPrefix)
-	if err != nil {
-		return err
-	}
-	var errs []error
-	for _, key := range keys {
-		errs = append(errs, s.finishRevoke(ctx, strings.TrimPrefix(key, forgetPrefix)))
-	}
-	return errors.Join(errs...)
-}
-
-const pairWait = 5 * time.Second
-
-func (s *server) authed(next authedHandler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || token == "" {
-			logEvent("auth", "device", "-", "path", r.URL.Path, "err", "missing")
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "missing device token")
-			return
-		}
-		d, ok := s.devices.authenticate(r.Context(), token)
-		if !ok {
-			logEvent("auth", "device", "-", "path", r.URL.Path, "err", "unknown")
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "unknown or revoked device token")
-			return
-		}
-		next(w, r.WithContext(withDevice(r.Context(), d)), d)
-	}
+func presentedToken(r *http.Request) (string, bool) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return token, ok && token != ""
 }

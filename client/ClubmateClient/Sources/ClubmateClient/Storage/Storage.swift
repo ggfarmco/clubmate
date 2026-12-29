@@ -20,7 +20,7 @@ public struct Unsent: Sendable, Equatable {
 }
 
 public enum StorageError: Error, Sendable {
-    case notKept, forgotten
+    case notKept, forgotten, changed
 }
 
 public actor Storage: ClientStorage {
@@ -32,6 +32,7 @@ public actor Storage: ClientStorage {
     /// The copies that did not open at the start. They are read again after a restart, so a removal takes the whole file.
     private let unopened: URL?
     private let screenLimit: Int64
+    private let known: URL
     private let kept: KeptStore
     private let now: @Sendable () -> Date
     private nonisolated let typed: TypedDrafts
@@ -46,6 +47,7 @@ public actor Storage: ClientStorage {
     public init(folder: URL, isLasting: Bool = true, screenLimit: Int64 = StorageLimits.screens, draftDelay: Duration = StorageLimits.draftDelay, now: @escaping @Sendable () -> Date = { Date.now }, fold: @escaping FrameFold) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let kept = try KeptStore(folder: folder, now: now())
+        known = folder.appending(path: "computer")
         self.kept = kept
         setAside = kept.setAside
         self.isLasting = isLasting
@@ -160,6 +162,17 @@ public actor Storage: ClientStorage {
     public func unsent(of computer: String) throws -> Unsent {
         try flush()
         return Unsent(actions: try queued(of: computer).filter { !$0.isQuiet }, drafts: try kept.drafts(of: computer), older: try kept.legacy().filter { $0.computer == computer }, unreadable: try kept.unreadable(of: computer))
+    }
+
+    /// When a local id returns, exclude new work on the same screen from
+    /// the read-only archive. Unsent still reports all text for disconnect.
+    public func retiredUnsent(of computer: String) throws -> Unsent {
+        let history = try localHistory()
+        guard history.references.retired.contains(computer) else { throw StorageError.changed }
+        var result = try unsent(of: computer)
+        result.actions.removeAll { !history.retiredRequests.contains($0.id) }
+        result.drafts = try kept.drafts(of: computer, retiredOnly: true)
+        return result
     }
 
     public func forget(computer: String) throws {
@@ -312,5 +325,47 @@ private struct PairingStorage: ClientStorage {
 
     func dropPlaces(window: String) async throws {
         try await storage.during(computer, number) { try $0.dropPlaces(window: window) }
+    }
+}
+
+extension Storage {
+    private func knownID() throws -> String? {
+        do {
+            let id = try String(contentsOf: known, encoding: .utf8)
+            guard !id.isEmpty else { throw StorageError.changed }
+            return id
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
+    }
+
+    public func localHistory() throws -> LocalHistory {
+        if let saved = try kept.history() { return saved }
+        return try LocalHistory(active: knownID())
+    }
+
+    /// The caller disconnects delivery and captures live input first. Publish
+    /// the new shell only on success. A retry also repairs a stale known file.
+    @discardableResult
+    public func switchLocal(from previous: LocalHistory, to id: String, pending: Bool) throws -> LocalHistory {
+        guard isLasting, !id.isEmpty else { throw StorageError.notKept }
+        try flush()
+        let stored = try kept.history()
+        var next = try stored ?? LocalHistory(active: knownID())
+        let pendingID = pending ? id : nil
+        let already = next.active == id && next.references.pending == pendingID
+        if !already || stored == nil {
+            guard next.active == previous.active, stored == nil || stored == previous else { throw StorageError.changed }
+            let retiring = next.active == id ? nil : next.active
+            if let retiring {
+                guard !typed.hasHeldDrafts(of: retiring) else { throw StorageError.notKept }
+                if !next.references.retired.contains(retiring) { next.references.retired.append(retiring) }
+                next.retiredRequests.formUnion(try queued(of: retiring).map(\.id))
+            }
+            next.active = id
+            next.references.pending = pendingID
+            next.revision = UUID()
+            try kept.advance(next, retiring: retiring, expected: stored?.revision)
+        }
+        if try knownID() != id { try id.write(to: known, atomically: true, encoding: .utf8) }
+        return next
     }
 }

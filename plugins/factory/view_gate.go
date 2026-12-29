@@ -151,7 +151,11 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 		if len(foot) > 0 {
 			nodes = append(nodes, sdui.VStack(append([]sdui.Node{sdui.Divider()}, foot...)...))
 		}
-		return pageKeys(id, gateActions(keyed), sdui.VStack(nodes...))
+		page := pageKeys(id, gateActions(keyed), sdui.VStack(nodes...))
+		if keyed.Docs && a.ownVisit() {
+			page.ID += stepDocNode(a.visit.docRevision, "first")
+		}
+		return page
 	}
 	if len(cards) == 0 || leftCard != "" {
 		if len(cards) == 0 {
@@ -168,6 +172,9 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 	keyed.Talk, keyed.Review, keyed.AskPost = a.talkKeyed(ws, picked), a.reviewKeyed(ws, id, picked, mac), a.mayAskPost(ws, id, b, picked)
 	keyed.Voters = a.gateVoters(ws, id, b, picked, mac).keyed()
 	keyed.Docs = opensDoc(sdui.VStack(body...), id+docsSuffix)
+	if keyed.Docs && a.ownVisit() {
+		bindStepRows(body, id+docsSuffix, a.visit.docRevision)
+	}
 	if len(cards) > 1 {
 		body = append(body, a.queueNode(ws, id, b, s, cards, gatePage(b.ID, s.ID, picked.ID)))
 	}
@@ -278,7 +285,11 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	var docs []sdui.Node
 	summary := a.gateSummary(ws, id, b, picked, s.ID, mac)
 	if shown := a.stepDocs(ctx, ws, picked, s.ID); len(shown) > 0 {
-		docs = append(docs, a.boardDocs(ws, id, b.ID, shown))
+		docList := a.boardDocs(ws, id, b.ID, shown)
+		if a.ownVisit() {
+			a.visit.docRevision = revisionOf(picked.ID, s.ID, decisionDocs(shown))
+		}
+		docs = append(docs, docList)
 	}
 	if n, ok := a.resultNode(ws, b, picked, s.ID); ok && len(votes) > 0 {
 		summary = []sdui.Node{n}
@@ -603,12 +614,7 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		case reviewKey:
 			action = actionReview
 		case keyOpenDoc:
-			docs := a.stepDocs(ctx, ws, picked, s.ID)
-			i := slices.IndexFunc(docs, func(d shownDoc) bool { return !d.Closed })
-			if i < 0 {
-				return nil, nil
-			}
-			return nil, a.openDoc(ctx, ev, docs[i].Path, mac)
+			action = actionStepDoc
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
 		case agentsapi.AskKey:
@@ -752,12 +758,7 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionGateCard:
 		return a.show(ctx, ws, cardPage(picked.ID), mac)
 	case actionStepDoc:
-		docs := a.stepDocs(ctx, ws, picked, s.ID)
-		i, err := strconv.Atoi(ev.NodeID[strings.LastIndexByte(ev.NodeID, '/')+1:])
-		if err != nil || i < 0 || i >= len(docs) {
-			return nil, errNoDoc
-		}
-		return map[string]any{"open": map[string]string{"doc": docs[i].Path}}, nil
+		return nil, a.openStepDoc(ctx, ev, picked, s.ID)
 	case actionSeatOpen, actionSeatAct:
 		return a.opinionsAct(ctx, ev, id, picked, mac)
 	case actionWithout:

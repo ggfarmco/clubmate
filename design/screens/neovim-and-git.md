@@ -2,7 +2,7 @@
 
 Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`, `commands.go`, `reviews.go`, `import.go`, `offer.go`, `plugin.json`); `plugins/internal/tuihost/`; `plugins/editors/internal/reviews/sheet_view.go`; `plugins/git/` (`main.go`, `branches.go`, `worktrees.go`, `kept.go`, `plugin.json`); `plugins/agents/rowmarks.go`; `client/Clubmate/Windows/Workspace/Screens/NvimPane.swift`, `SectionCommand.swift`, `SectionScreens.swift`; `client/ClubmateKit/Sources/ClubmateKit/Worktrees.swift`, `NvimRestart.swift`; `nvim-distro/lua/clubmate/import.lua`; `docs/shortcuts.md`
 
-‹…› is a value. The iPhone and the iPad have neither (`PhoneSections.swift:4`). Keys inside nvim are in `docs/shortcuts.md` § nvim.
+‹…› is a value. The iPhone and the iPad have neither (`PhoneSections.swift:4`), and a Mac window has neither for a workspace of another computer. Keys inside nvim are in `docs/shortcuts.md` § nvim.
 
 ## Neovim: sidebar
 

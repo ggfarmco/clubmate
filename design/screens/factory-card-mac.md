@@ -65,6 +65,8 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 | Who decides, the question, the title, why only this person decides, the vote line | body |
 | What changed since the last look; notes of the discussion; the talk about this decision with Show all | body |
 | Documents to approve, Review changes with files and lines, Result or Summary with parts that fold | body |
+| The page of the changes: Back chip "Gate" or "Card" (⌘[, Esc) and the title; Back goes to the page that opened it | header |
+| A document of the gate opens over it. Esc closes the document and the gate stays, with the cursor where it was | panel over the page |
 | Votes, opinions, cards that wait; Thread, Description; Ask in thread (Q) | body |
 | ‹n› cards wait here, oldest first; a row opens the gate of that card | body, when more than one |
 | Approve (A) with the words of what follows (next step, merge, pull request); warnings: the merge settings changed, commits not on the host, sign-in | bottom |

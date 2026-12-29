@@ -8,9 +8,10 @@ Source: `client/Clubmate/Windows/InboxView.swift`, `client/ClubmateKit/Sources/C
 | Needs you, expand a group, open a request, answer | Top of Inbox |
 | Stuck, Mark read | After Needs you |
 | Kind filter, days, time, workspace, title, message, open the destination, more, empty history | Notification history |
-| Merge computers on the phone, keep read marks for the same person across devices, queue read marks offline | Inbox and bell |
+| "‹computer› · offline since ‹time›" with "Retry now", one row for each other computer with no line; its older rows stay | Mac, above the footer |
+| Merge computers on the phone and on the Mac, keep read marks for the same person across devices, queue read marks offline | Inbox and bell |
 
-On Mac the bell subscribes to `agents.inbox` for the whole computer, even with no workspace window open. The live event can arrive before or after history. Only the live event can show a banner. A session visible in the active window suppresses its banner. Opening a destination uses the window's page address. The quiet queue sends read marks when the connection returns.
+On Mac the bell subscribes to `agents.inbox` for the whole computer, even with no workspace window open. The live event can arrive before or after history. Only the live event can show a banner. A row of another computer names it after the workspace, and opens on that computer. A session visible in the active window suppresses its banner. Opening a destination uses the window's page address. The quiet queue sends read marks when the connection returns.
 
 A Factory approval opens the gate for the card and request named in the
 waiting row or notification. A row with an open discussion goes to its

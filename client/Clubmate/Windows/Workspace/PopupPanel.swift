@@ -17,14 +17,19 @@ private struct SlotPopup: ViewModifier {
 
     @Environment(AppModel.self) private var app
     @Environment(\.focusRouter) private var router
+    @Environment(\.paneCovered) private var covered
     @State private var presentation = PopupPresentation()
     @State private var responder = PopupResponder()
 
+    private var shown: Bool { presentation.slot != nil && !session.popupPoppedOut && !session.popupHidden }
+
     func body(content: Content) -> some View {
         content
+            // The page under the panel can still have the focus, and Esc is not for it.
+            .environment(\.paneCovered, covered || shown)
             .background(ResponderAnchor(responder: responder))
             .overlay {
-                if let slot = presentation.slot, !session.popupPoppedOut, !session.popupHidden {
+                if let slot = presentation.slot, shown {
                     PopupPanel(session: session, slot: slot, active: session.overlay == nil) { [session] action in
                         switch action {
                         case .popOut: popOut()

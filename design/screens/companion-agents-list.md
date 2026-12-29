@@ -6,7 +6,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 
 | Action | Place |
 |---|---|
-| Workspace capsule: the current workspace and whether its Mac is online. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other Mac (Other Macs, with Mac Details); Pair a Mac | top, leading |
+| Workspace capsule: the current workspace and whether its Mac is online; on iPad with two or more computers also the name of the computer. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other Mac (Other Macs, with Mac Details); Pair a Mac | top, leading |
 | Agents title | On iPhone the large title moves into the top bar on scroll. At accessibility text sizes the workspace name can shorten. Agents stays readable and the workspace menu, Inbox and + remain available. |
 | Inbox with an amber dot | top, trailing |
 | Voice | top, trailing |

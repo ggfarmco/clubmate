@@ -1,6 +1,7 @@
 package procgroups
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"clubmate/pkg/files"
+	"clubmate/plugins/internal/hookrun"
 )
 
 const (
@@ -35,6 +37,8 @@ type Groups struct {
 	grace time.Duration
 	recs  map[int]string
 }
+
+func Start(cmd *exec.Cmd) (func(), error) { return hookrun.StartAgent(cmd) }
 
 func New(stateDir string, grace time.Duration) *Groups {
 	return &Groups{path: filepath.Join(stateDir, fileName), grace: grace, recs: map[int]string{}}
@@ -131,4 +135,21 @@ func processField(pid int, field string) (string, error) {
 		return "", fmt.Errorf("%w: %d", errNoProcess, pid)
 	}
 	return value, nil
+}
+
+// Output runs a setup command before the session exists. Its subprocesses
+// have no registered roots, so they cannot make owner calls on Linux.
+func Output(cmd *exec.Cmd, combined bool) ([]byte, error) {
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if combined {
+		cmd.Stderr = &out
+	}
+	release, err := Start(cmd)
+	if err != nil {
+		return nil, err
+	}
+	err = cmd.Wait()
+	go release()
+	return out.Bytes(), err
 }

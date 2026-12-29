@@ -1,20 +1,46 @@
 # Connection, connection check, send queue, crashed plugin, refused actions
 
-Source: `client/Companion/App/ConnectionView.swift`, `OfflineRow.swift`, `MacIdentity.swift`, `QueueEntryRow.swift`, `BeforeUpdateView.swift`, `Plugins/More/MorePlugin.swift`, `Plugins/More/QueueSection.swift`, `Plugins/Agents/TaskViews.swift` (`QueuedLine`), `Plugins/Agents/AgentsPlugin.swift` (`ConnectionUnavailableView`), `SDUI/ScreenPage.swift`, `SDUI/Placeholder.swift`; `client/CompanionKit/Sources/CompanionKit/ActionQueue.swift`, `ComputerConnection.swift`, `Backlog.swift` (`canResend`); `client/Clubmate/Windows/StatusBar.swift`, `Windows/Workspace/WorkspacePanes.swift`, `App/PluginsSettings.swift`, `App/PluginSettingsPage.swift`, `SDUI/EventBanner.swift`; `client/ClubmateKit/Sources/ClubmateKit/ConnectionSupervisor.swift`; `internal/plugin/supervisor.go`; `client/Clubmate/App/ConnectionCheck.swift`, `App/QueueList.swift`, `App/ClientHost.swift`; `client/ClubmateClient/Sources/ClubmateClient/Link`, `Outbox` (the steps, states and words of all clients); `docs/remote.md` § Phone outbox. What is built, looked at in the apps; the last table was read from the code. ‹…› is a value.
+Source: `client/Companion/App/ConnectionView.swift`, `OfflineRow.swift`, `MacIdentity.swift`, `AddComputerView.swift`, `PairingConfirmView.swift`, `ApprovalView.swift`, `QueueEntryRow.swift`, `BeforeUpdateView.swift`, `Plugins/More/MorePlugin.swift`, `Plugins/More/QueueSection.swift`, `Plugins/Agents/TaskViews.swift` (`QueuedLine`), `Plugins/Agents/AgentsPlugin.swift` (`ConnectionUnavailableView`), `SDUI/ScreenPage.swift`, `SDUI/Placeholder.swift`; `client/CompanionKit/Sources/CompanionKit/ActionQueue.swift`, `ComputerConnection.swift`, `Backlog.swift` (`canResend`); `client/Clubmate/Windows/StatusBar.swift`, `Windows/Workspace/WorkspacePanes.swift`, `App/PluginsSettings.swift`, `App/PluginSettingsPage.swift`, `SDUI/EventBanner.swift`; `client/ClubmateKit/Sources/ClubmateKit/ConnectionSupervisor.swift`; `internal/plugin/supervisor.go`; `client/Clubmate/App/ConnectionCheck.swift`, `App/QueueList.swift`, `App/ClientHost.swift`; `client/ClubmateClient/Sources/ClubmateClient/Link`, `Outbox` (the steps, states and words of all clients); `docs/remote.md` § Phone outbox. What is built, looked at in the apps; the last table was read from the code. ‹…› is a value.
 
 ## Connection state, iPhone and iPad
 
 | Today | Place |
 |---|---|
-| Offline row, after a short grace: "Offline" or "Connecting…", under it the reason and "as of ‹time›"; a tap reconnects. The second line starts under the first. The row also shows when only the line of the new screens is down, for example when the versions do not fit | first row of Agents, Backlog, More and the other lists |
+| Offline row, after a short grace: "No connection to ‹computer› since ‹time›", the reason and "Retry", or "Connecting to ‹computer›…"; a tap reconnects. The row also shows when only the line of the new screens is down, for example when the versions do not fit | first row of Agents, Backlog, More and the other lists |
+| "Was ‹computer› updated? Open Settings › Connections there. It says how to connect this device again.", under the reason, while the pairing comes from an older Clubmate and did not connect since | the same row; Connection sheet |
 | The workspace dot is a ring when the screen connection is offline, including a version mismatch | Workspace menu button |
 | If the queue or the local storage cannot open, the sheet shows "Can't Open This Mac's Data", the reason, "Try Again" and "Done" | Connection sheet |
 | Stethoscope "Check connection": opens the Connection sheet | right end of the Offline row |
 | "Access revoked — pair again" (the Mac refused the access), "Relay access revoked — pair again" or "Pairing lost — pair again" (no access key on this device, the Mac does not recognise it, or a new pairing did not finish), with "Pair again"; opens pairing | the same row |
-| "Offline", "This iPhone can't read its access key": before the first unlock, or the key cannot be read; it tries again by itself | the same row |
+| "No connection to ‹computer›", "This iPhone can't read its access key": before the first unlock, or the key cannot be read; it tries again by itself | the same row |
 | Nothing saved yet: "‹Mac› Is Offline", reason or "Check that the Mac is awake and Tailscale is connected.", "Try Again"; "Access Revoked" or "Pairing Lost", "Pair Again"; "Connecting to ‹Mac›…" | whole page |
 | "Online", "Offline since ‹time›", "Access revoked", "Relay access revoked", "Pairing lost", with the usage | More › This Mac |
-| Connection ›, "Connect through" (Auto, Tailscale, Relay; only when the Mac has both), "Report a Problem…", "Pair a Mac…", "Forget this Mac" | Mac details |
+| Connection ›, "Connect through" (Auto and each path; only when the Mac has more than one), "Verify this computer" (only when this device cannot prove the computer or its own access), "Report a Problem…", "Pair a Mac…", "Forget this Mac" | Mac details |
+
+## Open invitation, iPhone and iPad
+
+The sheet opens from "Scan code", "Pair a Mac", "Pair again" and an invitation link. Nothing is sent before "Connect".
+
+| Today | Place |
+|---|---|
+| "Scan QR code", "Paste", where to find the code on the computer | first state |
+| "Damaged pairings": the ids of saved pairings that cannot be read; the chosen one is replaced by the next invitation from that computer | first state, only when there are some |
+| "For: My own device", "Computer", "Access: Owner · all workspaces"; "One use · 5 min · No call needed"; the relay and the addresses, with "New" and "Removed" when the computer is known; that its access is replaced; that its key changed | after a scan, a paste or a link |
+| "Connect", "Connecting…", then "Try again"; "Stop" in the header while it waits | bottom |
+| "No network", "Too many tries" and other failures before the computer got the invitation: the same invitation can go again | above the details |
+| "Invitation already used", "Invitation expired", "This invitation is damaged", "This isn’t a Clubmate invitation", "This invitation is from another computer", "Another computer answered", "Choose the saved computer first", "‹computer› refused this invitation", "The other computer needs an update", "Update Clubmate on this iPhone": what to do; only a new invitation helps | above "Scan QR code" |
+| "‹computer› didn’t confirm the connection": the computer may hold the new access and did not answer. The typed work stays, nothing is sent and the computer stays offline until a new invitation is opened | the same place |
+
+"Verify this computer" in Mac details opens a sheet with "Scan QR code" and "Paste" for the code that the original computer shows. A code of another computer changes nothing.
+
+## Approval of a command, iPhone and iPad
+
+| Today | Place |
+|---|---|
+| "Approval", "Allow agent to ‹action›?", "Denied in ‹m:ss› without an answer." | sheet above any other sheet, only while the app is in front |
+| Computer, workspace, command, session, who asked; then every argument and the text in full. Marks that hide or turn text are written out. A command that is too long to show in full is refused with no sheet, as on the Mac | list |
+| "Deny", "Allow" | bottom |
+| The sheet closes by itself when the time ends, the computer takes the question back, the connection ends or the app goes to the background; no answer never allows | – |
 
 ## Connection check, iPhone and iPad
 
@@ -22,14 +48,15 @@ Source: `client/Companion/App/ConnectionView.swift`, `OfflineRow.swift`, `MacIde
 |---|---|
 | Title "Connection", subtitle "‹Mac› · ‹state›", "Done" | sheet header |
 | "Copy as Text" (then "Copied"), "Report a Problem…" | ••• |
-| "Path": Tailscale, Relay or "Not connected"; with two paths also the choice, and the line "Change it in ‹Mac›'s details › Connect through." | first section |
-| "Run check", "Checking…", then "Run again" | button |
+| "Path": Tailscale, HTTPS, Relay or "Not connected"; when not connected also what is wrong and what to do; with two paths the line "Change it in ‹Mac›'s details › Connect through." | first section |
+| "Retry", while the line is offline; dimmed while the app connects. It connects again and sends what waits | first section, under the reason |
+| "Run check", "Checking…", then "Run again". It only checks | button |
 | Tailscale steps: "Tailscale on this phone", "Find ‹name›", "Reach ‹address›", "Clubmate answers", "Live updates" | under the button |
 | Relay steps: "Reach the relay", "‹Mac› at the relay", "The Mac's key", "Clubmate answers through the relay", "Live updates through the relay" | under the button; the steps of the active path first |
-| "‹Plugin› crashed, restarting" or "‹Plugin› stopped", its last error, "Open ‹Plugin› and choose Restart."; for a plugin with no such page on the phone (Agents, Factory, Terminals and others) "Open Settings › Plugins on ‹Mac› and choose Restart." | after the steps of both paths, one for each such plugin |
+| "‹Plugin› crashed, restarting" or "‹Plugin› stopped", its last error, "Open ‹Plugin› and choose Restart"; for a plugin with no such page on the phone "Open Settings › Plugins on ‹Mac› and choose Restart". Both go on with "or run “clubmate plugin restart ‹id›” on ‹Mac›." | after the steps of both paths, one for each such plugin |
 | A step: running, pass, fail, skipped; its fact; on a fail what to do. A skipped step says why: "Skipped — no address answered" | row |
-| "Checks each step between this phone and ‹Mac› and says what to fix."; then "Everything answered. Reconnecting now." or "Something's off — see the steps above." and "Checked at ‹time›." | footer |
-| All steps of one path pass: the app reconnects at once | – |
+| "Checks each step between this phone and ‹Mac› and says what to fix."; then "Everything answered." or "Something's off — see the steps above." and "Checked at ‹time›." | footer |
+| "Live updates" passes only when the core of the computer answered; else "Clubmate's core didn't answer." and "Check that Clubmate is running and up to date on ‹Mac›." | row |
 | "Recent attempts": the last 50, equal ones in a row as one with "‹n›×"; result, path, duration, reason, failures in a row, "background", each address that failed; "No attempts yet" | last section |
 
 What it tells apart, on each path: Tailscale off; no answer; port refused; access revoked by the Mac; relay access revoked; no access key on this device, or it cannot be read now ("This iPhone can't read its access key now.", "Unlock this iPhone and open Clubmate again. If it stays like this, pair again."); the Mac does not recognise the key of this device; the port opens but Clubmate is silent; relay down; the Mac not at the relay; the versions do not fit ("‹Mac› uses an older version.", "Update Clubmate on ‹Mac›."; "This app is too old to connect to ‹Mac›.", "Update Clubmate on this iPhone."); a crashed plugin.
@@ -52,8 +79,8 @@ The rows have the words, details and questions of the panel "Queued" of the Mac 
 | "This device could not save it": an action of the sessions was not taken, or its Undo was not (the row stays); in New: "Not sent: …" over the text, which is back in the field | where the action shows its errors |
 | "‹action› didn't go through", "Access to ‹Mac› was revoked.", the typed text with "Copy"; "Report", "Dismiss": the Mac refused the access while the action waited. Pairing again does not send it. With "Relay access revoked" or "Pairing lost" the action stays waiting | row |
 | "‹Mac› was paired again. Send now?" (offline "Send when connected?"), "Send now" (offline "Queue again"), "Undo": at the new pairing the app could not find out if the old access was still good, it had lost the old pairing or its access key, or the new pairing did not finish. With good access the action goes out with no question | row |
-| "Couldn't Pair", "This device could not save it": the pairings or the queue cannot be read or written now; nothing changed | alert after pairing |
-| "‹Mac› is being paired already. Wait until that ends.", "‹Mac› was forgotten meanwhile. Show a new pairing code on the Mac and scan it again." | alert after pairing |
+| "Couldn't connect", "This device could not save it": the pairings or the queue cannot be read or written now; nothing changed | sheet "Open invitation" |
+| "‹Mac› is being paired already. Wait until that ends.", "‹Mac› was forgotten meanwhile. Show a new pairing code on the Mac and scan it again." | sheet "Open invitation" |
 | "Can't Forget the Mac": nothing was removed; or the app cannot read which Mac it was to forget, and connects to none | alert after "Forget"; alert at the start; under a new pairing, which is refused then |
 | "1 item that was not sent is deleted too.", "‹n› items that were not sent are deleted too." | question of "Forget this Mac" |
 
@@ -90,7 +117,17 @@ With the computer online and an empty queue the status line shows nothing about 
 | "Check connection" also with a good connection | Help (off with no workspace window), palette (⌘K) |
 | "Queued" also with an empty queue | palette (⌘K) |
 
+### Status line
+
+| Element | Place |
+|---|---|
+| "core stopped" with Retry, "core reconnecting" with "Retry now": the core of this Mac | status line |
+| "‹computer› · offline since ‹time›" with "Retry now", in a workspace of another computer; it dials only that computer | the same place |
+| "text not saved" with Retry: this Mac got a new connection and the disk did not take the unsent text. Nothing is sent, and Retry does the same steps again | the same place |
+
 ### Panel "Connection"
+
+It shows the computer of the workspace in the window.
 
 A popover above the status line, 460 pt wide, at most 400 pt of content, then it scrolls. Tab and ⇧Tab move, ↩ presses, Esc closes.
 
@@ -98,7 +135,7 @@ A popover above the status line, 460 pt wide, at most 400 pt of content, then it
 |---|---|
 | "‹computer› · online" or "‹computer› · offline since ‹time›"; "Path This Mac" | first line |
 | "Run check", "Checking…", then "Run again" | button |
-| "Clubmate answers", "Live updates"; a step for each plugin that crashed or stopped, with what to do | steps: running, pass, fail, skipped |
+| "Clubmate answers", "Live updates"; a step for each plugin that crashed or stopped, with what to do; for another computer also “clubmate plugin restart ‹id›” | steps: running, pass, fail, skipped |
 | A fail and what to do: "The core stopped. Use Retry to start it again."; "Clubmate isn't answering. Use Retry to restart it."; "An older Clubmate is running on this Mac. Use Retry to restart it."; "Clubmate was updated. Quit it and open it again." (the app's files were replaced while it ran) | under the step |
 | "Checks each step to Clubmate on this Mac and says what to fix."; then "Everything answered." or "Something's off — see the steps above." and "Checked at ‹time›." | under the steps |
 | "Recent attempts": result, path, duration, time, "‹n›×"; "No attempts yet". The list survives a restart of the app | last part |
@@ -116,7 +153,9 @@ A popover above the status line, 460 pt wide, at most 400 pt of content, then it
 | Refused: the reason in the danger colour, "Copy" for typed text, "Report", "Dismiss" | row |
 | A second Note of the same task takes the place of the one that waits. A Note that changed on the computer meanwhile is refused; the row keeps the text | row |
 | Older than 7 days: "Send now" (offline "Queue again"), "Undo" | row |
-| "Nothing queued" | in place of the rows |
+| "Unsent text from previous connections", under it that it can be read and copied only; for each text the workspace, the text and "Copy". Nothing sends it. It shows also offline and with no entry in the queue | under the rows |
+| "This Mac has a new connection", "Your unsent text is kept. You can read and copy it: open the command palette and choose “Queued”." | alert, once, when such text appears |
+| "Nothing queued" | in place of the rows, when there is no old text too |
 
 ### Refused actions
 
@@ -127,7 +166,7 @@ A popover above the status line, 460 pt wide, at most 400 pt of content, then it
 | "The action could not be saved on this device": the core did not take it either; the text stays in the field | the same band |
 | "Can't Save Drafts": the storage of this Mac did not open; what is at risk and what to do; "OK" | alert at the start |
 
-Paired devices and the relay are in Settings › iPhone and iPad; nothing there shows a connection from this Mac to another computer.
+Paired devices, the relay and the computers that this Mac uses are in Settings › Connections (`mac-devices.md`). The windows already show the workspaces of the computers that this Mac is paired with.
 
 ## A plugin crashed
 

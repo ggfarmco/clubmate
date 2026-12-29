@@ -75,7 +75,7 @@ struct SwitcherGridView: View {
     }
 
     private var pickEntries: [WelcomeEntry] {
-        WelcomeEntry.all(app.workspaceStore?.workspaces ?? [])
+        WelcomeEntry.all(app.workspaces)
     }
 
     private func panel(columns: Int) -> some View {
@@ -118,7 +118,7 @@ struct SwitcherGridView: View {
                         .foregroundStyle(theme.muted)
                         .accessibilityHidden(true)
                 }
-                Text(workspace.map { app.workspace($0)?.name ?? $0 } ?? "Open…")
+                Text(workspace.map { app.placeName($0) ?? $0 } ?? "Open…")
                     .font(theme.ui)
                     .foregroundStyle(highlighted ? theme.foreground : theme.muted)
                     .lineLimit(1)
@@ -138,7 +138,7 @@ struct SwitcherGridView: View {
         }
         .onTapGesture { choose(index) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(workspace.map { app.workspace($0)?.name ?? $0 } ?? "Open…")
+        .accessibilityLabel(workspace.map { app.placeName($0) ?? $0 } ?? "Open…")
         .accessibilityAddTraits(workspace != nil && workspace == windows.window(windowID)?.active ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { choose(index) }
         .accessibilityActions {
@@ -146,7 +146,7 @@ struct SwitcherGridView: View {
                 Button("Close workspace") { close(workspace) }
             }
         }
-        .testNode("switcher#\(workspace ?? "open")", role: "button", label: workspace.map { app.workspace($0)?.name ?? $0 } ?? "Open…")
+        .testNode("switcher#\(workspace ?? "open")", role: "button", label: workspace.map { app.placeName($0) ?? $0 } ?? "Open…")
     }
 
     private func closeButton(_ workspace: String, highlighted: Bool) -> some View {

@@ -7,6 +7,8 @@ import ClubmateClient
 struct ChatScreen {
     let client: ClientWorkspace
     let model: ScreenModel
+    /// False: the paths on the page name files of another computer.
+    let isLocal: Bool
 
     @MainActor func key(_ id: String) -> String {
         let ref = model.ref

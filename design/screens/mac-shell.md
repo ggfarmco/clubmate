@@ -37,6 +37,9 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | An action of a crashed plugin: banner with "plugin unavailable" | band at the bottom of the window, 3 s |
 | **Plugin turned off**: its section leaves the dock and the window goes to the home section | dock, window |
 | Error of an action: a red band with the text; it goes away after 3 s, there is no button to close it. With no connection: "Can't ‹action› — ‹computer› is offline · as of ‹time›" | bottom of the window; of the Settings window when that one has the keys |
+| A workspace of another computer has no Terminals and no Neovim in the dock, no voice button, and ⌘K leaves out folders, branches, worktrees, terminals and each command that works only on the computer itself (a cron job, a trigger, a graph, Keep Awake). A key for one of them says "‹Terminals, Neovim, Worktrees…› open only in a workspace of this Mac"; voice says "Voice works only in a workspace of this Mac" | dock, ⌘K, the red band |
+| In a workspace of another computer + and ⌘N on Agents open the New Session form, never a session at once; "Ask an agent" in Settings opens the same form with its text. "Close Session" is off in the menu bar; the menu of the session has it. The workspace's Settings show no "New job" and no "New graph" | page, menu bar, Settings |
+| Rename, folders and Remove of a workspace of another computer are off in the menu; elsewhere the alert "This workspace is on another computer", "Open Clubmate on that computer to change its folders or its name." | File menu, alert |
 
 ## Welcome page
 
@@ -99,7 +102,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Switcher button: name of the workspace, a dot in the colour of the Mac, count of unread in the other workspaces (at most "99+"), amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
+| Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), count of unread in the other workspaces (at most "99+"), amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
 | Its menu: "Home", "Start"; the open workspaces with a check and "‹n› need you" or "‹n› run"; "All workspaces…" (⌃⌘W); "New workspace…"; "Workspace settings"; "More" | menu |
 | "More" submenu: sections that are not in the dock, with "needs you" and keys; "Show in dock" | submenu |
 | Icons of the sections; default order Agents, Factory, Wiki, Backlog, Terminals, Neovim; keys ⌘1 to ⌘9 | dock |
@@ -158,7 +161,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Switcher grid (⌃⌘W): a thumbnail of each open workspace, a house for Home, unread count, × "Close from this window", last tile "Open…"; arrows or h j k l, ↩, ⎋, ⌫ closes one | overlay |
+| Switcher grid (⌃⌘W): a thumbnail of each open workspace, "‹workspace› · ‹computer›" for one of another computer, a house for Home, unread count, × "Close from this window", last tile "Open…"; arrows or h j k l, ↩, ⎋, ⌫ closes one | overlay |
 | Plugin popup, 80 % of the window: "Find" (⌘F), "Pop out" (⇧⌘O) to its own window, zoom in % (⌘= ⌘- ⌘0), "Close" (⎋, ⌘W); a click outside closes; ⇧⌘J moves the keys between popup and page | popup |
 | Graph over the whole window | popup |
 | File picker "Attach file": "Indexing…", "No files", "No matches", "More results — keep typing", "Index capped at 200 000 files" | overlay |

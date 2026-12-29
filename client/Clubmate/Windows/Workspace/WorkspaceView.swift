@@ -46,6 +46,7 @@ struct WorkspaceView: View {
                 return true
             })
             .environment(\.sduiMenuClientAction) { [app, actions, session] action, item in
+                if [SDUIClientAction.switchBranch, SDUIClientAction.newWorktree, SDUIClientAction.addFolder].contains(action), !session.worksHere("Folders and branches") { return true }
                 switch action {
                 case SDUIClientAction.switchBranch: session.chooseBranch(repo: RowSplit.worktree(item))
                 case SDUIClientAction.newWorktree:
@@ -61,7 +62,7 @@ struct WorkspaceView: View {
             .overlay(alignment: .bottom) {
                 if let previous = CrashNotice.shared.previous {
                     CrashNoticeBar(previous: previous) { [app, session] in
-                        CrashNotice.shared.send(client: app.supervisor.client, workspaceID: session.workspaceID) { session.banner.show($0) }
+                        CrashNotice.shared.send(client: app.supervisor.client, workspaceID: AppModel.here(session.workspaceID)) { session.banner.show($0) }
                     } dismiss: {
                         CrashNotice.shared.previous = nil
                     }
@@ -130,7 +131,10 @@ struct WorkspaceView: View {
 
     private func paletteModel() -> PaletteModel {
         let entries = paletteEntries()
-        return PaletteModel(names: session.store?.paletteNames ?? PaletteNames { _ in [] }, context: session.store?.paletteContext(entries, doc: session.screens?.doc?.params["path"]) ?? PaletteContext(commands: entries, kinds: []))
+        let names = session.store?.paletteNames ?? PaletteNames { _ in [] }
+        let context = session.store?.paletteContext(entries, doc: session.screens?.doc?.params["path"]) ?? PaletteContext(commands: entries, kinds: [])
+        // A path of another computer says nothing on this disk.
+        return session.isLocal ? PaletteModel(names: names, context: context) : PaletteModel(names: names, context: context, exists: { _ in true })
     }
 
     private func choose(_ choice: PaletteChoice) {
@@ -149,10 +153,13 @@ struct WorkspaceView: View {
     }
 
     private func paletteEntries() -> [PaletteEntry] {
-        let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
+        let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.placeName($0) ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, materials: materials != nil, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, session: sessionHeader?.node, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
+        let entries = CommandPalette.entries(commands: commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, materials: materials != nil, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, session: sessionHeader?.node, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
+        return session.isLocal ? entries : entries.filter { PaletteAction(entryID: $0.id)?.needsThisMac != true }
     }
+
+    private var commands: [Command] { app.commands(in: session.workspaceID) }
 
     private var headers: [(slot: String, node: SDUINode)] {
         guard let store = session.store else { return [] }
@@ -178,7 +185,7 @@ struct WorkspaceView: View {
     private var newKey: [String: String] {
         guard let store = session.store, let key = ShortcutOverrides.shared.label(AppShortcuts.new) else { return [:] }
         let target = store.newTarget
-        guard target != .session, let command = CommandInvocation.new(target, commands: app.commands) else { return [:] }
+        guard target != .session, let command = CommandInvocation.new(target, commands: commands) else { return [:] }
         return [command.id: key]
     }
 
@@ -190,14 +197,16 @@ struct WorkspaceView: View {
     }
 
     private var paletteFolders: [PaletteFolder] {
-        (app.workspace(session.workspaceID)?.folders ?? []).filter { !$0.missing }.map {
+        // The paths of another computer mean nothing on this disk.
+        guard session.isLocal else { return [] }
+        return (app.workspace(session.workspaceID)?.folders ?? []).filter { !$0.missing }.map {
             PaletteFolder(path: $0.path, repo: FileManager.default.fileExists(atPath: ($0.path as NSString).appendingPathComponent(".git")))
         }
     }
 
     private func perform(_ action: PaletteAction) {
         switch action {
-        case .command(let id): session.runConfirmed(id, commands: app.commands)
+        case .command(let id): session.runConfirmed(id, commands: commands)
         case .section(let id): session.store?.select(id)
         case .toggleSidebar: Motion.disclose { session.store?.toggleSidebar() }
         case .toggleChat: session.store?.toggleChat()
@@ -259,7 +268,7 @@ private struct WorkspaceBody: View {
         if let store = session.store, store.selectedSection != nil {
             WorkspaceLayout(store: store, section: store.front, rowWidth: $rowWidth)
                 .agentsSessionKeys(active: store.front == AgentsSection.id) { [session, app] in
-                    session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands))
+                    session.show(AgentsSection.last(section: AgentsSection.id, commands: app.commands(in: session.workspaceID)))
                 }
                 .keyHints()
         }
@@ -307,11 +316,11 @@ private struct WorkspaceWatch: View {
             }
             .onChange(of: session.store?.connected, initial: true) { _, connected in
                 guard connected == true else { return }
-                Task { await session.worktrees.load(retrying: true) }
+                if session.isLocal { Task { await session.worktrees.load(retrying: true) } }
                 Task { [app, session] in await app.notifications.tally(session.workspaceID) }
             }
             .onChange(of: app.workspace(session.workspaceID)) {
-                Task { await session.worktrees.load(retrying: true) }
+                if session.isLocal { Task { await session.worktrees.load(retrying: true) } }
             }
             .task(id: session.ready) {
                 guard session.ready else { return }

@@ -17,8 +17,10 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     case resetFonts
     case spelling
     case allowDevices
+    case openInvitation
     case pairDevice
     case pairedDevices
+    case usedComputers
     case relay
     case relayKey
 
@@ -31,7 +33,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .name, .colour, .titleBar, .notifications: .thisMac
         case .neovim, .neovimImport, .terminalConfig, .ghosttyImport: .code
         case .sidebarSide, .interfaceFont, .fallbackFont, .terminalsFont, .anotherPlugin, .resetFonts, .spelling: .text
-        case .allowDevices, .pairDevice, .pairedDevices, .relay, .relayKey: .phone
+        case .allowDevices, .openInvitation, .pairDevice, .pairedDevices, .usedComputers, .relay, .relayKey: .phone
         }
     }
 
@@ -40,6 +42,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .anotherPlugin, .resetFonts: Self.pluginFonts
         case .spelling: "Typing"
         case .relay, .relayKey: "Relay"
+        case .allowDevices: SettingsPage.thisMac.title
         default: nil
         }
     }
@@ -61,9 +64,11 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .anotherPlugin: "Another plugin"
         case .resetFonts: "Every plugin on the interface font"
         case .spelling: "Autocorrect keeps"
-        case .allowDevices: "Allow companion devices"
-        case .pairDevice: "Pair a device"
-        case .pairedDevices: "Paired devices"
+        case .allowDevices: "Allow connections to this Mac"
+        case .openInvitation: "Open invitation"
+        case .pairDevice: "Invite my device"
+        case .pairedDevices: "Who can use this Mac"
+        case .usedComputers: "Computers I use from this Mac"
         case .relay: "Connect through Clubmate relay"
         case .relayKey: "Relay key"
         }
@@ -79,7 +84,9 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .ghosttyImport: "Copies ~/.config/ghostty/config, except its theme and colours."
         case .terminalsFont: "Terminals, Neovim, code and diffs."
         case .spelling: "Words autocorrect never replaces. Ignore Spelling in a field’s menu adds a word here."
-        case .pairDevice: "Shows a code to scan with Clubmate on your iPhone or iPad."
+        case .allowDevices: "Your other devices."
+        case .openInvitation: "Connects this Mac to another computer."
+        case .pairDevice: "Makes a private invitation for your own phone, iPad or computer."
         case .relay: "Phones reach this Mac through Clubmate’s relay when Tailscale can’t. End‑to‑end encrypted."
         default: ""
         }
@@ -100,8 +107,11 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .anotherPlugin: ["plugin font"]
         case .resetFonts: ["reset all fonts"]
         case .spelling: ["spelling", "typing", "dictionary"]
-        case .pairDevice: ["Remote", "Pair Device…", "QR code", "scan"]
-        case .pairedDevices: ["revoke", "remove a device"]
+        case .allowDevices: ["companion devices", "https", "tailscale"]
+        case .openInvitation: ["connect", "join", "link", "computer", "server"]
+        case .pairDevice: ["Remote", "Pair a device", "iPhone", "iPad", "QR code", "scan"]
+        case .pairedDevices: ["paired devices", "revoke", "remove a device"]
+        case .usedComputers: ["disconnect", "server", "remote computer"]
         case .relay: ["tailscale", "tunnel"]
         default: []
         }

@@ -40,6 +40,15 @@ public struct HubNotification: Sendable, Equatable, Codable {
         self.listed = listed
     }
 
+    /// The same notice under the names that this Mac gives to the things of that computer.
+    public func on(_ computer: String?) -> HubNotification {
+        guard let computer else { return self }
+        return HubNotification(
+            id: WorkspaceKey.mark(id, of: computer), workspace: WorkspaceKey.mark(workspace, of: computer), session: session, owner: owner, title: title, message: message, kind: kind,
+            viaAgent: viaAgent, source: source, date: date, request: request, origin: origin, open: open, listed: listed
+        )
+    }
+
     public init(_ alert: AgentAlert) {
         self.init(id: alert.id, workspace: alert.workspace, session: alert.session, owner: AgentNotifier.section, title: alert.title, message: alert.body, kind: alert.kind, source: .agentsSection, request: alert.request, listed: true)
     }
@@ -110,9 +119,11 @@ public struct HubRow: WaitingItem, Identifiable {
         return [row.session.title, row.session.run?.number.map { "#\($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    public static func list(_ activity: JSONValue, known: Set<String>) -> [HubRow] {
+    /// `known` has the keys of this Mac, the activity has the ids of its computer.
+    public static func list(_ activity: JSONValue, known: Set<String>, on computer: String? = nil) -> [HubRow] {
         (activity.objectValue ?? [:])
-            .filter { known.contains($0.key) }
+            .map { (WorkspaceKey.mark($0.key, of: computer), $0.value) }
+            .filter { known.contains($0.0) }
             .flatMap { workspace, fields in (WaitingRow.rows(fields["waiting"]) ?? []).map { HubRow(workspace: workspace, row: $0) } }
             .sorted(by: older)
     }
@@ -210,15 +221,17 @@ public struct NotificationHub: Sendable {
 
     // A snapshot can arrive before notify.posted. History must not consume
     // the one live banner, nor should reading history produce banners.
-    private var historyOnly = Set<String>()
-    private var shared = Set<String>()
-    private var read = Set<String>()
+    private var historyOnly: [String?: Set<String>] = [:]
+    /// The ids as the computer knows them.
+    private var shared: [String?: Set<String>] = [:]
+    private var read: [String?: Set<String>] = [:]
 
-    public var readsToSend: Set<String> {
-        Set(inbox.entries.compactMap { $0.handled && shared.contains($0.id) && !read.contains($0.id) ? $0.id : nil })
+    public func readsToSend(to computer: String? = nil) -> Set<String> {
+        let handled = Set(inbox.entries.compactMap { $0.handled ? $0.id : nil })
+        return (shared[computer] ?? []).subtracting(read[computer] ?? []).filter { handled.contains(WorkspaceKey.mark($0, of: computer)) }
     }
 
-    public mutating func mergeNotices(_ notices: [JSONValue], focus: HubFocus, now: Date = Date()) {
+    public mutating func mergeNotices(_ notices: [JSONValue], from computer: String? = nil, focus: HubFocus, now: Date = Date()) {
         var ids = Set<String>()
         var marks = Set<String>()
         for value in notices {
@@ -227,12 +240,14 @@ public struct NotificationHub: Sendable {
             let handled = value["read"] == .bool(true)
             if handled { marks.insert(note.id) }
             guard !note.coveredByAgentsSection else { continue }
-            if inbox.add(note, at: at, handled: handled, now: now) { historyOnly.insert(note.id) }
+            let own = note.on(computer)
+            if inbox.add(own, at: at, handled: handled, now: now) { historyOnly[computer, default: []].insert(own.id) }
         }
-        shared = ids
-        historyOnly.formIntersection(ids)
-        read = marks
-        inbox.handle { marks.contains($0.id) }
+        shared[computer] = ids
+        historyOnly[computer]?.formIntersection(ids.map { WorkspaceKey.mark($0, of: computer) })
+        read[computer] = marks
+        let handled = Set(marks.map { WorkspaceKey.mark($0, of: computer) })
+        inbox.handle { handled.contains($0.id) }
         inbox.handleShown(focus)
         inbox.learn(rows)
     }
@@ -243,7 +258,7 @@ public struct NotificationHub: Sendable {
     public var inbox: NotificationInbox
     public private(set) var rows: [HubRow] = []
     public private(set) var trail = WaitingTrail<HubRow>()
-    public private(set) var listedAt: Date?
+    public private(set) var listedAt: [String?: Date] = [:]
 
     public init(inbox: NotificationInbox = NotificationInbox()) {
         self.inbox = inbox
@@ -261,20 +276,21 @@ public struct NotificationHub: Sendable {
             answered: trail.gone,
             notes: inbox.entries.filter { workspace == nil || $0.note.workspace == workspace }.map(\.line),
             eachError: true
-        ) { _ in listedAt }
+        ) { note in listedAt[note.workspace.flatMap { WorkspaceKey($0).computer }] }
     }
 
-    public mutating func list(_ listed: [HubRow], known: Set<String>, from start: Date, now: Date = Date()) {
-        rows = listed
-        listedAt = start
-        for row in trail.update(listed, listed: { known.contains($0.workspace) }, word: { _ in Self.answered }) where !inbox.asked(row) {
+    /// The rows of one computer. Those of the others stay as they are.
+    public mutating func list(_ listed: [HubRow], known: Set<String>, on computer: String? = nil, from start: Date, now: Date = Date()) {
+        rows = (rows.filter { WorkspaceKey($0.workspace).computer != computer } + listed).sorted(by: HubRow.older)
+        listedAt[computer] = start
+        for row in trail.update(rows, listed: { known.contains($0.workspace) }, word: { _ in Self.answered }) where !inbox.asked(row) {
             inbox.add(HubNotification(closed: row), at: start, handled: true, now: now)
         }
         inbox.learn(listed)
     }
 
-    public mutating func unlist() {
-        rows = []
+    public mutating func unlist(_ computer: String? = nil) {
+        rows.removeAll { WorkspaceKey($0.workspace).computer == computer }
     }
 
     public mutating func settle() {
@@ -285,7 +301,7 @@ public struct NotificationHub: Sendable {
         defer { inbox.learn(rows) }
         if notification.coveredByAgentsSection { return false }
         let date = notification.date ?? now
-        if historyOnly.remove(notification.id) != nil {
+        if historyOnly[WorkspaceKey(notification.workspace).computer]?.remove(notification.id) != nil {
             if !policy.allows(notification.kind) { inbox.handle(notification.id) }
             return now.timeIntervalSince(date) <= Self.liveWindow
                 && !focus.shows(workspace: notification.workspace, session: notification.session)
@@ -308,7 +324,8 @@ public struct NotificationHub: Sendable {
 
     @discardableResult
     public mutating func handleResolved(workspace: String, session: String?, sessions: [AgentSession]) -> [String] {
-        let live = Set(AgentNotifier.requests(sessions).map(\.id))
+        let computer = WorkspaceKey(workspace).computer
+        let live = Set(AgentNotifier.requests(sessions).map { WorkspaceKey.mark($0.id, of: computer) })
         return inbox.handle {
             $0.note.source == .agentsSection && $0.note.workspace == workspace && (session == nil || $0.note.session == session) && !live.contains($0.id)
         }
@@ -324,10 +341,12 @@ public struct NotificationHub: Sendable {
         inbox.handle { $0.note.source == .bus && $0.note.request == nil && !$0.note.viaAgent && [.done, .stuck, .needsInput].contains($0.note.kind) && $0.note.workspace == workspace && $0.note.session == session }
     }
 
-    public mutating func keep(_ workspaces: Set<String>) {
-        inbox.keep(workspaces)
-        rows.removeAll { !workspaces.contains($0.workspace) }
-        trail.keep { workspaces.contains($0.workspace) }
+    /// The workspaces of one computer that are still there. It says nothing about those of another one.
+    public mutating func keep(_ workspaces: Set<String>, on computer: String? = nil) {
+        func stays(_ workspace: String) -> Bool { WorkspaceKey(workspace).computer != computer || workspaces.contains(workspace) }
+        inbox.keep(where: stays)
+        rows.removeAll { !stays($0.workspace) }
+        trail.keep { stays($0.workspace) }
     }
 }
 

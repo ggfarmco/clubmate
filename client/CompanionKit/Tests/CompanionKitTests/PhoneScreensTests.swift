@@ -144,7 +144,7 @@ extension PhoneScreensTests {
     @MainActor
     func testInboxConfirmationAfterRemovalIsForOneRequest() throws {
         let mac = Computer(id: "mac", name: "Studio", hosts: [], port: 47621)
-        let connection = ComputerConnection(computer: mac, token: "sample", transport: FakeTransport())
+        let connection = ComputerConnection(computer: mac)
         let workspace = Workspace(id: "one", name: "First")
         let row = try JSONDecoder().decode(WaitingRow.self, from: Data(#"{"id":"paper","needsKey":"paper/q2"}"#.utf8))
         let items = NeedsYouItem.collect([.init(computer: mac.id, mac: nil, workspace: workspace, rows: [row])])

@@ -113,9 +113,9 @@ extension WorkspaceScreens: RoutedSections {
     }
 
     func view(_ slot: String) -> SlotView? {
-        guard slot == RoutedSlots.status else { return seat(slot).view(ref.workspace, as: slot) }
+        guard slot == RoutedSlots.status else { return seat(slot).view(key, as: slot) }
         guard let pane = seat(SectionRoute.pane).drawn, let line = pane.tree?.node("status") else { return nil }
-        return SlotView(workspaceId: ref.workspace, slot: slot, owner: "", rev: pane.revision, tree: line)
+        return SlotView(workspaceId: key, slot: slot, owner: "", rev: pane.revision, tree: line)
     }
 
     func hasView(_ slot: String) -> Bool {
@@ -151,10 +151,11 @@ extension WorkspaceScreens: RoutedSections {
         client.retry(ref)
     }
 
-    /// The page of a new session opens before its session exists, so its first answer can be "gone".
+    /// The page of a new session opens before its session exists, so its first answer can be "gone" or still on the way.
     func made(_ session: String) {
         let ref = screen("agents.session", ["session": session])
-        guard let section = SectionRoute.of(AgentsSection.id), let model = seat(section.main).drawn, model.ref == ref, model.status != .live else { return }
+        guard let section = SectionRoute.of(AgentsSection.id), seat(section.main).ref == ref else { return }
+        if let model = seat(section.main).drawn, model.ref == ref, model.status == .live { return }
         client.retry(ref)
     }
 
@@ -268,6 +269,13 @@ extension WorkspaceScreens: RoutedSections {
         steps(section.id).filter { $0.route != section.list && !isSheet($0.route) }
     }
 
+    /// A page with no address of its own, such as the changes of a card. It lies over the page that opened it.
+    func laid(over front: String) -> (page: ScreenModel, under: String)? {
+        guard let section = SectionRoute.of(front), let model = seat(section.main).drawn, model.ref.address == nil else { return nil }
+        guard let under = pages(section).dropLast().last?.route.split(separator: ".").last else { return nil }
+        return (model, under.capitalized)
+    }
+
     private func settle(_ section: SectionRoute, on page: PageRoute?, _ store: WindowShell) {
         let typed = section.id == RoutedSlots.wiki ? list(section).params["search"] ?? "" : ""
         let pages = pages(section), top = pages.last { $0.address != nil }
@@ -316,7 +324,10 @@ extension WorkspaceScreens: RoutedSections {
             } else {
                 let under = routes.page(under: ref)
                 let base = pages.last { $0.address != nil }
-                rebuild(section, [base?.route == under?.route && base?.params[section.param] == ref.params[section.param] ? base : under, ref].compactMap(\.self))
+                let same = base?.route == under?.route && base?.params[section.param] == ref.params[section.param]
+                // The gate of a card is not the parent of its changes, but Back must find the gate.
+                let own = under.map { under in !under.params.isEmpty && under.params.allSatisfy { base?.params[$0.key] == $0.value } } ?? false
+                rebuild(section, [same || own ? base : under, ref].compactMap(\.self))
             }
             bring(ref, in: section, from: slot, store)
         }

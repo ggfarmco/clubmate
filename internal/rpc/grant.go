@@ -1,14 +1,14 @@
 package rpc
 
 import (
-	"cmp"
+	"bytes"
 	"context"
 	"crypto/rand"
-	"fmt"
 	"maps"
-	"sync"
 	"time"
 
+	"clubmate/internal/kv"
+	"clubmate/internal/people"
 	"clubmate/pkg/contract"
 )
 
@@ -17,70 +17,92 @@ const ticketLife = 10 * time.Second
 type grant struct {
 	contract.GrantParams
 	until time.Time
+	pipe  *remotePipe
+	key   []byte
 }
 
-type grants struct {
-	mu   sync.Mutex
-	open map[string]grant
-}
+type grants struct{ open map[string]grant }
 
-func (g *grants) add(p contract.GrantParams, now time.Time) string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+func (g *grants) add(v grant) string {
+	now := time.Now()
 	if g.open == nil {
 		g.open = map[string]grant{}
 	}
-	maps.DeleteFunc(g.open, func(_ string, old grant) bool { return now.After(old.until) })
+	maps.DeleteFunc(g.open, func(_ string, old grant) bool { return !now.Before(old.until) })
 	ticket := rand.Text()
-	g.open[ticket] = grant{GrantParams: p, until: now.Add(ticketLife)}
+	v.until = now.Add(ticketLife)
+	g.open[ticket] = v
 	return ticket
 }
 
 func (g *grants) take(ticket string) (grant, bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	got, ok := g.open[ticket]
+	v, ok := g.open[ticket]
 	delete(g.open, ticket)
-	return got, ok && time.Now().Before(got.until)
+	return v, ok && time.Now().Before(v.until)
 }
 
-func (s *Server) clientGrant(ctx context.Context, p contract.GrantParams) (contract.GrantResult, error) {
-	if err := onlyRemote(ctx, "asks for a ticket"); err != nil {
+// Called under remoteAccess at issue, consumption and approval.
+func (s *Server) active(ctx context.Context, g grant) error {
+	r := s.remote.ready
+	if g.pipe != s.remote.pipe || !g.pipe.live() || r.State != contract.AdmissionReady || g.Admission == nil || g.Admission.MachineGeneration != r.Generation || r.Computer != s.computer.Get().ID || g.Device == r.Computer || g.Person != s.people.Owner() {
+		return ErrDenied
+	}
+
+	err := s.kv.Update(ctx, func(tx *kv.Tx) error {
+		d, err := people.Active(tx, r.Computer, g.Device, g.Admission)
+		if err != nil || d.Person != g.Person || g.key != nil && !bytes.Equal(g.key, d.PublicKey) {
+			return ErrDenied
+		}
+
+		return nil
+	})
+	if !g.pipe.live() || ctx.Err() != nil {
+		return ErrDenied
+	}
+	return err
+}
+
+// Only remote knows the key verified on this transport. Compare it to
+// the current pin before issuing a ticket and again at consumption.
+type grantRequest struct {
+	contract.GrantParams
+	PublicKey []byte `json:"publicKey"`
+}
+
+func (s *Server) clientGrant(ctx context.Context, p grantRequest) (contract.GrantResult, error) {
+	s.remote.Lock()
+	defer s.remote.Unlock()
+	if err := s.onlyRemote(ctx, "asks for a ticket", true); err != nil {
 		return contract.GrantResult{}, err
 	}
-	if p.Device == s.computer.Get().ID {
-		return contract.GrantResult{}, invalidParams("a ticket is for another device")
+	if p.Person == "" {
+		p.Person = s.people.Owner()
 	}
-	known, found, err := s.people.Device(ctx, p.Device)
+	if len(p.PublicKey) == 0 {
+		return contract.GrantResult{}, ErrDenied
+	}
+	g := grant{GrantParams: p.GrantParams, pipe: s.remote.pipe, key: p.PublicKey}
+	err := s.active(ctx, g)
 	if err != nil {
 		return contract.GrantResult{}, err
 	}
-	person := cmp.Or(p.Person, known.Person, s.people.Owner())
-	if found && person != known.Person || person != s.people.Owner() {
-		return contract.GrantResult{}, fmt.Errorf("%w: the device does not belong to this person", ErrDenied)
-	}
-	p.Person = person
-	return contract.GrantResult{Ticket: s.grants.add(p, time.Now())}, nil
+
+	return contract.GrantResult{Ticket: s.remote.grants.add(g)}, nil
 }
 
-func (s *Server) devicePin(ctx context.Context, p contract.DeviceKey) (contract.DeviceKey, error) {
-	if err := onlyRemote(ctx, "names the key of a device"); err != nil {
-		return contract.DeviceKey{}, err
+func (s *Server) devicePin(ctx context.Context, p contract.DevicePinParams) (contract.DevicePinResult, error) {
+	s.remote.Lock()
+	defer s.remote.Unlock()
+	if err := s.onlyRemote(ctx, "names the key of a device", true); err != nil {
+		return contract.DevicePinResult{}, err
 	}
-	key, err := s.people.Pin(ctx, p.Device, p.PublicKey)
-	return contract.DeviceKey{Device: p.Device, PublicKey: key}, err
+	if p.Computer != s.remote.ready.Computer || p.Admission == nil || p.Admission.MachineGeneration != s.remote.ready.Generation {
+		return contract.DevicePinResult{}, ErrDenied
+	}
+	return s.people.Pin(ctx, p)
 }
 
-func (s *Server) deviceForget(ctx context.Context, p contract.DeviceParams) (empty, error) {
-	if err := onlyRemote(ctx, "forgets a device"); err != nil {
-		return empty{}, err
-	}
-	return empty{}, s.people.Remove(ctx, p.Device)
-}
-
-func onlyRemote(ctx context.Context, does string) error {
-	if CallerFrom(ctx).PluginID != viewerPlugin {
-		return fmt.Errorf("%w: only the plugin %s %s", ErrDenied, viewerPlugin, does)
-	}
-	return nil
+// The old method lacks an operation id for the change. Use AdmissionRevoke.
+func (s *Server) deviceForget(context.Context, contract.DeviceParams) (empty, error) {
+	return empty{}, ErrDenied
 }

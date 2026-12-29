@@ -48,9 +48,6 @@
   "streamDevice": "device-1",
   "streamSign": "50f705db625fe6a5be877cc66bd6dd897122d4c312a724f1dcb66c713f05f7bec26cff39a14ee014f3115421bd51cff310ff92a7837b1e7aa502fc761a41920f",
   "socketChannel": "ws_ab11d894787b79eafb7adc64",
-  "hostKeyToken": "cmt_vector",
-  "hostKeyNonce": "78377b525757b494427f89014f97d79928f3938d14eb51e20fb5dec9834eb304",
-  "hostKeyProof": "9e0018a8b9e538b1a8ba46942fed7e647536129bb894f781d043371993b79a81",
   "buckets": [
     {
       "size": 0,

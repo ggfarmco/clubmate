@@ -22,6 +22,7 @@ import (
 const (
 	macOpenPath     = "/v1/mac/open/"
 	macReplyPath    = "/v1/mac/reply/"
+	oldProbeQuery   = "probe=1"
 	macPushPath     = "/v1/mac/push"
 	macClosePath    = "/v1/mac/close/"
 	maxQueued       = 32 << 20
@@ -113,6 +114,7 @@ type afterReply struct {
 }
 
 type tunnelWriter struct {
+	proof  func(release bool)
 	header http.Header
 	status int
 	body   bytes.Buffer
@@ -287,6 +289,13 @@ func (s *sessions) begin(ctx context.Context, f tunnel.ReqFrame) (*tunnel.Channe
 	if !ok {
 		return nil, nil, nil
 	}
+	if s.now().Sub(t.born) >= tunnel.StreamLife || t.ch.Spent() {
+		s.dropLocked(f.Ch)
+		return nil, nil, nil
+	}
+	if _, exists := t.reqs[f.ID]; exists {
+		return nil, nil, nil
+	}
 	t.last = s.now()
 	ctx, cancel := context.WithCancel(withLink(ctx, &link{ch: t.ch, born: t.born}))
 	if t.pairing {
@@ -385,7 +394,11 @@ func (s *sessions) request(ctx context.Context, mc macConn, ch *tunnel.Channel, 
 			return nil, 0, err
 		}
 	}
-	m, err := ch.ReadMessage(bytes.NewReader(records))
+	reader := bytes.NewReader(records)
+	m, err := ch.ReadMessage(reader)
+	if err == nil && reader.Len() != 0 {
+		return nil, 0, errFrame
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -420,6 +433,15 @@ func innerRequest(ctx context.Context, ch *tunnel.Channel, m tunnel.Message, fro
 	}
 	for k, v := range rh.Header {
 		req.Header.Set(k, v)
+	}
+	// Older phones use this opening to switch back from relay. It must
+	// never fall through to authenticate, pin or grant a core line.
+	if req.Method == http.MethodGet && req.URL.Path == tunnel.StreamPath && req.URL.RawQuery != "" {
+		if req.URL.RawQuery != oldProbeQuery {
+			return nil, errBadRequest
+		}
+		req.Method = http.MethodPost
+		req.URL.Path, req.URL.RawQuery = tunnel.ProbePath, ""
 	}
 	req.RemoteAddr = from
 	return req, nil
@@ -523,15 +545,25 @@ func pairingMode(ctx context.Context) int {
 func (q *pushQueue) add(ctx context.Context, mc macConn, force bool, items ...tunnel.PushItem) error {
 	n := 0
 	for _, it := range items {
-		n += len(it.Data)
+		n += pushItemHead + len(it.Data)
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.mc != mc {
 		q.items, q.size, q.mc = nil, 0, mc
 	}
-	if !force && q.size > 0 && q.size+n > maxQueued {
-		return errQueueFull
+	// Keep space to end each active stream even when data fills the queue.
+	limit := maxQueued - maxServing*pushItemHead
+	if force {
+		limit = maxQueued
+	}
+	if q.size+n > limit {
+		if !force || q.size+pushItemHead > maxQueued || len(items) == 0 || items[len(items)-1].Kind != tunnel.PushEnd {
+			return errQueueFull
+		}
+		// Even the final flush cannot bypass the data budget.
+		items = []tunnel.PushItem{{ID: items[len(items)-1].ID, Kind: tunnel.PushEnd}}
+		n = pushItemHead
 	}
 	q.items = append(q.items, items...)
 	q.size += n
@@ -552,6 +584,7 @@ func (q *pushQueue) run() {
 			return
 		}
 		batch, rest, taken := nextBatch(q.items, q.max)
+		clear(q.items[:len(q.items)-len(rest)])
 		q.items, q.size = rest, q.size-taken
 		ctx, mc := q.ctx, q.mc
 		q.mu.Unlock()
@@ -575,7 +608,7 @@ func nextBatch(items []tunnel.PushItem, limit int) (batch, rest []tunnel.PushIte
 			break
 		}
 		size += cost
-		taken += len(it.Data)
+		taken += pushItemHead + len(it.Data)
 		switch {
 		case merge:
 			if !owned[j] {
@@ -632,6 +665,13 @@ func (q *pushQueue) post(ctx context.Context, mc macConn, body []byte, reply *pu
 		case <-t.C:
 		}
 	}
+}
+
+func (w *streamWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.tunnelWriter.Write(b)
 }
 
 func (w *streamWriter) Flush() { _ = w.FlushError() }
@@ -739,7 +779,15 @@ func (w *tunnelWriter) WriteHeader(code int) {
 	if w.status == 0 {
 		w.status = code
 	}
+	if w.proof != nil {
+		w.proof(!invalidProof(w.status))
+		w.proof = nil
+	}
 }
+
+func (w *tunnelWriter) count(finish func(bool)) { w.proof = finish }
+
+func (w *tunnelWriter) counting() bool { return w.proof != nil }
 
 func (w *tunnelWriter) Write(b []byte) (int, error) {
 	w.WriteHeader(http.StatusOK)

@@ -22,12 +22,15 @@ const (
 	verdictApprove  = "approve"
 	verdictSendBack = "sendBack"
 	verdictAsk      = "ask"
+
+	routeCardChanges = "factory.changes"
 )
 
 var (
 	errFlowElsewhere = errors.New("this request is already answered")
 	errFlowNoText    = errors.New("write a text first")
 	errFlowMac       = errors.New("this step is done on the Mac")
+	errFlowThere     = errors.New("this step is done in Clubmate on the computer of this workspace")
 	errFlowAnswer    = errors.New("this request has no such answer")
 	errFlowNoTalk    = errors.New("this discussion is closed")
 
@@ -41,6 +44,17 @@ type flowEvent struct {
 	step flowStep
 	part string
 	pass asking.Pass
+}
+
+// away says why a step that opens a program or a page of this computer cannot run for this client.
+func (ev flowEvent) away() error {
+	switch {
+	case ev.id.Client == flowPhone:
+		return errFlowMac
+	case ev.By.RemoteApp():
+		return errFlowThere
+	}
+	return nil
 }
 
 type flowReply struct {
@@ -114,9 +128,12 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 			return nil, err
 		}
 		if st.Kind == flowLand {
+			if err := fe.away(); err != nil {
+				return nil, err
+			}
 			return nil, a.landAct(ctx, id.Workspace, editorcall.From(ev), landAnswerArgs{Request: st.Request, Action: landActionReview})
 		}
-		return nil, a.openCardReview(ctx, id.Workspace, editorcall.From(ev), st, "")
+		return nil, a.openCardReview(ctx, fe, "")
 	case actFlowView:
 		if err := reviewRefused(fe); err != nil {
 			return nil, err
@@ -124,7 +141,7 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		if st.Entry == nil {
 			return nil, asking.ErrStale
 		}
-		return nil, a.openCardReview(ctx, id.Workspace, editorcall.From(ev), st, strings.TrimPrefix(fe.part, flowViewNode))
+		return nil, a.openCardReview(ctx, fe, strings.TrimPrefix(fe.part, flowViewNode))
 	case actFlowAnswer, actFlowPick, actFlowOption, actFlowReject:
 		if fe.discusses() {
 			return a.flowDiscuss(ctx, fe)
@@ -134,8 +151,14 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 	return nil, fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
-func (a *app) openCardReview(ctx context.Context, workspace, from string, st flowStep, view string) error {
-	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, workspace, map[string]string{"card": st.Entry.ID, "view": view, "request": st.Request, "from": from}, nil)
+// openCardReview opens the changes where the user is: the editor runs on this computer, so a window of another one gets the page.
+func (a *app) openCardReview(ctx context.Context, ev flowEvent, view string) error {
+	card := ev.step.Entry.ID
+	if ev.By.RemoteApp() {
+		goesTo(ctx, routeCardChanges, sdui.Params{"card": card})
+		return nil
+	}
+	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, ev.id.Workspace, map[string]string{"card": card, "view": view, "request": ev.step.Request, "from": editorcall.From(ev)}, nil)
 }
 
 func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
@@ -339,6 +362,9 @@ func openFlowDoc(ctx context.Context, h *pluginsdk.Host, ev flowEvent, asked []s
 }
 
 func (a *app) flowReveal(ctx context.Context, ev flowEvent, p asking.Pass) (any, error) {
+	if ev.step.Entry != nil && ev.step.Entry.Settings != "" && ev.away() != nil {
+		return nil, ev.away()
+	}
 	to, err := flowTarget(ev.step, p.Shown, ev.id.Client == flowPhone)
 	switch {
 	case err != nil || to.Reply != nil:

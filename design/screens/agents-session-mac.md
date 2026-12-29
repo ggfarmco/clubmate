@@ -73,7 +73,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Suggested prompt (⇥ takes it) | field |
 | Text given back by a rewind, an aside or a taken-back document | field |
 | `/` lists the commands of the agent, `@` files | list over the field |
-| Attach: File…, Editor Selection; paste or drop an image; a chip for each with ×. A path in returned text stays literal. File uploads finish before Send. The message carries the uploaded file reference | under the field |
+| Attach: File…, Editor Selection; paste or drop an image; a chip for each with ×. A path in returned text stays literal. File uploads finish before Send. The message carries the uploaded file reference. In a workspace of another computer: File… opens the system dialog with the files of this Mac, any file can be pasted or dropped, Editor Selection is left out; a cut line shows "‹file› waits for the connection." and the upload goes on for 30 s | under the field |
 | Chips of the open file, selection or page, with × | under the field |
 | Agent; Mode; Model and effort; options of the agent; Finish with Handoff and AFK. A value that is not the default stands out | chip row |
 | Send (↩), Queue while a turn runs and the agent takes no steering, Stop (⌘.) | right end. Offline, Send queues the message and Stop is disabled with a connection hint |

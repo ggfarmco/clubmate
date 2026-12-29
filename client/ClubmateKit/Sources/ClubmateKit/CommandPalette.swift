@@ -122,7 +122,16 @@ public enum PaletteAction: Hashable, Sendable {
     case closeTerminal(String)
     case session(String)
 
-    public static let pairCommand = "remote.pair"
+    public static let pairCommand = "remote.invite"
+
+    /// These read a path, start a program or change the folders: they work only in a workspace of this Mac.
+    public var needsThisMac: Bool {
+        switch self {
+        case .folder(let action, _): action != .newSession
+        case .renameWorkspace, .removeWorkspace, .switchBranch, .newWorktree, .removeWorktree, .addFolder, .quitNvim, .closeTerminal: true
+        default: false
+        }
+    }
 
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,

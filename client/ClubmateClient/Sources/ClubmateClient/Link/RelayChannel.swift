@@ -21,7 +21,7 @@ final class RelayChannel: LineCarrier {
         self.tunnel = tunnel
         self.channel = channel
         self.line = line
-        hostKey = LineAccess.hostKey(head)
+        hostKey = try LineAccess.hostKey(head, fallback: tunnel.macKey)
         let (incoming, feed) = AsyncThrowingStream<Data, any Error>.makeStream()
         self.incoming = incoming
         reader.set(Task {

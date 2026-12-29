@@ -279,6 +279,13 @@ public actor TunnelTransport: HTTPTransport {
         return request
     }
 
+    // A one-shot proof must cover this exact handshake. Never replay a lost reply.
+    func protectedCall(_ inner: WebSocketChannel.Inner) async throws -> WebSocketChannel.Answer {
+        let channel = try await handshake()
+        try Task.checkCancellation()
+        return try await call(inner(channel), on: channel)
+    }
+
     private func handshake() async throws -> TunnelChannel {
         let (hs, msg1) = try TunnelHandshake.initiate(macKey: macKey, ticketHash: Tunnel.ticketHash(ticket))
         let (data, response) = try await outer.send(openRequest(msg1))

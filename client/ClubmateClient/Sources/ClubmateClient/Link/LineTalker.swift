@@ -20,66 +20,83 @@ public protocol CheckTalker: Sendable {
 struct LineTalker: CheckTalker {
     private let socket: String
     private let dial: Result<LineDial, LinkFailure>
-    private let app: ClientApp
+    private let localDiagnostics: (@MainActor @Sendable () async throws -> [ClientPlugin])?
 
-    init(socket: String, app: ClientApp) {
+    init(socket: String, diagnostics: @escaping @MainActor @Sendable () async throws -> [ClientPlugin]) {
+        localDiagnostics = diagnostics
         self.socket = socket
-        self.app = app
         dial = .failure(.noAddress)
     }
 
-    init(dial: Result<LineDial, LinkFailure>, app: ClientApp) {
+    init(dial: Result<LineDial, LinkFailure>) {
+        localDiagnostics = nil
         socket = ""
-        self.app = app
-        self.dial = dial.map { dial in
-            var dial = dial
-            dial.access.probe = true
-            return dial
-        }
+        self.dial = dial
     }
 
-    private struct Talk: CheckTalk {
-        let line: CoreLine
-        let app: ClientApp
-        let life: Task<LinkFailure, Never>
-        let plugins: [ClientPlugin]?
-
+    struct Talk: CheckTalk {
+        var failure: LinkFailure?
+        var plugins: [ClientPlugin] = []
         func live() async throws -> [ClientPlugin] {
-            if let plugins { return plugins }
-            return try await line.signIn(app, timeout: ConnectionCheck.streamTimeout).plugins
+            if let failure { throw failure }
+            return plugins
         }
-
-        func close() async {
-            await line.close()
-        }
+        func close() async {}
     }
 
     func open(_ route: CheckRoute) async throws -> any CheckTalk {
-        switch route {
-        case .local: return try await openLocal()
-        case .host(let host): return try await talk { try await $0.direct(host) }
-        case .relay(let tunnel): return try await talk { try await $0.relay(tunnel) }
+        if case .local = route {
+            #if os(macOS)
+            let line = CoreLine(try UnixChannel(path: socket))
+            Task { _ = await line.run() }
+            do {
+                _ = try await line.call(CoreLine.pingMethod, .object([:]), timeout: ConnectionCheck.streamTimeout)
+                await line.close()
+            } catch {
+                await line.close()
+                throw LinkFailure.coreSilent
+            }
+            guard let localDiagnostics else { throw LinkFailure.closed }
+            return try await Talk(plugins: localDiagnostics())
+            #else
+            throw LinkFailure.noAddress
+            #endif
+        }
+        let dial = try dial.get()
+        guard dial.access.probe, let key = dial.key else { throw LinkFailure.unknownKey }
+        let timeout: Duration = if case .relay = route { LineDial.relayTimeout } else { ConnectionCheck.streamTimeout }
+        let seconds = Int(timeout.components.seconds)
+        // No step before this one reached an HTTPS address, so silence there does not mean a connection.
+        let nothing: LinkFailure = if case .host(let host) = route, dial.policy.https(host) != nil { .noAnswer(seconds) } else { .silent(seconds) }
+        return try await within(timeout, or: nothing) {
+            let response: WebSocketChannel.Answer
+            switch route {
+            case .host(let host):
+                let url = try await dial.policy.endpoint(host, port: dial.port, probe: dial.resolver)
+                response = try await WebSocketChannel.call(url, key: key, inner: dial.access.request)
+            case .relay(let tunnel):
+                response = try await tunnel.protectedCall(dial.access.request)
+            case .local: throw LinkFailure.noAddress
+            }
+            try dial.access.accept(response.1)
+            return try Self.result(response.0)
         }
     }
 
-    private func talk(_ open: (LineDial) async throws -> CoreLine) async throws -> any CheckTalk {
-        let line = try await open(try dial.get())
-        return Talk(line: line, app: app, life: Task { await line.run() }, plugins: nil)
-    }
+    /// The most that the probe may answer: 32 plugins with a cut error each.
+    private static let maxAnswer = 128 << 10
 
-    private func openLocal() async throws -> any CheckTalk {
-        #if os(macOS)
-        let line = CoreLine(try UnixChannel(path: socket))
-        let life = Task { await line.run() }
-        do {
-            let answer = try await line.signIn(app, timeout: ConnectionCheck.streamTimeout)
-            return Talk(line: line, app: app, life: life, plugins: answer.plugins)
-        } catch {
-            await line.close()
-            throw LinkFailure.from(error).onThisMac
+    /// Only an answer that holds the state of the plugins came from the core. Anything less never passes the live step.
+    static func result(_ data: Data) throws -> Talk {
+        guard data.count <= maxAnswer, let frame = try? JSONDecoder().decode(AdmissionProbe.self, from: data),
+              !frame.path.isEmpty, !frame.step.isEmpty else { throw LinkFailure.silent(5) }
+        switch frame.reason {
+        case "":
+            guard frame.step == "events", let plugins = frame.plugins else { return Talk(failure: .computerTooOld) }
+            return Talk(plugins: plugins)
+        case "appTooOld": throw LinkFailure.appTooOld
+        case "coreSilent": return Talk(failure: .other("Clubmate's core didn't answer."))
+        default: throw LinkFailure.closed
         }
-        #else
-        throw LinkFailure.noAddress
-        #endif
     }
 }

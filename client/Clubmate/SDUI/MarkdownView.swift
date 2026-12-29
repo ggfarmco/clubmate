@@ -667,7 +667,8 @@ struct ZoomSheet: View {
     let title: String
     var detail: String?
     let image: CGImage?
-    var missing = false
+    /// Why there is no image to wait for.
+    var missing: String?
     let scale: CGFloat
     let size: CGSize?
     var gallery: ZoomGallery?
@@ -712,8 +713,8 @@ struct ZoomSheet: View {
                 if let image {
                     ZoomableImage(image: image, scale: scale, request: zoom)
                         .id(gallery?.index ?? 0)
-                } else if missing {
-                    Text("Image not found")
+                } else if let missing {
+                    Text(missing)
                         .font(theme.ui)
                         .foregroundStyle(theme.muted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

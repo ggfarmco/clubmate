@@ -720,6 +720,7 @@ struct ScreenMissing: View {
     let title: String
     let screens: WorkspaceScreens
     let connection: ComputerConnection
+    @Environment(CompanionModel.self) private var model
 
     /// A new try does not help when one of the two apps is too old.
     private var update: String? {
@@ -733,6 +734,9 @@ struct ScreenMissing: View {
             Label(CopyLine.missingHeading(on: ClientHost.device.product), systemImage: "icloud.slash")
         } description: {
             Text(update ?? CopyLine.missing(title, from: screens.computer.status.computer))
+            if screens.computer.status.state != .online, model.proof(of: connection.computer.id) != nil {
+                Text(ConnectionWords.updated(connection.computer.name))
+            }
         } actions: {
             Button("Try Again") {
                 screens.computer.link.retry()

@@ -65,9 +65,6 @@ struct TunnelVectors: Decodable {
     var streamDevice: String
     var streamSign: String
     var socketChannel: String
-    var hostKeyToken: String
-    var hostKeyNonce: String
-    var hostKeyProof: String
 
     static func load() throws -> TunnelVectors {
         try JSONDecoder().decode(TunnelVectors.self, from: Data(contentsOf: Bundle.module.url(forResource: "tunnel-vectors", withExtension: "json", subdirectory: "Fixtures")!))

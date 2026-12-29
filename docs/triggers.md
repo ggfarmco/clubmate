@@ -160,7 +160,7 @@ The Mac has no Triggers screen. A link to a trigger (an edge of a graph, a notif
 
 | `place` | When | The Mac opens |
 |---|---|---|
-| `devices` | the remote plugin made it (Push to phone) | Settings › iPhone and iPad |
+| `devices` | the remote plugin made it (Push to phone) | Settings › Connections |
 | `hooks` | the hooks plugin made it (an action) | the Hooks page of the workspace in Settings |
 | `session` | a run started or prompted a session that still exists (open or closed) | that `session`, the one of the newest such run, in Agents |
 | `background` | none of these | Agents, and says that the trigger "runs in the background", with Ask an agent (a new session with a draft that names the trigger; nothing is sent) |

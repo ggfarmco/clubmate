@@ -56,10 +56,6 @@ struct RootView: View {
             AddComputerView()
                 .onAppear { navigation.pairingSheetAppeared() }
         }
-        .sheet(item: Binding(get: { navigation.showingAddComputer ? nil : pairing.review }, set: { pairing.review = $0 }), onDismiss: navigation.pairingSheetDismissed) { review in
-            PairingConfirmView(review: review)
-                .onAppear { navigation.pairingSheetAppeared() }
-        }
         .sheet(item: $navigation.connectionSheet) { sheet in
             ConnectionView(computerID: sheet.computer)
         }
@@ -71,21 +67,11 @@ struct RootView: View {
         }
         .modifier(CaptureHost())
         .modifier(BeforeUpdateHost(isClear: isClear))
-        .overlay {
-            if case .pairing(let name) = pairing.phase {
-                PairingOverlay(name: name)
-            }
-        }
-        .alert("Couldn't Pair", isPresented: Binding(get: { pairing.failureMessage != nil && !navigation.showingAddComputer }, set: { if !$0 { pairing.dismissFailure() } })) {
-            Button("OK") { pairing.dismissFailure() }
-        } message: {
-            Text(pairing.failureMessage ?? "")
-        }
         .sensoryFeedback(.success, trigger: pairing.paired)
     }
 
     private var isClear: Bool {
-        let sheets = navigation.showingAddComputer || pairing.review != nil || navigation.connectionSheet != nil || navigation.reportSheet != nil || navigation.usageSheet != nil || navigation.captureSheet != nil
+        let sheets = navigation.showingAddComputer || navigation.connectionSheet != nil || navigation.reportSheet != nil || navigation.usageSheet != nil || navigation.captureSheet != nil
         return !sheets && !model.computers.isEmpty
     }
 
@@ -423,23 +409,6 @@ extension CompanionTab {
         case .wiki: "book"
         case .more: "ellipsis.circle"
         }
-    }
-}
-
-struct PairingOverlay: View {
-    let name: String
-
-    var body: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.large)
-            Text("Pairing with \(name)…")
-                .font(.headline)
-        }
-        .padding(28)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black.opacity(0.15))
     }
 }
 

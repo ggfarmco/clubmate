@@ -16,9 +16,13 @@ func (f *fixture) openLine(t *testing.T, id string) *stream {
 	t.Helper()
 	d, ok := f.srv.devices.byID(id)
 	require.True(t, ok)
-	st, ok := f.srv.hub.openLine(d, pathTailnet, false, func() bool { return true })
+	st, ok := f.srv.hub.openLine(d, pathTailnet, func() bool { return true })
 	require.True(t, ok)
 	return st
+}
+
+func told(st *stream, front bool) contract.ClientState {
+	return contract.ClientState{Device: st.device, Line: st.id, Front: front, Admission: &st.line}
 }
 
 func (c *clock) add(d time.Duration) {
@@ -38,7 +42,7 @@ func TestAPhoneGetsItsPushUnlessItsLineShowsTheAppInFront(t *testing.T) {
 	pushed := func() bool { return len(relay.requests()) > 0 }
 
 	line := f.openLine(t, "phone")
-	hub.tell("phone", line.id, true)
+	hub.tell(told(line, true))
 	for range 36 {
 		f.clock.add(5 * time.Second)
 		hub.heard(line)
@@ -46,7 +50,7 @@ func TestAPhoneGetsItsPushUnlessItsLineShowsTheAppInFront(t *testing.T) {
 	assert.Equal(t, summaryHere, f.pushNotification(t, done).Summary, "three minutes without a touch")
 	f.clock.add(5 * time.Second)
 	hub.heard(line)
-	hub.tell("phone", line.id, false)
+	hub.tell(told(line, false))
 	f.srv.escalate(t.Context(), true)
 	assert.False(t, pushed(), "the app showed it while it was in front")
 
@@ -54,7 +58,7 @@ func TestAPhoneGetsItsPushUnlessItsLineShowsTheAppInFront(t *testing.T) {
 	require.Len(t, relay.requests(), 1, "in the back counts at once")
 	assert.Equal(t, map[string]any{"workspace": "prj_1", "route": "agents.session", "params": map[string]any{"session": "agt_1"}}, relay.requests()[0].body["payload"].(map[string]any)["place"])
 
-	hub.tell("phone", line.id, true)
+	hub.tell(told(line, true))
 	f.pushNotification(t, `{"id":"ntf_3","session":"fc_1","kind":"needs-input","message":"cut","always":true}`)
 	testutil.Eventually(t, func() bool { return len(relay.requests()) == 2 }, time.Second)
 	f.pushNotification(t, `{"id":"ntf_4","session":"agt_1","kind":"done","message":"cut"}`)
@@ -71,10 +75,9 @@ func TestAPhoneGetsItsPushUnlessItsLineShowsTheAppInFront(t *testing.T) {
 func TestADeviceCommandIsAboutTheDeviceOfItsLine(t *testing.T) {
 	f := newFixture(t)
 	f.pair(t, "phone")
-	a := &app{ready: make(chan struct{}), srv: f.srv}
-	close(a.ready)
+	a := &app{srv: f.srv}
 	run := func(by pluginsdk.Subject, caller string) error {
-		_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: devicePushTokenCommand, By: by, Caller: caller, Args: []byte(`{"token":"ab01","environment":"production"}`)})
+		_, err := a.command(t.Context(), pluginsdk.CommandRun{ID: devicePushTokenCommand, By: by, Caller: caller, Args: []byte(`{"token":"ab01","environment":"production"}`)})
 		return err
 	}
 	require.ErrorIs(t, run(pluginsdk.Subject{Kind: "app", Local: true, Device: "mac"}, ""), errNotADevice)

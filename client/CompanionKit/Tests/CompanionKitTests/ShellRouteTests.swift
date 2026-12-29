@@ -74,17 +74,6 @@ final class ShellRouteTests: XCTestCase {
         mode.handle(.scrolled(offset: 175, delta: -25))
         XCTAssertFalse(mode.active)
     }
-
-    func testPairNeverReplaysTheCodeOnAnotherEndpoint() async {
-        let transport = FakeTransport()
-        let link = PairingLink(code: "ABCDEF", hosts: ["100.64.0.1"], port: 47621, computerID: "mac", computerName: "Studio", expiresAt: .distantFuture)
-        do {
-            _ = try await RemoteClient.pair(link, device: DeviceIdentity(id: "d", name: "Phone", model: "iPhone"), transport: transport)
-            XCTFail("No endpoint accepted the code")
-        } catch {
-            XCTAssertEqual(transport.requests.map { $0.url?.path() }, ["/v2/pair"])
-        }
-    }
 }
 
 extension ShellRouteTests {
@@ -94,8 +83,7 @@ extension ShellRouteTests {
         {"computer":{"id":"mac","name":"Studio"},"core":{"version":"1","protocol":1,"minProtocol":1},
          "subject":{"person":"owner","device":"phone","local":false,"kind":"client","rights":["work.see"]},"plugins":[],"caps":[]}
         """.utf8))
-        let transport = FakeTransport()
-        let connection = ComputerConnection(computer: Computer(id: "mac", name: "Studio", hosts: [], port: 47621), token: "sample", transport: transport)
+        let connection = ComputerConnection(computer: Computer(id: "mac", name: "Studio", hosts: [], port: 47621))
         let ui = connection.workspaceUI("one")
         let wiki = try JSONDecoder().decode(SectionInfo.self, from: Data("""
         {"id":"wiki","title":"Wiki","icon":"book","order":1,"scope":"workspace","plugin":"wiki"}
@@ -111,7 +99,6 @@ extension ShellRouteTests {
         XCTAssertFalse(connection.renames)
         XCTAssertEqual(ui.sections, [])
         XCTAssertEqual(connection.workspaces.map(\.name), ["Changed"])
-        XCTAssertTrue(transport.requests.isEmpty)
     }
 }
 

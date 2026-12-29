@@ -249,6 +249,9 @@ func newRegistry() registry {
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	if err := procgroups.Check(); err != nil {
+		return err
+	}
 	done := startStages()
 	a.masks.Open()
 	a.host, a.taskLookups.cards.Host = h, h

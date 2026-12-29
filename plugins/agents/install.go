@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -87,7 +88,7 @@ func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace
 	return launch{argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered}, nil
 }
 
-var droppedEnv = []string{contract.WorkspaceEnv, contract.MCPToolsEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}
+var droppedEnv = []string{"CREDENTIALS_DIRECTORY", contract.WorkspaceEnv, contract.MCPToolsEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}
 
 func agentEnv(workspace string, drop ...string) []string {
 	out := paths.StripDefaults(slices.DeleteFunc(os.Environ(), func(kv string) bool {
@@ -150,7 +151,7 @@ func coreDirs() []acp.EnvVariable {
 }
 
 func sessionInput(stateDir string, ag agent.Agent, rec record, self selfParts, chrome, plain bool) agent.SessionInput {
-	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
+	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome && runtime.GOOS == "darwin", Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
 	in.Night = rec.confined()
 	if rec.SystemPrompt != "" {
 		in.SystemText = rec.SystemPrompt

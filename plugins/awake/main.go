@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,9 @@ func main() {
 }
 
 func (a *awake) init(ctx context.Context, h *pluginsdk.Host) error {
+	if runtime.GOOS == "linux" {
+		return nil
+	}
 	a.h = h
 	a.addRoutes(h)
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
@@ -183,6 +187,9 @@ func (a *awake) shutdown() {
 }
 
 func (a *awake) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	if runtime.GOOS == "linux" {
+		return nil, errors.New("awake is unavailable on Linux")
+	}
 	switch cmd.ID {
 	case "awake.state":
 		return a.state(), nil

@@ -74,11 +74,13 @@ type attempt struct {
 }
 
 type request struct {
-	by     contract.Subject
-	id     string
-	repeat string
-	body   any
-	check  func(ctx context.Context, again bool) error
+	beforeRun  approvalCheck
+	generation string
+	by         contract.Subject
+	id         string
+	repeat     string
+	body       any
+	check      func(ctx context.Context, again bool) error
 }
 
 type answer struct {
@@ -93,18 +95,72 @@ func openJournal(store *kv.Store, logger *slog.Logger) (*journal, error) {
 	return &journal{db: store.DB(), logger: logger, live: map[requestKey]*attempt{}}, nil
 }
 
+// A new pairing must never join a held attempt or collect its receipt.
+func (r *request) bind(ctx context.Context) {
+	if !fromFar(ctx) {
+		return
+	}
+	l := lineFrom(ctx)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	r.generation = l.ticket.Admission.DeviceGeneration
+}
+
+func (r request) deviceKey() string {
+	if r.generation != "" {
+		return r.by.Device + "\x00" + r.generation
+	}
+	return r.by.Device
+}
+
 // A plugin ledger may serve many devices. Reserve a namespace for their
 // keys while keeping existing local receipts and the client journal intact.
 func (r request) pluginID() string {
 	if r.id == "" || (r.by.Local && r.by.Session == "" && r.by.Person == contract.PersonOwner && !strings.HasPrefix(r.id, "dev_")) {
 		return r.id
 	}
-	raw, _ := json.Marshal([4]string{r.by.Person, r.by.Device, r.by.Session, r.id})
+	raw, _ := json.Marshal([4]string{r.by.Person, r.deviceKey(), r.by.Session, r.id})
 	digest := sha256.Sum256(raw)
 	return fmt.Sprintf("dev_%x", digest[:30])
 }
 
+type dispatchKey struct{}
+
+// CheckDispatch repeats the original request's checks after a plugin wait.
+// The journal detaches cancellation to record replies to calls already sent.
+func CheckDispatch(ctx context.Context) error {
+	check, _ := ctx.Value(dispatchKey{}).(func() error)
+	if check == nil {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return check()
+}
+
 func (s *Server) once(ctx context.Context, r request, run func(ctx context.Context) (json.RawMessage, error)) (json.RawMessage, error) {
+	if r.beforeRun != nil || r.generation != "" {
+		original := ctx
+		check := func() error {
+			if r.beforeRun != nil {
+				if err := r.beforeRun(); err != nil {
+					return err
+				}
+			}
+			if r.generation != "" {
+				return s.checkLine(original)
+			}
+			return nil
+		}
+		effect := run
+		run = func(ctx context.Context) (json.RawMessage, error) {
+			if err := check(); err != nil {
+				return nil, err
+			}
+			return effect(context.WithValue(ctx, dispatchKey{}, check))
+		}
+	}
 	if r.check == nil {
 		r.check = func(context.Context, bool) error { return nil }
 	}
@@ -127,7 +183,7 @@ func (s *Server) once(ctx context.Context, r request, run func(ctx context.Conte
 	if err := body.Canonicalize(); err != nil {
 		return nil, invalidParams(err.Error())
 	}
-	key := requestKey{person: r.by.Person, device: r.by.Device, id: r.id}
+	key := requestKey{person: r.by.Person, device: r.deviceKey(), id: r.id}
 	if r.by.Session != "" {
 		key.device += "/" + r.by.Session
 	}

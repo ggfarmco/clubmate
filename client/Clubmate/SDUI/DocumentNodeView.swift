@@ -110,7 +110,7 @@ struct DocumentNodeView: View {
               var body = (try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)))?.objectValue,
               body["readOnly"]?.boolValue != true else { return node.string("ask") }
         let edits = node.props["draftEdits"]?.objectValue ?? [:]
-        let queued = app.client.queue(dispatch.workspaceID).filter { $0.act.node == id && $0.act.route == ref.route && ($0.act.params ?? [:]) == ref.params }
+        let queued = app.hosts.queue(dispatch.workspaceID).filter { $0.act.node == id && $0.act.route == ref.route && ($0.act.params ?? [:]) == ref.params }
         guard !queued.isEmpty || !edits.isEmpty else { return raw }
         body["queuedEdits"] = .array(queued.compactMap { DocumentEdit(id, $0.act.value?.stringValue)?.event })
         body["localEdits"] = .array(edits.keys.sorted().compactMap { DocumentEdit(id, edits[$0]?.stringValue)?.event })

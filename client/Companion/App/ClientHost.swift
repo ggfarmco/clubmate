@@ -23,9 +23,20 @@ protocol PhoneLink: AnyObject {
     func retry()
     func setPath(_ choice: PathChoice) throws
     func makeCheck(probe: (any NetworkProbe)?) -> ConnectionCheck
+    var pathChoices: [PathChoice] { get }
+    var words: LinkFailure.Words? { get }
+    func setConfirmationHandler(_ handler: CoreLine.ConfirmationHandler?)
+    /// Waits until the calls on the line have their answers.
+    func settle() async
+    /// Who proves the line for the queue. Nil while the pairing is not verified.
+    func trust(_ computer: String, device: DeviceIdentity, in store: ComputerStore) -> QueueTrust?
 }
 
-extension Connection: PhoneLink {}
+extension Connection: PhoneLink {
+    func trust(_ computer: String, device: DeviceIdentity, in store: ComputerStore) -> QueueTrust? {
+        .verified(computer, device: device.id, in: store)
+    }
+}
 
 @MainActor
 @Observable
@@ -51,6 +62,9 @@ final class ClientHost {
     private(set) var unread: String?
     var trouble: Trouble?
     @ObservationIgnored var onNav: ((ScreenRef) -> Void)?
+    /// Speech goes over the line, and a new line would lose it.
+    @ObservationIgnored var isTalking: @MainActor () -> Bool = { false }
+    @ObservationIgnored private var withdrawal: Task<Void, Never>?
     @ObservationIgnored private let model: CompanionModel
     @ObservationIgnored private let folder: URL
     /// The demo takes nothing that the app itself left.
@@ -67,6 +81,8 @@ final class ClientHost {
     @ObservationIgnored private var forgotten: Forgotten
     @ObservationIgnored private var cleaning: Set<String> = []
     @ObservationIgnored private var cleanings = 0
+    @ObservationIgnored private let approvals = Approvals()
+    @ObservationIgnored private let approvalWindow = ApprovalWindow()
 
     init(model: CompanionModel, folder: URL, imports: Bool = true, dial: Dial? = nil) {
         self.model = model
@@ -79,7 +95,7 @@ final class ClientHost {
         self.dial = dial ?? { [store = model.store, device = model.device, policy = model.policy, lists = model.lists] computer in
             Connection(
                 computer: computer, store: store, identity: device, device: Self.device,
-                app: ClientApp(build: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", caps: ["nav"]), policy: policy,
+                app: ClientApp(build: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", caps: [ClientProtocol.nav]), policy: policy,
                 log: lists.load(ComputerScreens.attempts(computer.id), as: ConnectionLog.self) ?? ConnectionLog()
             )
         }
@@ -341,9 +357,45 @@ final class ClientHost {
             // In the background the Mac pushes: a notice from the line would come a second time.
             if event.topic != Topic.notifyPosted || self?.isFront == true { model.heard(event, from: id) }
         }
+        screens.trust = { [link = screens.link, store = model.store, device = model.device] in link.trust(id, device: device, in: store) }
         computers[id] = screens
         screens.link.setFront(isFront)
+        takeApprovals(screens)
         if isRunning { screens.link.start(background: false) }
+    }
+
+    /// The computer sends a command for approval only to a line that says it can show one: the app is in front.
+    /// Each change makes a new line, so nothing is done when nothing changes.
+    private func takeApprovals(_ screens: ComputerScreens) {
+        guard screens.takesApprovals != isFront else { return }
+        screens.takesApprovals = isFront
+        guard isFront else { return screens.link.setConfirmationHandler(nil) }
+        screens.link.setConfirmationHandler { [weak self, id = screens.id] in
+            guard let self else { throw AdmissionProblem.pending }
+            return try await approve($0, from: id)
+        }
+    }
+
+    /// The line first ends its work. Until then `approve` refuses every new question.
+    private func withdrawApprovals() {
+        withdrawal?.cancel()
+        withdrawal = Task { [weak self, isTalking] in
+            for await talking in Observations({ isTalking() }) where !talking { break }
+            guard !Task.isCancelled, let self else { return }
+            for computer in computers.values {
+                Task {
+                    await computer.link.settle()
+                    if !self.isFront, !isTalking() { self.takeApprovals(computer) }
+                }
+            }
+        }
+    }
+
+    private func approve(_ params: JSONValue, from id: String) async throws -> Bool {
+        guard isFront, let computer = model.connection(id)?.computer else { throw AdmissionProblem.pending }
+        let approval = try Approval(params, from: ComputerInfo(id: id, name: computer.name))
+        guard approvalWindow.show(approvals) else { throw AdmissionProblem.pending }
+        return try await approvals.ask(approval)
     }
 
     private func detach(_ id: String) {
@@ -362,8 +414,14 @@ final class ClientHost {
             forget(id)
         case .started, .foreground:
             isRunning = true
-            if life == .foreground { isFront = true }
+            if life == .foreground {
+                isFront = true
+                withdrawal?.cancel()
+            }
             for computer in computers.values {
+                if life == .foreground { takeApprovals(computer) }
+                // Each refused try counts for all devices behind one public address, so only the user tries again.
+                if case .revoked = computer.link.status.state { continue }
                 computer.link.start(background: false)
                 guard life == .foreground else { continue }
                 computer.link.setFront(true)
@@ -373,11 +431,15 @@ final class ClientHost {
             if life == .foreground { hurry() }
         case .stopped:
             isRunning = false
-            for computer in computers.values { computer.link.stop() }
+            for computer in computers.values {
+                computer.link.stop()
+                takeApprovals(computer)
+            }
         case .background:
             isFront = false
             for computer in computers.values { computer.lastNotice = nil }
             let told = computers.values.map { $0.link.setFront(false) }
+            withdrawApprovals()
             saver.save { [storage] in
                 for task in told { await task.value }
                 try? await storage?.flush()
@@ -476,6 +538,7 @@ final class ComputerScreens {
     @ObservationIgnored fileprivate weak var connection: ComputerConnection?
     let id: String
     let link: any PhoneLink
+    @ObservationIgnored fileprivate var takesApprovals = false
     private(set) var line: ClientLine?
     private(set) var routes = ClientRoutes()
     /// The line is down for longer than a short break.
@@ -485,6 +548,7 @@ final class ComputerScreens {
     @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
     @ObservationIgnored private var known: Task<Void, Never>?
     @ObservationIgnored private var watch: UUID?
+    @ObservationIgnored fileprivate var trust: @MainActor () -> QueueTrust? = { nil }
     @ObservationIgnored fileprivate private(set) var channel: (any CoreChannel)?
     @ObservationIgnored private var keeping: Task<Void, Never>?
     @ObservationIgnored private var grace: Task<Void, Never>?
@@ -589,6 +653,14 @@ final class ComputerScreens {
         onEvent?(event)
     }
 
+    /// The queue opens only on a line that proved its computer and named its workspaces. A change of the workspaces or a new line needs that again.
+    private func admitted(_ line: ClientLine, _ channel: any CoreChannel) async throws -> JSONValue {
+        guard (try? line.admission(for: WorkspaceRef(computer: id, workspace: ""))) != nil else {
+            return try await outbox.connect(id, client: line, trust: trust)
+        }
+        return try await channel.call("workspace.list", .object([:]))
+    }
+
     private func reloadCatalog() {
         guard let line, let channel else { return }
         // A plugin can change twice during one read. Recheck with the new
@@ -600,10 +672,11 @@ final class ComputerScreens {
         catalogAgain = false
         catalog = Task { [weak self, commands, sections, screensCatalog] in
             do {
+                guard let list = try await self?.admitted(line, channel) else { return }
                 async let screens = screensCatalog.refreshed(over: channel)
                 let commands = try await commands.refreshed(over: channel)
                 let sections = try await sections.refreshed(over: channel)
-                let spaces = try await channel.call("workspace.list", .object([:])).decode([Workspace].self)
+                let spaces = try list.decode([Workspace].self)
                 let updated = try await screens
                 guard !Task.isCancelled, let self, self.line === line else { return }
                 let routes = ClientRoutes(updated.items)
@@ -664,7 +737,6 @@ final class ComputerScreens {
         }
         onJoin?()
         for space in spaces.values { space.join(line, routes.offlineIndexes) }
-        outbox.connect(id, Outbox.Line(channel: channel, local: false))
         known?.cancel()
     }
 }

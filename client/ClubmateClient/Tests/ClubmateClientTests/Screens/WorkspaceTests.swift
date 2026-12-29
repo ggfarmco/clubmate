@@ -5,7 +5,8 @@ import XCTest
 import ClubmateProtocol
 @testable import ClubmateClient
 
-private actor PageChannel: CoreChannel {
+private actor PageChannel: QueueChannel {
+    nonisolated let hostKey: Data? = Data([1])
     nonisolated let notifications = AsyncStream<ChannelNotification> { _ in }
     private var tree: JSONValue
     private var revision = 1
@@ -15,11 +16,16 @@ private actor PageChannel: CoreChannel {
         revision += 1
     }
     private(set) var acts: [ScreenAct] = []
+    private var isGone = false
+
+    func set(gone: Bool) { isGone = gone }
 
     init(_ tree: String) throws { self.tree = try JSONDecoder().decode(JSONValue.self, from: Data(tree.utf8)) }
 
     func call(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        if method == "ui.open", isGone { throw ChannelError.refused(code: 0, reason: "gone", message: "unknown session") }
         switch method {
+        case "workspace.list": return .array([.object(["id": .string("ws_1")])])
         case "ui.screens":
             if params["ifTag"] == tree["tag"] { return .object(["tag": tree["tag"] ?? .null]) }
             return tree
@@ -226,11 +232,41 @@ final class WorkspaceTests: XCTestCase {
         let storage = try Storage(folder: folder, fold: ScreenFold.fold)
         let client = ClientWorkspace(ref: ref.workspace, env: ScreenEnv(idiom: "phone", width: "compact", input: "touch"), caps: nil, storage: storage, queue: try await Outbox.open(storage), now: now, onEffect: effect)
         let channel = try PageChannel(tree)
-        let signedIn = #"{"computer":{"id":"mac","name":"Mac"},"core":{"version":"1","protocol":1,"minProtocol":1},"subject":{"person":"owner","device":"phone-1","local":false,"kind":"app","rights":[]},"plugins":[],"caps":[]}"#
-        client.connect(ClientLine(channel: channel, signedIn: try JSONDecoder().decode(ClientSignedIn.self, from: Data(signedIn.utf8))))
+        let line = try queueClient("mac", channel)
+        // The screen can act online while its offline queue is held for these tests.
+        let delivery = try await Outbox.open(storage)
+        try await delivery.connect("mac", client: line) { queueTrust() }
+        client.connect(line)
         let model = client.open(ref)
         try await until("live") { model.status == .live && model.tree != nil }
         return (client, model, channel)
+    }
+
+    /// The page of a new session opens before the core has the session. A stored "gone" must not close it later.
+    func testPageThatWasGoneOpensAgain() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (client, _, channel) = try await open(#"{"id":"chat","type":"text"}"#, in: folder)
+        let session = ScreenRef(workspace: ref.workspace, route: "agents.session", params: ["session": "agt_1"])
+        await channel.set(gone: true)
+        let early = client.open(session)
+        try await until("gone") { early.status == .gone }
+        await channel.set(gone: false)
+        client.retry(session)
+        XCTAssertEqual(early.status, .loading)
+        try await until("made") { early.status == .live }
+        client.close(session)
+
+        try await client.flush()
+        client.keep(ScreenCopy.gone, at: Date(), for: session)
+        let later = client.open(session)
+        var seen: Set<String> = []
+        try await until("opened") {
+            seen.insert("\(later.status)")
+            return later.status == .live
+        }
+        XCTAssertFalse(seen.contains("gone"))
+        XCTAssertNotNil(later.tree)
     }
 
     func testSlowAddFollowsOnlyTheWaitingForm() async throws {
@@ -269,7 +305,7 @@ final class WorkspaceTests: XCTestCase {
             default: break
             }
             if scenario != "fastReplay" { date.addTimeInterval(4) }
-            queue.connect("mac", .init(channel: channel, local: false))
+            try await queue.connectAdmitted("mac", .init(channel: channel, local: false))
             try await until("delivered") { client.entries.isEmpty }
             XCTAssertEqual(moves, scenario == "waiting" ? ["155"] : [], scenario)
             if scenario == "retyped" { try await Task.sleep(for: .milliseconds(2100)) }
@@ -524,7 +560,7 @@ final class WorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let page = #"""
         {"id":"chat","type":"composer","on":{"took":{"do":"event","action":"took"}},"props":{"returned":[
-          {"id":"r1","device":"phone-1","text":"Rewound","at":"2026-12-26T10:00:00Z"},{"id":"r2","device":"other","text":"Not mine","at":"2026-12-26T10:00:00Z"}]}}
+          {"id":"r1","device":"phone","text":"Rewound","at":"2026-12-26T10:00:00Z"},{"id":"r2","device":"other","text":"Not mine","at":"2026-12-26T10:00:00Z"}]}}
         """#
         let storage = try Storage(folder: folder, fold: ScreenFold.fold)
         storage.type(ref, .object(["fields": .object(["chat": .string("Typed")])]))
@@ -628,6 +664,7 @@ extension WorkspaceTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let storage = try Storage(folder: folder, fold: ScreenFold.fold)
         let queue = try await Outbox.open(storage)
+        try await queue.goOffline("mac")
         let place = ScreenRef(workspace: WorkspaceRef(computer: "mac", workspace: ""), route: "agents.inbox")
         let fixture = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appending(path: "CompanionKit/Tests/CompanionKitTests/Fixtures/agents.inbox.json")
@@ -645,7 +682,7 @@ extension WorkspaceTests {
         XCTAssertEqual(kept.map(\.act.action), ["opened", "opened"])
         let restarted = try await Outbox.open(storage)
         let channel = try PageChannel("{}")
-        restarted.connect("mac", .init(channel: channel, local: false))
+        try await restarted.connectAdmitted("mac", .init(channel: channel, local: false))
         for _ in 0..<100 where await channel.acts.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         let received = await channel.acts.compactMap { $0.value?["ids"]?.arrayValue?.first?.stringValue }
         XCTAssertEqual(received.sorted(), ["ntf_001", "ntf_002"])
@@ -687,7 +724,7 @@ extension WorkspaceTests {
             if case .replace(let target, _) = effect { opened = target }
         }
         let queue = try XCTUnwrap(client.queue as? Outbox)
-        queue.connect(report.workspace.computer, .init(channel: channel, local: false))
+        try await queue.connectAdmitted(report.workspace.computer, .init(channel: channel, local: false))
         let files = JSONValue.array([.string("photo")])
         page.set("start", .string("my reply"))
         page.set(ScreenModel.composerFiles("start"), files)
@@ -937,7 +974,7 @@ extension WorkspaceTests {
             try await until("queued again") { queue.actions.count == 1 }
             let repeated = try XCTUnwrap(queue.actions.first)
             let replay = try await Outbox.open(storage)
-            replay.connect("mac", .init(channel: channel, local: true))
+            try await replay.connectAdmitted("mac", .init(channel: channel, local: false))
             try await until("delivered") { replay.actions.isEmpty }
             let acts = await channel.acts
             XCTAssertEqual(acts, [repeated.act])
@@ -1005,7 +1042,7 @@ extension WorkspaceTests {
 
     func testDocumentSendAfterReconnectWaitsForTheEditedAnswer() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "phone-doc", withExtension: "json", subdirectory: "Fixtures"))
-        for text in ["SQLite", "refused", "replaced"] {
+        for text in ["SQLite", "refused", "replaced", "frozen"] {
             let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: folder) }
             let doc = ScreenRef(workspace: ref.workspace, route: "agents.askdoc", params: ["session": "s", "doc": "ask-1"])
@@ -1027,10 +1064,17 @@ extension WorkspaceTests {
             try await until("reconnected") { page.status == .live }
             let send = #"{"op":"send"}"#
             let pick = #"{"op":"pick","q":"question-0","value":"2"}"#
+            if text == "frozen" { line.invalidateAdmission() }
             if text == "replaced" { page.send(node: id, action: "change", value: .string(pick)) }
             page.send(node: id, action: "change", value: .string(send))
             try await until("explicit send") { done }
             let acts = await channel.acts
+            if text == "frozen" {
+                XCTAssertTrue(acts.isEmpty)
+                XCTAssertEqual(page.tree?.props["draftEdits"]?[key], .string(answer))
+                client.close(doc)
+                continue
+            }
             XCTAssertEqual(acts.compactMap { $0.value?.stringValue }, text == "refused" ? [answer] : [text == "replaced" ? pick : answer, send])
             XCTAssertEqual(page.tree?.props["draftEdits"]?[key], text == "refused" ? .string(answer) : nil)
             client.close(doc)

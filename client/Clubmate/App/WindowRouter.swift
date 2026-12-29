@@ -190,11 +190,17 @@ final class WindowRouter {
         syncSessions()
     }
 
-    func restore(_ listed: [Workspace]) {
+    /// `stays` answers for a workspace of another computer: the list of this Mac says nothing about it.
+    func restore(_ listed: [Workspace], stays: (String) -> Bool) {
         guard !restored else { return }
         restored = true
-        layout.forget(missing: layout.workspaces.subtracting(listed.map(\.id)))
+        let listed = Set(listed.map(\.id))
+        layout.forget(missing: layout.workspaces.filter { WorkspaceKey($0).isLocal ? !listed.contains($0) : !stays($0) })
         syncSessions()
+    }
+
+    func isActive(_ workspace: String) -> Bool {
+        layout.windows.contains { $0.active == workspace }
     }
 
     func forget(_ gone: Set<String>) {

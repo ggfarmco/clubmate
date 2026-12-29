@@ -13,7 +13,7 @@ final class TestHarness {
         let arguments = CommandLine.arguments
         guard let index = arguments.firstIndex(of: "--remote-fixture") else { return nil }
         let next = arguments.indices.contains(index + 1) ? arguments[index + 1] : ""
-        return next.hasPrefix("relay-") ? next : "devices"
+        return next.isEmpty || next.hasPrefix("-") ? "devices" : next
     }()
 
     private let probes = NSHashTable<TestProbeNSView>.weakObjects()

@@ -19,6 +19,17 @@ public enum OutboxError: Error, Sendable, Equatable {
 @Observable
 public final class Outbox: ActionQueue {
     public struct Line: Sendable {
+        fileprivate var client: ClientLine?
+        fileprivate var admissionID: UUID?
+
+        @MainActor
+        func permits(_ action: QueuedAction) -> Bool {
+            guard let client, Outbox.valid(action) else { return false }
+            let ref = WorkspaceRef(computer: action.computer, workspace: action.act.workspace)
+            guard let proof = try? client.admission(for: ref) else { return false }
+            return proof.line == admissionID
+        }
+
         public var channel: any CoreChannel
         public var local: Bool
         public var supports: @Sendable (ScreenAct) -> Bool
@@ -45,7 +56,11 @@ public final class Outbox: ActionQueue {
     private static let atOnce = 4
     private static let unsavedWait: TimeInterval = 30
 
-    @ObservationIgnored private let storage: Storage
+    @ObservationIgnored private var joining: [String: ClientLine] = [:]
+    @ObservationIgnored private var retiredRequests: Set<String> = []
+    @ObservationIgnored private var binding: Set<String> = []
+    @ObservationIgnored private var frozen: Set<String> = []
+    @ObservationIgnored let storage: Storage
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var lines: [String: (line: Line, number: Int)] = [:]
     @ObservationIgnored private var lineNumber = 0
@@ -82,13 +97,16 @@ public final class Outbox: ActionQueue {
     }
 
     public static func open(_ storage: Storage, repairWait: Duration = .seconds(5), now: @escaping @MainActor () -> Date = { Date.now }) async throws -> Outbox {
-        Outbox(storage: storage, actions: try await storage.queued(), repairWait: repairWait, now: now)
+        let actions = try await storage.queued()
+        let retired = try await storage.localHistory().retiredRequests
+        return Outbox(storage: storage, actions: actions, retired: retired, repairWait: repairWait, now: now)
     }
 
-    private init(storage: Storage, actions: [QueuedAction], repairWait: Duration, now: @escaping @MainActor () -> Date) {
+    private init(storage: Storage, actions: [QueuedAction], retired: Set<String>, repairWait: Duration, now: @escaping @MainActor () -> Date) {
         self.storage = storage
         self.repairWait = repairWait
-        all = actions
+        retiredRequests = retired
+        all = actions.filter { !retired.contains($0.id) }
         self.now = now
         age()
         ring()
@@ -105,7 +123,7 @@ public final class Outbox: ActionQueue {
     public nonisolated func changes(of computer: String) -> AsyncStream<QueueChange> {
         let (stream, continuation) = AsyncStream<QueueChange>.makeStream()
         let id = UUID()
-        continuation.onTermination = { _ in
+        continuation.onTermination = { [weak self] _ in
             Task { @MainActor [weak self] in self?.leave(id) }
         }
         Task { @MainActor [weak self] in
@@ -115,7 +133,100 @@ public final class Outbox: ActionQueue {
         return stream
     }
 
+    /// Compatibility for the local-only Mac host. A raw remote channel never opens the queue.
     public func connect(_ computer: String, _ line: Line) {
+        disconnect(computer)
+        guard line.local, let client = ClientLine.joiningLocal, client.signedIn.computer.id == computer,
+              (line.channel as? CoreLine) === (client.channel as? CoreLine) else { return }
+        ClientLine.joiningLocal = nil
+        connectLocal(computer, client)
+    }
+
+    private func connectLocal(_ computer: String, _ client: ClientLine) {
+        let cut = cuts[computer]
+        Task { [weak self, weak client] in
+            guard let self, let client, cuts[computer] == cut else { return }
+            guard (try? await connect(computer, client: client) { .local }) != nil else { return }
+            client.access?.refresh = { [weak self, weak client] in
+                if let client { self?.connectLocal(computer, client) }
+            }
+        }
+    }
+
+    /// Call on join and on every workspace refresh. The host can decode the
+    /// returned list for its catalog. An event or disconnect cancels the read.
+    @discardableResult
+    public func connect(_ computer: String, client: ClientLine,
+                        trust: @escaping @MainActor () -> QueueTrust?) async throws -> JSONValue {
+        guard client.isUp, !Task.isCancelled, !frozen.contains(computer), !binding.contains(computer) else { throw AdmissionProblem.pending }
+        if ClientLine.joiningLocal === client { ClientLine.joiningLocal = nil }
+        disconnect(computer)
+        let access = Admission(computer, trust: trust)
+        client.access = access
+        joining[computer] = client
+        defer {
+            if joining[computer] === client, client.access == nil || client.access === access {
+                joining[computer] = nil
+                client.invalidateAdmission()
+            }
+        }
+        _ = try access.check(client)
+        try await client.watchWorkspaces()
+        _ = try access.check(client)
+        let list = try await client.channel.call("workspace.list", .object([:]))
+        try Task.checkCancellation()
+        let rows = try list.decode([Admission.Row].self)
+        guard Set(rows.map(\.id)).count == rows.count, rows.allSatisfy({ !$0.id.isEmpty }) else { throw AdmissionProblem.denied }
+        let proof = try access.check(client)
+        try await bind(proof, client: client, access: access)
+        try Task.checkCancellation()
+        _ = try access.check(client)
+        access.workspaces = Set(rows.filter { $0.hidden != true }.map(\.id))
+        joining[computer] = nil
+        var line = Line(channel: client.channel, local: client.signedIn.subject.local)
+        line.client = client
+        line.admissionID = proof.line
+        install(computer, line)
+        client.admitted()
+        return list
+    }
+
+    private func bind(_ proof: WorkspaceAdmission, client: ClientLine, access: Admission) async throws {
+        let computer = proof.workspace.computer
+        let ref = ScreenRef(workspace: proof.workspace, route: "#queue-generation")
+        let current = QueueOrigin(proof, client: client.signedIn, trust: access.initial)
+        if client.signedIn.subject.local, let active = try await storage.localHistory().active, active != computer {
+            throw AdmissionProblem.replaced
+        }
+        let saved = try await storage.local(ref)
+        _ = try access.check(client)
+        let previous = try? saved?.decode(QueueOrigin.self)
+        guard previous != current else { return }
+        guard binding.insert(computer).inserted else { throw AdmissionProblem.pending }
+        defer { binding.remove(computer) }
+
+        let waiting = all.filter { $0.computer == computer && !$0.state.isFinal }
+        // Before the first signed remote join, a cached id alone cannot
+        // establish which machine owned a message. Local upgrades keep their
+        // queue. The original, independently pinned legacy key also suffices.
+        let original: Bool
+        if case let .remote(key, _, _, _, _, record) = access.initial {
+            original = record?.historicalKey == key && record?.operation == nil
+        } else {
+            original = client.signedIn.subject.local
+        }
+        let continuous = previous.map(current.continues) ?? (saved == nil && original)
+        if !continuous {
+            try await end(waiting, OutboxRules.unverified).value
+        } else if !(previous.map(current.sameJournal) ?? client.signedIn.subject.local) {
+            try await end(waiting.filter { $0.unanswered || $0.state == .sending }, OutboxRules.unsure).value
+        }
+        _ = try access.check(client)
+        try await storage.write(local: .encoding(current), of: ref)
+        guard try await storage.local(ref) == JSONValue.encoding(current) else { throw StorageError.notKept }
+    }
+
+    private func install(_ computer: String, _ line: Line) {
         lineNumber += 1
         lines[computer] = (line, lineNumber)
         for index in all.indices where all[index].computer == computer && all[index].state != .retrying {
@@ -125,8 +236,33 @@ public final class Outbox: ActionQueue {
     }
 
     public func disconnect(_ computer: String) {
-        lines[computer] = nil
+        joining.removeValue(forKey: computer)?.invalidateAdmission()
+        lines.removeValue(forKey: computer)?.line.client?.invalidateAdmission()
+        cuts[computer, default: 0] += 1
         ring()
+    }
+
+    /// Freeze synchronously before saving live input or changing the known id.
+    public func freeze(_ computer: String) {
+        frozen.insert(computer)
+        disconnect(computer)
+    }
+
+    /// Freeze before ending the screens. Drain their writes, then let Storage
+    /// retire the original rows and advance the known id in a single transition.
+    /// On failure the old queue stays frozen until this same switch succeeds.
+    public func switchLocal(from previous: LocalHistory, to id: String, pending: Bool) async throws -> LocalHistory {
+        if let old = previous.active {
+            freeze(old)
+            _ = try? await lastWrite?.value
+            let held = all.filter { $0.computer == old && (unsaved[$0.id] != nil || stale.contains($0.id)) }
+            if !held.isEmpty { try await write(queued: held) }
+        }
+        let history = try await storage.switchLocal(from: previous, to: id, pending: pending)
+        retiredRequests.formUnion(history.retiredRequests)
+        for action in all where retiredRequests.contains(action.id) { drop(action.id) }
+        frozen.remove(id)
+        return history
     }
 
     public func retry(_ computer: String) {
@@ -147,8 +283,7 @@ public final class Outbox: ActionQueue {
     }
 
     private func end(_ computer: String, _ rule: (QueuedAction) -> QueuedAction) -> Task<Void, any Error> {
-        lines[computer] = nil
-        cuts[computer, default: 0] += 1
+        disconnect(computer)
         return end(all.filter { $0.computer == computer && !$0.state.isFinal }, rule)
     }
 
@@ -169,13 +304,25 @@ public final class Outbox: ActionQueue {
         try await enqueue(action, leaving: nil)
     }
 
+    /// Waits while the action can still go out. False: it ended without a success.
+    public func delivered(_ action: QueuedAction) async -> Bool {
+        for await change in changes(of: action.computer) {
+            guard let entry = change.entries.first(where: { $0.id == action.id }) else { return true }
+            if entry.state.isFinal { return false }
+        }
+        return false
+    }
+
     private func enqueue(_ action: QueuedAction, leaving: ActionDraft?) async throws {
-        guard Self.isRequest(action.id), !action.object.isEmpty else { throw OutboxError.badRequest }
-        guard !all.contains(where: { $0.id == action.id }) else { throw OutboxError.sameRequest }
+        guard !retiredRequests.contains(action.id) else { throw OutboxError.sameRequest }
+        guard !frozen.contains(action.computer), !binding.contains(action.computer) else { throw AdmissionProblem.pending }
+        guard Self.valid(action) else { throw OutboxError.badRequest }
+        guard !inFlight.contains(action.id), !closing.contains(where: { $0.action.id == action.id }),
+              !all.contains(where: { $0.id == action.id }) else { throw OutboxError.sameRequest }
         var action = action
         (action.state, action.tries, action.failures, action.unanswered, action.nextTry) = (.waiting, 0, 0, false, nil)
         let id = action.id
-        let local = lines[action.computer]?.line.local == true
+        let local = lines[action.computer]?.line.local == true && lines[action.computer]?.line.permits(action) == true
         let replaced = all.filter { OutboxRules.replaces(action, $0, inFlight: inFlight) }.map(\.id)
         replaced.forEach { drop($0) }
         all.append(action)
@@ -236,7 +383,7 @@ public final class Outbox: ActionQueue {
 
     public func cancel(_ id: String) async throws {
         guard let action = all.first(where: { $0.id == id }) else { throw OutboxError.unknownAction }
-        guard action.canUndo, undoing.insert(id).inserted else { throw OutboxError.alreadySent }
+        guard !frozen.contains(action.computer), action.canUndo, undoing.insert(id).inserted else { throw OutboxError.alreadySent }
         defer {
             undoing.remove(id)
             pump()
@@ -260,7 +407,7 @@ public final class Outbox: ActionQueue {
 
     public func dismiss(_ id: String) async throws {
         guard let action = all.first(where: { $0.id == id }) else { return }
-        guard action.canDismiss else { throw OutboxError.alreadySent }
+        guard !frozen.contains(action.computer), action.canDismiss else { throw OutboxError.alreadySent }
         let place = drop(id)
         do {
             try await write(unqueued: [id])
@@ -271,7 +418,8 @@ public final class Outbox: ActionQueue {
     }
 
     public func confirm(_ id: String) async throws {
-        guard var action = all.first(where: { $0.id == id }), action.state == .asks, ends[id] == nil else { return }
+        guard var action = all.first(where: { $0.id == id }), action.state == .asks, ends[id] == nil,
+              lines[action.computer]?.line.permits(action) == true else { return }
         action.state = .waiting
         action.confirmed = now()
         let cut = cuts[action.computer]
@@ -282,6 +430,7 @@ public final class Outbox: ActionQueue {
     }
 
     public func answer(_ answer: OutboxAnswer, to action: QueuedAction) async throws {
+        guard all.contains(where: { $0.id == action.id && $0.key == action.key && $0.act == action.act }) else { return }
         switch answer {
         case .undo: try await cancel(action.id)
         case .sendNow: try await confirm(action.id)
@@ -292,7 +441,8 @@ public final class Outbox: ActionQueue {
 
     /// When it fails the disk still holds the queue of the computer: the caller remembers that and tries again, also after a restart.
     public func forget(_ computer: String) async throws {
-        lines[computer] = nil
+        freeze(computer)
+        defer { frozen.remove(computer) }
         for id in all.filter({ $0.computer == computer }).map(\.id) { drop(id) }
         let gone = closing.filter { $0.action.computer == computer }.map(\.action.id)
         closing.removeAll { gone.contains($0.action.id) }
@@ -300,6 +450,11 @@ public final class Outbox: ActionQueue {
         ring()
         _ = try? await lastWrite?.value
         try await storage.forget(computer: computer)
+    }
+
+    private static func valid(_ action: QueuedAction) -> Bool {
+        isRequest(action.id) && !action.object.isEmpty && !action.computer.isEmpty
+            && action.act.seen == action.act.value?["seen"]?.stringValue
     }
 
     private static func isRequest(_ id: String) -> Bool {
@@ -329,7 +484,8 @@ public final class Outbox: ActionQueue {
         for action in all where seen.insert(action.key).inserted {
             guard let line = lines[action.computer], all.count(where: { $0.computer == action.computer && inFlight.contains($0.id) }) < Self.atOnce else { continue }
             let same = all.filter { $0.key == action.key }
-            guard !same.contains(where: { inFlight.contains($0.id) || undoing.contains($0.id) || ends[$0.id] != nil }), case .send(let id) = OutboxRules.head(same, now: now()) else { continue }
+            guard !same.contains(where: { inFlight.contains($0.id) || undoing.contains($0.id) || ends[$0.id] != nil }), case .send(let id) = OutboxRules.head(same, now: now()),
+                  let head = same.first(where: { $0.id == id }), line.line.permits(head) else { continue }
             inFlight.insert(id)
             Task { await send(id, line.line, number: line.number) }
         }
@@ -337,10 +493,14 @@ public final class Outbox: ActionQueue {
     }
 
     private func send(_ id: String, _ line: Line, number: Int) async {
-        guard let action = all.first(where: { $0.id == id }), !undoing.contains(id), ends[id] == nil else {
+        defer {
+            starting.remove(id)
             inFlight.remove(id)
-            return
+            pump()
         }
+        guard let action = all.first(where: { $0.id == id }), !undoing.contains(id), ends[id] == nil,
+              lines[action.computer]?.number == number, line.permits(action),
+              OutboxRules.aged(action, now: now()) == action else { return }
         let sending = OutboxRules.sending(action)
         put(sending)
         let isWritten = starting.remove(id) != nil
@@ -349,42 +509,30 @@ public final class Outbox: ActionQueue {
             do {
                 try await written.value
             } catch {
-                inFlight.remove(id)
-                if isSending(id) {
+                if isSending(id), lines[action.computer]?.number == number {
                     var back = action
                     back.nextTry = now().addingTimeInterval(OutboxRules.firstWait)
                     put(back)
                 }
-                pump()
                 return
             }
         }
-        guard ends[id] == nil, isSending(id) else {
-            inFlight.remove(id)
-            return pump()
+        func current() -> Bool {
+            lines[action.computer]?.number == number && line.permits(action) && ends[id] == nil && isSending(id)
         }
-        let isOver = lines[sending.computer]?.number != number
-        let outcome = isOver ? .notSent : await Self.call(line, sending.act)
+        guard current(), OutboxRules.aged(action, now: now()) == action else { return }
+        let outcome = await Self.call(line, sending.act)
+        guard current() else { return }
         if case .revoked = outcome {
-            // An answer to a line that is over says nothing about the one that is there now, or about the work made since.
-            let isPresent = lines[sending.computer]?.number == number
-            try? await (isPresent ? revoked(sending.computer) : end(all.filter { $0.id == id && !$0.state.isFinal }, OutboxRules.cutOff)).value
-            inFlight.remove(id)
+            try? await revoked(sending.computer).value
         } else {
             await settle(id, outcome)
-            inFlight.remove(id)
-            if outcome == .lost || outcome == .notSent, let present = lines[sending.computer], present.number != number { retryNow(id) }
         }
-        pump()
     }
 
     /// The action can end or go away while a write goes on.
     private func isSending(_ id: String) -> Bool {
         all.contains { $0.id == id && $0.state == .sending }
-    }
-
-    private func retryNow(_ id: String) {
-        if let index = all.firstIndex(where: { $0.id == id }) { all[index].nextTry = nil }
     }
 
     private func settle(_ id: String, _ outcome: OutboxRules.Outcome) async {
@@ -441,7 +589,7 @@ public final class Outbox: ActionQueue {
     }
 
     private func age() {
-        let old = all.filter { !inFlight.contains($0.id) }
+        let old = all.filter { !frozen.contains($0.computer) && !inFlight.contains($0.id) }
         let aged = old.map { OutboxRules.aged($0, now: now()) }
         let changed = zip(old, aged).filter { $0 != $1 }.map(\.1)
         guard !changed.isEmpty else { return }
@@ -453,7 +601,7 @@ public final class Outbox: ActionQueue {
 
     private func ring() {
         alarm?.cancel()
-        let resting = all.filter { !inFlight.contains($0.id) }
+        let resting = all.filter { !frozen.contains($0.computer) && !inFlight.contains($0.id) }
         let tries = Dictionary(grouping: resting.filter { lines[$0.computer] != nil }, by: \.key).values.compactMap { same -> Date? in
             guard case .wait(let next) = OutboxRules.head(same, now: now()) else { return nil }
             return next

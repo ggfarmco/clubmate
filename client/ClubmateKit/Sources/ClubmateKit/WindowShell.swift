@@ -5,7 +5,12 @@ import Observation
 @MainActor
 @Observable
 public final class WindowShell {
+    /// The key of the workspace on this Mac.
     public let workspaceID: String
+    /// The id that the computer of the workspace knows. Each call and each event has this one.
+    let wireID: String
+    /// Terminals, editors and paths belong to this Mac only.
+    public let isLocal: Bool
     public let drafts = ComposerDrafts()
     @ObservationIgnored private var refusedDraft: (slot: String, text: String)?
     public private(set) var sections: [SectionInfo] = []
@@ -191,6 +196,9 @@ public final class WindowShell {
         self.homeRoot = homeRoot
         self.client = client
         self.workspaceID = workspaceID
+        let key = WorkspaceKey(workspaceID)
+        wireID = key.workspace
+        isLocal = key.isLocal
         self.launchCache = workspaceID.isEmpty ? nil : launchCache
         launchRecord = workspaceID.isEmpty ? nil : launchCache?.record(workspaceID)
         self.order = order
@@ -207,7 +215,8 @@ public final class WindowShell {
         }
         let client = self.client
         pluginWatch = Task { [weak self] in
-            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic, TerminalsSection.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
+            // Another computer refuses the topics that only its own Mac needs.
+            guard let events = try? await client.busEvents(pattern: self?.isLocal == false ? Topic.pluginChanged : [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic, TerminalsSection.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
@@ -259,8 +268,9 @@ public final class WindowShell {
     }
 
     func adopt(_ sections: [SectionInfo]) {
-        launchCache?.plugins(Set(sections.map(\.plugin)))
-        let scoped = sections.filter { $0.scope == scope }
+        // The cache drops its pages when the plugins of this Mac change. Those of another computer say nothing about it.
+        if isLocal { launchCache?.plugins(Set(sections.map(\.plugin))) }
+        let scoped = sections.filter { $0.scope == scope && (isLocal || ![CodeSection.id, TerminalsSection.id].contains($0.id)) }
         let rail = SectionHosting.rail(scoped)
         let hosted = SectionHosting.hosted(scoped)
         if self.sections != rail { self.sections = rail }
@@ -332,7 +342,7 @@ public final class WindowShell {
         try await start()
     }
 
-    func attach(_ client: CoreClient) async {
+    public func attach(_ client: CoreClient) async {
         do {
             try await reconnect(using: client)
         } catch {
@@ -398,6 +408,7 @@ public final class WindowShell {
     }
 
     public func newTerminal(_ args: JSONValue) async -> ClubmateError? {
+        guard isLocal else { return .onlyHere("Terminals") }
         guard connected else {
             pendingTerminal = args
             return nil
@@ -412,20 +423,20 @@ public final class WindowShell {
     }
 
     public func loadTerminals() async {
-        guard case .success(let value) = await run(CommandInvocation(id: TerminalsSection.instancesCommand, args: .object([:]))),
+        guard isLocal, case .success(let value) = await run(CommandInvocation(id: TerminalsSection.instancesCommand, args: .object([:]))),
               let list = TerminalInstances.list(value) else { return }
         adopt(list)
     }
 
     public func loadNvims() async {
-        guard sections.contains(where: { $0.id == CodeSection.id }) else { return }
+        guard isLocal, sections.contains(where: { $0.id == CodeSection.id }) else { return }
         let value = await run(CommandInvocation(id: NvimInstances.command, args: .object([:])))
         guard case .success(let list) = value else { return }
         adopt(NvimInstances.list(list))
     }
 
     private func nvimsPublished(_ event: BusEvent) {
-        guard event.workspace.isEmpty || event.workspace == workspaceID else { return }
+        guard event.workspace.isEmpty || event.workspace == wireID else { return }
         adopt(NvimInstances.list(event.payload))
     }
 
@@ -434,17 +445,17 @@ public final class WindowShell {
     }
 
     private func needsPublished(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let section = payload["section"]?.stringValue else { return }
+        guard payload["workspace"]?.stringValue == wireID, let section = payload["section"]?.stringValue else { return }
         let count = Int(payload["count"]?.numberValue ?? 0)
         sectionNeeds[section] = count > 0 ? count : nil
     }
 
     private func loadNeeds() async {
-        if let needs = try? await client.uiStateNeeds(workspaceID: workspaceID) { sectionNeeds = needs.filter { $0.value > 0 } }
+        if isLocal, let needs = try? await client.uiStateNeeds(workspaceID: wireID) { sectionNeeds = needs.filter { $0.value > 0 } }
     }
 
     private func terminalsPublished(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let list = TerminalInstances.list(payload) else { return }
+        guard payload["workspace"]?.stringValue == wireID, let list = TerminalInstances.list(payload) else { return }
         adopt(list)
     }
 
@@ -453,12 +464,12 @@ public final class WindowShell {
     }
 
     private func loadActivities() async {
-        guard let lists = try? await client.activitiesList(workspaceID: workspaceID) else { return }
+        guard isLocal, let lists = try? await client.activitiesList(workspaceID: wireID) else { return }
         for list in lists { adopt(list) }
     }
 
     private func activitiesPublished(_ payload: JSONValue) {
-        guard let list = try? payload.decode(Activities.self), list.workspace == workspaceID else { return }
+        guard let list = try? payload.decode(Activities.self), list.workspace == wireID else { return }
         adopt(list)
     }
 
@@ -626,11 +637,11 @@ public final class WindowShell {
     }
 
     public func run(_ invocation: CommandInvocation) async -> Result<JSONValue, ClubmateError> {
-        await result { try await self.client.commandRun(id: invocation.id, workspaceID: self.workspaceID, args: invocation.args) }
+        await result { try await self.client.commandRun(id: invocation.id, workspaceID: self.wireID, args: invocation.args) }
     }
 
     func names(_ kind: PaletteKind) async throws -> [PaletteThing] {
-        try await client.paletteNames(kind, workspaceID: workspaceID)
+        try await client.paletteNames(kind, workspaceID: wireID)
     }
 
     var paletteKinds: Set<PaletteKind> {
@@ -728,6 +739,7 @@ public final class WindowShell {
     }
 
     public func openNvim(_ root: String) {
+        guard worksHere("Neovim") else { return }
         change(ScreenRules.show(screens, activity: ActivityID.nvim(root: root)))
     }
 
@@ -1009,7 +1021,14 @@ public final class WindowShell {
         change(ScreenRules.show(screens, activity: ActivityID.session(session)))
     }
 
+    /// False for a workspace of another computer: its paths mean nothing on this Mac.
+    private func worksHere(_ what: String) -> Bool {
+        if !isLocal { onNote?(ClubmateError.onlyHere(what).message) }
+        return isLocal
+    }
+
     public func toggleCode() {
+        guard worksHere("Neovim") else { return }
         let root = [AgentsSection.id, TerminalsSection.id].contains(front) ? activity.flatMap(root(of:)) : nil
         switch ScreenRules.code(screens, root: root, chat: columnSession) {
         case .failure(let note):
@@ -1184,6 +1203,7 @@ public final class WindowShell {
 
     public func show(_ activity: String) {
         if moved(activity) { return }
+        if [.nvim, .terminal].contains(ActivityID.kind(of: activity)), !worksHere("Terminals and Neovim") { return }
         let state = activities[activity]?.state
         change(ScreenRules.show(screens, activity: activity))
         if state == .notStarted || state == .exited { start(activity) }
@@ -1226,17 +1246,17 @@ public final class WindowShell {
     }
 
     private func nvimClosed(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let closed = payload["activity"]?.stringValue, closed == activity, place == .main else { return }
+        guard payload["workspace"]?.stringValue == wireID, let closed = payload["activity"]?.stringValue, closed == activity, place == .main else { return }
         focusPlace()
     }
 
     private func terminalClosed(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let closed = payload["activity"]?.stringValue, let plugin = ScreenRules.closed(screens, activity: closed) else { return }
+        guard payload["workspace"]?.stringValue == wireID, let closed = payload["activity"]?.stringValue, let plugin = ScreenRules.closed(screens, activity: closed) else { return }
         pick(plugin)
     }
 
     private func successor(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == workspaceID, let old = payload["old"]?.stringValue, let new = payload["new"]?.stringValue else { return }
+        guard payload["workspace"]?.stringValue == wireID, let old = payload["old"]?.stringValue, let new = payload["new"]?.stringValue else { return }
         succeed(old, by: new)
     }
 

@@ -10,18 +10,14 @@ const (
 
 type handLine struct {
 	front bool
-	probe bool
 	heard time.Time
 }
 
 func (l handLine) live(now time.Time) bool {
-	return l.front && !l.probe && now.Sub(l.heard) < lineQuiet
+	return l.front && now.Sub(l.heard) < lineQuiet
 }
 
 func (l handLine) inHand(now time.Time, grace bool) bool {
-	if l.probe {
-		return false
-	}
 	return l.live(now) || l.front && grace && now.Sub(l.stopped(now)) < streamGrace
 }
 

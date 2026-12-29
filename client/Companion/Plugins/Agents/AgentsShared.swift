@@ -71,6 +71,7 @@ struct SessionGlyphView: View {
 
 struct ConnectionUnavailableView: View {
     let connection: ComputerConnection
+    @Environment(ClientHost.self) private var host
     @Environment(AppNavigation.self) private var navigation
 
     var body: some View {
@@ -79,7 +80,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label(connection.revokedBy == nil ? "Pairing Lost" : "Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this phone.") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
+                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)
@@ -90,7 +91,10 @@ struct ConnectionUnavailableView: View {
             } description: {
                 Text(reason ?? "Check that the Mac is awake and Tailscale is connected.")
             } actions: {
-                Button("Try Again") { connection.reconnectNow() }
+                Button("Try Again") {
+                    connection.reconnectNow()
+                    host.retry(connection.computer.id)
+                }
                     .buttonStyle(.glass)
             }
         case .connecting, .online:

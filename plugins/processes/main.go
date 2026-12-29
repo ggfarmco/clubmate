@@ -6,8 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
@@ -113,13 +111,4 @@ func decode(ev pluginsdk.Event, into any) bool {
 
 func logError(what string, err error) {
 	pluginsdk.LogError("processes", what, err)
-}
-
-func memoryKiB() int64 {
-	total, err := unix.SysctlUint64("hw.memsize")
-	if err != nil {
-		logError("hw.memsize", err)
-		return 0
-	}
-	return int64(total / bytesPerKiB)
 }

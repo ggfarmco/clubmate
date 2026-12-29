@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -183,6 +184,9 @@ func (p setupProbe) installNode() *setupFix {
 }
 
 func installGit(argv []string) *setupFix {
+	if goruntime.GOOS != "darwin" {
+		return nil
+	}
 	return &setupFix{Label: gitAction, Run: "xcode-select --install", argv: argv, tab: installGitTab}
 }
 
@@ -362,7 +366,7 @@ func gitVersion(ctx context.Context) (string, bool) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	if git == systemGit && exec.CommandContext(ctx, xcodeSelect, "-p").Run() != nil {
+	if goruntime.GOOS == "darwin" && git == systemGit && exec.CommandContext(ctx, xcodeSelect, "-p").Run() != nil {
 		return "", false
 	}
 	out, err := exec.CommandContext(ctx, git, "--version").Output()

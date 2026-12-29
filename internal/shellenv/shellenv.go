@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,9 @@ var dropped = map[string]struct{}{
 func LoginShell() string {
 	shell := os.Getenv("SHELL")
 	if _, err := exec.LookPath(shell); err != nil {
+		if runtime.GOOS == "linux" {
+			return "/bin/sh"
+		}
 		return fallbackShell
 	}
 	return shell

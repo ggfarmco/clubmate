@@ -64,6 +64,7 @@ struct MacDetailsView: View {
     @Environment(ClientHost.self) private var host
     @State private var thisMacFailure: String?
     @State private var renaming = false
+    @State private var verifying: CompanionModel.Proof?
     @State private var draft = ""
 
     var body: some View {
@@ -120,7 +121,7 @@ struct MacDetailsView: View {
                 Text(failure ?? reason ?? "Shown next to this Mac's name on your iPhone and iPad, and in the Mac's title bar. Changing it here changes it on the Mac.")
             }
             .disabled(reason != nil || choosing != nil)
-            if connection.pathChoices.isEmpty {
+            if pathChoices.isEmpty {
                 Section {
                     nameRow(connection, name: tag.name)
                     connectionRows(connection)
@@ -132,7 +133,7 @@ struct MacDetailsView: View {
             } else {
                 Section {
                     nameRow(connection, name: tag.name)
-                    PathPicker(connection: connection) { choose(path: $0) }
+                    PathPicker(connection: connection, choices: pathChoices) { choose(path: $0) }
                 } header: {
                     Text("This Mac")
                 } footer: {
@@ -167,6 +168,7 @@ struct MacDetailsView: View {
         } message: {
             Text(["This \(ClientHost.device.name) forgets the Mac and its access token.", OutboxWords.forgetting(unsent), "Revoke the device in Clubmate on the Mac to cut access there too."].compactMap(\.self).joined(separator: " "))
         }
+        .sheet(item: $verifying) { VerifyComputerView(computer: connection.computer, proof: $0) }
         .alert("Rename Mac", isPresented: $renaming) {
             TextField("Name", text: $draft)
                 .accessibilityIdentifier("mac.name.field")
@@ -238,6 +240,16 @@ struct MacDetailsView: View {
             .contentShape(.rect)
         }
         .accessibilityIdentifier("mac.connection")
+        if let proof = model.proof(of: computerID) {
+            Button {
+                verifying = proof
+            } label: {
+                Text(ConnectionWords.verify)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .accessibilityIdentifier("mac.verify")
+        }
         Button {
             navigation.reportSheet = ReportSheet(computer: computerID, about: nil)
         } label: {
@@ -258,11 +270,13 @@ struct MacDetailsView: View {
 
     @ViewBuilder
     private func pathFooter(_ connection: ComputerConnection) -> some View {
-        if let note = thisMacFailure ?? (connection.pathChoices.isEmpty ? nil : "Auto starts with the path that answered last and tries the other one when it can't connect.") {
+        if let note = thisMacFailure ?? (pathChoices.isEmpty ? nil : "Auto starts with the path that answered last and tries the other one when it can't connect.") {
             Text(note)
                 .accessibilityIdentifier("mac.path.footer")
         }
     }
+
+    private var pathChoices: [PathChoice] { host.computers[computerID]?.link.pathChoices ?? [] }
 
     private func summary(_ connection: ComputerConnection) -> String {
         let count = connection.workspaces.count
@@ -273,7 +287,7 @@ struct MacDetailsView: View {
 
     private func connectionValue(_ connection: ComputerConnection) -> String {
         let status = connection.link
-        guard status.state == .online, let path = host.computers[computerID]?.link.path ?? connection.activePath else { return status.shortPresence }
+        guard status.state == .online, let path = host.computers[computerID]?.link.path else { return status.shortPresence }
         return status.shortPresence + " · " + path.label
     }
 
@@ -288,7 +302,7 @@ struct MacDetailsView: View {
 
     private func changeBlocked(_ connection: ComputerConnection) -> String? {
         guard connection.link.state == .online else { return "Connect to change." }
-        guard connection.hello?.computer.colour != nil else { return "Update Clubmate on this Mac to change its colour." }
+        guard connection.computer.colour != nil else { return "Update Clubmate on this Mac to change its colour." }
         return nil
     }
 
@@ -309,13 +323,14 @@ struct MacDetailsView: View {
 
 private struct PathPicker: View {
     let connection: ComputerConnection
+    let choices: [PathChoice]
     let choose: (PathChoice) -> Void
 
     var body: some View {
         let current = connection.computer.path
         Menu {
             Picker("Connect through", selection: Binding(get: { current }, set: choose)) {
-                ForEach(connection.pathChoices, id: \.self) { choice in
+                ForEach(choices, id: \.self) { choice in
                     Text(choice.label)
                         .tag(choice)
                         .accessibilityIdentifier("mac.path." + choice.rawValue)

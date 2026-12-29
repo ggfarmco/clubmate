@@ -110,11 +110,11 @@ extension NotificationHubTests {
                     hub.mergeNotices([notice()], focus: focus, now: start)
                     XCTAssertFalse(hub.receive(note, focus: focus, now: start))
                     XCTAssertEqual(hub.inbox.entries.count, 1)
-                    XCTAssertEqual(hub.readsToSend, front ? ["ntf_1"] : [])
+                    XCTAssertEqual(hub.readsToSend(), front ? ["ntf_1"] : [])
                     hub.inbox.handle(note.id)
-                    XCTAssertEqual(hub.readsToSend, ["ntf_1"])
+                    XCTAssertEqual(hub.readsToSend(), ["ntf_1"])
                     hub.mergeNotices([notice(read: true)], focus: focus, now: start)
-                    XCTAssertTrue(hub.readsToSend.isEmpty)
+                    XCTAssertTrue(hub.readsToSend().isEmpty)
                 }
             }
         }
@@ -126,7 +126,26 @@ extension NotificationHubTests {
         hub.mergeNotices([notice(read: true)], focus: focus, now: start)
         XCTAssertFalse(hub.receive(try XCTUnwrap(HubNotification.posted(notice())), focus: focus, now: start))
         XCTAssertTrue(hub.inbox.entries[0].handled)
-        XCTAssertTrue(hub.readsToSend.isEmpty)
+        XCTAssertTrue(hub.readsToSend().isEmpty)
+    }
+
+    func testTwoComputersWithTheSameWorkspaceKeepTheirOwnNotes() throws {
+        let focus = HubFocus(appActive: false, workspace: nil)
+        var hub = NotificationHub()
+        for computer in ["B", "C"] {
+            hub.mergeNotices([notice()], from: computer, focus: focus, now: start)
+            let rows = [HubRow(workspace: WorkspaceKey.mark("ws", of: computer), row: try row("agt_a", since: 0).row)]
+            hub.list(rows, known: ["B#ws", "C#ws"], on: computer, from: start, now: start)
+        }
+        XCTAssertEqual(hub.count(), 2)
+        hub.inbox.handle("B#ntf_1")
+        XCTAssertEqual(hub.readsToSend(to: "B"), ["ntf_1"])
+        XCTAssertEqual(hub.readsToSend(to: "C"), [])
+
+        hub.unlist("B")
+        hub.keep([], on: "B")
+        XCTAssertEqual(hub.rows.map(\.workspace), ["C#ws"])
+        XCTAssertEqual(hub.inbox.entries.map(\.id), ["C#ntf_1"])
     }
 
     func testLocalNotificationTargets() {

@@ -16,6 +16,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
+	"clubmate/internal/paths"
 	"clubmate/internal/proc"
 	"clubmate/internal/wire"
 	"clubmate/pkg/contract"
@@ -222,6 +223,10 @@ func (h *host) acceptLoop(ln net.Listener) {
 		conn, err := ln.Accept()
 		if err != nil {
 			return
+		}
+		if uc, ok := conn.(*net.UnixConn); ok && paths.VerifyPeer(uc) != nil {
+			conn.Close()
+			continue
 		}
 		h.add(conn)
 	}

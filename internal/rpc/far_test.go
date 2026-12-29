@@ -49,9 +49,11 @@ func TestTheCoreHoldsAPhoneToTheManifests(t *testing.T) {
 	var child atomic.Bool
 	h.Child = func(int) bool { return child.Load() }
 	mac := h.Client(t)
-	remote := connectAs(t, h.Srv, rpc.Caller{PluginID: "remote", PID: os.Getppid()})
+	host := testutil.AdmitHost(t, h)
+	remote := host.Pipe
+	binding := host.Bind(t, "phone", nil)
 	var grant contract.GrantResult
-	require.NoError(t, remote.Call(t.Context(), contract.MethodGrant, contract.GrantParams{Device: "phone", Line: "line_1"}, &grant))
+	require.NoError(t, remote.Call(t.Context(), contract.MethodGrant, testutil.Grant(contract.GrantParams{Admission: binding, Device: "phone", Line: "line_1"}), &grant))
 	child.Store(true)
 	phone, err := rpc.Dial(t.Context(), h.Dirs.CoreSocket())
 	require.NoError(t, err)
@@ -73,7 +75,9 @@ func TestTheCoreHoldsAPhoneToTheManifests(t *testing.T) {
 		require.NoError(t, phone.Call(t.Context(), contract.MethodState, contract.ClientStateParams{Front: front}, nil))
 	}
 	states := testutil.WaitEvents(t, h.Bus, contract.TopicClientState, func(got []bus.Event) bool { return len(got) == 2 })
-	assert.JSONEq(t, `{"device":"phone","line":"line_1","front":false}`, string(states[1].Payload))
+	var state contract.ClientState
+	require.NoError(t, json.Unmarshal(states[1].Payload, &state))
+	assert.Equal(t, contract.ClientState{Device: "phone", Line: "line_1", Admission: binding}, state)
 
 	var routes []sdui.ScreenRoute
 	require.NoError(t, mac.Call(t.Context(), "ui.screens", struct{}{}, &routes))

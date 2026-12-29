@@ -352,11 +352,8 @@ actor FixtureServer {
         }
     }
 
-    func handle(path: String, body: Data) async -> (Int, Data) {
+    func handle(body: Data) async -> (Int, Data) {
         let request = (try? JSONDecoder().decode(JSONValue.self, from: body)) ?? .null
-        if path == "/v2/pair" {
-            return (200, Self.json(["token": .string("cmt_fixture"), "relayTicket": .string("rt_" + mac.id), "computer": computer]))
-        }
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
@@ -395,7 +392,7 @@ actor FixtureServer {
                 return .object(fields)
             })]))
         case "macs":
-            return (200, Self.json(["result": .null]))
+            return (200, Self.json(["result": .object(["computer": computer])]))
         case "setIdentityColour":
             colour = params["colour"]?.stringValue ?? colour
             publish("remote.identity", ["computer": computer])

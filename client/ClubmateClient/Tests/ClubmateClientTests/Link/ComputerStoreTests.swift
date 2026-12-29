@@ -19,3 +19,14 @@ final class ComputerStoreTests: XCTestCase {
         XCTAssertEqual(try store.signer(for: "mac1").rawRepresentation, try store.signer(for: "mac1").rawRepresentation)
     }
 }
+
+extension ComputerStoreTests {
+    @MainActor
+    func testBrokenExplicitKeyCannotUseRelay() throws {
+        let data = Data(repeating: 3, count: 32)
+        let route = RelayRoute(url: URL(string: "https://relay.example.com")!, key: Tunnel.encodeKey(data), kid: Tunnel.keyID(data))
+        var row = Computer(id: "m", name: "Mac", hosts: [], port: 47621, relay: route)
+        row.key = "broken"
+        XCTAssertNil(row.hostKey)
+    }
+}

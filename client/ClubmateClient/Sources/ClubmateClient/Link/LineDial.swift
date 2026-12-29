@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 import ClubmateProtocol
 
@@ -12,12 +13,43 @@ struct LineDial: Sendable {
     var access: LineAccess
     let transport: any HTTPTransport
 
+    var policy = HostPolicy.tailnet
+    var resolver: any NetworkProbe = SystemProbe()
+    var originalTicket: String?
+    var ticketUnreadable = false
+    var trust: TrustRecord?
+    private final class Retry: Sendable { let used = Mutex(false) }
+    private let retry = Retry()
+    var retried: Bool { retry.used.withLock { $0 } }
+
+    func authenticated<T: Sendable>(_ open: @Sendable (LineAccess) async throws -> T) async throws -> T {
+        do { return try await open(access) }
+        catch AdmissionProblem.proofRequired {
+            try Task.checkCancellation()
+            guard !ticketUnreadable else { throw LinkFailure.keyUnreadable }
+            guard !access.probe, access.relayTicket == nil, let originalTicket,
+                  originalTicket.hasPrefix("cmk_"), originalTicket.count > 4 else { throw LinkFailure.missingProof }
+            guard retry.used.withLock({ used in
+                if used { return false }
+                used = true
+                return true
+            }) else { throw LinkFailure.missingProof }
+            var retry = access
+            retry.relayTicket = originalTicket
+            do { return try await open(retry) }
+            catch AdmissionProblem.proofRequired { throw LinkFailure.missingProof }
+        }
+    }
+
     func direct(_ host: String) async throws -> CoreLine {
         let seconds = Int(Self.hostTimeout.components.seconds)
         return try await within(Self.hostTimeout, or: .noAnswer(seconds)) {
             do {
-                let key = if let key { key } else { try await access.askKey(host, port: port, transport: transport, seconds: seconds) }
-                return CoreLine(try await WebSocketChannel.open(host: host, port: port, key: key, access: access))
+                guard let key else { throw LinkFailure.wrongKey }
+                let url = try await policy.endpoint(host, port: port, probe: resolver)
+                return try await authenticated { proof in
+                    CoreLine(try await WebSocketChannel.open(url: url, key: key, access: proof), remote: true)
+                }
             } catch let error as URLError {
                 throw Self.failure(error, port: port, seconds: seconds)
             }
@@ -27,10 +59,12 @@ struct LineDial: Sendable {
     func relay(_ tunnel: TunnelTransport) async throws -> CoreLine {
         try await within(Self.relayTimeout, or: .noAnswer(Int(Self.relayTimeout.components.seconds))) {
             do {
-                return CoreLine(try await RelayChannel(tunnel, access: access))
+                return try await authenticated { proof in
+                    CoreLine(try await RelayChannel(tunnel, access: proof), remote: true)
+                }
             } catch let error as URLError {
                 let why = LinkFailure.from(error)
-                throw why == .notAtRelay ? why : .relayDown
+                throw why == .notAtRelay || !why.fallsOver ? why : .relayDown
             }
         }
     }
@@ -38,7 +72,7 @@ struct LineDial: Sendable {
     static func failure(_ error: URLError, port: Int, seconds: Int) -> LinkFailure {
         switch error.code {
         case .cannotConnectToHost: .refused(port)
-        case .timedOut, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost, .notConnectedToInternet: .noAnswer(seconds)
+        case .timedOut, .networkConnectionLost: .noAnswer(seconds)
         default: .from(error)
         }
     }

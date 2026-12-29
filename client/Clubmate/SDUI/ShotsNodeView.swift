@@ -27,7 +27,7 @@ struct ShotsNodeView: View {
                     .testNode("\(viewer)/label#\(index)", role: "text", label: shot.label)
             }
             ForEach(Array(pictures.enumerated()), id: \.offset) { index, picture in
-                ImageButton(image: picture.image, open: { ImageViewer.shared.open(message: viewer, path: picture.image.path) }) { image, _ in
+                ImageButton(image: picture.image, message: viewer, open: { ImageViewer.shared.open(message: viewer, path: picture.image.path) }) { image, _ in
                     VStack(alignment: .leading, spacing: 0) {
                         image.frame(maxWidth: .infinity, maxHeight: .infinity)
                         if sides {
@@ -45,7 +45,7 @@ struct ShotsNodeView: View {
             }
         }
         .sheet(item: ImageViewer.shared.binding(message: viewer)) { shown in
-            ShotViewer(pictures: pictures, first: pictures.firstIndex { $0.image.path == shown.path } ?? 0, size: NSApp.keyWindow?.contentLayoutRect.size)
+            ShotViewer(viewer: viewer, pictures: pictures, first: pictures.firstIndex { $0.image.path == shown.path } ?? 0, size: NSApp.keyWindow?.contentLayoutRect.size)
         }
     }
 
@@ -81,13 +81,14 @@ private struct ShotsLayout: Layout {
 }
 
 private struct ShotViewer: View {
+    let viewer: String
     let pictures: [SDUIShot.Picture]
     let size: CGSize?
 
     @State private var index: Int
-    @State private var loaded: [String: TranscriptImage] = [:]
 
-    init(pictures: [SDUIShot.Picture], first: Int, size: CGSize?) {
+    init(viewer: String, pictures: [SDUIShot.Picture], first: Int, size: CGSize?) {
+        self.viewer = viewer
         self.pictures = pictures
         self.size = size
         _index = State(initialValue: first)
@@ -96,12 +97,9 @@ private struct ShotViewer: View {
     var body: some View {
         if pictures.indices.contains(index) {
             let picture = pictures[index]
-            let path = picture.image.path
-            let shown = TranscriptImages.shared.cached(path: path) ?? loaded[path]
-            let image: CGImage? = if case .image(let cg) = shown { cg } else { nil }
-            let missing = if case .missing = shown { true } else { false }
-            ZoomSheet(title: picture.label.isEmpty ? "Screenshot" : picture.label, image: image, missing: missing, scale: NSScreen.main?.backingScaleFactor ?? 2, size: size, gallery: ZoomGallery(index: index, count: pictures.count, side: picture.side, other: picture.other) { index = $0 })
-                .task(id: path) { loaded[path] = await TranscriptImages.shared.image(path: path) }
+            PictureLoader(path: picture.image.path, message: viewer) { shown in
+                ZoomSheet(title: picture.label.isEmpty ? "Screenshot" : picture.label, image: shown?.picture, missing: shown?.absence, scale: NSScreen.main?.backingScaleFactor ?? 2, size: size, gallery: ZoomGallery(index: index, count: pictures.count, side: picture.side, other: picture.other) { index = $0 })
+            }
         }
     }
 }

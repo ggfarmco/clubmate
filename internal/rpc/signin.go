@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/access"
 	"clubmate/internal/buildinfo"
+	"clubmate/internal/core"
 	"clubmate/internal/notify"
 	"clubmate/internal/proc"
 	"clubmate/pkg/contract"
@@ -70,8 +72,12 @@ var (
 )
 
 type line struct {
-	queue *outqueue
-	subs  *subscriptions
+	pid    int
+	here   *core.Computer
+	cancel context.CancelFunc
+	ticket *grant
+	queue  *outqueue
+	subs   *subscriptions
 
 	mu     sync.Mutex
 	by     contract.Subject
@@ -95,15 +101,19 @@ func lineFrom(ctx context.Context) *line {
 }
 
 func (l *line) who() contract.Subject {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.by
+	by, _ := l.state()
+	return by
 }
 
+// A line of this computer has the computer's id of now: admission can replace the id after the app connected.
 func (l *line) state() (contract.Subject, bool) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.by, l.signed
+	by, signed := l.by, l.signed
+	l.mu.Unlock()
+	if l.here != nil && !far(by) {
+		by.Device = l.here.Get().ID
+	}
+	return by, signed
 }
 
 func (l *line) isLocalApp() bool {
@@ -118,19 +128,21 @@ func queueFrom(ctx context.Context) *outqueue {
 	return nil
 }
 
-func (l *line) enter(by contract.Subject, app contract.ClientApp, name string) {
+func (l *line) enter(by contract.Subject, app contract.ClientApp, ticket *grant) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.by, l.app, l.signed = by, app, true
-	if name != "" {
-		l.name = name
+	if ticket != nil {
+		l.ticket = ticket
+		l.name = ticket.Line
 	}
 }
 
 func (l *line) handlesNav(device string) bool {
+	by, signed := l.state()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.signed && l.by.Kind == contract.KindApp && l.by.Device == device && slices.Contains(l.app.Caps, contract.CapNav)
+	return signed && by.Kind == contract.KindApp && by.Device == device && slices.Contains(l.app.Caps, contract.CapNav)
 }
 
 func far(by contract.Subject) bool {
@@ -197,28 +209,40 @@ func (s *Server) signIn(ctx context.Context, p contract.SignInParams) (contract.
 	if l == nil {
 		return contract.SignInResult{}, invalidParams("client.sign-in is not available to plugins")
 	}
-	by, name := l.who(), ""
+	s.remote.Lock()
+	defer s.remote.Unlock()
+	by, signed := l.state()
+	if signed && far(by) || ctx.Err() != nil || !connected(connFrom(ctx)) {
+		return contract.SignInResult{}, ErrDenied
+	}
+	var ticket *grant
 	if p.Ticket != "" {
 		if by.Kind != contract.KindPlugin {
 			return contract.SignInResult{}, errPluginLine
 		}
-		g, ok := s.grants.take(p.Ticket)
-		if !ok {
+		g, ok := s.remote.grants.take(p.Ticket)
+		if !ok || g.pipe.pid != l.pid {
 			return contract.SignInResult{}, deniedError("the ticket was used before or is too old")
 		}
+		if err := s.active(ctx, g); err != nil || !time.Now().Before(g.until) {
+			return contract.SignInResult{}, ErrDenied
+		}
+		ticket = &g
 		by = contract.Subject{Person: g.Person, Device: g.Device, Kind: contract.KindApp, Rights: access.Rights(g.Person)}
-		name = g.Line
 	}
 	if by.Kind == contract.KindApp && p.App.Protocol < contract.ClientProtocolMin {
 		return contract.SignInResult{}, errUpdated
 	}
-	l.enter(by, p.App, name)
+	l.enter(by, p.App, ticket)
 	res := contract.SignInResult{
 		Computer: s.computer.Get(),
 		Core:     contract.CoreVersion{Version: buildinfo.String(), Protocol: contract.ClientProtocol, MinProtocol: contract.ClientProtocolMin},
 		Subject:  by,
 		Plugins:  []contract.PluginState{},
 		Caps:     clientCaps,
+	}
+	if ticket != nil {
+		res.Admission = ticket.Admission
 	}
 	if states := s.pluginStates.Load(); states != nil {
 		res.Plugins = (*states)()
@@ -238,7 +262,7 @@ func (s *Server) clientState(ctx context.Context, p contract.ClientStateParams) 
 		return empty{}, nil
 	}
 	l.mu.Lock()
-	state := contract.ClientState{Device: l.by.Device, Line: l.name, Front: p.Front}
+	state := contract.ClientState{Admission: l.ticket.Admission, Device: l.by.Device, Line: l.name, Front: p.Front}
 	l.mu.Unlock()
 	raw, err := json.Marshal(state)
 	if err != nil {
@@ -252,10 +276,12 @@ func (s *Server) clientState(ctx context.Context, p contract.ClientStateParams) 
 }
 
 func (s *Server) computerNamed(ctx context.Context, p contract.ComputerParams) (contract.Computer, error) {
+	s.remote.Lock()
+	defer s.remote.Unlock()
 	switch {
 	case s.computer == nil:
 		return contract.Computer{}, errors.New("the computer has no id")
-	case p.Name != "" && CallerFrom(ctx).PluginID != viewerPlugin:
+	case p.Name != "" && s.onlyRemote(ctx, "names the computer", true) != nil:
 		return contract.Computer{}, fmt.Errorf("%w: only the plugin %s names the computer", ErrDenied, viewerPlugin)
 	}
 	return s.computer.Rename(ctx, p.Name)
@@ -327,10 +353,12 @@ func (needsError) Is(target error) bool {
 }
 
 type inOrder struct {
-	next jsonrpc2.Handler
+	registered <-chan struct{}
+	next       jsonrpc2.Handler
 }
 
 func (h inOrder) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
+	<-h.registered
 	if req.Method == contract.MethodSignIn || req.Method == sdui.MethodViewFrame {
 		h.next.Handle(ctx, conn, req)
 		return

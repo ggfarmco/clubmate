@@ -53,10 +53,11 @@ private extension WorkspacePage {
         case form(String)
     }
 
-    var new: (label: String, way: New)? {
+    /// The commands work only on the computer itself.
+    func new(here: Bool) -> (label: String, way: New)? {
         switch self {
-        case .cron: ("New job", .command("cron.new"))
-        case .graphs: ("New graph", .command("agents.graph-new"))
+        case .cron: here ? ("New job", .command("cron.new")) : nil
+        case .graphs: here ? ("New graph", .command("agents.graph-new")) : nil
         case .hooks: ("New hook", .form("hooks.edit"))
         case .gates: ("New gate", .form("agents.gates.edit"))
         case .processes: nil
@@ -182,7 +183,7 @@ private struct WorkspacePageActions {
     }
 
     func new(_ page: WorkspacePage, banner: EventBanner?) {
-        guard let new = page.new else { return }
+        guard let new = page.new(here: WorkspaceKey(workspace.id).isLocal) else { return }
         act()
         switch new.way {
         case .form(let route):
@@ -358,7 +359,7 @@ private struct WorkspaceSection: View {
         VStack(alignment: .leading, spacing: 0) {
             if title == nil {
                 WorkspaceHeader(back: object && page != .processes ? page.title : workspace.name, title: page.title) {
-                    if page != .hooks, !object, tree != nil, !empty, let new = page.new {
+                    if page != .hooks, !object, tree != nil, !empty, let new = page.new(here: WorkspaceKey(workspace.id).isLocal) {
                         SettingsButton(label: new.label, icon: "plus", kind: .primary) { actions.new(page, banner: banner) }
                     }
                 }
@@ -474,7 +475,7 @@ private struct WorkspaceSection: View {
     private var emptyRow: some View {
         SettingsSurface {
             SettingsLabelRow(anchor: "workspace/empty", title: page.empty?.title ?? "", caption: page.empty?.caption ?? "") {
-                if let new = page.new {
+                if let new = page.new(here: WorkspaceKey(workspace.id).isLocal) {
                     SettingsButton(label: new.label, icon: "plus", kind: .primary) { actions.new(page, banner: banner) }
                 }
             }

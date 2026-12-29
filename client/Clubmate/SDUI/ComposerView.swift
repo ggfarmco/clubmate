@@ -83,6 +83,11 @@ struct ComposerNodeView: View {
     private var running: Bool { node.bool("running") == true }
     private var queues: Bool { running && node.bool("steers") != true }
     private var disabled: Bool { node.bool("disabled") == true }
+    /// The page is of another computer: a path of this Mac means nothing there.
+    private var remote: Bool { screen?.isLocal == false }
+    /// The editor is on the computer itself.
+    private var attachKinds: [String] { node.attachKinds().filter { !remote || $0 != "selection" } }
+    private var picksFile: Bool { attachKinds.contains("file") && (remote || filePicker != nil) }
     private var suggestion: String? { node.string("suggestion").flatMap { $0.isEmpty ? nil : $0 } }
     private var stepsOut: Bool { AgentsKeys.isAgents(slot: focusSlot) }
     private var pane: FocusedPane { .composer(running: running, queues: queues, steps: stepsOut) }
@@ -203,9 +208,7 @@ struct ComposerNodeView: View {
                         .tint(theme.accentInk)
                         .scrollContentBackground(.hidden)
                         .dropDestination(for: URL.self) { urls, _ in
-                            guard !disabled, node.attachKinds().contains("file"), !urls.isEmpty,
-                                  urls.allSatisfy({ $0.isFileURL && ComposerPaste.imageExtensions.contains($0.pathExtension.lowercased()) })
-                            else { return false }
+                            guard !disabled, attachKinds.contains("file"), ComposerPaste.attaches(urls, any: remote) else { return false }
                             for url in urls { attach(url.path) }
                             return true
                         }
@@ -528,10 +531,11 @@ struct ComposerNodeView: View {
     }
 
     @ViewBuilder private var attachMenu: some View {
-        let kinds = node.attachKinds()
+        let kinds = attachKinds
+        let file = picksFile
         if !kinds.isEmpty {
             Menu {
-                if kinds.contains("file"), filePicker != nil {
+                if file {
                     Button("File…") { pickFile() }
                 }
                 if kinds.contains("selection") {
@@ -545,7 +549,7 @@ struct ComposerNodeView: View {
             .fixedSize()
             .help("Attach")
             .accessibilityLabel("Attach")
-            .testMenu("\(node.id ?? "composer").attach", (kinds.contains("file") && filePicker != nil ? [LayoutMenuItem(title: "File…")] : []) + (kinds.contains("selection") ? [LayoutMenuItem(title: "Editor Selection")] : []))
+            .testMenu("\(node.id ?? "composer").attach", (file ? [LayoutMenuItem(title: "File…")] : []) + (kinds.contains("selection") ? [LayoutMenuItem(title: "Editor Selection")] : []))
         }
     }
 
@@ -602,12 +606,28 @@ struct ComposerNodeView: View {
     }
 
     private func pickFile() {
-        guard let filePicker else { return }
         let focus = $focused
+        guard !remote else {
+            for path in Self.chooseFiles() { attach(path) }
+            focus.wrappedValue = true
+            return
+        }
+        guard let filePicker else { return }
         filePicker.pick { path in
             attach(path)
             focus.wrappedValue = true
         }
+    }
+
+    /// The picker of the app lists the files of the other computer. What goes up is a file of this Mac.
+    private static func chooseFiles() -> [String] {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Attach"
+        guard !TestMode.current, panel.runModal() == .OK else { return [] }
+        return panel.urls.map(\.path)
     }
 
     private static func key(_ event: NSEvent) -> ComposerKey? {
@@ -632,7 +652,7 @@ struct ComposerNodeView: View {
             dispatch(node, .attachFile(path)) { _ in done() }
             return
         }
-        guard let line = screen.client.line else {
+        guard screen.client.line != nil else {
             dispatch.banner?.show("Connect to upload a file.")
             done()
             return
@@ -640,30 +660,29 @@ struct ComposerNodeView: View {
         guard let id = node.id else { done(); return }
         let editor = model
         editor.uploads += 1
+        // The page stays open until the file is in its draft, also when the user goes to another session.
+        let page = screen.client.open(screen.model.ref)
         Task {
             defer {
+                screen.client.close(page.ref)
                 editor.uploads -= 1
                 done()
             }
             let url = URL(fileURLWithPath: path)
             do {
-                let data = try await Task.detached {
-                    try Data(contentsOf: url, options: .mappedIfSafe)
-                }.value
-                let ref = try await Upload.send(data, on: line)
-                let image = ComposerPaste.imageExtensions.contains(url.pathExtension.lowercased())
-                let file = JSONValue.object(["name": .string(url.lastPathComponent), "ref": .string(ref),
-                                             "kind": .string(image ? "image" : "file")])
-                screen.model.attach(file, to: editor, node: id)
+                let file = try await ComposerUpload.send(url, over: screen.client) {
+                    dispatch.banner?.show("\(url.lastPathComponent) waits for the connection.")
+                }
+                page.attach(file, to: editor, node: id)
             } catch {
-                dispatch.banner?.show("Could not attach \(url.lastPathComponent). \(error.localizedDescription)")
+                dispatch.banner?.show("Could not attach \(url.lastPathComponent). \(ComposerUpload.words(error))")
             }
         }
     }
 
-    private func pasteImages(_ event: NSEvent) -> Bool {
+    private func pasteFiles(_ event: NSEvent) -> Bool {
         guard event.keyCode == 9, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-              node.attachKinds().contains("file"), let pasted = ComposerPaste.images(on: Clipboard.board) else { return false }
+              attachKinds.contains("file"), let pasted = ComposerPaste.files(on: Clipboard.board, any: remote) else { return false }
         for (index, path) in pasted.paths.enumerated() {
             attach(path) {
                 if index == pasted.paths.count - 1, let scratch = pasted.scratch { try? FileManager.default.removeItem(at: scratch) }
@@ -673,10 +692,11 @@ struct ComposerNodeView: View {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        if pasteImages(event) { return true }
+        if pasteFiles(event) { return true }
         guard let key = Self.key(event) else { return false }
         if key != .send, (event.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true { return false }
-        if key == .attach, filePicker == nil || !node.attachKinds().contains("file") { return false }
+        // In a workspace of another computer @ stays text: a file dialog would cut the typing.
+        if key == .attach, remote || !picksFile { return false }
         if drafts.confirming.contains(ComposerDrafts.session(of: node.id ?? "")), event.keyCode == 53 || event.keyCode == 36 { return false }
         model.stepsOut = stepsOut
         switch model.handle(key, before: model.character(before: caret)) {

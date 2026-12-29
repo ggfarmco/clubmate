@@ -107,7 +107,8 @@ func (s *Server) uiApprove(ctx context.Context, p contract.ApproveParams) (empty
 	if err != nil {
 		return empty{}, err
 	}
-	return empty{}, s.confirm(ctx, p.WorkspaceID, confirmParams{Title: p.Title, WorkspaceName: name, Command: p.Command, Args: args, Body: p.Body, Plugin: true})
+	_, err = s.confirm(ctx, p.WorkspaceID, confirmParams{Title: p.Title, WorkspaceName: name, Command: p.Command, Args: args, Body: p.Body, Plugin: true})
+	return empty{}, err
 }
 
 func (s *Server) workspaceName(ctx context.Context, workspaceID string) (string, error) {
@@ -121,49 +122,78 @@ func (s *Server) workspaceName(ctx context.Context, workspaceID string) (string,
 	return p.Name, nil
 }
 
-func (s *Server) approve(ctx context.Context, c Command, workspaceID, sessionKey, caller string, raw json.RawMessage) (json.RawMessage, error) {
+func (s *Server) approve(ctx context.Context, c Command, workspaceID, sessionKey, caller string, raw json.RawMessage) (json.RawMessage, approvalCheck, error) {
 	name, err := s.workspaceName(ctx, workspaceID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	args, err := approvableArgs(c, raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	params := confirmParams{Title: c.Title, WorkspaceName: name, Command: c.ID, Args: args, Session: s.targetSession(ctx, sessionKey, args), From: s.callerSession(ctx, workspaceID, caller)}
-	if err := s.confirm(ctx, workspaceID, params); err != nil {
-		return nil, err
-	}
-	return args, nil
+	check, err := s.confirm(ctx, workspaceID, params)
+	return args, check, err
 }
 
-func (s *Server) confirm(ctx context.Context, workspaceID string, params confirmParams) error {
+type approvalCheck func() error
+
+func (s *Server) confirm(parent context.Context, workspaceID string, params confirmParams) (approvalCheck, error) {
+	if parent.Err() != nil {
+		return nil, approvalError(parent.Err())
+	}
 	conn, release, err := s.approver(workspaceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(ctx, approvalTimeout)
+	ctx, cancel := context.WithTimeout(parent, approvalTimeout)
 	defer cancel()
+	deadline, _ := ctx.Deadline()
 	params.ID = rand.Text()
 	params.TimeoutMs = approvalTimeout.Milliseconds()
 	var res confirmResult
 	if err := conn.Call(ctx, callUIConfirm, params, &res); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) {
+		if ctx.Err() != nil {
 			_ = conn.Notify(context.WithoutCancel(ctx), notifyConfirmGone, confirmIDParams{ID: params.ID})
+			return nil, approvalError(ctx.Err())
 		}
-		if errors.Is(err, context.DeadlineExceeded) {
+		return nil, approvalError(err)
+	}
+	check := func() error {
+		s.remote.Lock()
+		defer s.remote.Unlock()
+		s.clientsMu.Lock()
+		defer s.clientsMu.Unlock()
+		c := s.clients[conn]
+		if c == nil || !s.eligible(conn, c, handleUIConfirm) {
+			return errNoApprover
+		}
+		if !time.Now().Before(deadline) {
 			return errApprovalTimeout
 		}
-		return errNoApprover
+		if parent.Err() != nil {
+			return approvalError(parent.Err())
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return nil, err
 	}
 	if !res.Approved && res.Reason != "" {
-		return deniedError(res.Reason)
+		return nil, deniedError(res.Reason)
 	}
 	if !res.Approved {
-		return errDeniedByUser
+		return nil, errDeniedByUser
 	}
-	return nil
+	return check, nil
+}
+
+func approvalError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errApprovalTimeout
+	}
+	return errNoApprover
 }
 
 func (s *Server) targetSession(ctx context.Context, key string, args json.RawMessage) *confirmSession {
@@ -274,14 +304,16 @@ func exact(v any) bool {
 
 func (s *Server) approver(workspaceID string) (*jsonrpc2.Conn, func(), error) {
 	present := s.present(workspaceID)
+	s.remote.Lock()
+	defer s.remote.Unlock()
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
-	best, info := s.pickClient(handleUIConfirm, present)
+	best, info, busy := s.pickClient(handleUIConfirm, present)
+	if best == nil && busy {
+		return nil, nil, errApprovalBusy
+	}
 	if best == nil {
 		return nil, nil, errNoApprover
-	}
-	if info.approving {
-		return nil, nil, errApprovalBusy
 	}
 	info.approving = true
 	return best, func() {
@@ -293,9 +325,11 @@ func (s *Server) approver(workspaceID string) (*jsonrpc2.Conn, func(), error) {
 
 func (s *Server) clientFor(handle, workspaceID string) (*jsonrpc2.Conn, error) {
 	present := s.present(workspaceID)
+	s.remote.Lock()
+	defer s.remote.Unlock()
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
-	best, _ := s.pickClient(handle, present)
+	best, _, _ := s.pickClient(handle, present)
 	if best == nil {
 		return nil, errNoBrowserApp
 	}
@@ -314,18 +348,46 @@ func (s *Server) present(workspaceID string) map[*jsonrpc2.Conn]bool {
 	return present
 }
 
-func (s *Server) pickClient(handle string, present map[*jsonrpc2.Conn]bool) (*jsonrpc2.Conn, *client) {
+func (s *Server) pickClient(handle string, present map[*jsonrpc2.Conn]bool) (*jsonrpc2.Conn, *client, bool) {
+	busy := false
 	var (
 		best     *jsonrpc2.Conn
 		bestInfo *client
 	)
 	for conn, c := range s.clients {
-		if _, ok := c.handles[handle]; !ok {
+		if !s.eligible(conn, c, handle) {
+			continue
+		}
+		if handle == handleUIConfirm && c.approving {
+			busy = true
 			continue
 		}
 		if best == nil || present[conn] && !present[best] || present[conn] == present[best] && c.seq < bestInfo.seq {
 			best, bestInfo = conn, c
 		}
 	}
-	return best, bestInfo
+	return best, bestInfo, busy
+}
+
+// Selection and the final check use the same credentials. Only confirm can
+// cross a remote line. Local capabilities never replace client.register.
+func (s *Server) eligible(conn *jsonrpc2.Conn, c *client, handle string) bool {
+	l := c.line
+	if !connected(conn) || l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.signed || l.by.Kind != contract.KindApp || l.by.Person != contract.PersonOwner {
+		return false
+	}
+	if l.by.Local {
+		_, ok := c.handles[handle]
+		return ok
+	}
+	if handle != handleUIConfirm || !slices.Contains(l.app.Caps, contract.CapUIConfirm) || l.ticket == nil || l.by.Device != l.ticket.Device {
+		return false
+	}
+	err := s.active(context.Background(), *l.ticket)
+	return err == nil && connected(conn)
 }

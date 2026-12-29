@@ -2,7 +2,6 @@ package tunnel
 
 import (
 	"crypto/ed25519"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -10,10 +9,11 @@ import (
 )
 
 const (
-	PairPath     = "/v2/pair"
-	StreamPath   = "/v2/stream"
-	StreamUpPath = "/v2/up"
-	HostKeyPath  = "/v2/key"
+	PairPath   = "/v2/pair"
+	StreamPath = "/v2/stream"
+	// Only in the authenticated inner reply to an opening.
+	StreamProofRequired = 428
+	StreamUpPath        = "/v2/up"
 
 	HeaderLine    = "X-Clubmate-Line"
 	HeaderSeq     = "X-Clubmate-Seq"
@@ -25,21 +25,16 @@ const (
 	MaxUp         = 1 << 20
 	MaxFrame      = MaxUp + 128<<10
 
-	KeyNonceSize = 32
-
 	signLabel     = "clubmate stream v1"
 	socketPrefix  = "ws_"
 	socketIDBytes = 12
 )
 
 type StreamOpen struct {
-	Key  []byte `json:"key"`
-	Sign []byte `json:"sign"`
-}
-
-type HostKey struct {
-	Key   []byte `json:"key"`
-	Proof []byte `json:"proof"`
+	// Original device ticket, only on the fresh encrypted retry.
+	RelayTicket string `json:"relayTicket,omitempty"`
+	Key         []byte `json:"key"`
+	Sign        []byte `json:"sign"`
 }
 
 func SocketChannel(msg1 []byte) string {
@@ -47,14 +42,9 @@ func SocketChannel(msg1 []byte) string {
 	return socketPrefix + hex.EncodeToString(sum[:socketIDBytes])
 }
 
-func HostKeyProof(tokenHash, nonce, key []byte) []byte {
-	mac := hmac.New(sha256.New, tokenHash)
-	mac.Write(nonce)
-	mac.Write(key)
-	return mac.Sum(nil)
-}
-
 func (c *Channel) Strict() {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
 	c.recvMu.Lock()
 	defer c.recvMu.Unlock()
 	c.strict = true

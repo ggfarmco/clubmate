@@ -10,11 +10,47 @@ public struct HostPolicy: Sendable, Equatable {
         self.allowLoopback = allowLoopback
     }
 
+    func directHosts(_ hosts: [String]) -> [String] {
+        var seen = Set<String>()
+        return hosts.compactMap { https($0) != nil ? $0 : normalized($0) }.filter { seen.insert($0).inserted }
+    }
+
+    func https(_ address: String) -> URL? {
+        guard address.hasPrefix("https://"), let url = URL(string: address, encodingInvalidCharacters: false),
+              allowsRelay(url), url.path.isEmpty || url.path == "/" else { return nil }
+        return url
+    }
+
+    func numeric(_ host: String) -> Bool {
+        allows(host) && (Self.ipv4(host) != nil || Self.ipv6(host) != nil)
+    }
+
+    func endpoint(_ host: String, port: Int, probe: any NetworkProbe) async throws -> URL {
+        if let url = https(host), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.scheme = "wss"
+            parts.path = LineAccess.path
+            guard let endpoint = parts.url else { throw LinkFailure.noAddress }
+            return endpoint
+        }
+        guard let name = normalized(host), (1...65535).contains(port) else { throw LinkFailure.noAddress }
+        let ip: String
+        if numeric(name) {
+            ip = name
+        } else {
+            guard case .addresses(let found) = await probe.resolve(name),
+                  let first = found.first(where: numeric) else { throw LinkFailure.dns }
+            ip = first
+        }
+        guard let url = LineAccess.url(ip, port: port, path: LineAccess.path, scheme: "ws") else { throw LinkFailure.noAddress }
+        return url
+    }
+
     public func allows(_ host: String) -> Bool {
         normalized(host) != nil
     }
 
     public func normalized(_ host: String) -> String? {
+        guard !host.contains("\0") else { return nil }
         let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         if let v4 = Self.ipv4(host) {
             let allowed = (v4[0] == 100 && v4[1] & 0xC0 == 64) || (allowLoopback && v4[0] == 127)

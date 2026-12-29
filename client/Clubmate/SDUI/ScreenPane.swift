@@ -45,7 +45,7 @@ struct ScreenPane<Absent: View>: View {
                 }
                 // While the new page loads, the old tree still belongs to its own address.
                 let address = seat.ref == model.ref ? slot : seat.slot
-                SDUIView(node: marked.tree, slot: SectionRoute.slot(address, drawing: model.ref), workspaceID: screens.ref.workspace, rev: model.revision, drafts: drafts ?? seat.drafts, opens: opens) { @MainActor [screens, slot, own, hold, sent] event in
+                SDUIView(node: marked.tree, slot: SectionRoute.slot(address, drawing: model.ref), workspaceID: screens.key, rev: model.revision, drafts: drafts ?? seat.drafts, opens: opens) { @MainActor [screens, slot, own, hold, sent] event in
                     await hold?.act()
                     if !own(event) { screens.send(event, from: slot) }
                     sent?(event)
@@ -53,13 +53,13 @@ struct ScreenPane<Absent: View>: View {
                     return .success(.null)
                 }
                 .equatable()
-                .id(SectionRoute.of(ScreenRoute.section(slot)) == nil ? nil : ScreenSeat.bare(model.ref))
+                .id(SectionRoute.of(ScreenRoute.section(slot)) == nil ? nil : ScreenSeat.page(model.ref))
             } else if stopShown, let model, case .stopped(let stop) = model.status {
                 PaneStateView(icon: "exclamationmark.triangle", text: stop.title(name(stop)), detail: stop.detail(), action: stop.canRestart ? "Restart" : nil, running: stop.isRestarting, keyed: keyed) { restart(stop) }
             } else if let refusal = seat.refusal {
                 PaneStateView(icon: "exclamationmark.triangle", text: Self.refused, detail: refusal, action: "Try again", keyed: keyed) { screens.retry(slot) }
             } else if stopShown, let model, model.status == .missing, screens.status().state != .connecting {
-                PaneStateView(icon: "wifi.slash", text: CopyLine.missingHeading(on: "Mac"), detail: CopyLine.missing("this page", from: screens.status().computer), action: "Try again", keyed: keyed) { app.retry() }
+                PaneStateView(icon: "wifi.slash", text: CopyLine.missingHeading(on: "Mac"), detail: CopyLine.missing("this page", from: screens.status().computer), action: "Try again", keyed: keyed) { app.retry(screens.key) }
                     .testNode("screen.missing", role: "state", label: model.ref.route)
             } else {
                 absent
@@ -77,7 +77,7 @@ struct ScreenPane<Absent: View>: View {
             if drawn != nil { Interactions.mark("slot " + slot) }
         }
         .onChange(of: seat.unfiltered, initial: true) { _, ref in
-            if ref != nil { banner?.show(ScreenRefusal.offline(action: seat.filterWord).text(nil, on: LinkStatus(computer: ChannelWords.thisMac))) }
+            if ref != nil { banner?.show(ScreenRefusal.offline(action: seat.filterWord).text(nil, on: LinkStatus(computer: screens.status().computer))) }
         }
         .onChange(of: seat.isGone ? model?.ref : nil, initial: true) { _, gone in
             if let gone, gone.route != ScreenRoute.doc { screens.leave(gone) }
@@ -88,11 +88,11 @@ struct ScreenPane<Absent: View>: View {
     }
 
     private func name(_ stop: PluginStop) -> String {
-        app.client.line?.plugins[stop.plugin]?.name ?? stop.plugin.capitalized
+        app.hosts.host(screens.key)?.pluginName(stop.plugin) ?? stop.plugin.capitalized
     }
 
     private func restart(_ stop: PluginStop) {
-        app.client.restart(plugin: stop.plugin, banner: banner)
+        app.hosts.host(screens.key)?.restart(plugin: stop.plugin, banner: banner)
     }
 
     private func contentTree(_ seat: ScreenSeat, _ tree: SDUINode) -> SDUINode {
@@ -134,7 +134,7 @@ extension View {
         let type: (@MainActor (String, JSONValue) -> Void)? = if let screens { { screens.seat(slot).drawn?.set($0, $1) } } else { nil }
         return environment(\.screenField, type)
             .environment(\.chatScreen, screens.flatMap { space in
-                space.seat(slot).drawn.map { ChatScreen(client: space.client, model: $0) }
+                space.seat(slot).drawn.map { ChatScreen(client: space.client, model: $0, isLocal: WorkspaceKey(space.key).isLocal) }
             })
     }
 }

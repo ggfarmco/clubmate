@@ -195,6 +195,9 @@ func namesAction(name string, v any, action string) bool {
 	switch v := v.(type) {
 	case string:
 		return v == action && (name == "action" || strings.HasSuffix(name, "Action"))
+	case bool:
+		// A tree row with action: true has no page of its own. Its press is a select.
+		return v && name == "action" && action == "select"
 	case map[string]any:
 		for key, e := range v {
 			if key != "fallback" && namesAction(key, e, action) {

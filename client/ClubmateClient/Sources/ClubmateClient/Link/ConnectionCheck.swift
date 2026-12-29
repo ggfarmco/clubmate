@@ -86,27 +86,32 @@ public final class ConnectionCheck {
     @ObservationIgnored private let computer: String
     @ObservationIgnored private let device: LinkDevice
     @ObservationIgnored private let first: NetworkPath
-    @ObservationIgnored private let passed: @MainActor () -> Void
     @ObservationIgnored private var plugins: [ClientPlugin]?
     @ObservationIgnored private var anotherWorks = false
 
-    public init(hosts: [String], port: Int, transport: any HTTPTransport, policy: HostPolicy, probe: any NetworkProbe, talker: any CheckTalker, relay: Relay? = nil, unreachable: LinkFailure = .noAddress, computer: String, device: LinkDevice, first: NetworkPath = .tailnet, passed: @escaping @MainActor () -> Void = {}) {
+    public init(hosts: [String], port: Int, transport: any HTTPTransport, policy: HostPolicy, probe: any NetworkProbe, talker: any CheckTalker, relay: Relay? = nil, unreachable: LinkFailure = .noAddress, computer: String, device: LinkDevice, first: NetworkPath = .tailnet) {
         local = false
-        self.hosts = hosts
+        self.hosts = policy.directHosts(hosts)
         self.port = port
         self.transport = transport
         self.policy = policy
         self.probe = probe
         self.talker = talker
-        self.relay = relay
+        self.relay = device == .mac ? nil : relay.flatMap { policy.allowsRelay($0.url) ? $0 : nil }
         self.unreachable = unreachable
         self.computer = computer
         self.device = device
         self.first = first
-        self.passed = passed
     }
 
-    init(local computer: String, talker: any CheckTalker, passed: @escaping @MainActor () -> Void) {
+    private var blocked: LinkFailure?
+
+    convenience init(blocked computer: String, device: LinkDevice, failure: LinkFailure) {
+        self.init(hosts: [], port: 0, transport: URLSessionTransport(), policy: .tailnet, probe: SystemProbe(), talker: LineTalker(dial: .failure(.keyMissing)), computer: computer, device: device)
+        blocked = failure
+    }
+
+    init(local computer: String, talker: any CheckTalker) {
         local = true
         hosts = []
         port = 0
@@ -119,7 +124,6 @@ public final class ConnectionCheck {
         self.computer = computer
         device = .mac
         first = .local
-        self.passed = passed
     }
 
     public var failed: Bool {
@@ -130,14 +134,15 @@ public final class ConnectionCheck {
         guard let finishedAt else {
             return local ? "Checks each step to Clubmate on this Mac and says what to fix." : "Checks each step between this \(device.name) and \(computer) and says what to fix."
         }
-        let good = local ? "Everything answered." : "Everything answered. Reconnecting now."
+        let good = "Everything answered."
         return (failed ? "Something's off — see the steps above." : good) + " Checked at " + LinkStatus.clock(finishedAt) + "."
     }
 
     /// What Copy as Text and a problem report hold.
     public func report(_ status: LinkStatus, path: NetworkPath?, choice: PathChoice? = nil, log: ConnectionLog) -> String {
+        let directPort = local || tailnet.isEmpty ? "" : " · port \(port)"
         let parts = [
-            status.line + (local ? "" : " · port \(port)") + " · path " + (path?.rawValue ?? "none") + (choice.map { " (\($0.rawValue))" } ?? ""),
+            status.line + directPort + " · path " + (path?.rawValue ?? "none") + (choice.map { " (\($0.rawValue))" } ?? ""),
             steps.isEmpty ? nil : "Check\n" + text,
             "Recent attempts\n" + (log.attempts.isEmpty ? "none" : log.text),
         ]
@@ -150,25 +155,44 @@ public final class ConnectionCheck {
         finishedAt = nil
         steps = []
         plugins = nil
+        trustFailed = false
         anotherWorks = false
         defer {
             running = false
             finishedAt = .now
         }
-        for path in local ? [NetworkPath.local] : first == .relay ? [.relay, .tailnet] : [.tailnet, .relay] {
+        if let blocked {
+            steps = [CheckStep(id: "admission", title: ConnectionWords.verify, verdict: .fail, detail: blocked.words(computer: computer, device: device).detail, hint: blocked.words(computer: computer, device: device).hint)]
+            return
+        }
+        let direct = hosts.filter { policy.https($0) != nil }
+        let paths = PathSelector(choice: .auto, paths: [.https, .tailnet, .relay], answered: first)
+        for path in local ? [NetworkPath.local] : paths.order {
+            guard !Task.isCancelled, !trustFailed else { break }
             let answered = switch path {
             case .local: await checkAnswers(.local, prefix: "")
-            case .tailnet: hosts.isEmpty && relay != nil ? false : await checkTailnet()
+            case .https: await checkHTTPS(direct)
+            case .tailnet: tailnet.isEmpty && (relay != nil || !direct.isEmpty) ? false : await checkTailnet()
             case .relay: if let relay { await checkRelay(relay) } else { false }
             }
             if answered { anotherWorks = true }
         }
         for plugin in plugins ?? [] { checkPlugin(plugin) }
-        if !Task.isCancelled, anotherWorks { passed() }
+    }
+
+    private var trustFailed = false
+    private var tailnet: [String] { policy.filter(hosts) }
+
+    private func checkHTTPS(_ hosts: [String]) async -> Bool {
+        for host in hosts {
+            guard !Task.isCancelled, !trustFailed else { break }
+            if await checkAnswers(.host(host), prefix: host + " ") { return true }
+        }
+        return false
     }
 
     private func checkTailnet() async -> Bool {
-        guard !hosts.isEmpty else {
+        guard !tailnet.isEmpty else {
             steps.append(CheckStep(id: "tcp", title: "Reach " + computer))
             fail("tcp", unreachable)
             skipAnswers("", unreachable)
@@ -176,8 +200,8 @@ public final class ConnectionCheck {
         }
         checkTailscale()
         if steps.last?.verdict == .fail, !policy.allowLoopback {
-            for name in hosts.filter(Self.isName) { skip("dns:" + name, "Find " + name, .tailscaleOff) }
-            for host in hosts { skip("tcp:" + host, "Reach " + host, .tailscaleOff) }
+            for name in tailnet.filter(Self.isName) { skip("dns:" + name, "Find " + name, .tailscaleOff) }
+            for host in tailnet { skip("tcp:" + host, "Reach " + host, .tailscaleOff) }
             skipAnswers("", .noAddress)
             return false
         }
@@ -198,9 +222,15 @@ public final class ConnectionCheck {
         steps.append(CheckStep(id: "relay", title: "Reach the relay"))
         var health = URLRequest(url: relay.url.appending(path: "healthz"), timeoutInterval: TimeInterval(Self.connectTimeout.components.seconds))
         health.httpMethod = "GET"
-        let answer = try? await transport.send(health)
+        let answer: (Data, HTTPURLResponse)
+        do { answer = try await transport.send(health) }
+        catch {
+            let failure = LinkFailure.from(error)
+            fail("relay", failure == .certificate || failure == .offline ? failure : .relayDown)
+            return false
+        }
         let atRelay = computer + " at the relay"
-        guard answer?.1.statusCode == 200 else {
+        guard answer.1.statusCode == 200 else {
             fail("relay", .relayDown)
             skip("relay-mac", atRelay, .relayDown)
             skip("relay-key", Self.keyTitle, .relayDown)
@@ -239,7 +269,7 @@ public final class ConnectionCheck {
     private static let relayPrefix = "relay-"
 
     private func titles(_ prefix: String) -> (answers: String, live: String) {
-        let through = prefix.isEmpty ? "" : " through the relay"
+        let through = prefix.isEmpty ? "" : prefix == Self.relayPrefix ? " through the relay" : " via " + prefix
         return ("Clubmate answers" + through, "Live updates" + through)
     }
 
@@ -256,11 +286,11 @@ public final class ConnectionCheck {
             return false
         }
         update(answers) { $0.verdict = .pass; $0.detail = computer + " answered." }
-        steps.append(CheckStep(id: live, title: titles(prefix).live, detail: "Waiting for the first update."))
+        steps.append(CheckStep(id: live, title: titles(prefix).live, detail: "Checking the connection."))
         do {
             let found = try await talk.live()
             plugins = plugins ?? found
-            update(live) { $0.verdict = .pass; $0.detail = "Updates are arriving." }
+            update(live) { $0.verdict = .pass; $0.detail = "The check passed." }
             await talk.close()
             return true
         } catch {
@@ -289,7 +319,7 @@ public final class ConnectionCheck {
         let name = plugin.name ?? plugin.id
         let place = hasRestart(plugin) ? name : local ? "Settings › Plugins" : "Settings › Plugins on " + computer
         let detail = plugin.lastError.split(whereSeparator: \.isNewline).prefix(3).joined(separator: "\n")
-        steps.append(CheckStep(id: "plugin:" + plugin.id, title: name + what, verdict: .fail, detail: detail.isEmpty ? nil : detail, hint: "Open \(place) and choose Restart."))
+        steps.append(CheckStep(id: "plugin:" + plugin.id, title: name + what, verdict: .fail, detail: detail.isEmpty ? nil : detail, hint: "Open \(place) and choose Restart" + (local ? "." : ", or run “clubmate plugin restart \(plugin.id)” on \(computer).")))
     }
 
     public var text: String {
@@ -311,12 +341,16 @@ public final class ConnectionCheck {
         if anotherWorks { update("tailscale") { $0.hint = "Turn on Tailscale to connect directly." } }
     }
 
+    private var addresses: [String: String] = [:]
+
     private func checkNames() async {
-        for name in hosts.filter(Self.isName) {
+        addresses = [:]
+        for name in tailnet.filter(Self.isName) {
             let id = "dns:" + name
             steps.append(CheckStep(id: id, title: "Find " + name))
             switch await resolve(name) {
-            case .addresses(let found) where !found.isEmpty:
+            case .addresses(let found) where found.contains(where: policy.numeric):
+                addresses[name] = found.first(where: policy.numeric)
                 update(id) { $0.verdict = .pass; $0.detail = found.joined(separator: ", ") }
             case .addresses:
                 update(id) { $0.verdict = .fail; $0.detail = "No address."; $0.hint = dnsHint }
@@ -344,6 +378,9 @@ public final class ConnectionCheck {
     }
 
     private func checkPorts() async -> [String] {
+        var seen = Set<String>()
+        let hosts = tailnet.compactMap { policy.numeric($0) ? $0 : addresses[$0] }
+            .filter { seen.insert($0).inserted }
         for host in hosts {
             steps.append(CheckStep(id: "tcp:" + host, title: "Reach " + host))
         }
@@ -372,6 +409,7 @@ public final class ConnectionCheck {
     }
 
     private func fail(_ id: String, _ failure: LinkFailure) {
+        if !failure.fallsOver { trustFailed = true }
         let words = failure.words(computer: computer, device: device)
         update(id) { $0.verdict = .fail; $0.detail = words.detail; $0.hint = words.hint }
     }

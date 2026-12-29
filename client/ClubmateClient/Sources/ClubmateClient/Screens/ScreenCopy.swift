@@ -51,8 +51,6 @@ struct ScreenCopy {
 
     static let gone = JSONValue.object(["v": .number(version), "gone": .bool(true)])
 
-    static func isGone(_ body: JSONValue) -> Bool { body["gone"]?.boolValue == true }
-
     init(_ opened: ScreenOpened, over held: ScreenCopy?) throws {
         if let reset = opened.reset {
             try self.init(reset: reset, marks: opened.marks)

@@ -28,7 +28,7 @@ extension WindowShell {
     }
 
     func docShown(_ payload: JSONValue) {
-        guard userActed, payload["workspace"]?.stringValue == workspaceID, let path = payload["path"]?.stringValue else { return }
+        guard userActed, payload["workspace"]?.stringValue == wireID, let path = payload["path"]?.stringValue else { return }
         recordDoc(path)
     }
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -484,6 +485,17 @@ func (e *engines) macName(ctx context.Context) string {
 func boardRef(ws, board string) string { return ws + "/" + board }
 
 func platformUUID(ctx context.Context) (string, error) {
+	if runtime.GOOS == "linux" {
+		raw, err := os.ReadFile("/etc/machine-id")
+		if err != nil {
+			return "", err
+		}
+		id := strings.TrimSpace(string(raw))
+		if _, err := hex.DecodeString(id); err != nil || len(id) != 32 || strings.Trim(id, "0") == "" {
+			return "", errNoMac
+		}
+		return id, nil
+	}
 	out, err := macTool(ctx, "/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice")
 	if err != nil {
 		return "", err
@@ -504,6 +516,9 @@ func computerName(ctx context.Context) string {
 }
 
 func macTool(ctx context.Context, name string, args ...string) (string, error) {
+	if runtime.GOOS == "linux" {
+		return "", errNoMac
+	}
 	ctx, cancel := context.WithTimeout(ctx, macTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)

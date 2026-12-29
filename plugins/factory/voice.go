@@ -15,6 +15,9 @@ func isHuman(addr Address) bool {
 
 func (a *app) watches() bool { return a.guest != nil }
 
+// ownVisit says that the user themself looks at the page on some device.
+func (a *app) ownVisit() bool { return a.visit != nil && !a.watches() }
+
 func (a *app) forOther() bool { return a.guest != nil && !a.guest.mine() }
 
 func (a *app) waiter() waiter {

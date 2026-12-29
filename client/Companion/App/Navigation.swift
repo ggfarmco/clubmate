@@ -825,64 +825,69 @@ final class PairingFlow {
     enum Phase: Equatable {
         case idle
         case pairing(String)
-        case failed(String)
+        case failed(InvitationFailure)
     }
 
-    enum Source {
-        case link
-        case paste
-        case scan
-    }
+    private(set) var phase: Phase = .idle
+    private(set) var review: PairingReview?
+    private(set) var paired: Computer?
+    /// A computer that the user picked in the list of damaged pairings. An invitation alone never picks one.
+    var recovering: String?
+    @ObservationIgnored private var work: Task<Void, Never>?
 
-    var phase: Phase = .idle
-    var review: PairingReview?
-    var paired: Computer?
-
-    var failureMessage: String? {
-        if case .failed(let message) = phase { return message }
+    var trouble: InvitationFailure? {
+        if case .failed(let trouble) = phase { return trouble }
         return nil
     }
 
-    func received(_ text: String, from source: Source, model: CompanionModel, navigation: AppNavigation) {
-        let link: PairingLink
+    var isWorking: Bool {
+        if case .pairing = phase { return true }
+        return false
+    }
+
+    func received(_ text: String, model: CompanionModel, navigation: AppNavigation) {
+        // The answer of the pairing that runs now decides about the next one.
+        guard !isWorking else { return }
+        navigation.showingAddComputer = !Self.autoConfirm
+        review = nil
         do {
-            link = try PairingLink.parse(text, policy: model.policy)
+            review = PairingReview(link: try PairingLink.parse(text, policy: model.policy), existing: model.store.computers)
+            phase = .idle
         } catch {
-            phase = .failed(error.message)
+            phase = .failed(InvitationFailure(error, device: ClientHost.device))
             return
         }
-        let review = PairingReview(link: link, existing: model.computers)
-        if Self.autoConfirm || !review.needsConfirmation(scanned: source == .scan) {
-            pair(link, model: model, navigation: navigation)
-            return
-        }
-        self.review = review
+        if Self.autoConfirm { connect(model: model, navigation: navigation) }
     }
 
-    func confirm(model: CompanionModel, navigation: AppNavigation) {
-        guard let review else { return }
-        self.review = nil
-        pair(review.link, model: model, navigation: navigation)
-    }
-
-    func pair(_ link: PairingLink, model: CompanionModel, navigation: AppNavigation) {
+    func connect(model: CompanionModel, navigation: AppNavigation) {
+        guard let link = review?.link, !isWorking else { return }
         phase = .pairing(link.computerName)
-        Task {
+        work = Task {
             do {
-                let computer = try await model.pair(link)
-                phase = .idle
+                let computer = try await model.pair(link, recovering: recovering)
                 paired = computer
+                phase = .idle
+                closed()
                 navigation.openPaired(computer.id)
             } catch is CancellationError {
-                // Forgotten, and a newer pairing with this Mac shows its own end.
+                // Stopped before the computer got it, or forgotten.
+                phase = .idle
             } catch {
-                phase = .failed((error as? RemoteError)?.message ?? error.localizedDescription)
+                let trouble = InvitationFailure(error, computer: link.computerName, device: ClientHost.device, isDamaged: model.store.damagedIDs.contains(link.computerID))
+                if trouble.next != .again { review = nil }
+                phase = .failed(trouble)
+                navigation.showingAddComputer = true
             }
         }
     }
 
-    func dismissFailure() {
-        if case .failed = phase { phase = .idle }
+    /// Ends the wait. When the computer has the invitation already, only its answer tells the end.
+    func cancel() { work?.cancel() }
+
+    func closed() {
+        guard !isWorking else { return }
+        (phase, review, recovering, work) = (.idle, nil, nil, nil)
     }
 
     private static var autoConfirm: Bool {

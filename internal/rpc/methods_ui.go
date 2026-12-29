@@ -283,31 +283,32 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 			}
 		}
 	}
+	var check approvalCheck
 	if p.Agent && c.Destructive {
-		if p.Args, err = s.approve(ctx, c, scope, sessionArg(isPrimitive), p.Caller, p.Args); err != nil {
+		if p.Args, check, err = s.approve(ctx, c, scope, sessionArg(isPrimitive), p.Caller, p.Args); err != nil {
 			return nil, err
 		}
 	}
+	p.ID = c.ID
+	req := commandRequest(p, c.ID, c.Repeat)
+	req.beforeRun = check
+	req.bind(ctx)
 	if isPrimitive {
 		if p.Agent {
 			ctx = withAgentCall(ctx)
 		}
 		ctx = withOrigin(ctx, p.Caller, p.Terminal)
-		return s.once(ctx, commandRequest(p, p.ID, c.Repeat), func(ctx context.Context) (json.RawMessage, error) {
+		return s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) {
 			return s.runPrimitive(ctx, prim, p.WorkspaceID, p.Args)
 		})
 	}
-	p.ID = c.ID
 	p.Via = viaOf(ctx)
-	req := commandRequest(p, c.ID, c.Repeat)
 	p.RequestID = req.pluginID()
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	return s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) {
-		return u.router.Command(ctx, c, raw)
-	})
+	return s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) { return u.router.Command(ctx, c, raw) })
 }
 
 func commandRequest(p commandRunParams, id, repeat string) request {

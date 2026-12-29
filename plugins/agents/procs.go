@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -95,6 +96,9 @@ func procKey(rec record) string {
 }
 
 func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
+	if err := procgroups.Check(); err != nil {
+		return nil, err
+	}
 	id, workspace, root := rec.Agent, rec.Workspace, rec.Worktree
 	ag, ok := agent.Get(id)
 	if !ok {
@@ -154,7 +158,7 @@ func (a *app) registerProc(ctx context.Context, p *agentProc, workspace string) 
 		if !p.alive() {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d), its shell counts as the user until it is registered: %v\n", p.pgid, attempt, registerAttempts, err)
+		fmt.Fprintf(os.Stderr, "agents: register agent process %d (attempt %d of %d): %v\n", p.pgid, attempt, registerAttempts, err)
 		if attempt == registerAttempts {
 			return
 		}

@@ -67,18 +67,37 @@ enum DebugLaunch {
         return FixtureProbe(failing: mode == "fail")
     }
 
-    private static let server: SamplePairing? = UserDefaults.standard.string(forKey: "fixtures").map {
-        SamplePairing(directory: URL(filePath: $0))
+    private static let server: SampleMacs? = UserDefaults.standard.string(forKey: "fixtures").map {
+        SampleMacs(directory: URL(filePath: $0))
     }
 
-    static func transport() -> (any HTTPTransport)? { server }
+    /// The answer of a sample Mac to an invitation, kept as the real one. `-pairFail` names the ends of the next tries: `offline,used`.
+    static func exchange(_ store: ComputerStore) -> CompanionModel.Exchange? {
+        guard server != nil else { return nil }
+        var ends = (UserDefaults.standard.string(forKey: "pairFail") ?? "").split(separator: ",").map(String.init)
+        return { link, recovering, pending in
+            var computer = Computer(id: link.computerID, name: link.computerName, hosts: link.hosts, port: link.port, relay: link.relay)
+            computer.key = link.publicKey.map(Tunnel.encodeKey)
+            let attempt = try store.beginPairing(computer, recovering: recovering, superseding: pending)
+            try await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "pairDelay")))
+            let end = ends.isEmpty ? nil : ends.removeFirst()
+            if end == "silent" { throw AdmissionProblem.pending }
+            if let end {
+                try store.refused(attempt)
+                throw end == "offline" ? LinkFailure.offline : AdmissionProblem(rawValue: end) ?? .denied
+            }
+            let proof = try JSONValue.object(["machineGeneration": .string("m1"), "deviceGeneration": .string("d1"), "operation": .string(attempt.operation.uuidString)]).decode(LineAdmission.self)
+            try store.commit(attempt, proof: proof, hostKey: link.publicKey ?? Data(), token: "cmt_fixture", relayTicket: link.relay == nil ? nil : "rt_" + link.computerID)
+            return computer
+        }
+    }
 
     static var dial: ClientHost.Dial? {
         let defaults = UserDefaults.standard
         let offline = defaults.object(forKey: "offline") == nil ? nil : Duration.seconds(defaults.double(forKey: "offline"))
         guard let directory = defaults.string(forKey: "fixtures") else { return nil }
         return { computer in
-            let commands = server.map { DebugCommands(mac: $0.mac(computer.hosts.first)) }
+            let commands = server.map { DebugCommands(mac: $0.mac(computer.id)) }
             return FixtureLink(computer, docs: URL(filePath: directory), server: commands, offlineAfter: offline)
         }
     }
@@ -94,9 +113,9 @@ enum DebugLaunch {
             navigation.workspaces[FixtureMac.studio.id] = FixtureMac.studio.workspaces[0].id
         }
         if let link = defaults.string(forKey: "pair") {
-            pairing.received(link, from: .link, model: model, navigation: navigation)
+            pairing.received(FixtureMac.invitation(link), model: model, navigation: navigation)
         }
-        for _ in 0..<50 where model.computers.isEmpty {
+        for _ in 0..<50 where model.computers.isEmpty || pairing.isWorking {
             try? await Task.sleep(for: .milliseconds(100))
         }
         if defaults.integer(forKey: "macs") > 1, defaults.string(forKey: "fixtures") != nil {
@@ -292,29 +311,21 @@ private struct DebugCommands: FixtureCommands {
         let id = call["id"]?.stringValue ?? ""
         let method = requested ?? Self.own[id]
         let body = try JSONEncoder().encode(JSONValue.object(["method": .string(method ?? "command"), "params": method == nil ? call : call["args"] ?? .null]))
-        let (_, data) = await mac.handle(path: "", body: body)
+        let (_, data) = await mac.handle(body: body)
         guard let answer = try? JSONDecoder().decode(JSONValue.self, from: data) else { throw ChannelError.lost }
         if let error = answer["error"] { throw ChannelError.refused(code: 0, reason: error["code"]?.stringValue ?? "", message: error["message"]?.stringValue ?? "") }
         return answer["result"] ?? .null
     }
 }
 
-private final class SamplePairing: HTTPTransport {
+private final class SampleMacs: Sendable {
     private let computers: [String: FixtureServer]
     private let studio: FixtureServer
     init(directory: URL) {
         studio = FixtureServer(directory: directory, mac: .studio)
-        computers = Dictionary(uniqueKeysWithValues: [FixtureMac.pro, FixtureMac.air].map { ($0.host, FixtureServer(directory: directory, mac: $0)) })
+        computers = Dictionary(uniqueKeysWithValues: [FixtureMac.pro, FixtureMac.air].map { ($0.id, FixtureServer(directory: directory, mac: $0)) })
     }
-    func mac(_ host: String?) -> FixtureServer { computers[host ?? ""] ?? studio }
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        guard let url = request.url, url.path == "/v2/pair" else { throw URLError(.unsupportedURL) }
-        let (code, data) = await mac(url.host).handle(path: url.path, body: request.httpBody ?? Data())
-        return (data, HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)!)
-    }
-    func stream(_ request: URLRequest) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) {
-        throw URLError(.unsupportedURL)
-    }
+    func mac(_ id: String) -> FixtureServer { computers[id] ?? studio }
 }
 
 struct AccentProbeScreen: View {

@@ -1,0 +1,26 @@
+# Written by "clubmate server install". Put your own changes in a drop-in
+# (systemctl --user edit clubmate), since an update writes this file again.
+[Unit]
+Description=Clubmate workspace service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=exec
+Delegate=yes
+UMask=0077
+EnvironmentFile=-@CONFIG@
+Environment=@STATE@
+Environment=@RUNTIME@
+LoadCredential=clubmate-secrets:@KEY@
+ExecStart=@CORE@ -service
+StandardOutput=append:@LOG@
+StandardError=inherit
+# A stop asked by the owner exits with 0 and stays stopped.
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target

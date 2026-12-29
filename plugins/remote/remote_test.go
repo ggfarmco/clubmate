@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,10 +21,17 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/tunnel"
 )
 
 var errValueTooLarge = errors.New("value too large")
+
+type fixtureBudget struct{}
+
+func (fixtureBudget) reserve(netip.Addr, time.Time) (func(bool), error) { return func(bool) {}, nil }
+
+type spentBudget struct{}
+
+func (spentBudget) reserve(netip.Addr, time.Time) (func(bool), error) { return nil, errAdmission }
 
 type fixture struct {
 	ts          *httptest.Server
@@ -92,10 +101,14 @@ type reply struct {
 	Error  *apiError       `json:"error"`
 }
 
+func (b *fakeBackend) Plugins(context.Context) ([]contract.PluginState, error) { return nil, nil }
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{backend: &fakeBackend{}, kv: &memKV{data: map[string][]byte{}}, clock: &clock{now: time.Unix(1_800_000_000, 0)}, topics: &topicLog{}, watched: &watchLog{}}
 	f.srv = &server{
+		access:   func() bool { return true },
+		attempts: fixtureBudget{},
 		backend:  f.backend,
 		devices:  newDeviceStore(f.kv, f.clock.Now),
 		pairing:  newPairing(f.clock.Now),
@@ -112,7 +125,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.srv.hub.now = f.clock.Now
 	f.srv.relay.bind(t.Context())
-	f.ts = httptest.NewServer(f.srv.handler())
+	f.ts = httptest.NewServer(f.srv.directHandler(proxyConfig{}, f.srv.handler()))
 	t.Cleanup(func() {
 		f.srv.hub.closeAll()
 		f.ts.Close()
@@ -127,14 +140,15 @@ func (f *fixture) pair(t *testing.T, deviceID string) string {
 
 func (f *fixture) pairDevice(t *testing.T, d deviceInfo) pairResponse {
 	t.Helper()
-	code, _, _ := f.srv.pairing.issueWithTicket()
-	var out pairResponse
-	res := f.post(t, tunnel.PairPath, "", pairRequest{Code: code, Device: d})
-	defer res.Body.Close()
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
+	out := pairResponse{Token: newSecret(tokenPrefix), RelayTicket: newSecret(ticketPrefix)}
+	out.Admission = contract.LineAdmission{MachineGeneration: "m", DeviceGeneration: d.ID + "-1", Operation: "o"}
+	f.srv.devices.accept(d, out.Admission, contract.DeviceBinding{Device: d.ID, TokenHash: hashToken(out.Token), TicketHash: hashToken(out.RelayTicket), PublicKey: phoneKey.Public().(ed25519.PublicKey), Operation: "o"})
+	require.NoError(t, f.srv.devices.persist(t.Context(), d.ID))
 	return out
 }
+
+// phoneKey signs for every phone of a fixture that needs no key of its own.
+var phoneKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 
 func (f *fixture) post(t *testing.T, path, token string, body any) *http.Response {
 	t.Helper()
@@ -251,13 +265,13 @@ func (b *fakeBackend) Version(context.Context) (string, error) {
 	return "1.2.3", nil
 }
 
-func (b *fakeBackend) Grant(context.Context, string, string) (string, error) { return "ticket", nil }
-
-func (b *fakeBackend) PinDevice(_ context.Context, _ string, key []byte) ([]byte, error) {
-	return key, nil
+func (b *fakeBackend) Grant(context.Context, device, []byte, string) (string, error) {
+	return "ticket", nil
 }
 
-func (b *fakeBackend) ForgetDevice(context.Context, string) error { return nil }
+func (b *fakeBackend) PinDevice(_ context.Context, p contract.DevicePinParams) (contract.DevicePinResult, error) {
+	return contract.DevicePinResult{PublicKey: p.PublicKey}, nil
+}
 
 func (m *memKV) StorageGet(_ context.Context, key string, out any) (bool, error) {
 	m.mu.Lock()

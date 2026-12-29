@@ -78,7 +78,7 @@ func newTunnelFixture(t *testing.T) (*fixture, *testRelay) {
 
 func newTestTunnel(t *testing.T, f *fixture, keys keyStore) *tunnelClient {
 	t.Helper()
-	tc := newTunnelClient(context.Background(), f.srv.relay, f.kv, keys, f.srv.handler(), func() {})
+	tc := newTunnelClient(context.Background(), f.srv.relay, f.kv, keys, f.srv.relayHandler(), func() {})
 	tc.backoffFirst, tc.backoffMax = 10*time.Millisecond, 50*time.Millisecond
 	tc.allowed = true
 	tc.tickets = func(keep ...string) []tunnelrelay.Ticket {

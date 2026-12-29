@@ -93,6 +93,14 @@ final class WorkspaceSession {
         voice: voice
     )
 
+    var isLocal: Bool { WorkspaceKey(workspaceID).isLocal }
+
+    /// False in a workspace of another computer, with the reason on the screen.
+    func worksHere(_ what: String) -> Bool {
+        if !isLocal { banner.show(ClubmateError.onlyHere(what).message) }
+        return isLocal
+    }
+
     private static let focusPoll = Duration.milliseconds(50)
     private static let focusPolls = 10
 
@@ -151,6 +159,7 @@ final class WorkspaceSession {
     }
 
     func newWorktree(chooseFolder: Bool) {
+        guard worksHere("Worktrees") else { return }
         let groups = worktrees.groups
         Task {
             var repo: String?
@@ -164,6 +173,7 @@ final class WorkspaceSession {
     }
 
     func newWorktree(repo: String) {
+        guard worksHere("Worktrees") else { return }
         Task {
             guard let branch = await TextPrompt.ask("New Worktree", text: "", action: "Create") else { return }
             await worktrees.create(branch, repo: repo)
@@ -192,12 +202,18 @@ final class WorkspaceSession {
 
     func openDoc(_ path: String) {
         guard let store else { return }
+        if !isLocal, let screens {
+            store.markUser()
+            screens.openDoc(screens.screen(ScreenRoute.doc, ["path": path]))
+            return store.recordDoc(path)
+        }
         Task {
             if let error = await store.openDoc(path) { banner.show(error.message) }
         }
     }
 
     func chooseWorktreeToRemove() {
+        guard worksHere("Worktrees") else { return }
         Task {
             await worktrees.menuOpened()
             let trees = worktrees.linked
@@ -207,7 +223,7 @@ final class WorkspaceSession {
     }
 
     func removeWorktree(_ tree: Worktree) {
-        guard !refusesOffline("remove the worktree") else { return }
+        guard worksHere("Worktrees"), !refusesOffline("remove the worktree") else { return }
         Task { await worktrees.remove(repo: tree.repo, path: tree.path) }
     }
 
@@ -224,6 +240,7 @@ final class WorkspaceSession {
     }
 
     func folderAction(_ action: FolderAction, _ path: String) {
+        guard action == .newSession || worksHere("Folders") else { return }
         switch action {
         case .cleanUp: askToCleanUp(path)
         case .addRepos: askToAddRepos(path)
@@ -240,6 +257,7 @@ final class WorkspaceSession {
     }
 
     func chooseBranch(repo: String?) {
+        guard worksHere("Branches") else { return }
         Task {
             await worktrees.menuOpened()
             let title = repo.map { "Switch \(URL(fileURLWithPath: $0).lastPathComponent) to branch" } ?? "Switch branch"
@@ -262,6 +280,7 @@ final class WorkspaceSession {
     }
 
     func openSession(_ id: String) {
+        guard isLocal else { return }
         let run = storeRun
         let banner = banner
         Task {
@@ -323,7 +342,7 @@ final class WorkspaceSession {
     }
 
     func toggleTerminal() {
-        guard let store else { return }
+        guard worksHere("Terminals"), let store else { return }
         switch ScreenRules.terminal(store.screens, root: store.keysRoot, terminals: store.terminals) {
         case .back(let plugin): store.pick(plugin)
         case .refused(let note): flash(note)
@@ -427,6 +446,7 @@ final class WorkspaceSession {
     }
 
     func requestTerminal(cwd: String) {
+        guard worksHere("Terminals") else { return }
         let args = JSONValue.object(["cwd": .string(cwd)])
         guard let store else {
             waitingTerminal = args
@@ -446,9 +466,26 @@ final class WorkspaceSession {
         case .session: break
         }
         let root = store.activity.flatMap(store.root(of:))
-        if screens?.status().blocked("start a session") != nil, screens?.openForm(ScreenRoute.newSession, root.map { ["root": $0] } ?? [:]) == true { return }
+        // Another computer starts a session only from this form.
+        if !isLocal || screens?.status().blocked("start a session") != nil, screens?.openForm(ScreenRoute.newSession, root.map { ["root": $0] } ?? [:]) == true { return }
         let args: JSONValue = root.map { .object(["worktree": .string($0)]) } ?? .null
         runNew(.new(section: AgentsSection.id, commands: commands, args: args))
+    }
+
+    /// Opens the form of a new session with this text in it. What the user typed there before stays.
+    func newSession(draft: String) {
+        guard let screens, screens.openForm(ScreenRoute.newSession) else { return banner.show("Can't open the new session form") }
+        let ref = screens.screen(ScreenRoute.newSession), page = screens.client.open(ref)
+        Task {
+            defer { screens.client.close(ref) }
+            for await (tree, status) in Observations({ (page.tree, page.status) }) {
+                if let field = tree?.node("start") {
+                    let typed = field.string("text") ?? ""
+                    return page.set("start", .string(typed.isEmpty ? draft : typed + "\n\n" + draft))
+                }
+                if status != .loading { return }
+            }
+        }
     }
 
     func send(_ action: String, to slot: String, node: String? = nil, value: JSONValue = .null) {
@@ -576,7 +613,8 @@ final class WorkspaceSession {
     }
 
     func ending(commands: [Command]) -> Ending? {
-        guard let store else { return nil }
+        // Another computer closes a session from the menu of its row, which asks first.
+        guard let store, isLocal else { return nil }
         switch store.place {
         case .sidebar:
             return nil

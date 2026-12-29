@@ -46,7 +46,6 @@ public final class CompanionModel {
     @ObservationIgnored public let device: DeviceIdentity
     @ObservationIgnored public let policy: HostPolicy
     @ObservationIgnored public let store: ComputerStore
-    @ObservationIgnored private let transport: any HTTPTransport
     @ObservationIgnored private var wentBackground = false
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored let cursors: UserDefaults?
@@ -60,18 +59,18 @@ public final class CompanionModel {
     @ObservationIgnored private var receiving = 0
     @ObservationIgnored private var pairing: [String: Int] = [:]
     @ObservationIgnored private var attempts = 0
-    @ObservationIgnored private var settling: Set<String> = []
+    /// The Mac is asked now. Until its answer the old lines are closed: it can refuse the old token because of this pairing.
+    @ObservationIgnored private var exchanging: Set<String> = []
     @ObservationIgnored private var resolvedAt: [String: Int] = [:]
     @ObservationIgnored public private(set) var pushToken: PushToken?
 
-    public init(store: ComputerStore, transport: any HTTPTransport, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, folds: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace, now: @escaping @MainActor () -> Date = { Date.now }) {
+    public init(store: ComputerStore, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, folds: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace, now: @escaping @MainActor () -> Date = { Date.now }) {
         self.bannerGrace = bannerGrace
         queue = PreviousQueue(file: queueFile, reports: reportsDir)
         reports = ReportDrafts(folder: reportsDir?.deletingLastPathComponent().appending(path: "report-drafts"))
         lists = ListCache(dir: listsDir)
         transcripts = TranscriptCache(lists: lists)
         self.store = store
-        self.transport = transport
         self.device = device
         self.policy = policy
         self.cursors = cursors
@@ -91,7 +90,6 @@ public final class CompanionModel {
             if isStarted { connections[computer.id]?.start() }
         }
         if computers != store.computers { computers = store.computers }
-        if isStarted { settleReplaced() }
         return true
     }
 
@@ -101,7 +99,6 @@ public final class CompanionModel {
             connection.start()
         }
         life?(.started)
-        settleReplaced()
     }
 
     public func enteredBackground() {
@@ -119,7 +116,6 @@ public final class CompanionModel {
             connection.reconnectNow()
         }
         life?(.foreground)
-        settleReplaced()
     }
 
     public func networkReturned() {
@@ -150,7 +146,6 @@ public final class CompanionModel {
             connection.stop()
             connection.start(background: true)
         }
-        settleReplaced()
         lastSignal = .now
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline, !Task.isCancelled {
@@ -164,17 +159,30 @@ public final class CompanionModel {
         connections[id]
     }
 
-    /// One at a time for each Mac: the later answer would not tell whose token the Mac holds.
-    public func pair(_ link: PairingLink) async throws -> Computer {
+    public typealias Exchange = @MainActor (PairingLink, _ recovering: String?, _ superseding: UUID?) async throws -> Computer
+
+    /// Sample data takes the place of the network here. It keeps the answer in the same store.
+    @ObservationIgnored public var exchange: Exchange?
+
+    private func ask(_ link: PairingLink, recovering: String?) async throws -> Computer {
+        let pending = store.attempt(for: link.computerID)?.operation
+        if let exchange { return try await exchange(link, recovering, pending) }
+        // The user agreed to this link. The Mac can still hold a pairing that this device forgot, so it always learns that this one takes the place.
+        return try await link.pair(in: store, identity: device, device: device.link, replace: true, recovering: recovering, superseding: pending, policy: policy)
+    }
+
+    /// One at a time for each Mac: the later answer would not tell whose token the Mac holds. `recovering` is a computer that the user picked, whose saved pairing is damaged.
+    public func pair(_ link: PairingLink, recovering: String? = nil) async throws -> Computer {
         try willPair?()
         guard store.isRead else { throw NotSaved() }
         let id = link.computerID
+        guard recovering == nil || recovering == id else { throw AdmissionProblem.unknownKey }
         guard pairing[id] == nil else { throw RemoteError.pairingFailed("\(link.computerName) is being paired already. Wait until that ends.") }
         attempts += 1
         let attempt = attempts
         pairing[id] = attempt
         do {
-            let computer = try await replace(link, attempt)
+            let computer = try await replace(link, recovering, attempt)
             pairing[id] = nil
             return computer
         } catch {
@@ -184,7 +192,7 @@ public final class CompanionModel {
             }
             pairing[id] = nil
             resume(id)
-            throw error
+            throw store.attempt(for: id) == nil ? error : AdmissionProblem.pending
         }
     }
 
@@ -193,10 +201,11 @@ public final class CompanionModel {
     }
 
     /// Forget takes the place of a pairing away: what comes back from a wait then changes nothing any more.
-    private func replace(_ link: PairingLink, _ attempt: Int) async throws -> Computer {
+    private func replace(_ link: PairingLink, _ recovering: String?, _ attempt: Int) async throws -> Computer {
         let id = link.computerID
         func own() throws {
             guard pairing[id] == attempt else { throw CancellationError() }
+            try Task.checkCancellation()
         }
         // Work can be left with no pairing: its file can be damaged or gone. Only a Mac that still takes the old token proves that the work may go out.
         let asked = connections[id]
@@ -212,91 +221,90 @@ public final class CompanionModel {
         }
         let old = connections[id]
         if old !== asked || access == .valid && old?.revokedBy == .unauthorized { access = .unknown }
-        // From the request on, the Mac can refuse the old token because of it: the old lines are closed before and decide nothing more.
-        var before: Replacing?
+        exchanging.insert(id)
         if let old {
-            do { before = try store.openReplacing(id) } catch { throw NotSaved() }
             old.stop()
             if isStarted { old.start() }
             life?(.paused(id))
         }
-        let result: PairResult
-        do {
-            result = try await RemoteClient.pair(link, device: device, transport: transport, policy: policy)
-        } catch let failure as PairFailure {
-            try own()
-            if failure.isUnchanged { try? store.putBack(before, for: id) }
-            throw failure.cause
+        let before = store.computers.first { $0.id == id }
+        let paired = try await ask(link, recovering: recovering)
+        guard pairing[id] == attempt, connections[id] === old else { throw Self.forgotten(link) }
+        // The Mac and this device hold the new access from here on, so nothing below can undo the pairing.
+        if access == .unknown { try? await doubt?() }
+        guard pairing[id] == attempt, connections[id] === old else { throw Self.forgotten(link) }
+        if let before {
+            try? store.setPath(before.path, for: id)
+            try? store.identify(id, as: ComputerInfo(id: id, name: paired.name, colour: before.colour, model: before.model))
         }
-        try own()
-        guard connections[id] === old else { throw Self.forgotten(link) }
-        if access == .unknown { try await doubt?() }
-        try own()
-        guard connections[id] === old else { throw Self.forgotten(link) }
-        var computer = result.computer
-        if let existing = computers.first(where: { $0.id == computer.id }) { computer.path = existing.path }
-        try store.save(computer, token: result.token, relayTicket: result.relayTicket)
         computers = store.computers
-        detach(computer.id)
-        life?(.detached(computer.id))
+        guard let computer = computers.first(where: { $0.id == id }) else { throw NotSaved() }
+        detach(id)
+        life?(.detached(id))
+        exchanging.remove(id)
         attach(computer)
-        connections[computer.id]?.start()
-        life?(.attached(computer.id))
-        sendMacs(excluding: computer.id)
+        if isStarted { connections[id]?.start() }
+        life?(.attached(id))
+        sendMacs(excluding: id)
         return computer
     }
 
-    /// The end of a pairing that gave nothing. When the token can be replaced all the same, the waiting work asks, on the disk, before a line of this Mac starts.
+    /// The end of a pairing that gave nothing. With no answer from the Mac its lines and the waiting work stay closed until one more pairing.
     private func resume(_ id: String) {
-        guard pairing[id] == nil, !settling.contains(id) else { return }
-        guard store.replacing(id)?.isOpen == true else {
-            released(id)
+        exchanging.remove(id)
+        computers = store.computers
+        if connections[id] == nil, let computer = computers.first(where: { $0.id == id }) {
+            attach(computer)
+            life?(.attached(id))
+        } else if connections[id] != nil, !computers.contains(where: { $0.id == id }) {
+            // The earlier pairing, which got no answer, is over too.
+            detach(id)
+            life?(.detached(id))
+        }
+        guard !isUnfinished(id) else { connections[id]?.pairingUnfinished(); return }
+        released(id)
+        life?(.resumed(id))
+    }
+
+    /// The Mac may hold a new access that this device did not get.
+    public func isUnfinished(_ id: String) -> Bool { store.replacing(id)?.isOpen == true }
+
+    /// What a computer that lost its proof can use to get it back.
+    public enum Proof: Sendable, Identifiable {
+        case witness, recovery
+
+        public var id: Self { self }
+    }
+
+    /// Only for a computer that the user picked: a code that was opened or scanned elsewhere never comes here.
+    public func proof(of id: String) -> Proof? {
+        guard !isUnfinished(id), let trust = store.trust(for: id) else { return nil }
+        if trust.source == .missing, trust.currentKey == nil { return .recovery }
+        return (try? store.witnessKey(for: id)) == nil ? nil : .witness
+    }
+
+    /// A witness code only proves to the Mac which computer it is. A recovery code gives this device the key that it had never kept.
+    public func verify(_ url: URL, computer id: String) async throws {
+        switch proof(of: id) {
+        case .witness: try await WitnessAddress(url).witness(in: store, selected: id, identity: device)
+        case .recovery:
+            try RecoveryLink(url).recover(in: store, selected: id)
+            computers = store.computers
             life?(.resumed(id))
-            return
+            connections[id]?.reconnectNow()
+        case nil: throw AdmissionProblem.missingProof
         }
-        settling.insert(id)
-        Task {
-            var wait = Duration.seconds(1)
-            while await !settle(id) {
-                try? await sleep(wait)
-                wait = min(wait * 2, .seconds(30))
-            }
-            settling.remove(id)
-            resume(id)
-        }
-    }
-
-    private func settle(_ id: String) async -> Bool {
-        guard pairing[id] == nil else { return false }
-        guard let mark = store.replacing(id), mark.isOpen else { return true }
-        // A pairing that began meanwhile has a mark of its own, and none is left after a good one or after Forget.
-        func isPresent() -> Bool { pairing[id] == nil && store.replacing(id) == mark }
-        do {
-            let doubt = try await willReplace?(id, false)
-            guard isPresent() else { return false }
-            try await doubt?()
-            guard isPresent() else { return false }
-            try store.closeReplacing(id)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// The app stopped in the middle of a pairing.
-    private func settleReplaced() {
-        for computer in store.computers where store.replacing(computer.id)?.isOpen == true { resume(computer.id) }
     }
 
     private func holds(_ id: String) -> Bool {
-        isHeld?(id) == true || store.replacing(id)?.isOpen == true
+        isHeld?(id) == true || exchanging.contains(id) || isUnfinished(id)
     }
 
     /// `again` ends an earlier Forget: a pairing that began after that one goes on.
     public func remove(_ id: String, again: Bool = false) async throws {
         // When this fails nothing is forgotten, and a pairing goes on too.
         if let computer = computers.first(where: { $0.id == id }) { try willForget?(computer) }
-        if !again { pairing[id] = nil }
+        if !again { (pairing[id], _) = (nil, exchanging.remove(id)) }
         if let connection = connections[id] {
             await connection.leave()
             guard connections[id] === connection else { return }
@@ -382,16 +390,17 @@ public final class CompanionModel {
 
     private func tunnelChanged(_ tunnel: RelayRoute, connection: ComputerConnection) {
         let id = connection.computer.id
-        guard let saved = computers.first(where: { $0.id == id })?.relay, saved != tunnel, tunnel.macKey != nil, policy.allowsRelay(tunnel.url) else { return }
+        // Only an authenticated sign-in brings another key.
+        guard let saved = store.computers.first(where: { $0.id == id })?.relay, saved.url != tunnel.url, tunnel.macKey == saved.macKey, policy.allowsRelay(tunnel.url) else { return }
         do {
             try store.setRelay(tunnel, for: id)
         } catch {
-            connection.note(.state, "relay key not saved err=" + EventLog.code(error))
+            connection.note(.state, "relay not saved err=" + EventLog.code(error))
             return
         }
         computers = store.computers
         connection.setRelay(tunnel)
-        connection.note(.state, "relay key kid=" + tunnel.kid)
+        connection.note(.state, "relay changed")
     }
 
     private func sendMacs(excluding id: String?) {
@@ -459,16 +468,21 @@ public final class CompanionModel {
     private func attach(_ computer: Computer) {
         let saved = cursors?.object(forKey: Self.cursorKey(computer.id)) as? Int
         if isHeld?(computer.id) != true { lists.allow(computer: computer.id) }
-        let connection = ComputerConnection(computer: computer, token: nil, transport: transport, policy: policy, lastEventID: saved, cache: lists, device: device, sleep: sleep, bannerGrace: bannerGrace, recalls: false, keys: { [store] in store.keys(for: computer.id) })
+        let connection = ComputerConnection(computer: computer, lastEventID: saved, cache: lists, device: device, sleep: sleep, bannerGrace: bannerGrace, recalls: false, keys: { [store] in
+            store.computers.first { $0.id == computer.id }?.replacing == nil ? store.keys(for: computer.id) : .missing
+        })
         connection.hold = hold
         connection.isHeld = { [weak self] in self?.holds(computer.id) == true }
         connection.line = { [weak self] in self?.line?(computer.id) }
         connection.lineStatus = { [weak self] in self?.lineStatus?(computer.id) }
-        connection.replacing = { [store] in store.replacing(computer.id) }
+        connection.isReplacing = { [weak self] in self.map { $0.exchanging.contains(computer.id) || $0.isUnfinished(computer.id) } ?? false }
         connection.onTunnel = { [weak self, weak connection] tunnel in
             if let connection, self?.connections[computer.id] === connection {
                 self?.tunnelChanged(tunnel, connection: connection)
             }
+        }
+        connection.onIdentity = { [weak self, weak connection] in
+            if let connection, self?.connections[computer.id] === connection { self?.identified(connection.computer) }
         }
         connection.onList = { [weak self] in self?.learn(computer.id) }
         if isHeld != nil { connection.recall() }
@@ -486,6 +500,8 @@ public final class CompanionModel {
     /// Repeat registration whenever the device opens a new channel.
     public func joined(_ computer: String) {
         guard let connection = connections[computer] else { return }
+        // A sign-in can bring the next key of the computer.
+        if computers != store.computers { computers = store.computers }
         introduce(connection)
     }
 

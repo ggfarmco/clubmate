@@ -20,7 +20,7 @@ simctl() {
   limited 120 xcrun simctl "$@"
 }
 
-PAIR='clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000'
+PAIR=mac-mock
 
 TREE="" OUT="" SIM="" BUILD=1 DRY=0
 BOARDS=()

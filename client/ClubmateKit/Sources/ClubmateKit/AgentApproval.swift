@@ -1,50 +1,18 @@
 import Foundation
 
-public struct ConfirmRequest: Decodable, Sendable, Equatable {
-    static let textLimit = 200
-    static let bodyLimit = 64 << 10
-    static let fieldLimit = 10
+extension ConfirmRequest {
     static let tooLong = "args too long to display"
     static let timedOut = "approval timed out"
     static let withdrawn = "approval withdrawn"
     static let margin = 5000
 
-    public let title: String
-    public let workspaceName: String
-    public let command: String
-    public let args: JSONValue
-    public let body: String?
-    public let plugin: Bool?
-    public let timeoutMs: Int?
-    public let session: ConfirmSession?
-    public let from: ConfirmSession?
-    public let id: String?
-
-    public init(title: String, workspaceName: String, command: String, args: JSONValue, body: String? = nil, plugin: Bool? = nil, timeoutMs: Int? = nil, session: ConfirmSession? = nil, from: ConfirmSession? = nil, id: String? = nil) {
-        self.title = title
-        self.workspaceName = workspaceName
-        self.command = command
-        self.args = args
-        self.body = body
-        self.plugin = plugin
-        self.timeoutMs = timeoutMs
-        self.session = session
-        self.from = from
-        self.id = id
-    }
-
     public var deadline: Duration? {
         timeoutMs.map { .milliseconds(max($0 - Self.margin, 0)) }
     }
 
-    public var message: String {
-        let title = Self.capped(title)
-        if plugin == true { return "\(title)?" }
-        return "Allow agent to \(title.prefix(1).lowercased() + title.dropFirst())?"
-    }
-
     public var detail: String {
         var lines = ["Workspace: \(workspaceName.isEmpty ? "none" : Self.capped(workspaceName))", "Command: \(Self.capped(command))"]
+        if let computer { lines.insert("Computer: \(Self.capped(computer))", at: 0) }
         if let session {
             let title = session.title.isEmpty ? "untitled" : Self.capped(session.title)
             let place = session.workspaceName.isEmpty ? "" : " in \(Self.capped(session.workspaceName))"
@@ -57,24 +25,7 @@ public struct ConfirmRequest: Decodable, Sendable, Equatable {
     }
 
     public var facts: String {
-        switch args {
-        case .null:
-            ""
-        case .object(let fields):
-            fields.keys.sorted().map { "\(Self.clean($0)): \(fields[$0].map(Self.summary) ?? "")" }.joined(separator: "\n")
-        default:
-            "Args (not an object): \(Self.summary(args))"
-        }
-    }
-
-    public var displayBody: String? {
-        body.map { Self.clean($0, lines: true) }
-    }
-
-    public var fitsDisplay: Bool {
-        guard (body?.unicodeScalars.count ?? 0) <= Self.bodyLimit else { return false }
-        guard let fields = args.objectValue else { return true }
-        return fields.count <= Self.fieldLimit && fields.values.allSatisfy { Self.rendered($0).count <= Self.textLimit }
+        arguments.map { "\($0.name): \($0.value)" }.joined(separator: "\n")
     }
 
     @MainActor
@@ -94,41 +45,16 @@ public struct ConfirmRequest: Decodable, Sendable, Equatable {
         return ConfirmReply(approved: approved, reason: nil)
     }
 
-    static func capped(_ text: String) -> String {
-        let out = clean(text)
-        return out.count > textLimit ? String(out.prefix(textLimit)) + "…" : out
-    }
-
-    static func clean(_ text: String, lines: Bool = false) -> String {
-        var out = ""
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "\n" where lines, "\t" where lines: out.unicodeScalars.append(scalar)
-            case "\n": out += "\\n"
-            case "\r": out += "\\r"
-            case "\t": out += "\\t"
-            case _ where [.control, .format, .lineSeparator, .paragraphSeparator].contains(scalar.properties.generalCategory):
-                out += "\\u{\(String(scalar.value, radix: 16))}"
-            default:
-                out.unicodeScalars.append(scalar)
-            }
-        }
-        return out
-    }
-
-    private static func summary(_ value: JSONValue) -> String {
-        clean(rendered(value))
-    }
-
-    private static func rendered(_ value: JSONValue) -> String {
-        switch value {
-        case .null: return "null"
-        case .bool(let value): return String(value)
-        case .number(let value): return value == value.rounded() && abs(value) < 1e15 ? String(Int64(value)) : String(value)
-        case .string(let value): return value
-        case .array, .object:
-            guard let data = try? JSONEncoder().encode(value) else { return "" }
-            return String(decoding: data, as: UTF8.self)
+    /// Answers a question of another computer. The line cancels the task when the question is withdrawn or the line goes away, and then the sheet closes too.
+    @MainActor
+    public static func answer(_ params: JSONValue, from computer: String, ask: @escaping @MainActor (ConfirmRequest, ConfirmExpiry) async -> Bool) async throws -> Bool {
+        var request = try params.decode(ConfirmRequest.self)
+        request.computer = computer
+        let expiry = ConfirmExpiry()
+        return await withTaskCancellationHandler {
+            await answer(request, expiry: expiry, ask: ask).approved
+        } onCancel: {
+            Task { @MainActor in expiry.expire(withdrawn) }
         }
     }
 }
@@ -189,18 +115,6 @@ struct Withdrawals {
 
     private mutating func prune(_ now: ContinuousClock.Instant) {
         early.removeAll { now - $0.at > Self.earlyAge }
-    }
-}
-
-public struct ConfirmSession: Decodable, Sendable, Equatable {
-    public let id: String
-    public let title: String
-    public let workspaceName: String
-
-    public init(id: String, title: String, workspaceName: String) {
-        self.id = id
-        self.title = title
-        self.workspaceName = workspaceName
     }
 }
 

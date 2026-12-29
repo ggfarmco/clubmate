@@ -34,6 +34,8 @@ struct StatusBar<Slot: View>: View {
     var slotShown = false
     var queued: [QueuedAction] = []
     var online = true
+    /// The words for a trouble with the line. Nil: the trouble is the core of this Mac.
+    var problem: String?
     let panel: (LinkPanelModel.Kind) -> Void
     let retry: () -> Void
     let showFolders: () -> Void
@@ -143,8 +145,8 @@ struct StatusBar<Slot: View>: View {
     private func messageWidth(_ message: Message) -> CGFloat {
         switch message {
         case .text(let text, _): textWidth(text) + 1
-        case .stopped: problemWidth("core stopped", action: "Retry", key: retryKey)
-        case .reconnecting: problemWidth("core reconnecting", action: "Retry now", key: nil)
+        case .stopped: problemWidth(problem ?? "core stopped", action: "Retry", key: retryKey)
+        case .reconnecting: problemWidth(problem ?? "core reconnecting", action: "Retry now", key: nil)
         case .folders(let text): textWidth(text) + theme.spacing.m + actionWidth("Seen", key: nil)
         }
     }
@@ -183,10 +185,10 @@ struct StatusBar<Slot: View>: View {
                     .help(text)
                     .testNode("statusbar.hints", role: "text", label: text)
             case .stopped(let failure):
-                problem("core stopped", ink: theme.dangerInk, action: "Retry", key: retryKey)
+                trouble(problem ?? "core stopped", ink: theme.dangerInk, action: "Retry", key: retryKey)
                     .help(failure)
             case .reconnecting:
-                problem("core reconnecting", ink: theme.warningInk, action: "Retry now", key: nil)
+                trouble(problem ?? "core reconnecting", ink: theme.warningInk, action: "Retry now", key: nil)
             case .folders(let text):
                 folders(text)
             }
@@ -195,7 +197,7 @@ struct StatusBar<Slot: View>: View {
         .frame(width: width, alignment: .leading)
     }
 
-    private func problem(_ text: String, ink: Color, action: String, key: String?) -> some View {
+    private func trouble(_ text: String, ink: Color, action: String, key: String?) -> some View {
         HStack(spacing: theme.spacing.m) {
             Text("●").foregroundStyle(ink)
             Text(text).foregroundStyle(theme.foreground)

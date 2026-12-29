@@ -222,22 +222,26 @@ extension LiveScreen {
         let object = words("target") ?? "\(ref.address)/\(act.item ?? act.node)"
         let read = event["offline"]?.stringValue == "read"
         let isQueued = read || event["offline"]?.stringValue == "queue"
+        let admitted = isQueued ? nil : try? workspace.line?.admission(for: ref.workspace)
         let go: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
-            if !isQueued, workspace.line == nil { return effect(.refused(press, .offline(action: title))) }
+            if !isQueued, admitted == nil { return effect(.refused(press, .offline(action: title))) }
             let isQuiet = read || isQueued && press.action == ScreenPress.appear
             if !isQuiet {
                 add(act, of: object, overlay, queued: isQueued, pressed: workspace.now())
             }
             if isQuiet {
                 let entry = QueuedAction(act: act, computer: ref.workspace.computer, object: object, title: title, at: workspace.now(), quiet: true)
-                Task { [workspace] in try? await workspace.queue.enqueue(entry) }
+                Task { [workspace] in
+                    guard !workspace.isEnded else { return }
+                    try? await workspace.queue.enqueue(entry)
+                }
             } else if isQueued {
                 Task { await self.enqueue(act, press, object, title) }
-            } else {
+            } else if let admitted {
                 saving = Task { [saving] in
                     if act.seen != nil || node.type == "document" { await saving?.value }
-                    await self.act(act, press, title)
+                    await self.act(act, press, title, admitted)
                 }
             }
             next()
@@ -334,35 +338,43 @@ extension LiveScreen {
         }
     }
 
+    /// A confirmation, an earlier edit or a disk flush can outlive its line.
+    func deliver(_ act: ScreenAct, under admitted: WorkspaceAdmission) async throws -> ScreenActed {
+        guard let line = workspace.line, !workspace.isEnded,
+              (try? line.admission(for: ref.workspace)) == admitted else { throw ChannelError.notSent }
+        let answer: ScreenActed = try await line.call("ui.act", act)
+        guard workspace.line === line, (try? line.admission(for: ref.workspace)) == admitted else { throw ChannelError.lost }
+        return answer
+    }
+
     // The preview can contain answers saved while offline. The final operation
     // uses the server copy, so first commit those edits in order.
-    private func commitAnswers(_ edits: [String: JSONValue], for act: ScreenAct, on line: ClientLine) async throws -> ScreenActed? {
+    private func commitAnswers(_ edits: [String: JSONValue], for act: ScreenAct, under admitted: WorkspaceAdmission) async throws -> ScreenActed? {
         for key in edits.keys.sorted() {
             guard answers(act.node) == edits else { break }
             var edit = act
             edit.requestId = "rq_" + UUID().uuidString.lowercased()
             edit.value = edits[key]
-            let answer: ScreenActed = try await line.call("ui.act", edit)
+            let answer = try await deliver(edit, under: admitted)
             if !answer.ok { return answer }
         }
         guard answers(act.node) == edits else { throw CancellationError() }
         return nil
     }
 
-    private func act(_ act: ScreenAct, _ press: ScreenPress, _ title: String) async {
+    private func act(_ act: ScreenAct, _ press: ScreenPress, _ title: String, _ admitted: WorkspaceAdmission) async {
         var act = act
         let fields = pending.first { $0.id == act.requestId }?.fields ?? [:]
         if act.seen != nil, let seen = local.seen(by: act.source, of: fields) { (act.seen, act.value) = (seen, act.value?.seeing(seen)) }
-        guard let line = workspace.line else { return refuse(act.requestId, press, .offline(action: title)) }
         do {
             let document = act.action == "ask" && copy?.tree.nodes[act.node]?.type == "document"
             let event = document ? act.value?.stringValue.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) } : nil
             let final = event?["op"]?.stringValue == "send"
             let edits = final ? answers(act.node) : fields
-            if final, let failure = try await commitAnswers(edits, for: act, on: line) {
+            if final, let failure = try await commitAnswers(edits, for: act, under: admitted) {
                 return refuse(act.requestId, press, .said(code: failure.code, message: failure.message ?? ""))
             }
-            let answer: ScreenActed = try await line.call("ui.act", act)
+            let answer = try await deliver(act, under: admitted)
             guard answer.ok else {
                 if answer.code == "stale" { changedSince(act, fields, answer) }
                 return refuse(act.requestId, press, .said(code: answer.code, message: answer.message ?? ""))

@@ -1,0 +1,1903 @@
+{
+ "button-doc": {
+  "Nav": {
+   "push": {
+    "params": {
+     "path": "/Users/me/src/shop/two.md"
+    },
+    "route": "docs.doc"
+   }
+  },
+  "Value": null
+ },
+ "changes": {
+  "meta": {
+   "title": "Review changes"
+  },
+  "tree": {
+   "children": [
+    {
+     "children": [
+      {
+       "id": "$/stack#0/text#0",
+       "props": {
+        "style": "strong",
+        "text": "2 files · +0 −0"
+       },
+       "type": "text"
+      },
+      {
+       "id": "patch",
+       "props": {
+        "lines": [
+         {
+          "sign": "",
+          "text": "diff --git a/a b/a"
+         },
+         {
+          "sign": "",
+          "text": "--- a/a"
+         },
+         {
+          "sign": "",
+          "text": "+++ b/a"
+         },
+         {
+          "sign": "",
+          "text": "@@ -1 +1 @@"
+         },
+         {
+          "sign": "-",
+          "text": "old"
+         },
+         {
+          "sign": "+",
+          "text": "new"
+         },
+         {
+          "sign": "",
+          "text": "diff --git a/b b/b"
+         },
+         {
+          "sign": "",
+          "text": "Binary files a/b and b/b differ"
+         }
+        ]
+       },
+       "type": "diffLines"
+      }
+     ],
+     "id": "$/stack#0",
+     "props": {
+      "direction": "vertical"
+     },
+     "type": "stack"
+    }
+   ],
+   "id": "$",
+   "type": "scroll"
+  }
+ },
+ "factory.card": {
+  "meta": {
+   "title": "#1 card"
+  },
+  "tree": {
+   "children": [
+    {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "id": "touch/card:fc_00000000000000d1/review",
+             "props": {
+              "action": "changes",
+              "hint": "r",
+              "icon": "doc.text.magnifyingglass",
+              "label": "Review changes",
+              "menu": {
+               "group": "open",
+               "label": "Review changes"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/timelineOpen",
+             "props": {
+              "action": "timelineOpen",
+              "hint": "f",
+              "icon": "clock.arrow.circlepath",
+              "label": "Timeline",
+              "menu": {
+               "group": "open",
+               "label": "Timeline"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/moveOpen",
+             "props": {
+              "action": "moveOpen",
+              "hint": "s",
+              "icon": "arrow.right",
+              "label": "Move",
+              "menu": {
+               "group": "card",
+               "label": "Move"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/editOpen",
+             "props": {
+              "action": "editOpen",
+              "hint": "e",
+              "icon": "pencil",
+              "label": "Edit",
+              "menu": {
+               "group": "card",
+               "label": "Edit"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/priorityOpen",
+             "props": {
+              "action": "priorityOpen",
+              "hint": "p",
+              "icon": "flag",
+              "label": "Priority",
+              "menu": {
+               "group": "card",
+               "label": "Priority"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/waitOpen",
+             "props": {
+              "action": "waitOpen",
+              "icon": "clock",
+              "label": "Wait for a card",
+              "menu": {
+               "group": "card",
+               "label": "Wait for a card"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/attachOpen",
+             "props": {
+              "action": "attachOpen",
+              "hint": "l",
+              "icon": "paperclip",
+              "label": "Attach",
+              "menu": {
+               "group": "link",
+               "label": "Attach"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/copyLink",
+             "props": {
+              "copy": "card #1",
+              "icon": "doc.on.doc",
+              "label": "Copy link",
+              "menu": {
+               "group": "link",
+               "label": "Copy link"
+              },
+              "overflow": true,
+              "shortcut": "shift+l"
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/card:fc_00000000000000d1/wontDo",
+             "props": {
+              "action": "wontDo",
+              "hint": "w",
+              "icon": "nosign",
+              "label": "Won't do",
+              "menu": {
+               "group": "close",
+               "label": "Won't do"
+              },
+              "overflow": true
+             },
+             "type": "button"
+            }
+           ],
+           "id": "touch/card:fc_00000000000000d1/keys/stack#0/header#0",
+           "props": {
+            "large": true,
+            "meta": "Dev",
+            "number": "#1",
+            "state": {
+             "place": "Needs you",
+             "tone": "warning"
+            },
+            "title": "#1 card"
+           },
+           "type": "header"
+          },
+          {
+           "children": [
+            {
+             "children": [
+              {
+               "children": [
+                {
+                 "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0/text#0",
+                 "props": {
+                  "text": "Architect · waits for your approval · since 15:58 · Fable decides at 16:58",
+                  "tone": "warning"
+                 },
+                 "type": "text"
+                },
+                {
+                 "children": [
+                  {
+                   "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0/stack#0/text#0",
+                   "props": {
+                    "lines": 3,
+                    "style": "title",
+                    "text": "Move to Developer?"
+                   },
+                   "type": "text"
+                  },
+                  {
+                   "children": [
+                    {
+                     "children": [
+                      {
+                       "id": "touch/card:fc_00000000000000d1/toGate",
+                       "props": {
+                        "action": "toGate",
+                        "fill": true,
+                        "hint": "return",
+                        "icon": "checkmark.seal",
+                        "label": "Open to approve",
+                        "variant": "primary"
+                       },
+                       "type": "button"
+                      }
+                     ],
+                     "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0/stack#0/stack#0/stack#0",
+                     "props": {
+                      "direction": "horizontal"
+                     },
+                     "type": "stack"
+                    },
+                    {
+                     "children": [
+                      {
+                       "id": "touch/card:fc_00000000000000d1/discussOpen/fr_06ce46f612e822f5",
+                       "props": {
+                        "action": "discussOpen",
+                        "fill": true,
+                        "hint": "c",
+                        "label": "Discuss",
+                        "variant": "secondary"
+                       },
+                       "type": "button"
+                      }
+                     ],
+                     "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0/stack#0/stack#0/stack#1",
+                     "props": {
+                      "direction": "horizontal"
+                     },
+                     "type": "stack"
+                    }
+                   ],
+                   "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0/stack#0/stack#0",
+                   "props": {
+                    "direction": "vertical",
+                    "gap": 8
+                   },
+                   "type": "stack"
+                  }
+                 ],
+                 "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0/stack#0",
+                 "props": {
+                  "direction": "vertical",
+                  "gap": 10
+                 },
+                 "type": "stack"
+                }
+               ],
+               "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/card#0",
+               "props": {
+                "tone": "warning"
+               },
+               "type": "card"
+              },
+              {
+               "id": "touch/card:fc_00000000000000d1/pages",
+               "props": {
+                "action": "open",
+                "items": [
+                 {
+                  "caption": "less than 1 min so far",
+                  "icon": "list.number",
+                  "id": "steps:fc_00000000000000d1",
+                  "label": "Step 2 of 6 · Architect"
+                 },
+                 {
+                  "icon": "clock.arrow.circlepath",
+                  "id": "timeline:fc_00000000000000d1",
+                  "label": "Timeline"
+                 }
+                ],
+                "pickLocal": true
+               },
+               "type": "list"
+              },
+              {
+               "children": [
+                {
+                 "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/stack#0/text#0",
+                 "props": {
+                  "style": "strong",
+                  "text": "Thread"
+                 },
+                 "type": "text"
+                },
+                {
+                 "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/stack#0/text#1",
+                 "props": {
+                  "style": "muted",
+                  "text": "Nothing in the thread yet"
+                 },
+                 "type": "text"
+                },
+                {
+                 "id": "touch/card:fc_00000000000000d1/thread",
+                 "props": {
+                  "action": "open",
+                  "items": [
+                   {
+                    "caption": "moves and posts",
+                    "icon": "clock.arrow.circlepath",
+                    "id": "timeline:fc_00000000000000d1",
+                    "label": "Open timeline"
+                   }
+                  ],
+                  "pickLocal": true
+                 },
+                 "type": "list"
+                }
+               ],
+               "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0/stack#0",
+               "props": {
+                "direction": "vertical",
+                "gap": 6
+               },
+               "type": "stack"
+              }
+             ],
+             "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0/stack#0",
+             "props": {
+              "direction": "vertical",
+              "gap": 20,
+              "inset": "page"
+             },
+             "type": "stack"
+            }
+           ],
+           "id": "touch/card:fc_00000000000000d1/keys/stack#0/scroll#0",
+           "type": "scroll"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/card:fc_00000000000000d1/keys/stack#0/stack#0/divider#0",
+             "type": "divider"
+            },
+            {
+             "children": [
+              {
+               "id": "touch/card:fc_00000000000000d1/post/text#0",
+               "props": {
+                "style": "muted",
+                "text": "No agent has worked on this card, so nobody gets it. #1 stays at Architect."
+               },
+               "type": "text"
+              },
+              {
+               "id": "touch/card:fc_00000000000000d1/post/text",
+               "props": {
+                "lines": 2,
+                "placeholder": "Write to thread…"
+               },
+               "type": "textField"
+              },
+              {
+               "id": "touch/card:fc_00000000000000d1/post/send",
+               "on": {
+                "tap": {
+                 "action": "post",
+                 "do": "event",
+                 "offline": "queue"
+                }
+               },
+               "props": {
+                "action": "post",
+                "label": "Post to thread",
+                "withForm": true
+               },
+               "type": "button"
+              }
+             ],
+             "id": "touch/card:fc_00000000000000d1/post",
+             "on": {
+              "submit": {
+               "action": "post",
+               "do": "event",
+               "offline": "queue"
+              }
+             },
+             "props": {
+              "action": "post",
+              "folded": {
+               "label": "Write to thread",
+               "note": "No agent has worked on this card, so nobody gets it. #1 stays at Architect."
+              }
+             },
+             "type": "form"
+            }
+           ],
+           "id": "touch/card:fc_00000000000000d1/keys/stack#0/stack#0",
+           "props": {
+            "direction": "vertical"
+           },
+           "type": "stack"
+          }
+         ],
+         "id": "touch/card:fc_00000000000000d1/keys/stack#0",
+         "props": {
+          "direction": "vertical"
+         },
+         "type": "stack"
+        }
+       ],
+       "id": "touch/card:fc_00000000000000d1/keys",
+       "props": {
+        "action": "key",
+        "entries": [
+         {
+          "keys": [
+           "return"
+          ],
+          "label": "open the gate"
+         },
+         {
+          "keys": [
+           "w"
+          ],
+          "label": "won't do"
+         },
+         {
+          "keys": [
+           "c"
+          ],
+          "label": "discuss"
+         },
+         {
+          "keys": [
+           "r"
+          ],
+          "label": "review changes"
+         },
+         {
+          "keys": [
+           "s"
+          ],
+          "label": "move to a step"
+         },
+         {
+          "keys": [
+           "e"
+          ],
+          "label": "edit"
+         },
+         {
+          "keys": [
+           "p"
+          ],
+          "label": "priority"
+         },
+         {
+          "keys": [
+           "d"
+          ],
+          "label": "done"
+         },
+         {
+          "keys": [
+           "f"
+          ],
+          "label": "timeline"
+         },
+         {
+          "keys": [
+           "l"
+          ],
+          "label": "attach"
+         },
+         {
+          "keys": [
+           "shift+l"
+          ],
+          "label": "copy link"
+         },
+         {
+          "keys": [
+           "cmd+n"
+          ],
+          "label": "new card"
+         }
+        ],
+        "hints": "↩ open the gate · W won't do · C discuss · R review changes · S move to a step · E edit · P priority · D done · F timeline · L attach · ⇧L copy link · ⌘N new card",
+        "keys": [
+         "return",
+         "w",
+         "c",
+         "r",
+         "s",
+         "e",
+         "p",
+         "d",
+         "f",
+         "l",
+         "cmd+n"
+        ],
+        "pane": true,
+        "quiet": true
+       },
+       "type": "keys"
+      }
+     ],
+     "id": "$/stack#0",
+     "props": {
+      "direction": "vertical"
+     },
+     "type": "stack",
+     "when": {
+      "input": "touch"
+     }
+    }
+   ],
+   "id": "$",
+   "props": {
+    "direction": "vertical"
+   },
+   "type": "stack"
+  }
+ },
+ "factory.card-pointer": {
+  "Nav": {
+   "push": {
+    "params": {
+     "card": "fc_00000000000000d1"
+    },
+    "route": "factory.changes"
+   }
+  },
+  "Value": null
+ },
+ "factory.card-touch": {
+  "Nav": {
+   "push": {
+    "params": {
+     "card": "fc_00000000000000d1"
+    },
+    "route": "factory.changes"
+   }
+  },
+  "Value": null
+ },
+ "factory.gate": {
+  "meta": {
+   "title": "#1 card"
+  },
+  "tree": {
+   "children": [
+    {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#0/icon#0",
+             "props": {
+              "name": "arrow.right"
+             },
+             "type": "icon"
+            },
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#0/text#0",
+             "props": {
+              "style": "muted",
+              "text": "Next: Developer"
+             },
+             "type": "text"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#0",
+           "props": {
+            "direction": "horizontal",
+            "gap": 8
+           },
+           "type": "stack"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/0",
+             "props": {
+              "action": "stepDoc",
+              "detail": "to approve · one.md",
+              "fill": true,
+              "icon": "doc.richtext",
+              "label": "one"
+             },
+             "type": "button"
+            },
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/1",
+             "props": {
+              "action": "stepDoc",
+              "detail": "to approve · two.md",
+              "fill": true,
+              "icon": "doc.richtext",
+              "label": "two"
+             },
+             "type": "button"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#1",
+           "props": {
+            "direction": "vertical",
+            "gap": 0
+           },
+           "type": "stack"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/review",
+             "props": {
+              "action": "changes",
+              "detail": "2 files · +0 −0",
+              "fill": true,
+              "icon": "arrow.triangle.branch",
+              "label": "Review changes"
+             },
+             "type": "button"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#2",
+           "props": {
+            "direction": "vertical",
+            "gap": 0
+           },
+           "type": "stack"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/pages",
+             "props": {
+              "action": "open",
+              "items": [
+               {
+                "caption": "0 posts",
+                "icon": "text.bubble",
+                "id": "timeline:fc_00000000000000d1",
+                "label": "Thread"
+               }
+              ],
+              "pickLocal": true
+             },
+             "type": "list"
+            },
+            {
+             "children": [
+              {
+               "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/askOpen",
+               "props": {
+                "action": "askOpen",
+                "label": "Ask in thread",
+                "shortcut": "q",
+                "variant": "secondary"
+               },
+               "type": "button"
+              }
+             ],
+             "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#3/stack#0",
+             "props": {
+              "direction": "horizontal"
+             },
+             "type": "stack"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0/stack#3",
+           "props": {
+            "direction": "vertical",
+            "gap": 6
+           },
+           "type": "stack"
+          }
+         ],
+         "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#0",
+         "props": {
+          "direction": "vertical"
+         },
+         "type": "stack"
+        },
+        {
+         "children": [
+          {
+           "id": "touch/seen/9bd5a09d6691739d212216847af39452f26626906c05247023cd4c9c41078fb3/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/approve/fr_06ce46f612e822f5",
+           "props": {
+            "action": "approve",
+            "label": "Approve",
+            "sending": "Approving…",
+            "shortcut": "a",
+            "variant": "primary"
+           },
+           "type": "button"
+          },
+          {
+           "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/discussOpen/fr_06ce46f612e822f5",
+           "props": {
+            "action": "discussOpen",
+            "label": "Discuss",
+            "shortcut": "c",
+            "variant": "secondary"
+           },
+           "type": "button"
+          },
+          {
+           "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/backOpen",
+           "props": {
+            "action": "backOpen",
+            "label": "Send back",
+            "shortcut": "b",
+            "variant": "secondary"
+           },
+           "type": "button"
+          }
+         ],
+         "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#1",
+         "props": {
+          "direction": "horizontal"
+         },
+         "type": "stack"
+        },
+        {
+         "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first/stack#2",
+         "props": {
+          "direction": "horizontal"
+         },
+         "type": "stack"
+        }
+       ],
+       "fallback": {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [
+             {
+              "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/card",
+              "props": {
+               "action": "gateCard",
+               "icon": "rectangle.portrait",
+               "label": "Open card",
+               "menu": {
+                "group": "open",
+                "label": "Open card"
+               },
+               "overflow": true
+              },
+              "type": "button"
+             }
+            ],
+            "props": {
+             "large": true,
+             "meta": "Dev",
+             "number": "#1",
+             "state": {
+              "place": "Needs you",
+              "tone": "warning"
+             },
+             "title": "#1 card"
+            },
+            "type": "header"
+           },
+           {
+            "children": [
+             {
+              "children": [
+               {
+                "children": [
+                 {
+                  "children": [
+                   {
+                    "props": {
+                     "name": "clock",
+                     "tone": "warning"
+                    },
+                    "type": "icon"
+                   },
+                   {
+                    "props": {
+                     "lines": 3,
+                     "style": "strong",
+                     "text": "If you do not answer by 16:58, Fable decides.",
+                     "tone": "warning"
+                    },
+                    "type": "text"
+                   }
+                  ],
+                  "props": {
+                   "direction": "horizontal",
+                   "gap": 8
+                  },
+                  "type": "stack"
+                 },
+                 {
+                  "props": {
+                   "lines": 3,
+                   "style": "title",
+                   "text": "Move to Developer?"
+                  },
+                  "type": "text"
+                 },
+                 {
+                  "props": {
+                   "lines": 3,
+                   "text": "#1 card"
+                  },
+                  "type": "text"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "props": {
+                   "style": "strong",
+                   "text": "Documents"
+                  },
+                  "type": "text"
+                 },
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/docs/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/list",
+                  "props": {
+                   "action": "stepDoc",
+                   "items": [
+                    {
+                     "caption": "one.md",
+                     "detail": "to approve",
+                     "icon": "doc.richtext",
+                     "id": "0",
+                     "label": "one"
+                    },
+                    {
+                     "caption": "two.md",
+                     "detail": "to approve",
+                     "icon": "doc.richtext",
+                     "id": "1",
+                     "label": "two"
+                    }
+                   ]
+                  },
+                  "type": "list"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/review",
+                  "props": {
+                   "action": "changes",
+                   "detail": "2 files · +0 −0",
+                   "fill": true,
+                   "hint": "r",
+                   "icon": "doc.text.magnifyingglass",
+                   "label": "Review changes"
+                  },
+                  "type": "button"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/pages",
+                  "props": {
+                   "action": "open",
+                   "items": [
+                    {
+                     "caption": "0 posts",
+                     "icon": "text.bubble",
+                     "id": "timeline:fc_00000000000000d1",
+                     "label": "Thread"
+                    }
+                   ],
+                   "pickLocal": true
+                  },
+                  "type": "list"
+                 },
+                 {
+                  "children": [
+                   {
+                    "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/askOpen",
+                    "props": {
+                     "action": "askOpen",
+                     "hint": "q",
+                     "label": "Ask in thread",
+                     "variant": "ghost"
+                    },
+                    "type": "button"
+                   }
+                  ],
+                  "props": {
+                   "direction": "horizontal"
+                  },
+                  "type": "stack"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               }
+              ],
+              "props": {
+               "direction": "vertical",
+               "gap": 20,
+               "inset": "page"
+              },
+              "type": "stack"
+             }
+            ],
+            "type": "scroll"
+           },
+           {
+            "children": [
+             {
+              "type": "divider"
+             },
+             {
+              "children": [
+               {
+                "children": [
+                 {
+                  "props": {
+                   "name": "arrow.right"
+                  },
+                  "type": "icon"
+                 },
+                 {
+                  "props": {
+                   "style": "muted",
+                   "text": "Next: Developer"
+                  },
+                  "type": "text"
+                 }
+                ],
+                "props": {
+                 "direction": "horizontal",
+                 "gap": 8
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "id": "touch/seen/9bd5a09d6691739d212216847af39452f26626906c05247023cd4c9c41078fb3/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/approve/fr_06ce46f612e822f5",
+                  "props": {
+                   "action": "approve",
+                   "hint": "a",
+                   "icon": "checkmark",
+                   "label": "Approve",
+                   "variant": "primary"
+                  },
+                  "type": "button"
+                 },
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/discussOpen/fr_06ce46f612e822f5",
+                  "props": {
+                   "action": "discussOpen",
+                   "hint": "c",
+                   "label": "Discuss",
+                   "variant": "secondary"
+                  },
+                  "type": "button"
+                 },
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/backOpen",
+                  "props": {
+                   "action": "backOpen",
+                   "hint": "b",
+                   "label": "Send back",
+                   "variant": "secondary"
+                  },
+                  "type": "button"
+                 }
+                ],
+                "props": {
+                 "direction": "horizontal",
+                 "gap": 8
+                },
+                "type": "stack"
+               }
+              ],
+              "props": {
+               "direction": "vertical",
+               "gap": 8,
+               "inset": "page"
+              },
+              "type": "stack"
+             }
+            ],
+            "props": {
+             "direction": "vertical"
+            },
+            "type": "stack"
+           }
+          ],
+          "props": {
+           "direction": "vertical"
+          },
+          "type": "stack"
+         }
+        ],
+        "id": "touch/seen/9bd5a09d6691739d212216847af39452f26626906c05247023cd4c9c41078fb3/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first",
+        "props": {
+         "action": "key",
+         "entries": [
+          {
+           "keys": [
+            "a"
+           ],
+           "label": "approve"
+          },
+          {
+           "keys": [
+            "c"
+           ],
+           "label": "discuss"
+          },
+          {
+           "keys": [
+            "q"
+           ],
+           "label": "ask in thread"
+          },
+          {
+           "keys": [
+            "b"
+           ],
+           "label": "send back"
+          },
+          {
+           "keys": [
+            "v"
+           ],
+           "label": "open the first document"
+          },
+          {
+           "keys": [
+            "r"
+           ],
+           "label": "review changes"
+          },
+          {
+           "keys": [
+            "cmd+n"
+           ],
+           "label": "new card"
+          }
+         ],
+         "hints": "A approve · C discuss · Q ask in thread · B send back · V open the first document · R review changes · ⌘N new card",
+         "keys": [
+          "a",
+          "c",
+          "q",
+          "b",
+          "v",
+          "r",
+          "cmd+n"
+         ],
+         "pane": true,
+         "quiet": true
+        },
+        "type": "keys"
+       },
+       "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first",
+       "props": {
+        "count": "Dev",
+        "crumb": "#1 card",
+        "heading": "Move to Developer?",
+        "icon": "clock",
+        "key": "fr_06ce46f612e822f5",
+        "open": {
+         "action": "gateCard",
+         "id": "touch/gate:fb_89af619588c7bd36:architect?card=fc_00000000000000d1/keys/doc/9f0c4c99257f81364a93b46a6dfb1cab4ce77e4637cdcd23292fbc81dab2791b/first",
+         "key": "cmd+opt+o",
+         "label": "Open card"
+        },
+        "page": true,
+        "place": "If you do not answer by 16:58, Fable decides.",
+        "title": "#1",
+        "tone": "warning"
+       },
+       "type": "decision"
+      }
+     ],
+     "id": "$/stack#0",
+     "props": {
+      "direction": "vertical"
+     },
+     "type": "stack",
+     "when": {
+      "input": "touch"
+     }
+    }
+   ],
+   "id": "$",
+   "props": {
+    "direction": "vertical"
+   },
+   "type": "stack"
+  }
+ },
+ "factory.gate-pointer": {
+  "Nav": {
+   "push": {
+    "params": {
+     "card": "fc_00000000000000d1"
+    },
+    "route": "factory.changes"
+   }
+  },
+  "Value": null
+ },
+ "factory.gate-touch": {
+  "Nav": {
+   "push": {
+    "params": {
+     "card": "fc_00000000000000d1"
+    },
+    "route": "factory.changes"
+   }
+  },
+  "Value": null
+ },
+ "finalGate": {
+  "meta": {
+   "title": "#1 card"
+  },
+  "tree": {
+   "children": [
+    {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#0/icon#0",
+             "props": {
+              "name": "arrow.triangle.merge"
+             },
+             "type": "icon"
+            },
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#0/text#0",
+             "props": {
+              "style": "muted",
+              "text": "This is the last confirmation before merging into main."
+             },
+             "type": "text"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#0",
+           "props": {
+            "direction": "horizontal",
+            "gap": 8
+           },
+           "type": "stack"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/review",
+             "props": {
+              "action": "changes",
+              "detail": "2 files · +0 −0",
+              "fill": true,
+              "icon": "arrow.triangle.branch",
+              "label": "Review changes"
+             },
+             "type": "button"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#1",
+           "props": {
+            "direction": "vertical",
+            "gap": 0
+           },
+           "type": "stack"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/0",
+             "props": {
+              "action": "stepDoc",
+              "detail": "two.md",
+              "fill": true,
+              "icon": "doc.richtext",
+              "label": "two"
+             },
+             "type": "button"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#2",
+           "props": {
+            "direction": "vertical",
+            "gap": 0
+           },
+           "type": "stack"
+          },
+          {
+           "children": [
+            {
+             "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/pages",
+             "props": {
+              "action": "open",
+              "items": [
+               {
+                "caption": "0 posts",
+                "icon": "text.bubble",
+                "id": "timeline:fc_00000000000000d1",
+                "label": "Thread"
+               }
+              ],
+              "pickLocal": true
+             },
+             "type": "list"
+            },
+            {
+             "children": [
+              {
+               "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/askOpen",
+               "props": {
+                "action": "askOpen",
+                "label": "Ask in thread",
+                "shortcut": "q",
+                "variant": "secondary"
+               },
+               "type": "button"
+              }
+             ],
+             "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#3/stack#0",
+             "props": {
+              "direction": "horizontal"
+             },
+             "type": "stack"
+            }
+           ],
+           "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0/stack#3",
+           "props": {
+            "direction": "vertical",
+            "gap": 6
+           },
+           "type": "stack"
+          }
+         ],
+         "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#0",
+         "props": {
+          "direction": "vertical"
+         },
+         "type": "stack"
+        },
+        {
+         "children": [
+          {
+           "id": "touch/seen/e1d54651e6961f4b5600b2297f176d6790175a15a8d15cdadc299efe21e1ee20/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/approve/fr_b6595840c799ff88",
+           "props": {
+            "action": "approve",
+            "label": "Start merge",
+            "sending": "Approving…",
+            "shortcut": "a",
+            "variant": "primary"
+           },
+           "type": "button"
+          },
+          {
+           "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/discussOpen/fr_b6595840c799ff88",
+           "props": {
+            "action": "discussOpen",
+            "label": "Discuss",
+            "shortcut": "c",
+            "variant": "secondary"
+           },
+           "type": "button"
+          },
+          {
+           "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/backOpen",
+           "props": {
+            "action": "backOpen",
+            "label": "Send back",
+            "shortcut": "b",
+            "variant": "secondary"
+           },
+           "type": "button"
+          }
+         ],
+         "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#1",
+         "props": {
+          "direction": "horizontal"
+         },
+         "type": "stack"
+        },
+        {
+         "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first/stack#2",
+         "props": {
+          "direction": "horizontal"
+         },
+         "type": "stack"
+        }
+       ],
+       "fallback": {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [
+             {
+              "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/card",
+              "props": {
+               "action": "gateCard",
+               "icon": "rectangle.portrait",
+               "label": "Open card",
+               "menu": {
+                "group": "open",
+                "label": "Open card"
+               },
+               "overflow": true
+              },
+              "type": "button"
+             }
+            ],
+            "props": {
+             "large": true,
+             "meta": "Dev",
+             "number": "#1",
+             "state": {
+              "place": "Needs you",
+              "tone": "warning"
+             },
+             "title": "#1 card"
+            },
+            "type": "header"
+           },
+           {
+            "children": [
+             {
+              "children": [
+               {
+                "children": [
+                 {
+                  "props": {
+                   "lines": 3,
+                   "style": "strong",
+                   "text": "Only you decide",
+                   "tone": "warning"
+                  },
+                  "type": "text"
+                 },
+                 {
+                  "props": {
+                   "lines": 3,
+                   "style": "title",
+                   "text": "Merge into main?"
+                  },
+                  "type": "text"
+                 },
+                 {
+                  "props": {
+                   "lines": 3,
+                   "text": "#1 card"
+                  },
+                  "type": "text"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/review",
+                  "props": {
+                   "action": "changes",
+                   "detail": "2 files · +0 −0",
+                   "fill": true,
+                   "hint": "r",
+                   "icon": "doc.text.magnifyingglass",
+                   "label": "Review changes"
+                  },
+                  "type": "button"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "props": {
+                   "style": "strong",
+                   "text": "Documents"
+                  },
+                  "type": "text"
+                 },
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/docs/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/list",
+                  "props": {
+                   "action": "stepDoc",
+                   "items": [
+                    {
+                     "caption": "two.md",
+                     "icon": "doc.richtext",
+                     "id": "0",
+                     "label": "two"
+                    }
+                   ]
+                  },
+                  "type": "list"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/pages",
+                  "props": {
+                   "action": "open",
+                   "items": [
+                    {
+                     "caption": "0 posts",
+                     "icon": "text.bubble",
+                     "id": "timeline:fc_00000000000000d1",
+                     "label": "Thread"
+                    }
+                   ],
+                   "pickLocal": true
+                  },
+                  "type": "list"
+                 },
+                 {
+                  "children": [
+                   {
+                    "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/askOpen",
+                    "props": {
+                     "action": "askOpen",
+                     "hint": "q",
+                     "label": "Ask in thread",
+                     "variant": "ghost"
+                    },
+                    "type": "button"
+                   }
+                  ],
+                  "props": {
+                   "direction": "horizontal"
+                  },
+                  "type": "stack"
+                 }
+                ],
+                "props": {
+                 "direction": "vertical",
+                 "gap": 6
+                },
+                "type": "stack"
+               }
+              ],
+              "props": {
+               "direction": "vertical",
+               "gap": 20,
+               "inset": "page"
+              },
+              "type": "stack"
+             }
+            ],
+            "type": "scroll"
+           },
+           {
+            "children": [
+             {
+              "type": "divider"
+             },
+             {
+              "children": [
+               {
+                "children": [
+                 {
+                  "props": {
+                   "name": "arrow.triangle.merge"
+                  },
+                  "type": "icon"
+                 },
+                 {
+                  "props": {
+                   "style": "muted",
+                   "text": "This is the last confirmation before merging into main."
+                  },
+                  "type": "text"
+                 }
+                ],
+                "props": {
+                 "direction": "horizontal",
+                 "gap": 8
+                },
+                "type": "stack"
+               },
+               {
+                "children": [
+                 {
+                  "id": "touch/seen/e1d54651e6961f4b5600b2297f176d6790175a15a8d15cdadc299efe21e1ee20/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/approve/fr_b6595840c799ff88",
+                  "props": {
+                   "action": "approve",
+                   "hint": "a",
+                   "icon": "checkmark",
+                   "label": "Start merge",
+                   "variant": "primary"
+                  },
+                  "type": "button"
+                 },
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/discussOpen/fr_b6595840c799ff88",
+                  "props": {
+                   "action": "discussOpen",
+                   "hint": "c",
+                   "label": "Discuss",
+                   "variant": "secondary"
+                  },
+                  "type": "button"
+                 },
+                 {
+                  "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/backOpen",
+                  "props": {
+                   "action": "backOpen",
+                   "hint": "b",
+                   "label": "Send back",
+                   "variant": "secondary"
+                  },
+                  "type": "button"
+                 }
+                ],
+                "props": {
+                 "direction": "horizontal",
+                 "gap": 8
+                },
+                "type": "stack"
+               }
+              ],
+              "props": {
+               "direction": "vertical",
+               "gap": 8,
+               "inset": "page"
+              },
+              "type": "stack"
+             }
+            ],
+            "props": {
+             "direction": "vertical"
+            },
+            "type": "stack"
+           }
+          ],
+          "props": {
+           "direction": "vertical"
+          },
+          "type": "stack"
+         }
+        ],
+        "id": "touch/seen/e1d54651e6961f4b5600b2297f176d6790175a15a8d15cdadc299efe21e1ee20/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first",
+        "props": {
+         "action": "key",
+         "entries": [
+          {
+           "keys": [
+            "a"
+           ],
+           "label": "start merge"
+          },
+          {
+           "keys": [
+            "c"
+           ],
+           "label": "discuss"
+          },
+          {
+           "keys": [
+            "q"
+           ],
+           "label": "ask in thread"
+          },
+          {
+           "keys": [
+            "b"
+           ],
+           "label": "send back"
+          },
+          {
+           "keys": [
+            "v"
+           ],
+           "label": "open the first document"
+          },
+          {
+           "keys": [
+            "r"
+           ],
+           "label": "review changes"
+          },
+          {
+           "keys": [
+            "cmd+n"
+           ],
+           "label": "new card"
+          }
+         ],
+         "hints": "A start merge · C discuss · Q ask in thread · B send back · V open the first document · R review changes · ⌘N new card",
+         "keys": [
+          "a",
+          "c",
+          "q",
+          "b",
+          "v",
+          "r",
+          "cmd+n"
+         ],
+         "pane": true,
+         "quiet": true
+        },
+        "type": "keys"
+       },
+       "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first",
+       "props": {
+        "count": "Dev",
+        "crumb": "#1 card",
+        "heading": "Merge into main?",
+        "key": "fr_b6595840c799ff88",
+        "open": {
+         "action": "gateCard",
+         "id": "touch/gate:fb_89af619588c7bd36:merge?card=fc_00000000000000d1/keys/doc/a376abd825d61e3f15caf3a348139161e4ee89ca7f32134326bcf7cf11aeadff/first",
+         "key": "cmd+opt+o",
+         "label": "Open card"
+        },
+        "page": true,
+        "place": "Only you decide",
+        "title": "#1",
+        "tone": "warning"
+       },
+       "type": "decision"
+      }
+     ],
+     "id": "$/stack#0",
+     "props": {
+      "direction": "vertical"
+     },
+     "type": "stack",
+     "when": {
+      "input": "touch"
+     }
+    }
+   ],
+   "id": "$",
+   "props": {
+    "direction": "vertical"
+   },
+   "type": "stack"
+  }
+ },
+ "finalGate-pointer": {
+  "Nav": {
+   "push": {
+    "params": {
+     "card": "fc_00000000000000d1"
+    },
+    "route": "factory.changes"
+   }
+  },
+  "Value": null
+ },
+ "finalGate-touch": {
+  "Nav": {
+   "push": {
+    "params": {
+     "card": "fc_00000000000000d1"
+    },
+    "route": "factory.changes"
+   }
+  },
+  "Value": null
+ },
+ "keys-doc": {
+  "Nav": {
+   "push": {
+    "params": {
+     "path": "/Users/me/src/shop/one.md"
+    },
+    "route": "docs.doc"
+   }
+  },
+  "Value": null
+ },
+ "list-doc": {
+  "Nav": {
+   "push": {
+    "params": {
+     "path": "/Users/me/src/shop/two.md"
+    },
+    "route": "docs.doc"
+   }
+  },
+  "Value": null
+ },
+ "pending": {
+  "meta": {
+   "title": "Review changes"
+  },
+  "tree": {
+   "children": [
+    {
+     "id": "$/text#0",
+     "props": {
+      "style": "muted",
+      "text": "reading the diff…"
+     },
+     "type": "text"
+    }
+   ],
+   "id": "$",
+   "type": "scroll"
+  }
+ },
+ "truncated": {
+  "meta": {
+   "title": "Review changes"
+  },
+  "tree": {
+   "children": [
+    {
+     "children": [
+      {
+       "id": "$/stack#0/text#0",
+       "props": {
+        "style": "strong",
+        "text": "2 files · +0 −0"
+       },
+       "type": "text"
+      },
+      {
+       "id": "$/stack#0/text#1",
+       "props": {
+        "text": "Only the beginning of the diff is shown"
+       },
+       "type": "text"
+      },
+      {
+       "id": "patch",
+       "props": {
+        "lines": [
+         {
+          "sign": "",
+          "text": "diff --git a/a b/a"
+         },
+         {
+          "sign": "",
+          "text": "--- a/a"
+         },
+         {
+          "sign": "",
+          "text": "+++ b/a"
+         },
+         {
+          "sign": "",
+          "text": "@@ -1 +1 @@"
+         },
+         {
+          "sign": "-",
+          "text": "old"
+         },
+         {
+          "sign": "+",
+          "text": "new"
+         },
+         {
+          "sign": "",
+          "text": "diff --git a/b b/b"
+         },
+         {
+          "sign": "",
+          "text": "Binary files a/b and b/b differ"
+         }
+        ]
+       },
+       "type": "diffLines"
+      }
+     ],
+     "id": "$/stack#0",
+     "props": {
+      "direction": "vertical"
+     },
+     "type": "stack"
+    }
+   ],
+   "id": "$",
+   "type": "scroll"
+  }
+ }
+}

@@ -1,5 +1,7 @@
 package factoryapi
 
+import "strings"
+
 type SendReviewArgs struct {
 	Card     string          `json:"card"`
 	Mode     string          `json:"mode"`
@@ -44,3 +46,8 @@ type Place struct {
 	Before string `json:"before"`
 	After  string `json:"after"`
 }
+
+// DayPrefix starts the id of a daily retro, which the Factory lists beside its cards.
+const DayPrefix = "fd"
+
+func IsDay(id string) bool { return strings.HasPrefix(id, DayPrefix+"_") }

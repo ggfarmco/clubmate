@@ -12,8 +12,17 @@ import (
 
 func connectAs(t *testing.T, srv *rpc.Server, caller rpc.Caller) *jsonrpc2.Conn {
 	t.Helper()
+	return connectAsInstance(t, srv, caller, nil)
+}
+
+func connectAsInstance(t *testing.T, srv *rpc.Server, caller rpc.Caller, i rpc.RemoteInstance) *jsonrpc2.Conn {
+	t.Helper()
+	ctx := t.Context()
+	if i != nil {
+		ctx = rpc.WithRemoteInstance(ctx, i)
+	}
 	coreSide, peerSide := net.Pipe()
-	conn := srv.ServeConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), caller)
+	conn := srv.ServeConn(ctx, jsonrpc2.NewPlainObjectStream(coreSide), caller)
 	client := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(peerSide), jsonrpc2.HandlerWithError(ignoreRequest))
 	t.Cleanup(func() { client.Close(); conn.Close() })
 	return client

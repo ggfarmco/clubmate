@@ -18,9 +18,11 @@ import (
 	"time"
 	"unicode"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/tunnel"
 )
 
 const (
@@ -34,7 +36,7 @@ const (
 	pushTimeout  = time.Minute
 	changedTopic = "remote.changed"
 	computerKey  = "computer"
-	enabledKey   = "enabled"
+	enabledKey   = "enabled.v3"
 	portKey      = "port"
 	titleBarKey  = "titleBarColour"
 )
@@ -66,17 +68,33 @@ var (
 		"remote.set-title-bar-colour": true,
 		"remote.push-rule":            true,
 	}
+
+	// ownerHere are the commands that open or repair access. Only the owner at this computer runs them.
+	ownerHere = map[string]bool{
+		cmdid.RemoteVerify:       true,
+		cmdid.RemoteRecover:      true,
+		cmdid.RemoteReset:        true,
+		cmdid.RemoteInvite:       true,
+		cmdid.RemoteReplace:      true,
+		cmdid.RemoteCancelInvite: true,
+	}
 )
 
+// app is the network side of the plugin for one accepted computer. Its parts do not change after openApp.
 type app struct {
-	ready chan struct{}
-	ctx   context.Context
-	host  *pluginsdk.Host
-	srv   *server
-	ln    *listeners
-	ident *identity
-	rep   *reports
-	tun   *tunnelClient
+	ctx  context.Context
+	stop context.CancelFunc
+	bus  *busFeed
+	host *pluginsdk.Host
+	srv  *server
+	ln   *listeners
+	// edge takes what a proxy on this computer brings from public, an https address.
+	edge      *listeners
+	public    string
+	publicErr string
+	ident     *identity
+	rep       *reports
+	tun       *tunnelClient
 
 	enableMu sync.Mutex
 	seedMu   sync.Mutex
@@ -94,8 +112,6 @@ type app struct {
 	tsReason string
 	tsCLI    bool
 	upAddrs  func() ([]netip.Addr, error)
-	sub      string
-	lastSeq  int64
 }
 
 type status struct {
@@ -117,6 +133,8 @@ type status struct {
 	PairReady      bool          `json:"pairReady"`
 	PairHint       string        `json:"pairHint"`
 	Companion      companionView `json:"companion"`
+	HTTPS          string        `json:"https"`
+	Access         accessView    `json:"access"`
 }
 
 const (
@@ -187,43 +205,47 @@ type pushRelayArgs struct {
 }
 
 func main() {
-	a := &app{ready: make(chan struct{}), seedEvery: seedEvery, seedFor: seedFor}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
+	g := newAccess()
+	pluginsdk.Main(pluginsdk.Plugin{Init: g.init, Command: g.command, BusEvent: g.busEvent, BusClosed: g.busClosed, Shutdown: g.shutdown})
 }
 
-func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
-	a.ctx = ctx
-	a.host = h
-	a.store = h
+func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_ *app, err error) {
+	h := g.host
+	ctx, stop := context.WithCancel(g.ctx)
+	defer func() {
+		if err != nil {
+			stop()
+		}
+	}()
+	a := &app{ctx: ctx, stop: stop, bus: g.bus, host: h, store: h, seedEvery: seedEvery, seedFor: seedFor}
 	system := computerName(ctx)
 	comp, err := loadComputer(ctx, h, h.Computer, system, computerModel(ctx))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	devices := newDeviceStore(h, time.Now)
 	if err := devices.load(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	var enabled bool
 	if _, err := h.StorageGet(ctx, enabledKey, &enabled); err != nil {
-		return err
+		return nil, err
 	}
 	port := defaultPort
 	if _, err := h.StorageGet(ctx, portKey, &port); err != nil {
-		return err
+		return nil, err
 	}
 	titleBar := true
 	if _, err := h.StorageGet(ctx, titleBarKey, &titleBar); err != nil {
-		return err
+		return nil, err
 	}
 	a.enabled, a.port, a.titleBar = enabled, port, titleBar
 	companion := newCompanionStore(h)
 	if err := companion.load(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	if len(devices.list()) > 0 {
 		if _, err := companion.paired(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	a.ident = &identity{kv: h, rename: h.Computer, publish: a.publish, system: system, comp: comp}
@@ -237,10 +259,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	a.rep = newReports(relay, h, &http.Client{Timeout: reportTimeout}, pluginsdk.StateDir(), time.Now)
 	a.srv = &server{
-		backend:   hostBackend{host: h},
+		access:    func() bool { return ctx.Err() == nil },
+		backend:   b,
+		attempts:  g.attempts,
 		devices:   devices,
 		companion: companion,
-		pairing:   newPairing(time.Now),
+		pairing:   g.pairing,
 		hub:       newHub(a.changed),
 		identity:  a.ident,
 		relay:     relay,
@@ -257,42 +281,64 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if os.Getenv(testModeEnv) != "1" {
 		a.srv.startedAt = time.Now()
 	}
-	if err := a.srv.forgetRevoked(ctx); err != nil {
-		logf("forget revoked devices: %v", err)
+	a.ln = newListeners(a.srv.directHandler(proxyConfig{}, a.srv.handler()), os.Getenv(listenEnv), a.scanAddrs)
+	entry, public, err := publicEntry(os.Getenv)
+	if err != nil {
+		logf("the https address is off: %v", err)
+		a.publicErr = err.Error()
 	}
-	a.ln = newListeners(a.srv.handler(), os.Getenv(listenEnv), a.scanAddrs)
-	a.tun = newTunnelClient(ctx, relay, h, newKeyStore(comp.ID), a.srv.handler(), a.changed)
+	if public != "" {
+		a.public = public
+		a.edge = newListeners(a.srv.directHandler(entry, a.srv.handler()), entry.Listen.String(), nil)
+	}
+	a.tun = newTunnelClient(ctx, relay, h, newKeyStore(comp.ID), a.srv.relayHandler(), a.changed)
+	a.tun.machine = m
 	a.tun.allowed = enabled
 	a.tun.tickets = a.srv.ticketSet
 	a.tun.sess.classify = a.srv.ticketKind
 	a.srv.tun = a.tun
-	if err := a.tun.load(ctx); err != nil {
-		logf("load tunnel: %v", err)
-	}
-	a.subscribe(ctx, h, math.MaxInt64)
-	relay.setAccess(enabled)
-	if enabled {
-		a.activate(ctx)
-		relay.ensure()
-	}
-	a.addSettings(h)
-	close(a.ready)
-	go a.rescanLoop(ctx)
-	go a.srv.requests.pruneLoop(ctx)
-	go a.seedPushTriggers(ctx)
-	go a.escalateLoop(ctx)
-	return nil
+	return a, nil
 }
 
-func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
-	if userOnly[cmd.ID] && (cmd.Agent || cmd.Caller != "") {
-		return nil, fmt.Errorf("%w: %s", errUnknownCommand, cmd.ID)
+// start opens the doors after everything behind them is in place.
+func (a *app) start() {
+	if err := a.tun.load(a.ctx); err != nil {
+		logf("load tunnel: %v", err)
 	}
-	select {
-	case <-a.ready:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	a.bus.ensure(a.ctx, a.host)
+	a.srv.relay.setAccess(a.enabled)
+	if a.enabled {
+		a.activate(a.ctx)
+		a.srv.relay.ensure()
 	}
+	go a.rescanLoop(a.ctx)
+	go a.srv.requests.pruneLoop(a.ctx)
+	go a.seedPushTriggers(a.ctx)
+	go a.escalateLoop(a.ctx)
+}
+
+// close ends every path from outside. The switch of the owner stays as it was. The open lines
+// end first, since a change of the switch can hold the lock for some seconds.
+func (a *app) close() {
+	a.stop()
+	a.srv.hub.closeAll()
+	a.enableMu.Lock()
+	defer a.enableMu.Unlock()
+	a.shut()
+	a.tun.stop()
+	a.srv.relay.setAccess(false)
+}
+
+func (a *app) shut() {
+	a.srv.pairing.cancel()
+	a.ln.stop()
+	if a.edge != nil {
+		a.edge.stop()
+	}
+	a.srv.hub.closeAll()
+}
+
+func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	if run, ok := deviceCommands[cmd.ID]; ok {
 		d, err := a.srv.callingDevice(cmd)
 		if err != nil {
@@ -358,7 +404,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return a.status(), nil
 	case "remote.pair":
-		return a.pair(ctx)
+		return a.pair(ctx, false)
 	case "remote.offer":
 		moved, err := a.srv.companion.offer(ctx)
 		if err != nil {
@@ -378,8 +424,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return a.status(), nil
 	case "remote.cancel-pair":
-		a.srv.pairing.cancel()
-		_ = a.srv.syncTickets(ctx)
+		a.cancelPair(ctx)
 		return nil, nil
 	case "remote.devices":
 		return a.devices(), nil
@@ -419,7 +464,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return a.status(), nil
 	case "remote.tunnel-rotate":
-		if err := a.tun.rotate(ctx); err != nil {
+		if err := a.rotate(ctx); err != nil {
 			return nil, err
 		}
 		return a.status(), nil
@@ -460,9 +505,8 @@ func readsMetrics(via string) bool {
 	return via == "" || via == "core" || via == "metrics"
 }
 
-func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+func (a *app) busEvent(ctx context.Context, ev pluginsdk.Event) {
 	a.mu.Lock()
-	a.lastSeq = max(a.lastSeq, ev.Seq)
 	enabled := a.enabled
 	a.mu.Unlock()
 	if ev.Topic == workspaceCreatedTopic || ev.Topic == workspaceDeletedTopic {
@@ -472,7 +516,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	if ev.Topic == contract.TopicClientState {
 		var st contract.ClientState
 		if json.Unmarshal(ev.Payload, &st) == nil {
-			a.srv.hub.tell(st.Device, st.Line, st.Front)
+			a.srv.hub.tell(st)
 		}
 		return
 	}
@@ -488,56 +532,51 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	}
 }
 
-func (a *app) busClosed(ctx context.Context, h *pluginsdk.Host, sub string, cause error) {
-	a.mu.Lock()
-	mine := sub == a.sub
-	after := a.lastSeq
-	if mine {
-		a.sub = ""
-	}
-	a.mu.Unlock()
-	if !mine {
-		return
-	}
-	logf("bus subscription closed: %v", cause)
-	a.subscribe(ctx, h, resumeAfter(after))
+func (a *app) cancelPair(ctx context.Context) {
+	a.srv.pairing.cancel()
+	_ = a.srv.syncTickets(ctx)
 }
 
-func (a *app) shutdown(context.Context, *pluginsdk.Host) {
-	if a.ln != nil {
-		a.ln.stop()
-	}
-	if a.tun != nil {
-		a.tun.stop()
-	}
+// rotate waits for a change of a device: both name the current machine key.
+func (a *app) rotate(ctx context.Context) error {
+	a.srv.pairMu.Lock()
+	defer a.srv.pairMu.Unlock()
+	return a.tun.rotate(ctx)
 }
 
-func (a *app) pair(ctx context.Context) (pairResult, error) {
+// pair makes a link that gives one device the rights of the owner. With replaces it also takes a device that is paired already.
+func (a *app) pair(ctx context.Context, replaces bool) (pairResult, error) {
 	a.enableMu.Lock()
 	defer a.enableMu.Unlock()
 	if err := a.setEnabledLocked(ctx, true); err != nil {
 		return pairResult{}, err
 	}
-	st := a.status()
+	key, err := a.tun.key(ctx)
+	if err != nil {
+		return pairResult{}, err
+	}
 	route, err := a.tun.pairInfo(ctx)
 	if err != nil {
-		logf("pair link without the relay path: %v", err)
+		return pairResult{}, err
 	}
-	if route == nil {
-		if err := pairHostsError(st); err != nil {
-			return pairResult{}, err
-		}
+	st := a.status()
+	hosts := st.Hosts
+	if st.HTTPS != "" {
+		hosts = append(hosts, st.HTTPS)
 	}
-	code, ticket, expires := a.srv.pairing.issueWithTicket()
+	if route == nil && len(hosts) == 0 {
+		return pairResult{}, fmt.Errorf("%w: %s", errNoPairHost, cmp.Or(st.Error, errNoTailnet))
+	}
+	code, ticket, expires := a.srv.pairing.issue(replaces)
 	var relay *linkRelay
 	if route != nil {
-		relay = &linkRelay{URL: route.URL, Key: route.Key, KID: route.KID, Ticket: ticket}
-		if err := a.srv.syncTickets(ctx); err != nil && len(st.Hosts) == 0 {
+		relay = &linkRelay{URL: route.URL, KID: route.KID, Ticket: ticket}
+		if err := a.srv.syncTickets(ctx); err != nil && len(hosts) == 0 {
 			a.srv.pairing.cancel()
 			return pairResult{}, fmt.Errorf("the relay did not take the pairing ticket: %w", err)
 		}
 	}
-	return pairResult{Link: pairLink(code, st.Hosts, st.Port, a.ident.get(), expires, relay), Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339), Relay: relay != nil}, nil
+	return pairResult{Link: pairLink(code, hosts, st.Port, a.ident.get(), expires, tunnel.EncodeKey(key.Public()), relay), Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339), Relay: relay != nil}, nil
 }
 
 func (a *app) setPushRelay(ctx context.Context, args pushRelayArgs) error {
@@ -569,6 +608,9 @@ func (a *app) setEnabled(ctx context.Context, enabled bool) error {
 }
 
 func (a *app) setEnabledLocked(ctx context.Context, enabled bool) error {
+	if !a.srv.admitted() {
+		return errAdmission
+	}
 	a.mu.Lock()
 	was := a.enabled
 	a.mu.Unlock()
@@ -584,9 +626,7 @@ func (a *app) setEnabledLocked(ctx context.Context, enabled bool) error {
 	if enabled {
 		a.activate(ctx)
 	} else {
-		a.ln.stop()
-		a.srv.hub.closeAll()
-		a.srv.pairing.cancel()
+		a.shut()
 	}
 	a.mu.Lock()
 	a.enabled = enabled
@@ -612,6 +652,9 @@ func (a *app) setPort(ctx context.Context, port int) error {
 	a.mu.Lock()
 	was, enabled := a.port, a.enabled
 	a.mu.Unlock()
+	if !a.srv.admitted() {
+		return errAdmission
+	}
 	if was == port {
 		return nil
 	}
@@ -644,28 +687,17 @@ func (a *app) setTitleBar(ctx context.Context, enabled bool) error {
 
 func (a *app) activate(ctx context.Context) {
 	a.mu.Lock()
-	subscribed := a.sub != ""
 	port := a.port
 	a.mu.Unlock()
-	if !subscribed {
-		a.subscribe(ctx, a.host, math.MaxInt64)
-	}
+	a.bus.ensure(ctx, a.host)
 	a.refreshTailscale(ctx)
 	a.ln.start(port)
 	if err := a.ln.state().err; err != "" {
 		logf("not listening on every address: %s", err)
 	}
-}
-
-func (a *app) subscribe(ctx context.Context, h *pluginsdk.Host, after int64) {
-	sid, err := h.Subscribe(ctx, subscribePattern, after)
-	if err != nil {
-		logf("subscribe to bus: %v", err)
-		return
+	if a.edge != nil {
+		a.edge.start(port)
 	}
-	a.mu.Lock()
-	a.sub = sid
-	a.mu.Unlock()
 }
 
 func (a *app) rescanLoop(ctx context.Context) {
@@ -678,12 +710,9 @@ func (a *app) rescanLoop(ctx context.Context) {
 		case <-tick.C:
 		}
 		a.mu.Lock()
-		enabled, subscribed := a.enabled, a.sub != ""
-		after := a.lastSeq
+		enabled := a.enabled
 		a.mu.Unlock()
-		if !subscribed {
-			a.subscribe(ctx, a.host, resumeAfter(after))
-		}
+		a.bus.ensure(ctx, a.host)
 		if !enabled {
 			continue
 		}
@@ -718,24 +747,7 @@ func (a *app) scanAddrs() ([]netip.Addr, error) {
 	if up == nil {
 		up = utunAddrs
 	}
-	if len(ips) == 0 && !cli {
-		return up()
-	}
-	if reason != "" {
-		return nil, noTailnetError{reason}
-	}
-	if len(ips) == 0 {
-		return nil, noTailnetError{errNoTailnet}
-	}
-	present, err := up()
-	if err != nil {
-		return nil, err
-	}
-	ips = slices.DeleteFunc(ips, func(ip netip.Addr) bool { return !slices.Contains(present, ip) })
-	if len(ips) == 0 {
-		return nil, noTailnetError{errTailscaleNotUp}
-	}
-	return ips, nil
+	return pickTailnet(tailscaleSelf{ips: ips, reason: reason, installed: cli}, up)
 }
 
 func (a *app) status() status {
@@ -773,11 +785,23 @@ func (a *app) status() status {
 			st.Hosts = append(st.Hosts, ls.hosts...)
 		}
 	}
-	st.PairReady = len(st.Hosts) > 0 || st.Tunnel.State == tunnelConnected
+	entryErr := a.publicErr
+	if st.Enabled && a.edge != nil {
+		if es := a.edge.state(); len(es.listening) > 0 {
+			st.HTTPS = a.public
+		} else {
+			entryErr = es.err
+		}
+	}
+	st.Access = accessView{State: accessReady}
+	st.PairReady = len(st.Hosts) > 0 || st.HTTPS != "" || st.Tunnel.State == tunnelConnected
 	if st.Enabled && !st.PairReady {
 		st.PairHint = pairHint(st)
 	}
 	st.Tailnet = tailnetState(st, offline)
+	if entryErr != "" {
+		st.Error = entryErr // The owner set this entry by hand, so it goes before a missing tailnet.
+	}
 	st.Companion = companionState(a.srv.companion.get(), len(paired), st)
 	return st
 }
@@ -880,13 +904,6 @@ func otherMacs(devices []device) []otherMac {
 	}
 	slices.SortFunc(out, func(a, b otherMac) int { return strings.Compare(a.Name, b.Name) })
 	return out
-}
-
-func pairHostsError(st status) error {
-	if st.PairReady || len(st.Hosts) > 0 {
-		return nil
-	}
-	return fmt.Errorf("%w: %s", errNoPairHost, cmp.Or(st.Error, errNoTailnet))
 }
 
 func resumeAfter(lastSeq int64) int64 {

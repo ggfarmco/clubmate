@@ -219,6 +219,9 @@ func (p *plugin) set(ctx context.Context, in setInput) (setReply, error) {
 	if err != nil {
 		return setReply{}, err
 	}
+	if err := p.checkMutation(ctx, old); err != nil {
+		return setReply{}, err
+	}
 	if exists && in.create {
 		return setReply{}, errExists
 	}
@@ -343,7 +346,7 @@ func (in setInput) merge(old Secret, exists bool) (Secret, error) {
 		return Secret{}, errSignerArgs
 	}
 	merge, ok := map[string]func(*Secret, bool) error{kindHTTP: in.mergeHTTP, kindEnv: in.mergeEnv, kindSSH: in.mergeSSH, kindFile: in.mergeFile, kindSigner: in.mergeSigner, kindReference: in.mergeReference}[s.Kind]
-	if !ok {
+	if !ok || !slices.Contains(kindOrder, s.Kind) {
 		return Secret{}, errKind(s.Kind)
 	}
 	if err := merge(&s, exists); err != nil {
@@ -584,6 +587,20 @@ func (p *plugin) checkScope(ctx context.Context, old, next []string) error {
 	return nil
 }
 
+// Check before writing pending generations. A later sweep must never remove
+// a value whose deletion the broker could not authorize with the service key.
+func (p *plugin) checkMutation(ctx context.Context, s Secret) error {
+	if missing, ok := p.values.(noStore); ok {
+		return missing.err
+	}
+	if checked, ok := p.values.(interface {
+		check(context.Context, Secret) error
+	}); ok && s.Gen > 0 {
+		return checked.check(ctx, s)
+	}
+	return nil
+}
+
 func (p *plugin) remove(ctx context.Context, name string) (deleteReply, error) {
 	if !namePattern.MatchString(name) {
 		return deleteReply{}, errName
@@ -595,6 +612,9 @@ func (p *plugin) remove(ctx context.Context, name string) (deleteReply, error) {
 	}
 	if !ok {
 		return deleteReply{}, fmt.Errorf("there is no secret %s", name)
+	}
+	if err := p.checkMutation(ctx, s); err != nil {
+		return deleteReply{}, err
 	}
 	if s.Gen > 0 {
 		if err := p.addPending(ctx, name, s.generation()); err != nil {

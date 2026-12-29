@@ -29,7 +29,7 @@ const (
 	notifyWorkspaceShow = "workspace.show"
 
 	handleWorkspaceShow = "workspace.show"
-	handleUIConfirm     = "ui.confirm"
+	handleUIConfirm     = contract.CapUIConfirm
 	handleUIReport      = "ui.report"
 )
 

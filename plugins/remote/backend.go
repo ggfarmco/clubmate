@@ -17,10 +17,10 @@ type backend interface {
 	Events(ctx context.Context, after int64) ([]pluginsdk.Event, error)
 	Head(ctx context.Context) (int64, error)
 	Version(ctx context.Context) (string, error)
-	Grant(ctx context.Context, device, line string) (string, error)
-	PinDevice(ctx context.Context, device string, key []byte) ([]byte, error)
-	ForgetDevice(ctx context.Context, device string) error
-	SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error)
+	Plugins(ctx context.Context) ([]contract.PluginState, error)
+	Grant(ctx context.Context, d device, key []byte, line string) (string, error)
+	PinDevice(ctx context.Context, p contract.DevicePinParams) (contract.DevicePinResult, error)
+	SubmitReport(ctx context.Context, d device, p contract.PhoneReport) (string, error)
 }
 
 type kvStore interface {
@@ -39,6 +39,19 @@ type commandInfo struct {
 
 type hostBackend struct {
 	host *pluginsdk.Host
+	// paired takes the pairings that the core returns with a verified computer.
+	paired func(machine string, list []contract.DeviceBinding)
+}
+
+// The core's private requests carry these fields next to the ones of the contract.
+type grantRequest struct {
+	contract.GrantParams
+	PublicKey []byte `json:"publicKey"`
+}
+
+type reportRequest struct {
+	contract.PhoneReport
+	Admission *contract.LineAdmission `json:"admission"`
 }
 
 type seqResult struct {
@@ -83,24 +96,40 @@ func (b hostBackend) Version(ctx context.Context) (string, error) {
 	return out.Version, err
 }
 
-func (b hostBackend) Grant(ctx context.Context, device, line string) (string, error) {
+// Plugins reads the state of every plugin. It changes nothing in the core.
+func (b hostBackend) Plugins(ctx context.Context) ([]contract.PluginState, error) {
+	var list []struct {
+		contract.PluginState
+		Manifest struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"manifest"`
+	}
+	if err := b.host.Call(ctx, "plugin.list", struct{}{}, &list); err != nil {
+		return nil, err
+	}
+	out := make([]contract.PluginState, 0, len(list))
+	for _, p := range list {
+		p.PluginState.Name, p.PluginState.Version = p.Manifest.Name, p.Manifest.Version
+		out = append(out, p.PluginState)
+	}
+	return out, nil
+}
+
+func (b hostBackend) Grant(ctx context.Context, d device, key []byte, line string) (string, error) {
 	var out contract.GrantResult
-	err := b.host.Call(ctx, contract.MethodGrant, contract.GrantParams{Device: device, Line: line}, &out)
+	err := b.host.Call(ctx, contract.MethodGrant, grantRequest{contract.GrantParams{Device: d.ID, Line: line, Admission: d.Admission}, key}, &out)
 	return out.Ticket, err
 }
 
-func (b hostBackend) PinDevice(ctx context.Context, device string, key []byte) ([]byte, error) {
-	var out contract.DeviceKey
-	err := b.host.Call(ctx, contract.MethodDevicePin, contract.DeviceKey{Device: device, PublicKey: key}, &out)
-	return out.PublicKey, err
+func (b hostBackend) PinDevice(ctx context.Context, p contract.DevicePinParams) (contract.DevicePinResult, error) {
+	var out contract.DevicePinResult
+	err := b.host.Call(ctx, contract.MethodDevicePin, p, &out)
+	return out, err
 }
 
-func (b hostBackend) ForgetDevice(ctx context.Context, device string) error {
-	return b.host.Call(ctx, contract.MethodDeviceDrop, contract.DeviceParams{Device: device}, nil)
-}
-
-func (b hostBackend) SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error) {
+func (b hostBackend) SubmitReport(ctx context.Context, d device, p contract.PhoneReport) (string, error) {
 	var out phoneReportResult
-	err := b.host.Call(ctx, reportSubmitMethod, p, &out)
+	err := b.host.Call(ctx, reportSubmitMethod, reportRequest{p, d.Admission}, &out)
 	return out.ID, err
 }

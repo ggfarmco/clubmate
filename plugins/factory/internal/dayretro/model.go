@@ -3,16 +3,16 @@ package dayretro
 import (
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"clubmate/plugins/factory/internal/council"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/memoryapi"
 )
 
 const (
-	IDPrefix = "fd"
+	IDPrefix = factoryapi.DayPrefix
 
 	StageAlone = "alone"
 	StageList  = "list"
@@ -124,9 +124,7 @@ type Finding struct {
 	Verdict *landgate.Verdict `json:"verdict,omitempty"`
 }
 
-func IsDay(id string) bool {
-	return strings.HasPrefix(id, IDPrefix+"_")
-}
+func IsDay(id string) bool { return factoryapi.IsDay(id) }
 
 func (d Day) Open() bool {
 	return d.Stage != StageDone

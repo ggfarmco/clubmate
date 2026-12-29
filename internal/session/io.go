@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/internal/paths"
 	"clubmate/internal/wire"
 )
 
@@ -156,6 +157,10 @@ func (m *Manager) dial(ctx context.Context, sid string) (net.Conn, error) {
 	conn, err := d.DialContext(ctx, "unix", m.dirs.SessionSocket(sid))
 	if err != nil {
 		return nil, fmt.Errorf("session %s: %w: %v", sid, ErrNotRunning, err)
+	}
+	if err := paths.VerifyPeer(conn.(*net.UnixConn)); err != nil {
+		conn.Close()
+		return nil, err
 	}
 	return conn, nil
 }

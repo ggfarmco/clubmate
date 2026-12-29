@@ -44,10 +44,32 @@ public actor CoreLine: CoreChannel {
     private var closed = false
     private var lines = LineSplitter()
     private var liveness: Liveness
+    private let born = ContinuousClock.now
     private var awakeAt = Date.now
     private var doubtful = false
 
-    init(_ carrier: any LineCarrier) {
+    public typealias ConfirmationHandler = @Sendable (JSONValue) async throws -> Bool
+    private let remote: Bool
+    private var handler: ConfirmationHandler?
+    private var signingIn = false
+    private var advertised = false
+    private enum Readiness { case waiting, admitted, retired }
+    private nonisolated let readiness = Mutex(Readiness.waiting)
+
+    nonisolated func admitConfirmation() {
+        readiness.withLock { if $0 == .waiting { $0 = .admitted } }
+    }
+
+    nonisolated func retire() {
+        readiness.withLock { $0 = .retired }
+        Task { await close() }
+    }
+
+    private nonisolated var admitted: Bool { readiness.withLock { $0 == .admitted } }
+    private var pending: (id: String, task: Task<Void, Never>, timer: Task<Void, Never>)?
+
+    init(_ carrier: any LineCarrier, remote: Bool = false) {
+        self.remote = remote
         self.carrier = carrier
         hostKey = carrier.hostKey
         liveness = Liveness(at: Self.clock.now)
@@ -78,14 +100,30 @@ public actor CoreLine: CoreChannel {
         }
     }
 
+    func settle() async {
+        while !calls.isEmpty, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
+    }
+
     public func close() {
         carrier.close()
         finish()
     }
 
+    public var readyForConfirmation: Bool { !closed && handler != nil }
+
+    public func installConfirmationHandler(_ handler: @escaping @Sendable (JSONValue) async throws -> Bool) throws {
+        guard remote, !closed, !signingIn, self.handler == nil else { throw AdmissionProblem.pending }
+        self.handler = handler
+    }
+
     func signIn(_ app: ClientApp, timeout: Duration) async throws -> ClientSignedIn {
+        guard !signingIn, !closed else { throw AdmissionProblem.denied }
+        signingIn = true
+        guard !app.caps.contains(ClientProtocol.uiConfirm) || readyForConfirmation else { throw AdmissionProblem.pending }
         do {
-            return try await call(Self.signInMethod, .encoding(ClientSignIn(app: app)), timeout: timeout).decode(ClientSignedIn.self)
+            let answer = try await call(Self.signInMethod, .encoding(ClientSignIn(app: app)), timeout: timeout).decode(ClientSignedIn.self)
+            advertised = readyForConfirmation && app.caps.contains(ClientProtocol.uiConfirm)
+            return answer
         } catch ChannelError.refused(Self.deniedCode, let reason, _) {
             throw reason == Self.updated ? LinkFailure.appTooOld : .closed
         } catch ChannelError.refused(Self.noMethodCode, _, _) {
@@ -156,6 +194,7 @@ public actor CoreLine: CoreChannel {
 
     private func watch() async -> LinkFailure {
         while !Task.isCancelled {
+            if remote, ContinuousClock.now - born >= TunnelTransport.channelLifetime { return .closed }
             wakeUp()
             let now = Self.clock.now
             switch liveness.step(at: now) {
@@ -219,7 +258,10 @@ public actor CoreLine: CoreChannel {
 
     private func finish() {
         guard !closed else { return }
+        readiness.withLock { $0 = .retired }
         closed = true
+        handler = nil
+        cancelConfirmation()
         for id in calls.keys { giveUp(id) }
         queue = []
         notify.finish()
@@ -229,11 +271,29 @@ public actor CoreLine: CoreChannel {
     private func receive(_ line: Data) {
         guard let fields = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return }
         let id = fields["id"] as? NSNumber
+        if let id {
+            guard CFGetTypeID(id) != CFBooleanGetTypeID(), NSNumber(value: id.intValue) == id else { return }
+        } else if fields["id"] != nil { return }
         if let method = fields["method"] as? String {
             if let id {
+                if method == ClientProtocol.uiConfirm, advertised, admitted, let handler,
+                   let params = fields["params"] as? [String: Any],
+                   let key = params["id"] as? String, !key.isEmpty,
+                   let command = params["command"] as? String, !command.isEmpty,
+                   params["args"] != nil, let ms = params["timeoutMs"] as? Int, (1...60000).contains(ms),
+                   pending == nil {
+                    confirm(id.intValue, key, JSONValue(plain: params), ms, handler)
+                    return
+                }
                 guard let bytes = try? Self.encode(Refusal(id: id.intValue)) else { return }
                 put(Item(id: nil, bytes: bytes))
             } else {
+                if method == "ui.confirm.cancelled" {
+                    if let key = (fields["params"] as? [String: Any])?["id"] as? String, key == pending?.id {
+                        cancelConfirmation()
+                    }
+                    return
+                }
                 notify.yield(ChannelNotification(method: method, params: JSONValue(plain: fields["params"])))
             }
             return
@@ -256,6 +316,45 @@ public actor CoreLine: CoreChannel {
         }
         let data = error["data"] as? [String: Any]
         answer.resume(throwing: ChannelError.refused(code: (error["code"] as? NSNumber)?.intValue ?? 0, reason: data?["reason"] as? String, message: (data?["message"] ?? error["message"]) as? String ?? ""))
+    }
+
+    private func cancelConfirmation() {
+        pending?.task.cancel()
+        pending?.timer.cancel()
+        pending = nil
+    }
+
+    private func confirm(_ rpc: Int, _ key: String, _ params: JSONValue, _ ms: Int, _ handler: @escaping ConfirmationHandler) {
+        let until = ContinuousClock.now + .milliseconds(ms)
+        let task = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            guard self?.admitted == true else { return }
+            let approved = try? await handler(params)
+            guard !Task.isCancelled else { return }
+            await self?.answer(rpc, approved, expired: .now >= until)
+        }
+        let timer = Task { [weak self] in
+            do { try await Task.sleep(until: until, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
+            await self?.answer(rpc, nil, expired: true)
+        }
+        pending = (key, task, timer)
+    }
+
+    private func answer(_ rpc: Int, _ approved: Bool?, expired: Bool) {
+        guard !Task.isCancelled, admitted else { return }
+        cancelConfirmation()
+        let reason = expired ? "approval timed out" : approved == nil ? "no app to approve" : ""
+        let result: JSONValue = .object(["approved": .bool(!expired && approved == true), "reason": .string(reason)])
+        if !closed, let bytes = try? Self.encode(Reply(id: rpc, result: result)) {
+            put(Item(id: nil, bytes: bytes))
+        }
+    }
+
+    private struct Reply: Encodable {
+        let jsonrpc = "2.0"
+        let id: Int
+        let result: JSONValue
     }
 
     private struct Request: Encodable {

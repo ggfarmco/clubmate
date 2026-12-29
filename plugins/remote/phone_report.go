@@ -60,7 +60,7 @@ func (s *server) submitReport(ctx context.Context, d device, p phoneReportReques
 	for _, f := range p.Files {
 		size += len(f.Data)
 	}
-	id, err := s.backend.SubmitReport(ctx, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
+	id, err := s.backend.SubmitReport(ctx, d, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
 	if err != nil {
 		api := toAPIError(err)
 		logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)

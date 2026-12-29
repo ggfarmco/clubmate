@@ -14,7 +14,7 @@ import (
 
 const (
 	errNoTailnet = "no Tailscale address"
-	errWildcard  = listenEnv + " must name one host, not all interfaces"
+	errWildcard  = listenEnv + " must name a loopback address"
 	tunnelPrefix = "utun"
 )
 
@@ -156,11 +156,15 @@ func (l *listeners) refreshLocked() bool {
 
 func (l *listeners) wanted() ([]string, error) {
 	if l.override != "" {
-		host, _, err := net.SplitHostPort(l.override)
+		host, port, err := net.SplitHostPort(l.override)
 		if err != nil {
 			return nil, err
 		}
-		if ip, err := netip.ParseAddr(host); host == "" || (err == nil && ip.IsUnspecified()) {
+		if host == "localhost" {
+			return []string{net.JoinHostPort("127.0.0.1", port)}, nil
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil || ip.Zone() != "" || !ip.IsLoopback() {
 			return nil, errors.New(errWildcard)
 		}
 		return []string{l.override}, nil
@@ -169,6 +173,7 @@ func (l *listeners) wanted() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	ips = filterTailnet(ips)
 	if len(ips) == 0 {
 		return nil, noTailnetError{errNoTailnet}
 	}
@@ -198,11 +203,15 @@ func tailnetAddrs(addrs []net.Addr) []netip.Addr {
 	return filterTailnet(ips)
 }
 
+func isTailnet(addr netip.Addr) bool {
+	return addr.Zone() == "" && slices.ContainsFunc(tailnetPrefixes, func(p netip.Prefix) bool { return p.Contains(addr) })
+}
+
 func filterTailnet(ips []netip.Addr) []netip.Addr {
 	var out []netip.Addr
 	for _, addr := range ips {
 		addr = addr.Unmap()
-		if !slices.ContainsFunc(tailnetPrefixes, func(p netip.Prefix) bool { return p.Contains(addr) }) || slices.Contains(out, addr) {
+		if !isTailnet(addr) || slices.Contains(out, addr) {
 			continue
 		}
 		out = append(out, addr)
@@ -226,7 +235,7 @@ func utunAddrs() ([]netip.Addr, error) {
 	}
 	var addrs []net.Addr
 	for _, iface := range ifaces {
-		if !strings.HasPrefix(iface.Name, tunnelPrefix) {
+		if iface.Flags&net.FlagUp == 0 || !tailscaleInterface(iface.Name) {
 			continue
 		}
 		got, err := iface.Addrs()

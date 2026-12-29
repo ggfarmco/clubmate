@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -339,7 +340,7 @@ func hostAlive(meta sessionhost.Meta) bool {
 		return false
 	}
 	if meta.HostStart.IsZero() {
-		return true
+		return runtime.GOOS != "linux"
 	}
 	start, err := proc.StartTime(meta.HostPID)
 	return err == nil && start.Equal(meta.HostStart)

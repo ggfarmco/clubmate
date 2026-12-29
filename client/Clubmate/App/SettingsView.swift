@@ -78,7 +78,7 @@ struct SettingsView: View {
     /// The plugins whose settings are open: all of them while the user searches.
     private var drawnPlugins: Set<String> {
         guard app.client.online || app.client.screens("") != nil else { return [] }
-        let running = plugins.sorted.filter { $0.isEnabled && $0.declaresSettings }.map(\.id)
+        let running = plugins.sorted.filter { $0.isEnabled && $0.declaresSettings && $0.id != ThisMacIdentity.plugin }.map(\.id)
         if navigator.searching { return Set(running) }
         let page = navigator.page
         return Set(running.filter { page == .plugins ? SettingsPage.topic(plugin: $0) == nil : page.plugins.contains($0) })
@@ -116,7 +116,7 @@ struct SettingsView: View {
         case .privacy: TopicPage(page: .privacy, plugins: plugins) { EmptyView() }
         case .code: CodeSettings(plugins: plugins)
         case .text: TextSettings(settings: settings, facts: facts)
-        case .phone: ConnectedDevicesSettings(model: app.remoteDevices, plugins: plugins)
+        case .phone: DevicesSettings(model: app.remoteDevices, connecting: app.connecting, plugins: plugins, blocked: app.client.connection.status.blocked("change these settings"))
         case .shortcuts: ShortcutsSettings(plugins: plugins)
         case .plugins: PluginsSettings(plugins: plugins)
         case .workspace: WorkspaceSettings(workspace: workspace, plugins: plugins, searching: searchFocused)
@@ -155,10 +155,15 @@ struct SettingsView: View {
             if searchFocused { return handleSearch(event, window: window) }
             guard navigator.fieldFocused, event.keyCode == 48 || event.keyCode == 53 else { return false }
             window?.makeFirstResponder(nil)
+            if event.keyCode == 53, navigator.page == .phone, app.connecting.isOpen { app.connecting.close() }
             if event.keyCode == 48 { navigator.stepControl(flags == .shift ? -1 : 1) }
             return true
         }
         if navigator.searching { return handleSearch(event, window: window) }
+        if event.keyCode == 53, navigator.page == .phone, app.connecting.isOpen {
+            app.connecting.close()
+            return true
+        }
         if navigator.showsPluginPage { return handlePlugin(event, flags, window) }
         switch event.keyCode {
         case 125: arrow(1)

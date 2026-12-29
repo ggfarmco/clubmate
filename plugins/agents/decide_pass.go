@@ -292,9 +292,6 @@ func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Res
 	}
 	id, p := decisionPass(ev.Params, st, l)
 	id.Workspace = ev.WorkspaceID
-	if ev.Device != "" {
-		id.Client = flowPhone
-	}
 	if strings.HasPrefix(ev.NodeID, flowOtherNode) && ev.Action == actFlowOther {
 		return sdui.Result{Value: flowReply{Open: flowOpens{Workspace: strings.TrimPrefix(ev.NodeID, flowOtherNode), Page: decidePage}}}, nil
 	}

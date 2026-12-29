@@ -43,6 +43,8 @@ public final class ClientWorkspace {
 
     /// The computer is gone from this client: a press that comes late must not reach the next pairing with it.
     public func end() {
+        guard !isEnded else { return }
+        for screen in screens.values { screen.saveDraft() }
         isEnded = true
         listening?.cancel()
         disconnect()
@@ -56,7 +58,7 @@ public final class ClientWorkspace {
     }
 
     public func connect(_ line: ClientLine) {
-        guard line !== self.line, line.isUp else { return }
+        guard !isEnded, line !== self.line, line.isUp, line.signedIn.computer.id == ref.computer else { return }
         disconnect()
         self.line = line
         line.watch(self)
@@ -74,6 +76,10 @@ public final class ClientWorkspace {
         guard line === self.line else { return }
         self.line = nil
         for screen in screens.values { screen.lineLost() }
+    }
+
+    func admitted() {
+        for screen in screens.values { screen.takeReturned() }
     }
 
     func pluginChanged(_ plugin: ClientPlugin) {

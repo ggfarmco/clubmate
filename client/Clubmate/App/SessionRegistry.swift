@@ -15,10 +15,12 @@ final class SessionRegistry {
     private let openMoved: @MainActor (String, MovedPlace, Bool) -> Void
     private let voiceSounds: @MainActor () -> Bool
     private let screens: @MainActor (String) -> WorkspaceScreens?
+    /// The client of another computer, by the key of its workspace.
+    private let remote: @MainActor (String) -> CoreClient?
     private var sessions: [String: WorkspaceSession] = [:]
     private var following: Task<Void, Never>?
 
-    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, openPluginSettings: @escaping @MainActor (String) -> Void = { _ in }, decideIn: @escaping @MainActor (String) -> Void = { _ in }, openMoved: @escaping @MainActor (String, MovedPlace, Bool) -> Void = { _, _, _ in }, voiceSounds: @escaping @MainActor () -> Bool = { true }, screens: @escaping @MainActor (String) -> WorkspaceScreens? = { _ in nil }, workspace: @escaping @MainActor (String) -> Workspace?) {
+    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, openPluginSettings: @escaping @MainActor (String) -> Void = { _ in }, decideIn: @escaping @MainActor (String) -> Void = { _ in }, openMoved: @escaping @MainActor (String, MovedPlace, Bool) -> Void = { _, _, _ in }, voiceSounds: @escaping @MainActor () -> Bool = { true }, screens: @escaping @MainActor (String) -> WorkspaceScreens? = { _ in nil }, remote: @escaping @MainActor (String) -> CoreClient? = { _ in nil }, workspace: @escaping @MainActor (String) -> Workspace?) {
         self.supervisor = supervisor
         self.settings = settings
         self.launchCache = launchCache
@@ -28,6 +30,7 @@ final class SessionRegistry {
         self.openMoved = openMoved
         self.voiceSounds = voiceSounds
         self.screens = screens
+        self.remote = remote
         self.workspace = workspace
     }
 
@@ -39,8 +42,9 @@ final class SessionRegistry {
         Array(sessions.values)
     }
 
-    var stores: [WindowShell] {
-        sessions.values.compactMap(\.store)
+    /// The supervisor of the core of this Mac has only these.
+    var localStores: [WindowShell] {
+        sessions.values.compactMap(\.store).filter(\.isLocal)
     }
 
     func sync(_ layout: WindowLayout) {
@@ -66,8 +70,13 @@ final class SessionRegistry {
     }
 
     func adopt(_ client: CoreClient) {
-        for session in sessions.values {
-            adopt(session, client)
+        for session in sessions.values where WorkspaceKey(session.workspaceID).isLocal { adopt(session, client) }
+    }
+
+    /// The plugins of another computer changed: its windows read them again.
+    func adopt(_ client: CoreClient, of computer: String) {
+        for session in sessions.values where WorkspaceKey(session.workspaceID).computer == computer {
+            if let store = session.store { Task { await store.attach(client) } } else { adopt(session, client) }
         }
     }
 
@@ -75,7 +84,7 @@ final class SessionRegistry {
         let session = WorkspaceSession(workspaceID: workspaceID, launchRecord: launchCache.record(workspaceID), voiceSounds: voiceSounds, screens: { [screens] in screens(workspaceID) }) { [workspace] in workspace(workspaceID) }
         sessions[workspaceID] = session
         session.screens?.isOpen = true
-        if let client = supervisor.client { adopt(session, client) }
+        if let client = WorkspaceKey(workspaceID).isLocal ? supervisor.client : remote(workspaceID) { adopt(session, client) }
     }
 
     private func adopt(_ session: WorkspaceSession, _ client: CoreClient) {
@@ -84,6 +93,10 @@ final class SessionRegistry {
         store.openPluginSettings = openPluginSettings
         store.decideIn = decideIn
         store.openMoved = { [openMoved] place, restored in openMoved(session.workspaceID, place, restored) }
+        guard store.isLocal else {
+            Task { await store.attach(client) }
+            return
+        }
         supervisor.attach(store)
         Task { await session.voice.loadConversation(connect: true) }
     }

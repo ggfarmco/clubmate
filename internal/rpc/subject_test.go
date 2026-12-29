@@ -26,13 +26,15 @@ func TestWhoIsOnTheLine(t *testing.T) {
 	var app, child atomic.Bool
 	h.IsApp, h.Child = func(int) bool { return app.Load() }, func(int) bool { return child.Load() }
 	h.Client(t)
-	remote := connectAs(t, h.Srv, rpc.Caller{PluginID: "remote", PID: os.Getppid()})
+	host := testutil.AdmitHost(t, h)
+	remote := host.Pipe
+	binding := host.Bind(t, "phone", nil)
 	var computer contract.Computer
 	require.NoError(t, remote.Call(t.Context(), contract.MethodComputer, contract.ComputerParams{}, &computer))
 
 	ticket := func() string {
 		var out contract.GrantResult
-		require.NoError(t, remote.Call(t.Context(), contract.MethodGrant, contract.GrantParams{Device: "phone"}, &out))
+		require.NoError(t, remote.Call(t.Context(), contract.MethodGrant, testutil.Grant(contract.GrantParams{Admission: binding, Device: "phone"}), &out))
 		return out.Ticket
 	}
 	updated, foreign := "Clubmate was updated. Quit it and open it again.", "a socket needs a ticket"
@@ -98,7 +100,7 @@ func TestWhoIsOnTheLine(t *testing.T) {
 			run("alpha.see", tc.see)
 			run("alpha.here", tc.here)
 			run("alpha.bare", tc.bare)
-			assert.Error(t, line.Call(t.Context(), contract.MethodGrant, contract.GrantParams{Device: "phone"}, nil))
+			assert.Error(t, line.Call(t.Context(), contract.MethodGrant, testutil.Grant(contract.GrantParams{Admission: binding, Device: "phone"}), nil))
 			if tc.ticket {
 				assert.ErrorContains(t, dial().Call(t.Context(), contract.MethodSignIn, in, nil), "used before")
 			}

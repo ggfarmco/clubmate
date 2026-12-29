@@ -16,13 +16,14 @@ public struct RelayRoute: Codable, Sendable, Equatable, Hashable {
     }
 
     public var macKey: Data? {
-        guard let data = try? Tunnel.decodeKey(key), Tunnel.keyID(data) == kid else { return nil }
+        guard let data = try? Tunnel.decodeKey(key), TrustStore.validKey(data), Tunnel.encodeKey(data) == key, Tunnel.keyID(data) == kid else { return nil }
         return data
     }
 }
 
 public enum PathChoice: String, Codable, Sendable, CaseIterable {
     case auto
+    case https
     case tailnet
     case relay
 }
@@ -79,15 +80,20 @@ public struct Computer: Codable, Sendable, Equatable, Identifiable, Hashable {
         lastSeen = try c.decodeIfPresent(Date.self, forKey: .lastSeen)
         colour = try c.decodeIfPresent(String.self, forKey: .colour)
         model = try? c.decodeIfPresent(String.self, forKey: .model)
-        relay = try? c.decodeIfPresent(RelayRoute.self, forKey: .relay)
+        relay = c.contains(.relay) ? try c.decode(RelayRoute.self, forKey: .relay) : nil
         path = (try? c.decodeIfPresent(PathChoice.self, forKey: .path)) ?? .auto
-        key = try? c.decodeIfPresent(String.self, forKey: .key)
+        key = c.contains(.key) ? try c.decode(String.self, forKey: .key) : nil
         answered = try? c.decodeIfPresent(NetworkPath.self, forKey: .answered)
-        replacing = try? c.decodeIfPresent(Replacing.self, forKey: .replacing)
+        replacing = try c.decodeIfPresent(Replacing.self, forKey: .replacing)
     }
 
     var hostKey: Data? {
-        key.flatMap { try? Tunnel.decodeKey($0) } ?? relay?.macKey
+        if let key {
+            guard let bytes = try? Tunnel.decodeKey(key), TrustStore.validKey(bytes),
+                  Tunnel.encodeKey(bytes) == key else { return nil }
+            return bytes
+        }
+        return relay?.macKey
     }
 
     public var symbol: String {
@@ -142,7 +148,14 @@ public final class ComputerStore {
         read()
     }
 
-    /// Reads the pairings, until it worked once. A file that nobody can read is set aside.
+    private(set) var state = TrustStore()
+    private(set) var bindings: [String: Binding] = [:]
+    private var revision: Data?
+    public var damagedIDs: Set<String> {
+        state.damaged.union(bindings.compactMap { $0.value.quarantine == nil ? nil : $0.key })
+    }
+    public var unidentifiedRows: Int { state.unidentified }
+
     @discardableResult
     public func read() -> Bool {
         guard !isRead, let file else {
@@ -150,75 +163,192 @@ public final class ComputerStore {
             return true
         }
         do {
-            computers = try JSONDecoder.clubmate.decode([Computer].self, from: Data(contentsOf: file))
-        } catch is DecodingError {
-            let aside = file.deletingLastPathComponent().appending(path: "computers-unread-\(Int(Date.now.timeIntervalSince1970)).json")
-            guard (try? FileManager.default.moveItem(at: file, to: aside)) != nil else { return false }
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-        } catch {
-            return false
-        }
-        isRead = true
-        return true
+            let bytes: Data
+            do { bytes = try Data(contentsOf: file) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                isRead = true
+                return true
+            }
+            let snapshot = try TrustStore.load(bytes)
+            revision = bytes
+            if snapshot.original == bytes {
+                try persist(snapshot)
+            } else {
+                publish(snapshot)
+            }
+            isRead = true
+            return true
+        } catch { return false }
     }
 
-    private func writable() throws {
+    func writable() throws {
         guard isRead else { throw CocoaError(.fileReadUnknown) }
+        try checkRevision()
     }
 
-    public static func relayKey(_ id: String) -> String {
-        id + "#relay"
+    private func checkRevision() throws {
+        guard let file else { return }
+        let current: Data?
+        do { current = try Data(contentsOf: file) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { current = nil }
+        guard current == revision else { throw AdmissionProblem.replaced }
     }
 
-    static func deviceKey(_ id: String) -> String {
-        id + "#device"
+    public static func relayKey(_ id: String) -> String { id + "#relay" }
+    static func deviceKey(_ id: String) -> String { id + "#device" }
+
+    public func trust(for id: String) -> TrustRecord? { bindings[id]?.trust }
+
+    private func active(_ id: String) throws -> Binding {
+        try writable()
+        guard let row = bindings[id], !row.blocked else { throw AdmissionProblem.pending }
+        return row
     }
 
-    func signer(for id: String) throws -> Curve25519.Signing.PrivateKey {
-        // The Mac keeps the first key of this device: a new one in place of a key that is there would lose the pairing.
-        if let text = try vault.token(for: Self.deviceKey(id)) {
-            guard let raw = Data(base64Encoded: text) else { throw CocoaError(.coderReadCorrupt) }
-            return try Curve25519.Signing.PrivateKey(rawRepresentation: raw)
+    public func verify(_ id: String, key: Data) throws {
+        let row = try active(id)
+        guard row.trust.currentKey == key else { throw AdmissionProblem.unknownKey }
+    }
+
+    public func witnessKey(for id: String) throws -> Data {
+        let row = try active(id)
+        guard let key = row.trust.historicalKey, row.trust.activeBundle == nil, key == row.trust.currentKey else {
+            throw AdmissionProblem.missingProof
         }
-        let key = Curve25519.Signing.PrivateKey()
-        try vault.setToken(key.rawRepresentation.base64EncodedString(), for: Self.deviceKey(id))
         return key
     }
 
+    public func recoverMissingKey(_ key: Data, for id: String, confirmedID: String) throws {
+        let row = try active(id)
+        guard id == confirmedID, row.trust.source == .missing, row.trust.currentKey == nil,
+              TrustStore.validKey(key) else { throw AdmissionProblem.unknownKey }
+        try updateKey(row, key)
+    }
+
+    /// Imported rows have a local placeholder generation until the first
+    /// authenticated sign-in. Never learn a second generation this way.
+    func acceptSignIn(_ proof: LineAdmission, for id: String, authenticatedBy key: Data, current: Data?) throws {
+        var row = try active(id)
+        guard row.trust.currentKey == key, !proof.operation.isEmpty,
+              !proof.machineGeneration.isEmpty, !proof.deviceGeneration.isEmpty,
+              row.trust.operation == UUID(uuidString: proof.operation) else { throw LinkFailure.replaced }
+        let first = row.trust.machineGeneration == nil
+        if first {
+            row.trust.machineGeneration = proof.machineGeneration
+            row.trust.generation = proof.deviceGeneration
+            row.trust.importedOperation = proof.operation
+        } else {
+            // A new key of the computer comes with a new generation. Only the channel of the saved key can bring both.
+            let rotated = current.map { $0 != key && TrustStore.validKey($0) } ?? false
+            guard row.trust.machineGeneration == proof.machineGeneration || rotated,
+                  row.trust.generation == proof.deviceGeneration,
+                  row.trust.importedOperation == nil || row.trust.importedOperation == proof.operation else {
+                throw LinkFailure.replaced
+            }
+            row.trust.machineGeneration = proof.machineGeneration
+        }
+        if let current, current != key {
+            guard TrustStore.validKey(current) else { throw LinkFailure.wrongKey }
+            try updateKey(row, current)
+        } else if first {
+            try saveBinding(row)
+        }
+    }
+
+    private func updateKey(_ binding: Binding, _ key: Data) throws {
+        var row = binding
+        row.computer.key = Tunnel.encodeKey(key)
+        row.trust.currentKey = key
+        if let route = row.computer.relay {
+            row.computer.relay = RelayRoute(url: route.url, key: Tunnel.encodeKey(key), kid: Tunnel.keyID(key))
+        }
+        try saveBinding(row)
+    }
+
+    typealias Signer = Curve25519.Signing.PrivateKey
+
+    func readSigner(bundle: String, expected: Data?) throws -> Signer {
+        guard let text = try vault.token(for: Self.deviceKey(bundle)), let raw = Data(base64Encoded: text),
+              raw.base64EncodedString() == text else { throw CocoaError(.coderReadCorrupt) }
+        let key = try Signer(rawRepresentation: raw)
+        guard expected == nil || key.publicKey.rawRepresentation == expected else { throw AdmissionProblem.replaced }
+        return key
+    }
+
+    func writeSigner(_ key: Signer, bundle: String) throws {
+        try vault.setToken(key.rawRepresentation.base64EncodedString(), for: Self.deviceKey(bundle))
+    }
+
+    /// Probe can use an existing signer but cannot create or pin one.
+    func existingSigner(for id: String) throws -> Signer {
+        let trust = try active(id).trust
+        return try readSigner(bundle: trust.activeBundle ?? id, expected: trust.signerKey)
+    }
+
+    func signer(for id: String) throws -> Signer {
+        var row = try active(id)
+        let bundle = row.trust.activeBundle ?? id
+        if row.trust.signerKey == nil {
+            if try vault.token(for: Self.deviceKey(bundle)) == nil {
+                let fresh = Signer()
+                try writeSigner(fresh, bundle: bundle)
+                row.trust.signerKey = fresh.publicKey.rawRepresentation
+            }
+            let key = try readSigner(bundle: bundle, expected: row.trust.signerKey)
+            row.trust.signerKey = key.publicKey.rawRepresentation
+            try saveBinding(row)
+            return key
+        }
+        return try readSigner(bundle: bundle, expected: row.trust.signerKey)
+    }
+
     public func token(for id: String) throws -> String? {
-        try vault.token(for: id)
+        let bundle = try active(id).trust.activeBundle ?? id
+        let token = try vault.token(for: bundle)
+        return token?.isEmpty == true ? nil : token
     }
 
     public func relayTicket(for id: String) throws -> String? {
-        try vault.token(for: Self.relayKey(id))
+        let trust = try active(id).trust
+        guard trust.hasTicket != false else { return nil }
+        let ticket = try vault.token(for: Self.relayKey(trust.activeBundle ?? id))
+        return ticket?.isEmpty == true ? nil : ticket
     }
 
     public func keys(for id: String) -> PairingKeys {
         do {
             guard let token = try token(for: id) else { return .missing }
             return .ready(token: token, relayTicket: try relayTicket(for: id))
-        } catch {
-            return .unreadable
+        } catch { return .unreadable }
+    }
+
+    func stage(_ token: String, ticket: String?, bundle: String) throws {
+        try vault.setToken(token, for: bundle)
+        if let ticket { try vault.setToken(ticket, for: Self.relayKey(bundle)) }
+        guard try vault.token(for: bundle) == token, try vault.token(for: Self.relayKey(bundle)) == ticket else {
+            throw CocoaError(.coderReadCorrupt)
         }
     }
 
+    /// Compatibility for first-time imports. A replacement needs the operation
+    /// and proof from beginPairing, even if the id and host key are unchanged.
     public func save(_ computer: Computer, token: String, relayTicket: String? = nil) throws {
         try writable()
-        try vault.removeToken(for: Self.deviceKey(computer.id))
-        try vault.setToken(token, for: computer.id)
-        if let relayTicket {
-            try vault.setToken(relayTicket, for: Self.relayKey(computer.id))
-        } else {
-            try vault.removeToken(for: Self.relayKey(computer.id))
+        let id = computer.id
+        guard TrustStore.valid(id), bindings[id] == nil, !state.damaged.contains(id),
+              !token.isEmpty, relayTicket?.isEmpty != true, computer.replacing == nil else {
+            throw AdmissionProblem.denied
         }
-        // Last, and in one write with the end of `replacing`: a stop before it leaves the old record with the mark.
-        var next = computers
-        if let index = next.firstIndex(where: { $0.id == computer.id }) {
-            next[index] = computer
-        } else {
-            next.append(computer)
-        }
-        try persist(next)
+        var row = Binding(computer, importing: false)
+        let bundle = TrustStore.bundle(id, UUID())
+        let key = Signer()
+        try writeSigner(key, bundle: bundle)
+        try stage(token, ticket: relayTicket, bundle: bundle)
+        row.trust.signerKey = key.publicKey.rawRepresentation
+        _ = try readSigner(bundle: bundle, expected: row.trust.signerKey)
+        row.trust.activeBundle = bundle
+        row.trust.hasTicket = relayTicket != nil
+        try saveBinding(row)
     }
 
     public func seen(_ id: String, at date: Date) throws {
@@ -235,8 +365,9 @@ public final class ComputerStore {
     }
 
     public func setRelay(_ relay: RelayRoute, for id: String) throws {
-        guard computer(id)?.relay != relay else { return }
-        try change(id) { ($0.relay, $0.key) = (relay, nil) }
+        guard let key = relay.macKey, HostPolicy.tailnet.allowsRelay(relay.url) else { throw AdmissionProblem.unknownKey }
+        try verify(id, key: key)
+        try change(id) { $0.relay = relay }
     }
 
     public func setPath(_ path: PathChoice, for id: String) throws {
@@ -248,25 +379,24 @@ public final class ComputerStore {
         computer(id).flatMap { computer in computer.replacing.flatMap { $0.explainsRefusal(lastSeen: computer.lastSeen) ? $0 : nil } }
     }
 
-    /// Gives back the mark of an earlier try, for `putBack`.
+    /// Legacy callers can block a line. Only a scoped operation may release it.
     public func openReplacing(_ id: String, now: Date = .now) throws -> Replacing? {
         let before = computer(id)?.replacing
         try change(id) { $0.replacing = Replacing(since: max(now, $0.lastSeen ?? now), isOpen: true) }
         return before
     }
 
-    /// The computer surely did not replace the token at this try. An earlier one can still have done it.
+    /// An id and a timestamp do not prove which attempt was refused.
     public func putBack(_ before: Replacing?, for id: String) throws {
-        try change(id) { $0.replacing = before }
+        throw AdmissionProblem.pending
     }
 
     public func closeReplacing(_ id: String) throws {
-        try change(id) { $0.replacing?.isOpen = false }
+        if computer(id)?.replacing != nil { throw AdmissionProblem.pending }
     }
 
     func setKey(_ key: Data, for id: String) throws {
-        guard computer(id)?.hostKey != key else { return }
-        try change(id) { $0.key = Tunnel.encodeKey(key) }
+        try verify(id, key: key)
     }
 
     func setAnswered(_ path: NetworkPath, for id: String) throws {
@@ -275,34 +405,91 @@ public final class ComputerStore {
 
     public func remove(_ id: String) throws {
         try writable()
-        computers.removeAll { $0.id == id }
-        try vault.removeToken(for: id)
-        try vault.removeToken(for: Self.relayKey(id))
-        try vault.removeToken(for: Self.deviceKey(id))
-        try persist(computers)
+        if bindings[id] != nil || state.damaged.contains(id) { try discard(id) }
+        try cleanUp(id)
     }
 
-    private func computer(_ id: String) -> Computer? {
-        computers.first { $0.id == id }
+    func discard(_ id: String, restoringDamage: Bool = false) throws {
+        guard TrustStore.valid(id) else { throw AdmissionProblem.denied }
+        let row = bindings[id]
+        var next = state
+        if restoringDamage, let input = row?.quarantine {
+            next.restoreDamage(id, input)
+        } else {
+            try next.remove(id)
+            if state.damaged.contains(id) || row?.quarantine != nil {
+                // Only legacy accounts can be derived from the validated id.
+                next.cleanup[id, default: []].insert(id)
+            } else if let row, !row.provisional {
+                next.cleanup[id, default: []].insert(row.trust.activeBundle ?? id)
+            }
+        }
+        if let pending = row?.attempt { next.cleanup[id, default: []].insert(pending.pendingBundle) }
+        try persist(next)
     }
+
+    /// A failed delete cannot undo a switch. Keep its references for a retry.
+    public func cleanUp(_ id: String) throws {
+        try writable()
+        guard let bundles = state.cleanup[id], TrustStore.valid(id) else { return }
+        var next = state
+        for bundle in bundles {
+            // After refusal the selected id is still damaged. Only discard
+            // separate, locally generated attempt slots from the cleanup log.
+            if state.damaged.contains(id) && bundle == id { continue }
+            guard bundle == id || TrustStore.validBundle(bundle, id),
+                  bindings[id]?.attempt?.pendingBundle != bundle,
+                  bindings[id].map({ ($0.trust.activeBundle ?? id) != bundle }) ?? true else {
+                throw AdmissionProblem.denied
+            }
+            for account in [bundle, Self.relayKey(bundle), Self.deviceKey(bundle)] {
+                try vault.removeToken(for: account)
+            }
+            next.cleanup[id]?.remove(bundle)
+        }
+        if next.cleanup[id]?.isEmpty == true { next.cleanup[id] = nil }
+        if next.cleanup[id] != bundles { try persist(next) }
+    }
+
+    private func computer(_ id: String) -> Computer? { computers.first { $0.id == id } }
 
     private func change(_ id: String, _ edit: (inout Computer) -> Void) throws {
-        guard let index = computers.firstIndex(where: { $0.id == id }) else { return }
-        var next = computers
-        edit(&next[index])
-        if next != computers { try persist(next) }
+        guard var row = bindings[id], row.attempt == nil else { throw AdmissionProblem.pending }
+        edit(&row.computer)
+        if row.computer != computer(id) { try saveBinding(row) }
     }
 
-    /// What the disk did not take is not in memory: the next write would carry it.
-    private func persist(_ next: [Computer]) throws {
+    func saveBinding(_ binding: Binding, retiring bundle: String? = nil) throws {
         try writable()
-        guard let file else { return computers = next }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(next).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        computers = next
+        var next = state
+        try next.put(binding)
+        if let bundle { next.cleanup[binding.computer.id, default: []].insert(bundle) }
+        try persist(next)
+    }
+
+    private func publish(_ snapshot: TrustStore) {
+        state = snapshot
+        bindings = [:]
+        computers = snapshot.order.compactMap { id in
+            guard let row = try? snapshot.binding(id) else { return nil }
+            bindings[id] = row
+            var computer = row.computer
+            if row.attempt != nil {
+                computer.replacing = Replacing(since: computer.pairedAt, isOpen: true)
+            }
+            return computer
+        }
+    }
+
+    private func persist(_ snapshot: TrustStore) throws {
+        try checkRevision()
+        if let file {
+            let bytes = try JSONEncoder().encode(snapshot)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            revision = bytes
+        }
+        publish(snapshot)
     }
 }
 

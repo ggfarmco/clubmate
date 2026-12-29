@@ -62,10 +62,11 @@ final class QuickPromptTests: XCTestCase {
         prompt.enqueue { thought in
             XCTAssertEqual(thought.text, "First")
             prompt.text = "Second"
+            return { true }
         }
         await wait { !prompt.starting }
         XCTAssertEqual(quickPrompt(suite).text, "Second")
-        prompt.enqueue { _ in }
+        prompt.enqueue { _ in { true } }
         await wait { !prompt.starting }
         XCTAssertEqual(quickPrompt(suite).text, "")
     }

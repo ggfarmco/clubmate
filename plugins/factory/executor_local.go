@@ -917,19 +917,28 @@ func (e *localExecutor) worktrees(ctx context.Context, ws string) ([]worktreeRow
 	return rows, nil
 }
 
-func (e *localExecutor) Diff(_ context.Context, card, base string) (DiffStat, error) {
+func (e *localExecutor) Diff(ctx context.Context, card, base string) (DiffStat, error) {
 	e.mu.Lock()
 	e.bases[card] = base
 	stat, ok := e.diffs[card]
 	ok = ok && stat.base == base
 	rec, known := e.cards[card]
-	read := !ok && known && rec.Worktree != "" && !e.refreshing[card]
 	e.mu.Unlock()
-	if ok {
-		return stat, nil
+	if !known || rec.Worktree == "" {
+		return DiffStat{}, errWorktreeGone
 	}
-	if read {
-		e.diffLater(card)
+	if ok {
+		check, cancel := context.WithTimeout(ctx, diffTimeout)
+		defer cancel()
+		pair, err := e.diffPair(check, rec.Worktree, base)
+		if err == nil && stat.samePair(pair) {
+			return stat, nil
+		}
+
+	}
+	e.diffLater(card)
+	if stat.failed && ok {
+		return DiffStat{}, errChangesUnavailable
 	}
 	return DiffStat{}, ErrNotReady
 }
@@ -951,7 +960,7 @@ func (e *localExecutor) ReadDiff(ctx context.Context, card, base string) (DiffSt
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if stat, ok := e.diffs[card]; ok && stat.base == base {
+	if stat, ok := e.diffs[card]; ok && stat.base == base && !stat.failed && ctx.Err() == nil {
 		return stat, nil
 	}
 	return DiffStat{}, ErrNotReady
@@ -2195,33 +2204,69 @@ func (e *localExecutor) diffOnce(card string) {
 	}
 	ctx, cancel := context.WithTimeout(e.ctx, diffTimeout)
 	defer cancel()
-	tip, err := e.git(ctx, rec.Worktree, "rev-parse", "HEAD")
+	stat, err := e.diffPair(ctx, rec.Worktree, base)
+	if err == nil && cached.samePair(stat) {
+		return
+	}
+	if err == nil {
+		err = e.fillDiff(ctx, rec.Worktree, &stat)
+	}
+	if err == nil {
+		again, check := e.diffPair(ctx, rec.Worktree, base)
+		if check != nil || !stat.samePair(again) {
+			e.mu.Lock()
+			delete(e.diffs, card)
+			e.mu.Unlock()
+			e.emit(ExecEvent{Kind: execDiff, Workspace: rec.Workspace, Card: card})
+			return
+		}
+	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: tip of card %s: %v\n", card, err)
-		return
+		stat = DiffStat{base: base, failed: true}
 	}
-	stat := DiffStat{Tip: strings.TrimSpace(string(tip)), base: base}
-	if stat.Tip == cached.Tip && stat.Tip != "" && stat.base == cached.base {
-		return
-	}
-	span := sinceBase(base, "HEAD")
-	numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", "--no-ext-diff", "--end-of-options", span)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: diff of card %s: %v\n", card, err)
-		return
-	}
-	stat.Files, stat.Added, stat.Removed = parseNumstat(string(numstat))
-	patch, err := e.git(ctx, rec.Worktree, "diff", "--no-ext-diff", "--end-of-options", span)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: patch of card %s: %v\n", card, err)
-		return
-	}
-	stat.Patch = firstLines(string(patch), patchLines)
 	e.mu.Lock()
+	if e.cards[card] != rec || cmp.Or(e.bases[card], rec.Base, defaultBase) != base || stat == cached {
+		e.mu.Unlock()
+		return
+	}
 	e.diffs[card] = stat
 	e.mu.Unlock()
 	e.emit(ExecEvent{Kind: execDiff, Workspace: rec.Workspace, Card: card})
-	e.renewResults(card)
+	if err == nil {
+		e.renewResults(card)
+	}
+}
+
+func (e *localExecutor) diffPair(ctx context.Context, dir, base string) (DiffStat, error) {
+	raw, err := e.git(ctx, dir, "rev-parse", "--revs-only", "--end-of-options", baseRef(base)+"^{commit}", "HEAD^{commit}")
+	if err != nil {
+		return DiffStat{}, err
+	}
+	refs := strings.Fields(string(raw))
+	if len(refs) != 2 {
+		return DiffStat{}, errChangesUnavailable
+	}
+	return DiffStat{base: base, ResolvedBase: refs[0], Tip: refs[1]}, nil
+}
+
+func (d DiffStat) samePair(other DiffStat) bool {
+	return d.base == other.base && d.Tip != "" && d.ResolvedBase != "" && d.Tip == other.Tip && d.ResolvedBase == other.ResolvedBase
+}
+
+func (e *localExecutor) fillDiff(ctx context.Context, dir string, d *DiffStat) error {
+	span := d.ResolvedBase + "..." + d.Tip
+	num, err := e.git(ctx, dir, "diff", "--numstat", "--no-ext-diff", "--no-textconv", "--end-of-options", span)
+	if err != nil {
+		return err
+	}
+	d.Files, d.Added, d.Removed = parseNumstat(string(num))
+	patch, err := e.git(ctx, dir, "diff", "--no-ext-diff", "--no-textconv", "--end-of-options", span)
+	if err != nil {
+		return err
+	}
+	d.Truncated = len(num) > patchBytes || len(patch) > patchBytes || bytes.Count(bytes.TrimSuffix(patch, []byte("\n")), []byte("\n")) >= patchLines
+	d.Patch = firstLines(string(patch[:min(len(patch), patchBytes)]), patchLines)
+	return nil
 }
 
 func sinceBase(base, tip string) string {
@@ -2521,7 +2566,7 @@ func runTool(ctx context.Context, dir string, env []string, stdin, name string, 
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	out, stderr := &cappedBuffer{max: patchBytes}, &cappedBuffer{max: 4 << 10}
+	out, stderr := &cappedBuffer{max: patchBytes + 1}, &cappedBuffer{max: 4 << 10}
 	cmd.Stdout, cmd.Stderr = out, stderr
 	err := cmd.Run()
 	return out.buf.Bytes(), strings.TrimSpace(stderr.buf.String()), err

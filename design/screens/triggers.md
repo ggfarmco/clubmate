@@ -7,7 +7,7 @@ Source: `plugins/triggers/{view,help,drawn,chain,main,fire,shape,rules_place,com
 | **Ways in** | | |
 | Row "Triggers" (bolt) | More tab, after Cron | iPhone, iPad |
 | No screen, no Settings page, no ⌘K entry for the section | — | Mac |
-| A link or a notification of a trigger asks the plugin for its place and opens: Settings › iPhone and iPad; the Hooks page; or the session it belongs to | other screens | Mac |
+| A link or a notification of a trigger asks the plugin for its place and opens: Settings › Connections; the Hooks page; or the session it belongs to | other screens | Mac |
 | A trigger with no session: dialog "“‹name›” runs in the background", "This trigger has no session to show. An agent can change it, pause it or delete it.", "Ask an agent" (session draft "Change the trigger “‹name›” (‹id›): ") | over Agents | Mac |
 | Banner "This trigger is gone" | bottom of the window | Mac |
 | **List** | | |

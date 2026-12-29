@@ -39,25 +39,35 @@ struct QueuePanel: View {
     }
 
     private var workspace: String { app.windows.window(windowID)?.active ?? "" }
-    private var status: LinkStatus { app.client.connection.status }
+    private var host: ClientHost { app.hosts.host(workspace) ?? app.client }
+    private var status: LinkStatus { host.connection.status }
+    /// It is not in the queue: nothing sends it.
+    private var recovered: [RecoveryEntry] { app.hosts.shelf.recovered }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 10)) { time in
-            let rows = app.client.queue(workspace).map { row($0, now: time.date) }
+            let rows = app.hosts.queue(workspace).map { row($0, now: time.date) }
             let buttons = rows.flatMap(\.buttons)
-            LinkPanelFrame(title: OutboxWords.heading(workspace: app.workspace(workspace)?.name ?? "Clubmate"), actions: buttons.map(\.id), cursor: $cursor, run: { id in buttons.first { $0.id == id }.map(press) }) {
+            let copies = recovered.indices.map(Self.copy)
+            LinkPanelFrame(title: OutboxWords.heading(workspace: app.workspace(workspace)?.name ?? "Clubmate"), actions: buttons.map(\.id) + copies, cursor: $cursor, run: { id in run(id, buttons, copies) }) {
                 Text(status.computer)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.text2)
                     .lineLimit(1)
             } content: {
-                if rows.isEmpty {
-                    Text(OutboxWords.empty)
-                        .font(theme.ui)
-                        .foregroundStyle(theme.muted)
-                        .testNode("queue.empty", role: "text", label: OutboxWords.empty)
-                } else {
-                    list(rows)
+                VStack(alignment: .leading, spacing: theme.spacing.l) {
+                    if !rows.isEmpty {
+                        list(rows)
+                    } else if recovered.isEmpty {
+                        Text(OutboxWords.empty)
+                            .font(theme.ui)
+                            .foregroundStyle(theme.muted)
+                            .testNode("queue.empty", role: "text", label: OutboxWords.empty)
+                    }
+                    if !recovered.isEmpty {
+                        if !rows.isEmpty { theme.border.frame(height: 1) }
+                        old
+                    }
                 }
             }
         }
@@ -66,13 +76,48 @@ struct QueuePanel: View {
         .onChange(of: app.linkPanel.entry) { start() }
     }
 
+    private static func copy(_ index: Int) -> String { "recovered/\(index)" }
+
+    private func run(_ id: String, _ buttons: [Button], _ copies: [String]) {
+        if let index = copies.firstIndex(of: id) { return Clipboard.copy(recovered[index].text) }
+        buttons.first { $0.id == id }.map(press)
+    }
+
+    private var old: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.l) {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                Text(ConnectionWords.recovery)
+                    .font(theme.strong)
+                    .foregroundStyle(theme.foreground)
+                Text(ConnectionWords.readOnly)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+            }
+            .testNode("queue.recovered", role: "text", label: ConnectionWords.recovery + " · " + ConnectionWords.readOnly)
+            ForEach(Array(recovered.enumerated()), id: \.offset) { index, entry in
+                HStack(alignment: .top, spacing: theme.spacing.m) {
+                    PanelRow(icon: "doc.text", ink: theme.muted, title: app.workspace(entry.workspace.workspace)?.name ?? "This Mac") {
+                        Text(entry.text)
+                            .foregroundStyle(theme.foreground)
+                            .textSelection(.enabled)
+                    }
+                    CardButton(label: "Copy") { Clipboard.copy(entry.text) }
+                        .panelCursor(cursor == Self.copy(index), theme)
+                        .testNode("queue/Copy recovered", role: "button", label: "Copy")
+                }
+                .id(Self.copy(index))
+                .testNode("queue.recovered.row", role: "text", label: entry.text)
+            }
+        }
+    }
+
     private func start() {
-        guard let id = app.linkPanel.entry, let entry = app.client.queue(workspace).first(where: { $0.id == id }) else { return }
+        guard let id = app.linkPanel.entry, let entry = app.hosts.queue(workspace).first(where: { $0.id == id }) else { return }
         cursor = row(entry, now: .now).buttons.first?.id
     }
 
     private func row(_ entry: QueuedAction, now: Date) -> Row {
-        Row(entry: entry, words: OutboxWords.row(entry, computer: status.computer, online: app.client.online, now: now))
+        Row(entry: entry, words: OutboxWords.row(entry, computer: status.computer, online: host.online, now: now))
     }
 
     private func list(_ rows: [Row]) -> some View {
@@ -118,7 +163,7 @@ struct QueuePanel: View {
 
     private func icon(_ row: Row) -> String? {
         switch row.entry.state {
-        case .sending where app.client.online, .retrying where app.client.online: nil
+        case .sending where host.online, .retrying where host.online: nil
         case .refused: "xmark.circle"
         case _ where row.words.needsAnswer: "exclamationmark.circle"
         default: "clock"
@@ -131,10 +176,10 @@ struct QueuePanel: View {
 
     private func press(_ button: Button) {
         let entry = button.entry
-        guard let outbox = app.client.outbox, !busy.contains(entry.id) else { return }
+        guard let outbox = app.hosts.shelf.outbox, !busy.contains(entry.id) else { return }
         switch button.press {
         case .report:
-            app.linkPanel.notes[entry.id] = app.reportProblem(OutboxWords.text(entry, computer: status.computer, online: app.client.online, now: .now), in: windowID)
+            app.linkPanel.notes[entry.id] = app.reportProblem(OutboxWords.text(entry, computer: status.computer, online: host.online, now: .now), in: windowID)
         case .answer(.copy):
             entry.typed.map(Clipboard.copy)
         case .answer(let answer):

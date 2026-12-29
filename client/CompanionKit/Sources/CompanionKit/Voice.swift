@@ -130,6 +130,11 @@ public final class VoiceSession: VoiceStatus {
         state?.phase == .confirm && failure == nil && !confirming
     }
 
+    /// Something is said, or its text is on the way: the line has to stay.
+    public var isWorking: Bool {
+        visible && failure == nil && state?.phase != .confirm && state?.phase.finished != true
+    }
+
     public var status: String {
         switch phase {
         case .loading: "Loading the speech model…"
@@ -291,6 +296,10 @@ public final class VoiceSession: VoiceStatus {
     }
 
     public func handle(_ signal: ConnectionSignal, from computer: String) {
+        // The change could come while there was no line.
+        if case .online = signal, computer == target?.computer, let id = utterance, !failed, !active, state?.phase.finished == false {
+            Task { await refresh(id) }
+        }
         guard case .event(let event) = signal, event.topic == Self.changedTopic, computer == target?.computer,
               let id = utterance, !failed, event.payload["utterance"]?.stringValue == id,
               Int(event.payload["rev"]?.numberValue ?? 0) > state?.rev ?? -1 else { return }

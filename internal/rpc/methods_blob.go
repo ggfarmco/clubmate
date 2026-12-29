@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/kv"
+	"clubmate/internal/people"
 	"clubmate/pkg/contract"
 	pubsdui "clubmate/pkg/sdui"
 )
@@ -60,8 +62,11 @@ func (s *Server) uiBlob(ctx context.Context, p contract.BlobParams) (contract.Bl
 	if p.Offset < 0 || !strings.HasPrefix(p.Ref, blobPrefix) {
 		return none, invalidParams("ui.blob needs a ref blob:<id> and an offset from 0")
 	}
-	by := lineFrom(ctx).who()
-	if path, ok := s.uploaded(by.Person, by.Device, p.Ref); ok {
+	dir, err := s.uploadDir(lineFrom(ctx))
+	if err != nil {
+		return none, err
+	}
+	if path, ok := uploaded(dir, p.Ref); ok {
 		return readChunk(path, "", p.Offset)
 	}
 	var found pubsdui.ViewBlobFound
@@ -92,18 +97,36 @@ func readChunk(path, typ string, offset int64) (contract.BlobResult, error) {
 	return contract.BlobResult{Data: data[:n], Size: info.Size(), Type: typ}, nil
 }
 
-func (s *Server) blobDir(person, device string) (string, error) {
+// A held call keeps the generation of its own line, even across a replacement.
+func (s *Server) uploadDir(l *line) (string, error) {
+	by, signed := l.state()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var generation string
+	if far(by) {
+		if !signed || l.ticket == nil {
+			return "", errNoBlob
+		}
+		generation = l.ticket.Admission.DeviceGeneration
+	}
+	return s.blobDir(by.Person, by.Device, generation)
+}
+
+func (s *Server) blobDir(person, device, generation string) (string, error) {
 	if s.dirs == nil {
 		return "", errors.New("no folder for uploaded files")
 	}
-	sum := sha256.Sum256([]byte(person + "\x00" + device))
+	key := person + "\x00" + device
+	if generation != "" {
+		key += "\x00" + generation
+	}
+	sum := sha256.Sum256([]byte(key))
 	return filepath.Join(s.dirs.State, "blobs", hex.EncodeToString(sum[:16])), nil
 }
 
-func (s *Server) uploaded(person, device, ref string) (string, bool) {
+func uploaded(dir, ref string) (string, bool) {
 	id := strings.TrimPrefix(ref, blobPrefix)
-	dir, err := s.blobDir(person, device)
-	if err != nil || !blobIDPattern.MatchString(id) {
+	if !blobIDPattern.MatchString(id) {
 		return "", false
 	}
 	path := filepath.Join(dir, id)
@@ -115,7 +138,32 @@ func (s *Server) uiBlobFind(ctx context.Context, p contract.BlobFindParams) (con
 	if !CallerFrom(ctx).IsPlugin() {
 		return contract.BlobFound{}, invalidParams("ui.blob.find requires a plugin caller")
 	}
-	path, ok := s.uploaded(p.Person, p.Device, p.Ref)
+	// Host.Uploaded sends the subject and ref. Resolve the current pairing
+	// under the same lock as replacement and never fall back to an old folder.
+	s.remote.Lock()
+	defer s.remote.Unlock()
+	var generation string
+	if p.Device != s.computer.Get().ID {
+		if s.remote.ready.State != contract.AdmissionReady || !s.remote.pipe.live() {
+			return contract.BlobFound{}, errNoBlob
+		}
+		err := s.kv.Update(ctx, func(tx *kv.Tx) error {
+			d, ok, err := people.Binding(tx, p.Device)
+			if err != nil || !ok || d.Legacy || d.Person != p.Person {
+				return errNoBlob
+			}
+			generation = d.Generation
+			return nil
+		})
+		if err != nil {
+			return contract.BlobFound{}, errNoBlob
+		}
+	}
+	dir, err := s.blobDir(p.Person, p.Device, generation)
+	if err != nil {
+		return contract.BlobFound{}, errNoBlob
+	}
+	path, ok := uploaded(dir, p.Ref)
 	if !ok {
 		return contract.BlobFound{}, errNoBlob
 	}
@@ -131,8 +179,7 @@ func (s *Server) uiBlobPut(ctx context.Context, p contract.BlobPutParams) (contr
 	if !blobIDPattern.MatchString(p.ID) || p.Size <= 0 || p.Size > maxBlobBytes || p.Offset < 0 || len(p.Data) > blobChunk || p.Offset+int64(len(p.Data)) > p.Size {
 		return none, invalidParams(fmt.Sprintf("ui.blob.put needs the SHA-256 of a file of at most %d MiB and parts of at most %d KiB", maxBlobBytes>>20, blobChunk>>10))
 	}
-	by := l.who()
-	dir, err := s.blobDir(by.Person, by.Device)
+	dir, err := s.uploadDir(l)
 	if err != nil {
 		return none, err
 	}
@@ -140,7 +187,7 @@ func (s *Server) uiBlobPut(ctx context.Context, p contract.BlobPutParams) (contr
 	defer s.uploads.mu.Unlock()
 	s.tidyBlobsLocked(filepath.Dir(dir))
 	done := contract.BlobPutResult{Next: p.Size, Ref: blobPrefix + p.ID}
-	if _, ok := s.uploaded(by.Person, by.Device, done.Ref); ok {
+	if _, ok := uploaded(dir, done.Ref); ok {
 		return done, nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -12,6 +12,12 @@ func TestPluginReceiptsAreSeparateAcrossDevices(t *testing.T) {
 	first := r.pluginID()
 	require.Regexp(t, requestIDPattern, first)
 	require.Equal(t, first, r.pluginID())
+	r.generation = "one"
+	key, plugin := r.deviceKey(), r.pluginID()
+	r.generation = "two"
+	require.NotEqual(t, key, r.deviceKey())
+	require.NotEqual(t, plugin, r.pluginID())
+	r.generation = ""
 	r.by.Device = "pad"
 	require.NotEqual(t, first, r.pluginID())
 	r.by.Local = true

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -57,7 +58,7 @@ const (
 var (
 	errExists = errors.New("this name exists. Open it to replace its value")
 
-	kindOrder    = []string{kindHTTP, kindEnv, kindSSH, kindFile, kindSigner, kindReference}
+	kindOrder    = availableKinds()
 	kindCaptions = map[string]string{
 		kindHTTP:      "Clubmate adds it to each request. The agent never holds it.",
 		kindEnv:       "One command gets it in its environment. Its output comes back masked.",
@@ -471,6 +472,14 @@ func splitList(text string) []string {
 	return strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == '\n' })
 }
 
+func availableKinds() []string {
+	kinds := []string{kindHTTP, kindEnv, kindSSH, kindFile}
+	if runtime.GOOS == "darwin" {
+		kinds = append(kinds, kindSigner, kindReference)
+	}
+	return kinds
+}
+
 func (f *form) kinds() []string {
 	switch {
 	case f.edit != nil:
@@ -616,6 +625,9 @@ func (f *form) fileRows() []sdui.Node {
 		return sdui.WithDrop(sdui.TextField(fieldFile, d.file, placeholder))
 	}
 	caption := func(what string) sdui.Node {
+		if runtime.GOOS == "linux" {
+			return captionRow("Clubmate encrypts a copy of the " + what + ". The file stays where it is.")
+		}
 		return captionRow("Clubmate copies the " + what + " to the Keychain. The file stays where it is.")
 	}
 	var rows []sdui.Node

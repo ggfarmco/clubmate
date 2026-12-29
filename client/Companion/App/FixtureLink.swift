@@ -11,7 +11,8 @@ struct FixtureMac: Sendable {
     static let homeWorkspace = "prj_00000000000000f0"
 
     static let studio = FixtureMac(id: "mac-mock", name: "Mac Studio", colour: "blue", model: "desktop", host: "100.101.1.2", workspaces: [("prj_00000000000000f1", "shop"), ("prj_00000000000000f2", "clubmate")])
-    static let pro = FixtureMac(id: "mac-pro", name: "MacBook Pro", colour: "magenta", model: "laptop", host: "100.101.1.3", workspaces: [("prj_00000000000000f3", "infra")])
+    /// With `-sameWorkspace` two computers use one workspace id, as copies of one folder do.
+    static let pro = FixtureMac(id: "mac-pro", name: "MacBook Pro", colour: "magenta", model: "laptop", host: "100.101.1.3", workspaces: [(FixtureFlags.bool(forKey: "sameWorkspace") ? studio.workspaces[0].id : "prj_00000000000000f3", "infra")])
     static let air = FixtureMac(id: "mac-air", name: "MacBook Air", colour: "graphite", model: "laptop", host: "100.101.1.4", workspaces: [("prj_00000000000000f4", "shop-api")])
 
     let id: String
@@ -21,8 +22,13 @@ struct FixtureMac: Sendable {
     let host: String
     let workspaces: [(id: String, name: String)]
 
+    /// The id of a sample Mac stands for a fresh invitation: a real one is good for 5 minutes only.
+    static func invitation(_ text: String) -> String {
+        [studio, pro, air].first { $0.id == text }?.link ?? text
+    }
+
     var link: String {
-        "clubmate://pair?v=1&c=ABCDEF&h=\(host)&p=47622&id=\(id)&n=\(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)&e=4000000000"
+        "clubmate://pair?v=3&c=ABCDEF&h=\(host)&p=47622&id=\(id)&n=\(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)&k=\(Self.relayKey)&e=\(Int(Date.now.timeIntervalSince1970) + 240)"
     }
 }
 
@@ -40,6 +46,7 @@ final class FixtureLink: PhoneLink {
     @ObservationIgnored private var joined: (channel: FixtureChannel, signedIn: ClientSignedIn)?
     @ObservationIgnored private var cut: Task<Void, Never>?
     @ObservationIgnored private var isOut = false
+    @ObservationIgnored private var confirmation: Task<Void, Never>?
 
     init(_ computer: Computer, docs directory: URL, server: (any FixtureCommands)? = nil, offlineAfter: Duration? = nil) {
         self.server = server
@@ -68,7 +75,7 @@ final class FixtureLink: PhoneLink {
         let hello = JSONValue.object([
             "computer": .object(["id": .string(computer.id), "name": .string(computer.name)]),
             "core": .object(["version": .string("1"), "protocol": .number(1), "minProtocol": .number(1)]),
-            "subject": .object(["person": .string("owner"), "device": .string("fixture"), "local": .bool(false), "kind": .string("client"), "rights": .array(["admin", "work.see"].map(JSONValue.string))]),
+            "subject": .object(["person": .string("owner"), "device": .string(computer.id), "local": .bool(true), "kind": .string("app"), "rights": .array(["owner", "work.see", "board.watch", "board.act", "board.build", "agent.prompt", "admin", "land"].map(JSONValue.string))]),
             "plugins": .array(plugins), "caps": .array([]),
         ])
         guard let signedIn = try? hello.decode(ClientSignedIn.self) else { return }
@@ -99,12 +106,36 @@ final class FixtureLink: PhoneLink {
 
     func setFront(_ front: Bool) -> Task<Void, Never> { Task {} }
 
+    func settle() async {}
+
     func retry() { start(background: false) }
 
     func setPath(_ choice: PathChoice) throws {}
 
+    let words: LinkFailure.Words? = nil
+
+    var pathChoices: [PathChoice] { computer.relay == nil ? [] : [.auto, .tailnet, .relay] }
+
+    /// Sample data has no transport that could prove a computer: it stands for one on this device.
+    func trust(_ computer: String, device: DeviceIdentity, in store: ComputerStore) -> QueueTrust? { .local }
+
+    func setConfirmationHandler(_ handler: CoreLine.ConfirmationHandler?) {
+        confirmation?.cancel()
+        confirmation = nil
+        #if DEBUG
+        guard let handler, let flag = CommandLine.arguments.firstIndex(of: "-confirm"), let text = CommandLine.arguments.dropFirst(flag + 1).first,
+              let params = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) else { return }
+        confirmation = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            let answer = try? await handler(params)
+            FixtureLog.add("confirm " + (answer.map { $0 ? "allowed" : "denied" } ?? "no answer"))
+        }
+        #endif
+    }
+
     func makeCheck(probe: (any NetworkProbe)?) -> ConnectionCheck {
-        ConnectionCheck(hosts: computer.hosts, port: computer.port, transport: URLSessionTransport(), policy: .tailnet, probe: probe ?? FixtureProbe(failing: false), talker: FixtureTalker(), computer: computer.name, device: ClientHost.device) { [weak self] in self?.retry() }
+        ConnectionCheck(hosts: computer.hosts, port: computer.port, transport: URLSessionTransport(), policy: .tailnet, probe: probe ?? FixtureProbe(failing: false), talker: FixtureTalker(), computer: computer.name, device: ClientHost.device)
     }
 
     private func tell(_ change: Connection.Change) {
@@ -160,6 +191,9 @@ struct FixtureBook: Sendable {
     }
 
     func body(_ route: String, _ params: JSONValue?, in workspace: String? = nil) -> JSONValue? {
+        #if DEBUG
+        if let page = FactoryChangesFixture.body(route, params) { return page }
+        #endif
         if route == "factory.home", !demo, FixtureFlags.bool(forKey: "noBoards") || workspace != FixtureMac.studio.workspaces[0].id {
             return .object(["tree": .object(["type": .string("list"), "id": .string("boards/touch"), "props": .object(["items": .array([])])])])
         }
@@ -278,7 +312,7 @@ final class FixtureChannel: CoreChannel {
             let hello = try await server?.run(.null, method: "hello")
             return .array(hello?["commands"]?.arrayValue?.map { .object(["id": $0]) } ?? [])
         case "ui.screens":
-            let routes = ["agents.list", "agents.session", "factory.home", "factory.board"].map { JSONValue.object(["id": .string($0)]) }
+            let routes = ["agents.list", "agents.session", "factory.home", "factory.board", "factory.card", "factory.gate", "factory.changes"].map { JSONValue.object(["id": .string($0)]) }
             return .array((FixtureBook.screens["routes"]?.arrayValue ?? []) + BacklogFixture.routes + routes)
         case "ui.open":
             guard let body = book.body(params["route"]?.stringValue ?? "", params["params"], in: params["workspace"]?.stringValue) else { throw ChannelError.refused(code: 0, reason: "gone", message: "not found") }
@@ -303,6 +337,9 @@ final class FixtureChannel: CoreChannel {
         case "ui.act":
             return acted(params)
         case "command.run":
+            #if DEBUG
+            FixtureLog.add("run " + (params["id"]?.stringValue ?? ""))
+            #endif
             return try await server?.run(params, method: nil) ?? .object([:])
         default:
             return .object([:])
@@ -310,6 +347,9 @@ final class FixtureChannel: CoreChannel {
     }
 
     private func acted(_ press: JSONValue) -> JSONValue {
+        #if DEBUG
+        if let answer = FactoryChangesFixture.acted(press) { return answer }
+        #endif
         func push(_ route: String, _ params: [String: String]) -> JSONValue {
             .object(["ok": .bool(true), "nav": .object(["push": .object(["route": .string(route), "params": .object(params.mapValues(JSONValue.string))])])])
         }

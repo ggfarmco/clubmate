@@ -203,7 +203,7 @@ func (s *server) pushToken(ctx context.Context, d device, p pushTokenRequest) (p
 	} else if !apns.ValidDeviceToken(p.Token) || p.Environment != apns.EnvDevelopment && p.Environment != apns.EnvProduction {
 		return pushTokenResult{}, &apiError{Code: codeInvalidParams, Message: "token must be hex, at most 200 characters; environment development or production"}
 	}
-	if err := s.devices.setPush(ctx, d.ID, p.Token, p.Environment); err != nil {
+	if err := s.devices.setPush(ctx, d, p.Token, p.Environment); err != nil {
 		return pushTokenResult{}, err
 	}
 	s.relayDevicesChanged(ctx)
@@ -219,13 +219,16 @@ func (s *server) relayDevicesChanged(ctx context.Context) {
 }
 
 func (s *server) syncRelayDevices(ctx context.Context) error {
-	if !s.relay.configured() {
+	if !s.relay.configured() || !s.admitted() {
 		return nil
 	}
 	return s.relay.register(ctx, s.devices.pushTokens())
 }
 
 func (s *server) sendPush(ctx context.Context, d device, p relayPush) (apns.Reply, error) {
+	if !s.admitted() {
+		return apns.Reply{}, errAdmission
+	}
 	reply, err := s.relay.send(ctx, d.PushEnvironment, d.PushToken, p)
 	if !errors.Is(err, errRelayUnbound) {
 		return reply, err

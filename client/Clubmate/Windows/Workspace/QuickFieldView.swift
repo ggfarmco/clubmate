@@ -272,11 +272,11 @@ struct QuickFieldView: View {
         .padding(.horizontal, inset)
     }
 
-    private var commands: [String] { app.commands.map(\.id) }
+    private var commands: [String] { app.commands(in: session.workspaceID).map(\.id) }
 
     private func submit() {
         guard said == nil else { return }
-        guard let screens = session.screens, let outbox = app.client.outbox else {
+        guard let screens = session.screens, let outbox = app.hosts.shelf.outbox else {
             session.banner.show("Clubmate is still starting")
             return
         }
@@ -289,8 +289,10 @@ struct QuickFieldView: View {
             let act = ScreenAct(workspace: workspace.workspace, route: ref.route, params: params,
                                 node: "start", action: "start", value: value, requestId: "rq_" + thought.id.lowercased())
             let draft = ActionDraft(ref: ref, value: .object(["fields": .object(["start": .string(thought.text)])]))
-            try await outbox.enqueueFromQuickEntry(QueuedAction(act: act, computer: workspace.computer, object: thought.session,
-                                                  title: "New Session", at: Date(), text: thought.text, draft: draft))
+            let action = QueuedAction(act: act, computer: workspace.computer, object: thought.session,
+                                      title: "New Session", at: Date(), text: thought.text, draft: draft)
+            try await outbox.enqueueFromQuickEntry(action)
+            return { await outbox.delivered(action) }
         }
     }
 

@@ -30,6 +30,10 @@ public enum ClubmateError: Error, Equatable {
 
     public static let noWorkspace = ClubmateError.rpc(code: 0, message: "Open a workspace to change this")
 
+    public static func onlyHere(_ what: String) -> ClubmateError {
+        .rpc(code: 0, message: "\(what) open only in a workspace of this Mac")
+    }
+
     public var commandText: String {
         switch self {
         case .rpc(_, let message), .outcomeUnknown(let message): Self.commandText(message)

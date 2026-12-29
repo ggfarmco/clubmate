@@ -78,7 +78,7 @@ type Server struct {
 	computer          *core.Computer
 	people            *people.People
 	journal           *journal
-	grants            grants
+	remote            remoteAccess
 	uploads           uploads
 }
 
@@ -197,14 +197,19 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		wg.Go(func() {
 			connCtx := ctx
 			pid := PeerPID(nc)
+			peer := s.svc.ClassifyPeer(pid)
+			if peer.Kind != core.PeerOutside && (peer.Kind != core.PeerAgent || len(peer.Roots) == 0) {
+				nc.Close()
+				return
+			}
 			if pid > 0 {
 				connCtx = withPeerPID(connCtx, pid)
-				if roots, ok := s.svc.FromAgentProcess(pid); ok {
-					connCtx = withSessionConn(connCtx, roots)
-				}
+			}
+			if peer.Kind == core.PeerAgent {
+				connCtx = withSessionConn(connCtx, peer.Roots)
 			}
 			queue := newOutqueue(nc, s.writeTimeout)
-			l := &line{queue: queue, by: s.principal(pid, fromSessionConn(connCtx))}
+			l := &line{queue: queue, here: s.computer, by: s.principal(pid, fromSessionConn(connCtx))}
 			_, done := s.open(connCtx, jsonrpc2.NewPlainObjectStream(queue), Caller{}, l)
 			<-done
 			<-queue.done
@@ -215,7 +220,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func (s *Server) ServeConn(ctx context.Context, stream jsonrpc2.ObjectStream, caller Caller) *jsonrpc2.Conn {
 	var l *line
 	if !caller.IsPlugin() {
-		l = &line{by: s.principal(0, fromSessionConn(ctx))}
+		l = &line{here: s.computer, by: s.principal(0, fromSessionConn(ctx))}
 	}
 	conn, _ := s.open(ctx, stream, caller, l)
 	return conn
@@ -225,20 +230,28 @@ func (s *Server) open(ctx context.Context, stream jsonrpc2.ObjectStream, caller 
 	subs := newSubscriptions()
 	ctx = withSubscriptions(WithCaller(ctx, caller), subs)
 	if l != nil {
+		ctx, l.cancel = context.WithCancel(ctx)
+		l.pid = peerPIDFrom(ctx)
 		l.subs = subs
 		ctx = withLine(ctx, l)
 	}
 	if u := s.ui.Load(); u != nil && caller.IsPlugin() {
 		u.live.Restarted(caller.PluginID)
 	}
-	conn := jsonrpc2.NewConn(ctx, stream, inOrder{next: s.handler()})
+	registered := make(chan struct{})
+	conn := jsonrpc2.NewConn(ctx, stream, inOrder{next: s.handler(), registered: registered})
+	s.attachRemote(ctx, conn, caller)
 	if l != nil {
 		s.trackClient(conn, l)
 	}
+	close(registered)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		<-conn.DisconnectNotify()
+		if l != nil {
+			l.cancel()
+		}
 		s.untrackClient(conn)
 		s.dropNeeds(conn)
 		subs.closeAll()
@@ -285,6 +298,11 @@ func (s *Server) markApp(conn *jsonrpc2.Conn, pid int) {
 func (s *Server) registerClient(conn *jsonrpc2.Conn, handle string) {
 	s.clientsMu.Lock()
 	if c, ok := s.clients[conn]; ok {
+		if handle == handleUIConfirm {
+			for _, other := range s.clients {
+				delete(other.handles, handle)
+			}
+		}
 		c.handles[handle] = struct{}{}
 	}
 	s.clientsMu.Unlock()
@@ -325,11 +343,18 @@ func (s *Server) notifyClients(method string, params any, except *jsonrpc2.Conn,
 
 func (s *Server) handler() jsonrpc2.Handler {
 	return jsonrpc2.HandlerWithError(func(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
+		ctx = withConn(ctx, conn)
 		fn, ok := s.methods[req.Method]
 		if !ok {
 			return nil, &jsonrpc2.Error{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
 		}
 		if l := lineFrom(ctx); l != nil {
+			if ctx.Err() != nil {
+				return nil, toRPCError(ErrDenied)
+			}
+			if fromFar(ctx) && s.checkLine(ctx) != nil {
+				return nil, toRPCError(ErrDenied)
+			}
 			if err := l.admit(req.Method); err != nil {
 				return nil, toRPCError(err)
 			}
@@ -340,7 +365,7 @@ func (s *Server) handler() jsonrpc2.Handler {
 			}
 			ctx = withAgentCall(ctx)
 		}
-		result, err := fn(withConn(ctx, conn), req.Params)
+		result, err := fn(ctx, req.Params)
 		if err != nil {
 			return nil, toRPCError(err)
 		}

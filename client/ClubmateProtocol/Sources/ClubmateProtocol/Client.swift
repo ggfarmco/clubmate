@@ -3,6 +3,7 @@ import Foundation
 public enum ClientProtocol {
     public static let version = 1
     public static let nav = "nav"
+    public static let uiConfirm = "ui.confirm"
 }
 
 public struct ClientApp: Codable, Sendable, Equatable {
@@ -64,6 +65,7 @@ public struct ClientPlugin: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct ClientSignedIn: Codable, Sendable, Equatable {
+    public var admission: LineAdmission?
     public var computer: ClientComputer
     public var core: ClientCore
     public var subject: ClientSubject

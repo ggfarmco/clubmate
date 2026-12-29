@@ -2,7 +2,7 @@
 
 Source: `plugins/terminals/{main,screens,view,instances}.go`, `plugin.json`; `client/Clubmate/Ghostty/TerminalSurfaceView.swift`, `SurfaceDeck.swift`; `client/Clubmate/App/WorkspaceSession.swift`; `client/Clubmate/Windows/Workspace/` (`TerminalList.swift`, `TerminalPane.swift`); `client/Clubmate/Windows/Workspace/Screens/{SectionScreens,SectionCommand,ListDressing,ScreenView}.swift`, `client/Clubmate/SDUI/ScreenPane.swift`.
 
-‹…› is a value. The iPhone and the iPad have no Terminals (`PhoneSections.swift:4`).
+‹…› is a value. The iPhone and the iPad have no Terminals (`PhoneSections.swift:4`), and a Mac window has none for a workspace of another computer.
 
 ## Sidebar
 

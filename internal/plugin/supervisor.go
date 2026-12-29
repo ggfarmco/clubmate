@@ -78,6 +78,7 @@ type Status struct {
 	PID       int      `json:"pid"`
 	Restarts  int      `json:"restarts"`
 	LastError string   `json:"lastError"`
+	Page      bool     `json:"page"`
 	Manifest  Manifest `json:"manifest"`
 }
 
@@ -376,6 +377,7 @@ func (s *Supervisor) Statuses() []Status {
 	out := make([]Status, 0, len(s.plugins))
 	for _, inst := range s.plugins {
 		st := inst.status
+		st.Page = len(st.Manifest.Contributes.Sections)+len(st.Manifest.Contributes.Screens) > 0
 		st.Manifest.Contributes.Sections = lists.NonNil(st.Manifest.Contributes.Sections)
 		st.Manifest.Contributes.Commands = lists.NonNil(st.Manifest.Contributes.Commands)
 		st.Manifest.Contributes.Shortcuts = lists.NonNil(st.Manifest.Contributes.Shortcuts)
@@ -402,9 +404,8 @@ func (s *Supervisor) States() []contract.PluginState {
 	list := s.Statuses()
 	out := make([]contract.PluginState, 0, len(list))
 	for _, st := range list {
-		shown := st.Manifest.Contributes
 		out = append(out, contract.PluginState{
-			ID: st.ID, Name: st.Manifest.Name, Page: len(shown.Sections)+len(shown.Screens) > 0,
+			ID: st.ID, Name: st.Manifest.Name, Page: st.Page,
 			Version: st.Manifest.Version, State: st.State, LastError: st.LastError,
 		})
 	}
@@ -453,11 +454,10 @@ func (s *Supervisor) attempt(ctx context.Context, m Manifest, restart <-chan str
 	}
 	defer s.changed(m.ID, false)
 	s.update(m.ID, func(inst *instance) { inst.status.State = StateStarting })
-	p, err := s.spawn(m)
+	p, err := s.spawn(ctx, m)
 	if err != nil {
 		return s.settle(ctx, m.ID, err)
 	}
-	s.update(m.ID, func(inst *instance) { inst.status.PID = p.cmd.Process.Pid })
 	err = s.serve(ctx, m, p, restart)
 	p.cancelConn()
 	delay, retry := s.settle(ctx, m.ID, err)
@@ -467,7 +467,7 @@ func (s *Supervisor) attempt(ctx context.Context, m Manifest, restart <-chan str
 	return delay, retry
 }
 
-func (s *Supervisor) spawn(m Manifest) (*process, error) {
+func (s *Supervisor) spawn(parent context.Context, m Manifest) (*process, error) {
 	logFile, err := paths.OpenLog(s.dirs.PluginLog(m.ID))
 	if err != nil {
 		return nil, fmt.Errorf("open plugin log: %w", err)
@@ -501,12 +501,31 @@ func (s *Supervisor) spawn(m Manifest) (*process, error) {
 		stdoutR.Close()
 		return nil, fmt.Errorf("start %s: %w", m.Executable(), err)
 	}
+	s.update(m.ID, func(inst *instance) { inst.status.PID = cmd.Process.Pid })
 	p := &process{cmd: cmd, exited: make(chan struct{})}
-	go p.wait()
-	connCtx, cancel := context.WithCancel(context.Background())
+	if m.ID != "remote" {
+		parent = context.Background()
+	}
+	connCtx, cancel := context.WithCancel(parent)
 	p.cancelConn = cancel
+	go func() { p.wait(); cancel() }()
+	if m.ID == "remote" {
+		connCtx = rpc.WithRemoteInstance(connCtx, p)
+	}
 	p.conn = s.srv.ServeConn(connCtx, jsonrpc2.NewPlainObjectStream(pipeStream{r: stdoutR, w: stdinW}), rpc.Caller{PluginID: m.ID, PID: cmd.Process.Pid})
+	if m.ID == "remote" {
+		p.cancelConn = func() { cancel(); s.srv.StopRemote(p.conn) }
+	}
 	return p, nil
+}
+
+func (p *process) Current() bool {
+	select {
+	case <-p.exited:
+		return false
+	default:
+		return true
+	}
 }
 
 func (s *Supervisor) serve(ctx context.Context, m Manifest, p *process, restart <-chan struct{}) error {
@@ -663,6 +682,9 @@ func (s *Supervisor) changed(id string, running bool) {
 }
 
 func (s *Supervisor) shutdown(id string, p *process) {
+	if id == "remote" {
+		p.cancelConn()
+	}
 	ctx, cancel := context.WithTimeout(s.hurryCtx, s.stopAsk)
 	_, err := callConn(ctx, p.conn, id, "plugin.shutdown", json.RawMessage("{}"))
 	cancel()
@@ -784,6 +806,7 @@ func killGroup(pgid int) {
 }
 
 func (p *process) abort(cause error) error {
+	p.cancelConn()
 	p.conn.Close()
 	if !p.waitExit(crashKillGrace, nil) {
 		p.signal(syscall.SIGKILL)

@@ -23,7 +23,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var systemOff = false
     private(set) var agents: [String: AgentTally] = [:]
 
-    @ObservationIgnored private var notifier = AgentNotifier()
+    /// Two computers can name a session alike, so each one has a memory of its own. The key of this Mac is nil.
+    @ObservationIgnored private var notifiers: [String?: AgentNotifier] = [:]
     @ObservationIgnored private var lists: [String: AgentSessionList] = [:]
     @ObservationIgnored private let fetches = Coalescer<String, [AgentSession]?>()
     @ObservationIgnored private lazy var waiting = LatestFetch { [weak self] in await self?.fetchWaiting() ?? true }
@@ -36,7 +37,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private let run: Run
     @ObservationIgnored private let focus: @MainActor () -> HubFocus
     @ObservationIgnored private let workspaces: @MainActor () -> Set<String>
-    @ObservationIgnored private let known: @MainActor () -> Set<String>
+    @ObservationIgnored private let known: @MainActor (String?) -> Set<String>
     @ObservationIgnored private let workspaceName: @MainActor (String) -> String?
     @ObservationIgnored private let reveal: @MainActor (String, String?, String?, NotifyOpen?, String?) -> Void
 
@@ -45,7 +46,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         run: @escaping Run,
         focus: @escaping @MainActor () -> HubFocus,
         workspaces: @escaping @MainActor () -> Set<String>,
-        known: @escaping @MainActor () -> Set<String>,
+        known: @escaping @MainActor (String?) -> Set<String>,
         workspaceName: @escaping @MainActor (String) -> String?,
         reveal: @escaping @MainActor (String, String?, String?, NotifyOpen?, String?) -> Void
     ) {
@@ -78,44 +79,63 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         updateBadge()
     }
 
-    @ObservationIgnored private var bell: ScreenModel?
-    @ObservationIgnored private var watchBell: Task<Void, Never>?
-    @ObservationIgnored private var queue: Outbox?
-    @ObservationIgnored private var sent = Set<String>()
+    /// The Inbox screen of one computer.
+    private struct Bell {
+        weak var space: WorkspaceScreens?
+        let model: ScreenModel
+        let queue: Outbox
+        let watch: Task<Void, Never>
+        var sent = Set<String>()
+        /// Another computer tells here which of its sessions wait. It has no event for that.
+        var activity: JSONValue?
+    }
 
-    func subscribe(_ space: WorkspaceScreens, queue: Outbox) {
-        guard bell?.ref.workspace != space.ref else { return }
-        watchBell?.cancel()
-        sent.removeAll()
-        self.queue = queue
+    @ObservationIgnored private var bells: [String?: Bell] = [:]
+
+    func subscribe(_ space: WorkspaceScreens, queue: Outbox, of computer: String?) {
+        guard bells[computer]?.space !== space else { return }
+        bells[computer]?.watch.cancel()
         let model = space.client.open(space.screen(NotificationHub.route))
-        bell = model
-        watchBell = Task { [weak self] in
+        let watch = Task { [weak self] in
             for await tree in Observations({ model.tree }) {
-                guard let self, self.bell === model else { return }
-                guard let notices = tree?.props[NotificationHub.notices]?.arrayValue else { continue }
-                hub.mergeNotices(notices, focus: focus())
+                guard let self, self.bells[computer]?.model === model else { return }
+                guard let list = tree?.props, let notices = list[NotificationHub.notices]?.arrayValue else { continue }
+                hub.mergeNotices(notices, from: computer, focus: focus())
+                if computer != nil { waits(list["activity"], on: computer) }
                 changed()
             }
         }
+        bells[computer] = Bell(space: space, model: model, queue: queue, watch: watch)
+    }
+
+    private func waits(_ activity: JSONValue?, on computer: String?) {
+        guard let activity, bells[computer]?.activity != activity else { return }
+        bells[computer]?.activity = activity
+        list(activity, on: computer, from: Date())
+        checkOpenWorkspaces(of: computer)
+    }
+
+    private func list(_ activity: JSONValue, on computer: String?, from start: Date) {
+        let known = known(computer)
+        hub.list(HubRow.list(activity, known: known, on: computer), known: known, on: computer, from: start)
     }
 
     private func sendReads() {
-        guard let queue, let ref = bell?.ref else { return }
-        let pending = hub.readsToSend
-        sent.formIntersection(pending)
-        let ids = pending.subtracting(sent)
-        guard !ids.isEmpty else { return }
-        sent.formUnion(ids)
-        let act = ScreenAct(workspace: ref.workspace.workspace, route: ref.route, node: NotificationHub.notices,
-                            action: "opened", value: .object(["ids": .array(ids.sorted().map(JSONValue.string))]),
-                            requestId: "rq_" + UUID().uuidString.lowercased())
-        let entry = QueuedAction(act: act, computer: ref.workspace.computer, object: ref.route, title: "Mark read", at: Date(), quiet: true)
-        Task { [weak self] in
-            do { try await queue.enqueue(entry) }
-            catch {
-                self?.sent.subtract(ids)
-                clientLog.error("cannot keep Inbox read marks: \(error)")
+        for (computer, bell) in bells {
+            let ref = bell.model.ref, pending = hub.readsToSend(to: computer), ids = pending.subtracting(bell.sent)
+            bells[computer]?.sent.formIntersection(pending)
+            guard !ids.isEmpty else { continue }
+            bells[computer]?.sent.formUnion(ids)
+            let act = ScreenAct(workspace: ref.workspace.workspace, route: ref.route, node: NotificationHub.notices,
+                                action: "opened", value: .object(["ids": .array(ids.sorted().map(JSONValue.string))]),
+                                requestId: "rq_" + UUID().uuidString.lowercased())
+            let entry = QueuedAction(act: act, computer: ref.workspace.computer, object: ref.route, title: "Mark read", at: Date(), quiet: true)
+            Task { [weak self] in
+                do { try await bell.queue.enqueue(entry) }
+                catch {
+                    self?.bells[computer]?.sent.subtract(ids)
+                    clientLog.error("cannot keep Inbox read marks: \(error)")
+                }
             }
         }
     }
@@ -154,6 +174,12 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// A notice of another computer. The place in its events says nothing about those of this Mac.
+    func heard(_ event: BusEvent, on computer: String) {
+        guard let note = HubNotification.posted(event.payload) else { return }
+        Task { await post(note.on(computer), quiet: NotifyPosted(event.payload)?.quiet == true) }
+    }
+
     private func posted(_ event: BusEvent) async {
         hub.inbox.record(seq: Int64(event.seq))
         changed()
@@ -183,8 +209,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         let start = Date()
         switch await run("", CommandInvocation(id: AgentCommand.activity)) {
         case .success(let reply):
-            let known = known()
-            hub.list(HubRow.list(reply, known: known), known: known, from: start)
+            list(reply, on: nil, from: start)
         case .failure(.rpc(code: Self.noCommand, _)):
             hub.unlist()
         case .failure:
@@ -226,10 +251,18 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         reveal(item.workspace, item.row.session.id, nil, item.row.target, nil)
     }
 
-    func keep(_ workspaces: Set<String>) {
-        hub.keep(workspaces)
+    func keep(_ workspaces: Set<String>, on computer: String? = nil) {
+        hub.keep(workspaces, on: computer)
+        if computer == nil { waiting.ask() } else if let activity = bells[computer]?.activity { list(activity, on: computer, from: Date()) }
         changed()
-        waiting.ask()
+    }
+
+    /// The pairing is gone: its Inbox goes with it.
+    func forget(_ computer: String) {
+        bells.removeValue(forKey: computer)?.watch.cancel()
+        notifiers[computer] = nil
+        hub.unlist(computer)
+        keep([], on: computer)
     }
 
     func keepOpen(_ workspaces: Set<String>) {
@@ -286,8 +319,15 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func checkOpenWorkspaces() {
+        check(workspaces())
+    }
+
+    private func checkOpenWorkspaces(of computer: String?) {
+        check(workspaces().filter { WorkspaceKey($0).computer == computer })
+    }
+
+    private func check(_ open: Set<String>) {
         let previous = checks
-        let open = workspaces()
         checks = Task { [weak self] in
             await previous?.value
             for workspace in open.sorted() {
@@ -311,11 +351,12 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         await askAtFirstSession(all)
         withdraw(hub.handleResolved(workspace: workspace, session: session, sessions: all))
         let sessions = all.filter { session == nil || $0.id == session }
-        let current = focus()
-        for alert in notifier.pending(sessions, shown: { current.shows(workspace: $0.workspace, session: $0.id) }) where !notifier.isPosted(alert) {
-            let note = HubNotification(alert)
+        let current = focus(), computer = WorkspaceKey(workspace).computer
+        // The core names its own workspace in a session: the windows know it by its key.
+        for alert in notifiers[computer, default: AgentNotifier()].pending(sessions, shown: { current.shows(workspace: WorkspaceKey.mark($0.workspace, of: computer), session: $0.id) }) where notifiers[computer]?.isPosted(alert) != true {
+            let note = HubNotification(alert).on(computer)
             guard accept(note, policy: sessions.first { $0.id == alert.session }?.notifyEffective ?? .all) else { continue }
-            notifier.markPosted(alert)
+            notifiers[computer, default: AgentNotifier()].markPosted(alert)
             await deliver(note)
         }
     }

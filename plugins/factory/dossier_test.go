@@ -13,6 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/factory/internal/dossier"
 )
 
@@ -123,6 +126,23 @@ func TestVersionsOfADocumentKeepTheirBytesAfterARewriteAndARestart(t *testing.T)
 	atGate := e.a.stepDocs(t.Context(), testWS, c, "architect")
 	require.Len(t, atGate, 1)
 	assert.Equal(t, "final.html", atGate[0].Rel)
+	require.NoError(t, os.Remove(atGate[0].Path))
+	kept := e.a.stepDocs(t.Context(), testWS, c, "architect")
+	require.Len(t, kept, 1)
+	require.NotEqual(t, atGate[0].Path, kept[0].Path)
+	require.FileExists(t, kept[0].Path)
+	current, _ := e.a.store.card(testWS, c.ID)
+	r, ok := e.a.openGateOf(testWS, current)
+	require.True(t, ok)
+	params := sdui.Params{paramCard: c.ID, "request": r.ID}
+	sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenGate, Params: params})
+	require.NoError(t, err)
+	rows := findNodes(sc.Tree, func(n sdui.Node) bool { return n.Type == "button" && n.Props["action"] == actionStepDoc })
+	require.NotEmpty(t, rows)
+	result, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: params, NodeID: rows[0].ID, Action: actionStepDoc, By: contract.Subject{Person: contract.PersonOwner, Kind: contract.KindApp, Rights: []string{contract.RightBoardWatch}}})
+	require.NoError(t, err)
+	require.Nil(t, result.Value)
+	require.Equal(t, navTo(place{"docs.doc", sdui.Params{"path": kept[0].Path}}), result.Nav)
 	answer(verdictRevise, "Again")
 	end("dev", "final.html", "two")
 	answer(verdictRevise, "Again")

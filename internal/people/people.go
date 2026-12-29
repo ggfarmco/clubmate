@@ -1,13 +1,10 @@
 package people
 
 import (
-	"cmp"
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 
 	"clubmate/internal/kv"
 	"clubmate/pkg/contract"
@@ -32,7 +29,6 @@ type Device struct {
 
 type People struct {
 	store *kv.Store
-	pinMu sync.Mutex
 }
 
 func New(store *kv.Store) *People {
@@ -43,8 +39,9 @@ func (p *People) Owner() string {
 	return contract.PersonOwner
 }
 
+// Device and SetDevice serve legacy readers only. They cannot grant access.
 func (p *People) Device(ctx context.Context, id string) (Device, bool, error) {
-	if id == "" || len(id) > maxIDBytes {
+	if !validID(id) {
 		return Device{}, false, ErrInvalidDevice
 	}
 	raw, found, err := p.store.Get(ctx, namespace, devicePrefix+id)
@@ -59,32 +56,20 @@ func (p *People) Device(ctx context.Context, id string) (Device, bool, error) {
 }
 
 func (p *People) SetDevice(ctx context.Context, d Device) error {
-	if d.ID == "" || len(d.ID) > maxIDBytes || d.Person == "" {
+	if !validID(d.ID) || d.Person == "" {
 		return ErrInvalidDevice
 	}
-	raw, err := json.Marshal(d)
-	if err != nil {
-		return err
-	}
-	return p.store.Set(ctx, namespace, devicePrefix+d.ID, raw)
+	return p.store.Update(ctx, func(tx *kv.Tx) error {
+		var done bool
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM kv WHERE plugin=?)", active).Scan(&done); err != nil {
+			return err
+		}
+		if done {
+			return ErrBinding
+		}
+		return tx.Put(namespace, devicePrefix+d.ID, d)
+	})
 }
 
-func (p *People) Pin(ctx context.Context, id string, key []byte) ([]byte, error) {
-	if len(key) != ed25519.PublicKeySize {
-		return nil, ErrInvalidKey
-	}
-	p.pinMu.Lock()
-	defer p.pinMu.Unlock()
-	d, _, err := p.Device(ctx, id)
-	if err != nil || len(d.PublicKey) > 0 {
-		return d.PublicKey, err
-	}
-	return key, p.SetDevice(ctx, Device{ID: id, Person: cmp.Or(d.Person, p.Owner()), PublicKey: key})
-}
-
-func (p *People) Remove(ctx context.Context, id string) error {
-	if id == "" || len(id) > maxIDBytes {
-		return ErrInvalidDevice
-	}
-	return p.store.Delete(ctx, namespace, devicePrefix+id)
-}
+// An id alone can never revoke a generation.
+func (p *People) Remove(context.Context, string) error { return ErrBinding }

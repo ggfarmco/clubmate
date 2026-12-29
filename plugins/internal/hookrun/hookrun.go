@@ -100,7 +100,7 @@ func Run(ctx context.Context, s Spec) (Result, error) {
 func Env(base []string, extra map[string]string) []string {
 	out := make([]string, 0, len(base)+len(extra))
 	for _, kv := range base {
-		if !strings.HasPrefix(kv, envPrefix) {
+		if !strings.HasPrefix(kv, envPrefix) && !strings.HasPrefix(kv, "CREDENTIALS_DIRECTORY=") {
 			out = append(out, kv)
 		}
 	}

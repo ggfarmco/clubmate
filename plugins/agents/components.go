@@ -31,6 +31,7 @@ func (a *app) wire() {
 	h.Route(routeList, l.sessionsScreen)
 	h.On(routeList, actSearch, l.searchList)
 	h.On(routeList, actFirst, l.firstPress)
+	h.On(routeList, actSelect, l.menu)
 	for _, action := range listMenuActions {
 		h.On(routeList, action, l.menu)
 	}

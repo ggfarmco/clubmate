@@ -30,6 +30,7 @@ extension LiveScreen {
     /// The server keeps the text until this device says that it has it, so the text is on the disk here first.
     func takeReturned() {
         guard presence, uses > 0, sub != nil, let line = workspace.line, let tree = copy?.tree else { return }
+        guard let admitted = try? line.admission(for: ref.workspace) else { return }
         let me = line.signedIn.subject.device
         var offered: Set<String> = [], have: [(node: String, id: String)] = [], isNew = false
         for node in tree.nodes.values where node.type == "composer" || node.type == "form" {
@@ -57,7 +58,7 @@ extension LiveScreen {
                         workspace: ref.workspace.workspace, route: ref.route, params: ref.params, node: node, action: Returned.took,
                         value: .object(["id": .string(id)]), requestId: "rq_" + UUID().uuidString.lowercased()
                     )
-                    let _: ScreenActed = try await line.call("ui.act", act)
+                    _ = try await deliver(act, under: admitted)
                 }
             } catch {
                 for item in have { told.remove(item.id) }

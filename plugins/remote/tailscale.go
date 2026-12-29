@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -132,4 +133,11 @@ func modelFromBattery(pmset string) string {
 		return modelLaptop
 	}
 	return modelDesktop
+}
+
+func tailscaleInterface(name string) bool {
+	if runtime.GOOS == "linux" {
+		return name == "tailscale0"
+	}
+	return strings.HasPrefix(name, tunnelPrefix)
 }

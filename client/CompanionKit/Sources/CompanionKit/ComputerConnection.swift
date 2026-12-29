@@ -101,18 +101,15 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var listedAt: ContinuousClock.Instant?
     public private(set) var listedDate: Date?
     var onTunnel: (@MainActor (RelayRoute) -> Void)?
+    var onIdentity: (@MainActor () -> Void)?
     var onList: (@MainActor () -> Void)?
     public private(set) var log = ConnectionLog()
     public private(set) var events = EventLog()
-    public private(set) var activePath: NetworkPath?
     /// Who refused this device. Nil while `state` is `unauthorized`: nobody did, the access key is not on this device.
     public private(set) var revokedBy: RemoteError?
     public private(set) var showsBanner = false
     @ObservationIgnored public internal(set) var background = false
 
-    @ObservationIgnored public private(set) var client: RemoteClient
-    @ObservationIgnored public private(set) var clients: [NetworkPath: RemoteClient] = [:]
-    @ObservationIgnored private var answered: NetworkPath?
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored let now: @Sendable () -> ContinuousClock.Instant
     @ObservationIgnored private var heardAt: ContinuousClock.Instant?
@@ -124,12 +121,7 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored private var listeners: [UUID: @MainActor (ConnectionSignal) -> Void] = [:]
     @ObservationIgnored private var interfaces: [String: WeakInterface] = [:]
     @ObservationIgnored private(set) var cache: ListCache
-    @ObservationIgnored private var token: String?
-    @ObservationIgnored private var relayTicket: String?
     @ObservationIgnored private let keys: (@MainActor () -> PairingKeys)?
-    @ObservationIgnored public private(set) var routes: [RemoteClient.Route] = []
-    @ObservationIgnored private let transport: any HTTPTransport
-    @ObservationIgnored private let policy: HostPolicy
     @ObservationIgnored private let eventSaves = SaveThrottle()
     @ObservationIgnored public let device: DeviceIdentity?
     @ObservationIgnored public let appVersion: String
@@ -140,12 +132,14 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored var line: (@MainActor () -> (any CoreChannel)?)?
     /// The channel of the screens, except during the reconnect grace period.
     @ObservationIgnored var lineStatus: (@MainActor () -> LinkStatus?)?
-    @ObservationIgnored var replacing: (@MainActor () -> Replacing?)?
+    @ObservationIgnored var isReplacing: (@MainActor () -> Bool)?
     /// A start that waits for the hold to end, and if it was one in the background.
     @ObservationIgnored private var waiting: Bool?
     @ObservationIgnored public private(set) var isForgotten = false
     @ObservationIgnored private var isEnded = false
     @ObservationIgnored private var isRecalled = false
+    @ObservationIgnored private var isKeyless = false
+    @ObservationIgnored private var isUnreadable = false
     private var accepted: [String: Set<String>] = [:]
     @ObservationIgnored private var loggedState: String?
     @ObservationIgnored private var awakeSeq = 0
@@ -153,7 +147,7 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored private var usageSeq = 0
     @ObservationIgnored private var settingsTask: Task<Void, Never>?
 
-    public init(computer: Computer, token: String?, transport: any HTTPTransport, policy: HostPolicy = .tailnet, relayTicket: String? = nil, lastEventID: Int? = nil, cache: ListCache = ListCache(dir: nil), device: DeviceIdentity? = nil, appVersion: String = ProblemReport.appVersion, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }, bannerGrace: Duration = ComputerConnection.bannerGrace, recalls: Bool = true, keys: (@MainActor () -> PairingKeys)? = nil) {
+    public init(computer: Computer, lastEventID: Int? = nil, cache: ListCache = ListCache(dir: nil), device: DeviceIdentity? = nil, appVersion: String = ProblemReport.appVersion, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }, bannerGrace: Duration = ComputerConnection.bannerGrace, recalls: Bool = true, keys: (@MainActor () -> PairingKeys)? = nil) {
         self.computer = computer
         self.bannerGrace = bannerGrace
         self.lastEventID = lastEventID
@@ -161,35 +155,27 @@ public final class ComputerConnection: CommandRunner {
         self.cache = cache
         self.sleep = sleep
         self.now = now
-        self.token = token
-        self.relayTicket = relayTicket
         self.keys = keys
-        self.transport = transport
-        self.policy = policy
         self.device = device
         self.appVersion = appVersion
-        routes = Self.routes(computer, ticket: relayTicket, transport: transport, policy: policy)
-        clients = Dictionary(routes.map { ($0.path, RemoteClient(route: $0, token: token, transport: transport, policy: policy)) }) { first, _ in first }
-        client = RemoteClient(route: .tailnet(hosts: computer.hosts, port: computer.port), token: token, transport: transport, policy: policy)
         readKeys()
         if recalls { recall() }
     }
 
     /// Without a token the Mac is not asked, so nothing is known about the access. A key that cannot be read now is read again at each try.
     private func readKeys() {
-        guard token == nil, !isEnded else { return }
-        switch keys?() ?? .missing {
-        case .ready(let token, let relayTicket):
-            (self.token, self.relayTicket) = (token, relayTicket)
-            routes = Self.routes(computer, ticket: relayTicket, transport: transport, policy: policy)
-            clients = Dictionary(routes.map { ($0.path, RemoteClient(route: $0, token: token, transport: transport, policy: policy)) }) { first, _ in first }
-            client = selector.order.first.flatMap { clients[$0] } ?? RemoteClient(route: .tailnet(hosts: computer.hosts, port: computer.port), token: token, transport: transport, policy: policy)
-            if state == .unauthorized { move(to: .offline(nil)) }
+        guard let keys, !isEnded, revokedBy == nil, isHeld?() != true else { return }
+        switch keys() {
+        case .ready:
+            isKeyless = false
+            if state == .unauthorized || isUnreadable { move(to: .offline(nil)) }
+            isUnreadable = false
         case .missing:
+            isKeyless = true
             if state != .unauthorized { move(to: .unauthorized) }
         case .unreadable:
-            let device: LinkDevice = device?.model.hasPrefix("iPad") == true ? .pad : .phone
-            let reason = LinkFailure.keyUnreadable.words(computer: computer.name, device: device).reason
+            (isKeyless, isUnreadable) = (true, true)
+            let reason = LinkFailure.keyUnreadable.words(computer: computer.name, device: device?.link ?? .phone).reason
             if state != .offline(reason) { move(to: .offline(reason)) }
         }
     }
@@ -198,8 +184,6 @@ public final class ComputerConnection: CommandRunner {
     func recall() {
         guard !isRecalled, !isEnded, isHeld?() != true else { return }
         isRecalled = true
-        answered = cache.load(pathKey, as: SavedPath.self)?.path
-        if let first = selector.order.first, let chosen = clients[first] { client = chosen }
         log = cache.load(logKey, as: ConnectionLog.self) ?? ConnectionLog()
         events = cache.load(eventsKey, as: EventLog.self) ?? EventLog()
         loggedState = events.lines.last { $0.kind == .state }?.text
@@ -213,18 +197,6 @@ public final class ComputerConnection: CommandRunner {
         let hello: Hello
         let workspaces: [Workspace]
         var awake: AwakeState?
-    }
-
-    private struct SavedPath: Codable, Sendable {
-        let path: NetworkPath
-    }
-
-    private var pathKey: ListCache.Key {
-        ListCache.Key(computer: computer.id, workspace: "", collection: "path")
-    }
-
-    public var selector: PathSelector {
-        PathSelector(choice: computer.path, paths: Set(clients.keys), answered: answered)
     }
 
     private var savedKey: ListCache.Key {
@@ -253,7 +225,7 @@ public final class ComputerConnection: CommandRunner {
         state = new
         holdBanner()
         let line: String? = switch new {
-        case .online: "online" + (activePath.map { " path=" + $0.rawValue } ?? "")
+        case .online: "online"
         case .unauthorized: "unauthorized"
         case .offline: error.map { "offline err=" + EventLog.code($0) } ?? "offline stopped"
         case .connecting: nil
@@ -263,28 +235,12 @@ public final class ComputerConnection: CommandRunner {
         note(.state, line)
     }
 
-    public nonisolated static func routes(_ computer: Computer, ticket: String?, transport: any HTTPTransport, policy: HostPolicy) -> [RemoteClient.Route] {
-        var routes: [RemoteClient.Route] = []
-        if !policy.filter(computer.hosts).isEmpty {
-            routes.append(.tailnet(hosts: computer.hosts, port: computer.port))
-        }
-        if let relay = computer.relay, let key = relay.macKey, let ticket, policy.allowsRelay(relay.url) {
-            let tunnel = TunnelTransport(relay: relay.url, macKey: key, ticket: ticket, outer: transport)
-            let route = RemoteClient.Route.relay(tunnel, computer: computer.id)
-            if computer.path == .relay { routes.insert(route, at: 0) } else { routes.append(route) }
-        }
-        return routes
+    /// The answer to a new pairing did not arrive: only one more pairing can tell what the Mac holds.
+    func pairingUnfinished() {
+        if state != .unauthorized { move(to: .unauthorized) }
     }
 
-    public func setRelay(_ relay: RelayRoute) {
-        guard relay != computer.relay else { return }
-        computer.relay = relay
-        routes = Self.routes(computer, ticket: relayTicket, transport: transport, policy: policy)
-        let fresh = routes.first { $0.path == .relay }.map { RemoteClient(route: $0, token: token, transport: transport, policy: policy) }
-        clients[.relay] = fresh
-        guard client.route.path == .relay, let fresh else { return }
-        client = fresh
-    }
+    func setRelay(_ relay: RelayRoute) { computer.relay = relay }
 
     public func setPath(_ choice: PathChoice) {
         guard choice != computer.path else { return }
@@ -304,6 +260,8 @@ public final class ComputerConnection: CommandRunner {
         guard isHeld?() != true else { return waiting = background }
         recall()
         self.background = background
+        // A computer that never answers since the launch changes no state.
+        holdBanner()
     }
 
     /// The hold ended: a start that came meanwhile goes on.
@@ -328,7 +286,6 @@ public final class ComputerConnection: CommandRunner {
         refreshTask = nil
         refreshQueued = false
         refreshRun &+= 1
-        leavePath()
         if state != .unauthorized {
             move(to: .offline(nil))
             bannerTask?.cancel()
@@ -381,11 +338,6 @@ public final class ComputerConnection: CommandRunner {
         listedAt = nil
     }
 
-    private func leavePath() {
-        activePath = nil
-    }
-
-
     @discardableResult
     public func observe(_ handler: @escaping @MainActor (ConnectionSignal) -> Void) -> UUID {
         let id = UUID()
@@ -404,7 +356,7 @@ public final class ComputerConnection: CommandRunner {
         for ui in interfaces.values.compactMap(\.value) { ui.received(sections) }
         let joined = state != .online
         do {
-            let info = ComputerInfo(id: computer.id, name: signedIn.computer.name, colour: computer.colour, model: computer.model)
+            computer.name = signedIn.computer.name
             hello = Hello(computer: info, version: signedIn.core.version, commands: commands, topics: [], ui: true, requests: true,
                           reports: commands.contains("remote.device-report"), rename: commands.contains("remote.device-name"))
             lastSeen = .now
@@ -523,7 +475,7 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func command(_ id: String, workspace: String?, args: JSONValue?, requestId: String?) async throws -> JSONValue {
-        try await authorized("id=" + id) { _ in
+        try await authorized("id=" + id) {
             guard let line = line?() else { throw RemoteError.notSent(link.offlineSince(id)) }
             return try await Self.overLine { try await line.command(id, workspace: workspace, args: args, requestId: requestId) }
         }
@@ -557,14 +509,29 @@ public final class ComputerConnection: CommandRunner {
     public func report(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String) async throws -> String {
         let device = device
         let appVersion = appVersion
-        let args = RemoteClient.reportParams(text: text, mac: mac, files: files, requestId: requestId, device: device, appVersion: appVersion)
-        return try await authorized("method=report") { _ in
+        let args = Self.reportParams(text: text, mac: mac, files: files, requestId: requestId, device: device, appVersion: appVersion)
+        return try await authorized("method=report") {
             try await tell("remote.device-report", args, timeout: Self.reportTimeout) { answer in
                 if let refused = answer["refused"]?.stringValue, !refused.isEmpty { throw RemoteError.server(code: "refused", message: refused) }
                 guard let id = answer["id"]?.stringValue else { throw RemoteError.badResponse }
                 return id
             }
         }
+    }
+
+    private static func reportParams(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String, device: DeviceIdentity?, appVersion: String) -> JSONValue {
+        var params: [String: JSONValue] = [
+            "requestId": .string(requestId),
+            "text": .string(text),
+            "appVersion": .string(appVersion),
+            "mac": .bool(mac),
+            "files": .array(files.map { .object(["name": .string($0.name), "data": .string($0.data.base64EncodedString())]) }),
+        ]
+        if let device {
+            params["device"] = .string(device.name)
+            params["model"] = .string(device.model)
+        }
+        return .object(params)
     }
 
     public func command<T: Decodable & Sendable>(_ id: String, workspace: String?, args: JSONValue?, as type: T.Type) async throws -> T {
@@ -584,17 +551,17 @@ public final class ComputerConnection: CommandRunner {
     }
 
     func uiSections() async throws -> [SectionInfo] {
-        try await authorized("method=uiSections") { _ in
+        try await authorized("method=uiSections") {
             guard let line = line?() else { throw RemoteError.notSent(link.offlineSince("ui.sections")) }
             return try await Self.overLine { try await line.call("ui.sections", .object([:])).decode([SectionInfo].self) }
         }
     }
 
-    private func authorized<T: Sendable>(_ what: String, _ call: (RemoteClient) async throws -> T) async throws -> T {
+    private func authorized<T: Sendable>(_ what: String, _ call: () async throws -> T) async throws -> T {
         guard !isEnded else { throw RemoteError.unauthorized }
-        guard isHeld?() != true else { throw RemoteError.notSent(replacing?()?.isOpen == true ? "\(computer.name) is being paired again" : "This device still removes the old work of \(computer.name)") }
+        guard isHeld?() != true else { throw RemoteError.notSent(isReplacing?() == true ? "\(computer.name) is being paired again" : "This device still removes the old work of \(computer.name)") }
         do {
-            let answer = try await call(client)
+            let answer = try await call()
             if isEnded { throw RemoteError.unreachable("the pairing ended") }
             return answer
         } catch let error as RemoteError where !isEnded && (error == .unauthorized || error == .relayRevoked) {
@@ -616,6 +583,10 @@ public final class ComputerConnection: CommandRunner {
     public func sendMacs(_ macs: [MacTag]) async {
         guard asks, let list = try? JSONValue.encoding(macs) else { return }
         guard let result = try? await tell("remote.macs", .object(["macs": list]), read: { $0 }), asks else { return }
+        if let info = try? result["computer"]?.decode(ComputerInfo.self), info != self.info {
+            identify(info)
+            onIdentity?()
+        }
         if let route = try? result["tunnel"]?.decode(RelayRoute.self) { onTunnel?(route) }
     }
 
@@ -630,8 +601,7 @@ public final class ComputerConnection: CommandRunner {
     func access() async -> Access {
         if revokedBy == .unauthorized { return .revoked }
         readKeys()
-        guard token != nil else { return .unknown }
-        guard asks, line?() != nil else { return .unknown }
+        guard !isKeyless, asks, line?() != nil else { return .unknown }
         do {
             _ = try await uiSections()
             return asks ? .valid : .unknown
@@ -704,10 +674,6 @@ public final class ComputerConnection: CommandRunner {
 
     public var presence: String {
         link.presence
-    }
-
-    public var pathChoices: [PathChoice] {
-        selector.paths.count > 1 ? PathChoice.allCases : []
     }
 
     public var isOffline: Bool {
@@ -783,6 +749,8 @@ public final class ComputerConnection: CommandRunner {
         emit(.event(event))
     }
 
+    private var info: ComputerInfo { ComputerInfo(id: computer.id, name: computer.name, colour: computer.colour, model: computer.model) }
+
     private func identify(_ info: ComputerInfo) {
         guard info.id == computer.id else { return }
         computer.name = info.name
@@ -853,11 +821,9 @@ public final class ComputerConnection: CommandRunner {
     }
 
     private func revoke(_ reason: RemoteError = .unauthorized) {
-        let replacing = reason == .unauthorized ? replacing?() : nil
         // The line is closed until the new pairing is over; this is its doing.
-        if replacing?.isOpen == true { return }
-        revokedBy = replacing == nil ? reason : nil
-        leavePath()
+        if reason == .unauthorized, isReplacing?() == true { return }
+        revokedBy = reason
         move(to: .unauthorized)
         saveEvents()
         hello = nil
@@ -881,6 +847,10 @@ public final class ComputerConnection: CommandRunner {
     }
 }
 
+
+extension DeviceIdentity {
+    var link: LinkDevice { model.hasPrefix("iPad") ? .pad : .phone }
+}
 
 private struct WeakInterface {
     weak var value: WorkspaceUI?

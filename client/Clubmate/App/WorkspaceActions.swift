@@ -56,6 +56,7 @@ final class WorkspaceActions {
     }
 
     func addFolder(to workspaceID: String) {
+        guard worksHere(workspaceID) else { return }
         guard let folders = Self.chooseFolders(prompt: "Add") else { return }
         perform { client in
             for folder in folders {
@@ -65,6 +66,7 @@ final class WorkspaceActions {
     }
 
     func rename(_ workspaceID: String) {
+        guard worksHere(workspaceID) else { return }
         Task {
             guard let name = await TextPrompt.ask("Rename Workspace", text: workspace(workspaceID)?.name ?? "", action: "Rename"),
                   !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
@@ -73,7 +75,7 @@ final class WorkspaceActions {
     }
 
     func remove(_ workspaceID: String) {
-        guard workspace(workspaceID)?.home != true else { return }
+        guard worksHere(workspaceID), workspace(workspaceID)?.home != true else { return }
         Task {
             guard await Confirmation.ask(
                 "Remove “\(workspace(workspaceID)?.name ?? "workspace")”?",
@@ -88,9 +90,17 @@ final class WorkspaceActions {
     func ask(_ text: String, in workspaceID: String) {
         guard let session = sessions.existing(workspaceID), let store = session.store else { return }
         windows.open(workspaceID)
+        guard session.isLocal else { return session.newSession(draft: text) }
         Task {
             if let error = await store.runNew(CommandInvocation(id: "agents.new", args: .object([:])), draft: text) { session.banner.show(error.commandText) }
         }
+    }
+
+    /// Each computer changes its own workspaces.
+    private func worksHere(_ workspaceID: String) -> Bool {
+        guard !WorkspaceKey(workspaceID).isLocal else { return true }
+        AppAlert.inform("This workspace is on another computer", detail: "Open Clubmate on that computer to change its folders or its name.")
+        return false
     }
 
     private func perform(_ action: @escaping (CoreClient) async throws -> Void) {
