@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"strconv"
 
 	"clubmate/pkg/sdui"
@@ -19,7 +20,7 @@ const (
 
 func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.Node) sdui.Node {
 	b, s, cards, picked, ok := a.gateOf(ws, ref)
-	if !ok || a.watches() || a.stoppedHere(ws, b.ID) {
+	if !ok || a.watches() {
 		return older
 	}
 	id := kindGate + ":" + ref
@@ -57,7 +58,17 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	p.Key, p.Place, p.Icon, p.Heading = r.ID, ask.Who, ask.Icon, ask.Question
 	p.Open = &sdui.DecisionLink{ID: id + "/card", Label: labelOpenCard, Action: actionGateCard, Key: openKey}
 	buttons := a.gateButtons(ws, id, b, c, r, d, yes.Button, &p)
-	lines := yes.Lines
+	lines, answers := yes.Lines, a.mayAnswerHere(ws, b, r)
+	switch {
+	case errors.Is(answers, errNeedsMerge):
+		buttons = disabled(buttons)
+		lines = append([]agentsapi.DecisionLine{{Text: errNeedsMerge.Error()}}, lines...)
+	case answers != nil && p.Cancel == nil:
+		buttons, lines, yes = nil, nil, gateYes{}
+	}
+	if a.forOther() {
+		p.Tone = ""
+	}
 	if d.End != nil {
 		if text := a.endsNote(ws, id, c, a.endOf(ws, b, c)); text != "" {
 			lines = append([]agentsapi.DecisionLine{{Text: text, Tone: toneWarning}}, lines...)

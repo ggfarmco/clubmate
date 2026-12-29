@@ -141,6 +141,9 @@ type Notification struct {
 	MacMessage  string            `json:"macMessage,omitempty"`
 	Listed      bool              `json:"listed,omitempty"`
 	Open        *NotificationOpen `json:"open,omitempty"`
+	// To is the person who gets it; empty means the owner. Question is the id of a question to that person.
+	To       string `json:"to,omitempty"`
+	Question string `json:"question,omitempty"`
 }
 
 type NotificationOpen struct {

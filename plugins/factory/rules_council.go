@@ -358,7 +358,7 @@ func seatAsks(s seat, reqs []Request) bool {
 		return false
 	}
 	q, ok := openQuestion(reqs, s.Run)
-	return ok && q.asksNow() && isUserAddress(q.To)
+	return ok && q.asksNow() && isHuman(q.To)
 }
 
 func limitBackWords(s seat) string {

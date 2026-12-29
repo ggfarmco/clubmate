@@ -168,8 +168,7 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 	if !ev.IsOwner() {
 		return nil, errUserOnlyAnswerCard
 	}
-	c, found := a.store.card(ev.WorkspaceID, card)
-	if !found {
+	if _, found := a.store.card(ev.WorkspaceID, card); !found {
 		return nil, errCardNotFound
 	}
 	value, err := stringValue(ev.Value)
@@ -197,9 +196,6 @@ func (a *app) docAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac b
 		return a.show(ctx, ev.WorkspaceID, pageNeeds, mac)
 	}
 	if event.Op != askOpBack {
-		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-			return nil, err
-		}
 		reply, err := a.exec.AskEvent(ctx, ev, card, run, request, value)
 		if err != nil {
 			return nil, err
@@ -249,15 +245,9 @@ func (a *app) docCardAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c
 		return nil, errAskedInDocGone
 	}
 	press := func(action string) error {
-		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-			return err
-		}
 		return a.exec.AskPress(ctx, ev, c.ID, AskPress{Run: run, Request: request, Action: action})
 	}
 	send := func(op string) error {
-		if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-			return err
-		}
 		_, err := a.exec.AskEvent(ctx, ev, c.ID, run, request, `{"op":"`+op+`"}`)
 		return err
 	}
@@ -366,9 +356,6 @@ func (a *app) askInDoc(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 		return errStaleAnswer
 	}
 	answers := q.Form.formAnswers(answerForm(id, q.asked()), ev.Value)
-	if err := a.stillCard(ctx, ev.WorkspaceID, c.ID); err != nil {
-		return err
-	}
 	return a.exec.AskPress(ctx, ev, c.ID, AskPress{Run: q.Run, Request: q.ExecRequest, Action: askPressDoc, Answers: answers})
 }
 

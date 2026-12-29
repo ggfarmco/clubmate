@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -48,6 +49,7 @@ var pairRefusals = map[string]struct {
 	pairBadCode: {http.StatusForbidden, "the pairing code is wrong"},
 	pairUsed:    {http.StatusConflict, "this link was already used"},
 	pairKnown:   {http.StatusConflict, "this device is already paired: revoke it on the computer, or make a link that replaces it"},
+	pairGuest:   {http.StatusConflict, "this device belongs to another person here: revoke it on the computer first"},
 	pairExpired: {http.StatusGone, "this link has expired"},
 }
 
@@ -91,7 +93,8 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 	if streamPath(r) == pathRelay {
 		_ = s.syncTickets(r.Context(), s.pairing.ticket().Hash)
 	}
-	onReplySent(r.Context(), func() { go func() { _ = s.syncTickets(context.Background()) }() })
+	after := context.WithoutCancel(r.Context())
+	onReplySent(r.Context(), func() { go func() { _ = s.syncTickets(after) }() })
 	res.Computer = s.identity.get()
 	writeJSON(w, http.StatusOK, res)
 }
@@ -103,7 +106,7 @@ func (s *server) pairDevice(ctx context.Context, req pairRequest) (pairResponse,
 		return pairResponse{}, "", errUnsettled
 	}
 	old, paired := s.devices.byID(req.Device.ID)
-	invitation, result := s.pairing.try(req.Code, paired, req.Replace)
+	invitation, result := s.pairing.try(req.Code, paired, old.guest(), req.Replace)
 	if result != pairOK {
 		return pairResponse{}, result, nil
 	}
@@ -149,7 +152,48 @@ func (s *server) revokeDevice(ctx context.Context, id string) error {
 		s.dropDevice(d)
 		return errUnsettled
 	}
-	return s.commitRevoke(ctx, d, *d.Admission)
+	err := s.commitRevoke(ctx, d, *d.Admission)
+	if err != nil && !errors.Is(err, errUnsettled) {
+		// The core refuses to end a pairing that ended already, with the access of its person.
+		if gone, _ := s.dropEnded(ctx); slices.Contains(gone, id) {
+			return nil
+		}
+	}
+	return err
+}
+
+// dropEnded forgets the devices whose pairing the core does not have any more. Called with pairMu held.
+func (s *server) dropEnded(ctx context.Context) ([]string, error) {
+	list, err := askCore[[]contract.DeviceBinding](ctx, s.ask, contract.MethodPeopleDevices, struct{}{})
+	if err != nil {
+		return nil, err
+	}
+	var gone []string
+	for _, d := range s.devices.list() {
+		_, busy := s.unsettled[d.ID]
+		if busy || slices.ContainsFunc(list, func(b contract.DeviceBinding) bool { return b.Device == d.ID && b.Generation == d.Generation }) {
+			continue
+		}
+		s.dropDevice(d)
+		gone = append(gone, d.ID)
+	}
+	return gone, nil
+}
+
+// peopleChanged takes the devices of a person who lost the last access out of the index, with their lines and relay tickets.
+func (s *server) peopleChanged(ctx context.Context) {
+	if len(s.devices.list()) == len(s.devices.owners()) {
+		return
+	}
+	s.pairMu.Lock()
+	gone, err := s.dropEnded(ctx)
+	s.pairMu.Unlock()
+	if err != nil {
+		logEvent("people changed", "err", err.Error())
+	}
+	for _, id := range gone {
+		s.entered(ctx, id)
+	}
 }
 
 func (s *server) dropDevice(d device) {

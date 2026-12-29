@@ -97,7 +97,7 @@ type answerStatusArgs struct {
 // A removed control can also mean cancellation or withdrawal. Only the
 // session record can confirm an answer when a competing press was refused.
 func (a *app) answerStatus(_ context.Context, cmd pluginsdk.CommandRun, args answerStatusArgs) (any, error) {
-	if !composerOwner(cmd.By, cmd.IsOwner()) {
+	if !namedPerson(cmd.By, cmd.IsPerson()) {
 		return nil, errFlowUser
 	}
 	confirmed := len(args.Targets) > 0

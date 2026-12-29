@@ -30,8 +30,8 @@ type Options struct {
 	IsDoc   func(abs string) bool
 	Numbers map[int]Target
 	Loaded  func(abs string)
-	Linked  func(abs string) // An allowed document link, without its anchor.
 	Image   func(abs string, data []byte) string
+	Closed  bool // Only a link inside the document stays a link.
 }
 
 type Doc struct {

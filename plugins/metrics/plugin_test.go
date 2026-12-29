@@ -133,6 +133,7 @@ func newFixture(t *testing.T, s sample) *fixture {
 func (f *fixture) restart() {
 	f.t.Helper()
 	f.app = newApp(f.dir, func() time.Time { return f.clock })
+	f.startOwn(context.WithoutCancel(f.t.Context()))
 	f.build = build{version: "0.0.200", flavor: "release"}
 	f.machine = machine{os: "27", chip: "m5"}
 	require.NoError(f.t, f.load(f.t.Context(), f.core))

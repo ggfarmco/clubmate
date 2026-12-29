@@ -97,6 +97,10 @@ var (
 		"agents.delete":                withSession((*app).deleteCommand),
 		"agents.discard":               withSession((*app).discardCommand),
 		"agents.resume":                withSession((*app).resumeCommand),
+		cmdid.AgentsAskPerson:          partArgs(questionPart, questionWire.askPersonCommand),
+		cmdid.AgentsQuestionAsk:        partArgs(questionPart, questionWire.askCommand),
+		cmdid.AgentsQuestionWithdraw:   partArgs(questionPart, questionWire.withdrawCommand),
+		cmdid.AgentsQuestionDoc:        partArgs(questionPart, questionWire.docCommand),
 		"agents.limit-resume":          partArgs(limitPart, (*limitWaits).limitResumeCommand),
 		"agents.limit-cancel":          partSession(limitPart, (*limitWaits).limitCancelCommand),
 		"agents.reveal":                withArgs((*app).revealCommand),
@@ -333,6 +337,8 @@ type promptArgs struct {
 	Lead        string       `json:"-"`
 	At          time.Time    `json:"-"`
 	Answers     bool         `json:"-"`
+	By          string       `json:"-"`
+	Keyless     bool         `json:"-"`
 	ID          string       `json:"-"`
 	question    string
 }
@@ -425,6 +431,9 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	if err := a.refuseForeign(cmd.WorkspaceID, namedByCommand(cmd)); err != nil {
+		return nil, withReason(err)
+	}
 	if graphCommand(cmd.ID) {
 		return a.graphs.Command(ctx, cmd)
 	}
@@ -515,7 +524,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, errKindSize
 	}
 	args.via = cmd.Via
-	args.byUser = cmd.IsOwner() || args.UserStart && !cmd.Agent && cmd.Caller == ""
+	args.byUser = cmd.IsPerson() || args.UserStart && !cmd.Agent && cmd.Caller == ""
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)
 	if err != nil {
 		if args.Session == "" || fromBacklog {
@@ -581,10 +590,13 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, errPromptKey
 	}
 	args.ID = args.Key
+	if args.CardLand && !a.factoryCard(cmd, s) {
+		return nil, errCardLandOrigin
+	}
+	if err := args.sign(ctx); err != nil {
+		return nil, err
+	}
 	if args.CardLand {
-		if !a.factoryCard(cmd, s) {
-			return nil, errCardLandOrigin
-		}
 		if s.setCardLand() {
 			a.saveNow(ctx, s)
 		}
@@ -597,7 +609,7 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if s.maskPrompt(&args, promptSurface(args)) {
 		res.Text = args.Text
 	}
-	if err := a.prompt(cmd.WorkspaceID, args); err != nil {
+	if err := a.prompt(ctx, cmd.WorkspaceID, args); err != nil {
 		return nil, err
 	}
 	if turn := s.currentTurn(); turn > before {
@@ -609,14 +621,22 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return res, nil
 }
 
-func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args answerArgs) (any, error) {
+func (a *app) answerCommand(ctx context.Context, cmd pluginsdk.CommandRun, args answerArgs) (any, error) {
 	if a.bySession(cmd) && !a.descendantOf(args.Session, cmd.Caller) {
 		return nil, errNotDescendant
 	}
-	if s, err := a.lookup(cmd.WorkspaceID, args.Session); err == nil && a.userWrote(cmd) {
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	answer := promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd), Answers: askCaller(cmd) == nil, Keyless: s.snapshot().askedID() != ""}
+	if err := answer.sign(ctx); err != nil {
+		return nil, err
+	}
+	if a.userWrote(cmd) {
 		s.userSpoke()
 	}
-	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd), Answers: askCaller(cmd) == nil})
+	return nil, a.prompt(ctx, cmd.WorkspaceID, answer)
 }
 
 func (a *app) permissionCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.PermissionArgs) (any, error) {
@@ -636,7 +656,7 @@ func (a *app) permissionCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	if !asUser(cmd) && s.userOnlyPermission(args.Request) {
 		return nil, errUserOnly
 	}
-	return nil, s.answer(args.Request, args.Option, deviceOf(cmd.Via == remotePlugin))
+	return nil, s.answer(ctx, args.Request, args.Option, deviceOf(cmd.Via == remotePlugin))
 }
 
 func (a *app) modeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args modeArgs) (any, error) {
@@ -653,8 +673,21 @@ func (a *app) configCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return nil, a.setConfig(ctx, cmd.WorkspaceID, args)
 }
 
-func composerOwner(by contract.Subject, owner bool) bool {
-	return owner && by.Person == contract.PersonOwner && (by.Kind == contract.KindApp || by.Kind == contract.KindCLI)
+const maxAncestors = 16
+
+// cardOf is the card that the session works for, itself or as a child of the one that does.
+func (a *app) cardOf(rec record) *agentsapi.Card {
+	for range maxAncestors {
+		if rec.Card != nil {
+			return rec.Card
+		}
+		parent := a.session(rec.ParentSession)
+		if parent == nil {
+			return nil
+		}
+		rec = parent.snapshot()
+	}
+	return nil
 }
 
 func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsArgs) (any, error) {
@@ -669,7 +702,12 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	l, index, _ := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, args.leftOut)
+	guest := pluginsdk.AskedBy(ctx) != ""
+	l, index, _ := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, func(recs []*record, index closedIndex) rowSkip {
+		skip := args.leftOut(recs, index)
+		skip.guest = guest
+		return skip
+	})
 	infos := l.infos
 	setWorkCard(infos, args.Session, a.cardOf)
 	// Strip the old client draft after computing the common delta.
@@ -695,7 +733,7 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	count := len(index.OldAll.seen(cmd))
 	setClosedRows(infos, index)
 
-	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), st, *args.Since, args.Lean, args.Older || args.Session != "")
+	page := a.sessionsPage(ctx, sessionsTracker(cmd.WorkspaceID, guest), infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), st, *args.Since, args.Lean, args.Older || args.Session != "")
 	if cmd.Agent {
 		page.withoutClosed()
 	}

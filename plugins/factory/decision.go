@@ -159,7 +159,7 @@ func (a *app) decidedGate(ws string, r Request) agentsapi.Decision {
 		return d
 	}
 	d.Verdict = verdictWords[r.Verdict.Kind]
-	if !a.isOwner(r.Verdict.By) {
+	if r.Verdict.By != userLocal {
 		d.DecidedBy = a.whoName(ws, r.Verdict.By)
 	}
 	return d

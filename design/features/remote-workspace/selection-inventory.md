@@ -59,10 +59,6 @@ All become a form route: the submit carries every value and the revision that th
 
 The exact list by plugin is in architecture.md D4, Миграция. Never delete by a prefix for all plugins: `run/` is real data in secrets and graphs.
 
-## Closed for #65.13
-
-Factory share leave uses the board in the route. livePress and roomPress resolve its link, leaveBoard sends that link’s board to factory.team-leave, and only success replaces the page with factory.needs. No linked board means no leave.
-
 ## Agents targets after assembly
 
 | Press | Object or client state | Check |

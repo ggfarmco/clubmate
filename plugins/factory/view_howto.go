@@ -641,3 +641,7 @@ func switchOnLines(b Board, reply boardOnReply) []string {
 	}
 	return lines
 }
+
+func primary(n sdui.Node) sdui.Node {
+	return sdui.WithShortcut(sdui.WithVariant(n, sdui.VariantPrimary), "cmd+return")
+}

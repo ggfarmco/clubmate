@@ -472,7 +472,7 @@ struct ElicitationCard: View {
                 .buttonStyle(.plain)
                 .disabled(!answerable)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .asideMenu(anchor)
+                .optionMenu(anchor, title: option.label, detail: option.description)
             }
         case "boolean":
             Toggle(field.label, isOn: Binding(get: { draft.toggles[field.key] ?? false }, set: { draft.toggles[field.key] = $0 }))

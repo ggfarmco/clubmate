@@ -190,7 +190,7 @@ func (a *app) kick(workspaceID string) {
 		p := a.workspaceState(workspaceID)
 		p.kick()
 		p.activities.kick()
-		a.chatRoutes.changed(context.Background(), workspaceID, "")
+		a.chatRoutes.changed(a.host.Own("redraw after a change"), workspaceID, "")
 		a.flowNeedsMoved(workspaceID)
 	}
 }
@@ -199,7 +199,7 @@ func (a *app) kickStream(workspaceID, sid string) {
 	if a.goneWorkspace(workspaceID) {
 		return
 	}
-	a.chatRoutes.changed(context.Background(), workspaceID, sid)
+	a.chatRoutes.changed(a.host.Own("redraw after a change"), workspaceID, sid)
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	hidden := p.onScreen != nil && !p.onScreen[sid] && sid != p.selected
@@ -252,6 +252,7 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	delete(a.runNeeds.answered, workspaceID)
 	a.runNeeds.mu.Unlock()
 	a.cardNeeds.forget(workspaceID)
+	a.cardNeeds.people.Forget(workspaceID)
 	if a.notes != nil {
 		a.notes.cardsListed(cardList{workspace: workspaceID})
 	}
@@ -292,7 +293,7 @@ func (a *app) renderAll(ctx context.Context) {
 }
 
 func (a *app) renderLogged(workspaceID string) {
-	renderFailed(a.workspaceState(workspaceID), a.render(context.Background(), workspaceID))
+	renderFailed(a.workspaceState(workspaceID), a.render(a.host.Own("redraw after a change"), workspaceID))
 }
 
 func (u *uiState) renderBudget() time.Duration {
@@ -332,11 +333,11 @@ func (a *app) render(ctx context.Context, workspaceID string) error {
 
 func (a *app) renderDue(workspaceID string, p *workspaceUI) {
 	if p.listDue.Swap(false) {
-		a.chatRoutes.refresh(context.Background(), workspaceID)
-		renderFailed(p, a.render(context.Background(), workspaceID))
+		a.chatRoutes.refresh(a.host.Own("redraw after a change"), workspaceID)
+		renderFailed(p, a.render(a.host.Own("redraw after a change"), workspaceID))
 		return
 	}
-	a.chatRoutes.refresh(context.Background(), workspaceID)
+	a.chatRoutes.refresh(a.host.Own("redraw after a change"), workspaceID)
 }
 
 func (a *app) loadPresence(ctx context.Context) error {
@@ -521,10 +522,12 @@ func (a *app) chatFacts(ctx context.Context, workspaceID string, s *session, chi
 	if talk := v.Session.cardTalk(); talk != nil {
 		talkNeed = a.cardNeeds.asking(workspaceID, talk.Card.ID)
 	}
+	askPeople := a.cardNeeds.people.people.HasOthers(workspaceID, "")
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	needsAuth, cannotResume := a.recoveryLocked(v.Session)
 	sc := screen{
+		AskPeople:    askPeople,
 		View:         v,
 		HandoffLimit: a.contextLimit(),
 		Pending:      pending,

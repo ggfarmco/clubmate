@@ -144,7 +144,7 @@ func (s *Service) countLater(id string) {
 	s.mu.Lock()
 	last := s.countedAt[id]
 	s.mu.Unlock()
-	s.plans.sooner("files/"+id, filesAt(time.Now(), last), func() { s.countNow(context.Background(), id) })
+	s.plans.sooner("files/"+id, filesAt(time.Now(), last), func() { s.countNow(s.ports.Host.Own("count the files of a review"), id) })
 }
 
 func (s *Service) countNow(ctx context.Context, id string) {
@@ -180,7 +180,7 @@ func (s *Service) count(ctx context.Context, id string) error {
 }
 
 func (s *Service) markedLater(worktree string) {
-	s.plans.sooner("marks/"+worktree, time.Now().Add(marksFloor), func() { s.marked(context.Background(), worktree) })
+	s.plans.sooner("marks/"+worktree, time.Now().Add(marksFloor), func() { s.marked(s.ports.Host.Own("read the marks of a review"), worktree) })
 }
 
 func (s *Service) marked(ctx context.Context, worktree string) {

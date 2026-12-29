@@ -31,7 +31,7 @@ var menuCombos = map[string]string{
 }
 
 func (a *app) boardMenu(ws, id string, b Board) []sdui.Node {
-	if a.watches() || a.stoppedHere(ws, b.ID) {
+	if a.watches() {
 		return nil
 	}
 	entry := func(node, label, icon, action string, words sdui.MenuWords) sdui.Node {
@@ -53,7 +53,6 @@ func (a *app) boardMenu(ws, id string, b Board) []sdui.Node {
 		menu = append(menu, entry(actionTrial, checkLabel, "checkmark.circle", actionTrial, sdui.MenuWords{Label: checkLabel, Group: menuSettings}))
 	}
 	menu = append(menu,
-		entry(actionInvite, "Invite a person…", "person.badge.plus", actionInvite, sdui.MenuWords{Label: "Invite a person", Group: menuBoard}),
 		entry(actionExport, "Export", "square.and.arrow.up", actionExport, sdui.MenuWords{Label: "Export", Group: menuBoard}),
 	)
 	if b.Live {
@@ -78,9 +77,6 @@ func (a *app) boardMenuAct(ctx context.Context, ev pluginsdk.UIEvent, id, action
 		if err == nil {
 			out, err = a.run(ctx, ev, cmdid.FactoryAutomation, automationArgs{Board: b.ID, On: &on})
 		}
-		return out, true, err
-	case actionInvite:
-		out, err = a.openInvite(ctx, ws, id, b, mac)
 		return out, true, err
 	case actionChange:
 		out, err = a.openBoardForm(ctx, ws, id, page, pageForm{Kind: formChange}, mac)
@@ -143,15 +139,4 @@ func (a *app) openBoardForm(ctx context.Context, ws, id, page string, f pageForm
 		return nil, nil
 	}
 	return a.show(ctx, ws, page, mac)
-}
-
-func (a *app) openInvite(ctx context.Context, ws, id string, b Board, mac bool) (any, error) {
-	page, f := teamPage(b.ID), pageForm{Kind: formInvite, Board: b.ID}
-	if kind, _ := pageOf(id); kind == kindTeam {
-		page = id
-	}
-	if !mac {
-		return a.openPeopleForm(ctx, ws, page, b, f, false)
-	}
-	return a.openBoardForm(ctx, ws, id, page, f, true)
 }

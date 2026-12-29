@@ -86,6 +86,8 @@ struct TrustStore: Codable {
     var damaged: Set<String> = []
     var unidentified = 0
     var cleanup: [String: Set<String>] = [:]
+    /// The requests to join as a guest. They stand beside the pairings: each one has its own bundle and holds no line back.
+    var joins: [PairingAttempt]?
 
     static func valid(_ id: String) -> Bool {
         !id.isEmpty && !id.contains("#") && !id.contains("\0")

@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
@@ -39,13 +40,10 @@ const (
 var (
 	errGatedArg = errors.New("invalid_params: only the agents plugin sets gated")
 	errNoClient = errors.New("Clubmate is not open here, so the document was not shown")
-	errFromArg  = errors.New("invalid_params: only the Factory sets from, for a document that the user opens")
 )
 
 type docs struct {
 	h       *pluginsdk.Host
-	key     []byte
-	keyRead chan struct{}
 	uploads string
 	factory string
 	index   fileindex.Index
@@ -54,13 +52,13 @@ type docs struct {
 	revs    delta.Observed
 	scoped  delta.Observed
 	cards   cardcall.Cards
+	people  *pluginsdk.People
 }
 
 type openArgs struct {
 	Path    string `json:"path"`
 	Session string `json:"session"`
 	Gated   *bool  `json:"gated"`
-	From    string `json:"from"`
 }
 
 type presentArgs struct {
@@ -105,7 +103,7 @@ type openedEvent struct {
 }
 
 func newDocs(uploads string) *docs {
-	return &docs{uploads: uploads, index: fileindex.New(), spaces: map[string]*space{}, keyRead: make(chan struct{})}
+	return &docs{uploads: uploads, index: fileindex.New(), spaces: map[string]*space{}}
 }
 
 func main() {
@@ -122,16 +120,14 @@ func main() {
 
 func (d *docs) init(ctx context.Context, h *pluginsdk.Host) error {
 	d.h, d.cards.Host = h, h
+	d.people = h.NewPeople(func(ctx context.Context, workspace string) { d.redraw(ctx, workspace, routeDoc) })
 	d.revs.Store = h
 	d.addScreens(h)
-	if err := d.loadGrantKey(ctx, h); err != nil {
-		return err
-	}
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
 	}
-	for _, topic := range append([]string{contract.TopicWorkspaceDeleted}, factoryapi.RefTopics...) {
+	for _, topic := range append([]string{contract.TopicWorkspaceDeleted, contract.TopicPeopleChanged, agentsapi.TopicPersonQuestion}, factoryapi.RefTopics...) {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -172,7 +168,15 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 }
 
 func (d *docs) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
-	if ev.Topic != contract.TopicWorkspaceDeleted {
+	switch ev.Topic {
+	case contract.TopicWorkspaceDeleted:
+	case contract.TopicPeopleChanged:
+		logError(ev.Topic, d.people.Changed(ev))
+		return
+	case agentsapi.TopicPersonQuestion:
+		d.questionMoved(ctx, ev)
+		return
+	default:
 		d.cardsEvent(ctx, ev)
 		return
 	}
@@ -206,25 +210,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	session := cmp.Or(args.Session, cmd.Caller)
 	sessions := lazySessions(ctx, h, ws.ID)
 	path, anchor := splitAnchor(args.Path)
-	root := ""
-	if args.From != "" {
-		if cmd.Via != factoryPlugin || cmd.Agent || cmd.Caller != "" {
-			return nil, errFromArg
-		}
-		if root = d.sharedBoard(path); root == "" {
-			return nil, errNotInWorkspace
-		}
-		if err := d.waitGrantKey(ctx); err != nil {
-			return nil, err
-		}
-	} else {
-		path = d.absolute(ws, sessions, session, path)
-	}
-	allow := within(root)
-	if root == "" {
-		allow = d.scope(ctx, ws, sessions)
-	}
-	abs, _, err := load(path, allow)
+	abs, _, err := load(d.absolute(ws, sessions, session, path), d.scope(ctx, ws, sessions))
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +221,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	if cmd.Agent {
 		return nil, errors.New("could not confirm the document offer in the agent session")
 	}
-	to := contract.ClientOpenParams{Place: contract.Place{Workspace: ws.ID, Route: routeDoc, Params: d.place(ws.ID, abs, anchor, args.From)}, Target: openTarget(ctx, cmd, args)}
+	to := contract.ClientOpenParams{Place: contract.Place{Workspace: ws.ID, Route: routeDoc, Params: place(abs, anchor)}, Target: openTarget(ctx, cmd, args)}
 	shown, err := h.OpenPlace(ctx, to)
 	if err != nil {
 		return nil, err
@@ -252,7 +238,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 		_, err := h.Publish(ctx, openedTopic, openedEvent{Workspace: ws.ID, Session: session, Path: abs})
 		logError("publish "+openedTopic, err)
 	}
-	if root == "" && cmd.Caller == "" && args.Gated == nil && !cmd.By.RemoteApp() {
+	if cmd.Caller == "" && args.Gated == nil && !cmd.By.RemoteApp() {
 		d.shown(ctx, h, ws.ID, abs)
 	}
 	return out, nil
@@ -326,7 +312,7 @@ func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path st
 	if err != nil {
 		return nil, err
 	}
-	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID), nil, nil)
+	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID), nil)
 	rev, err := d.reads(ctx, ws.ID, abs, src)
 	if err != nil {
 		return nil, err

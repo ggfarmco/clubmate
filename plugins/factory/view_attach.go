@@ -69,6 +69,9 @@ func (a *app) attachButtons(id string, c Card) []sdui.Node {
 }
 
 func (a *app) warmPlaces(ctx context.Context, ws string) {
+	if a.names == nil {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, namesTimeout)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -102,6 +105,9 @@ func (a *app) attachSource(ws string, c Card, query string) []attachGroup {
 		named.Rows = named.Rows[:min(len(named.Rows), attachMentioned)]
 		pages.Title, pages.Rows = "Recent wiki pages", slices.DeleteFunc(pages.Rows, there)
 		pages.Rows = pages.Rows[:min(len(pages.Rows), attachRows)]
+		if a.names == nil {
+			return []attachGroup{named}
+		}
 		return []attachGroup{named, pages}
 	}
 	pages.Rows = slices.DeleteFunc(pages.Rows, func(r attachRow) bool {
@@ -116,6 +122,9 @@ func (a *app) attachSource(ws string, c Card, query string) []attachGroup {
 		if one.ID != c.ID && attachMatches(query, one.Number, one.Title) {
 			cards.Rows = append(cards.Rows, a.cardChoice(ws, one, ""))
 		}
+	}
+	if a.names == nil {
+		return []attachGroup{cards}
 	}
 	list := attachGroup{Kind: placeTask, Title: "Tasks"}
 	if tasks == nil {
@@ -498,7 +507,8 @@ func (a *app) detachRow(ctx context.Context, ev pluginsdk.UIEvent, c Card, row s
 
 func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	if !ev.IsOwner() {
+	guest := !ev.Agent && ev.Caller == "" && guestPressed(ev.By)
+	if !guest && !ev.IsOwner() {
 		return nil, errUserOnlyDoc
 	}
 	if kind == placeCard {
@@ -507,8 +517,11 @@ func (a *app) openPlace(ctx context.Context, ev pluginsdk.UIEvent, kind, ref str
 		}
 		return a.show(ctx, ws, a.cardTarget(ws, ref), mac)
 	}
+	if guest {
+		return nil, errOwnerOpensHere
+	}
 	if a.watches() {
-		return nil, errWatchOnly
+		return nil, errReadOnly
 	}
 	var command string
 	var args any

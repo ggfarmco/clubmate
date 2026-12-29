@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -26,18 +27,18 @@ func TestSendBackGoesToTheStepOfTheOpenDialog(t *testing.T) {
 			c, r := e.a.waitAtGate(t, b)
 			page := gatePage(b.ID, "architect", c.ID)
 			params := sdui.Params{paramCard: c.ID, "request": r.ID}
-			sc, err := e.a.cardScene(t.Context(), testWS, screenGate, params)
+			sc, err := e.a.cardScene(t.Context(), testWS, screenGate, params, "")
 			require.NoError(t, err)
 			act := func(node, action string, value any) {
 				raw, err := json.Marshal(value)
 				require.NoError(t, err)
 				params[paramForm] = sc.visit.encoded()
-				res, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: params, Seen: sc.visit.seen, NodeID: page + node, Action: action, Value: raw})
+				res, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: params, Seen: sc.visit.seen, NodeID: page + node, Action: action, Value: raw})
 				require.NoError(t, err)
 				if res.Nav != nil && res.Nav.Replace != nil {
 					params = res.Nav.Replace.Params
 				}
-				sc, err = e.a.cardScene(t.Context(), testWS, screenGate, params)
+				sc, err = e.a.cardScene(t.Context(), testWS, screenGate, params, "")
 				require.NoError(t, err)
 			}
 			act("/askOpen", actionAskOpen, map[string]bool{"open": true})

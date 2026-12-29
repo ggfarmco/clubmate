@@ -33,7 +33,7 @@ var askFamily = family{
 				if found, err := a.answerPluginAsk(ctx, s, v.Request, v.Option); found {
 					return err
 				}
-				return s.answer(v.Request, v.Option, deviceOf(ev.Device != ""))
+				return s.answer(ctx, v.Request, v.Option, deviceOf(ev.Device != ""))
 			},
 			actConnectAnswer: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, _ *session, node string) error {
 				var v connectAnswerArgs

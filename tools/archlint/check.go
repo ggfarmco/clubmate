@@ -195,6 +195,9 @@ func compare(base, tree files, given []byte) ([]string, []string, error) {
 			return nil, nil, err
 		}
 	}
+	if err := c.askers(); err != nil {
+		return nil, nil, err
+	}
 	for _, m := range mechanics {
 		if !m.blocks {
 			continue

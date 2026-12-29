@@ -13,7 +13,7 @@ import (
 
 type rowInfo struct {
 	owners map[string]owner
-	boards bool
+	at     places
 }
 
 func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
@@ -71,7 +71,7 @@ func listView(tasks []Task, rows rowInfo, typed string) sdui.Node {
 }
 
 func taskItem(t Task, rows rowInfo) sdui.TreeItem {
-	item := sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Icon: statusIcons[t.Status], Lines: rowLines, MenuOff: menuOff(&t, rows.owners[t.ClaimedBy], rows.boards), Activity: taskActivityID(t.ID), Tags: t.Tags, Seen: seenOf(&t, rowFields...)}
+	item := sdui.TreeItem{ID: strconv.Itoa(t.ID), Label: t.Title, Icon: statusIcons[t.Status], Lines: rowLines, MenuOff: menuOff(&t, rows.owners[t.ClaimedBy], rows.at), Activity: taskActivityID(t.ID), Tags: t.Tags, Seen: seenOf(&t, rowFields...)}
 	if t.Status == statusInProgress {
 		item.Tone, item.PhoneTone = "accent", true
 	}

@@ -204,6 +204,8 @@ type postLines struct {
 	last   string
 	opened string
 	gate   string
+	asks   map[string]Request
+	apart  map[string]bool
 }
 
 func (a *app) postLines(ws, id string, b Board, c Card) postLines {
@@ -213,11 +215,18 @@ func (a *app) postLines(ws, id string, b Board, c Card) postLines {
 			p.gate = "/" + r.ID
 		}
 	}
+	p.asks, p.apart = map[string]Request{}, map[string]bool{}
+	for _, r := range a.store.personAsks(ws, c.ID) {
+		p.asks[r.Person.Post] = r
+	}
 	if len(p.have) == 0 {
 		return p
 	}
 	p.see = a.sightOf(ws, b, c)
 	for _, e := range slices.Backward(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))) {
+		if _, asks := p.asks[e.ID]; asks {
+			continue
+		}
 		if _, ok := p.of(e); ok {
 			p.last = e.ID
 			break
@@ -227,14 +236,30 @@ func (a *app) postLines(ws, id string, b Board, c Card) postLines {
 }
 
 func (p postLines) of(e Entry) (deliveryText, bool) {
+	if e.NoWake != "" {
+		return deliveryText{Text: e.NoWake}, true
+	}
 	d, ok := p.have[e.ID]
-	if !ok || e.Kind != entryPost || !isUserAddress(e.By) {
+	if !ok || e.Kind != entryPost || !isHuman(e.By) {
 		return deliveryText{}, false
 	}
 	return p.app.deliveryText(p.ws, p.see, d), true
 }
 
+// questionOf gives the post that asked, when this post is the answer of a person.
+func (p postLines) questionOf(answer string) string {
+	for post, r := range p.asks {
+		if r.answerPost().ID == answer {
+			return post
+		}
+	}
+	return ""
+}
+
 func (p postLines) waits(e Entry, t deliveryText) bool {
+	if r, ok := p.asks[e.ID]; ok {
+		return r.Person.open() && !p.apart[e.ID]
+	}
 	return t.Ask && (e.ID == p.last || e.ID == p.opened)
 }
 
@@ -349,7 +374,7 @@ func returnOf(entries []Entry, step string) (cameBack, bool) {
 			case before.By != e.By:
 			case before.Kind == entryVerdict && before.Why != "":
 				out.Note = before.Why
-			case before.Kind == entryPost && isUserAddress(e.By) && strings.HasPrefix(before.Text, reviewLead):
+			case before.Kind == entryPost && isHuman(e.By) && strings.HasPrefix(before.Text, reviewLead):
 				out.Note = before.Text
 			}
 		}

@@ -18,7 +18,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | State line: what goes on now, how long, the last line of the session; the button of the state | body |
 | Question: options ⌥1…9, Other, Next, Send ⌘↩, Ask in a doc ⌥D; "Move" when the step asks with no question | body |
 | Ask doc: Open doc ⌥Q; Undo ⌘Z and Send now while the answers are held; Say why, Reopen; Ask again ⌥1, Answer here ⌥2 | body |
-| Gate waits: "Open the gate" (↩), Discuss or Open discussion | body |
+| Gate waits: "Open to approve" (↩), Discuss or Open discussion | body |
 | Stuck: Try again ⌘↩, By hand, To the Analyst, Move; with a branch that is gone also Another branch… or Branches… | body |
 | Suggested closing: Close #‹n› (W), Keep and restart (B), a note for either | body |
 | Won't do: who, when, why, and Bring back (B) | body |
@@ -35,6 +35,10 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Decisions · ‹n›: a row opens the question, the answer, the reason, what was rejected, its files, Show in thread; "Show ‹n› more decisions" | body |
 | Attached to: a row opens the wiki page, the card or the task; row menu Detach; "Show ‹n› more" | body |
 | Thread · ‹n›: the last post and each one that waits for an answer; Ask… or Ask again (⇧Q), Ask someone else…; Open timeline | body |
+| Question of an agent to a person: name of the agent, the question, "Waiting for @‹handle› since ‹time›" and Take back (the owner; a person for their own question). One card for each while the step waits for it; the thread leaves it out then | body, else Thread and Timeline |
+| "Waits for ‹name› and ‹name›" while the step waits for people: no warning colour | tile, header, state line, route |
+| Under a question to a person that ended: "@‹handle› replied at ‹time›", "The question to @‹handle› was taken back", or why it could not go out. The reply is a post of "‹Name› @‹handle›" | Thread, Timeline |
+| @ in the thread field: list of People (name, @handle, about) and Agents (roles). The line over the field: "The next step gets it. Use @ to ask a person or an agent now."; with a person "Only ‹name› gets a notification. Everyone on ‹board› can read the question and reply."; with two "A question goes to one person. Leave @‹handle› or @‹handle›." With nobody to ask: no list, and the words name only agents | bottom |
 | About this card: Description; on a part also Lines, Builds on, Needed by, Files | body |
 | Write to thread… on the card and Timeline. T, ⇧2 (@) or a click opens and focuses the field locally, including offline. Esc folds the draft and returns keys to the same page. Post to thread ⌘↩ and Close | bottom |
 | Route with the steps, times and spend (at work), or From, Now, Next; sessions of a step; All steps; On the board; show or hide the session (⌘B) | right column from 1,116 pt; a narrower window has it under the fold "Route, time and spend" |
@@ -99,7 +103,7 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 
 | Today | Place |
 |---|---|
-| Title with the count of cards and of requests to join | header |
+| Title with the count of cards | header |
 | Cards that wait for the user, oldest first; then Stuck | list at the left |
 | The picked card: title, board, who waits, since when, question, summary, documents, and the button of the kind (Answer, Decide, Check …) | right |
 | Suggested closing: Close, Keep and restart, note, on the spot; the answered card stays in the list, dimmed, with its word and Bring back, until the page closes | right |
@@ -107,13 +111,11 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 | Tab goes between the list and the button | page |
 | Nothing: "Nothing waits for you"; "No card is stuck" | page |
 
-## Empty, gone, shared
+## Empty, gone
 
 | Today | Place |
 |---|---|
 | A card that is gone: "This page is gone" | page |
-| A board of another person: the same pages with no form and no button that changes something; "Read only", who has the board, since when it does not answer | page |
-| A request to join: who asks, the code, the access, Let in or Refuse | page |
 | A refused action: a banner with the reason | banner of the window |
 
 ## Reading decisions offline
@@ -124,3 +126,20 @@ The open row and list length survive restart. The address and the Post to
 thread draft stay the same.
 
 If the connection drops with a decision popover open, the popover explains why submission is unavailable. Neither a click nor ⌘↩ submits. The note stays editable and sending requires an explicit action after reconnect.
+
+## For a person who is not the owner
+
+‹name› is the person, or "the owner". The owner sees no change, except where another person is named.
+
+| State | What the page shows |
+|---|---|
+| The card or gate waits for the reader | "Needs you" with the warning colour, all buttons |
+| It waits for somebody else | "Waits for ‹name›" in the header, state line and route, no warning colour; the question as plain text |
+| Gate of another person | "If ‹name› does not answer by ‹time›, ‹model› decides." or "Only ‹name› decides"; Open card, Thread and Ask in thread (Q). No Approve, Discuss or Send back, and none of their keys |
+| Last gate, no right Merge changes | "You need Merge changes to decide here." over disabled Discuss, Send back and Start merge |
+| No right Read code and sessions | No Review changes, Open in Agents, session links, file names, time or spend. The fold is "Route", the row is "All steps". A document, of the card or of the gate, opens as its own page: header with the title and a way back (⌘[) to the card, then the text. Its row shows only the name of the file; links to other files open nothing |
+| Observer | No Move, Edit, Priority, Wait, Attach, Won't do, no thread form; Timeline and Copy link stay |
+| Participant | No Edit and Priority |
+| Post with @role and no team key | "Posted. Waking @‹role› needs the team key." under the post |
+| Needs you | Only cards that wait for the reader |
+| The card moved to a board the reader does not see | The page says it is gone |

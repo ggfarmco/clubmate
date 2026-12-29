@@ -34,8 +34,9 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Today | Place |
 |---|---|
 | Agents, Factory, Backlog, Wiki, More (⌘1 to ⌘5) | tab bar, or list column on iPad |
-| The first local or shared board adds the Factory tab. Removing the last leaves Factory in More. | tab bar |
+| The first board adds the Factory tab. Removing the last leaves Factory in More. | tab bar |
 | Wiki is a tab only when the Mac has the Wiki section | tab bar |
+| A person who may not read the sessions of the workspace has no tab Agents. A question to them opens in the tab that shows | tab bar |
 | **An old Mac app** without the commands of a tab: the tab is not there; if none can work, only Agents shows | tab bar |
 | **Before the Mac answers**: the tabs that this workspace had last time | tab bar |
 | Tap on the current tab: back to its first page; on iPad it also closes the Inbox | tab |
@@ -46,9 +47,13 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 |---|---|
 | **No Mac paired**: "Pair a Mac", "On your Mac, choose Clubmate › Pair iPhone or iPad…, then scan the code.", "Works over Tailscale, or through the relay without it." | whole screen |
 | "Scan code" (opens AddComputerView) | welcome |
+| "‹workspace› · Waiting for ‹name›" for each request to join; opens its page | welcome |
 | "Try demo", when the build has it | welcome |
 | "No Clubmate on your Mac yet?" and a link to the project | welcome |
 | What the invitation gives, "Connect", "Connecting…" (AddComputerView) | sheet "Open invitation" |
+| The link of a person: "From ‹name›", ‹workspace›, "‹computer› · ‹access›"; "Across ‹workspace›", "All boards" or a board, each with "You can …"; "‹name› will check your code on a call before you join."; "Request access" | sheet "Open invitation" |
+| **Waiting for ‹name›** (also after a restart): Workspace, Computer, Access, "Your code" with 12 characters, "Read all 12 characters to ‹name› on a call. …", "Only ‹name› can approve your request.", "Cancel request…", which asks first | sheet |
+| The request ended: the reason and "Paste another invitation". An old board link: "Shared boards are gone", "Ask for an invitation to the workspace." | the same sheet |
 | **Pairing failed**: what is wrong and what to do; "Try again" when the same invitation still works | the same sheet |
 | Open Agents or Factory in the demo | A sample session and a product board open without a network connection. |
 | **Demo**: "Demo · sample data, no Mac connected", "Exit Demo" | bar at the top |
@@ -77,6 +82,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | **Mac offline**: the same line starts with "as of ‹time›" | menu |
 | A long name is cut at 18 characters | menu |
 | "Other Macs": a submenu for each with its workspaces and "Mac Details"; also its last workspace as one row | menu |
+| "Waiting": a row "‹workspace›", "Waiting for ‹name›" for each request to join; opens its page | menu |
 | "Mac Details", "Pair a Mac" | menu |
 
 ## Pages and going back
@@ -125,12 +131,13 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 |---|---|
 | "Queued": actions that wait for the Mac or need an answer; notes that you can dismiss (see `connection-and-queue.md`) | top of the list |
 | "Before the update", ‹n›: what the older app did not send ("Saved drafts and actions" when an older draft is among it); opens its sheet. The sheet also opens by itself one time | under "Queued" and the Offline row |
+| "People": the people of the workspace (`settings-pages.md`); only for a person who may manage them | list, above the sections |
 | A row for each section that has no tab (see the next table) | list |
 | "This Mac": presence and usage; opens the details of the Mac | list |
 | **Loading**: a spinner; **failed**: "Can't Load Sections" | list |
 | **No other section**: "Nothing Else Here", "Plugins with their own screens on the Mac show here." | list |
 | **No workspace**: "No Workspaces", "Open a workspace in Clubmate on ‹Mac›." | list |
-| **Nothing picked**: "No Section Selected", "Pick Cron, Processes or another section to open it." | iPad, page |
+| **Nothing picked**: "No Section Selected", "Pick a section to open it." | iPad, page |
 
 ## Which sections the phone has
 

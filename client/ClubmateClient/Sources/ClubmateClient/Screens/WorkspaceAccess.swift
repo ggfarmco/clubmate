@@ -45,12 +45,6 @@ final class Admission {
         initial = trust()
     }
 
-    // Only the owner exists in this protocol version. Do not infer the
-    // rights of an arbitrary plugin action from its route or node name.
-    private static let ownerRights: Set<String> = [
-        "owner", "work.see", "board.watch", "board.act", "board.build", "agent.prompt", "admin", "land"
-    ]
-
     func check(_ line: ClientLine, workspace: WorkspaceRef? = nil) throws -> WorkspaceAdmission {
         let sign = line.signedIn, subject = sign.subject, rights = Set(subject.rights)
         guard line.isUp, line.access === self, !computer.isEmpty, computer == sign.computer.id else {
@@ -60,12 +54,12 @@ final class Admission {
             line.invalidateAdmission()
             throw AdmissionProblem.pending
         }
-        guard subject.person == "owner", subject.kind == "app", subject.session?.isEmpty != false,
-              !subject.device.isEmpty, rights.isSuperset(of: Self.ownerRights) else { throw AdmissionProblem.denied }
+        guard subject.isPerson, subject.kind == "app", subject.session?.isEmpty != false,
+              !subject.device.isEmpty else { throw AdmissionProblem.denied }
         let key: Data
         switch initial {
         case .local:
-            guard subject.local, subject.device == computer, (line.channel as? any QueueChannel)?.hostKey == nil else { throw AdmissionProblem.denied }
+            guard subject.local, subject.isOwner, subject.device == computer, (line.channel as? any QueueChannel)?.hostKey == nil else { throw AdmissionProblem.denied }
             key = Data()
         case let .remote(expected, device, machine, generation, pending, record):
             guard !pending else { throw AdmissionProblem.pending }
@@ -94,6 +88,14 @@ final class Admission {
                                   deviceGeneration: sign.admission?.deviceGeneration ?? "", rights: rights,
                                   hostKey: key, replacementPending: false)
     }
+}
+
+extension ClientSubject {
+    private static let owner = "owner"
+
+    /// The owner, or a guest with the rights that the computer weighs at each place. Nobody else has the right of the owner.
+    var isPerson: Bool { !person.isEmpty && rights.contains(Self.owner) == (person == Self.owner) }
+    public var isOwner: Bool { person == Self.owner && isPerson }
 }
 
 extension ClientLine {

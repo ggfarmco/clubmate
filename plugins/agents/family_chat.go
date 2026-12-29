@@ -210,11 +210,11 @@ var chatFamily = family{
 				a.sendNow(s, id)
 				return nil
 			},
-			actSendAgain: func(a *app, _ context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
-				return a.sendAgain(s, strings.TrimPrefix(node, queuePrefix+"again/"), ev.RequestID)
+			actSendAgain: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
+				return a.sendAgain(ctx, s, strings.TrimPrefix(node, queuePrefix+"again/"), ev.RequestID)
 			},
-			actStarter: func(a *app, _ context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
-				return a.start(ev, s, node)
+			actStarter: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
+				return a.start(ctx, ev, s, node)
 			},
 		},
 	),
@@ -285,7 +285,12 @@ func (a *app) sendAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, _ s
 }
 
 // sendAgain sends a prompt that the agent may have got before a cut. Only the person decides that, so it is a new message.
-func (a *app) sendAgain(s *session, id, request string) error {
+func (a *app) sendAgain(ctx context.Context, s *session, id, request string) error {
+	var args promptArgs
+	if err := args.sign(ctx); err != nil {
+		return err
+	}
+	by := args.By
 	s.mu.Lock()
 	q, ok := s.rec.takeUnsure(id)
 	if !ok {
@@ -296,11 +301,11 @@ func (a *app) sendAgain(s *session, id, request string) error {
 		}
 		return pluginsdk.ErrGone
 	}
-	args := q.args()
-	args.ID = request
+	args = q.args()
+	args.ID, args.By = request, by
 	s.enqueueLocked(args)
 	s.mu.Unlock()
-	if err := a.notes.save(context.Background(), s); err != nil {
+	if err := a.notes.save(ctx, s); err != nil {
 		return err
 	}
 	s.changed(changeUpdate, true)

@@ -2,6 +2,7 @@ package pluginsdk
 
 import (
 	"context"
+	"reflect"
 	"sync"
 
 	"clubmate/pkg/sdui"
@@ -14,6 +15,24 @@ type ScreenRequest struct {
 	// Person is set on a screen that the manifest marks perPerson.
 	Person string
 	Gen    int64
+
+	by *Subject
+}
+
+// as gives the context in which the plugin draws. A perPerson screen is drawn as its person, so nested reads follow their
+// rights. A shared one is drawn as the plugin, also when a press of somebody made it draw: all who look see one tree.
+func (r ScreenRequest) as(ctx context.Context) context.Context {
+	if r.by != nil {
+		return WithSubject(ctx, *r.by)
+	}
+	return AsPlugin(ctx, "show the screen "+r.Route)
+}
+
+func sameRights(a, b *Subject) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Person == b.Person && reflect.DeepEqual(a.Rights, b.Rights) && reflect.DeepEqual(a.Boards, b.Boards)
 }
 
 type ScreenFunc func(ctx context.Context, r ScreenRequest) (sdui.Screen, error)
@@ -28,6 +47,7 @@ type screens struct {
 	actions map[actionRef]ActionFunc
 	routes  map[string]bool
 	live    *live
+	admit   func(ctx context.Context, ev UIEvent) error
 	ready   chan struct{}
 }
 
@@ -37,6 +57,17 @@ func (s *screens) started(ctx context.Context) {
 	case <-s.ready:
 	case <-ctx.Done():
 	}
+}
+
+func (s *screens) admits(ctx context.Context, ev UIEvent) error {
+	if s.admit == nil {
+		return nil
+	}
+	return s.admit(ctx, ev)
+}
+
+func (s *screens) admitsScreen(ctx context.Context, r ScreenRequest) error {
+	return s.admits(r.as(ctx), UIEvent{WorkspaceID: r.WorkspaceID, Route: r.Route, Params: r.Params})
 }
 
 func (h *Host) OnClose(route string, fn ScreenCloseFunc) {

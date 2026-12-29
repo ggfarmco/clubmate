@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/internal/notify"
 	"clubmate/pkg/contract"
 )
 
@@ -33,14 +34,27 @@ func (s *Store) recent() []SavedNotice {
 	if end < 0 {
 		end = len(s.notices)
 	}
-	return s.notices[:min(end, noticeLimit)]
+	return s.notices[:end]
 }
 
+// capped keeps the newest notices of each person, so the ones of one person never push out those of another.
+func capped(rows []SavedNotice) []SavedNotice {
+	kept := map[string]int{}
+	return slices.DeleteFunc(rows, func(n SavedNotice) bool {
+		kept[n.To]++
+		return kept[n.To] > noticeLimit
+	})
+}
+
+// Notices gives the notices that are for this person.
 func (s *Store) Notices(person string) []Notice {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := []Notice{}
 	for _, n := range s.recent() {
+		if !notify.For(n.To, person) {
+			continue
+		}
 		row := n.Notice
 		row.Read = slices.Contains(n.Readers, person)
 		out = append(out, row)
@@ -64,11 +78,8 @@ func (s *Store) Post(ctx context.Context, raw json.RawMessage, at time.Time) (bo
 		for i < len(rows) && rows[i].At.After(n.At) {
 			i++
 		}
-		if i >= noticeLimit {
-			return rows, false
-		}
-		rows = slices.Insert(rows, i, SavedNotice{Notice: n})
-		return rows[:min(len(rows), noticeLimit)], true
+		rows = capped(slices.Insert(rows, i, SavedNotice{Notice: n}))
+		return rows, slices.ContainsFunc(rows, func(row SavedNotice) bool { return row.ID == n.ID })
 	})
 }
 
@@ -76,7 +87,7 @@ func (s *Store) Opened(ctx context.Context, person string, ids []string) (bool, 
 	return s.editNotices(ctx, func(rows []SavedNotice) ([]SavedNotice, bool) {
 		changed := false
 		for i, n := range rows {
-			if slices.Contains(ids, n.ID) && !slices.Contains(n.Readers, person) {
+			if notify.For(n.To, person) && slices.Contains(ids, n.ID) && !slices.Contains(n.Readers, person) {
 				rows[i].Readers = append(slices.Clone(n.Readers), person)
 				changed = true
 			}

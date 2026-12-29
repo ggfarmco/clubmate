@@ -468,7 +468,7 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.setChatState(ctx, ev.WorkspaceID, cc.Key, func(e *chatEntry) { e.Session, e.Picking = id, false })
 	}
 	rev := a.panelReview(ev.WorkspaceID, cc)
-	start := newArgs{byUser: ev.IsOwner()}
+	start := newArgs{byUser: ev.IsPerson()}
 	if !cc.wiki() {
 		start.root = cc.Root
 	}
@@ -768,7 +768,7 @@ func (d documentRoutes) columnSession(ctx context.Context, r pluginsdk.ScreenReq
 
 func (d documentRoutes) columnAction(fn pluginsdk.ActionFunc) pluginsdk.ActionFunc {
 	return func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-		if !composerOwner(ev.By, ev.IsOwner()) {
+		if !namedPerson(ev.By, ev.IsPerson()) {
 			return sdui.Result{}, errUserAction
 		}
 		p, err := d.columnSession(ctx, pluginsdk.ScreenRequest{WorkspaceID: ev.WorkspaceID, Route: ev.Route, Params: ev.Params})
@@ -891,7 +891,7 @@ func (d documentRoutes) picker(ctx context.Context, r pluginsdk.ScreenRequest) (
 }
 
 func (d documentRoutes) pickColumn(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	if !composerOwner(ev.By, ev.IsOwner()) {
+	if !namedPerson(ev.By, ev.IsPerson()) {
 		return sdui.Result{}, errUserAction
 	}
 	p := maps.Clone(ev.Params)

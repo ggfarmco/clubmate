@@ -79,11 +79,11 @@ func (a *app) reposSheetCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", errNotFolder, args.Path)
 	}
-	a.openReposSheet(w, folder, false)
+	a.openReposSheet(ctx, w, folder, false)
 	return nil, a.render(ctx, cmd.WorkspaceID)
 }
 
-func (a *app) openReposSheet(w pluginsdk.Workspace, folder string, offer bool) bool {
+func (a *app) openReposSheet(ctx context.Context, w pluginsdk.Workspace, folder string, offer bool) bool {
 	sheet := &reposSheet{folder: folder, workspace: w.Name, added: addedPaths(w), ticked: map[string]bool{}}
 	p := a.workspaceState(w.ID)
 	a.uiMu.Lock()
@@ -93,12 +93,12 @@ func (a *app) openReposSheet(w pluginsdk.Workspace, folder string, offer bool) b
 	}
 	p.folder, p.archive, p.cleanup, p.repos = nil, nil, nil, sheet
 	a.uiMu.Unlock()
-	go a.readReposSheet(w.ID, sheet)
+	go a.readReposSheet(pluginsdk.After(ctx), w.ID, sheet)
 	return true
 }
 
-func (a *app) readReposSheet(workspaceID string, sheet *reposSheet) {
-	ctx, cancel := context.WithTimeout(context.Background(), reposRead)
+func (a *app) readReposSheet(ctx context.Context, workspaceID string, sheet *reposSheet) {
+	ctx, cancel := context.WithTimeout(ctx, reposRead)
 	defer cancel()
 	found, err := a.reposIn(ctx, workspaceID, sheet.folder, true)
 	a.uiMu.Lock()
@@ -141,7 +141,7 @@ func (a *app) offerRepos(workspaceID string) {
 	if !present {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), reposRead)
+	ctx, cancel := context.WithTimeout(a.host.Own("offer the repos of a folder"), reposRead)
 	defer cancel()
 	w, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {
@@ -161,7 +161,7 @@ func (a *app) offerRepos(workspaceID string) {
 		if err != nil || reposLeft(found, added) == 0 {
 			continue
 		}
-		if !a.openReposSheet(w, f.Path, true) {
+		if !a.openReposSheet(ctx, w, f.Path, true) {
 			a.uncheckRepos(key)
 			return
 		}
@@ -197,7 +197,7 @@ func isAddReposAction(action string) bool {
 	return false
 }
 
-func (a *app) reposSheetAct(ev pluginsdk.UIEvent) error {
+func (a *app) reposSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p := a.workspaceState(ev.WorkspaceID)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
@@ -238,13 +238,13 @@ func (a *app) reposSheetAct(ev pluginsdk.UIEvent) error {
 			return nil
 		}
 		sheet.busy, sheet.done, sheet.total, sheet.note = true, 0, len(rows), ""
-		go a.addRepos(ev.WorkspaceID, sheet, rows)
+		go a.addRepos(pluginsdk.After(ctx), ev.WorkspaceID, sheet, rows)
 	}
 	return nil
 }
 
-func (a *app) addRepos(workspaceID string, sheet *reposSheet, rows []gitapi.FoundRepo) {
-	ctx, cancel := context.WithTimeout(context.Background(), reposAddLimit)
+func (a *app) addRepos(ctx context.Context, workspaceID string, sheet *reposSheet, rows []gitapi.FoundRepo) {
+	ctx, cancel := context.WithTimeout(ctx, reposAddLimit)
 	defer cancel()
 	p := a.workspaceState(workspaceID)
 	var failed error

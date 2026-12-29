@@ -17,22 +17,22 @@
     ],
     "sections": [{"id": "hooks", "title": "Hooks", "icon": "link", "order": 38, "phone": false}],
     "screens": [
-      {"id": "hooks.list", "params": ["event", "hook", "project", "search"], "presentation": "root", "right": "admin", "needs": ["local"],
-       "actions": {"toggle": {"right": "admin"}, "delete": {"right": "admin"}, "allow": {"right": "admin"}, "reveal": {"right": "admin", "repeat": "safe"}, "nvim": {"right": "admin", "repeat": "safe"}}},
-      {"id": "hooks.edit", "params": ["event", "hook", "project"], "parent": "hooks.list", "presentation": "sheet", "right": "admin", "needs": ["local"],
-       "actions": {"save": {"right": "admin", "repeat": "keyed"}}}
+      {"id": "hooks.list", "params": ["event", "hook", "project", "search"], "presentation": "root", "right": "owner", "needs": ["local"],
+       "actions": {"toggle": {"right": "owner"}, "delete": {"right": "owner"}, "allow": {"right": "owner"}, "reveal": {"right": "owner", "repeat": "safe"}, "nvim": {"right": "owner", "repeat": "safe"}}},
+      {"id": "hooks.edit", "params": ["event", "hook", "project"], "parent": "hooks.list", "presentation": "sheet", "right": "owner", "needs": ["local"],
+       "actions": {"save": {"right": "owner", "repeat": "keyed"}}}
     ],
     "commands": [
       {
         "id": "hooks.new",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "New hook",
         "hidden": true,
         "description": "Only the user: open the New hook form in the app that calls, for the project and the event picked there. Refused for an agent session."
       },
       {
         "id": "hooks.list",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "List hooks",
         "readOnly": true,
         "hidden": true,
@@ -50,7 +50,7 @@
       },
       {
         "id": "hooks.save",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Save hook",
         "hidden": true,
         "description": "Only the user: add a hook, or replace one with replace. source user, project or local writes a Claude Code settings file (kinds command and prompt); mac saves a script of this Mac for a Clubmate event and allows it; workspace adds or changes an action as a trigger. Refused for an agent session. Returns {id?, path?}.",
@@ -126,7 +126,7 @@
       },
       {
         "id": "hooks.delete",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Delete hook",
         "hidden": true,
         "description": "Only the user: delete a hook from its settings file, a script of this Mac, an action trigger or a turned-off hook. Repo scripts and read-only hooks cannot be deleted here. Refused for an agent session.",
@@ -152,7 +152,7 @@
       },
       {
         "id": "hooks.toggle",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Turn hook on or off",
         "hidden": true,
         "description": "Only the user: turn a hook off or back on. A settings hook that goes off leaves its file and waits in the plugin's store, exactly as it was, until it is turned on; a script of this Mac skips its runs while off; an action trigger pauses. Returns {id, on}: the id changes when a settings hook goes off. Refused for an agent session.",
@@ -178,7 +178,7 @@
       },
       {
         "id": "hooks.allow",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Allow scripts",
         "hidden": true,
         "timeout": 120,
@@ -198,7 +198,7 @@
       },
       {
         "id": "hooks.run-local",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "from": ["git"], "needs": ["local"],
         "title": "Run this Mac's scripts",
         "hidden": true,
         "timeout": 600,
@@ -226,7 +226,7 @@
       },
       {
         "id": "hooks.run-secret",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "from": ["secrets"], "needs": ["local"],
         "title": "Run this Mac's script on a secret",
         "hidden": true,
         "timeout": 15,

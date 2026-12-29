@@ -97,6 +97,9 @@ func (r *Registry[P]) Mutate(ctx context.Context, cmd pluginsdk.CommandRun, id s
 		if err := change(updated); err != nil {
 			return zero, err
 		}
+		if err := r.Sign(cmd, p.Work(), updated); err != nil {
+			return zero, err
+		}
 		applied := updated.Ledger()
 		*applied = pluginsdk.FinishApplied(pluginsdk.StartApplied(*applied, cmd.RequestID, time.Now()), cmd.RequestID)
 		saved, err := r.replace(ctx, p, updated)
@@ -107,6 +110,15 @@ func (r *Registry[P]) Mutate(ctx context.Context, cmd pluginsdk.CommandRun, id s
 			return Reply(updated), nil
 		}
 	}
+}
+
+// Sign writes the author of an item after the change of cmd. A new item had no work before.
+func (r *Registry[P]) Sign(cmd pluginsdk.CommandRun, before Work, p P) error {
+	by, err := Author(*p.Author(), before, p.Work(), cmd.By, r.Noun)
+	if err == nil {
+		*p.Author() = by
+	}
+	return err
 }
 
 func Reply[P Entry[P]](p P) P {

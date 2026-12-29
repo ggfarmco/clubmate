@@ -92,6 +92,8 @@ type coreSection struct {
 	Error          string    `json:"error,omitempty"`
 	Suspended      bool      `json:"suspended,omitempty"`
 	Notify         string    `json:"notify,omitempty"`
+	// StartedByPerson is empty for the owner. StartedBy is the session that started this one.
+	StartedByPerson string `json:"startedByPerson,omitempty"`
 }
 
 type originSection struct {
@@ -133,11 +135,11 @@ type startSection struct {
 }
 
 type turnQueueSection struct {
-	Queue        []queuedPrompt   `json:"queue,omitempty"`
-	QueueSpilled bool             `json:"queueSpilled,omitempty"`
-	TurnsOwed    []agentsapi.Turn `json:"turnsOwed,omitempty"`
-	LimitWait    *limitWait       `json:"limitWait,omitempty"`
-	Elsewhere    bool             `json:"elsewhere,omitempty"`
+	Served       *agentsapi.Served `json:"-"`
+	Queue        []queuedPrompt    `json:"queue,omitempty"`
+	QueueSpilled bool              `json:"queueSpilled,omitempty"`
+	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
+	LimitWait    *limitWait        `json:"limitWait,omitempty"`
 	unsaved      bool
 
 	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
@@ -192,6 +194,7 @@ type askingSection struct {
 	PluginAsks    []pluginAsk `json:"pluginAsks,omitempty"`
 	AskDeclined   []string    `json:"askDeclined,omitempty"`
 	LastEnd       *turnMark   `json:"lastEnd,omitempty"`
+	PeopleTold    string      `json:"peopleTold,omitempty"`
 }
 
 type askDocsSection struct {
@@ -265,6 +268,7 @@ type sessionInfo struct {
 	CardRequests    []string                  `json:"cardRequests,omitempty"`
 	PendingSummary  *pendingSummary           `json:"pendingSummary,omitempty"`
 	AskWait         *agentsapi.AskWait        `json:"askWait,omitempty"`
+	AskedPeople     []agentsapi.PersonAsk     `json:"askedPeople,omitempty"`
 	TurnStartedAt   *time.Time                `json:"turnStartedAt,omitempty"`
 	NotifyEffective string                    `json:"notifyEffective"`
 	NeedsYou        bool                      `json:"needsYou"`

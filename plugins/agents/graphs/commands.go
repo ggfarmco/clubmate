@@ -78,7 +78,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "agents.graph-reveal":
 		return nil, a.reveal(ctx, cmd)
 	case "agents.graph-new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsOwner())
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsPerson())
 	case "agents.graph-approve":
 		return nil, a.approveStep(ctx, cmd)
 	case "agents.graph-continue":
@@ -201,6 +201,10 @@ func (a *app) rerunDirs(ctx context.Context, r *Run) ([]string, error) {
 }
 
 func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller string, dirs []string, args runArgs) (*Run, error) {
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingRun); err != nil {
+		return nil, err
+	}
 	g, from, err := loadGraph(dirs, a.home, args.Graph)
 	if err != nil {
 		return nil, err
@@ -228,7 +232,7 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 	if err != nil {
 		return nil, err
 	}
-	r.CronJob = args.CronJob
+	r.CronJob, r.By = args.CronJob, by
 	r.Builtin, r.User = from == fromBuiltin, from == fromUser
 	r.Dir = graphDir(dirs, args.Graph)
 	r.Starts = a.startCommits(ctx, cmd.WorkspaceID, append(dirs, r.Dir))

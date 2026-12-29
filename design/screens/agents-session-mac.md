@@ -24,6 +24,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Installing the agent: a line with its size | under the header |
 | **Session menu** (header, and a row of the list) | |
 | Stop (⌘., only while it waits for you) | menu |
+| Ask a person… (header only; first, when the workspace lets you ask one): opens the form without a quote | menu |
 | Hand Off to New Session | menu |
 | Open review (⌘R), Close reviews (asks first) | menu |
 | Folder of the session, with the actions of the folder | submenu |
@@ -47,6 +48,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Answer: Markdown, links to docs, code, tasks and cards, doc cards, images, handoff text | row |
 | ⌘C | Copy the selected text, including a draft under a cancelled question. With no selection, copy the focused block as Markdown. |
 | Ask aside on selected text | row |
+| Ask a person… on an agent message, right after Ask aside: opens the form with the selected passage, else the message | context menu |
 | Long message: Show all ‹N› lines, Show less | row |
 | Thought with its time, folds | row |
 | Plan with done rows hidden, Show done | row |

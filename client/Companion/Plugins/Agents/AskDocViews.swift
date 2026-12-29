@@ -665,17 +665,20 @@ struct LiveAskDocument: View {
         DocumentWebView(content: content, theme: theme, size: .fill, find: seat?.find,
                         onScroll: reading.map { value in { value.scroll($0) } },
                         onTextTap: reading.map { value in { value.tap() } }, hardTopEdge: reading?.active == true,
-                        onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, onLink: follow)
+                        onAsk: handle, ask: ask, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
             .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
             .toolbar {
-                if let state, !state.menuItems.isEmpty {
+                let items = state?.menuItems ?? []
+                if !items.isEmpty || node.askPerson != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
-                            ForEach(state.menuItems, id: \.op) { item in
+                            if node.askPerson != nil { AskPersonButton(node: node, context: context) }
+                            ForEach(items, id: \.op) { item in
                                 Button(item.label, role: item.danger ? .destructive : nil) { ask.menu(item.op) }
                             }
+                            .disabled(!online)
                         } label: { Label("Document", systemImage: "ellipsis") }
-                        .disabled(!online)
+                        .disabled(!online && node.askPerson == nil)
                     }
                 }
             }

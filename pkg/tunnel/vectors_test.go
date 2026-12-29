@@ -42,6 +42,7 @@ var layout = []string{
 	"padding: the whole message plaintext (realLen included) rounds up to a multiple of 64, at least 64, up to 1024; above 1024 to the first b >= size of b = 1024, b = b + floor(b / 20).",
 	"stream (/v2/stream): streamKey = Ed25519 public key of the device; streamSign = Ed25519(streamSeed, UTF-8 'clubmate stream v1' | h2 | UTF-8 streamDevice). Over a WebSocket the channel id is socketChannel = 'ws_' | hex(SHA256(msg1)[0:12]), and each counter must be the last one plus 1.",
 	"host key: hostKeyProof = HMAC-SHA256(key SHA256(UTF-8 hostKeyToken), hostKeyNonce | macStaticPub).",
+	"device code (/pair of a person): deviceCode = the first 12 characters of Crockford base32 (0123456789ABCDEFGHJKMNPQRSTVWXYZ) of SHA256(UTF-8 'clubmate device code v1' | macStaticPub | streamKey), in groups of 4 joined by '-'.",
 	"push batch = repeated kind (1 data, 2 end) | id (16 bytes) | len (u32 BE) | bytes. SSE frame = 'data: ' | base64(bytes) | '\\n\\n'.",
 }
 
@@ -75,6 +76,7 @@ type vectors struct {
 	StreamKey     string         `json:"streamKey"`
 	StreamDevice  string         `json:"streamDevice"`
 	StreamSign    string         `json:"streamSign"`
+	DeviceCode    string         `json:"deviceCode"`
 	SocketChannel string         `json:"socketChannel"`
 	Buckets       []vectorBucket `json:"buckets"`
 	Packs         []vectorPack   `json:"packs"`
@@ -148,6 +150,7 @@ func makeVectors(t *testing.T) []byte {
 		StreamDevice:  device,
 		StreamSign:    hex.EncodeToString(sign),
 		SocketChannel: SocketChannel(msg1),
+		DeviceCode:    DeviceCode(s.Public(), public),
 		Layout:        layout,
 		MacStaticPriv: hex.EncodeToString(s.Bytes()),
 		MacStaticPub:  hex.EncodeToString(s.Public()),

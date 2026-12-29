@@ -130,7 +130,7 @@ func (p agentPages) away(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Scr
 
 func (p agentPages) awayPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
 	var res sdui.Result
-	if !e.IsOwner() {
+	if !e.IsPerson() {
 		return res, errUserAction
 	}
 	ws := e.WorkspaceID

@@ -113,12 +113,6 @@
           "label": "New board… (talk it through)",
           "icon": "plus.bubble",
           "activity": "factory:page/howto:new"
-        },
-        {
-          "id": "link",
-          "label": "Open a team link…",
-          "icon": "link",
-          "activity": "factory:page/link"
         }
       ],
       "phoneItems": [

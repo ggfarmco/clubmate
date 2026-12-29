@@ -129,12 +129,12 @@ func (b *backlog) finishStart(ctx context.Context, ws string, taskID int, mark *
 		}
 		t.starting = nil
 		if mark.Kind == kindDiscuss {
-			if late = discussable(t); late == nil {
+			if late = discussable(ctx, t); late == nil {
 				t.Discussion = &Discussion{Session: mark.Session, Agent: mark.Agent, At: time.Now().UTC()}
 			}
 			return nil
 		}
-		if late = startable(t, gone); late == nil {
+		if late = startable(ctx, t, gone); late == nil {
 			t.giveTo(OwnerMove{Owner: mark.Session, Title: t.Title, Why: whyStarted})
 		}
 		return nil
@@ -245,7 +245,7 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, ar
 	}
 	return b.startRun(ctx, workspaceID, startRun{args: args, caller: caller, kind: kindStart,
 		possible: func(gone func(string) bool) func(*Task) error {
-			return func(t *Task) error { return startable(t, gone) }
+			return func(t *Task) error { return startable(ctx, t, gone) }
 		},
 		newArgs: func(t *Task, linked map[int]Task) map[string]any {
 			run := opts.agentsNewArgs(t)
@@ -266,8 +266,10 @@ func (b *backlog) discuss(ctx context.Context, ws, caller string, args commandAr
 		}
 	}
 	return b.startRun(ctx, ws, startRun{args: args, caller: caller, kind: kindDiscuss,
-		agent:    b.catalog(ctx, ws).Agent(cmp.Or(opts.Agent, agentClaude)).Label,
-		possible: func(func(string) bool) func(*Task) error { return discussable },
+		agent: b.catalog(ctx, ws).Agent(cmp.Or(opts.Agent, agentClaude)).Label,
+		possible: func(func(string) bool) func(*Task) error {
+			return func(t *Task) error { return discussable(ctx, t) }
+		},
 		newArgs: func(t *Task, linked map[int]Task) map[string]any {
 			run := opts.agentsNewArgs(t)
 			run["prompt"] = discussPrompt(*t, linked, opts.Prompt)

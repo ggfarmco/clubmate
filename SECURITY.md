@@ -17,7 +17,7 @@ Clubmate runs agents with your user's rights on your Mac. What it guards, and wh
 | You, in the app, the CLI outside an agent session, or a paired phone | the user | [Agents § Approvals](docs/agents.md#approvals), [Remote § Security model](docs/remote.md#security-model) |
 | An agent using the MCP tools | limited: agent-visible commands only, destructive ones ask you, its own workspace only | below |
 | A process an agent runs (its shell, `cm`, its MCP server, a hook) | an agent, when the core sees it under the agent's process; it may name only a session that process runs | below |
-| Any other process running as your user (a plugin, a script, a process that left the agent's tree) | the user: the socket is not a boundary | below |
+| Any other process running as your user (a plugin, a script, a process that left the agent's tree) | the user while you are alone: the socket is not a boundary. When somebody else has access and the process is not under a terminal of yours, it only reads | below |
 | Web pages, report bundles, files in a repo | untrusted data | [Agent browser](docs/browser.md), [Remote § Problem reports](docs/remote.md#problem-reports) |
 | The push relay and its callers | authenticated per Mac by a token | [Push relay](docs/push-relay.md) |
 
@@ -28,6 +28,8 @@ The core listens on a unix socket in your runtime dir, mode `0700`, and checks t
 On Linux the core reads the cgroup of the peer in place of its parents. Each agent process starts in a cgroup of its own below the service, so its children stay in it also when they outlive it, and a process number that is used again changes nothing. A peer in such a group whose agent is not registered (yet, no more, or because the core refused it) gets no connection at all.
 
 Still open: the session id in `caller` is what the request says, so an agent can name another session of its workspace (one agent process holds many sessions, so the pid cannot tell them apart). A process that leaves the agent's tree and its process group passes as you, and that takes one line: a background job that outlives its shell and is adopted by launchd, a job given to `launchctl` or `osascript`, or a command typed into a terminal that is not under the agent. On Linux it is a program that the agent has another service start for it (`systemd-run --user`, `systemctl --user`, `ssh localhost`), or one that writes its own number into the cgroup of the service. Treat anything an agent can run as able to do what you can.
+
+While somebody else has access to a workspace here, a process that the core finds under no agent, no plugin, no app and no terminal of yours may only read ([Who is on the line](docs/sdui-protocol.md#who-is-on-the-line)). This stops a job that left its agent, cron and tmux, but it is no boundary either: a program can open a window of a terminal app, use `ssh localhost`, make itself the main program of an `.app` or use an app whose main program runs scripts, or type into a terminal of yours.
 
 ### What an agent may do
 

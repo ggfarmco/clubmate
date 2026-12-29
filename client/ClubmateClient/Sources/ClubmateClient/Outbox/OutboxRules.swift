@@ -13,7 +13,7 @@ enum OutboxRules {
     static let unknown = "unknown"
     static let revoked = "revoked"
     static let refused = "refused"
-    private static let final: Set<String> = [stale, unknown, "answered", gone, "needs", "repeat", "not_open"]
+    private static let final: Set<String> = [stale, unknown, "answered", gone, "needs", "needs_team_key", "repeat", "not_open"]
     private static let gone = "gone"
     private static let pluginError = -32013
     private static let notRunCodes: Set<Int> = [-32012, -32015]

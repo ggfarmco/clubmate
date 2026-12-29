@@ -350,10 +350,29 @@ public final class ComputerConnection: CommandRunner {
     }
 
     /// The shell can start before any native page has opened a stream.
-    public func received(_ signedIn: ClientSignedIn, commands: [String], sections: [SectionInfo], workspaces list: [Workspace]) {
+    /// What one workspace offers. A guest has other rights in each.
+    public struct Catalog: Sendable {
+        public let commands: [String]
+        public let sections: [SectionInfo]
+
+        public init(commands: [String], sections: [SectionInfo]) { (self.commands, self.sections) = (commands, sections) }
+    }
+
+    private var catalogs: [String: Catalog] = [:]
+
+    func sections(in workspace: String) -> [SectionInfo]? { catalogs[workspace]?.sections ?? sections }
+
+    public func supports(_ command: String, in workspace: String) -> Bool {
+        catalogs[workspace].map { $0.commands.contains(command) } ?? supports(command)
+    }
+
+    /// `commands` and `sections` are for each workspace that `catalogs` does not name.
+    public func received(_ signedIn: ClientSignedIn, commands: [String], sections: [SectionInfo], workspaces list: [Workspace], catalogs: [String: Catalog] = [:]) {
         guard asks, computer.id == signedIn.computer.id, state != .unauthorized else { return }
+        self.catalogs = catalogs
         self.sections = sections
-        for ui in interfaces.values.compactMap(\.value) { ui.received(sections) }
+        for ui in interfaces.values.compactMap(\.value) { ui.received(self.sections(in: ui.workspace) ?? sections) }
+        let commands = Array(Set(commands).union(catalogs.values.flatMap(\.commands)))
         let joined = state != .online
         do {
             computer.name = signedIn.computer.name

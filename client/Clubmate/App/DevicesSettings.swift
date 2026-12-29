@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateClient
 import ClubmateKit
 
 /// Connections: who can use this Mac, and the computers that this Mac uses. The second list is of this Mac alone, so it works with no core too.
@@ -20,7 +21,7 @@ struct DevicesSettings: View {
 
     var body: some View {
         let devices = ready ? model.devices : []
-        let computers = connecting.source.used()
+        let computers = connecting.source.used(), waits = connecting.source.joining?.waits ?? []
         SettingsPageView(title: SettingsPage.phone.title) {
             if connecting.isOpen {
                 InvitationCard(connecting: connecting)
@@ -29,7 +30,7 @@ struct DevicesSettings: View {
             }
             notes
             if isOff { off } else { access }
-            if !connecting.isOpen { lists(devices, computers) }
+            if !connecting.isOpen { lists(devices, computers, waits) }
             if ready, let status = model.status {
                 Rectangle().fill(theme.border).frame(height: 1)
                 Group {
@@ -108,17 +109,18 @@ struct DevicesSettings: View {
         }
     }
 
-    @ViewBuilder private func lists(_ devices: [RemoteDevice], _ computers: [UsedComputer]) -> some View {
+    @ViewBuilder private func lists(_ devices: [RemoteDevice], _ computers: [UsedComputer], _ waits: [JoinWait]) -> some View {
         let words = query.trimmingCharacters(in: .whitespaces)
         let mine = devices.filter { words.isEmpty || "You \($0.title) \($0.model)".localizedCaseInsensitiveContains(words) }
         let used = computers.filter { words.isEmpty || $0.name.localizedCaseInsensitiveContains(words) }
-        if devices.isEmpty, computers.isEmpty {
+        let asked = waits.filter { words.isEmpty || "\($0.computer) \($0.workspace) \($0.from)".localizedCaseInsensitiveContains(words) }
+        if devices.isEmpty, computers.isEmpty, waits.isEmpty {
             if ready { empty }
         } else {
             SettingsTextField(title: "Find", text: $query, prompt: "Find a person, device or computer", width: SettingsMetrics.width(theme) - SettingsMetrics.inset * 2)
                 .settingsRowAnchor("connections/find", title: "Find")
                 .padding(.horizontal, SettingsMetrics.inset)
-            if mine.isEmpty, used.isEmpty {
+            if mine.isEmpty, used.isEmpty, asked.isEmpty {
                 SettingsNotice(text: "Nothing matches “\(words)”.")
             }
             if !mine.isEmpty {
@@ -129,12 +131,32 @@ struct DevicesSettings: View {
                     }
                 }
             }
-            if !used.isEmpty {
+            if !used.isEmpty || !asked.isEmpty {
                 group(.usedComputers) {
+                    ForEach(asked) { wait in
+                        WaitRow(wait: wait, again: openAnother) { cancel(wait) }
+                    }
                     ForEach(used) { computer in
                         ComputerRow(computer: computer, open: { connecting.open(for: computer) }, disconnect: { Task { await connecting.source.disconnect(computer) } })
                     }
                 }
+            }
+        }
+    }
+
+    private func openAnother(_ wait: JoinWait) {
+        connecting.open(Clipboard.board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+    }
+
+    private func cancel(_ wait: JoinWait) {
+        guard let joining = connecting.source.joining else { return }
+        Task {
+            if wait.failure == nil {
+                guard await Confirmation.ask("Cancel your request to join \(wait.workspace)?", detail: InvitationWords.cancels(wait.from), action: "Cancel request", cancel: "Keep waiting", destructive: true) else { return }
+            }
+            do { try joining.cancel(wait.id) } catch {
+                clientLog.error("cannot cancel a request to join: \(error)")
+                AppAlert.inform("Can’t cancel the request", detail: "This Mac could not save the change. Check the free space, then try again.")
             }
         }
     }
@@ -309,9 +331,42 @@ private struct ComputerRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ConnectionLine(anchor: "computers/\(computer.id)", name: computer.name, caption: "All workspaces · Owner", presence: computer.presence, tone: computer.tone == .bad ? theme.dangerInk : nil, action: "Disconnect…", run: disconnect) {
+        ConnectionLine(anchor: "computers/\(computer.id)", name: computer.name, caption: computer.access, presence: computer.presence, tone: computer.tone == .bad ? theme.dangerInk : nil, action: "Disconnect…", run: disconnect) {
             if let trouble = computer.trouble { SettingsCaption(trouble) }
             if computer.needsInvitation { SettingsButton(label: "Open new invitation…", action: open) }
+        }
+    }
+}
+
+/// A request to join the workspace of another person.
+private struct WaitRow: View {
+    let wait: JoinWait
+    let again: (JoinWait) -> Void
+    let cancel: () -> Void
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ConnectionLine(anchor: "joins/\(wait.id)", name: wait.computer, caption: "Requests access to \(wait.workspace) · \(wait.access)", presence: wait.failure == nil ? "Pending" : "Not joined", tone: wait.failure == nil ? nil : theme.dangerInk, action: wait.failure == nil ? "Cancel request…" : "Remove", run: cancel) {
+            if let failure = wait.failure {
+                Text(failure.title).font(theme.strong).foregroundStyle(theme.foreground)
+                SettingsCaption(failure.detail)
+                SettingsButton(label: "Paste another invitation") { again(wait) }
+            } else {
+                Text(InvitationWords.waiting(wait.from)).font(theme.strong).foregroundStyle(theme.foreground).padding(.top, theme.spacing.s)
+                if wait.code.isEmpty {
+                    SettingsCaption("This Mac can’t read its key now, so it has no code to show. Unlock the Mac, then open Clubmate again.", tone: theme.warningInk)
+                } else {
+                    Text(wait.code.replacingOccurrences(of: "-", with: " "))
+                        .font(theme.heading.monospaced())
+                        .foregroundStyle(theme.foreground)
+                        .fixedSize()
+                        .accessibilityLabel("Your code: \(wait.code.filter { $0 != "-" }.map(String.init).joined(separator: " "))")
+                        .testNode("connections.code.\(wait.computerID)", role: "text", label: wait.code)
+                    SettingsCaption(InvitationWords.aloud(wait.from))
+                }
+                SettingsCaption(wait.trouble.map { "\($0). Your request stands." } ?? "Only \(wait.from) can approve your request.", tone: wait.trouble == nil ? nil : theme.warningInk)
+            }
         }
     }
 }

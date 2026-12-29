@@ -2,6 +2,7 @@ package contract
 
 import (
 	"encoding/json"
+	"slices"
 
 	"clubmate/pkg/sdui"
 )
@@ -41,13 +42,17 @@ const (
 	RightAgentPrompt = "agent.prompt"
 	RightLand        = "land"
 	RightAdmin       = "admin"
+	// RightMember is no right that a person can get: whoever has access to something here holds it.
+	RightMember = "member"
 
-	NeedsLocal = "local"
+	NeedsLocal   = "local"
+	NeedsTeamKey = "team-key"
 
 	RepeatSafe  = "safe"
 	RepeatKeyed = "keyed"
 )
 
+// Subject is who asks. Rights are those in the workspace of the call, Boards those on its boards.
 type Subject struct {
 	Person  string   `json:"person"`
 	Device  string   `json:"device"`
@@ -55,10 +60,24 @@ type Subject struct {
 	Kind    string   `json:"kind"`
 	Session string   `json:"session,omitempty"`
 	Rights  []string `json:"rights"`
+	Boards  Boards   `json:"boards,omitzero"`
 }
 
 // RemoteApp reports whether an app on another device initiated the call.
 func (s Subject) RemoteApp() bool { return s.Kind == KindApp && !s.Local }
+
+// MayStartAgents reports whether work of an agent may begin for this person. Without a team key that is the owner alone.
+func (s Subject) MayStartAgents() bool { return s.Person == PersonOwner }
+
+// AuthorMayStart is MayStartAgents for the author that a record keeps. A record with no author is of the owner.
+func AuthorMayStart(by string) bool {
+	return by == "" || Subject{Person: by}.MayStartAgents()
+}
+
+// MayOn reports whether the right counts on this board. The owner has every right on every board.
+func (s Subject) MayOn(board, right string) bool {
+	return s.Person == PersonOwner || slices.Contains(s.Boards.On(board), right)
+}
 
 type ClientApp struct {
 	Build    string   `json:"build"`

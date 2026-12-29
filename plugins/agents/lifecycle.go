@@ -163,7 +163,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	s.running = false
 	s.epoch++
 	s.dropBackgroundLocked()
-	lost := s.agentQueueLocked()
+	unread := s.unreadLocked()
 	s.queue, s.sending = nil, nil
 	s.cancelPermissionsLocked()
 	dropped, spares := s.endCallsLocked(true)
@@ -203,7 +203,8 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	if rec.handingOff() {
 		reason = droppedHanded
 	}
-	a.tellDropped(rec, lost, reason)
+	a.tellDropped(rec, fromAgents(unread), reason)
+	a.questions.Lost(promptIDs(unread))
 	a.cancelSignIn(ctx, rec.Workspace, rec.ID)
 	if p == nil {
 		return nil
@@ -258,7 +259,7 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	a.notes.mark(s, changeDeleted, true)
 	a.forgetSession(ctx, rec.Workspace, rec.ID)
 	a.kick(rec.Workspace)
-	refsCtx, cancel := context.WithTimeout(context.Background(), refsTimeout)
+	refsCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refsTimeout)
 	defer cancel()
 	return errors.Join(err, a.deleteRefs(refsCtx, rec))
 }
@@ -350,7 +351,7 @@ func (a *app) stopRoot(ctx context.Context, root, except string) error {
 }
 
 func (a *app) dropWorkspace(workspaceID string, match func(record) bool, remove bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), refsTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("drop the sessions of a workspace"), refsTimeout)
 	defer cancel()
 	want := dropClosed
 	if remove {

@@ -593,6 +593,9 @@ func (l chatLog) body() (nodes []sdui.Node, first int) {
 	})
 	list := sdui.Transcript(chatList(sid), rows...)
 	list.Props = map[string]any{}
+	if sc.AskPeople {
+		list = sdui.WithAskPerson(list, sid, "")
+	}
 	if above := l.above(first); above != "" {
 		list.Props[sdui.PropAbove] = above
 	}

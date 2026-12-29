@@ -50,7 +50,7 @@ func (d *docs) lookup(workspaceID string) *space {
 }
 
 func screenKey(r pluginsdk.ScreenRequest) string {
-	return r.Route + "?" + sdui.ParamsKey(r.Params)
+	return r.Person + "/" + r.Route + "?" + sdui.ParamsKey(r.Params)
 }
 
 func (d *docs) shows(ctx context.Context, r pluginsdk.ScreenRequest, path string, src []byte) error {
@@ -155,7 +155,7 @@ func (d *docs) fsChanged(_ context.Context, _ *pluginsdk.Host, ev pluginsdk.FSCh
 }
 
 func (d *docs) flush(workspaceID string) {
-	ctx := context.Background()
+	ctx := d.h.Own("tell about the changed documents")
 	s := d.lookup(workspaceID)
 	if s == nil {
 		return
@@ -182,6 +182,7 @@ func (d *docs) flush(workspaceID string) {
 	s.mu.Unlock()
 	if len(changed) > 0 {
 		d.redraw(ctx, workspaceID, routeDoc)
+		d.redraw(ctx, workspaceID, routeAsked)
 	}
 	if files {
 		d.redraw(ctx, workspaceID, routeRecent)

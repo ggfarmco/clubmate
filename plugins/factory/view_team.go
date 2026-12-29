@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -147,22 +148,18 @@ func newAgentPage(board, role string) string {
 	return teamPage(board) + "?" + q.Encode()
 }
 
-func (a *app) teamForm(ws, id, ref string, b Board, mac bool) pageForm {
-	return a.form(ws, id)
-}
-
 func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
 	base, _ := pageQuery(ref)
 	b, ok := a.store.board(ws, base)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
-	f := a.teamForm(ws, id, ref, b, mac)
+	f := a.form(ws, id)
 	role, known := roleOf(b, f.Step)
 	allowed := func(kind string) bool {
 		return known && slices.ContainsFunc(roleSteps(b, role), func(s Step) bool { return councilBlocked(s, kind) == "" })
 	}
-	keys := teamActions(teamKeyFacts{Board: b.ID, Mac: mac, Form: f.Kind, Done: f.Done != "", Experts: allowed(formExperts), Decides: allowed(formDecides)})
+	keys := teamActions(teamKeyFacts{Board: b.ID, Mac: mac, Form: f.Kind, Experts: allowed(formExperts), Decides: allowed(formDecides)})
 	if f.Kind == formAdd && !mac {
 		return pageKeys(id, keys, sdui.VStack(sdui.Header("Add to "+nameTeam, sdui.HeaderProps{Meta: b.Title, Large: true}), asideBody(addForm(id))))
 	}
@@ -186,9 +183,6 @@ func (a *app) teamView(ws, id, ref string, mac bool) sdui.Node {
 		return pageKeys(id, keys, sdui.VStack(append(head, asideBody(append(body, list)...))...))
 	}
 	at := stopOr(rowStops(rows), a.cursor(ws, id))
-	if row := f.row(); row != "" {
-		at = row
-	}
 	table := asideBody(append(body, list.WithFocus(at).WithKeyCursor())...)
 	switch {
 	case !open:
@@ -207,7 +201,6 @@ func addForm(id string) sdui.Node {
 	return sdui.Form(id+"/form/add", sdui.WithGap(sdui.VStack(
 		entry("/new", "New agent", "sparkles", actionNewAgent),
 		entry("/role", "New role", "person.2", actionNewRole),
-		entry("/invite", "Invite a person", iconUser, actionInvite),
 	), formGap))
 }
 
@@ -225,19 +218,22 @@ func (a *app) teamFormView(ws, id string, b Board, r Role, f pageForm, mac bool)
 			return sdui.VStack(sdui.Header(title, sdui.HeaderProps{Meta: b.Title, Large: true}), asideBody(a.newAgentForm(ws, id, r, f))), true
 		}
 		return asideBody(sdui.HStack(sdui.StrongText(title), sdui.Spacer(), closeFormButton(id)), a.newAgentForm(ws, id, r, f)), true
-	case isPeopleForm(f.Kind):
-		return a.peopleFormView(ws, id, b, f, mac), true
 	}
 	return sdui.Node{}, false
 }
 
 func (a *app) teamCounts(ws string, b Board) string {
 	agents, you := map[Address]bool{}, false
+	var people []Address
 	vacant := 0
 	for _, r := range b.Roles {
 		who := a.workers(ws, r)
 		for _, addr := range who {
-			if isHuman(addr) {
+			if isPerson(addr) {
+				if !slices.Contains(people, addr) {
+					people = append(people, addr)
+				}
+			} else if isHuman(addr) {
 				you = true
 			} else {
 				agents[addr] = true
@@ -248,6 +244,19 @@ func (a *app) teamCounts(ws string, b Board) string {
 		}
 	}
 	who := countNoun(len(agents), "agent")
+	if len(people) > 0 {
+		names := []string{who}
+		if len(agents) == 0 {
+			names = nil
+		}
+		if you {
+			names = append(names, a.whoName(ws, userLocal))
+		}
+		for _, addr := range people {
+			names = append(names, a.whoName(ws, addr))
+		}
+		who, you = texts.And(names), false
+	}
 	switch {
 	case you && len(agents) == 0:
 		who = "only " + a.whom()
@@ -427,13 +436,10 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	if out, handled, err := a.peopleAct(ctx, ev, id, b, a.teamForm(ws, id, ref, b, mac), mac); handled {
+	if out, handled, err := a.textsAct(ctx, ev, id, ref, b, a.form(ws, id), mac); handled {
 		return out, err
 	}
-	if out, handled, err := a.textsAct(ctx, ev, id, ref, b, a.teamForm(ws, id, ref, b, mac), mac); handled {
-		return out, err
-	}
-	if out, handled, err := a.councilAct(ctx, ev, id, ref, b, a.teamForm(ws, id, ref, b, mac), mac); handled {
+	if out, handled, err := a.councilAct(ctx, ev, id, ref, b, a.form(ws, id), mac); handled {
 		return out, err
 	}
 	switch ev.Action {
@@ -461,14 +467,14 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionTeamBack:
 		return a.leaveRole(ctx, ws, id, ref, b)
 	case actionRoleChange:
-		a.changeRole(ws, id, b, a.teamForm(ws, id, ref, b, mac).Step)
+		a.changeRole(ws, id, b, a.form(ws, id).Step)
 		return nil, nil
 	case actionTeamRow:
 		target, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
-		f := a.teamForm(ws, id, ref, b, mac)
+		f := a.form(ws, id)
 		if mac {
 			a.moveCursor(ws, teamCursor(id, f), func(string) string { return target })
 		}
@@ -480,7 +486,7 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		}
 		return a.chooseWorker(ws, id, ref, b, choice, mac), nil
 	case actionApply:
-		f := a.teamForm(ws, id, ref, b, mac)
+		f := a.form(ws, id)
 		role, ok := roleOf(b, f.Step)
 		if !ok || f.Kind != formFill {
 			return nil, nil
@@ -498,7 +504,7 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 
 func (a *app) teamKey(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	f := a.teamForm(ws, id, ref, b, mac)
+	f := a.form(ws, id)
 	switch combo {
 	case "j", "down":
 		a.moveTeam(ws, id, ref, b, 1)
@@ -530,8 +536,6 @@ func (a *app) teamKey(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.councilKey(ws, id, b, f, formExperts, mac), nil
 	case "g":
 		return a.councilKey(ws, id, b, f, formDecides, mac), nil
-	case "p":
-		return a.openInvite(ctx, ws, id, b, mac)
 	case "n":
 		return a.askNewAgent(ws, id, ref, b, mac), nil
 	case "r":
@@ -597,7 +601,7 @@ func (a *app) teamStops(ws, id string, b Board, f pageForm) (stops []string, cur
 }
 
 func (a *app) moveTeam(ws, id, ref string, b Board, delta int) {
-	f := a.teamForm(ws, id, ref, b, true)
+	f := a.form(ws, id)
 	stops, at := a.teamStops(ws, id, b, f)
 	next := stepStop(stops, at, delta)
 	switch {
@@ -630,9 +634,6 @@ func (a *app) openTeamStop(ctx context.Context, ev pluginsdk.UIEvent, id string,
 	case target == rowChange:
 		a.changeRole(ws, id, b, f.Step)
 		return nil, nil
-	}
-	if out, handled, err := a.openPeopleStop(ctx, ws, id, b, target, mac); handled {
-		return out, err
 	}
 	if rest, ok := strings.CutPrefix(target, roleRowPrefix); ok {
 		_, agent, _ := strings.Cut(rest, ":")
@@ -670,7 +671,7 @@ func (a *app) showRole(ctx context.Context, ws string, b Board, role string, mac
 }
 
 func (a *app) chooseWorker(ws, id, ref string, b Board, choice string, mac bool) any {
-	f := a.teamForm(ws, id, ref, b, mac)
+	f := a.form(ws, id)
 	if isCouncilForm(f.Kind) {
 		a.chooseCouncil(ws, id, b, f, choice)
 		return nil
@@ -698,13 +699,13 @@ func (a *app) chooseWorker(ws, id, ref string, b Board, choice string, mac bool)
 }
 
 func (a *app) askNewAgent(ws, id, ref string, b Board, mac bool) any {
-	switch a.teamForm(ws, id, ref, b, mac).Kind {
+	switch a.form(ws, id).Kind {
 	case formNewAgent:
 		return nil
 	case formFill:
 		return a.chooseWorker(ws, id, ref, b, choiceNewAgent, mac)
 	case formRole:
-		r, _ := roleOf(b, a.teamForm(ws, id, ref, b, mac).Step)
+		r, _ := roleOf(b, a.form(ws, id).Step)
 		f := a.roleForm(ws, r)
 		f.Kind = formNewAgent
 		return a.openNewAgent(ws, id, b, f, mac)
@@ -718,7 +719,7 @@ func (a *app) openNewAgent(ws, id string, b Board, f pageForm, mac bool) any {
 }
 
 func (a *app) closeTeamForm(ctx context.Context, ws, id, ref string, b Board, mac bool) (any, error) {
-	f := a.teamForm(ws, id, ref, b, mac)
+	f := a.form(ws, id)
 	role, onRole := roleOf(b, f.Step)
 	switch {
 	case onRole && f.Kind == formNewAgent:
@@ -769,7 +770,7 @@ func (a *app) focusNode(ctx context.Context, ws, id, node string) error {
 
 func (a *app) makeAgent(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	f, fields := a.teamForm(ws, id, ref, b, mac), fieldsValue(ev.Value)
+	f, fields := a.form(ws, id), fieldsValue(ev.Value)
 	runtime := cmp.Or(fields[id+"/form/runtime"], f.Runtime, defaultRuntime)
 	suffix := runtimeFieldSuffix(f.Runtime, runtime)
 	model, effort := fields[id+"/form/model"+suffix], fields[id+"/form/effort"+suffix]

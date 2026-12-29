@@ -116,4 +116,7 @@ func TestJobsSurviveRestart(t *testing.T) {
 		return len(pids) > 0 && !slices.Contains(pids, pid) && f.run(t, "cron.list", map[string]any{}, &out) == nil
 	}, restartWait)
 	assert.Equal(t, before, out.Jobs)
+	var ran run
+	require.NoError(t, f.run(t, "cron.run", map[string]any{"id": before[0].ID}, &ran))
+	assert.Equal(t, run{Status: "ok"}, ran, "a job that names no author runs as the owner's")
 }

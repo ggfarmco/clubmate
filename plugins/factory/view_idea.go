@@ -31,7 +31,8 @@ func (a *app) ideaScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		return sdui.Screen{}, err
 	}
 	a.warmIdea(r.WorkspaceID)
-	return sdui.Screen{Tree: a.ideaTree(r.WorkspaceID, r.Params[paramBoard]), Meta: sdui.ScreenMeta{Title: nameNewCard}}, nil
+	a = a.seenBy(ctx, r.WorkspaceID, r.Person)
+	return sdui.Screen{Tree: a.forReader(r.Route, pageIdea, a.ideaTree(r.WorkspaceID, r.Params[paramBoard])), Meta: sdui.ScreenMeta{Title: nameNewCard}}, nil
 }
 
 // ideaTree is the form of a new card. What the person picks and types stays in the client until it is sent.
@@ -83,7 +84,7 @@ func (a *app) warmIdea(ws string) {
 		return
 	}
 	a.ui.warms.Go(ws, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+		ctx, cancel := context.WithTimeout(ownContext("the branches of a repository are read for the form"), renderTimeout)
 		defer cancel()
 		was, read := a.branchLists(ws), map[string]bool{}
 		for _, b := range a.offeredBoards(ws) {
@@ -105,6 +106,9 @@ func (a *app) branchLists(ws string) map[string]BranchList {
 }
 
 func (a *app) noBoardText(ws string) string {
+	if a.me != nil {
+		return "No board takes a card from you."
+	}
 	if len(a.store.boards(ws)) > 0 {
 		return "No board takes cards here: every board is stopped on this Mac."
 	}
@@ -128,12 +132,12 @@ func (a *app) ideaTarget(ws, sent, asked string) (Board, error) {
 }
 
 func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	ctx, ws := withAction(ctx), ev.WorkspaceID
+	ws := ev.WorkspaceID
 	if err := a.ensureScreens(ctx, ws); err != nil {
 		return sdui.Result{}, err
 	}
 	fields := fieldsValue(ev.Value)
-	b, err := a.ideaTarget(ws, fields[fieldBoard], ev.Params[paramBoard])
+	b, err := a.seenBy(ctx, ws, "").ideaTarget(ws, fields[fieldBoard], ev.Params[paramBoard])
 	if err != nil {
 		return sdui.Result{}, err
 	}

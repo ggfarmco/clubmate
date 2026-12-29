@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/notify"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -219,6 +221,7 @@ func (l *quietLog) resolved(ctx context.Context, c agentsapi.Changed) {
 	}
 }
 
+// present is about the owner: nobody else is at this computer.
 func (s *server) present() bool {
 	return s.presentNow(true)
 }
@@ -229,12 +232,13 @@ func (s *server) presentNow(grace bool) bool {
 }
 
 func (s *server) quietHere(ctx context.Context, n notifyPayload) bool {
-	return !n.Quiet && s.quiet.decide(ctx, n.ID, s.presence.atMac)
+	return n.owners() && !n.Quiet && s.quiet.decide(ctx, n.ID, s.presence.atMac)
 }
 
+// resolvedChange gives the end of a request to the owner. Only what is for the owner is held.
 func resolvedChange(ev pluginsdk.Event) (agentsapi.Changed, bool) {
 	var c agentsapi.Changed
-	if ev.Topic != agentsChangedTopic || json.Unmarshal(ev.Payload, &c) != nil || c.Kind != changeResolved || c.Session == "" {
+	if ev.Topic != agentsChangedTopic || json.Unmarshal(ev.Payload, &c) != nil || c.Kind != changeResolved || c.Session == "" || !notify.For(c.To, contract.PersonOwner) {
 		return agentsapi.Changed{}, false
 	}
 	return c, true
@@ -318,7 +322,7 @@ func (s *server) releaseUnseen(ctx context.Context, enabled, present bool, e qui
 	if present || e.Next.After(s.now()) {
 		return
 	}
-	if s.presence.inputSince(e.At) || s.hub.openedSince(e.At) || s.hub.anyHeardSince(e.At) || s.now().Sub(e.At) > pushMaxAge || s.held(ctx, n.Workspace, enabled, n) != "" {
+	if s.presence.inputSince(e.At) || s.hub.openedSince(e.At) || s.hub.ownerHeardSince(e.At) || s.now().Sub(e.At) > pushMaxAge || s.held(ctx, n.Workspace, enabled, n) != "" {
 		s.quiet.drop(ctx, n.ID)
 		return
 	}

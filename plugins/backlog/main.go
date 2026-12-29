@@ -50,7 +50,9 @@ type changedEvent struct {
 }
 
 func newBacklog() *backlog {
-	return &backlog{store: &store{}, spaces: map[string]bool{}, boards: map[string]*boardState{}, owed: map[string]bool{}}
+	b := &backlog{store: &store{}, spaces: map[string]bool{}, boards: map[string]*boardState{}, owed: map[string]bool{}}
+	b.store.sight = b.sight
+	return b
 }
 
 func main() {

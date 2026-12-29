@@ -604,7 +604,7 @@ func (v *voice) apply(s settings, key string) {
 	if s.Enabled {
 		m, _ := findModel(s.Model)
 		if m.engine == engineScribe {
-			v.rec = newScribeRecognizer(v.scribeURL, m.repo, key, v.keyterms)
+			v.rec = newScribeRecognizer(v.ctx, v.scribeURL, m.repo, key, v.keyterms)
 		} else {
 			local = newProcRecognizer(v.asr(m), v.lost)
 			v.rec = local

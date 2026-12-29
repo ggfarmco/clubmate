@@ -445,6 +445,14 @@ public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
         swipe = fields["swipe"].flatMap(SDUISwipe.init)
     }
 
+    init(action: String, label: String) {
+        self.action = action
+        self.label = label
+        (confirm, key, clientAction, item, now, detail, swipe) = (nil, nil, nil, nil, nil, nil, nil)
+        (disabled, divider, destructive, plain) = (false, false, false, false)
+        children = []
+    }
+
     func without(_ off: [String]) -> SDUIMenuEntry {
         var entry = self
         for at in entry.children.indices where off.contains(entry.children[at].action) { entry.children[at].disabled = true }
@@ -1316,7 +1324,8 @@ extension SDUINode {
     }
 
     public var titleMenu: [SDUIMenuEntry] {
-        props["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
+        let entries = props["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
+        return askPerson == nil ? entries : [SDUIMenuEntry(action: SDUIAskPerson.action, label: SDUIAskPerson.label)] + entries
     }
 
     public var headerMaterials: SDUIHeaderMaterials? { props["materials"].flatMap(SDUIHeaderMaterials.init) }

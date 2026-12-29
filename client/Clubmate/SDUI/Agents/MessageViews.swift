@@ -12,6 +12,7 @@ struct MessageNodeView: View, Equatable {
     @Environment(\.theme) private var theme
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.asideQuote) private var asideQuote
+    @Environment(\.personQuote) private var personQuote
     @Environment(\.chatScreen) private var screen
 
     static func lead(_ theme: Theme) -> CGFloat {
@@ -90,6 +91,7 @@ struct MessageNodeView: View, Equatable {
             }
         }
         .environment(\.askAside, asideQuote.map { quote in { [node] passage in quote.ask(node, passage ?? text) } })
+        .environment(\.askPerson, personQuote.map { transcript in { [dispatch] passage in dispatch.askPerson(transcript, quote: passage ?? text) } })
         .sheet(item: ImageViewer.shared.binding(message: message)) { shown in
             ImageViewerSheet(message: message, path: shown.path, rel: images.first { $0.path == shown.path }?.rel, size: NSApp.keyWindow?.contentLayoutRect.size)
         }

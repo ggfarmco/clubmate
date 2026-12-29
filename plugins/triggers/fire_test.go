@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -45,9 +46,9 @@ func TestAgentEventCannotChangeAUsersTrigger(t *testing.T) {
 		name string
 		ev   pluginsdk.UIEvent
 	}{
-		{"agent pick", pluginsdk.UIEvent{Route: routeTrigger, Params: sdui.Params{"id": "tr_1"}, Action: agentpick.Action, Value: json.RawMessage(`{"pick":{"agent":"codex"}}`)}},
-		{"pause", pluginsdk.UIEvent{Route: routeList, Action: "pause", Value: json.RawMessage(`"tr_1"`)}},
-		{"run", pluginsdk.UIEvent{Route: routeList, Action: automation.ActRun, Value: json.RawMessage(`"tr_1"`)}},
+		{"agent pick", pluginsdk.UIEvent{By: testutil.Owner, Route: routeTrigger, Params: sdui.Params{"id": "tr_1"}, Action: agentpick.Action, Value: json.RawMessage(`{"pick":{"agent":"codex"}}`)}},
+		{"pause", pluginsdk.UIEvent{By: testutil.Owner, Route: routeList, Action: "pause", Value: json.RawMessage(`"tr_1"`)}},
+		{"run", pluginsdk.UIEvent{By: testutil.Owner, Route: routeList, Action: automation.ActRun, Value: json.RawMessage(`"tr_1"`)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

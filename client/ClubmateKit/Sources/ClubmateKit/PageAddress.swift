@@ -41,11 +41,10 @@ public enum PageAddress {
         "run": Named(route: "agents.graphs.page", param: "run"),
         "graph": Named(route: "agents.graphs.page", param: "graph"),
         "gate": Named(route: "agents.gates.page", param: "gate"),
+        "question": Named(route: QuestionEntry.route, param: QuestionEntry.param),
     ]
-    private static let factory: [String: String] = ["card": "card", "gate": "request", "doc": "doc", "agent": "agent", "day": "day", "page": "id", "link": "link", "needs": "", "howto": ""]
-    private static let boards = ["board", "journal", "history", "team", "workflow", "people", "idea", "council", "server"]
-    /// What the rows of the list call the forms of a board that does not exist yet.
-    private static let newBoard = ["howto:new": "howto", "move:new": "server"]
+    private static let factory: [String: String] = ["card": "card", "gate": "request", "doc": "doc", "agent": "agent", "day": "day", "page": "id", "needs": "", "howto": ""]
+    private static let boards = ["board", "journal", "history", "team", "workflow", "idea", "council"]
     /// Where a list stood in the page is not a part of its address.
     private static let passing: [String: Set<String>] = ["wiki.page": ["find"]]
     private static let page = ":page/"
@@ -67,10 +66,10 @@ public enum PageAddress {
         }
         let parts = local.split(separator: "?", maxSplits: 1).map(String.init)
         guard var head = parts.first else { return nil }
-        if plugin == FactorySection.id { head = newBoard[head] ?? head }
+        // The Workflow tab uses howto:<board>. Only howto:new opens the New board sheet.
+        if plugin == FactorySection.id, head == "howto:new" { head = "howto" }
         let words = head.split(separator: ":", maxSplits: 1).map(String.init)
         guard let name = words.first else { return nil }
-        // The Workflow tab uses howto:<board>. Only howto:new opens the New board sheet.
         let workflow = plugin == FactorySection.id && name == "howto" && words.count == 2
         guard let named = named(workflow ? "workflow" : name, in: plugin) else { return nil }
         var params = parts.count > 1 ? query(parts[1]) : [:]

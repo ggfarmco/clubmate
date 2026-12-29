@@ -51,7 +51,9 @@ final class RemoteTransport: CoreTransport {
     private func answer(_ method: String, _ params: JSONValue) async throws -> JSONValue {
         if Self.catalog.contains(method) {
             guard let kept = state.withLock({ $0.kept[method] }) else { throw ClubmateError.notRunning }
-            return kept
+            guard method != "workspace.list" else { return kept }
+            let places = Self.places(kept)
+            return places[params["workspace"]?.stringValue ?? ""] ?? places[""] ?? .array([])
         }
         switch method {
         case "bus.subscribe": return .object(["subscription": .string("host")])
@@ -70,6 +72,11 @@ final class RemoteTransport: CoreTransport {
             case .refused(let code, _, let message): ClubmateError.rpc(code: code, message: message)
             }
         }
+    }
+
+    /// A catalog by workspace. An older app kept one list.
+    static func places(_ kept: JSONValue?) -> [String: JSONValue] {
+        kept?.objectValue ?? (kept?.arrayValue).map { ["": .array($0)] } ?? [:]
     }
 
     func reply<R: Encodable & Sendable>(id: Int, result: R) async throws {}

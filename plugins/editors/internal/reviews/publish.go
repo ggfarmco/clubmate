@@ -18,8 +18,8 @@ type seat struct {
 }
 
 func (s *Service) changed(id string) {
-	s.tells.Go(id, func() { s.publish(context.Background(), id) })
-	s.tells.Go(toolCards, func() { s.publishToolCards(context.Background()) })
+	s.tells.Go(id, func() { s.publish(s.ports.Host.Own("tell about a changed review"), id) })
+	s.tells.Go(toolCards, func() { s.publishToolCards(s.ports.Host.Own("tell about a changed review")) })
 	s.events.add(func() { s.tellFronts(nil) })
 }
 
@@ -127,7 +127,7 @@ func (s *Service) tellFront(at seat) {
 	if told && last == now {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), storeWait)
+	ctx, cancel := context.WithTimeout(s.ports.Host.Own("tell about a changed review"), storeWait)
 	defer cancel()
 	if _, err := s.ports.Host.Publish(ctx, editorapi.TopicCurrentReview, now); err != nil {
 		logError("publish current review", err)

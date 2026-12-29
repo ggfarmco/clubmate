@@ -52,10 +52,3 @@ Source: `plugins/factory/view_journal.go`, `view_history.go`, `view_board_spend.
 | One card: its total, split and notes in place of the table; "No usage yet", "No record" | body |
 | No cards: the words of the period and the period picker | body |
 | Keys: p period (not for one card), esc back | page |
-
-## A shared board of another person
-
-| Today | Place |
-|---|---|
-| Journal and History without costs and without a period: all lines that the owner's Mac sent; Time and cost is "Only the owner of the board sees its cost" | body |
-| The state of the link ("Read only", no connection since ‹time›) | line under the header |

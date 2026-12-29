@@ -25,6 +25,12 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     var onPlace: ((Double) -> Void)?
     var onAsk: ((String) -> Void)?
     var onEnlarge: ((DocumentFigure) -> Void)?
+    var menuItem: DocumentMenuItem? {
+        didSet {
+            webView.item = menuItem.map { item in (item.title, item.icon, { [weak self] in self?.runMenuItem() }) }
+            if oldValue?.title != menuItem?.title, kind == .ask { Task { await markMenuItem() } }
+        }
+    }
     var zoom: DocumentZoom? {
         didSet { zoom?.controller = self }
     }
@@ -50,6 +56,8 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     private var placed = false
     private var spot: Spot?
     private static let placeScript = (try? String(contentsOf: DocumentPage.web.appendingPathComponent("place.js"), encoding: .utf8)) ?? ""
+    /// A right click selects the word under the pointer. That word is not a passage that the user chose.
+    private static let quoteScript = "let before = null; addEventListener('mousedown', e => { if (e.target.closest?.('button')) return; before = e.button === 2 || (e.button === 0 && e.ctrlKey) ? String(getSelection()) : null }, true); addEventListener('keydown', () => { before = null }, true); globalThis.clubmateQuote = () => { const now = String(getSelection()); return before === null || before === now ? now : '' }"
     private static let tapScript = "let start = null; addEventListener('touchstart', e => { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null }, { passive: true, capture: true }); addEventListener('touchend', e => { const s = start; start = null; const p = e.changedTouches[0]; if (!s || !p || Date.now() - s.t > 400 || Math.hypot(p.clientX - s.x, p.clientY - s.y) > 10) return; if (e.target.closest && e.target.closest('a, button, input, textarea, select, summary, label, img, svg, [onclick], [contenteditable]')) return; if (getSelection().toString()) return; window.webkit.messageHandlers.clubmateTap.postMessage(1) }, { passive: true, capture: true })"
     #if os(iOS)
     private var headerHost: UIHostingController<AnyView>?
@@ -221,6 +229,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
 
     private func installFind() {
         webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.findScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.quoteScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         if kind == .artifact {
             webView.configuration.userContentController.addUserScript(WKUserScript(source: Self.placeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         }
@@ -357,6 +366,7 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
     private func applyAsk(_ content: DocumentContent) async {
         guard kind == .ask, let ask = content.ask else { return }
         await call("return await window.clubmate.setAsk(json)", ["json": ask])
+        await markMenuItem()
     }
 
     func askFocus(_ target: String, urgent: Bool) async {
@@ -414,6 +424,18 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
         }
     }
 
+    private func runMenuItem() {
+        Task {
+            let quote = try? await webView.callAsyncJavaScript("return clubmateQuote()", contentWorld: .defaultClient) as? String
+            menuItem?.run(quote.flatMap { $0.isEmpty ? nil : $0 })
+        }
+    }
+
+    /// The ask doc draws its own menu, so the page must know the entry.
+    private func markMenuItem() async {
+        await call("document.documentElement.dataset.menuItem = title", ["title": menuItem?.title ?? ""])
+    }
+
     private func call(_ script: String, _ arguments: [String: Any], in world: WKContentWorld = .page) async {
         _ = try? await webView.callAsyncJavaScript(script, arguments: arguments, contentWorld: world)
     }
@@ -442,6 +464,8 @@ final class DocumentController: NSObject, WKNavigationDelegate, WKUIDelegate, Fi
             if let event = message["event"], JSONSerialization.isValidJSONObject(event), let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]), let json = String(data: data, encoding: .utf8) {
                 onAsk?(json)
             }
+        case "menuItem":
+            runMenuItem()
         case "field":
             field = message["key"] as? String
         case "lightbox":

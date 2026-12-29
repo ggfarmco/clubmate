@@ -477,7 +477,7 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 	}
 	moved := ""
 	if ev.Op == askdoc.OpChange {
-		moved, err = a.askChange(s, request)
+		moved, err = a.askChange(ctx, s, request)
 	} else {
 		err = a.askDispatch(ctx, s, request, ev)
 	}
@@ -494,7 +494,7 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askdoc.Event) error {
 	switch ev.Op {
 	case askdoc.OpSend:
-		return a.holdAnswers(s, request, ev.Key)
+		return a.holdAnswers(ctx, s, request, ev.Key)
 	case askdoc.OpSendNow:
 		return a.askRelease(s, request, ev.Key, nil)
 	case askdoc.OpUndo:
@@ -504,7 +504,7 @@ func (a *app) askDispatch(ctx context.Context, s *session, request string, ev as
 	case askdoc.OpReopen:
 		return a.askReopen(s, request)
 	case askdoc.OpChange:
-		_, err := a.askChange(s, request)
+		_, err := a.askChange(ctx, s, request)
 		return err
 	case askdoc.OpCancelChange:
 		return a.askCancelChange(s, request)
@@ -512,7 +512,7 @@ func (a *app) askDispatch(ctx context.Context, s *session, request string, ev as
 		s.askSentSeen(request)
 		return nil
 	case askdoc.OpDismiss:
-		return a.askDismiss(s, request, ev.Reason)
+		return a.askDismiss(ctx, s, request, ev.Reason)
 	case askdoc.OpAside:
 		return a.askStartAside(ctx, s, request, ev)
 	case askdoc.OpAsideOpen:
@@ -595,7 +595,7 @@ func (s *session) askWaiting() []*askDocState {
 	return out
 }
 
-func (a *app) askDismiss(s *session, request, reason string) error {
+func (a *app) askDismiss(ctx context.Context, s *session, request, reason string) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return errAskReason
@@ -615,11 +615,17 @@ func (a *app) askDismiss(s *session, request, reason string) error {
 		s.mu.Unlock()
 		return errClosed
 	}
+	if d.ChangeOf != "" {
+		if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingChange); err != nil {
+			s.mu.Unlock()
+			return err
+		}
+	}
 	prompt := askDismissPrompt(d, reason)
 	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Dismissed, Prompt: prompt, Reason: reason})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
-	return a.askDeliver(s, request, prompt)
+	return a.askDeliver(ctx, s, request, prompt)
 }
 
 func (s *session) askWithdraw(request string) error {
@@ -639,8 +645,12 @@ func (s *session) askWithdraw(request string) error {
 	return nil
 }
 
-func (a *app) askDeliver(s *session, request, prompt string) error {
-	err := a.submit(s, &promptArgs{Text: prompt, Queued: true, User: true})
+func (a *app) askDeliver(ctx context.Context, s *session, request, prompt string) error {
+	answer := promptArgs{Text: prompt, Queued: true, User: true, Keyless: true}
+	if err := answer.sign(ctx); err != nil {
+		return err
+	}
+	err := a.submit(s, &answer)
 	if err == nil {
 		return nil
 	}
@@ -676,7 +686,8 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 	for _, i := range needsOrder(infos) {
 		info := infos[i]
-		if info.ID == rec.ID {
+		// Everyone with the session reads this, so it names no card and no run that waits for the owner.
+		if info.ID == rec.ID || info.Kind != "" {
 			continue
 		}
 		line := info.AskDocLine
@@ -698,7 +709,7 @@ func pressOf(cmd pluginsdk.CommandRun, from string) pluginsdk.UIEvent {
 	switch {
 	case cmd.Via != factoryPlugin:
 	case from == editorapi.FromMac:
-		ev.Via, ev.Through, ev.By = "", "", pluginsdk.Subject{}
+		ev.Via, ev.Through = "", ""
 	case from == editorapi.FromPhone:
 		ev.Via, ev.Through = pluginsdk.ViaRemote, pluginsdk.ViaRemote
 	}

@@ -5,15 +5,17 @@ import (
 	"strings"
 	"testing"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+
 	"github.com/stretchr/testify/require"
 )
 
 func roomNext(t *testing.T, a *app, route string, p sdui.Params, action, value, prefix string) sdui.Params {
 	t.Helper()
 	raw, _ := json.Marshal(value)
-	result, err := a.roomPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: route, Params: p, Action: action, NodeID: prefix + "button", Value: raw})
+	result, err := a.roomPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: route, Params: p, Action: action, NodeID: prefix + "button", Value: raw})
 	require.NoError(t, err)
 	require.NotNil(t, result.Nav)
 	require.NotNil(t, result.Nav.Replace)

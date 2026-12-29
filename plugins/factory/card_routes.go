@@ -36,7 +36,11 @@ type cardVisit struct {
 	rev         int
 }
 
-func (v *cardVisit) openStepDoc(path string) {
+func (v *cardVisit) openStepDoc(card, path string) {
+	if isPaper(path) {
+		v.nav = navTo(place{screenDoc, sdui.Params{paramCard: card, "doc": path}})
+		return
+	}
 	v.nav = navTo(place{"docs.doc", sdui.Params{"path": path}})
 }
 
@@ -79,13 +83,14 @@ func (a *app) addCardRoutes(h *pluginsdk.Host) {
 type cardScene struct {
 	*app
 	ws, id, title string
-	link          *watched
+	paper         string
 }
 
-func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params) (cardScene, error) {
+func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params, person string) (cardScene, error) {
 	if err := a.ensureScreens(ctx, ws); err != nil {
 		return cardScene{}, err
 	}
+	a = a.seenBy(ctx, ws, person)
 	v := &cardVisit{}
 	if raw := p[paramForm]; raw != "" && json.Unmarshal([]byte(raw), v) != nil {
 		return cardScene{}, errNoPage
@@ -99,7 +104,7 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params) (c
 	if v.Folds == nil {
 		v.Folds = map[string]bool{}
 	}
-	s := cardScene{app: &app{appState: a.appState, visit: v}, ws: ws, id: pageNeeds, title: nameNeeds}
+	s := cardScene{app: &app{appState: a.appState, visit: v, me: a.me}, ws: ws, id: pageNeeds, title: nameNeeds}
 	if route == screenNeeds {
 		if p[atParam] == columnBlocked {
 			s.id, s.title = pageStuck, wordStuck
@@ -110,20 +115,11 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params) (c
 	if card == "" || strings.ContainsAny(card, "?:/") {
 		return cardScene{}, pluginsdk.ErrGone
 	}
-	if w := a.linkOfCard(ws, card); w != nil {
-		reader := w.viewer()
-		if reader == nil {
-			return cardScene{}, pluginsdk.ErrGone
-		}
-		s.app = &app{appState: reader.appState, visit: v}
-		s.link = w
-	}
 	c, ok := s.store.card(ws, card)
 	if !ok {
-		if _, _, join := s.joinCardForm(ws, cardPage(card), card); !join || route != screenCard {
-			return cardScene{}, pluginsdk.ErrGone
-		}
+		return cardScene{}, pluginsdk.ErrGone
 	}
+	s.app = s.here(c.Board).at(ws, c)
 	s.title = cardTitle(c)
 	switch route {
 	case screenCard:
@@ -159,10 +155,17 @@ func (a *app) cardScene(ctx context.Context, ws, route string, p sdui.Params) (c
 		end := s.endOf(ws, b, c)
 		v.end, v.rev = end.mark(), r.noteRev()
 		v.First = p["first"]
-		v.seen = gateStamp(b, c, r, v.end)
+		v.seen = gateStamp(b, s.asStored(ws, c), r, v.end)
 	case screenDoc:
+		if isPaper(p["doc"]) {
+			if s.me == nil {
+				return cardScene{}, pluginsdk.ErrGone
+			}
+			s.id, s.paper = p["doc"], p["doc"]
+			return s, nil
+		}
 		run, req, ok := strings.Cut(p["doc"], ":")
-		if !ok || run == "" || req == "" || s.link != nil {
+		if !ok || run == "" || req == "" {
 			return cardScene{}, pluginsdk.ErrGone
 		}
 		s.id = agentsapi.AskDocPage(card, run, req)
@@ -185,15 +188,16 @@ func revisionOf(values ...any) string {
 }
 
 func (a *app) cardScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	s, err := a.cardScene(ctx, r.WorkspaceID, r.Route, r.Params)
+	s, err := a.cardScene(ctx, r.WorkspaceID, r.Route, r.Params, r.Person)
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	kind, ref := pageOf(s.id)
-	if s.link == nil {
-		s.prepare(ctx, s.ws, s.id)
-		s.lookAtPage(s.ws, s.id)
+	if s.paper != "" {
+		return s.paperScreen(ctx, r.Params[paramCard])
 	}
+	kind, ref := pageOf(s.id)
+	s.prepare(ctx, s.ws, s.id)
+	s.lookAtPage(s.ws, s.id)
 	draw := func(mac bool) sdui.Node {
 		page := func() sdui.Node {
 			switch kind {
@@ -214,13 +218,7 @@ func (a *app) cardScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 			}
 			return sdui.Empty(textGone)
 		}
-		var n sdui.Node
-		if s.link != nil {
-			n = a.watchedTree(s.ws, s.id, s.link, s.app, page)
-		} else {
-			n = a.withOwnerStatus(s.ws, s.id, page())
-		}
-		return cardNodesFor(n, !mac, s.visit.seen)
+		return cardNodesFor(s.forReader(r.Route, s.id, page()), !mac, s.visit.seen)
 	}
 	out := sdui.Screen{Meta: sdui.ScreenMeta{Title: s.title}}
 	if kind == kindDoc {
@@ -330,8 +328,7 @@ func cardNodesFor(n sdui.Node, touch bool, seen string) sdui.Node {
 }
 
 func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	ctx = withAction(ctx)
-	s, err := a.cardScene(ctx, ev.WorkspaceID, ev.Route, ev.Params)
+	s, err := a.cardScene(ctx, ev.WorkspaceID, ev.Route, ev.Params, "")
 	if err != nil {
 		return sdui.Result{}, err
 	}
@@ -346,11 +343,8 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 		ev.Seen, node = seen, id
 	}
 	ev.NodeID = node
-	if s.link != nil && !watchedPress(kind, ev) {
-		return sdui.Result{}, errWatchOnly
-	}
-	if s.link == nil && s.onlyReads(s.ws, s.id, ev) {
-		return sdui.Result{}, errWatchOnly
+	if err := s.mayKey(kind, ev); err != nil {
+		return sdui.Result{}, err
 	}
 	if ev.Action == actionBack {
 		return sdui.Result{Nav: &sdui.Nav{Pop: true}}, nil
@@ -359,7 +353,7 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	ctx = context.WithValue(ctx, originKey{}, s.id)
 	var out any
 	switch ev.Action {
-	case actionOpen, actionOpenCard, actionOpenDoc, actionStepOpen, actionStepTimes, actionOpenSession, actionRevealSession, actionFolder:
+	case actionOpen, actionOpenCard, actionOpenDoc, actionStepOpen, actionStepTimes, actionOpenSession, actionRevealSession:
 		out, err = s.act(ctx, ev, s.id, !touch)
 	default:
 		out, err = s.press(ctx, ev, kind, ref, !touch)
@@ -377,16 +371,16 @@ func (a *app) cardPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 		p[paramForm] = after
 		v.nav = navInstead(place{ev.Route, p}.trim())
 	}
+	if err != nil {
+		return sdui.Result{Nav: v.nav}, err
+	}
+	out, err = forAsker(ctx, out)
 	return sdui.Result{Value: out, Nav: v.nav}, err
 }
 
 func (s cardScene) press(ctx context.Context, ev pluginsdk.UIEvent, kind, ref string, mac bool) (any, error) {
 	switch kind {
 	case kindCard:
-		base, _ := pageQuery(ref)
-		if b, f, ok := s.joinCardForm(s.ws, s.id, base); ok {
-			return s.joinCardAct(ctx, ev, s.id, b, f, mac)
-		}
 		return s.cardAct(ctx, ev, cardNodes(ref), ref, mac)
 	case kindTimeline:
 		return s.timelineAct(ctx, ev, s.id, ref, mac)
@@ -414,6 +408,7 @@ var cardEvents = []string{
 	actionApprove,
 	actionAsk,
 	actionAskAgain,
+	actionPersonBack,
 	actionAskInDoc,
 	actionAskOpen,
 	actionAskOther,
@@ -441,11 +436,10 @@ var cardEvents = []string{
 	actionEachBoard,
 	actionEditOpen,
 	actionEntry,
-	actionFolder,
 	actionGateApply,
 	actionGateCard,
 	actionGiveBack,
-	actionKeep, actionJoinLet, actionJoinCode, actionJoinRefuse,
+	actionKeep,
 	actionKey,
 	actionLeaveOut,
 	actionMergeOpen,

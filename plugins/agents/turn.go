@@ -21,6 +21,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -71,13 +72,16 @@ type runState struct {
 	noted           bool
 }
 
-func (a *app) prompt(workspaceID string, args promptArgs) error {
+func (a *app) prompt(ctx context.Context, workspaceID string, args promptArgs) error {
 	s, err := a.lookup(workspaceID, args.Session)
 	if err != nil {
 		return err
 	}
+	if err := args.sign(ctx); err != nil {
+		return err
+	}
 	if s.snapshot().applied(args.ID) {
-		return a.notes.save(context.Background(), s)
+		return a.notes.save(ctx, s)
 	}
 	if args.question != "" && !s.takesQuestion(args.question) {
 		return errQuestionAnswered
@@ -134,7 +138,7 @@ func (a *app) submit(s *session, args *promptArgs) error {
 		return errClosed
 	case s.rec.applied(args.ID):
 		s.mu.Unlock()
-		return a.notes.save(context.Background(), s)
+		return a.notes.save(a.host.Own("save the queue of a session"), s)
 	}
 	s.enqueueLocked(*args)
 	q := &s.queue[len(s.queue)-1]
@@ -146,7 +150,7 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	} else if a.runQueuedLocked(s) {
 		return nil
 	}
-	if err := a.notes.save(context.Background(), s); err != nil {
+	if err := a.notes.save(a.host.Own("save the queue of a session"), s); err != nil {
 		if args.ID != "" {
 			s.mu.Lock()
 			s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id })
@@ -203,6 +207,7 @@ func (a *app) answerAsked(s *session, args promptArgs) error {
 		args.Lead = lead
 	}
 	dropped := s.resetRoundsLocked(time.Time{})
+	s.queue, _ = s.rec.holdUnkeyed(s.queue)
 	s.enqueueLocked(args)
 	next, ok := s.dequeueLocked()
 	if !ok {
@@ -212,7 +217,7 @@ func (a *app) answerAsked(s *session, args promptArgs) error {
 	}
 	turn, epoch := s.beginTurnLocked()
 	s.mu.Unlock()
-	logError("save the prompt", a.notes.save(context.Background(), s))
+	logError("save the prompt", a.notes.save(a.host.Own("save the queue of a session"), s))
 	s.changed(changeStatus, true)
 	a.roundsDropped(dropped)
 	go a.runTurn(s, turn, epoch, next)
@@ -267,7 +272,7 @@ func (a *app) steerQueued(s *session, id string) bool {
 		s.mu.Unlock()
 		return true
 	}
-	q, p, rec, ok := s.queue[i], s.proc, s.rec, s.steersLocked()
+	q, p, rec, ok := s.queue[i], s.proc, s.rec, s.steersLocked() && s.queue[i].mayRun()
 	s.mu.Unlock()
 	end := steerRefused
 	if ok {
@@ -304,14 +309,19 @@ func (a *app) lockAsideParent(s *session) (func(), error) {
 }
 
 func (a *app) runQueuedLocked(s *session) bool {
+	var held bool
+	s.queue, held = s.rec.holdUnkeyed(s.queue)
 	next, ok := s.dequeueLocked()
 	if !ok {
 		s.mu.Unlock()
+		if held {
+			s.changed(changeUpdate, true)
+		}
 		return false
 	}
 	turn, epoch := s.beginTurnLocked()
 	s.mu.Unlock()
-	logError("save the prompt", a.notes.save(context.Background(), s))
+	logError("save the prompt", a.notes.save(a.host.Own("save the queue of a session"), s))
 	s.changed(changeStatus, true)
 	go a.runTurn(s, turn, epoch, next)
 	return true
@@ -387,7 +397,7 @@ func (a *app) sendSteerText(s *session, text string) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("send a prompt into a turn"), callTimeout)
 	defer cancel()
 	var res acp.SteerResponse
 	if err := p.conn.Call(ctx, acp.MethodSessionSteering, acp.NewSteerRequest(agentID, []acp.ContentBlock{{Type: "text", Text: text}}), &res); err != nil {
@@ -417,7 +427,7 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) steer
 	if args.From != "" || !args.User {
 		w = s.watchSteer(steerSender{from: args.From, title: fromTitle})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("send a prompt into a turn"), callTimeout)
 	defer cancel()
 	var res acp.SteerResponse
 	err := p.conn.Call(ctx, acp.MethodSessionSteering, req, &res)
@@ -476,7 +486,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		return 0, 0, promptArgs{}
 	}
 	rec := s.snapshot()
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), checkpointLimit)
 	sha, err := turnCheckpoint(ctx, rec, turn)
 	cancel()
 	if err != nil {
@@ -490,7 +500,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	s.mu.Unlock()
 	if deleted {
-		ctx, cancel := context.WithTimeout(context.Background(), refsTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), refsTimeout)
 		defer cancel()
 		if err := dropCheckpoints(ctx, rec); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: delete checkpoints:", err)
@@ -507,7 +517,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	s.mu.Lock()
 	compacted := compactedSince(s.entries, rec.MemoryBlockTurn)
 	s.mu.Unlock()
-	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
 	policies, told := a.policies(ctx, rec, turn, compacted)
 	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
@@ -526,7 +536,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	} else if args.From != "" {
 		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
 	}
-	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
 	a.saveNow(ctx, s)
 	cancel()
 	parentTitle := a.frameParentTitle(rec)
@@ -555,7 +565,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	s.changed(changeUpdate, true)
 	req.Prompt = sendable(req.Prompt)
 	var res acp.PromptResponse
-	answered := acp.WithAnswered(context.Background(), func() {
+	answered := acp.WithAnswered(a.host.Own("run a turn"), func() {
 		s.mu.Lock()
 		if s.epoch == epoch {
 			s.answered = true
@@ -572,12 +582,13 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		err = p.conn.Call(answered, acp.MethodSessionPrompt, retry, &res)
 	}
 	if err == nil {
-		ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
 		a.markTold(ctx, s, told.neighbours)
 		a.markHubSeen(ctx, s, told.hub)
 		if told.memory {
 			a.memory.markMemoryBlock(ctx, s, turn)
 		}
+		questionPart(a).markPeople(rec.ID, told.people)
 		cancel()
 	}
 	s.mu.Lock()
@@ -602,7 +613,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		}
 	}
 	a.endSnapshot(s, rec, turn, sha)
-	commits := attributeTurn(rec, turn, sha, args.Text)
+	commits := attributeTurn(a.host.Own("run a turn"), rec, turn, sha, args.Text)
 	a.logUngatedMain(rec, commits)
 	a.pruneBackground(s)
 	s.mu.Lock()
@@ -639,7 +650,11 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	if cancelled && plan != nil {
 		plan = &donePlan{stop: true}
 	}
+	if err == nil && !cancelled && !superseded && runtime.TurnProves(args.Text) {
+		s.rec.Served = &agentsapi.Served{Runtime: agentOf(s.rec).ID(), Model: cmp.Or(s.rec.ModelName, s.rec.ModelID), Since: s.started.UTC()}
+	}
 	late := !s.rec.closed() && !cancelled && s.late
+	s.queue, _ = s.rec.holdUnkeyed(s.queue)
 	handover := late && (err != nil || len(s.queue) == 0)
 	if !late {
 		s.refuseCallsLocked()
@@ -782,7 +797,7 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	}
 	s.running = false
 	s.cancelRequested = false
-	lost, rec := s.agentQueueLocked(), s.rec
+	unread, rec := s.unreadLocked(), s.rec
 	s.sending = nil
 	s.queue = nil
 	s.refuseCallsLocked()
@@ -796,7 +811,8 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	s.turned(ended)
 	s.changed(changeStatus, true)
 	a.notifyEnd(s, ended)
-	a.tellDropped(rec, lost, droppedRemoved)
+	a.tellDropped(rec, fromAgents(unread), droppedRemoved)
+	a.questions.Lost(promptIDs(unread))
 }
 
 func (s *session) attachFailedLocked(epoch int) bool {
@@ -849,7 +865,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 }
 
 func (a *app) checktime(rec record) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("reload the files after a turn"), callTimeout)
 	defer cancel()
 	if err := a.host.RunCommand(ctx, checktimeCmd, rec.Workspace, map[string]string{"root": rec.Worktree}, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: checktime:", err)
@@ -890,6 +906,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.steerer = nil
 	s.asked = false
 	s.refused = ""
+	s.rec.Served = nil
 	s.noted = s.rec.discusses() && s.sending != nil && s.sending.Text == s.rec.discussNote()
 	s.ending = nil
 	s.answered, s.late = false, false
@@ -902,7 +919,6 @@ func (s *session) beginTurnLocked() (int, int) {
 	if w := s.rec.LimitWait; w != nil && !w.Fired {
 		s.rec.LimitWait = nil
 	}
-	s.rec.Elsewhere = false
 	s.settleLocked()
 	if s.began != nil {
 		s.began(s.rec.ID)

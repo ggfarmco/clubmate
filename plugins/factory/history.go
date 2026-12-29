@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 
@@ -61,86 +60,20 @@ func viewBoard(id string) string {
 	return base
 }
 
-func isPlace(id string) bool {
-	kind, ref := pageOf(id)
-	switch kind {
-	case pageNeeds, pageLink, kindDay:
-		return true
-	case kindMove:
-		return ref == boardNew
-	case kindHowto:
-		base, _ := pageQuery(ref)
-		return base == boardNew
-	}
-	return false
-}
-
-func isDetail(id string) bool {
-	return id != "" && !isPlace(id) && !isView(id)
-}
-
-func (h *history) last() string {
-	if len(h.pages) == 0 {
-		return ""
-	}
-	return h.pages[len(h.pages)-1]
-}
-
-func (h *history) index(id string) int {
-	key := pageKey(id)
-	return slices.IndexFunc(h.pages, func(p string) bool { return pageKey(p) == key })
-}
-
-func (h *history) push(target string) {
-	last := h.last()
-	switch {
-	case isPlace(target):
-		h.pages = []string{target}
-	case isView(target):
-		if last != "" && isView(last) && viewBoard(last) == viewBoard(target) {
-			h.pages[len(h.pages)-1] = target
-			return
-		}
-		h.pages = []string{target}
-	default:
-		if i := h.index(target); i >= 0 {
-			h.pages = append(h.pages[:i], target)
-			return
-		}
-		h.pages = append(h.pages, target)
-	}
-}
-
-func (h *history) pop(target string) {
-	if i := h.index(target); i >= 0 {
-		h.pages = append(h.pages[:i], target)
-		return
-	}
-	h.pages = []string{target}
-}
-
 func (a *app) pageExists(ws, id string) bool {
-	if w := a.linkOf(ws, id); w != nil {
-		v := w.viewer()
-		kind, _ := pageOf(id)
-		return v == nil && kind == kindBoard || v != nil && v.pageExists(ws, id)
-	}
 	kind, ref := pageOf(id)
 	base, q := pageQuery(ref)
 	switch kind {
 	case kindCard:
 		_, ok := a.store.card(ws, base)
-		if !ok {
-			_, _, ok = a.joinByNeed(ws, base)
-		}
 		return ok
 	case kindTimeline, kindText, kindSteps:
 		_, ok := a.store.card(ws, base)
 		return ok
-	case kindBoard, kindTeam, kindJournal, kindSpend, kindServer:
+	case kindBoard, kindTeam, kindJournal, kindSpend:
 		_, ok := a.store.board(ws, base)
 		return ok
-	case kindHowto, kindMove:
+	case kindHowto:
 		if base == boardNew {
 			return true
 		}
@@ -178,12 +111,6 @@ func (a *app) defaultBack(ws, id string) string {
 	if home := subpageHome(id); home != "" {
 		return home
 	}
-	if w := a.linkOf(ws, id); w != nil {
-		if kind, _ := pageOf(id); kind == kindBoard {
-			return ""
-		}
-		return boardPage(w.status().Board)
-	}
 	kind, ref := pageOf(id)
 	base, q := pageQuery(ref)
 	switch kind {
@@ -208,22 +135,12 @@ func (a *app) defaultBack(ws, id string) string {
 			return kindTeam + ":" + q.Get("board")
 		}
 		return pageNeeds
-	case kindTeam, kindHowto, kindJournal, kindMove, kindServer:
+	case kindTeam, kindHowto, kindJournal:
 		if base != boardNew {
 			return boardPage(base)
 		}
 	}
 	return ""
-}
-
-func (a *app) entry(ws, id string) []string {
-	if !isDetail(id) {
-		return []string{id}
-	}
-	if from := a.defaultBack(ws, id); from != "" {
-		return []string{from, id}
-	}
-	return []string{id}
 }
 
 func (a *app) back(ws, page string) (target, name string) {
@@ -252,18 +169,11 @@ func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {
 		a.visit.nav = &sdui.Nav{Pop: true}
 		return nil, nil
 	}
-	a = a.root()
 	target, _ := a.back(ws, page)
 	return nil, a.display(ctx, ws, target)
 }
 
 func (a *app) pageName(ws, id string) string {
-	if w := a.linkOf(ws, id); w != nil {
-		if v := w.viewer(); v != nil {
-			return v.pageName(ws, id)
-		}
-		return nameBoard
-	}
 	kind, ref := pageOf(id)
 	base, _ := pageQuery(ref)
 	switch kind {
@@ -274,18 +184,6 @@ func (a *app) pageName(ws, id string) string {
 		return nameNeeds
 	case pageIdea:
 		return nameNewCard
-	case pageLink:
-		return nameLink
-	case kindMove:
-		if base == boardNew {
-			return "Move a board"
-		}
-		return "Move to a server"
-	case kindServer:
-		if sh, ok := a.store.share(ws, base); ok {
-			return serverTitle(sh.Server)
-		}
-		return "Server"
 	case kindBoard:
 		if b, ok := a.store.board(ws, base); ok {
 			return b.Title
@@ -367,43 +265,4 @@ func viewKeyTarget(combo, board string) string {
 		}
 	}
 	return ""
-}
-
-func withHeader(n sdui.Node, edit func(children []sdui.Node, i int) []sdui.Node) (sdui.Node, bool) {
-	for i, c := range n.Children {
-		if c.Type == "header" {
-			c.Props = maps.Clone(c.Props)
-			children := slices.Clone(n.Children)
-			children[i] = c
-			n.Children = edit(children, i)
-			return n, true
-		}
-		if child, ok := withHeader(c, edit); ok {
-			children := slices.Clone(n.Children)
-			children[i] = child
-			n.Children = children
-			return n, true
-		}
-	}
-	return n, false
-}
-
-func withBack(n sdui.Node, id, name string) (sdui.Node, bool) {
-	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
-		if _, own := children[i].Props["back"]; own {
-			return children
-		}
-		children[i].Props["back"] = sdui.HeaderBack{ID: id + backSuffix, Label: name, Action: actionBack}
-		return children
-	})
-}
-
-func withViews(n sdui.Node) (sdui.Node, bool) {
-	return withHeader(n, func(children []sdui.Node, i int) []sdui.Node {
-		if i+1 >= len(children) || children[i+1].Type != "tabs" {
-			return children
-		}
-		children[i].Children = append(slices.Clone(children[i].Children), children[i+1])
-		return slices.Delete(children, i+1, i+2)
-	})
 }

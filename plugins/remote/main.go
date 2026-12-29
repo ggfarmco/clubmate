@@ -87,7 +87,9 @@ type app struct {
 	bus  *busFeed
 	host *pluginsdk.Host
 	srv  *server
-	ln   *listeners
+	// peoplePages are the workspaces whose people were shown since the start.
+	peoplePages sync.Map
+	ln          *listeners
 	// edge takes what a proxy on this computer brings from public, an https address.
 	edge      *listeners
 	public    string
@@ -243,17 +245,16 @@ func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_
 	if err := companion.load(ctx); err != nil {
 		return nil, err
 	}
-	if len(devices.list()) > 0 {
+	if len(devices.owners()) > 0 {
 		if _, err := companion.paired(ctx); err != nil {
 			return nil, err
 		}
 	}
 	a.ident = &identity{kv: h, rename: h.Computer, publish: a.publish, system: system, comp: comp}
-	relay := newRelayClient(h, &http.Client{Timeout: relayTimeout})
+	relay := newRelayClient(ctx, h, &http.Client{Timeout: relayTimeout})
 	relay.dir = pluginsdk.StateDir()
 	relay.changed = a.changed
 	relay.onSigned = a.relaySigned
-	relay.bind(ctx)
 	if err := relay.load(ctx); err != nil {
 		logf("load push relay: %v", err)
 	}
@@ -261,6 +262,7 @@ func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_
 	a.srv = &server{
 		access:    func() bool { return ctx.Err() == nil },
 		backend:   b,
+		ask:       h.Call,
 		attempts:  g.attempts,
 		devices:   devices,
 		companion: companion,
@@ -274,6 +276,7 @@ func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_
 		quiet:     newQuietLog(h, time.Now),
 		returns:   &returnTracker{kv: h, publish: a.publishReturn},
 		changed:   a.changed,
+		joining:   a.joining,
 		watching:  a.watching,
 		ping:      pingInterval,
 		now:       time.Now,
@@ -281,7 +284,7 @@ func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_
 	if os.Getenv(testModeEnv) != "1" {
 		a.srv.startedAt = time.Now()
 	}
-	a.ln = newListeners(a.srv.directHandler(proxyConfig{}, a.srv.handler()), os.Getenv(listenEnv), a.scanAddrs)
+	a.ln = newListeners(h.Own("serve the apps of this person"), a.srv.directHandler(proxyConfig{}, a.srv.handler()), os.Getenv(listenEnv), a.scanAddrs)
 	entry, public, err := publicEntry(os.Getenv)
 	if err != nil {
 		logf("the https address is off: %v", err)
@@ -289,7 +292,7 @@ func openApp(g *access, m *machineCheck, b hostBackend, devices *deviceStore) (_
 	}
 	if public != "" {
 		a.public = public
-		a.edge = newListeners(a.srv.directHandler(entry, a.srv.handler()), entry.Listen.String(), nil)
+		a.edge = newListeners(h.Own("serve the apps of this person"), a.srv.directHandler(entry, a.srv.handler()), entry.Listen.String(), nil)
 	}
 	a.tun = newTunnelClient(ctx, relay, h, newKeyStore(comp.ID), a.srv.relayHandler(), a.changed)
 	a.tun.machine = m
@@ -423,6 +426,12 @@ func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error
 			a.changed()
 		}
 		return a.status(), nil
+	case cmdid.RemoteBoardAccess:
+		var args contract.BoardAccess
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return nil, a.giveBoard(ctx, cmd.By, cmd.WorkspaceID, args)
 	case "remote.cancel-pair":
 		a.cancelPair(ctx)
 		return nil, nil
@@ -439,6 +448,7 @@ func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error
 		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
+		args.agent = cmd.Agent
 		a.mu.Lock()
 		enabled := a.enabled
 		a.mu.Unlock()
@@ -513,6 +523,11 @@ func (a *app) busEvent(ctx context.Context, ev pluginsdk.Event) {
 		a.workspaceEvent(ctx, ev)
 		return
 	}
+	if ev.Topic == contract.TopicPeopleChanged {
+		a.peopleMoved()
+		go a.srv.peopleChanged(a.ctx)
+		return
+	}
 	if ev.Topic == contract.TopicClientState {
 		var st contract.ClientState
 		if json.Unmarshal(ev.Payload, &st) == nil {
@@ -560,10 +575,7 @@ func (a *app) pair(ctx context.Context, replaces bool) (pairResult, error) {
 		return pairResult{}, err
 	}
 	st := a.status()
-	hosts := st.Hosts
-	if st.HTTPS != "" {
-		hosts = append(hosts, st.HTTPS)
-	}
+	hosts := linkHosts(st)
 	if route == nil && len(hosts) == 0 {
 		return pairResult{}, fmt.Errorf("%w: %s", errNoPairHost, cmp.Or(st.Error, errNoTailnet))
 	}
@@ -576,7 +588,14 @@ func (a *app) pair(ctx context.Context, replaces bool) (pairResult, error) {
 			return pairResult{}, fmt.Errorf("the relay did not take the pairing ticket: %w", err)
 		}
 	}
-	return pairResult{Link: pairLink(code, hosts, st.Port, a.ident.get(), expires, tunnel.EncodeKey(key.Public()), relay), Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339), Relay: relay != nil}, nil
+	return pairResult{Link: pairLink(linkPair, code, hosts, st.Port, a.ident.get(), expires, tunnel.EncodeKey(key.Public()), relay), Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339), Relay: relay != nil}, nil
+}
+
+func linkHosts(st status) []string {
+	if st.HTTPS == "" {
+		return st.Hosts
+	}
+	return append(st.Hosts, st.HTTPS)
 }
 
 func (a *app) setPushRelay(ctx context.Context, args pushRelayArgs) error {
@@ -751,7 +770,7 @@ func (a *app) scanAddrs() ([]netip.Addr, error) {
 }
 
 func (a *app) status() status {
-	paired := a.srv.devices.list()
+	paired := a.srv.devices.owners()
 	others := otherMacs(paired)
 	a.mu.Lock()
 	st := status{
@@ -859,9 +878,13 @@ func (a *app) devices() []deviceView {
 	list := a.srv.devices.list()
 	out := make([]deviceView, 0, len(list))
 	for _, d := range list {
-		out = append(out, deviceView{ID: d.ID, Name: d.Name, Model: d.Model, PairedAt: wireTime(d.PairedAt), LastSeen: wireTime(d.LastSeen), Connected: a.srv.hub.connected(d.ID), Path: a.srv.hub.path(d.ID), Push: d.PushToken != "", Macs: lists.NonNil(d.Macs), App: d.App})
+		out = append(out, a.viewOf(d))
 	}
 	return out
+}
+
+func (a *app) viewOf(d device) deviceView {
+	return deviceView{ID: d.ID, Name: d.Name, Model: d.Model, PairedAt: wireTime(d.PairedAt), LastSeen: wireTime(d.LastSeen), Connected: a.srv.hub.connected(d.ID), Path: a.srv.hub.path(d.ID), Push: d.PushToken != "", Macs: lists.NonNil(d.Macs), App: d.App}
 }
 
 func (a *app) dnsName() string {
@@ -874,6 +897,21 @@ func (a *app) changed() {
 	a.publish(changedTopic, struct{}{})
 	if err := a.host.Invalidate(a.ctx, "", routeSettings, nil); err != nil {
 		logf("draw the settings: %v", err)
+	}
+	a.peopleMoved()
+}
+
+// peopleMoved draws each open page of people again: it shows who has access and whose device is connected.
+func (a *app) peopleMoved() {
+	a.peoplePages.Range(func(workspace, _ any) bool {
+		a.joining(workspace.(string))
+		return true
+	})
+}
+
+func (a *app) joining(workspace string) {
+	if err := a.host.Invalidate(a.ctx, workspace, routePeople, nil); err != nil {
+		logf("draw the people: %v", err)
 	}
 }
 

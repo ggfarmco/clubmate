@@ -63,7 +63,7 @@ The plugin decides what the user can do with a task, in which order and with whi
 | In progress by a closed session | Start agent, Send to board…, Take back X |
 | In progress by an agent that is no Clubmate session | Take back X |
 
-Send to board… is there only when the Factory has a board. With the Factory off a task that is on a board says "Factory is off" and offers only Return to backlog…. A list row has `place {word, needsYou}`: `discuss` or `board`; the `since` reply has `boards: true` while there is a board to send to.
+Send to board… is there only when the Factory has a board where you may act. With the Factory off a task that is on a board says "Factory is off" and offers only Return to backlog…. A list row has `place {word, needsYou}`: `discuss` or `board`; the `since` reply has `boards: true` while there is a board to send to.
 
 ## Agent workflow
 
@@ -99,6 +99,7 @@ Release is allowed to the owner, an ancestor agent session of the owner (an orch
 - `backlog.return` (user), and also Release, Take back, a status, Done, Won't do and Delete by the user, take the task off the board and end the card (`factory.card-end` with `returned`, `done`, `wont_do` or `deleted`). A returned task gets the status it had before the send (todo for a task that you owned from no other status). The end is stored first (`end/<workspace>/<card>`), so a Factory that is off ends the card when it runs again, and that card never takes the task back by itself, also when the end comes in the middle of a sync.
 - The Factory sends all its boards and backlog cards with `backlog.board-sync` on each change and each 30 s (only the factory plugin may call it). An older `epoch` and `seq` changes nothing. A sync updates the card's words, puts a free task on the board of its open card (also after a crash between the two writes of a send, or a card you brought back), and ends the task with its card: done (the note gets "Done on board ‹board› as #M, ‹commit›" after your text), won't do (with the reason), or its earlier status when the card is gone. A task that a live agent session holds, or a closed task, is left as it is. A card that lands after you returned the task adds "Card #M on ‹board› landed as ‹commit›" to the note.
 - When the Factory stops, the Backlog forgets the boards; the task stays on its board and can be returned.
+- A person sees the names of the boards that they may watch, and no other (`plugins/backlog/rules_seen.go`). A task on a board that is closed to them is still held: it says "a board" with no card, state or branch, offers no way to act on it, and a refusal says "task #N is on a board that is closed to you". The owner history and the note lines that the Factory wrote show "a board" too, also when the Backlog does not know the board of an old card; an edit of such a note keeps the stored line. Send to board… offers only the boards where the person may act, and is absent when there is none. This holds in `backlog.list`, `backlog.get`, the replies of the write commands and the screens. The owner sees everything.
 
 ## In a discussion
 

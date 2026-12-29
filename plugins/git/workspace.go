@@ -183,7 +183,7 @@ func (a *app) schedule(h *pluginsdk.Host, id string, s *state, delay time.Durati
 		s.running = true
 		s.mu.Unlock()
 		for {
-			a.publishHead(context.Background(), h, id, s)
+			a.publishHead(h.Own("tell about a changed repo"), h, id, s)
 			s.mu.Lock()
 			if !s.dirty {
 				s.running = false

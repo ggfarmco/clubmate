@@ -6,6 +6,8 @@ struct WorkspaceCapsule: View {
     let context: PluginContext
     let compactLabel: Bool
 
+    @Environment(PairingFlow.self) private var pairing
+
     // Reserve room for the inline title and the trailing toolbar buttons.
     private var nameWidth: CGFloat? {
         guard compactLabel else { return nil }
@@ -22,6 +24,16 @@ struct WorkspaceCapsule: View {
                     navigation.push(.macDetails(computer: context.connection.computer.id))
                 }
                 Button("Pair a Mac", systemImage: "qrcode.viewfinder") { navigation.showingAddComputer = true }
+            }
+            if !model.joining.waits.isEmpty {
+                Section("Waiting") {
+                    ForEach(model.joining.waits) { wait in
+                        Button { pairing.open(wait, navigation: navigation) } label: {
+                            Label(wait.workspace, systemImage: "person.badge.clock")
+                            Text(wait.failure?.title ?? InvitationWords.waiting(wait.from))
+                        }
+                    }
+                }
             }
             if otherMacs.count > 0 {
                 Section("Other Macs") {

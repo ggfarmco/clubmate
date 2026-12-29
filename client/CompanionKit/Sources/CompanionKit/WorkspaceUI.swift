@@ -13,12 +13,13 @@ public final class WorkspaceUI {
     public init(connection: ComputerConnection, workspace: String) {
         self.connection = connection
         self.workspace = workspace
-        sectionsLoaded = connection.sections != nil
-        sections = connection.sections ?? connection.cache.load(sectionsKey, as: [SectionInfo].self) ?? []
+        let live = connection.sections(in: workspace)
+        sectionsLoaded = live != nil
+        sections = live ?? connection.cache.load(sectionsKey, as: [SectionInfo].self) ?? []
     }
 
     private var sectionsKey: ListCache.Key {
-        ListCache.Key(computer: connection?.computer.id ?? "", workspace: "", collection: "sections")
+        ListCache.Key(computer: connection?.computer.id ?? "", workspace: workspace, collection: "sections")
     }
 
     func received(_ sections: [SectionInfo]) {

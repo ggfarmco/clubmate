@@ -42,7 +42,7 @@ func (a *app) endSnapshot(s *session, rec record, turn int, checkpointSha string
 	if checkpointSha == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("close the checkpoint of a turn"), checkpointLimit)
 	defer cancel()
 	if _, err := provenance.EndCheckpoint(ctx, rec.Worktree, rec.ID, turn); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: end checkpoint:", err)

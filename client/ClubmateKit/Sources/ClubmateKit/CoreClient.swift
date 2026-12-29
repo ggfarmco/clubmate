@@ -162,8 +162,8 @@ public final class CoreClient {
         let _: NoParams = try await connection.call("workspace.delete", IDParams(id: id), timeout: .seconds(60))
     }
 
-    public func uiSections() async throws -> [SectionInfo] {
-        try await connection.call("ui.sections", NoParams())
+    public func uiSections(workspace: String) async throws -> [SectionInfo] {
+        try await connection.call("ui.sections", ["workspace": workspace])
     }
 
     public func pluginList() async throws -> [PluginStatus] {

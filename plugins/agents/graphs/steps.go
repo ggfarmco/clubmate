@@ -27,6 +27,8 @@ import (
 )
 
 const (
+	doingRun = "Running this graph"
+
 	agentsSource         = "plugin:agents"
 	triggersSource       = "plugin:triggers"
 	stepWaiting          = "waiting"
@@ -176,6 +178,10 @@ func (a *app) deliver(ctx context.Context, d delivery) error {
 		a.mu.Unlock()
 		return nil
 	}
+	if err := pluginsdk.NeedsKey(r.By, doingRun); err != nil {
+		a.stopFailedLocked(ctx, r, err.Error())
+		return nil
+	}
 	e := r.Spec.Edges[d.edge]
 	if limit := e.MaxFires + r.Extra[d.edge]; e.MaxFires > 0 && r.edgeCounts()[d.edge] > limit {
 		r.Held = append(r.Held, HeldEdge{Edge: d.edge, Move: d.move, Cause: d.cause, At: a.now()})
@@ -202,6 +208,18 @@ func (a *app) deliver(ctx context.Context, d delivery) error {
 	return x.do(ctx, "agents.prompt", promptArgs{Session: session, Text: text}, nil)
 }
 
+// stopFailedLocked ends a run that may not go on. It unlocks a.mu.
+func (a *app) stopFailedLocked(ctx context.Context, r *Run, reason string) {
+	a.stop(r, EndFailed, reason, a.now())
+	stopped := cloneRun(r)
+	a.touch(r.Workspace)
+	a.save(r)
+	a.mu.Unlock()
+	a.persistLogged(ctx)
+	a.finish(ctx, stopped)
+	a.flush(ctx)
+}
+
 func (a *app) startStep(ctx context.Context, runID, node string, move int) {
 	a.mu.Lock()
 	r := a.runs[runID]
@@ -209,15 +227,12 @@ func (a *app) startStep(ctx context.Context, runID, node string, move int) {
 		a.mu.Unlock()
 		return
 	}
+	if err := pluginsdk.NeedsKey(r.By, doingRun); err != nil {
+		a.stopFailedLocked(ctx, r, err.Error())
+		return
+	}
 	if r.Steps >= r.MaxSteps {
-		a.stop(r, EndFailed, fmt.Sprintf(reasonSteps, r.MaxSteps), a.now())
-		stopped := cloneRun(r)
-		a.touch(r.Workspace)
-		a.save(r)
-		a.mu.Unlock()
-		a.persistLogged(ctx)
-		a.finish(ctx, stopped)
-		a.flush(ctx)
+		a.stopFailedLocked(ctx, r, fmt.Sprintf(reasonSteps, r.MaxSteps))
 		return
 	}
 	n := r.Spec.node(node)
@@ -331,6 +346,10 @@ func (a *app) continueEdge(ctx context.Context, cmd pluginsdk.CommandRun) error 
 	if err := a.notUser(ctx, cmd); err != nil {
 		return err
 	}
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingRun); err != nil {
+		return err
+	}
 	var args continueArgs
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
@@ -352,7 +371,7 @@ func (a *app) continueEdge(ctx context.Context, cmd pluginsdk.CommandRun) error 
 	}
 	h := r.Held[i]
 	r.Held = slices.Delete(r.Held, i, i+1)
-	r.Moves[h.Move].Held = false
+	r.Moves[h.Move].Held, r.By = false, by
 	if r.Extra == nil {
 		r.Extra = map[int]int{}
 	}
@@ -398,6 +417,8 @@ func (a *app) approveStep(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	}
 	delete(a.pending, key)
 	a.mu.Unlock()
+	// The answer needs no team key: what follows is the work of the one who started the run.
+	ctx = pluginsdk.AsPlugin(ctx, "go on with a graph run after the answer to its step")
 	if args.Decision == reasonRejectDecision {
 		a.stepDone(ctx, args.ID, args.Node, p.move, stepResult{ExitCode: exitUnknown, Reason: reasonRejected})
 		return nil

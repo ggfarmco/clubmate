@@ -57,6 +57,9 @@ func (a *app) blockCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 		}
 	}
 	scopes := []string{scopeUser}
+	if isGuest(cmd) {
+		scopes = []string{}
+	}
 	if repo != "" {
 		scopes = append(scopes, repoPrefix+repo)
 	}

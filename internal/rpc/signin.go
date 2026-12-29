@@ -29,6 +29,7 @@ const (
 
 var (
 	errUpdated    = deniedError("Clubmate was updated. Quit it and open it again.")
+	errUnclear    = deniedError("Other people have access here, and Clubmate cannot tell who runs this. Run this in a terminal window.")
 	errPluginLine = deniedError("a plugin calls the core on its own pipe; a socket needs a ticket of client.grant")
 
 	clientCaps = []string{contract.CapNav}
@@ -47,27 +48,29 @@ var (
 		"ui.blob":                 contract.RightNone,
 		"ui.blob.put":             contract.RightNone,
 		"ui.close":                contract.RightNone,
+		"ui.needs.get":            contract.RightMember,
 		"ui.open":                 contract.RightNone,
 		"ui.read":                 contract.RightNone,
 		"ui.rows":                 contract.RightNone,
 		"ui.screens":              contract.RightNone,
 		"ui.sections":             contract.RightNone,
-		"workspace.get":           contract.RightWorkSee,
-		"workspace.list":          contract.RightWorkSee,
-		"workspace.touch":         contract.RightWorkSee,
+		"workspace.get":           contract.RightMember,
+		"workspace.list":          contract.RightMember,
+		"workspace.touch":         contract.RightMember,
 	}
 	farTopics = map[string]string{
 		contract.TopicPluginChanged:    contract.RightNone,
-		contract.TopicWorkspaceCreated: contract.RightWorkSee,
-		contract.TopicWorkspaceUpdated: contract.RightWorkSee,
-		contract.TopicWorkspaceDeleted: contract.RightWorkSee,
-		notify.Topic:                   contract.RightWorkSee,
+		contract.TopicWorkspaceCreated: contract.RightMember,
+		contract.TopicWorkspaceUpdated: contract.RightMember,
+		contract.TopicWorkspaceDeleted: contract.RightMember,
+		notify.Topic:                   contract.RightMember,
+		contract.TopicUINeeds:          contract.RightMember,
 		"agents.usage":                 contract.RightWorkSee,
-		"awake.changed":                contract.RightWorkSee,
+		"awake.changed":                contract.RightOwner,
 		"remote.identity":              contract.RightNone,
-		"voice.changed":                contract.RightWorkSee,
-		"voice.conversation-changed":   contract.RightWorkSee,
-		"voice.settings-changed":       contract.RightWorkSee,
+		"voice.changed":                contract.RightOwner,
+		"voice.conversation-changed":   contract.RightOwner,
+		"voice.settings-changed":       contract.RightOwner,
 	}
 )
 
@@ -78,6 +81,8 @@ type line struct {
 	ticket *grant
 	queue  *outqueue
 	subs   *subscriptions
+	// unclear marks a process that is not known to be the owner's: cron, tmux, a program inside an editor, one that left its agent.
+	unclear bool
 
 	mu     sync.Mutex
 	by     contract.Subject
@@ -174,21 +179,30 @@ func appLookup() func(pid int) bool {
 	}
 }
 
-func (s *Server) principal(pid int, agent bool) contract.Subject {
+// principal tells who is on a socket, and whether that is a guess: an agent, a plugin, the app, a terminal of the owner, or unclear.
+func (s *Server) principal(pid int, agent bool) (contract.Subject, bool) {
 	by := contract.Subject{Person: contract.PersonOwner, Device: s.computer.Get().ID, Kind: contract.KindCLI, Local: true}
+	unclear := false
 	switch {
 	case agent:
 		by.Kind, by.Local = contract.KindAgent, false
-	case s.isApp(pid):
-		by.Kind = contract.KindApp
 	case pid > 0 && slices.Contains(s.pluginPIDs(), pid):
 		by.Kind, by.Local = contract.KindPlugin, false
+	case s.isApp(pid):
+		by.Kind = contract.KindApp
+	default:
+		unclear = !s.inTerminal(pid)
 	}
 	by.Rights = access.Rights(by.Person)
-	return by
+	return by, unclear
 }
 
-func (l *line) admit(method string) error {
+// onlyReads reports whether the one on the line may only read now: nobody knows who it is, and the owner is not alone here.
+func (s *Server) onlyReads(l *line) bool {
+	return l != nil && l.unclear && s.people != nil && s.people.Others()
+}
+
+func (s *Server) admit(l *line, method string) error {
 	by, signed := l.state()
 	right, open := farMethods[method]
 	switch {
@@ -198,7 +212,9 @@ func (l *line) admit(method string) error {
 		return errPluginLine
 	case by.Kind == contract.KindApp && !signed && method != methodShutdown:
 		return errUpdated
-	case far(by) && (!open || access.Check(by, right, nil) != nil):
+	case s.onlyReads(l) && !unclearMethods[method]:
+		return errUnclear
+	case far(by) && (!open || access.Check(s.weigh(by, access.Place{}), right, nil, access.Place{}) != nil):
 		return fmt.Errorf("%w: %s is not open to another device", ErrDenied, method)
 	}
 	return nil
@@ -224,11 +240,12 @@ func (s *Server) signIn(ctx context.Context, p contract.SignInParams) (contract.
 		if !ok || g.pipe.pid != l.pid {
 			return contract.SignInResult{}, deniedError("the ticket was used before or is too old")
 		}
-		if err := s.active(ctx, g); err != nil || !time.Now().Before(g.until) {
+		if _, err := s.active(ctx, g); err != nil || !time.Now().Before(g.until) {
 			return contract.SignInResult{}, ErrDenied
 		}
 		ticket = &g
-		by = contract.Subject{Person: g.Person, Device: g.Device, Kind: contract.KindApp, Rights: access.Rights(g.Person)}
+		by = contract.Subject{Person: g.Person, Device: g.Device, Kind: contract.KindApp}
+		by = s.weigh(by, access.Place{})
 	}
 	if by.Kind == contract.KindApp && p.App.Protocol < contract.ClientProtocolMin {
 		return contract.SignInResult{}, errUpdated
@@ -289,20 +306,20 @@ func (s *Server) computerNamed(ctx context.Context, p contract.ComputerParams) (
 
 type passedOn struct {
 	By      *contract.Subject `json:"by,omitempty"`
+	Own     string            `json:"own,omitempty"`
 	Through string            `json:"through,omitempty"`
 }
 
-func (s *Server) passOn(ctx context.Context, a asked) passedOn {
-	by, through := s.actor(ctx, a)
-	return passedOn{By: &by, Through: through}
-}
-
+// asked is what a plugin says of a call: the person it is for, or in Own the work of its own.
 type asked struct {
 	By     *contract.Subject `json:"by,omitempty"`
+	Own    string            `json:"own,omitempty"`
 	Caller string            `json:"caller,omitempty"`
 	Agent  bool              `json:"agent,omitempty"`
 }
 
+// actor tells who asks and through which plugin. A person who is not the owner stays that person, whatever session the plugin adds.
+// A plugin that names no person and no work of its own gets a subject with no person, and mayRun refuses it.
 func (s *Server) actor(ctx context.Context, a asked) (by contract.Subject, through string) {
 	computer := s.computer.Get().ID
 	by = contract.Subject{Person: contract.PersonOwner, Device: computer, Kind: contract.KindPlugin}
@@ -314,29 +331,15 @@ func (s *Server) actor(ctx context.Context, a asked) (by contract.Subject, throu
 		by, through = *a.By, caller.PluginID
 	default:
 		through = caller.PluginID
+		if a.Own == "" {
+			by.Person = ""
+		}
 	}
-	if a.Agent || strings.HasPrefix(a.Caller, agentSessionPrefix) {
+	if by.Person == contract.PersonOwner && (a.Agent || strings.HasPrefix(a.Caller, agentSessionPrefix)) {
 		by = contract.Subject{Person: by.Person, Device: computer, Kind: contract.KindAgent, Session: a.Caller}
 	}
 	by.Rights = access.Rights(by.Person)
 	return by, through
-}
-
-func (s *Server) mayRun(ctx context.Context, by contract.Subject, through, what, right string, needs []string) error {
-	if through != "" {
-		return nil
-	}
-	if right == "" && fromFar(ctx) {
-		return fmt.Errorf("%w: %s is not open to another device", ErrDenied, what)
-	}
-	err := access.Check(by, right, needs)
-	switch {
-	case errors.Is(err, access.ErrLocal):
-		return needsError{computer: s.computer.Get().Name, what: what}
-	case err != nil:
-		return fmt.Errorf("%w: %s needs the right %s", ErrDenied, what, right)
-	}
-	return nil
 }
 
 type needsError struct {

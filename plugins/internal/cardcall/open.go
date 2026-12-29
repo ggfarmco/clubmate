@@ -19,9 +19,9 @@ var (
 	errOldPhone = errors.New("this version of the app cannot open a card here: open it in the Factory tab")
 )
 
-func MayOpen(ev pluginsdk.UIEvent) error {
+func MayOpen(ctx context.Context, ev pluginsdk.UIEvent) error {
 	switch {
-	case !ev.IsOwner():
+	case !pressed(ctx, ev):
 		return errUserOnly
 	case !ev.IsOwnerHere():
 		return errOldPhone
@@ -29,8 +29,13 @@ func MayOpen(ev pluginsdk.UIEvent) error {
 	return nil
 }
 
+// pressed reports whether a person pressed this. The rights of the person are checked by the command of Factory.
+func pressed(ctx context.Context, ev pluginsdk.UIEvent) bool {
+	return pluginsdk.IsPerson(ctx) || ev.IsOwner()
+}
+
 func Open(ctx context.Context, h Host, ev pluginsdk.UIEvent, card string) error {
-	if err := MayOpen(ev); err != nil {
+	if err := MayOpen(ctx, ev); err != nil {
 		return err
 	}
 	return Reveal(ctx, h, ev.WorkspaceID, card)
@@ -61,7 +66,7 @@ func Press(ctx context.Context, h Host, ev pluginsdk.UIEvent, kind, ref string) 
 	if ev.Action != actionDetach {
 		return Open(ctx, h, ev, card)
 	}
-	if !ev.IsOwner() {
+	if !pressed(ctx, ev) {
 		return errUserOnly
 	}
 	return h.RunCommand(ctx, cmdid.FactoryDetach, ev.WorkspaceID, factoryapi.Detach{Card: card, PinPlace: factoryapi.PinPlace{Kind: kind, Ref: ref}}, nil)

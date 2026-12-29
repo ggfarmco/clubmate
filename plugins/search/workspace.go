@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
@@ -25,6 +27,8 @@ const (
 	wikiHitLimit      = 100
 	lineSep           = " · "
 )
+
+var errSourceClosed = errors.New("this source has no answer for you")
 
 type workspaceArgs struct {
 	Query string `json:"query"`
@@ -105,7 +109,7 @@ func (a *app) searchWorkspace(ctx context.Context, h *pluginsdk.Host, workspaceI
 	for i, s := range picked {
 		r := results[i]
 		if r.err != nil {
-			res.Errors = append(res.Errors, sourceError{ID: s.id, Error: r.err.Error()})
+			res.Errors = append(res.Errors, sourceError{ID: s.id, Error: failure(ctx, r.err)})
 			continue
 		}
 		if len(r.items) == 0 {
@@ -118,6 +122,15 @@ func (a *app) searchWorkspace(ctx context.Context, h *pluginsdk.Host, workspaceI
 		res.Groups = append(res.Groups, searchGroup{ID: s.id, Title: s.title, Total: len(r.items), Items: items})
 	}
 	return res, nil
+}
+
+// failure is the text of a source that did not answer. A refusal can name a board or a session of another workspace, so
+// a person who is not the owner gets no more than that the source is closed.
+func failure(ctx context.Context, err error) string {
+	if by, asked := pluginsdk.SubjectFrom(ctx); asked && by.Person != contract.PersonOwner {
+		return errSourceClosed.Error()
+	}
+	return err.Error()
 }
 
 func indexOfSource(id string) int {

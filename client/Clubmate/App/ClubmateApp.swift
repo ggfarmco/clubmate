@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateDocument
+import ClubmateClient
 import ClubmateKit
 
 @main
@@ -69,10 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let invitation = urls.lazy.compactMap(Connecting.invitation(in:)).first {
+        if let invitation = urls.lazy.compactMap(PairingLink.invitation(in:)).first {
             AppDelegate.openInvitation?(invitation)
-        } else if let link = urls.lazy.compactMap(BoardLink.invocation(for:)).first {
-            AppDelegate.openLink?(link)
         }
     }
 
@@ -86,7 +85,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor static var willQuit: (() -> Void)?
-    @MainActor static var openLink: ((CommandInvocation) -> Void)?
     @MainActor static var openInvitation: ((String) -> Void)?
 }
 

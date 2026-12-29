@@ -45,6 +45,7 @@ type Tools interface {
 type Host interface {
 	Store
 	Screen
+	Own(reason string) context.Context
 	StorageDeletePrefix(ctx context.Context, prefix string) error
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	RunCommand(ctx context.Context, id, workspaceID string, args, out any) error

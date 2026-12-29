@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	coreui "clubmate/internal/sdui"
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,7 +57,7 @@ func savePress(t *testing.T, sc sdui.Screen, p sdui.Params, action string, field
 		}
 		raw, err := json.Marshal(values)
 		require.NoError(t, err)
-		out = append(out, pluginsdk.UIEvent{Route: screenCard, WorkspaceID: testWS, Params: p, Action: action, NodeID: nodes[1].ID, Seen: seen, Value: raw})
+		out = append(out, pluginsdk.UIEvent{By: testutil.Owner, Route: screenCard, WorkspaceID: testWS, Params: p, Action: action, NodeID: nodes[1].ID, Seen: seen, Value: raw})
 	}
 	return out
 }
@@ -115,7 +117,7 @@ func TestCardRoutesLongNoteAndLocalPick(t *testing.T) {
 	note := strings.Repeat("я", 2000)
 	require.NoError(t, e.note(note, "analyst"))
 	id := gatePage(e.b.ID, e.c.Step, e.c.ID)
-	ev := pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: sdui.Params{paramCard: e.c.ID, "request": e.r.ID}, NodeID: id + "/backOpen", Action: actionBackOpen, Value: json.RawMessage(`{"open":true}`)}
+	ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: sdui.Params{paramCard: e.c.ID, "request": e.r.ID}, NodeID: id + "/backOpen", Action: actionBackOpen, Value: json.RawMessage(`{"open":true}`)}
 	res, err := e.a.cardPress(t.Context(), ev)
 	require.NoError(t, err)
 	require.NotNil(t, res.Nav)
@@ -182,7 +184,7 @@ func TestCardRoutesDiscussLocalAgent(t *testing.T) {
 			}
 			raw, err := json.Marshal(fields)
 			require.NoError(t, err)
-			_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: route, Params: p, Action: actionDiscuss, NodeID: buttons[0].ID, Value: raw})
+			_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: route, Params: p, Action: actionDiscuss, NodeID: buttons[0].ID, Value: raw})
 			require.NoError(t, err)
 			runs := e.fx.Started()
 			require.Len(t, runs, 1)
@@ -235,7 +237,7 @@ func TestCardRoutesMoveKeepsReason(t *testing.T) {
 	}
 	raw, err := json.Marshal(map[string]string{id + "/form/why": "Check question"})
 	require.NoError(t, err)
-	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenCard, Params: p, Action: actionMove, NodeID: id + "/form/move", State: json.RawMessage(`{"moveStep":"analyst"}`), Value: raw})
+	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: p, Action: actionMove, NodeID: id + "/form/move", State: json.RawMessage(`{"moveStep":"analyst"}`), Value: raw})
 	require.NoError(t, err)
 	require.Equal(t, "analyst", e.get(c.ID).Step)
 	entries, err := json.Marshal(e.a.tl.list(testWS, c.ID, 0, 50))

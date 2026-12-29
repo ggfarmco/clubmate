@@ -326,13 +326,13 @@ struct DocumentNode: View {
         if page != nil, !fit, !inScroll, held {
             Color.clear
         } else if let page, !fit, !inScroll {
-            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll($0) } }, onTextTap: reading.map { reading in { reading.tap() } }, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, onLink: follow)
+            DocumentWebView(content: pageContent(page), theme: pageTheme, size: .fill, find: page.find, header: header, onScroll: reading.map { reading in { reading.scroll($0) } }, onTextTap: reading.map { reading in { reading.tap() } }, hardTopEdge: reading?.active == true, warm: true, onEnlarge: { figure = $0 }, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: sizeClass == .regular && !pad ? 680 : .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
                 .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
         } else {
-            DocumentWebView(content: content, theme: plainTheme, size: fit ? .fit : .fill, onLink: follow)
+            DocumentWebView(content: content, theme: plainTheme, size: fit ? .fit : .fill, menuItem: context.askPersonItem(node), onLink: follow)
                 .frame(maxWidth: .infinity)
                 .frame(height: !fit && inScroll ? 480 : nil)
                 .frame(maxHeight: fit || inScroll ? nil : .infinity)

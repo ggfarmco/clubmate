@@ -51,7 +51,7 @@ type Server struct {
 	pluginControl     atomic.Pointer[PluginControl]
 	ui                atomic.Pointer[uiState]
 	needsMu           sync.Mutex
-	needs             map[string]map[string]sectionNeeds
+	needs             map[needsKey]sectionNeeds
 	presence          presence
 	logger            *slog.Logger
 	shutdown          atomic.Pointer[func()]
@@ -73,11 +73,14 @@ type Server struct {
 	reportTimeout     time.Duration
 	activities        activityBoard
 	isApp             func(pid int) bool
+	inTerminal        func(pid int) bool
 	pluginPIDs        func() []int
 	pluginStates      atomic.Pointer[func() []contract.PluginState]
 	computer          *core.Computer
 	people            *people.People
 	journal           *journal
+	grants            func(person string) []contract.Grant
+	rechecks          rechecks
 	remote            remoteAccess
 	uploads           uploads
 }
@@ -118,18 +121,24 @@ func WithAppLookup(isApp func(pid int) bool) ServerOption {
 	return func(s *Server) { s.isApp = isApp }
 }
 
+func WithTerminalLookup(inTerminal func(pid int) bool) ServerOption {
+	return func(s *Server) { s.inTerminal = inTerminal }
+}
+
 func WithPluginPIDs(pids func() []int) ServerOption {
 	return func(s *Server) { s.pluginPIDs = pids }
 }
 
 func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
-	s := &Server{svc: svc, bus: b, clients: map[*jsonrpc2.Conn]*client{}, started: time.Now(), logger: slog.New(slog.DiscardHandler), notifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), pluginNotifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), testAppRoot: "/tmp", writeTimeout: clientWriteTimeout, fsOverflow: fswatch.OverflowOver, reportTimeout: reportTimeout, browserResolve: systemResolver, isApp: appLookup(), pluginPIDs: func() []int { return nil }}
+	s := &Server{svc: svc, bus: b, clients: map[*jsonrpc2.Conn]*client{}, started: time.Now(), logger: slog.New(slog.DiscardHandler), notifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), pluginNotifyLimit: notify.NewLimiter(notifyRateMax, notifyRateTotal, notifyRateWindow), testAppRoot: "/tmp", writeTimeout: clientWriteTimeout, fsOverflow: fswatch.OverflowOver, reportTimeout: reportTimeout, browserResolve: systemResolver, isApp: appLookup(), inTerminal: svc.InTerminal, pluginPIDs: func() []int { return nil }}
 	s.browserGuard = s.guardBrowserURL
 	for _, opt := range opts {
 		opt(s)
 	}
 	if s.kv != nil {
 		s.people = people.New(s.kv)
+		s.grants = s.people.Grants
+		s.endLostAccess(context.Background())
 		journal, err := openJournal(s.kv, s.logger)
 		if err != nil {
 			s.logger.Error("requests are not recorded", "err", err)
@@ -138,6 +147,8 @@ func NewServer(svc *core.Service, b *bus.Bus, opts ...ServerOption) *Server {
 	}
 	s.methods = s.coreMethods()
 	maps.Copy(s.methods, s.clientMethods())
+	maps.Copy(s.methods, s.peopleMethods())
+	maps.Copy(s.methods, s.inviteMethods())
 	maps.Copy(s.methods, s.busMethods())
 	maps.Copy(s.methods, s.storageMethods())
 	maps.Copy(s.methods, s.pluginMethods())
@@ -209,7 +220,8 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 				connCtx = withSessionConn(connCtx, peer.Roots)
 			}
 			queue := newOutqueue(nc, s.writeTimeout)
-			l := &line{queue: queue, here: s.computer, by: s.principal(pid, fromSessionConn(connCtx))}
+			l := &line{queue: queue, here: s.computer}
+			l.by, l.unclear = s.principal(pid, fromSessionConn(connCtx))
 			_, done := s.open(connCtx, jsonrpc2.NewPlainObjectStream(queue), Caller{}, l)
 			<-done
 			<-queue.done
@@ -220,7 +232,8 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func (s *Server) ServeConn(ctx context.Context, stream jsonrpc2.ObjectStream, caller Caller) *jsonrpc2.Conn {
 	var l *line
 	if !caller.IsPlugin() {
-		l = &line{here: s.computer, by: s.principal(0, fromSessionConn(ctx))}
+		l = &line{here: s.computer}
+		l.by, l.unclear = s.principal(0, fromSessionConn(ctx))
 	}
 	conn, _ := s.open(ctx, stream, caller, l)
 	return conn
@@ -355,7 +368,7 @@ func (s *Server) handler() jsonrpc2.Handler {
 			if fromFar(ctx) && s.checkLine(ctx) != nil {
 				return nil, toRPCError(ErrDenied)
 			}
-			if err := l.admit(req.Method); err != nil {
+			if err := s.admit(l, req.Method); err != nil {
 				return nil, toRPCError(err)
 			}
 		}

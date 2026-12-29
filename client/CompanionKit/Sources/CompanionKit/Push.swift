@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateProtocol
+
 public struct PushToken: Sendable, Equatable {
     public let token: String
     public let environment: String
@@ -43,7 +45,7 @@ public struct NoticeTap: Sendable, Equatable {
 
     public init?(userInfo: [AnyHashable: Any]) {
         guard let computer = userInfo["computer"] as? String else { return nil }
-        self.init(computer: computer, workspace: userInfo["workspace"] as? String, session: userInfo["session"] as? String, target: NotifyOpen(userInfo: userInfo), place: userInfo["place"] as? [AnyHashable: Any])
+        self.init(computer: computer, workspace: userInfo["workspace"] as? String, session: userInfo["session"] as? String, target: NotifyOpen(userInfo: userInfo), place: userInfo["place"] as? [AnyHashable: Any] ?? (userInfo["question"] as? String).map { ["route": QuestionEntry.route, "params": [QuestionEntry.param: $0]] })
     }
 
     public init(computer: String, workspace: String?, session: String? = nil, target: NotifyOpen? = nil, place: [AnyHashable: Any]? = nil) {

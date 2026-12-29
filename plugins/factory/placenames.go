@@ -41,6 +41,7 @@ var (
 	placeTopics  = map[string]string{backlogapi.TopicChanged: placeTask, wikiapi.TopicChanged: placeWiki, topicWikiReady: placeWiki}
 )
 
+// placeNames holds the titles of wiki pages and tasks. The page of a person who may not read them has none.
 type placeNames struct {
 	mu      sync.Mutex
 	lists   map[nameKey]*nameList
@@ -78,6 +79,9 @@ func (l *nameList) find(ref string) (contract.Name, bool) {
 }
 
 func (p *placeNames) kept(k nameKey) *nameList {
+	if p == nil {
+		return nil
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.lists[k]
@@ -107,7 +111,7 @@ func (a *app) placeList(ws, kind string, again func()) *nameList {
 	l := a.names.kept(nameKey{ws, kind})
 	if l == nil || l.stale {
 		go func() {
-			fresh, err := a.readNames(context.Background(), ws, kind)
+			fresh, err := a.readNames(ownContext("the names of places are read for all pages"), ws, kind)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "factory: %v\n", err)
 			} else if l == nil || !reflect.DeepEqual(l.byRef, fresh.byRef) {
@@ -137,7 +141,7 @@ func (a *app) readNames(ctx context.Context, ws, kind string) (*nameList, error)
 }
 
 func (a *app) loadNames(k nameKey) error {
-	ctx, cancel := context.WithTimeout(context.Background(), namesTimeout)
+	ctx, cancel := context.WithTimeout(ownContext("the names of places are read for all pages"), namesTimeout)
 	defer cancel()
 	before := a.names.changed()
 	var out contract.Names
@@ -215,9 +219,7 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 			at.Params = sdui.Params{atParam: columnBlocked}
 		}
 	case pageIdea:
-		at = place{Route: screenIdea}
-	case pageLink:
-		at = place{Route: screenLink}
+		at = a.ideaPlace(a.offeredBoards(ws))
 	case kindBoard:
 		at = place{screenBoard, sdui.Params{paramBoard: base, atParam: q.Get(atParam)}}
 	case kindJournal:
@@ -226,9 +228,7 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 		at = journalFilter{Card: q.Get(paramCard), View: viewSpend}.place(base)
 	case kindTeam:
 		at = place{screenTeam, sdui.Params{paramBoard: base, paramForm: form, "role": q.Get(queryRole), "step": q.Get(queryStep)}}
-		if person := peopleFormOf(q); person.Kind != "" {
-			at = place{screenPeople, sdui.Params{paramBoard: base, paramForm: person.Kind, "subject": person.About}}
-		} else if isCouncilForm(form) {
+		if isCouncilForm(form) {
 			at.Route = screenCouncil
 		}
 		if at.Params[paramForm] == "" && q.Get(queryRole) != "" {
@@ -242,11 +242,6 @@ func (a *app) routeOf(ws, page string) (place, bool) {
 		if base == boardNew {
 			at = place{Route: screenHowTo}
 		}
-	case kindMove, kindServer:
-		if base == boardNew {
-			base = ""
-		}
-		at = place{screenServer, sdui.Params{paramBoard: base, paramView: kind}}
 	case kindAgent:
 		at = place{screenAgent, sdui.Params{paramBoard: q.Get(paramBoard), paramAgent: base, paramForm: q.Get(queryPart)}}
 	case kindDay, kindDayTalk, kindDayTidy:

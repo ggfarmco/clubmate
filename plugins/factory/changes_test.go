@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -58,7 +60,7 @@ func TestRemoteBaseChanges(t *testing.T) {
 		for _, input := range draw.Tree.Children {
 			nodes := findNodes(input, func(n sdui.Node) bool { return n.Props["action"] == actionChanges })
 			require.NotEmpty(t, nodes, route)
-			ev := pluginsdk.UIEvent{WorkspaceID: testWS, Route: route, Params: params, NodeID: nodes[0].ID, Action: actionChanges}
+			ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: route, Params: params, NodeID: nodes[0].ID, Action: actionChanges}
 			_, err := e.a.changesPress(t.Context(), ev)
 			require.Error(t, err)
 			ev.By = owner
@@ -265,4 +267,10 @@ func TestChangesRefresh(t *testing.T) {
 		previous = "patch-" + tip
 		require.Contains(t, got, previous)
 	}
+}
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
 }

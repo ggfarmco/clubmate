@@ -103,7 +103,7 @@ func projectPages(projects []projectView, name string) []Page {
 	return nil
 }
 
-func (w *wiki) pageData(l library, id string) (pageScreenData, *Store, error) {
+func (w *wiki) pageData(ctx context.Context, l library, id string) (pageScreenData, *Store, error) {
 	row, s, ok := l.page(id)
 	if !ok {
 		return pageScreenData{}, nil, pluginsdk.ErrGone
@@ -111,7 +111,7 @@ func (w *wiki) pageData(l library, id string) (pageScreenData, *Store, error) {
 	_, isIndex := indexFolder(row.Page.Path, projectPages(l.listed, row.Project))
 	d := pageScreenData{ID: id, Project: row.Project, Page: row.Page, Now: w.now(), Path: s.path(row.Page.Path), Index: isIndex}
 	d.Edit, _ = w.editors.State().FileLabel("Edit in")
-	d.Cards = w.cardsFor(l.ws.ID).OnPage(id)
+	d.Cards = w.cardsFor(ctx, l.ws.ID).OnPage(id)
 	return d, s, nil
 }
 
@@ -127,7 +127,7 @@ func (w *wiki) pageBody(ctx context.Context, l library, s *Store, d *pageScreenD
 		d.HTML, d.Artifact = docrender.Artifact(src, d.Path).HTML, true
 		return
 	}
-	numbers := w.cardsFor(l.ws.ID).Targets(string(src), docrender.BareText, nil)
+	numbers := w.cardsFor(ctx, l.ws.ID).Targets(string(src), docrender.BareText, nil)
 	image := func(_ string, data []byte) string { return docrender.BlobRef(data) }
 	body := dropTitle(docrender.Render(src, docrender.Options{Path: d.Path, Allowed: scope(ctx, l.ws, l.projects), Numbers: numbers, Image: image}).HTML, page.Title)
 	if marked, ok := markMatches(body, find, matchAnchor); ok {
@@ -145,7 +145,7 @@ func (w *wiki) pageBody(ctx context.Context, l library, s *Store, d *pageScreenD
 	d.HTML = margin(m) + body
 	linked := m.Linked
 	m.Linked = nil
-	d.DeskHTML = pageHead(page, d.Now) + margin(m) + body + linkedRows(linked, w.tasksOn(ctx, taskKey{l.ws.ID, nameOf(l.listed, d.ID)}))
+	d.DeskHTML = pageHead(page, d.Now) + margin(m) + body + linkedRows(linked, w.tasksOn(taskKey{l.ws.ID, nameOf(l.listed, d.ID)}))
 }
 
 func rev(b []byte) int {

@@ -96,16 +96,27 @@ func (s *Server) disableRemote() {
 
 // A retry of a committed revoke must not disconnect a replacement with the same id.
 func (s *Server) stopLines(change *contract.AdmissionParams) {
-	matches := func(g grant) bool {
+	s.closeLines(change == nil, func(g grant) bool {
 		return change == nil || g.Device == change.Device.Device && *g.Admission == *change.Expected
-	}
+	})
+}
+
+// stopPerson closes the lines and drops the tickets of a person whose access changed. Their devices sign in again and get what
+// they may see now; a frame or an answer that still waits on an old line is not sent. Called with the lock of remote held, after
+// the commit, so a new line starts with the new rights.
+func (s *Server) stopPerson(person string) {
+	s.closeLines(false, func(g grant) bool { return g.Person == person })
+}
+
+// closeLines closes the lines of these grants, and with plugins also the lines of the plugin itself.
+func (s *Server) closeLines(plugins bool, matches func(grant) bool) {
 	maps.DeleteFunc(s.remote.grants.open, func(_ string, g grant) bool { return matches(g) })
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
 	for conn, c := range s.clients {
 		l := c.line
 		l.mu.Lock()
-		stop := l.ticket != nil && matches(*l.ticket) || change == nil && l.by.Kind == contract.KindPlugin && l.pid == s.remote.pipe.pid
+		stop := l.ticket != nil && matches(*l.ticket) || plugins && l.by.Kind == contract.KindPlugin && l.pid == s.remote.pipe.pid
 		if stop {
 			l.signed = false
 			l.cancel()

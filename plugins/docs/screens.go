@@ -30,7 +30,6 @@ const (
 type openDoc struct {
 	ws    contract.Workspace
 	path  string
-	board string
 	allow func(string) bool
 	refs  *factoryapi.Refs
 }
@@ -38,8 +37,10 @@ type openDoc struct {
 func (d *docs) addScreens(h *pluginsdk.Host) {
 	h.Route(routeRecent, d.recentScreen)
 	h.Route(routeDoc, d.docScreen)
+	h.Route(routeAsked, d.askedScreen)
 	h.OnClose(routeRecent, d.closed)
 	h.OnClose(routeDoc, d.closed)
+	h.OnClose(routeAsked, d.closed)
 	h.Blob(routeDoc, d.docImage)
 	h.On(routeDoc, actionOpenDoc, d.followLink)
 	h.On(routeDoc, actionOpenFile, d.openFile)
@@ -53,21 +54,8 @@ func (d *docs) named(ctx context.Context, workspaceID string, p sdui.Params) (op
 	if err != nil {
 		return openDoc{}, err
 	}
-	o := openDoc{ws: ws, path: p["path"]}
-	if p["grant"] != "" {
-		if err := d.waitGrantKey(ctx); err != nil {
-			return openDoc{}, err
-		}
-		board, root, ok := d.granted(workspaceID, o.path, p["grant"])
-		if !ok {
-			return openDoc{}, errNotInWorkspace
-		}
-		o.board, o.allow = board, within(root)
-		return o, nil
-	}
 	sessions := lazySessions(ctx, d.h, ws.ID)
-	o.path, o.allow = d.absolute(ws, sessions, "", o.path), d.scope(ctx, ws, sessions)
-	return o, nil
+	return openDoc{ws: ws, path: d.absolute(ws, sessions, "", p["path"]), allow: d.scope(ctx, ws, sessions)}, nil
 }
 
 func (d *docs) recentScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
@@ -93,28 +81,15 @@ func (d *docs) docScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	if err := d.shows(ctx, r, abs, src); err != nil {
 		return sdui.Screen{}, err
 	}
-	v := docView{path: abs, anchor: r.Params["anchor"], from: o.board, gone: err != nil}
+	v := docView{path: abs, anchor: r.Params["anchor"], gone: err != nil}
+	v.asks = d.people.HasOthers(r.WorkspaceID, r.Person)
 	meta := sdui.ScreenMeta{Title: filepath.Base(abs)}
 	if !v.gone {
-		if o.board == "" {
-			o.refs = d.cards.Draw(o.ws.ID, func() { d.redraw(context.Background(), o.ws.ID, routeDoc) })
-		}
-		doc, kind := render(src, abs, o.allow, o.refs, blobRef, d.linkGrants(&v, o.ws.ID))
+		o.refs = d.cards.Draw(ctx, o.ws.ID, func(ctx context.Context) { d.redraw(ctx, o.ws.ID, routeDoc) })
+		doc, kind := render(src, abs, o.allow, o.refs, blobRef)
 		v.html, v.kind, meta.Title = doc.HTML, kind, doc.Title
 	}
 	return sdui.Screen{Tree: v.tree(), Meta: meta}, nil
-}
-
-// Only links accepted by the renderer get a destination grant. A source
-// grant cannot authorize a different file when a saved page reconnects.
-func (d *docs) linkGrants(v *docView, workspace string) func(string) {
-	if v.from == "" {
-		return nil
-	}
-	v.grants = make(map[string]string)
-	return func(path string) {
-		v.grants[path] = d.grant(workspace, path, v.from)
-	}
 }
 
 func blobRef(_ string, data []byte) string {
@@ -150,14 +125,11 @@ func (d *docs) followLink(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resul
 		return sdui.Result{}, err
 	}
 	link, anchor := splitAnchor(target)
-	if o.board == "" {
-		link = d.landed(o.ws, lazySessions(ctx, d.h, o.ws.ID), link)
-	}
-	abs, _, err := load(link, o.allow)
+	abs, _, err := load(d.landed(o.ws, lazySessions(ctx, d.h, o.ws.ID), link), o.allow)
 	if err != nil && !errors.Is(err, errNotFound) {
 		return sdui.Result{}, err
 	}
-	if o.board == "" && err == nil {
+	if err == nil {
 		if !ev.IsOwnerHere() {
 			page, _, err := wikiapi.Locate(ctx, d.h, o.ws.ID, wikiapi.Where{Path: abs})
 			logError("find the wiki page of "+abs, err)
@@ -168,26 +140,23 @@ func (d *docs) followLink(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resul
 			d.shown(ctx, d.h, o.ws.ID, abs)
 		}
 	}
-	to := &sdui.NavTarget{Route: routeDoc, Params: d.place(o.ws.ID, abs, anchor, o.board)}
+	to := &sdui.NavTarget{Route: routeDoc, Params: place(abs, anchor)}
 	if shown, _, err := load(o.path, o.allow); err == nil && shown == abs {
 		return sdui.Result{Nav: &sdui.Nav{Replace: to}}, nil
 	}
 	return sdui.Result{Nav: &sdui.Nav{Push: to}}, nil
 }
 
-func (d *docs) place(workspaceID, abs, anchor, board string) sdui.Params {
+func place(abs, anchor string) sdui.Params {
 	p := sdui.Params{"path": abs}
 	if anchor != "" {
 		p["anchor"] = anchor
-	}
-	if board != "" {
-		p["grant"] = d.grant(workspaceID, abs, board)
 	}
 	return p
 }
 
 func (d *docs) openFile(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	if !ev.IsOwner() {
+	if !pluginsdk.IsPerson(ctx) {
 		return sdui.Result{}, errNotForAgents
 	}
 	target, err := eventPath(ev)
@@ -198,7 +167,7 @@ func (d *docs) openFile(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 	if err != nil {
 		return sdui.Result{}, err
 	}
-	if o.board != "" || !o.allow(target) {
+	if !o.allow(target) {
 		return sdui.Result{}, errNotInWorkspace
 	}
 	if d.keptCopy(o.ws.ID, target) {

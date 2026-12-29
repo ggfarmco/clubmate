@@ -34,6 +34,8 @@ const (
 	execResult      = "result"
 	execAskAnswered = "askAnswered"
 	execTalk        = "talk"
+	execPerson      = "person"
+	execPeople      = "people"
 
 	runtimeClaude = "claude"
 	runtimeCodex  = "codex"
@@ -113,6 +115,9 @@ type Executor interface {
 	Adopt(ctx context.Context, ws, session, runtime string) (string, error)
 	AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error)
 	ForgetAsk(ctx context.Context, ws, session, request string) error
+	AskPerson(ctx context.Context, ws string, ask agentsapi.AskPerson) (agentsapi.Question, error)
+	WithdrawQuestion(ctx context.Context, ws string, ref agentsapi.QuestionRef) (agentsapi.Question, error)
+	Rests(run string) bool
 	Prompt(ctx context.Context, ws, session, text string) error
 	SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error
 	SetStops(ctx context.Context, ws string, stops []agentsapi.CardStop) error
@@ -211,6 +216,7 @@ type ExecEvent struct {
 	Doc       *agentsapi.AskWait
 	Turn      int
 	Ref       string
+	Questions []agentsapi.Question
 }
 
 type Run struct {
@@ -281,7 +287,9 @@ type RuntimeInfo struct {
 }
 
 type Need struct {
-	ID    string
+	ID string
+	// To is the id of the person whom it waits for; empty is the owner.
+	To    string
 	Title string
 	Label string
 	Text  string

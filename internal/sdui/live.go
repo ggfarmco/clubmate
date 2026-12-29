@@ -85,6 +85,14 @@ func (l *LiveSub) Name(name string) {
 	}
 }
 
+// Reset tells the client that what it holds counts no more: it asks for the screen again.
+func (l *LiveSub) Reset() {
+	l.store.mu.Lock()
+	to := target{name: l.name, send: l.send}
+	l.store.mu.Unlock()
+	sendAll([]target{to}, sdui.ViewFrame{Reset: true})
+}
+
 func (l *LiveSub) CheckRows(rows []json.RawMessage) error {
 	for _, raw := range rows {
 		var n wireNode

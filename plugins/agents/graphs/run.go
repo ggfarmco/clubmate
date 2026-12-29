@@ -55,6 +55,7 @@ type Run struct {
 	Dir       string      `json:"dir,omitempty"`
 	Agent     bool        `json:"agent,omitempty"`
 	Caller    string      `json:"caller,omitempty"`
+	By        string      `json:"by,omitempty"`
 	Status    string      `json:"status"`
 	Reason    string      `json:"reason,omitempty"`
 	End       string      `json:"end,omitempty"`

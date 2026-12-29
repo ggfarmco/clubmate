@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/factoryapi"
 )
@@ -104,9 +105,6 @@ func answerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 	if err := q.Form.accepts(args.Answers); err != nil {
 		return nil, err
 	}
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return nil, err
-	}
 	if err := a.exec.Answer(ctx, q.Run, q.ExecRequest, Reply{Text: args.Text, Fields: args.Answers}); err != nil {
 		return nil, err
 	}
@@ -140,9 +138,6 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	case kindTeam, kindAgent:
 		a.warmRuntimes(ctx, ws)
 		return
-	case kindMove, kindServer:
-		a.countPapers(ws, base, false)
-		return
 	case kindHowto:
 		if q.Get(queryForm) != "" || a.form(ws, id).Kind == formMerge {
 			a.warmRuntimes(ctx, ws)
@@ -157,11 +152,8 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	if base == "" {
 		return
 	}
-	if c, ok := a.store.card(ws, base); ok {
+	if _, ok := a.store.card(ws, base); ok {
 		logUI("load the timeline of "+base, a.tl.load(ctx, ws, base))
-		if _, shared := a.store.share(ws, c.Board); shared && !onCardKind(kind) {
-			a.countPapers(ws, c.Board, false)
-		}
 	}
 }
 
@@ -169,12 +161,6 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
 	if !ok {
-		if b, f, ok := a.joinCardForm(ws, cardPage(ref), base); ok {
-			return a.joinCardView(ws, cardPage(ref), b, f, mac)
-		}
-		if a.people.wasClosed(base) {
-			return sdui.Empty(textJoinClosed)
-		}
 		return sdui.Empty(textGone)
 	}
 	b, ok := a.store.board(ws, c.Board)
@@ -225,6 +211,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, a.cardForm(ws, id, b, c, f, mac))
 	}
 	body = append(body, state.nodes...)
+	body = append(body, a.askRows(ws, id, c)...)
 	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
 		body = append(body, n)
 	}
@@ -237,7 +224,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if n, ok := a.landsLine(b, c); ok && !state.landed {
 		body = append(body, n)
 	}
-	foot := []sdui.Node{postForm(id, a.postNote(ws, b, c), mac)}
+	foot := []sdui.Node{postForm(id, a.postField(ws, b, c), mac)}
 	switch f.Kind {
 	case formAskRun:
 		foot = []sdui.Node{a.askRunForm(ws, id, b, c, f.Step, "", mac)}
@@ -257,7 +244,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	side, sums := a.sideColumn(ws, id, shown, b, c, line)
 	if mac {
 		span, cost := sums.sums()
-		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", span, cost))
+		body = append(body, sdui.AsideFold(id+"/side", a.sideTitle(), span, cost))
 	} else {
 		body = append(body, a.pagesRow(ws, id, b, c, sums))
 		body = append(body, a.routeExtras(ws, id, b, c)...)
@@ -584,6 +571,13 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, line lineWords, mac boo
 	return sdui.Header(cardTitle(c), props, actions...)
 }
 
+func (a *app) sideTitle() string {
+	if !a.seesWork() {
+		return labelRoute
+	}
+	return "Route, time and spend"
+}
+
 func (a *app) headState(ws string, b Board, c Card, line lineWords) *sdui.HeaderState {
 	state := func(place, tone string) *sdui.HeaderState { return &sdui.HeaderState{Place: place, Tone: tone} }
 	switch {
@@ -597,6 +591,8 @@ func (a *app) headState(ws string, b Board, c Card, line lineWords) *sdui.Header
 		return state("Stuck", toneDanger)
 	case a.cardNeedsYou(ws, c), line.Primary:
 		return state(a.voice("Needs you", "Waits for %s"), a.alert(toneWarning))
+	case line.People:
+		return state(line.Text, "")
 	case a.waitsForCard(ws, b, c):
 		return state("Waits for a card", "")
 	case c.State == stateWaitsForLimit:
@@ -651,7 +647,7 @@ func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.
 	}
 	if !ok {
 		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
-		return sdui.WithGap(sdui.VStack(sdui.Markdown(cmp.Or(c.Ask, "This step waits for you")), sdui.HStack(move)), answerGap)
+		return sdui.WithGap(sdui.VStack(sdui.Markdown(cmp.Or(c.Ask, a.voice("This step waits for you", "This step waits for %s"))), sdui.HStack(move)), answerGap)
 	}
 	_, linked := a.exec.TranscriptLink(q.Run)
 	n, _ := a.needOf(ws, b, c)
@@ -676,14 +672,19 @@ func (a *app) postNote(ws string, b Board, c Card) string {
 	return note
 }
 
-func postForm(id, note string, mac bool) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", postLabel+"…"), 2)
+func postForm(id string, f postField, mac bool) sdui.Node {
+	name, note := id+"/post/text", f.Note
+	field := sdui.WithMentions(sdui.WithLines(sdui.TextField(name, "", postLabel+"…"), 2), f.List)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post to thread", ""), actionPost))
 	if !mac {
-		return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText(note), field, send), actionPost), sdui.FormFold{Label: postLabel, Note: note})
+		return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", append(f.notes(name), field, send)...), actionPost), sdui.FormFold{Label: postLabel, Note: note})
 	}
 	send = sdui.WithShortcut(sdui.WithVariant(send, sdui.VariantPrimary), sendKey)
-	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", field, sdui.HStack(send)), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
+	rows := []sdui.Node{field, sdui.HStack(send)}
+	if len(f.People) > 0 {
+		rows, note = append(f.notes(name), rows...), ""
+	}
+	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", rows...), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
 }
 
 func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend spendView) []sdui.RouteStep {
@@ -696,6 +697,7 @@ func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend s
 	if q, ok := a.expertAsks(ws, c); ok {
 		expertAsking = c.atWork().seatOf(q.Run).Name()
 	}
+	waited := a.waitedPeople(ws, c)
 	steps := make([]sdui.RouteStep, 0, len(order)+2)
 	for i, stepID := range order {
 		s, _ := stepOf(b, stepID)
@@ -727,6 +729,8 @@ func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend s
 				step.State, notes[0] = sdui.StepWaits, expertAsking+a.voice(" waits for you", " waits for %s")
 			case a.asksNow(ws, c) || c.State == stateWaitsForApproval || c.State == statePRClosed:
 				step.State, notes[0] = sdui.StepWaits, a.voice("needs you", "waits for %s")
+			case len(waited) > 0:
+				notes[0] = leadWaitsFor + texts.And(waited)
 			case c.State == stateWaitsForCard:
 				notes[0] = a.heldNote(b, c)
 			case c.State == statePullRequest && c.PR != nil:
@@ -966,11 +970,13 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 			a.toggleSaid(ws, id, council)
 			return nil, nil
 		}
-		if e, ok := a.postOf(ws, c.ID, value); ok && isUserAddress(e.By) {
+		if e, ok := a.postOf(ws, c.ID, value); ok && isHuman(e.By) {
 			a.toggleEntry(ws, id, value)
 			return nil, nil
 		}
 		return a.openEntry(ctx, ev, c, value, mac)
+	case actionPersonBack:
+		return nil, a.personBack(ctx, ws, id, ev.NodeID, c)
 	case actionPost:
 		out, err := a.run(ctx, ev, cmdid.FactoryThreadPost, threadPostArgs{Card: c.ID, Text: fields[id+"/post/text"]})
 		return nil, discard(out, err)

@@ -505,8 +505,8 @@ public final class Connection {
                 if let far {
                     guard let trust, let key = trust.currentKey, trust == far.store.trust(for: far.id),
                           answer.computer.id == far.id, !answer.subject.local, answer.subject.kind == "app",
-                          answer.subject.person == "owner", answer.subject.device == far.identity.id,
-                          answer.subject.rights.contains("owner"), answer.subject.session?.isEmpty != false,
+                          answer.subject.isPerson, answer.subject.device == far.identity.id,
+                          answer.subject.session?.isEmpty != false,
                           let proof = answer.admission else { throw LinkFailure.replaced }
                     try far.store.acceptSignIn(proof, for: far.id, authenticatedBy: key, current: line.hostKey)
                 }

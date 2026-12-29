@@ -34,7 +34,7 @@ type Book struct {
 }
 
 func (b *Book) Open() {
-	b.grace, b.settle = context.WithCancel(context.Background())
+	b.grace, b.settle = context.WithCancel(pluginsdk.Own("read the values to mask"))
 }
 
 func (b *Book) Wait() {
@@ -51,7 +51,7 @@ func (b *Book) Refresh(host Host, report func(what string, err error)) {
 	if b.again != nil {
 		b.again.Stop()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), fetchWait)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("read the values to mask"), fetchWait)
 	defer cancel()
 	again := func() { b.Refresh(host, report) }
 	var reply secretsapi.MaskValues

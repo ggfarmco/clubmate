@@ -152,7 +152,7 @@ func (s *session) takeUserPrompts() *waitMessage {
 	taken, user := false, false
 	var at time.Time
 	s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool {
-		if q.Steering || q.From != "" || q.Notice || q.Answers || q.Message != nil || q.AskHold != "" || slices.ContainsFunc(q.Attachments, func(a attachment) bool { return a.Kind == "image" }) {
+		if q.Steering || !q.mayRun() || q.From != "" || q.Notice || q.Answers || q.Message != nil || q.AskHold != "" || slices.ContainsFunc(q.Attachments, func(a attachment) bool { return a.Kind == "image" }) {
 			return false
 		}
 		if strings.TrimSpace(q.Text) != "" {
@@ -222,7 +222,7 @@ func (s *session) permissionLocked() *waitPermission {
 }
 
 func (s *session) turnLocked() agentsapi.Turn {
-	return agentsapi.Turn{Workspace: s.rec.Workspace, Session: s.rec.ID, Worktree: s.rec.Worktree, Turn: s.turn, Status: s.rec.Status, Asks: s.asksLocked(), Reply: s.replyLocked(), CronJob: s.rec.CronJob, Trigger: s.rec.Trigger, HandoffFrom: s.rec.HandoffFrom}
+	return agentsapi.Turn{Workspace: s.rec.Workspace, Session: s.rec.ID, Worktree: s.rec.Worktree, Turn: s.turn, Status: s.rec.Status, Asks: s.asksLocked(), Reply: s.replyLocked(), CronJob: s.rec.CronJob, Trigger: s.rec.Trigger, HandoffFrom: s.rec.HandoffFrom, Served: s.rec.Served}
 }
 
 func (s *session) replyLocked() string {

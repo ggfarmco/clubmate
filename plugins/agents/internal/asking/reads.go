@@ -1,6 +1,7 @@
 package asking
 
 import (
+	"clubmate/pkg/pluginsdk"
 	"context"
 	"slices"
 	"sync"
@@ -54,7 +55,7 @@ func (f *Flows) Read(key ReadKey, load Load, changed func()) (any, error) {
 }
 
 func (r *reads) load(key ReadKey, e *read, load Load, changed func()) {
-	ctx, cancel := context.WithTimeout(context.Background(), readLimit)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("read the questions"), readLimit)
 	defer cancel()
 	value, again, err := load(ctx)
 	r.mu.Lock()

@@ -41,7 +41,8 @@ func startedFirst(x, y record) int {
 }
 
 func listKey(rec record) string {
-	return rec.CreatedAt.UTC().Format(startLayout) + " " + rec.ID
+	var buf [64]byte
+	return string(append(append(rec.CreatedAt.UTC().AppendFormat(buf[:0], startLayout), ' '), rec.ID...))
 }
 
 func groupKeys(recs []*record, home string) map[string]string {
@@ -232,14 +233,17 @@ func newestPick(recs []*record) string {
 
 func (row *sessionRow) attachNeeds(needs map[string]runNeed, nest map[string]reviewerNest) {
 	if n, ok := needs[runID(*row.Rec)]; ok {
-		row.RunNeed = &n
+		need := n
+		row.RunNeed = &need
 	}
 	if l := row.Landing; l != nil && l.Run != "" {
 		if n, ok := needs[l.Run]; ok {
-			row.GateAsk = &n
+			need := n
+			row.GateAsk = &need
 		}
 	}
 	if n, ok := nest[row.Rec.ID]; ok {
-		row.Nest = &n
+		nested := n
+		row.Nest = &nested
 	}
 }

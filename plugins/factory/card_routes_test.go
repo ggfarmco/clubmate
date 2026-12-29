@@ -6,8 +6,10 @@ import (
 	"sync"
 	"testing"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,7 +51,7 @@ func TestCardRoutes(t *testing.T) {
 		if !touch {
 			seen = buttons[0].On[sdui.OnTap].Value.(map[string]any)["seen"].(string)
 		}
-		return pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: gate, NodeID: buttons[0].ID, Action: actionApprove, Seen: seen, Value: json.RawMessage("null")}
+		return pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: gate, NodeID: buttons[0].ID, Action: actionApprove, Seen: seen, Value: json.RawMessage("null")}
 	}
 	old := press(read(screenGate, gate), false)
 	e.followWithFinalGate(b)
@@ -87,7 +89,7 @@ func TestWorkflowApplyCarriesBothEndsAndRejectsStaleSettings(t *testing.T) {
 		action := button.On[sdui.OnTap]
 		raw, err := json.Marshal(action.Value)
 		require.NoError(t, err)
-		ev := pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenWorkflow, Params: sdui.Params{paramBoard: b.ID}, Value: raw, Seen: action.Value.(map[string]any)["seen"].(string)}
+		ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenWorkflow, Params: sdui.Params{paramBoard: b.ID}, Value: raw, Seen: action.Value.(map[string]any)["seen"].(string)}
 		got, err := submittedSettings(ev, b, f.Kind)
 		require.NoError(t, err)
 		require.Equal(t, f, got)

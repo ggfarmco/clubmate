@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -21,7 +20,6 @@ import (
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/editorcall"
-	"clubmate/plugins/internal/secretsapi"
 	"clubmate/plugins/internal/wikiapi"
 )
 
@@ -46,16 +44,11 @@ type appState struct {
 	docDirs     func(ctx context.Context, ws string) []string
 	host        hostCalls
 	pl          *puller
-	engines     *engines
-	teams       *teams
-	feeds       *feeds
-	people      *rosters
-	links       *links
+	folks       peopleReader
+	peopleMoved func(pluginsdk.Event) error
 	prs         *prs
 	reviews     *reviewReads
-	papers      *papers
 	dossiers    *dossier.Module
-	guest       *watching
 	notes       *noteCache
 	spends      *dueWorkspaces
 	refs        *refsFeed
@@ -71,7 +64,7 @@ type appState struct {
 	sending     sync.Map
 	posting     sync.Map
 	asking      sync.Map
-	teamReplies sync.Map
+	asksChecked sync.Map
 	writers     sync.Mutex
 
 	talks    sync.Map
@@ -90,12 +83,15 @@ type appState struct {
 
 type app struct {
 	visit *cardVisit
+	me    *reader
+	turn  *turn
 	*appState
 }
 
 type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
 
 var commands = map[string]commandFunc{
+	cmdid.FactoryAccessBoards:  withArgs(accessBoardsCommand),
 	cmdid.FactoryBoards:        typed(boardsCommand),
 	cmdid.FactoryBoardNew:      withArgs(boardNewCommand),
 	cmdid.FactoryBoard:         withArgs(boardCommand),
@@ -166,7 +162,6 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryDecision:        withArgs(decisionCommand),
 	cmdid.FactoryAwayAct:         withArgs(awayActCommand),
 	cmdid.FactoryPresence:        typed(presenceCommand),
-	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
 	cmdid.FactoryRefs:            typed(refsCommand),
 	cmdid.FactoryAttach:          withArgs(attachCommand),
 	cmdid.FactoryDetach:          withArgs(detachCommand),
@@ -176,13 +171,13 @@ var commands = map[string]commandFunc{
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence, cmdid.FactoryRefs}
+var readOnly = []string{cmdid.FactoryAccessBoards, cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence, cmdid.FactoryRefs}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit, cmdid.FactoryDiscuss: discussLimit}
 
 func main() {
 	a := &app{appState: &appState{now: time.Now, loaded: time.Now()}}
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, Shutdown: a.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.answer, BusEvent: a.busEvent, Shutdown: a.shutdown})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -197,7 +192,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.folders = hostFolders(h)
 	a.docDirs = hostDocDirs(h)
 	a.tl = newTimeline(h, a.now, a.boardOf)
-	a.shareParts(h)
+	a.useStorage(h)
+	folks := h.NewPeople(a.membersChanged)
+	a.folks, a.peopleMoved = folks, folks.Changed
 	a.workspaces = h.ListWorkspaces
 	if err := a.local.load(ctx); err != nil {
 		return err
@@ -209,7 +206,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged, backlogapi.TopicChanged, wikiapi.TopicChanged, topicWikiReady, editorapi.TopicReview} {
+	for _, topic := range []string{contract.TopicUIOpened, contract.TopicWorkspaceDeleted, contract.TopicPeopleChanged, memoryReadyTopic, backlogapi.TopicReady, backlogapi.TopicChanged, wikiapi.TopicChanged, topicWikiReady, editorapi.TopicReview} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -225,20 +222,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	return nil
 }
 
-func (a *app) shareParts(h storage) {
-	a.engines = newEngines(a.now)
-	a.teams = newTeams(h)
-	a.feeds = newFeeds()
-	a.people = newRosters()
+func (a *app) useStorage(h storage) {
 	a.names = newPlaceNames()
-	a.links = newLinks(h)
-	a.papers = newPapers()
 	a.days = dayretro.New(h, a.now, a.dayChanged)
 	a.seats = councils.New(cardSeats{a}, h, a.now, a.launchSeats)
 	a.dayTalk = councils.New(dayCouncil{a}, h, a.now, a.launchSeats)
-	a.dossiers = dossier.New(dossier.Ports{Storage: h, Origins: originsOf}, pluginsdk.StateDir())
+	a.dossiers = dossier.New(h, pluginsdk.StateDir())
 	a.store.loadMore = a.dossiers.Load
-	a.guardStore()
 }
 
 func (a *app) wire(exec Executor, host hostCalls) {
@@ -268,7 +258,12 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 			a.refs.forget(gone.Workspace)
 			a.refs.mark(gone.Workspace)
 		}
-		a.rehomeLinks(ctx)
+		return
+	}
+	if ev.Topic == contract.TopicPeopleChanged {
+		if err := a.peopleMoved(ev); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: %v\n", err)
+		}
 		return
 	}
 	if ev.Topic == memoryReadyTopic {
@@ -279,10 +274,6 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	}
 	if ev.Topic == editorapi.TopicReview {
 		a.noteReview(ev)
-		return
-	}
-	if ev.Topic == secretsapi.TopicChanged {
-		a.feeds.sendAgain()
 		return
 	}
 	if kind := placeTopics[ev.Topic]; kind != "" {
@@ -305,14 +296,20 @@ func (a *app) shutdown(context.Context, *pluginsdk.Host) {
 	a.local.close()
 }
 
+// answer is the way in for the core. A page runs its commands through command and reads the whole reply.
+func (a *app) answer(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
+	out, err := a.command(ctx, h, cmd)
+	if err != nil || slices.Contains(rightsOf().commands[cmd.ID].From, cmd.Via) {
+		return out, err
+	}
+	return forAsker(ctx, out)
+}
+
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
-	if a.guest != nil {
-		return nil, errWatchOnly
+	if a.me != nil {
+		return a.me.base.command(ctx, nil, cmd)
 	}
 	fn, ok := commands[cmd.ID]
-	if !ok {
-		fn, ok = teamCommands[cmd.ID]
-	}
 	if !ok {
 		return nil, fmt.Errorf("unknown command %q", cmd.ID)
 	}
@@ -321,7 +318,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if reads {
 		limit = commandTimeout
 	}
-	ctx, cancel := context.WithTimeout(withAction(ctx), limit)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var at struct {
 		Board string `json:"board"`
@@ -334,12 +331,16 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 			return nil, err
 		}
 	}
-	out, err := fn(a, ctx, cmd)
+	if err := mayCommand(ctx, cmd); err != nil {
+		return nil, err
+	}
+	on := a
+	if reads {
+		on = a.seenBy(ctx, cmd.WorkspaceID, "")
+	}
+	out, err := fn(on, ctx, cmd)
 	if err == nil && !reads {
 		a.poke(cmd.WorkspaceID)
-	}
-	if gone, ok := errors.AsType[engineElsewhere](err); ok && !isUser(cmd) {
-		err = gone.toAgent()
 	}
 	return out, err
 }

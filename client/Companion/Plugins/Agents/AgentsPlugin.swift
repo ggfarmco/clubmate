@@ -6,7 +6,7 @@ struct AgentsPlugin: CompanionPluginUI {
     let id = AgentsPluginInfo.id
     let title = "Agents"
     let systemImage = "sparkles"
-    let requiredCommands: [String] = []
+    let requiredCommands = [AgentCommand.sessions]
     let tab: CompanionTab? = .agents
 
     @MainActor

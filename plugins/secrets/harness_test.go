@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/secretsapi"
@@ -265,6 +266,7 @@ func newEnvWith(t *testing.T, values valueStore) *testEnv {
 func (e *testEnv) start() {
 	e.t.Helper()
 	p := newPlugin(e.values, e.dir)
+	p.startOwn(context.WithoutCancel(e.t.Context()))
 	if e.setup != nil {
 		e.setup(p)
 	}
@@ -299,7 +301,7 @@ func (e *testEnv) run(cmd pluginsdk.CommandRun, args, out any) error {
 
 func (e *testEnv) user(id string, args, out any) error {
 	e.t.Helper()
-	return e.run(pluginsdk.CommandRun{ID: id}, args, out)
+	return e.run(pluginsdk.CommandRun{By: testutil.Owner, ID: id}, args, out)
 }
 
 func (e *testEnv) set(name, value string, more ...map[string]any) {

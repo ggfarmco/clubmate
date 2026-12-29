@@ -126,6 +126,7 @@ type Closed struct {
 	Prompt    string    `json:"prompt,omitempty"`
 	Reason    string    `json:"reason,omitempty"`
 	By        string    `json:"by,omitempty"`
+	Person    string    `json:"person,omitempty"`
 	Other     bool      `json:"other,omitempty"`
 	Withdrawn bool      `json:"withdrawn,omitempty"`
 	HoldUntil time.Time `json:"holdUntil,omitzero"`
@@ -133,6 +134,7 @@ type Closed struct {
 
 type State struct {
 	AnswerID  string
+	Person    string
 	Applied   map[string]bool
 	Request   string
 	Title     string

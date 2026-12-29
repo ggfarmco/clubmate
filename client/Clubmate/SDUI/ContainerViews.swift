@@ -671,7 +671,7 @@ struct FormNodeView: View {
         VStack(alignment: .leading, spacing: gap) {
             let children = node.identifiedChildren
             if formSheet {
-                let pinned = node.actionRow == nil ? 0 : 1
+                let pinned = node.actionRow == nil ? 0 : children.dropLast().last?.node.id == SDUINode.formProblem ? 2 : 1
                 SheetScroll { rows(Array(children.dropLast(pinned))) }
                 rows(Array(children.suffix(pinned)))
             } else if let fold {

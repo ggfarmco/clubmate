@@ -147,7 +147,7 @@ func unreadPosts(entries []Entry, have map[string]delivery, limit int) comments 
 	var out comments
 	for _, e := range slices.Backward(entries) {
 		d, known := have[e.ID]
-		if !known || !d.unread() || e.Kind != entryPost || !isUserAddress(e.By) {
+		if !known || !d.unread() || e.Kind != entryPost || !isHuman(e.By) {
 			continue
 		}
 		if size := len([]rune(entryLine(e))); size <= limit {

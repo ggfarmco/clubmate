@@ -21,11 +21,7 @@ func (a *app) readAnswers(ctx context.Context, ws string) (more bool, err error)
 		if !r.answerUnread() || a.answerWaits(r.ID) {
 			continue
 		}
-		acting, ok := a.cardAction(ctx, ws, r.Card)
-		if !ok {
-			continue
-		}
-		got, err := a.exec.AnswerOf(acting, ws, r.Ref)
+		got, err := a.exec.AnswerOf(ctx, ws, r.Ref)
 		answer := readAsked(got, err, r.Verdict.At, a.now(), a.answerPause(r.ID))
 		if answer == nil {
 			a.answerLater(r.ID)
@@ -37,7 +33,7 @@ func (a *app) readAnswers(ctx context.Context, ws string) (more bool, err error)
 			}
 			continue
 		}
-		if err := a.store.keepAnswer(acting, ws, r, answer); err != nil {
+		if err := a.store.keepAnswer(ctx, ws, r, answer); err != nil {
 			a.answerLater(r.ID)
 			errs = append(errs, fmt.Errorf("save the answer to request %s: %w", r.ID, err))
 			continue

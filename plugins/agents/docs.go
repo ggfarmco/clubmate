@@ -243,10 +243,12 @@ func docGone(d gatedDoc) bool {
 }
 
 func (a *app) dropGoneKept(rec *record) {
-	if len(rec.UnreadDocs) == 0 || !slices.ContainsFunc(rec.UnreadDocs, docGone) {
+	first := slices.IndexFunc(rec.UnreadDocs, docGone)
+	if first < 0 {
 		return
 	}
-	rec.UnreadDocs = slices.DeleteFunc(slices.Clone(rec.UnreadDocs), docGone)
+	after := slices.DeleteFunc(slices.Clone(rec.UnreadDocs[first+1:]), docGone)
+	rec.UnreadDocs = append(slices.Clip(rec.UnreadDocs[:first]), after...)
 	if s := a.session(rec.ID); s != nil && s.droppingGone.CompareAndSwap(false, true) {
 		go func() {
 			defer s.droppingGone.Store(false)
@@ -934,7 +936,7 @@ func (a *app) replayDocs(docs []gatedDoc) (did replayedDocs) {
 		}
 		s := a.session(d.For)
 		s.expectReplay(d)
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(a.host.Own("open the docs of a finished turn"), callTimeout)
 		err := a.runDocs(ctx, id, d.Workspace, args)
 		cancel()
 		if err != nil {

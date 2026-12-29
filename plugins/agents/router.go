@@ -59,7 +59,7 @@ func (a *app) routeFirst(s *session, text string) {
 }
 
 func (a *app) routeKind(s *session, text string) {
-	ctx, cancel := context.WithTimeout(context.Background(), routeLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("find the kind of a task"), routeLimit)
 	defer cancel()
 	go func() {
 		select {

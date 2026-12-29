@@ -283,7 +283,7 @@ final class LiveScreen {
     }
 
     private func refused(_ error: any Error) -> Bool {
-        guard let error = error as? ChannelError, case .refused(_, let reason, let message) = error else {
+        guard let error = error as? ChannelError, case .refused(let code, let reason, let message) = error else {
             stumbles += 1
             return false
         }
@@ -297,6 +297,12 @@ final class LiveScreen {
             return true
         case "stopped":
             stopped(workspace.line?.plugin(of: ref.route))
+        case _ where code == CoreLine.deniedCode:
+            // The person may not see this any more, so nothing of it stays here. What they typed does.
+            (copy, model.tree) = (nil, nil)
+            borrowed = false
+            workspace.keep(ScreenCopy.gone, at: workspace.now(), for: ref)
+            model.refusal = AccessWords.refused("this page", message)
         default:
             if stumbles > 0 { model.refusal = message }
         }

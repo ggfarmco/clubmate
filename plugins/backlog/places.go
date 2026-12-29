@@ -17,8 +17,8 @@ type wikiPage struct {
 	Title string
 }
 
-func (b *backlog) wikiPages(ctx context.Context, workspaceID string) []wikiPage {
-	return b.wiki.Get(ctx, workspaceID, func(ctx context.Context) ([]wikiPage, error) {
+func (b *backlog) wikiPages(workspaceID string) []wikiPage {
+	return b.wiki.Get(b.h.Own("read the names of the wiki pages"), workspaceID, func(ctx context.Context) ([]wikiPage, error) {
 		return b.readWiki(ctx, workspaceID)
 	}, func(ctx context.Context) { b.redraw(ctx, workspaceID) })
 }

@@ -8,22 +8,22 @@
     "sections": [{"id": "triggers", "title": "Triggers", "icon": "bolt", "order": 36}],
     "screens": [
       {"id": "triggers.list", "presentation": "root", "right": "admin",
-       "actions": {"run": {"right": "admin"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}}},
+       "actions": {"run": {"right": "admin", "needs": ["team-key"], "doing": "Running this trigger"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "needs": ["team-key"], "doing": "Running this trigger", "repeat": "keyed"}, "delete": {"right": "admin"}}},
       {"id": "triggers.trigger", "params": ["id"], "parent": "triggers.list", "detailOf": "triggers.list", "right": "admin",
-       "actions": {"run": {"right": "admin"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "agentPick": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}, "ask": {"right": "admin"}, "open": {"right": "admin", "repeat": "safe"}, "openEdge": {"right": "admin", "repeat": "safe"}, "openMove": {"right": "admin", "repeat": "safe"}, "openSession": {"right": "admin", "repeat": "safe"}, "showRun": {"right": "admin", "repeat": "safe"}, "graph": {"right": "admin", "repeat": "safe"}}},
+       "actions": {"run": {"right": "admin", "needs": ["team-key"], "doing": "Running this trigger"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "needs": ["team-key"], "doing": "Running this trigger", "repeat": "keyed"}, "agentPick": {"right": "admin", "needs": ["team-key"], "doing": "Saving a trigger", "repeat": "keyed"}, "delete": {"right": "admin"}, "ask": {"right": "admin"}, "open": {"right": "admin", "repeat": "safe"}, "openEdge": {"right": "admin", "repeat": "safe"}, "openMove": {"right": "admin", "repeat": "safe"}, "openSession": {"right": "admin", "repeat": "safe"}, "showRun": {"right": "admin", "repeat": "safe"}, "graph": {"right": "admin", "repeat": "safe"}}},
       {"id": "triggers.run", "params": ["id", "run"], "parent": "triggers.trigger", "right": "admin",
        "actions": {"openSession": {"right": "admin", "repeat": "safe"}}}
     ],
     "commands": [
       {
         "id": "triggers.new",
-        "right": "admin", "needs": ["local"],
+        "right": "admin", "doing": "Saving a trigger", "needs": ["local", "team-key"],
         "title": "Ask an agent to add a trigger",
         "description": "Start an agent session that asks you what the trigger should wait for and do, then adds it, and show it in Agents."
       },
       {
         "id": "triggers.add",
-        "right": "admin", "needs": ["local"], "repeat": "keyed",
+        "right": "admin", "doing": "Saving a trigger", "needs": ["local", "team-key"], "repeat": "keyed",
         "title": "Add trigger",
         "hidden": true,
         "agent": true,
@@ -61,7 +61,7 @@
         "title": "Show trigger",
         "hidden": true,
         "agent": true,
-        "description": "Show one trigger with where it opens on the Mac, place (devices, hooks, session or background) with session for the last session it started or prompted that still exists, and its last 100 runs: history [{at, topic, seq, status, reason?, result?, target?, chain?}] (target: the session an agents_prompt run prompted; chain: the session, cron job or trigger that led to the event) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, previous run still running, owner gone, owner unknown, emitted by another agent session; skips are not failures). Non-destructive.",
+        "description": "Show one trigger with where it opens on the Mac, place (devices, hooks, session or background) with session for the last session it started or prompted that still exists, and its last 100 runs: history [{at, topic, seq, status, reason?, result?, target?, chain?}] (target: the session an agents_prompt run prompted; chain: the session, cron job or trigger that led to the event) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, previous run still running, owner gone, owner unknown, emitted by another agent session; skips are not failures). by, when set, is the person whose rights the runs have: the last one who changed the event, the match, the command or its text; no by is the owner of the computer. Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Trigger id (tr_…)."}
@@ -71,7 +71,7 @@
       },
       {
         "id": "triggers.update",
-        "right": "admin", "needs": ["local"], "repeat": "keyed",
+        "right": "admin", "doing": "Saving a trigger", "needs": ["local", "team-key"], "repeat": "keyed",
         "title": "Update trigger",
         "hidden": true,
         "agent": true,
@@ -106,7 +106,7 @@
       },
       {
         "id": "triggers.resume",
-        "right": "admin", "needs": ["local"], "repeat": "keyed",
+        "right": "admin", "doing": "Running this trigger", "needs": ["local", "team-key"], "repeat": "keyed",
         "title": "Resume trigger",
         "hidden": true,
         "agent": true,

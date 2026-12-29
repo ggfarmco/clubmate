@@ -11,10 +11,10 @@
     ],
     "sections": [{"id": "processes", "title": "Processes", "icon": "cpu", "order": 30}],
     "screens": [
-      {"id": "processes.list", "params": ["session", "filter"], "presentation": "root", "right": "work.see",
-       "actions": {"select": {"right": "work.see", "repeat": "safe"}, "orphanKill": {"right": "owner"}, "autokill": {"right": "owner", "repeat": "keyed"}}},
-      {"id": "processes.process", "params": ["pid", "start"], "parent": "processes.list", "detailOf": "processes.list", "right": "work.see",
-       "actions": {"kill": {"right": "owner"}, "reveal": {"right": "work.see", "needs": ["local"], "repeat": "safe"}}}
+      {"id": "processes.list", "params": ["session", "filter"], "presentation": "root", "right": "owner",
+       "actions": {"select": {"right": "owner", "repeat": "safe"}, "orphanKill": {"right": "owner"}, "autokill": {"right": "owner", "repeat": "keyed"}}},
+      {"id": "processes.process", "params": ["pid", "start"], "parent": "processes.list", "detailOf": "processes.list", "right": "owner",
+       "actions": {"kill": {"right": "owner"}, "reveal": {"right": "owner", "needs": ["local"], "repeat": "safe"}}}
     ],
     "commands": [
       {

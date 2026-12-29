@@ -29,8 +29,8 @@ func (w *wiki) cardsEvent(ctx context.Context, ev pluginsdk.Event) {
 	w.cards.Event(ctx, ev, func(ws string, _, _ *factoryapi.Refs) { w.redraw(ctx, ws, pageRoutes...) })
 }
 
-func (w *wiki) cardsFor(workspaceID string) *factoryapi.Refs {
-	return w.cards.Draw(workspaceID, func() { w.redraw(context.Background(), workspaceID, pageRoutes...) })
+func (w *wiki) cardsFor(ctx context.Context, workspaceID string) *factoryapi.Refs {
+	return w.cards.Draw(ctx, workspaceID, func(ctx context.Context) { w.redraw(ctx, workspaceID, pageRoutes...) })
 }
 
 func (w *wiki) missing(ctx context.Context, workspaceID, id string) {

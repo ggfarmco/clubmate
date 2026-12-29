@@ -65,7 +65,7 @@ type macDraw struct {
 	plus      sidebarPlus
 }
 
-func macSidebar(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
+func macSidebar(rows []sessionRow, built listTree, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
 	if plus.label == nil {
 		plus.label = spaceFolders{}.label
 	}
@@ -74,7 +74,7 @@ func macSidebar(rows []sessionRow, selected string, collapsed map[string]bool, n
 		picker = sdui.WithPopover(sdui.WithOpen(newWithButton(), false), sdui.Form(newWithForm))
 	}
 	field := sdui.WithGap(sdui.HStack(sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, search.query, "Search sessions")), actSearch), picker), 0)
-	roots, kids := sidebarTree(rows)
+	roots, kids := built.roots, built.kids
 	numbered := numberedSet(roots)
 	d := newMacDraw(rows, roots, kids, inbox, plus)
 	d.folds.collapsed, d.folds.more, d.folds.picked = collapsed, plus.more, d.index.unit(selected)

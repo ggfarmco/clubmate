@@ -284,8 +284,10 @@ type landGateArgs struct {
 
 	SourceTree string `json:"sourceTree"`
 	Tested     bool   `json:"tested"`
-	Note       string `json:"note"`
-	Default    bool   `json:"default"`
+
+	by      string
+	Note    string `json:"note"`
+	Default bool   `json:"default"`
 
 	ahead bool
 }
@@ -368,7 +370,7 @@ func (a *app) saveGates(ctx context.Context, gates []gateConfig) error {
 	if err != nil {
 		return err
 	}
-	logError("write the tool hooks", a.writeToolHooks(gates))
+	logError("write the tool hooks", a.writeToolHooks(ctx, gates))
 	a.keepGates(gates)
 	for _, primary := range newlyToolGated(old, gates) {
 		go a.rehook(context.WithoutCancel(ctx), primary)
@@ -411,7 +413,7 @@ func liveOf(gates []gateConfig) map[string]bool {
 func (a *app) gateFlag(id string) (bool, bool) {
 	live := a.liveGates.Load()
 	if live == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+		ctx, cancel := context.WithTimeout(a.host.Own("show the gate of a landing"), checkpointLimit)
 		defer cancel()
 		if _, err := a.gates(ctx); err != nil {
 			last := a.lastGatesRead()
@@ -1043,6 +1045,11 @@ func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if err := s.snapshot().discussRefusal(); err != nil {
 			return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
 		}
+		// An agent session calls this, so the author of the landing is the person who started the session.
+		args.by = cmp.Or(pluginsdk.AskedBy(ctx), s.snapshot().StartedByPerson)
+	}
+	if err := pluginsdk.NeedsKey(args.by, doingLand); err != nil {
+		return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
 	}
 	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args); !ok {
 		a.leaveQueues(ctx, args.Session, "")
@@ -1494,7 +1501,7 @@ func (a *app) dropClosedGateTrees() {
 		if !rec.closed() || !slices.ContainsFunc(rec.LandReviews, func(st landReview) bool { return st.TreeKey != "" }) {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+		ctx, cancel := context.WithTimeout(a.host.Own("clear the review worktrees after a start"), cleanupLimit)
 		a.clearGateTrees(ctx, s, rec.LandReviews)
 		cancel()
 	}
@@ -1532,7 +1539,7 @@ func (a *app) seedGateRuns() {
 				continue
 			}
 			a.gateRuns.Store(st.Run, struct{}{})
-			ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+			ctx, cancel := context.WithTimeout(a.host.Own("read the review runs after a start"), cleanupLimit)
 			running, err := a.graphs.GateRunState(ctx, st.Run)
 			cancel()
 			if err == nil && !running {
@@ -1991,7 +1998,7 @@ func (a *app) gateTurnEnded(s *session, nudge bool) {
 	if nudge && gf.Run != "" && !gf.Verdict {
 		return
 	}
-	ctx := context.Background()
+	ctx := a.host.Own("end the turn of a reviewer")
 	if nudge && !gf.Nudged && !rec.closed() {
 		gf.Nudged = true
 		s.setGateFor(&gf)
@@ -2015,7 +2022,7 @@ func (a *app) gateRunEnded(workspaceID, run string) {
 }
 
 func (a *app) endGateRound(workspaceID string, also *session, match func(landReview) bool) {
-	ctx := context.Background()
+	ctx := a.host.Own("end a round of a review")
 	a.gateMu.Lock()
 	var lander *session
 	var st landReview
@@ -2221,7 +2228,7 @@ func (a *app) logUngatedMain(rec record, commits []string) {
 	if len(commits) == 0 || rec.GateFor != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("log commits with no review"), checkpointLimit)
 	defer cancel()
 	if !a.repoGated(ctx, rec.Worktree) {
 		return

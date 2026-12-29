@@ -139,6 +139,7 @@ extension NSMenu {
     }
 
     @MainActor @objc class func test_popUpContextMenu(_ menu: NSMenu, with event: NSEvent, for view: NSView) {
+        view.willOpenMenu(menu, with: event)
         _ = TestMenus.shown(menu)
     }
 }

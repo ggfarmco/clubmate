@@ -373,7 +373,7 @@ func (p agentPages) gateScreen(ctx context.Context, r pluginsdk.ScreenRequest) (
 
 func (p agentPages) gatePress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
 	var result sdui.Result
-	if !e.IsOwner() {
+	if !e.IsPerson() {
 		return result, errUserAction
 	}
 	id := strings.TrimPrefix(e.Params["gate"], gateTrustPrefix)

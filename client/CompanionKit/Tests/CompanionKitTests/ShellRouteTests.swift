@@ -3,19 +3,6 @@ import XCTest
 import CompanionKit
 
 final class ShellRouteTests: XCTestCase {
-    func testOfflineDocumentLinksKeepScope() {
-        let path = "/repo/Date.md"
-        let source = ["path": "/repo/Plum.md", "grant": "plum"]
-        XCTAssertNil(DocLink.saved(path, source: source, grants: nil))
-        XCTAssertNil(DocLink.saved(path, source: source, grants: ["/other/Date.md": .string("other")]))
-        XCTAssertEqual(DocLink.saved(path + "#part", source: source, grants: [path: .string("date")]),
-                       .screen(route: ScreenRoute.doc, params: ["path": path, "grant": "date", "anchor": "part"]))
-        XCTAssertEqual(DocLink.saved("/repo/Plum.md#intro", source: source, grants: nil),
-                       .screen(route: ScreenRoute.doc, params: source.merging(["anchor": "intro"]) { $1 }))
-        XCTAssertEqual(DocLink.saved(path, source: ["path": "/repo/Plum.md"], grants: nil),
-                       .doc(path: path, anchor: nil))
-    }
-
     func testFactoryGateFromWaitingRow() {
         XCTAssertEqual(PhoneSections.page("factory", "gate:fr_1?card=fc_1").place,
                        ScreenPlace(route: "factory.gate", params: ["request": "fr_1", "card": "fc_1"]))

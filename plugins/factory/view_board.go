@@ -33,7 +33,6 @@ const (
 	labelOpen    = "Open"
 	nameNewCard  = "New card"
 	titleNoCards = "No cards yet"
-	badgeWatched = "You watch this board"
 	wordWorking  = "working"
 	iconNeeds    = "tray"
 	iconStuck    = "exclamationmark.triangle"
@@ -44,8 +43,11 @@ var errUserOnlyOpen = errors.New("only the user opens a session from the Factory
 func (a *app) homeTree(ws string) sdui.Node {
 	needs, stuck, boards := a.needList(ws), a.stuckCards(ws), a.store.boards(ws)
 	var out []sdui.Node
+	if a.me != nil {
+		boards = a.offeredBoards(ws)
+	}
 	if len(boards) > 0 {
-		out = append(out, forInput(onTap(sdui.Button("new", nameNewCard, "plus"), goes(sdui.DoPresent, screenIdea, nil)), "touch"))
+		out = append(out, forInput(onTap(sdui.Button("new", nameNewCard, "plus"), a.ideaPlace(boards).act(sdui.DoPresent)), "touch"))
 	}
 	out = append(out, homeRows("needs", goes(sdui.DoPush, screenNeeds, nil), sdui.Item{ID: pageNeeds, Label: nameNeeds, Detail: countText(len(needs)), Icon: iconNeeds, Tone: needsTone(len(needs)), Activity: pageActivity(pageNeeds)}))
 	if len(stuck) > 0 {
@@ -63,6 +65,26 @@ func homeRows(id string, act sdui.Action, rows ...sdui.Item) sdui.Node {
 	n := sdui.WithPickLocal(sdui.List(id, rows, ""))
 	n.On = map[string]sdui.Action{sdui.OnSelect: act}
 	return n
+}
+
+func (a *app) boardLists(ws string) []sdui.Node {
+	own := []sdui.Item{{ID: "boards", Label: "Boards", Section: true}}
+	for _, b := range a.store.boards(ws) {
+		own = append(own, sdui.Item{ID: b.ID, Label: b.Title, Icon: "square.grid.3x2", Activity: pageActivity(boardPage(b.ID))})
+	}
+	out := bothInputs("boards", func(id string, touch bool) sdui.Node {
+		rows := slices.Clone(own)
+		for i := range rows {
+			if touch && !rows[i].Section {
+				rows[i].Detail = a.workingText(ws, rows[i].ID)
+			}
+		}
+		return homeRows(id, goes(sdui.DoPush, screenBoard, map[string]any{paramBoard: sdui.X("item.id")}), rows...).WithFilter("Filter cards", 0)
+	})
+	if !a.makesBoards() {
+		return out
+	}
+	return append(out, homeRows("newBoard", goes(sdui.DoPresent, screenHowTo, nil), sdui.Item{ID: boardNew, Label: nameNewBoard, Icon: "plus", Activity: pageActivity(newBoardPage)}))
 }
 
 func (a *app) workingText(ws, board string) string {
@@ -86,7 +108,7 @@ type stuckOne struct {
 
 func (a *app) stuckCards(ws string) []stuckOne {
 	var out []stuckOne
-	for _, b := range a.runningBoards(ws) {
+	for _, b := range a.store.boards(ws) {
 		for _, c := range a.store.cards(ws, b.ID) {
 			if !a.stuckCard(ws, b, c) {
 				continue
@@ -153,10 +175,6 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 	return labelOpen, "exclamationmark.circle"
 }
 
-func (a *app) boardNeedCount(ws string, cards []Card, board string) int {
-	return a.boardNeeds(ws, cards, board) + len(a.waitingJoins(ws, board))
-}
-
 func countText(n int) string {
 	if n == 0 {
 		return ""
@@ -172,19 +190,10 @@ func needsTone(n int) string {
 }
 
 func (a *app) cardTarget(ws, card string) string {
-	if _, v := a.watchedCard(ws, card); v != nil {
-		return v.cardTarget(ws, card)
-	}
-	c, ok := a.store.card(ws, card)
-	if ok {
+	if c, ok := a.store.card(ws, card); ok {
 		b, _ := a.store.board(ws, c.Board)
 		if page, waits := a.cardGate(ws, c); waits && !a.stuckCard(ws, b, c) {
 			return page
-		}
-	}
-	if !ok {
-		if board, _, ok := a.joinByNeed(ws, card); ok {
-			return joinPage(board, card)
 		}
 	}
 	return cardPage(card)
@@ -203,19 +212,14 @@ func (s scene) boardView(context.Context) sdui.Node {
 	b, id := s.b, s.id
 	cards := s.store.cards(s.ws, b.ID)
 	keys := boardActions(boardKeyFacts{Board: b.ID, Neighbors: len(s.store.boards(s.ws)) > 1})
-	stopped := s.stoppedHere(s.ws, b.ID)
-	reads := stopped || s.watches()
-	var props sdui.HeaderProps
-	if s.watches() {
-		props.Badges = []sdui.HeaderBadge{{Text: badgeWatched}}
-	}
-	actions := s.serverLink(s.ws, b.ID)
+	reads := s.watches()
+	var actions []sdui.Node
 	if !reads {
 		add := sdui.WithIconOnly(sdui.WithAction(sdui.Button(id+"/new", nameNewCard, "plus"), actionNewCard))
-		actions = append([]sdui.Node{forInput(add, "touch")}, actions...)
+		actions = append(actions, forInput(add, "touch"))
 	}
-	top := append(s.pageHeader(props, actions...), s.said()...)
-	if row := s.unreadRow(id, cards); len(row) > 0 && !stopped {
+	top := append(s.pageHeader(sdui.HeaderProps{}, actions...), s.said()...)
+	if row := s.unreadRow(id, cards); len(row) > 0 {
 		top = append(top, sdui.WithInset(sdui.VStack(row...), sdui.InsetPage))
 	}
 	columns := s.boardColumns(s.ws, b, cards)
@@ -298,8 +302,9 @@ func (a *app) boardColumns(ws string, b Board, cards []Card) []sdui.BoardColumn 
 			continue
 		}
 		if col.Kind == columnNeedsYou {
+			since := a.needTimes(ws, in)
 			slices.SortStableFunc(in, func(x, y Card) int {
-				return cmp.Or(a.needSince(ws, x).Compare(a.needSince(ws, y)), cmp.Compare(x.Number, y.Number))
+				return cmp.Or(since[x.ID].Compare(since[y.ID]), cmp.Compare(x.Number, y.Number))
 			})
 		}
 		bc := sdui.BoardColumn{ID: col.ID, Title: columnTitle(col), Kind: columnNodeKind(col.Kind), Count: len(in), Rail: len(in) == 0}
@@ -318,7 +323,7 @@ func (a *app) boardColumns(ws string, b Board, cards []Card) []sdui.BoardColumn 
 				bc.More = len(in) - maxColumnCards
 				break
 			}
-			card := a.boardCard(ws, b, c, col.Kind == columnProgress)
+			card := a.at(ws, c).boardCard(ws, b, c, col.Kind == columnProgress)
 			if col.Kind == columnMerge && len(bc.Groups) > 0 {
 				card.Group = mergeGroup(c)
 			}
@@ -336,6 +341,14 @@ func boardNode(b Board, columns []sdui.BoardColumn) sdui.Node {
 	n := sdui.Board(b.ID+"/board", columns)
 	n.Props = map[string]any{"action": actionOpenCard}
 	return n
+}
+
+func (a *app) needTimes(ws string, cards []Card) map[string]time.Time {
+	since := make(map[string]time.Time, len(cards))
+	for _, c := range cards {
+		since[c.ID] = a.needSince(ws, c)
+	}
+	return since
 }
 
 func (a *app) needSince(ws string, c Card) time.Time {
@@ -379,10 +392,10 @@ func (a *app) boardCard(ws string, b Board, c Card, inProgress bool) sdui.BoardC
 	n, asks, needs := a.tileNeed(ws, b, c)
 	switch {
 	case needs:
-		bc.Ask, bc.Fallback = n.Question, a.fallbackOf(ws, asks)
+		bc.Ask, bc.Fallback = a.at(ws, asks).askWords(n.Question), a.fallbackOf(ws, asks)
 		bc.By, bc.Rule = a.needWords(ws, asks, n)
 		bc.Tone = cmp.Or(bc.Tone, a.alert(toneWarning))
-		if !a.watches() {
+		if !a.watches() && !a.forOther() {
 			bc.Act, _ = a.needAction(ws, asks)
 		}
 	case a.stuckCard(ws, b, c):
@@ -402,9 +415,10 @@ func (a *app) tileNeed(ws string, b Board, c Card) (n Need, asks Card, ok bool) 
 }
 
 func (a *app) needWords(ws string, c Card, n Need) (by, rule string) {
+	a = a.at(ws, c)
 	words, _ := a.cardWords(ws, c)
 	rule = cmp.Or(n.Wait, words.stands())
-	if rule == "" && a.watches() {
+	if rule == "" && (a.watches() || a.forOther()) {
 		rule = a.onlyDecide()
 	}
 	if _, closing := a.closeAsk(ws, c); closing {
@@ -479,6 +493,9 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 		}
 		return stateWords{Who: cmp.Or(c.expertOf(run), role), Doing: docDoing(w), Tone: tone}
 	}
+	if words := peopleWords(a.waitedPeople(ws, c)); words != "" {
+		return stateWords{Reason: words}
+	}
 	if line := a.councilLine(ws, c); line != "" {
 		if a.asksNow(ws, c) {
 			return expertWords(line+" "+a.whom(), a.alert(toneWarning))
@@ -507,7 +524,7 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 		if line := c.voteLine(); line != "" {
 			return expertWords(line, a.alert(toneWarning))
 		}
-		if who := a.approver(c); who != "" {
+		if who := a.voice("", "%s"); who != "" {
 			return stateWords{Who: role, Doing: "waits for " + who}
 		}
 		n, _ := a.needOf(ws, b, c)
@@ -531,17 +548,8 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	return stateWords{Who: role, Doing: c.State}
 }
 
-func (a *app) approver(c Card) string {
-	if a.watches() {
-		if r, ok := a.waitingGate(a.guest.ws, c); ok && !isHuman(r.To) {
-			return a.whoName(a.guest.ws, r.To)
-		}
-	}
-	return a.voice("", "%s")
-}
-
-func (a *app) cardColumn(c Card, b Board) string {
-	if !a.watches() || !needsYou(c.State) {
+func (a *app) cardColumn(ws string, c Card, b Board) string {
+	if !needsYou(c.State) || !a.watches() && a.waitsForMe(ws, c) {
 		return cardColumn(c, b)
 	}
 	if s, ok := stepOf(b, c.Step); ok {
@@ -583,7 +591,7 @@ func cardWhere(c Card) string {
 }
 
 func (a *app) cardSource(ws string, c Card) string {
-	if c.BroughtBy == "" || a.isOwner(c.BroughtBy) {
+	if c.BroughtBy == "" || c.BroughtBy == userLocal {
 		return ""
 	}
 	note := "brought by " + a.whoName(ws, c.BroughtBy)
@@ -600,7 +608,10 @@ func (a *app) whoName(ws string, addr Address) string {
 	}
 	switch kind {
 	case addrUser:
-		return "you"
+		if a.me != nil {
+			return theOwner
+		}
+		return plainYou
 	case addrCommittee:
 		return "the experts"
 	case addrAgent:
@@ -617,7 +628,10 @@ func (a *app) whoName(ws string, addr Address) string {
 	case addrTrigger:
 		return "a trigger"
 	case addrPerson:
-		return a.personName(ws, ref)
+		if a.me != nil && addr == a.me.address() {
+			return plainYou
+		}
+		return a.humanName(ws, addr)
 	}
 	return string(addr)
 }

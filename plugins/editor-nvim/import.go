@@ -90,7 +90,7 @@ func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID s
 }
 
 func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
-	_, err := a.importConfig(context.Background(), h, e.ID, true)
+	_, err := a.importConfig(h.Own("import the editor config"), h, e.ID, true)
 	if err == nil {
 		return
 	}
@@ -101,7 +101,7 @@ func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
 }
 
 func (a *app) attachedShown(h *pluginsdk.Host, e *editor, c *client) {
-	screens, err := h.ClientScreens(context.Background(), "")
+	screens, err := h.ClientScreens(h.Own("offer the editor import"), "")
 	if err != nil {
 		logError(importEvent, err)
 		return
@@ -115,7 +115,7 @@ func (a *app) attachedShown(h *pluginsdk.Host, e *editor, c *client) {
 }
 
 func (a *app) offerImport(h *pluginsdk.Host, c *client) {
-	ctx := context.Background()
+	ctx := h.Own("offer the editor import")
 	if !distroInUse() || importSource() == "" {
 		return
 	}

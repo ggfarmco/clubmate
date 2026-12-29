@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
@@ -56,10 +57,10 @@ type placeMark struct {
 	NeedsYou bool   `json:"needsYou,omitempty"`
 }
 
-func topOf(t *Task, owners map[string]owner, boards []backlogapi.Board, linked map[int]Task) topView {
-	out := topView{State: stateOf(t, owners, len(boards) > 0), Actions: ways(t, owners[t.ClaimedBy], len(boards) > 0), More: moreWays(t)}
+func topOf(t *Task, owners map[string]owner, at places, linked map[int]Task) topView {
+	out := topView{State: stateOf(t, owners, at.on), Actions: ways(t, owners[t.ClaimedBy], at), More: moreWays(t)}
 	if i := slices.IndexFunc(out.Actions, func(w backlogapi.Way) bool { return w.ID == backlogapi.WaySend }); i >= 0 {
-		out.Actions[i].Send = sendChoices(*t, linked, boards)
+		out.Actions[i].Send = sendChoices(*t, linked, at.send)
 	}
 	return out
 }
@@ -74,13 +75,14 @@ func (t *Task) place() *placeMark {
 	return nil
 }
 
-func ways(t *Task, cur owner, boards bool) []backlogapi.Way {
+func ways(t *Task, cur owner, at places) []backlogapi.Way {
 	start := backlogapi.Way{ID: backlogapi.WayStart, Label: "Start agent", Icon: "play.fill", Key: "cmd+return", Detail: startDetail, Primary: true}
 	send := backlogapi.Way{ID: backlogapi.WaySend, Label: "Send to board…", Icon: backlogapi.BoardIcon, Key: "f", Detail: sendDetail}
 	takeBack := backlogapi.Way{ID: backlogapi.WayTakeBack, Label: "Take back", Icon: "arrow.uturn.backward", Key: "x"}
 	var out []backlogapi.Way
 	switch {
-	case t.Board != nil && boards:
+	case t.Board != nil && t.Board.closed():
+	case t.Board != nil && at.on:
 		out = []backlogapi.Way{{ID: backlogapi.WayOpenCard, Label: "Open card", Icon: backlogapi.BoardIcon, Key: "cmd+return", Primary: true, Card: t.Board.Card}, returnWay(t)}
 	case t.Board != nil:
 		out = []backlogapi.Way{returnWay(t)}
@@ -104,7 +106,7 @@ func ways(t *Task, cur owner, boards bool) []backlogapi.Way {
 	default:
 		out = []backlogapi.Way{takeBack}
 	}
-	return slices.DeleteFunc(out, func(w backlogapi.Way) bool { return w.ID == backlogapi.WaySend && !boards })
+	return slices.DeleteFunc(out, func(w backlogapi.Way) bool { return w.ID == backlogapi.WaySend && len(at.send) == 0 })
 }
 
 func talkWays(t *Task, send backlogapi.Way) []backlogapi.Way {
@@ -139,6 +141,8 @@ func moreWays(t *Task) []backlogapi.Way {
 	wont := backlogapi.Way{ID: backlogapi.WayWontDo, Label: "Won't do", Icon: statusIcons[statusWontDo], Key: "w", Confirm: &backlogapi.Confirm{Title: fmt.Sprintf("Won't do #%d?", t.ID), Button: "Close", Reason: true}}
 	remove := backlogapi.Way{ID: backlogapi.WayDelete, Label: "Delete", Icon: "trash", Key: "cmd+delete", Confirm: &backlogapi.Confirm{Title: fmt.Sprintf("Delete #%d?", t.ID), Button: "Delete", Danger: true}}
 	switch {
+	case t.Board != nil && t.Board.closed():
+		return nil
 	case t.Board != nil:
 		b := t.Board
 		stays := b.branchWords("Work that has not landed stays on the branch %s.")
@@ -333,7 +337,7 @@ func (b *backlog) discussWays(ctx context.Context, ws string, t Task) []backloga
 	}
 	linked, err := b.linked(ctx, ws, t)
 	logError(fmt.Sprintf("read the links of #%d", t.ID), err)
-	return topOf(&t, nil, b.boardsOf(ws), linked).Actions[1:]
+	return topOf(&t, nil, sightOf(pluginsdk.AsPlugin(ctx, "the ways of a discussion are kept for all who see it"), b.boardsOf(ws)).places, linked).Actions[1:]
 }
 
 func hasWay(ways []backlogapi.Way, id string) bool {

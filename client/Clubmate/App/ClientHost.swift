@@ -99,7 +99,7 @@ final class ClientHost {
     private(set) var switchFailure: String?
     /// The workspaces of another computer, under their keys on this Mac.
     private(set) var workspaces: [Workspace] = []
-    private(set) var commands: [Command] = []
+    private var commands: [String: [Command]] = [:]
     @ObservationIgnored let core: CoreClient?
     @ObservationIgnored let shelf: HostShelf
     @ObservationIgnored private let transport: RemoteTransport?
@@ -107,10 +107,10 @@ final class ClientHost {
     @ObservationIgnored private let paired: (any ClientStorage)?
     @ObservationIgnored private let trust: @MainActor () -> QueueTrust?
     @ObservationIgnored private let attempts: URL?
-    @ObservationIgnored private var routes = ClientRoutes()
-    @ObservationIgnored private var routesCatalog = ClientCatalog<ClientRoutes.Route>("ui.screens")
-    @ObservationIgnored private var sectionsCatalog = ClientCatalog<JSONValue>("ui.sections")
-    @ObservationIgnored private var commandsCatalog = ClientCatalog<JSONValue>("command.list")
+    @ObservationIgnored private var routes = RouteBook()
+    @ObservationIgnored private var routesCatalog = PlacedCatalog<ClientRoutes.Route>("ui.screens")
+    @ObservationIgnored private var sectionsCatalog = PlacedCatalog<JSONValue>("ui.sections")
+    @ObservationIgnored private var commandsCatalog = PlacedCatalog<JSONValue>("command.list")
     @ObservationIgnored private var spaces: [String: WorkspaceScreens] = [:]
     /// Tells the views that the screens they hold are replaced.
     private var epoch = 0
@@ -190,8 +190,8 @@ final class ClientHost {
         // A stop between the two writes of a switch leaves the file behind: the history is right.
         if remote == nil, let active = try? await storage.localHistory().active { computer = active }
         guard let computer else { return }
-        routes = await ClientRoutes.load(computer, from: storage)
-        for space in spaces.values { space.learn(routes) }
+        routes = await RouteBook.load(computer, from: storage)
+        teach()
         if let transport, let kept = try? await storage.local(catalogPlace(computer))?.objectValue {
             transport.keep(kept)
             adoptCatalog()
@@ -216,8 +216,9 @@ final class ClientHost {
         let kept = transport.kept
         let listed = ((try? kept["workspace.list"]?.decode([Workspace].self)) ?? []).map { $0.on(remote) }
         if listed != workspaces { workspaces = listed }
-        let commands = ((try? kept["command.list"]?.decode([Command].self)) ?? []).filter(\.worksRemotely)
+        let commands = RemoteTransport.places(kept["command.list"]).mapValues { ((try? $0.decode([Command].self)) ?? []).filter(\.worksRemotely) }
         if commands != self.commands { self.commands = commands }
+        guest = kept[Self.guestKey]?.boolValue
         if kept["ui.sections"] != sections {
             sections = kept["ui.sections"]
             onCatalog?()
@@ -225,6 +226,19 @@ final class ClientHost {
     }
 
     @ObservationIgnored private var sections: JSONValue?
+
+    /// What the person at this Mac may run in a workspace of this computer.
+    func commands(in key: String) -> [Command] { commands[WorkspaceKey(key).workspace] ?? commands[""] ?? [] }
+
+    private static let guestKey = "guest"
+    private var guest: Bool?
+
+    /// Nil before the first answer of the computer to this Mac. With no line the last one tells.
+    var isGuest: Bool? { remote == nil ? false : connection.signedIn.map { !$0.subject.isOwner } ?? guest ?? (commands.isEmpty ? nil : false) }
+
+    private func teach() {
+        for (workspace, space) in spaces { space.learn(routes[workspace]) }
+    }
 
     /// The key of a workspace of this computer in the windows of this Mac.
     func key(_ workspace: String) -> String { WorkspaceKey.mark(workspace, of: remote) }
@@ -297,7 +311,7 @@ final class ClientHost {
         space.showInbox = { [weak self] in self?.showInbox?(key) }
         space.showFolders = { [weak self] in self?.showFolders?(key) }
         space.isFront = workspace.isEmpty || isFront?(key) != false
-        space.learn(routes)
+        space.learn(routes[workspace])
         spaces[workspace] = space
         if let line { space.client.connect(line) }
         Task { space.attach() }
@@ -377,7 +391,7 @@ final class ClientHost {
             return false
         }
         computer = id
-        routes = ClientRoutes()
+        routes = RouteBook()
         let kept = shelf.recovered.count
         await shelf.recover()
         // The line can be another one by now.
@@ -394,7 +408,7 @@ final class ClientHost {
         do {
             let list = try await outbox.connect(computer, client: line, trust: trust)
             guard self.line === line, remote != nil else { return true }
-            keepCatalog(["workspace.list": list])
+            keepCatalog(["workspace.list": list, Self.guestKey: .bool(!line.signedIn.subject.isOwner)])
             onList?()
             return true
         } catch {
@@ -408,22 +422,24 @@ final class ClientHost {
         guard let line, let storage = shelf.storage, let channel = joined?.channel else { return true }
         do {
             if remote == nil {
-                routes = try await ClientRoutes.ask(line, storage: storage)
+                routes = try await RouteBook.ask(line, storage: storage)
             } else {
-                let screens = try await routesCatalog.refreshed(over: channel)
-                let commands = try await commandsCatalog.refreshed(over: channel), sections = try await sectionsCatalog.refreshed(over: channel)
+                struct Listed: Decodable { let id: String }
+                let places = try await line.signedIn.subject.isOwner ? [] : channel.call("workspace.list", .object([:])).decode([Listed].self).map(\.id)
+                let screens = try await routesCatalog.refreshed(over: channel, in: places)
+                let commands = try await commandsCatalog.refreshed(over: channel, in: places), sections = try await sectionsCatalog.refreshed(over: channel, in: places)
                 guard self.line === line else { return true }
                 (routesCatalog, commandsCatalog, sectionsCatalog) = (screens, commands, sections)
-                let next = ClientRoutes(screens.items)
-                if next != routes { try await ClientRoutes.save(screens.items, for: line.signedIn.computer.id, in: storage) }
+                let next = RouteBook(screens)
+                if next != routes { try await RouteBook.save(screens, for: line.signedIn.computer.id, in: storage) }
                 routes = next
-                keepCatalog(["command.list": .array(commands.items), "ui.sections": .array(sections.items)])
+                keepCatalog(["command.list": .object(commands.items.mapValues(JSONValue.array)), "ui.sections": .object(sections.items.mapValues(JSONValue.array))])
             }
         } catch {
             clientLog.error("cannot read the pages of the plugins: \(error)")
             return self.line !== line
         }
-        for space in spaces.values { space.learn(routes) }
+        teach()
         return true
     }
 }
@@ -458,10 +474,13 @@ enum ScreenRoute {
     static let process = "processes.process"
     static let docs = "docs.recent"
     static let doc = "docs.doc"
+    /// The document of a question to a person lies in the same panel.
+    static let askedDoc = "docs.asked"
     static let trigger = "triggers.trigger"
     static let newSession = "agents.new"
     static let folders = AgentsSection.foldersSlot
     static let review = "editors.review"
+    static let people = "remote.people"
     static let id = "id"
     static let filter = "filter"
 
@@ -480,6 +499,7 @@ enum ScreenSlot {
     static let doc = "docs.popup"
     static let newSession = "agents.new"
     static let folders = AgentsSection.foldersSlot
+    static let people = ScreenRoute.people
     static let sheet = "screen.sheet"
     static let settingsSheet = "settings.sheet"
 }
@@ -514,6 +534,7 @@ final class WorkspaceScreens {
     @ObservationIgnored private var pages: Set<WorkspacePage> = []
     @ObservationIgnored private var plugins: Set<String> = []
     @ObservationIgnored private var showsFolders = false
+    @ObservationIgnored private var showsPeople = false
     @ObservationIgnored private var object: WorkspacePage?
     /// The sheet that the Folders page of Settings opened: it stays in that window.
     @ObservationIgnored var foldersSheet: ScreenRef?
@@ -591,7 +612,7 @@ final class WorkspaceScreens {
     }
 
     var doc: ScreenRef? {
-        steps("docs").last.flatMap { $0.route == ScreenRoute.doc ? $0 : nil }
+        steps("docs").last.flatMap { [ScreenRoute.doc, ScreenRoute.askedDoc].contains($0.route) ? $0 : nil }
     }
 
     var hasPlace: Bool { place.current != nil }
@@ -628,18 +649,28 @@ final class WorkspaceScreens {
             if object == .processes { wanted[ScreenSlot.process] = steps.dropFirst().last }
         }
         if showsFolders { wanted[ScreenSlot.folders] = screen("agents.list") }
+        if showsPeople { wanted[ScreenSlot.people] = people.last { !isForm($0) } ?? screen(ScreenRoute.people) }
         for plugin in plugins {
             let slot = SettingsPage.slot(plugin: plugin)
             wanted[slot] = steps(plugin).first(where: { $0.route == slot }) ?? screen(slot)
         }
         wanted[CodeSection.reviewSlot] = sheet(over: CodeSection.reviewSlot)
-        wanted[ScreenSlot.settingsSheet] = (pages.map(\.section) + plugins).lazy.compactMap { self.sheet(over: $0) }.first ?? (foldersSheet == sheet(over: AgentsSection.id) ? foldersSheet : nil)
+        wanted[ScreenSlot.settingsSheet] = (pages.map(\.section) + plugins).lazy.compactMap { self.sheet(over: $0) }.first ?? (foldersSheet == sheet(over: AgentsSection.id) ? foldersSheet : nil) ?? (showsPeople ? people.last.flatMap { isForm($0) ? $0 : nil } : nil)
         editing += 1
         if isFront { wanted.merge(sectionRefs()) { $1 } }
         editing -= 1
         for slot in wanted.keys { _ = seat(slot) }
         for (slot, seat) in seats where !slot.hasPrefix(ScreenNodeView.prefix) { seat.show(wanted[slot]) }
     }
+
+    private static let peopleStack = ScreenRoute.section(ScreenRoute.people)
+
+    private var people: [ScreenRef] { steps(Self.peopleStack) }
+
+    /// A form of People is the same route with one more param.
+    private func isForm(_ ref: ScreenRef) -> Bool { ref.route == ScreenRoute.people && ref.params["form"] != nil }
+
+    var hasPeople: Bool { routes.contains(ScreenRoute.people) }
 
     func sheet(over section: String) -> ScreenRef? {
         let stack = steps(section)
@@ -658,12 +689,16 @@ final class WorkspaceScreens {
     func settings(_ pages: Set<WorkspacePage>, _ level: WorkspaceSettingsLevel?, wanted: String?) {
         self.pages = pages
         showsFolders = level == .folders
+        let hadPeople = showsPeople
+        showsPeople = level == .people
         object = if case .object(let page)? = level { page } else { nil }
         guard place.current != nil else {
             waiting.append { [weak self] _ in self?.settings(pages, level, wanted: wanted) }
             return sync()
         }
         if case .list(let page)? = level, page != .processes, steps(page.section).count > 1, sheet(over: page.section) == nil { return edit { $0.pop(in: page.section, to: 1) } }
+        // The page opens at its list, also when the last visit ended on a person.
+        if hadPeople != showsPeople, !people.isEmpty { return edit { $0.pop(in: Self.peopleStack, to: 1) } }
         guard let object, let section = SectionRoute.settings(object) else { return sync() }
         let shown = steps(section.id).dropFirst().first
         if let wanted, section.takesRow, shown?.params[section.param] != wanted { return push(screen(section.page, [section.param: wanted])) }
@@ -734,8 +769,15 @@ final class WorkspaceScreens {
                 $0.push(ref, in: section)
             }
         case NotificationHub.route: showInbox()
+        case ScreenRoute.people:
+            guard showsPeople else { return clientLog.notice("People is not open") }
+            edit { place in
+                if self.people.isEmpty { place.push(self.screen(ref.route), in: section) }
+                if self.people.last.map(self.isForm) == true { place.pop(in: section) }
+                place.push(ref, in: section)
+            }
         case ScreenRoute.doc where slot == ScreenSlot.doc: edit { $0.push(ref, in: section) }
-        case ScreenRoute.doc: openDoc(ref)
+        case ScreenRoute.doc, ScreenRoute.askedDoc: openDoc(ref)
         case "agents.graphs.page" where slot == SectionRoute.of(AgentsSection.id)?.main:
             if let agents = SectionRoute.of(AgentsSection.id) {
                 open(ref, in: agents, from: slot)
@@ -817,6 +859,10 @@ final class WorkspaceScreens {
     }
 
     func back() -> Bool {
+        if showsPeople, people.count > 1 {
+            edit { $0.pop(in: Self.peopleStack) }
+            return true
+        }
         guard object == .cron, let run = steps("cron").last, run.route == ScreenRoute.cronRun else { return false }
         leave(run)
         return true
@@ -918,12 +964,25 @@ final class WorkspaceScreens {
                 return
             }
             if press.action == "openDoc", answer.nav == nil, doc == model.ref { closeDoc() }
+            // The page of the question that was sent opens in Agents: the panel of the document closes, and the form leaves the section that it lay over.
+            if model.ref.route == SDUIAskPerson.route, answer.nav?.replace != nil {
+                closeDoc()
+                dismissForm(model.ref)
+            }
             if press.action == "attachSelection", let selection = answer.current {
                 guard let editor = store()?.drafts.model(for: press.node) else { return }
                 model.attach(selection, to: editor, node: press.node)
                 return
             }
-            if let reply = answer.current { store()?.follow(reply) }
+            guard let reply = answer.current else { return }
+            if let text = reply["copy"]?.stringValue { Clipboard.copy(text) }
+            if let link = reply["qr"]?.stringValue {
+                Task {
+                    await InvitationCode.show(link)
+                    dismissForm(model.ref)
+                }
+            }
+            store()?.follow(reply)
         case .native, .scrollTo, .inlineRefused: break
         }
     }

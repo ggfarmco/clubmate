@@ -139,6 +139,9 @@ struct ChoiceNode: View {
                                         context.run { await $0.fire(node, .named(action, .string(option.value))) }
                                     }
                                 }
+                                Button("Copy", systemImage: "doc.on.doc") {
+                                    UIPasteboard.general.string = [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+                                }
                             }
                     }
                 }

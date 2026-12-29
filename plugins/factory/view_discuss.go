@@ -26,7 +26,7 @@ const (
 )
 
 func (a *app) talkGate(ws string, c Card) (Request, bool) {
-	if a.guest != nil || c.State != stateWaitsForApproval {
+	if c.State != stateWaitsForApproval {
 		return Request{}, false
 	}
 	r, ok := a.openGateOf(ws, c)

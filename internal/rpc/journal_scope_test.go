@@ -20,6 +20,10 @@ func TestPluginReceiptsAreSeparateAcrossDevices(t *testing.T) {
 	r.generation = ""
 	r.by.Device = "pad"
 	require.NotEqual(t, first, r.pluginID())
+	device := r.pluginID()
+	r.by.Person = "visitor"
+	require.NotEqual(t, device, r.pluginID(), "two people")
+	r.by.Person = contract.PersonOwner
 	r.by.Local = true
 	require.Equal(t, r.id, r.pluginID())
 	r.id = first

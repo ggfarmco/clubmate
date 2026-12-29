@@ -3,6 +3,7 @@ package pluginsdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync"
 
 	"github.com/sourcegraph/jsonrpc2"
@@ -135,20 +136,34 @@ func (h *Host) Presence(ctx context.Context) ([]string, error) {
 	return out, err
 }
 
+// SetNeedsYou sets how much waits for the owner in a section.
 func (h *Host) SetNeedsYou(ctx context.Context, workspaceID, section string, count int) error {
-	return h.Call(ctx, "ui.needs.set", map[string]any{"workspaceId": workspaceID, "section": section, "count": count}, nil)
+	return h.SetNeedsPerson(ctx, workspaceID, section, "", count)
+}
+
+// SetNeedsPerson sets how much waits for one person in a section; an empty person is the owner. A client gets only the count of its person.
+func (h *Host) SetNeedsPerson(ctx context.Context, workspaceID, section, person string, count int) error {
+	return h.Call(ctx, "ui.needs.set", map[string]any{"workspaceId": workspaceID, "section": section, "to": person, "count": count}, nil)
 }
 
 func (h *Host) RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, By: passedBy(ctx)}, out)
+	return h.RunCommandFor(ctx, "", id, workspaceID, args, out)
 }
 
 func (h *Host) RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error {
-	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, By: passedBy(ctx)}, out)
+	asker, err := askerOf(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: %w", id, err)
+	}
+	return h.Call(ctx, "command.run", runCommandParams{ID: id, WorkspaceID: workspaceID, Args: args, Caller: caller, onBehalfOf: asker}, out)
 }
 
 func (h *Host) Broadcast(ctx context.Context, topic, workspaceID string, args any) error {
-	return h.Call(ctx, "command.broadcast", broadcastParams{Topic: topic, WorkspaceID: workspaceID, Args: args, By: passedBy(ctx)}, nil)
+	asker, err := askerOf(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: %w", topic, err)
+	}
+	return h.Call(ctx, "command.broadcast", broadcastParams{Topic: topic, WorkspaceID: workspaceID, Args: args, onBehalfOf: asker}, nil)
 }
 
 func (h *Host) ListSessions(ctx context.Context, workspaceID string, mine bool) ([]Session, error) {
@@ -318,18 +333,18 @@ type SessionRequest struct {
 }
 
 type runCommandParams struct {
-	ID          string   `json:"id"`
-	WorkspaceID string   `json:"workspaceId"`
-	Args        any      `json:"args"`
-	Caller      string   `json:"caller,omitempty"`
-	By          *Subject `json:"by,omitempty"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Args        any    `json:"args"`
+	Caller      string `json:"caller,omitempty"`
+	onBehalfOf
 }
 
 type broadcastParams struct {
-	Topic       string   `json:"topic"`
-	WorkspaceID string   `json:"workspaceId"`
-	Args        any      `json:"args"`
-	By          *Subject `json:"by,omitempty"`
+	Topic       string `json:"topic"`
+	WorkspaceID string `json:"workspaceId"`
+	Args        any    `json:"args"`
+	onBehalfOf
 }
 
 type publishParams struct {

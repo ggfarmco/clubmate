@@ -55,8 +55,12 @@ type app struct {
 }
 
 func newApp(dir string, now func() time.Time) *app {
-	bg, stop := context.WithCancel(context.Background())
-	return &app{dir: dir, now: now, bg: bg, stop: stop, client: relayaddr.NoRedirects(&http.Client{}), build: thisBuild(), machine: thisMachine()}
+	return &app{dir: dir, now: now, stop: func() {}, client: relayaddr.NoRedirects(&http.Client{}), build: thisBuild(), machine: thisMachine()}
+}
+
+// startOwn starts the life of the plugin's own work. It ends with stop.
+func (a *app) startOwn(own context.Context) {
+	a.bg, a.stop = context.WithCancel(own)
 }
 
 func main() {
@@ -68,6 +72,7 @@ func main() {
 	a := newApp(dirs.SpeedDir(), time.Now)
 	pluginsdk.Main(pluginsdk.Plugin{
 		Init: func(ctx context.Context, h *pluginsdk.Host) error {
+			a.startOwn(h.Own("measure and share the speed"))
 			a.addRoutes(h)
 			return a.init(ctx, h)
 		},

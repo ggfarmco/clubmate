@@ -71,12 +71,12 @@ func (l List) Close(p Closed, at time.Time, turn int) (touched []string) {
 	d.remember(p.ID)
 	switch p.State {
 	case Waiting:
-		d.AnswerID = ""
+		d.AnswerID, d.Person = "", ""
 		d.State, d.Prompt, d.Reason, d.ClosedAt, d.HoldUntil, d.Rejected = Waiting, "", "", time.Time{}, time.Time{}, false
 	case Cancelled:
 		d.State, d.Prompt, d.Reason, d.By, d.Other, d.Withdrawn, d.ClosedAt, d.HoldUntil = Cancelled, "", "", p.By, p.Other, p.Withdrawn, at, time.Time{}
 	case Held:
-		d.AnswerID = p.ID
+		d.AnswerID, d.Person = p.ID, p.Person
 		d.State, d.Prompt, d.HoldUntil, d.ClosedAt = Held, p.Prompt, p.HoldUntil, at
 	case Rejected:
 		d.State, d.Rejected, d.ClosedAt = Rejected, true, at

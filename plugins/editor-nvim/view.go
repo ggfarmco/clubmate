@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"strings"
 	"time"
 
@@ -50,7 +49,7 @@ func (a *app) scheduleStatus(h *pluginsdk.Host, e *editor) {
 		e.X.mu.Lock()
 		e.X.pending = false
 		e.X.mu.Unlock()
-		if err := h.Invalidate(context.Background(), e.ID, routePane, nil); err != nil {
+		if err := h.Invalidate(h.Own("draw the editor status"), e.ID, routePane, nil); err != nil {
 			logError("draw "+routePane, err)
 		}
 	})

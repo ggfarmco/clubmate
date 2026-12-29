@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/editorcall"
@@ -11,7 +12,7 @@ import (
 
 func (a *app) wire() {
 	a.editors = editorcall.New(a.host, func() {
-		a.graphs.Redraw(context.Background())
+		a.graphs.Redraw(a.host.Own("redraw after a change of the editors"))
 		a.kickAll()
 	})
 	a.envDrop = envDrop{host: a.host, stateDir: a.stateDir}
@@ -21,6 +22,10 @@ func (a *app) wire() {
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
 	a.grants = hub.NewGrants(a.host)
+	a.hubLog = hub.NewLog(a.host)
+	a.hubFeed = hub.NewFeed(a.hubLog)
+	a.cardNeeds.people.wire(personPorts{host: a.host, notes: a.notes, questions: func() *asking.Questions { return a.questions }, cards: a.taskLookups.cards.Draw, title: a.titleOf})
+	a.questions = newQuestions(questionPart(a).questionPorts)
 	a.chatRoutes = chatRoutes{core: a, ui: &a.uiState, loaded: a.loaded, stateDir: a.stateDir, frames: map[string]*chatFrame{}}
 	a.chatRoutes.add(a.host)
 	h := a.host
@@ -43,9 +48,10 @@ func (a *app) wire() {
 		h.Route(route, i.impactScreen)
 		h.On(route, "submit", i.submitImpact)
 	}
-	bell := inboxRoutes{app: a, store: a.news.Store, host: h}
+	bell := inboxRoutes{app: a, store: a.news.Store, host: h, people: &a.cardNeeds.people}
 	h.Route(routeInbox, bell.screen)
 	h.On(routeInbox, "opened", bell.opened)
+	questionPart(a).routes(&a.cardNeeds.people).add(h)
 	a.nightShift = nightShift{core: a, quit: a.quit, host: a.host, self: a.self, stateDir: a.stateDir, notes: a.notes}
 }
 

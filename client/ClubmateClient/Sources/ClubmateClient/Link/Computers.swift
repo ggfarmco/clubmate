@@ -196,6 +196,7 @@ public final class ComputerStore {
 
     public static func relayKey(_ id: String) -> String { id + "#relay" }
     static func deviceKey(_ id: String) -> String { id + "#device" }
+    static func codeKey(_ id: String) -> String { id + "#code" }
 
     public func trust(for id: String) -> TrustRecord? { bindings[id]?.trust }
 
@@ -442,7 +443,7 @@ public final class ComputerStore {
                   bindings[id].map({ ($0.trust.activeBundle ?? id) != bundle }) ?? true else {
                 throw AdmissionProblem.denied
             }
-            for account in [bundle, Self.relayKey(bundle), Self.deviceKey(bundle)] {
+            for account in [bundle, Self.relayKey(bundle), Self.deviceKey(bundle), Self.codeKey(bundle)] {
                 try vault.removeToken(for: account)
             }
             next.cleanup[id]?.remove(bundle)
@@ -481,7 +482,7 @@ public final class ComputerStore {
         }
     }
 
-    private func persist(_ snapshot: TrustStore) throws {
+    func persist(_ snapshot: TrustStore) throws {
         try checkRevision()
         if let file {
             let bytes = try JSONEncoder().encode(snapshot)

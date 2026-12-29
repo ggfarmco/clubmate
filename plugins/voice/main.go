@@ -85,10 +85,10 @@ func scribeEndpoint() string {
 
 func newVoice() *voice {
 	v := &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{state: ConversationState{Phase: convOff}, turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}}
-	v.cleaner = func(d dictionary) cleaner { return startStreamCleaner(&v.claude.finder, cleanPrompt(d), "") }
-	v.summarizer = func() cleaner { return startStreamCleaner(&v.claude.finder, speechPrompt, "reply") }
-	v.progressor = func() cleaner { return startStreamCleaner(&v.claude.finder, progressPrompt, "message") }
-	v.acker = func() cleaner { return startStreamCleaner(&v.claude.finder, ackPrompt, "request") }
+	v.cleaner = func(d dictionary) cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, cleanPrompt(d), "") }
+	v.summarizer = func() cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, speechPrompt, "reply") }
+	v.progressor = func() cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, progressPrompt, "message") }
+	v.acker = func() cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, ackPrompt, "request") }
 	return v
 }
 
@@ -142,7 +142,7 @@ func (v *voice) voiceSpeaker() speaker {
 		if v.spk == nil {
 			s, key, err := v.loadSettings(v.ctx)
 			logError("load settings", err)
-			v.spk = newVoiceSwitch(newProcSpeaker(ttsCommand, v.enginesChanged), v.elevenURL, s.speech(key))
+			v.spk = newVoiceSwitch(v.ctx, newProcSpeaker(ttsCommand, v.enginesChanged), v.elevenURL, s.speech(key))
 		}
 	})
 	return v.spk

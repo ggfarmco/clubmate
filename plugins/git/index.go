@@ -171,7 +171,7 @@ func (a *app) indexLoop(h *pluginsdk.Host, id string, s *state) {
 		if len(waiters) == 0 {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), indexTimeout)
+		ctx, cancel := context.WithTimeout(h.Own("read the branches"), indexTimeout)
 		rebuildIndex(ctx, h, id, s)
 		cancel()
 		for _, done := range waiters {
@@ -362,7 +362,7 @@ func settleLanded(h *pluginsdk.Host, s *state) {
 	for {
 		checks := s.landedChecks()
 		parallel.ForEach(len(checks), landedParallel, func(i int) {
-			ctx, cancel := context.WithTimeout(context.Background(), landedTimeout)
+			ctx, cancel := context.WithTimeout(h.Own("check the landed branches"), landedTimeout)
 			defer cancel()
 			verdict := gitrepo.LandedInert(ctx, checks[i].top, checks[i].tip)
 			if ctx.Err() == nil {
@@ -374,7 +374,7 @@ func settleLanded(h *pluginsdk.Host, s *state) {
 			stores[c.store] = true
 		}
 		for store, verdicts := range s.landedVerdicts(stores) {
-			ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+			ctx, cancel := context.WithTimeout(h.Own("check the landed branches"), storeTimeout)
 			logError("store "+store, h.StorageSet(ctx, store, verdicts))
 			cancel()
 		}

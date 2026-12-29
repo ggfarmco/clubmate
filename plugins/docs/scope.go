@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docext"
 	"clubmate/pkg/docrender"
@@ -26,7 +28,7 @@ import (
 
 const (
 	worktreesDir = ".worktrees"
-	sharedDir    = "shared"
+	cardLimit    = 5 * time.Second
 )
 
 var (
@@ -154,40 +156,57 @@ func viewable(path string) bool {
 	return docext.Is(path) || docext.IsArtifact(path)
 }
 
-func render(src []byte, path string, allow func(string) bool, refs *factoryapi.Refs, image func(string, []byte) string, linked func(string)) (docrender.Doc, string) {
+func render(src []byte, path string, allow func(string) bool, refs *factoryapi.Refs, image func(string, []byte) string) (docrender.Doc, string) {
 	if docext.IsArtifact(path) {
 		return docrender.Artifact(src, path), sdui.DocumentArtifact
 	}
-	return docrender.Render(src, docrender.Options{Path: path, Allowed: allow, Numbers: refs.Targets(string(src), docrender.BareText, nil), Image: image, Linked: linked}), sdui.DocumentMarkdown
+	return docrender.Render(src, docrender.Options{Path: path, Allowed: allow, Numbers: refs.Targets(string(src), docrender.BareText, nil), Image: image}), sdui.DocumentMarkdown
 }
 
 func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {
-	dirs := d.sessionUploads(ws.ID, sessions)
-	if kept := factoryapi.DossierFolder(d.factory, ws.ID, ""); kept != "" {
-		dirs = append(dirs, kept)
+	return allowed(ctx, ws, d.sessionUploads(ws.ID, sessions), factoryapi.DossierFolder(d.factory, ws.ID, ""), func(card string) error {
+		ctx, cancel := context.WithTimeout(ctx, cardLimit)
+		defer cancel()
+		return d.h.RunCommand(ctx, cmdid.FactoryCard, ws.ID, map[string]any{"card": card, "limit": 1}, nil)
+	})
+}
+
+// allowed opens the files of the workspace and the stored copies of its cards. Work.see opens no board, so the copies of a card are
+// there for a guest only while Factory shows the card to them, and not when it gives no answer.
+func allowed(ctx context.Context, ws contract.Workspace, uploads []string, kept string, shows func(card string) error) func(string) bool {
+	if pluginsdk.AskedBy(ctx) == "" {
+		if kept != "" {
+			uploads = append(uploads, kept)
+		}
+		return workspaceScope(ctx, ws, uploads)
 	}
-	return workspaceScope(ctx, ws, dirs)
+	files := workspaceScope(ctx, ws, uploads)
+	if kept == "" {
+		return files
+	}
+	kept = gitrepo.Canonical(kept)
+	open := map[string]bool{}
+	return func(path string) bool {
+		path = gitrepo.Canonical(filepath.Clean(path))
+		if !gitrepo.Within(path, kept) {
+			return files(path)
+		}
+		card, ok := factoryapi.DossierCard(kept, path)
+		if !ok {
+			return false
+		}
+		sees, asked := open[card]
+		if !asked {
+			sees = shows(card) == nil
+			open[card] = sees
+		}
+		return sees
+	}
 }
 
 func (d *docs) keptCopy(ws, path string) bool {
 	kept := factoryapi.DossierFolder(d.factory, ws, "")
 	return kept != "" && gitrepo.Within(gitrepo.Canonical(filepath.Clean(path)), gitrepo.Canonical(kept))
-}
-
-func (d *docs) sharedBoard(path string) string {
-	if d.factory == "" {
-		return ""
-	}
-	top := gitrepo.Canonical(filepath.Join(d.factory, sharedDir))
-	rel, err := filepath.Rel(top, gitrepo.Canonical(filepath.Clean(path)))
-	if err != nil {
-		return ""
-	}
-	parts := strings.Split(rel, string(filepath.Separator))
-	if len(parts) < 3 || parts[0] == ".." {
-		return ""
-	}
-	return filepath.Join(top, parts[0], parts[1])
 }
 
 func (d *docs) listScope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {

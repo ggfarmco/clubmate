@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"time"
 
 	"clubmate/pkg/sdui"
@@ -41,7 +40,7 @@ func (a *app) withResultContent(v *transcriptView, s *session) {
 	}
 	v.Result = s.resultState(children).transcript(rec)
 	if v.Result != nil && s.results.Due(time.Now(), lateFactsEvery) {
-		go a.refreshResult(context.Background(), s)
+		go a.refreshResult(a.host.Own("read the result of a session"), s)
 	}
 }
 

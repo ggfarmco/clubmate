@@ -39,6 +39,9 @@ func (e edit) finish(list []pluginsdk.Applied, now time.Time) []pluginsdk.Applie
 }
 
 func (t *Task) field(name string) any {
+	if t.real != nil {
+		t = t.real
+	}
 	switch name {
 	case fieldTitle:
 		return t.Title
@@ -130,14 +133,14 @@ func unmarked(marks map[string]string, names ...string) error {
 	return nil
 }
 
-func staleTask(t *Task) error {
+func staleTask(t Task) error {
 	return pluginsdk.Stale(fmt.Errorf("%w: #%d", errTaskChanged, t.ID), map[string]string{
 		fieldTitle: t.Title, fieldDescription: t.Description, fieldStatus: t.Status, fieldPriority: t.Priority, tagsField: strings.Join(t.Tags, ", "), fieldNote: t.Note,
-		"seen": seenOf(t, formFields...),
+		"seen": seenOf(&t, formFields...),
 	})
 }
 
-func (a *commandArgs) keepEdited(t *Task) error {
+func (a *commandArgs) keepEdited(t *Task, see sight) error {
 	marks, ok := readSeen(a.Seen)
 	if !ok {
 		return nil
@@ -151,7 +154,7 @@ func (a *commandArgs) keepEdited(t *Task) error {
 		case mark == marks[name], mark == now:
 			return false, nil
 		case now != marks[name]:
-			return false, staleTask(t)
+			return false, staleTask(see.task(*t))
 		}
 		return true, nil
 	}
@@ -176,7 +179,7 @@ func (a *commandArgs) keepEdited(t *Task) error {
 			return err
 		}
 		if t.unseen(marks, fieldHold) {
-			return staleTask(t)
+			return staleTask(see.task(*t))
 		}
 	}
 	if a.Tags == nil {

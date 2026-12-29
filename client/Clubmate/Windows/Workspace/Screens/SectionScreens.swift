@@ -290,12 +290,13 @@ extension WorkspaceScreens: RoutedSections {
         }
         var params = page.params
         if !typed.isEmpty, store.screens.place == .sidebar { params["find"] = typed }
-        rebuild(section, over(screen(page.route, params)) + sheets)
+        rebuild(section, over(screen(page.route, params), in: section) + sheets)
     }
 
-    /// A page with the page that it lies over.
-    private func over(_ ref: ScreenRef) -> [ScreenRef] {
-        [routes.page(under: ref), ref].compactMap(\.self)
+    /// A page with the page that it lies over. A question to a person lies over what they read before it, so Back returns there.
+    private func over(_ ref: ScreenRef, in section: SectionRoute) -> [ScreenRef] {
+        let before = ref.route == QuestionEntry.route ? pages(section).last { $0.address != nil && $0.route != ref.route } : nil
+        return [before ?? routes.page(under: ref), ref].compactMap(\.self)
     }
 
     private func rebuild(_ section: SectionRoute, _ steps: [ScreenRef]) {
@@ -320,7 +321,7 @@ extension WorkspaceScreens: RoutedSections {
                 rebuild(section, pages + [ref])
             } else if ref.address != nil {
                 let under = routes.page(under: ref)
-                rebuild(section, under != nil && pages.last == under ? pages + [ref] : over(ref))
+                rebuild(section, under != nil && pages.last == under ? pages + [ref] : over(ref, in: section))
             } else {
                 let under = routes.page(under: ref)
                 let base = pages.last { $0.address != nil }
@@ -377,13 +378,30 @@ extension WorkspaceScreens: RoutedSections {
         }
     }
 
+    /// Back of a page that draws its own header.
+    func leaveFront() {
+        guard let store = store(), let section = SectionRoute.of(store.front), let ref = seat(section.main).ref else { return }
+        leave(ref, in: section)
+        store.focus(.main)
+    }
+
     func closeSheet(_ slot: String) {
         guard let sheet = seat(slot).ref else { return }
         if sheet == foldersSheet { foldersSheet = nil }
         dismissForm(sheet)
     }
 
+    /// The form lies over the page that the user reads, also when that page is of another section.
+    private func askPerson(_ ref: ScreenRef) {
+        guard let store = store(), let section = SectionRoute.of(store.screens.front) else { return push(ref) }
+        edit { [self] _ in rebuild(section, pages(section) + [ref]) }
+    }
+
     func takes(_ event: UIEvent, from slot: String) -> Bool {
+        if event.action == SDUIAskPerson.action, let ask = seat(slot).drawn?.tree?.node(event.nodeId)?.askPerson {
+            askPerson(screen(SDUIAskPerson.route, ask.params(event.value)))
+            return true
+        }
         if slot == ScreenSlot.sheet || slot == ScreenSlot.settingsSheet, event.action == FormSheetHost.cancelAction {
             closeSheet(slot)
             return true

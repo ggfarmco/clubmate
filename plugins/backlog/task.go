@@ -105,6 +105,7 @@ type Task struct {
 	applied  []pluginsdk.Applied
 	starting *startMark
 	found    string
+	real     *Task
 }
 
 type storedTask struct {

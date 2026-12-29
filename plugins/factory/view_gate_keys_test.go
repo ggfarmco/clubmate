@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -18,7 +19,7 @@ func TestALetterNeverApprovesWhileAFormIsOpen(t *testing.T) {
 	press := func(combo string) {
 		sc, err := e.a.cardScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenGate, Params: p})
 		require.NoError(t, err)
-		result, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: p, NodeID: sc.Tree.Children[0].ID, Action: actionKey, Value: json.RawMessage(`"` + combo + `"`)})
+		result, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: p, NodeID: sc.Tree.Children[0].ID, Action: actionKey, Value: json.RawMessage(`"` + combo + `"`)})
 		require.NoError(t, err)
 		if result.Nav != nil {
 			p = result.Nav.Replace.Params

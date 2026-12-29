@@ -1,8 +1,8 @@
 import CoreGraphics
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import Foundation
 import Observation
+
+import ClubmateProtocol
 
 public struct RemoteStatus: Decodable, Sendable, Equatable {
     public enum State: Sendable, Equatable {
@@ -327,18 +327,6 @@ public struct RemoteCode: Sendable, Equatable {
 private struct RemoteLink: Decodable {
     let link: String
     let expiresAt: Date?
-}
-
-public enum QRCode {
-    public static func image(_ text: String, minSide: Int) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage, output.extent.width > 0 else { return nil }
-        let scale = max(1, (CGFloat(minSide) / output.extent.width).rounded(.up))
-        let scaled = output.samplingNearest().transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return CIContext().createCGImage(scaled, from: scaled.extent)
-    }
 }
 
 @MainActor

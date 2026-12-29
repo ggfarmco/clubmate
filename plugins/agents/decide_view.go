@@ -173,7 +173,10 @@ type flowView struct {
 
 func (a *app) flowFacts(ctx context.Context, id asking.FlowID, p asking.Pass, st flowStep, infos []sessionInfo) flowFacts {
 	workspace := id.Workspace
-	f := flowFacts{Workspaces: a.flowOthers(workspace), Editors: a.editors.State()}
+	f := flowFacts{Editors: a.editors.State()}
+	if pluginsdk.AskedBy(ctx) == "" {
+		f.Workspaces = a.flowOthers(workspace)
+	}
 	if p.Gone {
 		st = goneStep(p)
 	}

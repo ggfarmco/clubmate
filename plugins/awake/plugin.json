@@ -9,13 +9,13 @@
   ],
   "contributes": {
     "screens": [
-      {"id": "awake.settings", "scope": "app", "presentation": "settings", "right": "admin", "needs": ["local"],
-       "actions": {"choice": {"right": "admin", "repeat": "safe"}, "hours": {"right": "admin", "repeat": "safe"}, "battery": {"right": "admin", "repeat": "safe"}, "display": {"right": "admin", "repeat": "safe"}, "lid": {"right": "admin", "repeat": "safe"}}}
+      {"id": "awake.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
+       "actions": {"choice": {"right": "owner", "repeat": "safe"}, "hours": {"right": "owner", "repeat": "safe"}, "battery": {"right": "owner", "repeat": "safe"}, "display": {"right": "owner", "repeat": "safe"}, "lid": {"right": "owner", "repeat": "safe"}}}
     ],
     "commands": [
       {
         "id": "awake.state",
-        "right": "work.see",
+        "right": "owner",
         "readOnly": true,
         "title": "Keep awake state",
         "hidden": true,
@@ -114,7 +114,7 @@
       },
       {
         "id": "awake.set",
-        "right": "admin",
+        "right": "owner",
         "title": "Set keep awake",
         "hidden": true,
         "scope": "app",
@@ -150,28 +150,28 @@
       },
       {
         "id": "awake.on",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Keep Mac awake until turned off",
         "scope": "app",
         "description": "Keep the Mac awake until you turn it off."
       },
       {
         "id": "awake.off",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Turn off Keep Awake",
         "scope": "app",
         "description": "End your keep-awake choice; agents' own holds stay."
       },
       {
         "id": "awake.agents",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Keep Mac awake while agents work",
         "scope": "app",
         "description": "Keep the Mac awake while any agent session is running or waiting for you."
       },
       {
         "id": "awake.toggle",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Toggle Keep Awake",
         "hidden": true,
         "scope": "app",
@@ -179,7 +179,7 @@
       },
       {
         "id": "awake.hold",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Hold the Mac awake",
         "hidden": true,
         "agent": true,
@@ -222,7 +222,7 @@
       },
       {
         "id": "awake.release",
-        "right": "admin", "needs": ["local"],
+        "right": "owner", "needs": ["local"],
         "title": "Release the Mac",
         "hidden": true,
         "agent": true,
@@ -241,7 +241,7 @@
       },
       {
         "id": "awake.settings-set",
-        "right": "admin",
+        "right": "owner",
         "title": "Set keep awake settings",
         "hidden": true,
         "scope": "app",

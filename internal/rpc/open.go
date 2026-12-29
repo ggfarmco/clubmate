@@ -9,6 +9,7 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"clubmate/internal/sdui"
 	"clubmate/pkg/contract"
 )
 
@@ -59,6 +60,13 @@ func (s *Server) clientOpen(ctx context.Context, p clientOpenParams) (contract.C
 	if !s.pluginEnabled(def.Plugin) {
 		return contract.ClientOpenResult{}, fmt.Errorf("%w: %s", ErrPluginDisabled, def.Plugin)
 	}
+	by, through := s.actor(ctx, p.asked)
+	if by.Person != contract.PersonOwner {
+		at := site{workspace: p.Workspace, app: def.Scope == sdui.ScopeApp, ids: inParams(p.Params)}
+		if by, err = s.mayRun(ctx, by, through, at, demand{what: "screen " + p.Route, right: def.Right, on: def.On}); err != nil {
+			return contract.ClientOpenResult{}, err
+		}
+	}
 	computer := s.computer.Get().ID
 	if p.Target != "" {
 		if p.Target != contract.TargetLocal || !slices.Contains(localOpeners, CallerFrom(ctx).PluginID) {
@@ -66,7 +74,7 @@ func (s *Server) clientOpen(ctx context.Context, p clientOpenParams) (contract.C
 		}
 		return s.deliverNav(ctx, computer, p.Place), nil
 	}
-	switch by, _ := s.actor(ctx, p.asked); by.Kind {
+	switch by.Kind {
 	case contract.KindApp:
 		return s.deliverNav(ctx, by.Device, p.Place), nil
 	case contract.KindCLI:

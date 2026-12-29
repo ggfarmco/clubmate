@@ -21,6 +21,9 @@ const (
 
 // placeOf is the route that a press on a push opens. Without one the app opens the page that lists what needs the user.
 func placeOf(workspace string, n notifyPayload) *contract.Place {
+	if n.Question != "" && workspace != "" {
+		return &contract.Place{Workspace: workspace, Route: "agents.question", Params: sdui.Params{"question": n.Question}}
+	}
 	route, params := openPlace(n.Open)
 	if route == "" {
 		route, params = sessionPlace(n.Session)

@@ -308,7 +308,7 @@ func (a *app) graphsChanged(workspace string) {
 		}
 	}
 	for _, id := range changed {
-		_, err := a.host.Publish(context.Background(), agentsapi.TopicChanged, agentsapi.Changed{Workspace: workspace, Session: id, Kind: agentsapi.ChangeStatus})
+		_, err := a.host.Publish(a.host.Own("tell that a run changed"), agentsapi.TopicChanged, agentsapi.Changed{Workspace: workspace, Session: id, Kind: agentsapi.ChangeStatus})
 		logError("publish run change", err)
 	}
 }

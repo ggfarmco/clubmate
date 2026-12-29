@@ -67,8 +67,12 @@ struct InvitationCard: View {
                 .disabled(connecting.busy)
                 if let trouble = connecting.trouble {
                     failed(trouble)
+                } else if let offer = connecting.offer {
+                    joins(offer)
                 } else if let review = connecting.review {
                     ready(review)
+                } else if connecting.busy {
+                    ProgressView().controlSize(.small)
                 } else {
                     SettingsCaption(connecting.selected.map { "Make a new invitation on \($0.name): Settings › Connections › Invite my device…" } ?? "On the other computer choose Settings › Connections › Invite my device…, then copy the invitation. On a server run clubmate server invite.")
                 }
@@ -100,6 +104,29 @@ struct InvitationCard: View {
                     .disabled(connecting.busy)
             }
         }
+    }
+
+    private func joins(_ offer: JoinOffer) -> some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xl) {
+            Rectangle().fill(theme.border).frame(height: 1)
+            Text("Join \(offer.workspace)?").font(theme.title).foregroundStyle(theme.foreground)
+            Facts(rows: [("Invited by", offer.from), ("Computer", offer.computer), ("Access", offer.access)])
+            ForEach(offer.parts) { part in
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                    Text(part.title).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).truncationMode(.label).help(part.title)
+                    Text("You can \(part.can).").font(theme.ui).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            SettingsCaption(InvitationWords.check(offer.from))
+            HStack(spacing: theme.spacing.l) {
+                Spacer(minLength: 0)
+                if connecting.busy { ProgressView().controlSize(.small) }
+                SettingsButton(label: "Cancel", kind: .ghost) { connecting.close() }
+                SettingsButton(label: connecting.busy ? "Requesting…" : "Request access", kind: .primary, safe: false) { connecting.connect() }
+                    .disabled(connecting.busy)
+            }
+        }
+        .testNode("connections.offer", role: "group", label: offer.workspace)
     }
 
     private func failed(_ trouble: InvitationFailure) -> some View {

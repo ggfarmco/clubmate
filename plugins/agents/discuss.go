@@ -187,7 +187,11 @@ func (a *app) discussEndCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 }
 
 func (a *app) startDiscussed(ctx context.Context, s *session, prompt string) (discussEndResult, error) {
-	lifted, err := a.liftDiscussion(ctx, s, prompt)
+	first := promptArgs{Text: prompt, User: true}
+	if err := first.sign(ctx); err != nil {
+		return discussEndResult{}, err
+	}
+	lifted, err := a.liftDiscussion(ctx, s, first)
 	if err != nil {
 		return discussEndResult{}, err
 	}
@@ -205,7 +209,7 @@ func (a *app) startDiscussed(ctx context.Context, s *session, prompt string) (di
 	return res, a.submit(s, nil)
 }
 
-func (a *app) liftDiscussion(ctx context.Context, s *session, prompt string) (bool, error) {
+func (a *app) liftDiscussion(ctx context.Context, s *session, first promptArgs) (bool, error) {
 	s.attachMu.Lock()
 	defer s.attachMu.Unlock()
 	repo := a.hookRepoOf(ctx, s.snapshot())
@@ -228,8 +232,8 @@ func (a *app) liftDiscussion(ctx context.Context, s *session, prompt string) (bo
 	defer s.mu.Unlock()
 	s.loadLocked()
 	s.rec.Discuss = &next
-	if prompt != "" {
-		s.enqueueLocked(promptArgs{Text: prompt, User: true})
+	if first.Text != "" {
+		s.enqueueLocked(first)
 	}
 	return true, nil
 }

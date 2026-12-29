@@ -34,7 +34,9 @@ func voters(c Card, s Step) []string {
 }
 
 func (a *app) gateRequest(ws string, c *Card, b Board, s Step, by Address, now time.Time, put func(Request) Request) (Request, []Entry) {
-	r := openGate(*c, *s.Gate, by, now)
+	g := *s.Gate
+	g.Decider = gateDecider(b, *c, s)
+	r := openGate(*c, g, by, now)
 	if s.Gate.Committee == nil {
 		return put(r), nil
 	}
@@ -104,7 +106,7 @@ func (a *app) halfReturned(ws string, c Card) bool {
 	}
 	r, ok := a.store.request(ws, c.ballot.Request)
 	_, held := a.store.claim(ws, c.ID)
-	return ok && !held && r.Verdict == nil && isUserAddress(r.To)
+	return ok && !held && r.Verdict == nil && isHuman(r.To)
 }
 
 func (a *app) settleBallot(ctx context.Context, ws, card string) error {
@@ -157,7 +159,9 @@ func (a *app) voteToUser(ctx context.Context, ws, card, request string) error {
 		if !ok || r.Verdict != nil || !isCommittee(r.To) {
 			return errNoChange
 		}
-		r.To, r.Decider = userLocal, userLocal
+		b, _ := a.store.board(ws, c.Board)
+		r.To = humanDecider(b, *c, r.Step)
+		r.Decider = r.To
 		if r.Fallback != nil {
 			deadline := now.Add(r.Fallback.After)
 			r.Deadline = &deadline

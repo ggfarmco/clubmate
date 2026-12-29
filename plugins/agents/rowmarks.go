@@ -232,7 +232,7 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 			if goesTo(ctx, routeRepos, sdui.Params{"request": folder}) {
 				return nil
 			}
-			a.openReposSheet(w, folder, false)
+			a.openReposSheet(ctx, w, folder, false)
 		}
 		return nil
 	case folderRemove:
@@ -268,7 +268,7 @@ var listMenuActions = slices.Concat([]string{
 
 func (a listRoutes) menu(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
 	var zero sdui.Result
-	if !ownerDevice(ev.IsOwner(), ev.By.Person, ev.By.Device) {
+	if !personDevice(ev.IsPerson(), ev.By.Person, ev.By.Device) {
 		return zero, errUserAction
 	}
 	id, err := treeItemID(ev)

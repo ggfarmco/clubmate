@@ -1,12 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
-
 	"slices"
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -25,7 +26,8 @@ const (
 	agentsShown = 3
 	formGap     = 8
 
-	wordDoes = "Who does it"
+	wordDoes       = "Who does it"
+	wordGiveAccess = "Assign and give access"
 
 	textOwnAgent = "Project agents have their own instructions, memory and wiki pages."
 )
@@ -84,18 +86,24 @@ func withAgent(draft []Address, addr Address) []Address {
 func (a *app) roleFormView(ws, id string, b Board, r Role, f pageForm, mac bool) sdui.Node {
 	d := a.draftOf(ws, b, r, f)
 	agents, others := a.agentChoices(ws, d, f), a.otherChoices(ws, d, f)
+	persons := a.peopleChoices(ws, d)
 	first, second := choiceList(id+"/form/agents", agents), choiceList(id+"/form/others", others)
+	people := choiceList(id+"/form/people", persons)
 	who := a.roleSentence(ws, b, d.base)
 	foot := sdui.WithGap(sdui.VStack(append([]sdui.Node{sdui.Divider()}, a.applyRows(ws, id, b, d, mac)...)...), formGap)
 	lists := func() sdui.Node {
-		return sdui.WithGap(sdui.VStack(sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second), 2*formGap)
+		all := []sdui.Node{sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap)}
+		if len(persons) > 0 {
+			all = append(all, people)
+		}
+		return sdui.WithGap(sdui.VStack(append(all, second)...), 2*formGap)
 	}
 	if !mac {
 		header := sdui.Header(r.Title, sdui.HeaderProps{Meta: who, Large: true})
 		return sdui.VStack(sdui.Scroll(sdui.VStack(header, lists())), foot)
 	}
-	cursor := stopOr(append(gridStops(agents), gridStops(others)...), f.Cursor)
-	first, second = first.WithFocus(cursor), second.WithFocus(cursor)
+	cursor := stopOr(slices.Concat(gridStops(agents), gridStops(persons), gridStops(others)), f.Cursor)
+	first, people, second = first.WithFocus(cursor), people.WithFocus(cursor), second.WithFocus(cursor)
 	head := sdui.VStack(sdui.HStack(sdui.StrongText(wordDoes), sdui.Spacer(), closeFormButton(id)), sdui.MutedText(who))
 	return sdui.WithInset(sdui.WithGap(sdui.VStack(head, sdui.FitScroll(lists()), foot), 2*formGap), sdui.InsetPage)
 }
@@ -113,10 +121,14 @@ func (a *app) roleSentence(ws string, b Board, who []Address) string {
 		return "Nobody has this role on " + b.Title + "."
 	}
 	verb := " has"
-	if len(who) > 1 || isUserAddress(who[0]) {
+	if len(who) > 1 || who[0] == a.myAddress() {
 		verb = " have"
 	}
-	return a.workersText(ws, who) + verb + " this role on " + b.Title + "."
+	names := a.workersText(ws, who)
+	if isPerson(who[0]) {
+		names = upperFirst(names)
+	}
+	return names + verb + " this role on " + b.Title + "."
 }
 
 func (a *app) agentChoices(ws string, d roleDraft, f pageForm) []sdui.Item {
@@ -175,16 +187,20 @@ func (a *app) otherChoices(ws string, d roleDraft, f pageForm) []sdui.Item {
 	if len(d.base) == 1 && isUserAddress(d.base[0]) {
 		you = d.base[0]
 	}
-	items := []sdui.Item{
-		{ID: "others", Label: "Other choices", Section: true, Strong: true},
-		choiceRow(string(you), "You", "Cards wait for you in Needs you", has(you), false),
+	items := []sdui.Item{{ID: "others", Label: "Other choices", Section: true, Strong: true}}
+	people := a.peopleChoices(ws, d)
+	if len(people) == 0 {
+		items = append(items, choiceRow(string(you), a.whoDid(ws, you), "Cards wait for you in Needs you", has(you), false))
+	}
+	inPeople := func(addr Address) bool {
+		return slices.ContainsFunc(people, func(it sdui.Item) bool { return it.ID == string(addr) })
 	}
 	models, about := a.modelChoices(ws), textBareModel
 	if len(a.cachedRuntimes(ws)) > 0 {
 		about = "Not on this Mac now"
 	}
 	for _, addr := range d.base {
-		if !isAgentAddress(addr) && !isUserAddress(addr) && !slices.Contains(models, addr) {
+		if !isAgentAddress(addr) && addr != you && !inPeople(addr) && !slices.Contains(models, addr) {
 			models = append(models, addr)
 			items = append(items, choiceRow(string(addr), a.workerName(ws, addr), about, has(addr), false))
 		}
@@ -207,6 +223,72 @@ func (a *app) otherChoices(ws string, d roleDraft, f pageForm) []sdui.Item {
 		items = append(items, plainChoice(choiceMoreModels, "Fewer models", "chevron.down"))
 	}
 	return append(items, choiceRow(choiceNobody, "Leave unassigned", textCardsWait, len(d.draft) == 0, false))
+}
+
+// peopleChoices is empty while the owner is alone: the picker then has only the row of the owner.
+func (a *app) peopleChoices(ws string, d roleDraft) []sdui.Item {
+	if a.folks == nil {
+		return nil
+	}
+	members, _ := a.folks.Of(ws)
+	shown := contract.Others(members, "")
+	for _, addr := range slices.Concat(d.base, d.draft) {
+		if isPerson(addr) && memberAt(shown, addr).ID == "" {
+			m, _ := a.folks.Named(ws, personOf(addr))
+			m.ID, m.Gone = personOf(addr), true
+			shown = append(shown, m)
+		}
+	}
+	if len(shown) == 0 {
+		return nil
+	}
+	has := func(addr Address) bool { return slices.Contains(d.draft, addr) }
+	gives := a.me == nil || givesAccess(a.me.by)
+	owner := "Cards wait for you in Needs you"
+	if a.me != nil {
+		owner = "Cards wait for them in Needs you"
+	}
+	you := userLocal
+	if len(d.base) == 1 && isUserAddress(d.base[0]) {
+		you = d.base[0]
+	}
+	items := []sdui.Item{
+		{ID: "people", Label: "People", Section: true, Strong: true},
+		choiceRow(string(you), a.whoDid(ws, you), owner, has(you), false),
+	}
+	for _, m := range shown {
+		addr := personAddress(m.ID)
+		name, note := cmp.Or(m.Name, namelessPerson), roleNote(m, d.board, gives)
+		if addr == a.myAddress() {
+			name, note = "You", cmp.Or(note, "Cards wait for you in Needs you")
+		}
+		item := choiceRow(string(addr), upperFirst(name), joinRow(handleWord(m), note), has(addr), false)
+		if _, err := roleAccess(m, d.board.ID, true, gives); err != nil && !has(addr) && !slices.Contains(d.base, addr) {
+			item.Disabled, item.Grid.Still = true, true
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func handleWord(m contract.Member) string {
+	if m.Handle == "" {
+		return ""
+	}
+	return "@" + m.Handle
+}
+
+// accessOf is the person who gets access together with the role. The button then says so, and its press is the yes to it.
+func (a *app) accessOf(ws string, d roleDraft) (contract.Member, bool) {
+	if len(d.draft) != 1 || !isPerson(d.draft[0]) || !d.ready() || a.folks == nil {
+		return contract.Member{}, false
+	}
+	m, err := a.folks.Named(ws, personOf(d.draft[0]))
+	if err != nil {
+		return contract.Member{}, false
+	}
+	write, err := roleAccess(m, d.board.ID, true, a.me == nil || givesAccess(a.me.by))
+	return m, write && err == nil
 }
 
 func (a *app) modelChoices(ws string) []Address {
@@ -252,7 +334,11 @@ func (a *app) applyRows(ws, id string, b Board, d roleDraft, mac bool) []sdui.No
 		apply = sdui.WithFill(apply)
 	}
 	var rows []sdui.Node
+	who, access := a.accessOf(ws, d)
 	switch {
+	case access:
+		rows = append(rows, accessWarning(who, b)...)
+		apply.Props["label"] = wordGiveAccess
 	case d.changed:
 		rows = append(rows, sdui.WithTone(sdui.Text("The role changed in the meantime. This is who has it now; choose again."), toneWarning))
 	case d.ready():
@@ -260,6 +346,9 @@ func (a *app) applyRows(ws, id string, b Board, d roleDraft, mac bool) []sdui.No
 	}
 	if !d.ready() {
 		apply = sdui.WithDisabled(apply)
+	}
+	if access && mac {
+		return append(rows, sdui.WithWrap(spaced(apply, cancel)))
 	}
 	return append(rows, sdui.HStack(apply, cancel))
 }
@@ -296,7 +385,7 @@ func (a *app) applySentence(ws string, d roleDraft) string {
 }
 
 func (a *app) objectText(ws string, addrs []Address) string {
-	if len(addrs) == 1 && isUserAddress(addrs[0]) {
+	if len(addrs) == 1 && addrs[0] == a.myAddress() {
 		return "you"
 	}
 	return a.workersText(ws, addrs)
@@ -314,8 +403,8 @@ func (a *app) stayingSentence(ws string, b Board, d roleDraft) string {
 		for _, c := range held {
 			numbers = append(numbers, "#"+cardNo(c))
 		}
-		if isUserAddress(addr) {
-			parts = append(parts, texts.And(numbers)+" stays with you.")
+		if isHuman(addr) {
+			parts = append(parts, texts.And(numbers)+oneOrMany(len(held), " stays", " stay")+" with "+a.whoName(ws, addr)+".")
 			continue
 		}
 		parts = append(parts, a.workerName(ws, addr)+" will finish its step on "+texts.And(numbers)+".")
@@ -329,7 +418,7 @@ func (a *app) applyRole(ctx context.Context, ev pluginsdk.UIEvent, b Board, r Ro
 		return false, errRoleChanged
 	}
 	expect := append([]Address{}, d.base...)
-	args := fillArgs{Board: b.ID, Role: r.ID, Expect: &expect, Edit: &b.Edit}
+	args := fillArgs{Board: b.ID, Role: r.ID, Expect: &expect, Edit: &b.Edit, GiveAccess: f.Access}
 	if len(d.draft) == 1 && !isAgentAddress(d.draft[0]) {
 		args.Filler = d.draft[0]
 	} else {

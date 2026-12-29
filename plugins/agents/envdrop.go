@@ -51,7 +51,7 @@ type envDrop struct {
 func (e *envDrop) refreshStoredNames() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), envDropWait)
+	ctx, cancel := context.WithTimeout(e.host.Own("read the names of the kept keys"), envDropWait)
 	defer cancel()
 	var kept []secretsapi.KeptNames
 	for _, ag := range agent.All() {

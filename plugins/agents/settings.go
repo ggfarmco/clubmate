@@ -177,7 +177,7 @@ func (a *app) refreshSettings(ctx context.Context) {
 }
 
 func (a *app) settingsMoved() <-chan struct{} {
-	return a.setupChecks.runs.Go("settings", func() { logError("render settings", a.renderSettings(context.Background())) })
+	return a.setupChecks.runs.Go("settings", func() { logError("render settings", a.renderSettings(a.host.Own("redraw the settings"))) })
 }
 
 func (a *app) renderSettings(ctx context.Context) error {

@@ -9,7 +9,23 @@ The Mac page and phone panel share the decision view.
 | Session | Permission options, question fields and links, ask document, text reply, browser, connect, landing review and graph run or trust decision. Some actions need the Mac. |
 | Factory | Show the card, waits, documents, changes and discussion. Approve, ask, send back to a step with a note, discuss or open review. A failed read can be retried. |
 | Answered elsewhere | Show the result when known. Next moves past it. A failed send keeps input and shows the reason. |
+| Another person | Only the questions of the sessions: no cards, runs and new gates that wait for the owner, no other workspaces. |
 | End | Show deferred requests, other workspaces and open items. Again revisits deferred requests. Open items uses the question controls. |
+
+## A question to a person
+
+Routes `agents.ask-form` and `agents.question`. Source: `plugins/agents/rules_question_page.go`, `question_view.go`. The Mac, the iPhone and the iPad have the same rows.
+
+| State | Controls and result |
+| --- | --- |
+| Form Ask a person, no person yet | A sheet: what it is about, "Find a person" and the list (name, handle, about), the quote, the document with "Whole document" and Remove, "Your question", Cancel, Send (off) |
+| Form, person picked | To ‹name› ‹@handle› with Change; "‹name› can read it until they answer or you take the question back.", or "‹name› sees only this quote." / "‹name› sees only your question." Send ⌘↩ is off while the text is empty |
+| Form, nobody to ask | "No one available" |
+| Form, offline or refused | The reason above Send; the person and the text stay |
+| The person who was asked | "‹asker› asks you", the place, the question, the quote, the document "Read only until you answer", "Your answer", "Your answer is advice. It approves nothing.", Send ⌘↩, Later ⌥⌘L. Send and Later go to the next question, after the last one back |
+| The one who asked, open | "Waiting for ‹@handle› since ‹time›", Open ⌥⌘O, the question, the quote, the document "Read only until they answer", Take back |
+| Answered | "‹name› replied" (to the asker, with the answer and Next ↩ until it was read), "You replied at ‹time›" (to the person who was asked). No document |
+| Taken back, or the person left | "You took this question back." / "‹asker› took this question back." / "‹@handle› is no longer here." No document |
 
 The old pass stores the current request, deferred list, form, step and note on the server by workspace and client kind.
 

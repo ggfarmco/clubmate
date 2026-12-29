@@ -388,6 +388,6 @@ func (s *Server) eligible(conn *jsonrpc2.Conn, c *client, handle string) bool {
 	if handle != handleUIConfirm || !slices.Contains(l.app.Caps, contract.CapUIConfirm) || l.ticket == nil || l.by.Device != l.ticket.Device {
 		return false
 	}
-	err := s.active(context.Background(), *l.ticket)
+	_, err := s.active(context.Background(), *l.ticket)
 	return err == nil && connected(conn)
 }

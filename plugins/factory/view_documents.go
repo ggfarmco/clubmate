@@ -39,7 +39,6 @@ type cardBlocks struct {
 	order     []string
 	paths     map[string]string
 	at        string
-	closed    func(dossier.Version) string
 }
 
 type rowLists struct {
@@ -123,7 +122,7 @@ func foldPage(node string, mac bool) string {
 func (a *app) decidedFacts(ws string, b Board, c Card) decidedFacts {
 	return decidedFacts{
 		Board: b, Requests: a.store.requestsOf(ws, c.ID), Entries: a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), Dossier: a.dossierOf(ws, c.ID),
-		Now: a.now(), You: a.voice("You", "%s"), ForYou: a.decidedBadge(), Who: func(by Address) string { return a.whoName(ws, by) }, Private: a.watches(),
+		Now: a.now(), You: a.whoDid(ws, userLocal), ForYou: a.decidedBadge(), Who: func(by Address) string { return a.whoName(ws, by) }, Private: a.watches(),
 	}
 }
 
@@ -133,11 +132,8 @@ func (a *app) blocksOf(ws, id string, b Board, c Card, whole, mac bool) cardBloc
 	if mac && !holdsRows(a.form(ws, id).Kind) {
 		v.at = a.cursor(ws, cursorPage(id))
 	}
-	if a.guest != nil {
-		v.closed = func(d dossier.Version) string { return a.guest.closedWords(d.NoCopy, d.Size) }
-	}
 	path := func(d dossier.Version) string { return a.versionPath(ws, c.ID, d) }
-	v.documentNodes(id, documentRowsOf(f), path, a.unfolded(ws, foldPage(id+filesSuffix, mac)), mac)
+	v.documentNodes(id, documentRowsOf(f), path, a.unfolded(foldPage(id+filesSuffix, mac)), mac)
 	a.decisionNodes(&v, id, decidedRows(f), path, mac)
 	v.placeNodes(id, a.placeItems(ws, c, whole, mac), mac)
 	return v
@@ -176,11 +172,6 @@ func (v *cardBlocks) documentNodes(id string, rows documentRows, path func(dossi
 
 func (v *cardBlocks) document(lists *rowLists, row documentRow, path func(dossier.Version) string, stop string, mac bool) {
 	at := path(row.Version)
-	if at == "" && v.closed != nil {
-		lists.add(sdui.Item{ID: noPaperPrefix + row.Version.ID, Label: row.Label, Caption: row.Caption, Icon: "lock", Detail: row.Fate, Disabled: true}, "")
-		lists.put(phoneInset(sdui.MutedText(v.closed(row.Version) + ".")))
-		return
-	}
 	if at == "" {
 		lists.put(sdui.WithInset(sdui.WithGap(sdui.VStack(sdui.MutedText(row.Label+keySeparator+noCopyWords(row.Version)), sdui.MutedText(row.Caption)), 2), sdui.InsetIcon))
 		return
@@ -202,3 +193,11 @@ func noCopyWords(v dossier.Version) string {
 }
 
 func counted(name string, n int) string { return name + keySeparator + strconv.Itoa(n) }
+
+func (a *app) unfolded(page string) bool { return a.visit != nil && a.visit.Folds[page] }
+
+func (a *app) fold(page string) {
+	if a.visit != nil {
+		a.visit.Folds[page] = !a.visit.Folds[page]
+	}
+}

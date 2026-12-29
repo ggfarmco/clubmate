@@ -53,7 +53,8 @@ func (a *app) gateCards(ws string, b Board, step string) []Card {
 			out = append(out, c)
 		}
 	}
-	slices.SortStableFunc(out, func(x, y Card) int { return a.needSince(ws, x).Compare(a.needSince(ws, y)) })
+	since := a.needTimes(ws, out)
+	slices.SortStableFunc(out, func(x, y Card) int { return since[x.ID].Compare(since[y.ID]) })
 	return out
 }
 
@@ -100,6 +101,7 @@ func (a *app) gateSentence(ws string, b Board, s Step) string {
 	if g.Decider == "" {
 		return "Nobody has to approve. A card merges when its checks pass."
 	}
+	a = a.forGate(ws, b, s)
 	who := a.deciderName(ws, b, s)
 	line := who + " decides"
 	if who == plainYou {
@@ -152,7 +154,7 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 			nodes = append(nodes, sdui.VStack(append([]sdui.Node{sdui.Divider()}, foot...)...))
 		}
 		page := pageKeys(id, gateActions(keyed), sdui.VStack(nodes...))
-		if keyed.Docs && a.ownVisit() {
+		if keyed.Docs && a.visit != nil {
 			page.ID += stepDocNode(a.visit.docRevision, "first")
 		}
 		return page
@@ -172,8 +174,11 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 	keyed.Talk, keyed.Review, keyed.AskPost = a.talkKeyed(ws, picked), a.reviewKeyed(ws, id, picked, mac), a.mayAskPost(ws, id, b, picked)
 	keyed.Voters = a.gateVoters(ws, id, b, picked, mac).keyed()
 	keyed.Docs = opensDoc(sdui.VStack(body...), id+docsSuffix)
-	if keyed.Docs && a.ownVisit() {
+	if keyed.Docs && a.visit != nil {
 		bindStepRows(body, id+docsSuffix, a.visit.docRevision)
+	}
+	if a.mayAnswerHere(ws, b, r) != nil {
+		keyed.Yes, keyed.GoesBack, keyed.Talk = "", false, talkKeyFacts{}
 	}
 	if len(cards) > 1 {
 		body = append(body, a.queueNode(ws, id, b, s, cards, gatePage(b.ID, s.ID, picked.ID)))
@@ -184,6 +189,13 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 	}
 	open := sdui.WithMenu(sdui.WithAction(sdui.Button(id+"/card", labelOpenCard, "rectangle.portrait"), actionGateCard), sdui.MenuWords{Label: labelOpenCard, Group: menuOpen})
 	return page(sdui.Header(cardTitle(picked), props, open), body, foot)
+}
+
+func disabled(buttons []sdui.Node) []sdui.Node {
+	for i := range buttons {
+		buttons[i] = sdui.WithDisabled(buttons[i])
+	}
+	return buttons
 }
 
 func gateInset(mac bool, gap int, nodes ...sdui.Node) sdui.Node {
@@ -285,8 +297,8 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	var docs []sdui.Node
 	summary := a.gateSummary(ws, id, b, picked, s.ID, mac)
 	if shown := a.stepDocs(ctx, ws, picked, s.ID); len(shown) > 0 {
-		docList := a.boardDocs(ws, id, b.ID, shown)
-		if a.ownVisit() {
+		docList := docsNode(id, shown)
+		if a.visit != nil {
 			a.visit.docRevision = revisionOf(picked.ID, s.ID, decisionDocs(shown))
 		}
 		docs = append(docs, docList)
@@ -317,7 +329,13 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	case f.fills() && !inDialog:
 		return body, []sdui.Node{sdui.FitScroll(gateFormFoot(a.gateForm(ws, id, b, picked, r, f, mac), mac))}
 	}
-	yes := a.gateYes(ws, b, s, picked, r)
+	yes, answers := a.gateYes(ws, b, s, picked, r), a.mayAnswerHere(ws, b, r)
+	switch {
+	case errors.Is(answers, errNeedsMerge):
+		foot = append(foot, sdui.Text(errNeedsMerge.Error()))
+	case answers != nil:
+		return body, nil
+	}
 	if r.merges(s) {
 		end := a.endOf(ws, b, picked)
 
@@ -331,6 +349,9 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	buttons := a.approveAndTalk(ws, id, picked, approve, nil)
 	if goesBack(b, s) {
 		buttons = append(buttons, dialog(formBack, button("/backOpen", agentsapi.SendBack, "", actionBackOpen, sdui.VariantSecondary)))
+	}
+	if answers != nil {
+		buttons = disabled(buttons)
 	}
 	return body, []sdui.Node{gateInset(mac, buttonGap, append(foot, gateRow(mac, buttons[0], buttons[1:]))...)}
 }
@@ -397,7 +418,7 @@ func (a *app) gateSummary(ws, id string, b Board, c Card, step string, mac bool)
 	nodes := []sdui.Node{head, sdui.Markdown(lead)}
 	for i, p := range parts {
 		row := c.ID + "/" + strconv.Itoa(i)
-		open := a.unfolded(ws, summaryFold(id, row, mac))
+		open := a.unfolded(summaryFold(id, row, mac))
 		icon := "chevron.right"
 		if open {
 			icon = "chevron.down"
@@ -497,6 +518,9 @@ func (a *app) leftNode(ws, id string, b Board, card string) sdui.Node {
 }
 
 func (a *app) deciderName(ws string, b Board, s Step) string {
+	if isHuman(s.Gate.Decider) && s.Gate.Committee == nil {
+		return a.forGate(ws, b, s).whom()
+	}
 	if s.Gate.Committee != nil {
 		return a.whoName(ws, committeeOf(s.ID))
 	}
@@ -513,6 +537,7 @@ func (a *app) deciderName(ws string, b Board, s Step) string {
 
 func (a *app) ruleLine(ws string, b Board, s Step) string {
 	g := s.Gate
+	a = a.forGate(ws, b, s)
 	if opensPR(b, s) {
 		return "decides: " + a.whom() + a.boardWords(ws, b).in(" · then Clubmate opens a pull request")
 	}
@@ -743,7 +768,7 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if card, _, ok := strings.Cut(row, "/"); !ok || card != want {
 			return nil, nil
 		}
-		a.fold(ws, summaryFold(id, row, mac))
+		a.fold(summaryFold(id, row, mac))
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
 	case actionEntry:
@@ -757,6 +782,8 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.gateEntry(ctx, ev, id, picked, value, mac)
 	case actionGateCard:
 		return a.show(ctx, ws, cardPage(picked.ID), mac)
+	case actionPersonBack:
+		return nil, a.personBack(ctx, ws, id, ev.NodeID, picked)
 	case actionStepDoc:
 		return nil, a.openStepDoc(ctx, ev, picked, s.ID)
 	case actionSeatOpen, actionSeatAct:
@@ -807,10 +834,7 @@ func (a *app) decidedWords(ws, card, request string) error {
 	if !ok || r.Verdict == nil || verdictWords[r.Verdict.Kind] == "" {
 		return errRequestDecided
 	}
-	who := "you"
-	if !isUserAddress(r.Verdict.By) {
-		who = a.whoName(ws, r.Verdict.By)
-	}
+	who := a.whoName(ws, r.Verdict.By)
 	return fmt.Errorf("#%d is already decided: %s chose %s", c.Number, who, verdictWords[r.Verdict.Kind])
 }
 

@@ -186,7 +186,7 @@ func (a *app) readersSentence(ws string, b Board, r Role) string {
 	switch {
 	case len(who) == 0:
 		return "Nobody has this role on " + b.Title + " now. Whoever takes it reads this. " + textLastWins
-	case isUserAddress(who[0]):
+	case who[0] == a.myAddress():
 		for _, s := range roleSteps(b, r) {
 			if s.Gate != nil && s.Gate.Fallback != nil {
 				return "You have this role on " + b.Title + ". " + a.shortName(ws, s.Gate.Fallback.To) + " reads this when it decides for you."

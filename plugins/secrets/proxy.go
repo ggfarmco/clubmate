@@ -19,6 +19,7 @@ import (
 
 	"clubmate/internal/secretmask"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -96,6 +97,7 @@ func (p *plugin) startProxy(ctx context.Context) error {
 	}
 	p.proxy.url = "http://" + ln.Addr().String()
 	srv := &http.Server{Handler: http.HandlerFunc(p.serveProxy), ReadHeaderTimeout: headWait, IdleTimeout: idleWait, ErrorLog: log.New(io.Discard, "", 0)}
+	srv.BaseContext = func(net.Listener) context.Context { return pluginsdk.Own("answer the proxy of the secrets") }
 	context.AfterFunc(p.bg, func() { _ = srv.Close() })
 	go func() { _ = srv.Serve(ln) }()
 	return nil

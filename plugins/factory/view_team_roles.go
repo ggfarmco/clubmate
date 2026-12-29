@@ -54,6 +54,8 @@ func (a *app) roleCards(ws string, b Board, r Role) roleCards {
 			out.held[cl.Agent] = append(out.held[cl.Agent], c)
 		case c.State == stateAsksYou && isHuman(r.Filler):
 			out.held[r.Filler] = append(out.held[r.Filler], c)
+		case c.State == stateWaitsForApproval && isPerson(r.Filler) && a.turnOf(ws, c) == r.Filler:
+			out.held[r.Filler] = append(out.held[r.Filler], c)
 		}
 	}
 	return out
@@ -110,7 +112,10 @@ func (a *app) cardWord(ws string, b Board, c Card) cardWord {
 		b = own
 	}
 	if need, ok := a.ownNeed(ws, b, c); ok {
-		return cardWord{Card: c, Text: need.Question, Tone: cmp.Or(a.alert(toneWarning), "neutral"), asks: true}
+		if !a.waitsForMe(ws, c) {
+			return cardWord{Card: c, Text: "waits for " + a.at(ws, c).whom(), Tone: "neutral", asks: true}
+		}
+		return cardWord{Card: c, Text: need.Question, Tone: cmp.Or(a.at(ws, c).alert(toneWarning), "neutral"), asks: true}
 	}
 	if part, ok := a.askingPart(ws, c); ok {
 		w := a.cardWord(ws, b, part)
@@ -152,9 +157,6 @@ func (a *app) wordsOf(ws string, b Board, cards []Card) []cardWord {
 
 func (a *app) teamRows(ws string, b Board, page string) []sdui.Item {
 	var items []sdui.Item
-	for _, it := range a.peopleRows(ws, b, page) {
-		items = append(items, plainRow(it))
-	}
 	items = append(items, sdui.Item{ID: "columns", Label: "Role", Section: true, Cells: []sdui.ItemCell{{Text: "Who does it"}, {Text: "Now"}}})
 	busy := map[Address]bool{}
 	for _, r := range b.Roles {
@@ -174,6 +176,11 @@ func (a *app) teamRows(ws string, b Board, page string) []sdui.Item {
 			}
 		} else if gone := a.goneRuntime(ws, workers); gone != "" && !slices.ContainsFunc(words, func(w cardWord) bool { return w.rank() < 2 }) {
 			now = sdui.ItemCell{Text: gone, Tone: toneWarning}
+		} else if isPerson(workers[0]) {
+			who = joinRow(who, strings.TrimSpace(a.handleOf(ws, workers[0])))
+			if a.liveHuman(ws, b.ID, workers[0]) == userLocal && len(roleSteps(b, r)) > 0 && len(words) == 0 {
+				now = sdui.ItemCell{Text: "No access, cards wait for " + a.whoName(ws, userLocal), Tone: toneWarning}
+			}
 		}
 		items = append(items, teamRow(fillPrefix+r.ID, r.Title, sdui.ItemCell{Text: who, Tone: tone}, now))
 	}
@@ -196,18 +203,6 @@ func teamRow(id, label string, who, now sdui.ItemCell) sdui.Item {
 		row.Excerpt = joinRow(now.Text, now.Detail)
 	}
 	return row
-}
-
-func plainRow(it sdui.Item) sdui.Item {
-	if it.Section {
-		it.Grid = nil
-		return it
-	}
-	now := sdui.ItemCell{Text: textFreeNow}
-	if len(it.Grid.Now) > 0 {
-		now = sdui.ItemCell{Text: it.Grid.Now[0].Text, Detail: it.Grid.Now[0].Detail, Tone: cmp.Or(it.Grid.Now[0].Tone, it.Tone)}
-	}
-	return teamRow(it.ID, it.Label, sdui.ItemCell{Text: it.Grid.Detail}, now)
 }
 
 func (a *app) nowCell(words []cardWord) sdui.ItemCell {
@@ -265,8 +260,13 @@ func (a *app) roleLine(ws string, b Board, r Role) (text, tone string) {
 	switch who := a.workers(ws, r); {
 	case len(who) == 0:
 		return line + "Nobody has this role yet, so its cards wait.", toneWarning
+	case isPerson(who[0]) && a.liveHuman(ws, b.ID, who[0]) == userLocal:
+		return line + upperFirst(a.whoName(ws, who[0])) + " can't act on this board now, so its cards wait for " + a.whoName(ws, userLocal) + ".", toneWarning
 	case isHuman(who[0]):
-		return line + a.voice("Its cards wait for you in "+nameNeeds+".", "Its cards wait for %s."), ""
+		if final, ok := finalStep(b); ok && final.Role == r.ID && final.Gate.Decider != "" && isPerson(who[0]) && a.forGate(ws, b, final).whom() != a.asFor(ws, who[0]).whom() {
+			line += "At " + names[final.ID] + ", " + a.forGate(ws, b, final).voice("you decide", "%s decides") + ": only a person with Merge changes can. "
+		}
+		return line + a.asFor(ws, who[0]).voice("Its cards wait for you in "+nameNeeds+".", "Its cards wait for %s."), ""
 	case len(who) == 1:
 		return line + a.workersText(ws, who) + " takes the next card.", ""
 	}
@@ -330,7 +330,10 @@ func (a *app) roleSide(ws string, b Board, r Role) []sdui.Item {
 				row.Excerpt, row.ExcerptTone = gone, toneWarning
 			}
 		} else if isHuman(addr) {
-			row.Icon, row.Excerpt = iconUser, a.voice("Cards go to "+nameNeeds, "Cards wait for %s")
+			row.Icon, row.Excerpt = iconUser, joinRow(strings.TrimSpace(a.handleOf(ws, addr)), a.asFor(ws, addr).voice("Cards go to "+nameNeeds, "Cards wait for %s"))
+			if isPerson(addr) && a.liveHuman(ws, b.ID, addr) == userLocal {
+				row.Excerpt, row.ExcerptTone = "No access to act here. Cards wait for "+a.whoName(ws, userLocal), toneWarning
+			}
 		}
 		out = append(out, row)
 	}
@@ -396,18 +399,6 @@ func cardNumbers(cards []Card) string {
 	return strings.Join(numbers, ", ")
 }
 
-func nowLine(now []sdui.GridNow) string {
-	parts := make([]string, 0, len(now))
-	for _, n := range now {
-		text := n.Text
-		if n.Detail != "" {
-			text += keySeparator + n.Detail
-		}
-		parts = append(parts, text)
-	}
-	return strings.Join(parts, "\n")
-}
-
 func (a *app) agentAt(ws string, addr Address) (Agent, bool) {
 	kind, ref, err := ParseAddress(string(addr))
 	if err != nil || kind != addrAgent {
@@ -421,8 +412,8 @@ func isAgentAddress(addr Address) bool {
 }
 
 func (a *app) workerName(ws string, addr Address) string {
-	if isUserAddress(addr) {
-		return "You"
+	if isHuman(addr) {
+		return a.whoDid(ws, addr)
 	}
 	return a.whoName(ws, addr)
 }

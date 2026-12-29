@@ -71,6 +71,8 @@ func (m *Module) Check(ctx context.Context) error {
 | A list another plugin holds, read in the background and kept per key: one read at a time, an answer older than the last change is dropped, a redraw only when it differs | `plugins/internal/coalesce` `Lists` | |
 | A repeated change is done once: the ids that an object applied, kept with it for 9 days, and the short print of the fields that a client saw | `pluginsdk` `AppliedState`, `StartApplied`, `FinishApplied`, `PruneApplied`, `AppliedLife`, `Seen` | |
 | Open a page for the one who asked, and fail when no app took it | `Host.ShowPlace`, `pluginsdk.ErrNoApp`; `Host.OpenPlace` when the caller needs the answer, a target or a node | |
+| The people of a workspace in a plugin | `Host.NewPeople`: `Of` and `Find` for a render, `Read` for a decision, `Changed` for the event `people.changed`. No plugin works out from grants who sees a workspace or a board | |
+| Work that a plugin does for itself, and the rights of the one who asks | `Host.Own(reason)` for a loop, a timer or a start; `pluginsdk.After(ctx)` for the rest of a handler's work; an `http.Server` gets its `BaseContext` from `Host.Own`; `pluginsdk.AsPlugin(ctx, reason)` for a result that is due by a role or a read for the plugin's own decision; `pluginsdk.May`, `pluginsdk.IsPerson`, `pluginsdk.MayOn` for the board of an object, `Subject.MayStartAgents` | |
 | Files, texts, lists | `pkg/files`, `pkg/texts`, `pkg/lists` | |
 
 A new tool replaces old copies: its landing converts at least two users, the rest become backlog tasks. A mechanism whose tool is only planned may be written by hand until the tool lands.
@@ -103,8 +105,11 @@ This says at which level to write a test, not that it stays: tests are scaffoldi
 - `starts`: a full-start test outside the four kinds of file. Only reported until the fake Host exists.
 - `screenKeys`: a plugin writes a storage key with the name of a selection or a device (`selected/`, `viewer/`, `sort/`, …). What is open, chosen or folded lives in the client ([sdui-protocol.md § Live screens](sdui-protocol.md#live-screens)). A rise fails. A key that names stored data and not a view, as `device/` of a paired phone, takes a line in `allow.txt`.
 - `mechanics`: a hand-written copy of the closed list. Only reported until the tool of that line exists.
+- `askers`: two checks on every plugin, over the whole tree and not only the change. Any fails.
+  - `context.Background()` or `context.TODO()` in a plugin. Such work names nobody, so the core refuses what it asks for. The way out is the context of the handler, `pluginsdk.After(ctx)` when the work outlives it, or `Own(reason)` for a loop, a timer or a start.
+  - `pluginsdk.AsPlugin` in a function that is not in `asPluginPlaces` (`tools/archlint/askers.go`). A place is right in two cases only: the result is due by a role and not by the right of this person, or the plugin reads for its own decision and shows nothing of it to the one who asked. A function that passes the right on is marked as a wrapper, and each function that calls it needs a line of its own. A line whose function no longer uses it fails too.
 
-A failure names the place and the way out. For an urgent fix, a line in `tools/archlint/allow.txt` lets a counted number through, with the reason and who said yes. `pure` and `map` take no such line: their way out is always open.
+A failure names the place and the way out. For an urgent fix, a line in `tools/archlint/allow.txt` lets a counted number through, with the reason and who said yes. `pure`, `map` and `askers` take no such line: their way out is always open, and a new place for `AsPlugin` is a change to its table, where a reviewer sees it.
 
 ## Map changes
 

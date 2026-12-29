@@ -80,6 +80,37 @@ func TestAskDocumentAcrossClients(t *testing.T) {
 	require.NotContains(t, string(sent), "question-0: Postgres")
 }
 
+func TestAGuestAnswersADocumentAndOnlyTheOwnerChangesTheAnswers(t *testing.T) {
+	t.Parallel()
+	p := startPeople(t, testutil.BuildPluginDir(t, "clubmate/plugins/docs", "plugins/docs/plugin.json"))
+	sid := p.newSession(t, p.ws)
+	p.waitStarted(t, p.ws, sid)
+	doc := p.sendAskDoc(t, p.ws, sid)
+	press := func(c *testutil.ScreenClient, doc, op string) contract.ScreenActed {
+		t.Helper()
+		page, err := c.Open(t.Context(), p.ws, "agents.askdoc", sdui.Params{"session": sid, "doc": doc})
+		require.NoError(t, err)
+		return act(t, page, "ask:"+sid+"/"+doc, "ask", map[string]string{"op": op, "q": "question-0", "text": "Redis", "reason": "no"})
+	}
+	owner, guest := p.h.ScreenClient(t), p.guest(t, "prs_v")
+	for _, op := range []string{"skipRest", "send"} {
+		got := press(guest, doc, op)
+		require.True(t, got.OK, "%s: %+v", op, got)
+	}
+	testutil.Eventually(t, func() bool { return p.prompts(t, "skipped, you decide") == 1 }, wait)
+	p.waitStatus(t, p.ws, sid, "done")
+
+	require.Contains(t, press(guest, doc, "change").Message, "team key")
+	require.True(t, press(owner, doc, "change").OK)
+	require.True(t, press(owner, "ask-2", "other").OK)
+	for _, op := range []string{"send", "dismiss"} {
+		require.Contains(t, press(guest, "ask-2", op).Message, "team key", op)
+	}
+	got := press(owner, "ask-2", "send")
+	require.True(t, got.OK, "%+v", got)
+	testutil.Eventually(t, func() bool { return p.prompts(t, "The user changed answers") == 1 }, wait)
+}
+
 func TestAskUndoBeforeTook(t *testing.T) {
 	f, ws, sid, doc := docFixture(t)
 	page := openQuestions(t, f.h.ScreenClient(t), ws, sid, doc)

@@ -413,31 +413,29 @@ func hitSession(id string) (string, bool) {
 }
 
 func sidebarTree(rows []sessionRow) ([]sessionRow, map[string][]sessionRow) {
-	byID := make(map[string]bool, len(rows))
-	open := make(map[string]bool, len(rows))
-	for _, row := range rows {
-		byID[row.Rec.ID] = true
-		open[row.Rec.ID] = !row.Rec.closed()
-	}
-	kids := map[string][]sessionRow{}
-	var roots []sessionRow
-	for _, row := range rows {
-		parent := row.Rec.ParentSession
-		if n := row.Nest; n != nil {
-			if !n.Shown {
-				continue
-			}
-			parent = ""
-			if open[n.Lander] {
-				parent = n.Lander
-			}
+	open := openByID(rows)
+	sizes := map[string]int{}
+	total := 0
+	for i := range rows {
+		if parent, shown := treeParent(&rows[i], open); shown {
+			sizes[parent]++
+			total++
 		}
-		if parent != "" && byID[parent] {
-			kids[parent] = append(kids[parent], row)
-			continue
-		}
-		roots = append(roots, row)
 	}
+	buf := make([]sessionRow, total)
+	kids := make(map[string][]sessionRow, len(sizes))
+	at := 0
+	for parent, n := range sizes {
+		kids[parent] = buf[at : at : at+n]
+		at += n
+	}
+	for i := range rows {
+		if parent, shown := treeParent(&rows[i], open); shown {
+			kids[parent] = append(kids[parent], rows[i])
+		}
+	}
+	roots := kids[""]
+	delete(kids, "")
 	return roots, kids
 }
 
@@ -956,11 +954,14 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	closed := a.closedIndex(ws, all, runs)
 	index := macIndexOf(all, closed, runs)
 	skip := closed.skipQuiet()
+	skip.guest = pluginsdk.AskedBy(ctx) != ""
 	l := a.infosOf(ws, all, skip)
 	graphs := a.graphState(ctx, ws, l, runs)
 	plus := graphs.plus(nil)
 	plus.index = index
-	plus.away = awayEntryOf(a.news.View(ws))
+	if !skip.guest {
+		plus.away = awayEntryOf(a.news.View(ws))
+	}
 	folders, tools := a.spaceFolders(ctx, w), a.rowTools(w)
 	plus.label = folders.label
 	menus := menuSourcesOf(all, tools, folders)
@@ -1009,7 +1010,7 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	add := sdui.WithShortcut(sdui.WithHiddenButton(sdui.Button(newWithNode, pickerLabel, "chevron.down")), newWithKey)
 	add.Right = contract.RightAgentPrompt
 	add.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeNew}}
-	body := []sdui.Node{add, foldersView(w, folders, folders.uses(rows, order), tools)}
+	body := []sdui.Node{add, foldersView(w, folders, folders.uses(roots, order), tools)}
 	if len(rows) > 0 {
 		body = append(body, field)
 	} else if items, ok := tree.Props["items"].([]sdui.TreeItem); ok && len(items) == 0 {

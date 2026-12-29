@@ -67,7 +67,7 @@ public struct HubNotification: Sendable, Equatable, Codable {
             date: posted.date,
             request: posted.request,
             origin: posted.origin,
-            open: posted.open,
+            open: posted.open ?? payload["question"]?.stringValue.flatMap(HubReveal.question),
             listed: posted.listed
         )
     }
@@ -126,6 +126,12 @@ public struct HubRow: WaitingItem, Identifiable {
             .filter { known.contains($0.0) }
             .flatMap { workspace, fields in (WaitingRow.rows(fields["waiting"]) ?? []).map { HubRow(workspace: workspace, row: $0) } }
             .sorted(by: older)
+    }
+
+    /// `agents.activity` of this Mac leaves out the questions between people. The Inbox screen has them.
+    public static func list(_ activity: JSONValue, questions inbox: JSONValue?, known: Set<String>) -> [HubRow] {
+        let questions = inbox.map { list($0, known: known) } ?? []
+        return (list(activity, known: known) + questions.filter { QuestionEntry.matches($0.row.session.id) }).sorted(by: older)
     }
 }
 
@@ -194,6 +200,11 @@ public enum HubReveal: Sendable, Equatable {
     case terminal(String)
     case section(String)
 
+    /// The page of a question to a person.
+    static func question(_ id: String) -> NotifyOpen? {
+        QuestionEntry.matches(id) ? NotifyOpen(section: AgentsSection.id, page: "question:" + id) : nil
+    }
+
     public init?(session: String, owner: String?) {
         guard !session.isEmpty else { return nil }
         if GraphRunID.matches(session) {
@@ -202,6 +213,8 @@ public enum HubReveal: Sendable, Equatable {
             self = .page(NotifyOpen(section: AgentsSection.id, page: GateEntry.dockRow + session))
         } else if CardEntry.matches(session) {
             self = .page(NotifyOpen(section: FactorySection.id, page: CardEntry.page(of: session)))
+        } else if let question = Self.question(session) {
+            self = .page(question)
         } else if SettingsEntry.matches(session) {
             self = .secrets
         } else {

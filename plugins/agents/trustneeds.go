@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -138,7 +137,7 @@ func trustNeedsOf(recs []*record) []trustNeed {
 }
 
 func (a *app) trustGate(gate string) (name, point string) {
-	ctx := context.Background()
+	ctx := a.host.Own("name the gate that waits for trust")
 	if g := a.gateByID(ctx, gate); g != nil {
 		return a.gateMatchName(ctx, *g), g.Point
 	}

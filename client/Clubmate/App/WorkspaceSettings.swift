@@ -10,6 +10,13 @@ struct SettingsWorkspace {
     let store: WindowShell?
     let screens: WorkspaceScreens?
     let open: Bool
+    var isGuest = false
+
+    /// A guest sees only the pages that their access gives. The owner sees each one, also that of a plugin that is off.
+    @MainActor
+    var pages: [WorkspacePage] {
+        WorkspacePage.allCases.filter { !isGuest || screens?.routes.contains($0.route) == true }
+    }
 
     @MainActor
     func tree(_ page: WorkspacePage) -> SDUINode? {
@@ -18,12 +25,12 @@ struct SettingsWorkspace {
 
     @MainActor
     var entries: [SettingsSearchEntry] {
-        SettingsSearch.entries(workspace: id, name: name, tree: tree)
+        SettingsSearch.entries(workspace: id, name: name, people: screens?.hasPeople == true, pages: pages, tree: tree)
     }
 
     @MainActor
     var toTrust: Int {
-        WorkspacePage.allCases.reduce(0) { $0 + $1.toTrust(in: tree($1)) }
+        pages.reduce(0) { $0 + $1.toTrust(in: tree($1)) }
     }
 }
 
@@ -134,6 +141,7 @@ extension WorkspaceSettings {
         switch navigator.level {
         case .overview: WorkspaceOverview(workspace: workspace, plugins: plugins)
         case .folders: WorkspaceFolders(workspace: workspace, plugins: plugins, actions: actions, searching: searching)
+        case .people: WorkspacePeople(workspace: workspace, plugins: plugins)
         case .list(let page), .object(let page): section(workspace, page, actions)
         }
     }
@@ -231,6 +239,9 @@ private struct WorkspaceOverview: View {
             }
             SettingsSurface {
                 WorkspaceRow(level: .folders, icon: "folder", title: "Folders", caption: "Project folders and what runs in them", value: app.workspace(workspace.id).map { "\($0.folders.count)" })
+                if workspace.screens?.hasPeople == true {
+                    WorkspaceRow(level: .people, icon: "person.2", title: "People", caption: "Who can work here, their access and invitations", value: nil)
+                }
             }
             group("Automation", [.cron, .graphs, .hooks])
             group("Code", [.gates])
@@ -238,13 +249,17 @@ private struct WorkspaceOverview: View {
         }
     }
 
-    private func group(_ title: String, _ pages: [WorkspacePage]) -> some View {
-        VStack(alignment: .leading, spacing: theme.spacing.s) {
-            SettingsSectionTitle(title)
-            SettingsSurface {
-                ForEach(pages, id: \.self) { page in
-                    let tree = workspace.tree(page)
-                    WorkspaceRow(level: WorkspaceSettingsLevel(WorkspaceSettingsPlace(workspace.id, page: page)), icon: page.icon, title: page.title, caption: page.caption, value: value(page, tree), toTrust: page.toTrust(in: tree))
+    @ViewBuilder
+    private func group(_ title: String, _ all: [WorkspacePage]) -> some View {
+        let pages = all.filter(workspace.pages.contains)
+        if !pages.isEmpty {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                SettingsSectionTitle(title)
+                SettingsSurface {
+                    ForEach(pages, id: \.self) { page in
+                        let tree = workspace.tree(page)
+                        WorkspaceRow(level: WorkspaceSettingsLevel(WorkspaceSettingsPlace(workspace.id, page: page)), icon: page.icon, title: page.title, caption: page.caption, value: value(page, tree), toTrust: page.toTrust(in: tree))
+                    }
                 }
             }
         }
@@ -556,6 +571,36 @@ private struct WorkspaceMissing: View {
     }
 }
 
+private struct WorkspacePeople: View {
+    let workspace: SettingsWorkspace
+    let plugins: SettingsPlugins
+
+    @Environment(AppModel.self) private var app
+    @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.theme) private var theme
+
+    private var missing: some View {
+        WorkspaceMissing(title: "People", plugin: ThisMacIdentity.plugin, plugins: plugins) { [app] in app.retry(workspace.id) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            WorkspaceHeader(back: workspace.name, title: "People") { EmptyView() }
+            if let screens = workspace.screens {
+                ScreenPane(screens: screens, slot: ScreenSlot.people) {
+                    missing.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .environment(\.theme, theme.withGutter())
+                .environment(\.focusRouter, navigator.router)
+                .environment(\.sduiFocusSlot, ScreenSlot.people)
+                .padding(.horizontal, SettingsMetrics.page.leading - theme.withGutter().gutter)
+                .padding(.bottom, SettingsMetrics.page.bottom)
+            }
+        }
+        .onPreferenceChange(SettingsPageRowsKey.self) { rows in MainActor.assumeIsolated { navigator.register(rows) } }
+    }
+}
+
 private struct WorkspaceFolders: View {
     let workspace: SettingsWorkspace
     let plugins: SettingsPlugins
@@ -668,10 +713,11 @@ struct WorkspaceSettingsWatch: View {
     }
 
     private var pages: Set<WorkspacePage> {
-        if navigator.searching { return Set(WorkspacePage.allCases) }
-        guard navigator.page == .workspace else { return [.gates] }
-        if let page = navigator.level.page { return [.gates, page] }
-        return navigator.level == .overview ? Set(WorkspacePage.allCases) : [.gates]
+        let all = Set(workspace?.pages ?? WorkspacePage.allCases)
+        if navigator.searching { return all }
+        guard navigator.page == .workspace else { return all.intersection([.gates]) }
+        if let page = navigator.level.page { return all.intersection([.gates]).union([page]) }
+        return navigator.level == .overview ? all : all.intersection([.gates])
     }
 }
 

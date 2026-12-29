@@ -25,7 +25,7 @@ func (a *app) markReview(s *session) {
 	if base == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("look for changes to review"), checkpointLimit)
 	defer cancel()
 	changed, err := provenance.ChangedSince(ctx, root, base)
 	if err != nil {

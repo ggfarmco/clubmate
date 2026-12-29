@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -151,7 +152,7 @@ func (s *session) toolGroupsLocked() []string {
 		case en.Kind == entryTool && blockShown(en):
 			g.split()
 		case en.Kind == entryTool:
-			kind := strings.Trim(string(en.Tool["kind"]), `"`)
+			kind := groupKind(en.Tool["kind"])
 			if en.sub != nil {
 				kind = subagentKind
 			}
@@ -164,6 +165,19 @@ func (s *session) toolGroupsLocked() []string {
 		}
 	}
 	return out
+}
+
+func groupKind(raw json.RawMessage) string {
+	if n := len(raw); n >= 2 && raw[0] == '"' && raw[n-1] == '"' {
+		for _, kind := range groupKindOrder {
+			if string(raw[1:n-1]) == kind {
+				return kind
+			}
+		}
+	}
+	var kind string
+	_ = json.Unmarshal(raw, &kind)
+	return kind
 }
 
 func (s *session) rowOfEntryLocked(en *entry, tools map[string]bool) bool {

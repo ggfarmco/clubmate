@@ -53,8 +53,8 @@ func nameOf(listed []projectView, id string) wikiapi.Name {
 	return wikiapi.Name{ID: id}
 }
 
-func (w *wiki) tasksOn(ctx context.Context, key taskKey) []linkedTask {
-	return w.tasks.Get(ctx, key, func(ctx context.Context) ([]linkedTask, error) {
+func (w *wiki) tasksOn(key taskKey) []linkedTask {
+	return w.tasks.Get(w.h.Own("read the tasks that name a page"), key, func(ctx context.Context) ([]linkedTask, error) {
 		return w.readTasks(ctx, key)
 	}, func(ctx context.Context) { w.redraw(ctx, key.workspace, routePage) })
 }

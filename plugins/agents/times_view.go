@@ -1034,7 +1034,7 @@ func (p agentPages) times(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 
 func (p agentPages) timesPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
 	var res sdui.Result
-	if !e.IsOwner() {
+	if !e.IsPerson() {
 		return res, errUserAction
 	}
 	sc, err := p.report(ctx, e.WorkspaceID, e.Params)

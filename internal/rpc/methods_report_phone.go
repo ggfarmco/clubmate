@@ -30,6 +30,7 @@ const (
 
 var (
 	errReportSubmitCaller = deniedError("report.submit is only for the remote plugin")
+	errReportMacLogs      = deniedError("Only the owner sends the logs of this computer. Turn them off and send again.")
 	errReportInFlight     = invalidParams("a report from this phone is still being sent")
 	phoneFileName         = regexp.MustCompile(`^phone/[a-z0-9_-][a-z0-9._-]{0,63}$`)
 )
@@ -45,7 +46,7 @@ type phoneSubmission struct {
 
 func (s *Server) reportSubmit(ctx context.Context, in phoneSubmission) (reportSubmitResult, error) {
 	p := in.PhoneReport
-	var check string
+	var check, person string
 	allowed := func() bool {
 		s.remote.Lock()
 		defer s.remote.Unlock()
@@ -56,7 +57,8 @@ func (s *Server) reportSubmit(ctx context.Context, in phoneSubmission) (reportSu
 			return false
 		}
 		check = s.remote.ready.Check
-		err := s.active(ctx, grant{pipe: s.remote.pipe, GrantParams: contract.GrantParams{Device: p.DeviceID, Person: contract.PersonOwner, Admission: in.Admission}})
+		g, err := s.active(ctx, grant{pipe: s.remote.pipe, GrantParams: contract.GrantParams{Device: p.DeviceID, Person: person, Admission: in.Admission}})
+		person = g.Person
 		return err == nil
 	}
 	if !allowed() {
@@ -64,6 +66,9 @@ func (s *Server) reportSubmit(ctx context.Context, in phoneSubmission) (reportSu
 	}
 	if err := checkPhoneReport(p); err != nil {
 		return reportSubmitResult{}, err
+	}
+	if p.Mac && person != s.people.Owner() {
+		return reportSubmitResult{}, errReportMacLogs
 	}
 	if s.dirs == nil {
 		return reportSubmitResult{}, errNoDiagnostics

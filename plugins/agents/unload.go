@@ -10,7 +10,7 @@ import (
 )
 
 func (a *app) unloadIdle(after time.Duration) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("unload idle sessions"), callTimeout)
 	defer cancel()
 	if a.host == nil {
 		return

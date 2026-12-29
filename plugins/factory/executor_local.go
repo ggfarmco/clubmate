@@ -169,6 +169,8 @@ type runState struct {
 	idle   time.Time
 	told   bool
 	live   liveLine
+	rests  bool
+	people string
 
 	turn     int
 	retrying bool
@@ -177,8 +179,10 @@ type runState struct {
 }
 
 type runtimeLimit struct {
-	Until time.Time       `json:"until"`
-	Limit agentsapi.Limit `json:"limit"`
+	Until  time.Time         `json:"until"`
+	Limit  agentsapi.Limit   `json:"limit"`
+	Since  time.Time         `json:"since,omitzero"`
+	Served *agentsapi.Served `json:"served,omitempty"`
 }
 
 type cardRecord struct {
@@ -263,7 +267,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		out:         make(chan ExecEvent),
 		stop:        make(chan struct{}),
 	}
-	e.ctx, e.cancel = context.WithCancel(context.Background())
+	e.ctx, e.cancel = context.WithCancel(ownContext("the sessions of the cards run without a person"))
 	e.wg.Add(1)
 	go e.pump()
 	return e
@@ -439,13 +443,21 @@ func (e *localExecutor) Reopen(ctx context.Context, run string) error {
 	return nil
 }
 
+const (
+	askedPerson = "the person who was asked answers"
+	readsRun    = "read the session of a run"
+	closesRun   = "close the session of a run that is over"
+	findsRepo   = "find the repo of a card"
+	readsModels = "read the models of a step"
+)
+
 func (e *localExecutor) Answer(ctx context.Context, run, request string, reply Reply) error {
 	rec, ok := e.recordOf(run)
 	if !ok {
 		return errUnknownRun
 	}
 	if request == "" {
-		return e.call(ctx, cmdid.AgentsAnswer, rec.Workspace, map[string]string{"session": rec.Session, "text": reply.Text}, nil)
+		return e.call(byRole(ctx, askedPerson), cmdid.AgentsAnswer, rec.Workspace, map[string]string{"session": rec.Session, "text": reply.Text}, nil)
 	}
 	answers := reply.Fields
 	if len(answers) == 0 {
@@ -458,7 +470,7 @@ func (e *localExecutor) Answer(ctx context.Context, run, request string, reply R
 		}
 	}
 	args := map[string]any{"session": rec.Session, "request": request, "action": acceptAction, "answers": answers}
-	return e.call(ctx, cmdid.AgentsElicitation, rec.Workspace, args, nil)
+	return e.call(byRole(ctx, askedPerson), cmdid.AgentsElicitation, rec.Workspace, args, nil)
 }
 
 func (e *localExecutor) AnswerOf(ctx context.Context, ws, ref string) (agentsapi.Asked, error) {
@@ -477,7 +489,7 @@ func (e *localExecutor) question(ctx context.Context, rec runRecord, request str
 		Prefills []cardPrefill     `json:"prefills"`
 	}
 	args := map[string]any{"session": rec.Session, "last": true, "slim": true, "compact": true}
-	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsTranscript, rec.Workspace, args, &reply); err != nil {
+	if err := e.callWithin(byRole(ctx, readsRun), sessionLookupTimeout, cmdid.AgentsTranscript, rec.Workspace, args, &reply); err != nil {
 		return nil, fmt.Errorf("read the question: %w", err)
 	}
 	for _, en := range slices.Backward(reply.Entries) {
@@ -511,7 +523,7 @@ func (e *localExecutor) Stop(ctx context.Context, run string) error {
 	}
 	session := rec.Session
 	for range maxHandoffs {
-		err := e.call(ctx, cmdid.AgentsClose, rec.Workspace, map[string]string{"session": session}, nil)
+		err := e.call(byRole(ctx, closesRun), cmdid.AgentsClose, rec.Workspace, map[string]string{"session": session}, nil)
 		if err != nil && !strings.Contains(err.Error(), noSessionText) {
 			return err
 		}
@@ -533,7 +545,7 @@ func (e *localExecutor) Stop(ctx context.Context, run string) error {
 
 func (e *localExecutor) row(ctx context.Context, ws, session string) (agentsapi.Session, bool, error) {
 	var rows []agentsapi.Session
-	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, ws, map[string]string{"session": session}, &rows); err != nil {
+	if err := e.callWithin(byRole(ctx, readsRun), sessionLookupTimeout, cmdid.AgentsSessions, ws, map[string]string{"session": session}, &rows); err != nil {
 		return agentsapi.Session{}, false, err
 	}
 	i := slices.IndexFunc(rows, func(r agentsapi.Session) bool { return r.ID == session })
@@ -615,7 +627,7 @@ func (e *localExecutor) CloseDone(ctx context.Context, run string) (bool, error)
 		return true, nil
 	}
 	var reply agentsapi.CloseReply
-	err := e.call(ctx, cmdid.AgentsClose, rec.Workspace, agentsapi.CloseArgs{Session: rec.Session, IfDone: true}, &reply)
+	err := e.call(byRole(ctx, closesRun), cmdid.AgentsClose, rec.Workspace, agentsapi.CloseArgs{Session: rec.Session, IfDone: true}, &reply)
 	if err != nil && strings.Contains(err.Error(), noSessionText) {
 		return true, nil
 	}
@@ -856,25 +868,31 @@ func (e *localExecutor) Worktree(card string) (string, bool) {
 }
 
 func (e *localExecutor) Capacity(runtime string) CapacityState {
-	now := e.now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	last := e.limitLocked(runtime)
+	if last == nil {
+		return CapacityState{Free: true}
+	}
+	return CapacityState{LimitUntil: &last.Until, Limit: &last.Limit}
+}
+
+func (e *localExecutor) limitLocked(runtime string) *runtimeLimit {
+	now := e.now()
 	var last *runtimeLimit
-	if stored, ok := e.limits[runtime]; ok && stored.Until.After(now) {
+	stored := e.limits[runtime]
+	if stored.Until.After(now) && !stored.over() {
 		last = &stored
 	}
 	for _, st := range e.runs {
-		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.Until.After(now) {
+		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.Until.After(now) || st.limit.endedBy(stored.Served) {
 			continue
 		}
 		if last == nil || st.limit.Until.After(last.Until) {
 			last = councils.CloneOf(st.limit)
 		}
 	}
-	if last == nil {
-		return CapacityState{Free: true}
-	}
-	return CapacityState{LimitUntil: &last.Until, Limit: &last.Limit}
+	return last
 }
 
 func (e *localExecutor) Branches(ctx context.Context, ws, repo string) (BranchList, error) {
@@ -911,7 +929,7 @@ func (e *localExecutor) repoOf(ctx context.Context, ws, repo string) (string, er
 
 func (e *localExecutor) worktrees(ctx context.Context, ws string) ([]worktreeRow, error) {
 	var rows []worktreeRow
-	if err := e.callGit(ctx, cmdid.GitWorktrees, ws, struct{}{}, &rows); err != nil {
+	if err := e.callGit(byRole(ctx, findsRepo), cmdid.GitWorktrees, ws, struct{}{}, &rows); err != nil {
 		return nil, fmt.Errorf("list worktrees: %w", err)
 	}
 	return rows, nil
@@ -1035,7 +1053,7 @@ func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error)
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
-		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Answered: n.Answered, Reply: n.Reply, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy, Doc: n.Doc, Held: n.Held, Talk: n.Talk}
+		entry := agentsapi.NeedEntry{ID: n.ID, To: n.To, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Answered: n.Answered, Reply: n.Reply, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy, Doc: n.Doc, Held: n.Held, Talk: n.Talk}
 		if card := agentsapi.Card(n.Card); card.ID != "" {
 			entry.Card = &card
 		}
@@ -1104,7 +1122,7 @@ func (e *localExecutor) Runtimes(ctx context.Context, ws, repo string) []Runtime
 		args["root"] = repo
 	}
 	var reply modelsReply
-	if err := e.call(ctx, cmdid.AgentsModels, ws, args, &reply); err != nil {
+	if err := e.call(byRole(ctx, readsModels), cmdid.AgentsModels, ws, args, &reply); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: agent models: %v\n", err)
 		return runtimesOf(modelsReply{})
 	}
@@ -1143,7 +1161,7 @@ type subscriber interface {
 }
 
 func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64) error {
-	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicProgress, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer} {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicProgress, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer, agentsapi.TopicPersonQuestion} {
 		if _, err := s.Subscribe(ctx, topic, after); err != nil {
 			return err
 		}
@@ -1181,6 +1199,7 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 	case agentsapi.TopicTurn:
 		var t agentsapi.Turn
 		if json.Unmarshal(ev.Payload, &t) == nil {
+			e.served(ctx, t.Served)
 			e.turnLine(t)
 			e.refresh(ctx, t.Session)
 			e.failed(ctx, t)
@@ -1204,10 +1223,24 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 		if json.Unmarshal(ev.Payload, &answer) == nil {
 			e.emit(ExecEvent{Kind: execAskAnswered, Workspace: answer.Workspace, Request: answer.Request})
 		}
+	case agentsapi.TopicPersonQuestion:
+		var q agentsapi.Question
+		if json.Unmarshal(ev.Payload, &q) == nil {
+			e.personQuestion(q)
+		}
 	case agentsapi.TopicReady:
 		e.emit(ExecEvent{Kind: execReady})
 		e.resync(ctx)
 	}
+}
+
+func (e *localExecutor) personQuestion(q agentsapi.Question) {
+	ev := ExecEvent{Kind: execPerson, Workspace: q.Workspace, Card: q.About.Card, Questions: []agentsapi.Question{q}}
+	if run, ok := e.RunOf(q.From.Session); ok {
+		rec, _ := e.recordOf(run)
+		ev.Card, ev.Run = cmp.Or(rec.Card, ev.Card), run
+	}
+	e.emit(ev)
 }
 
 func (e *localExecutor) heard(p agentsapi.Progress) {
@@ -1418,6 +1451,26 @@ func (e *localExecutor) ForgetAsk(ctx context.Context, ws, session, request stri
 	return e.call(ctx, cmdid.AgentsPluginAskWithdraw, ws, agentsapi.PluginAskWithdraw{Session: session, Request: request}, nil)
 }
 
+func (e *localExecutor) AskPerson(ctx context.Context, ws string, ask agentsapi.AskPerson) (agentsapi.Question, error) {
+	var q agentsapi.Question
+	err := e.call(ctx, cmdid.AgentsQuestionAsk, ws, ask, &q)
+	return q, err
+}
+
+func (e *localExecutor) WithdrawQuestion(ctx context.Context, ws string, ref agentsapi.QuestionRef) (agentsapi.Question, error) {
+	var q agentsapi.Question
+	err := e.call(ctx, cmdid.AgentsQuestionWithdraw, ws, ref, &q)
+	return q, err
+}
+
+// Rests says that the session of the run is between two turns: it goes on only when something is sent to it.
+func (e *localExecutor) Rests(run string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st := e.runs[run]
+	return st != nil && st.rests
+}
+
 func (e *localExecutor) Prompt(ctx context.Context, ws, session, text string) error {
 	return e.call(ctx, cmdid.AgentsPrompt, ws, map[string]string{"session": session, "text": promptBlock + "\n" + text}, nil)
 }
@@ -1533,6 +1586,7 @@ func (e *localExecutor) follow(ctx context.Context, session string) (open bool, 
 		}
 		return l.waits(0)
 	})
+	e.peopleEvent(run, row)
 	e.askEvents(ctx, run, row)
 	e.limitEvents(ctx, run, row)
 	e.landEvents(ctx, run, row)
@@ -1637,6 +1691,26 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 	}
 }
 
+// peopleEvent tells which people the session waits for. The card waits for them only between two turns, so a change of that is told too.
+func (e *localExecutor) peopleEvent(run string, row agentsapi.Session) {
+	ids, open := make([]string, 0, len(row.AskedPeople)), make([]agentsapi.Question, 0, len(row.AskedPeople))
+	for _, p := range row.AskedPeople {
+		ids = append(ids, p.Question)
+		open = append(open, agentsapi.Question{Handle: p.Handle, Question: contract.Question{
+			ID: p.Question, From: contract.QuestionFrom{Session: row.ID}, To: p.Person, Text: p.Text, State: agentsapi.QuestionOpen, At: p.Since,
+		}})
+	}
+	slices.Sort(ids)
+	now, rests, changed := strings.Join(ids, " "), turnEnded(row), false
+	rec := e.update(run, func(st *runState) {
+		changed = st.people != now || now != "" && st.rests != rests
+		st.people, st.rests = now, rests
+	})
+	if changed {
+		e.emit(ExecEvent{Kind: execPeople, Workspace: rec.Workspace, Card: rec.Card, Run: run, Questions: open})
+	}
+}
+
 func (e *localExecutor) idleEvent(run string, row agentsapi.Session, asks bool) {
 	var later, told bool
 	grace := e.idleGrace
@@ -1716,7 +1790,7 @@ func (e *localExecutor) limitEvents(ctx context.Context, run string, row agentsa
 	runtime := cmp.Or(rec.Runtime, runtimeClaude)
 	var next, prev *runtimeLimit
 	if w := row.LimitWait; w != nil && w.At.After(e.now()) {
-		next = &runtimeLimit{Until: w.At, Limit: agentsapi.Limit{Runtime: runtime, Name: w.Name, Reset: w.Reset}}
+		next = &runtimeLimit{Until: w.At, Limit: agentsapi.Limit{Runtime: runtime, Name: w.Name, Reset: w.Reset}, Since: w.Since}
 	}
 	e.update(run, func(st *runState) { prev, st.limit = st.limit, next })
 	switch {
@@ -1730,21 +1804,46 @@ func (e *localExecutor) limitEvents(ctx context.Context, run string, row agentsa
 }
 
 func (e *localExecutor) storeLimit(ctx context.Context, runtime string, next *runtimeLimit) {
+	lock := e.lock("limit:" + runtime)
+	lock.Lock()
+	defer lock.Unlock()
 	e.mu.Lock()
 	old, had := e.limits[runtime]
 	switch {
-	case next == nil && !had:
+	case next == nil && (!had || old.over()), next != nil && had && old.keeps(*next):
 		e.mu.Unlock()
 		return
 	case next == nil:
 		delete(e.limits, runtime)
-	case had && (old.Until.After(next.Until) || old.same(*next)):
-		e.mu.Unlock()
-		return
 	default:
+		next = councils.CloneOf(next)
+		next.Served = old.Served
 		e.limits[runtime] = *next
 	}
 	e.mu.Unlock()
+	e.saveLimit(ctx, runtime, next)
+}
+
+func (e *localExecutor) served(ctx context.Context, by *agentsapi.Served) {
+	if by == nil {
+		return
+	}
+	lock := e.lock("limit:" + by.Runtime)
+	lock.Lock()
+	defer lock.Unlock()
+	e.mu.Lock()
+	last := e.limitLocked(by.Runtime)
+	if last == nil || !last.endedBy(by) {
+		e.mu.Unlock()
+		return
+	}
+	last.Served = by
+	e.limits[by.Runtime] = *last
+	e.mu.Unlock()
+	e.saveLimit(ctx, by.Runtime, last)
+}
+
+func (e *localExecutor) saveLimit(ctx context.Context, runtime string, next *runtimeLimit) {
 	var err error
 	if next == nil {
 		err = errors.Join(e.h.StorageDelete(ctx, execLimitPrefix+runtime), e.h.StorageDelete(ctx, execLimitOf+runtime))
@@ -1754,10 +1853,6 @@ func (e *localExecutor) storeLimit(ctx context.Context, runtime string, next *ru
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: save the limit of %s: %v\n", runtime, err)
 	}
-}
-
-func (l runtimeLimit) same(o runtimeLimit) bool {
-	return l.Until.Equal(o.Until) && l.Limit.Same(o.Limit)
 }
 
 type worktreeRow struct {

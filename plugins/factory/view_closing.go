@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -100,8 +101,13 @@ func (a *app) closedBy(ws string, c Card) (Request, bool) {
 	return Request{}, false
 }
 
-func (a *app) keptNode(b Board, c Card) sdui.Node {
-	nodes := []sdui.Node{sdui.StrongText("You kept this card and restarted " + stepLabel(b, c.Step) + " at " + whenText(c.Kept.At, a.now()) + ".")}
+func (a *app) keptNode(ws string, b Board, c Card) sdui.Node {
+	r, _ := a.store.request(ws, c.Kept.Request)
+	who := a.whoDid(ws, userLocal)
+	if r.Verdict != nil {
+		who = a.whoDid(ws, r.Verdict.By)
+	}
+	nodes := []sdui.Node{sdui.StrongText(who + " kept this card and restarted " + stepLabel(b, c.Step) + " at " + whenText(c.Kept.At, a.now()) + ".")}
 	if c.Kept.Note != "" {
 		nodes = append(nodes, a.noteText(c.Kept.Note))
 	}
@@ -162,6 +168,9 @@ func (a *app) answerInNeeds(ctx context.Context, ev pluginsdk.UIEvent) error {
 	ws := ev.WorkspaceID
 	_, request := closingPressed(ev.NodeID, ev.Action)
 	r, _ := a.store.request(ws, request)
+	if !a.mayActOn(ctx, ws, r.Card) {
+		return pluginsdk.ErrBoardRight
+	}
 	needs := a.needList(ws)
 	i := slices.IndexFunc(needs, func(n Need) bool { return n.ID == r.Card })
 	if err := a.answerClosing(ctx, ev); err != nil {
@@ -180,8 +189,21 @@ func (a *app) answerInNeeds(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return nil
 }
 
+// mayActOn looks at the board of the card that a press in Needs you names, since that page shows the cards of many boards.
+// A part stands on the board of its card. A card that is gone is left to the command, which says so.
+func (a *app) mayActOn(ctx context.Context, ws, card string) bool {
+	c, ok := a.store.card(ws, card)
+	if parent, part := a.parentOf(ws, c); part {
+		c = parent
+	}
+	return !ok || pluginsdk.MayOn(ctx, c.Board, contract.RightBoardAct)
+}
+
 func (a *app) bringBackInNeeds(ctx context.Context, ev pluginsdk.UIEvent) error {
 	card := strings.TrimPrefix(ev.NodeID, pageNeeds+"/bringBack/")
+	if !a.mayActOn(ctx, ev.WorkspaceID, card) {
+		return pluginsdk.ErrBoardRight
+	}
 	if err := a.setWontDo(ctx, ev, card, false); err != nil {
 		return err
 	}
@@ -263,7 +285,7 @@ func (a *app) answeredPreview(ws, target string) (sdui.Node, bool) {
 		case c.State == stateWontDo:
 			result = a.closedNode(ws, b, c, pageNeeds+"/bringBack/"+c.ID)
 		case c.Kept != nil && c.Kept.Request == n.Closing:
-			result = a.keptNode(b, c)
+			result = a.keptNode(ws, b, c)
 		case n.Word == wordBroughtBack:
 			result = sdui.StrongText("You brought this card back.")
 		default:

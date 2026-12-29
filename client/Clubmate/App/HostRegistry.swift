@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 import ClubmateClient
@@ -12,6 +12,7 @@ final class HostRegistry {
     let store: ComputerStore
     let identity: DeviceIdentity
     let policy: HostPolicy
+    let joining: Joining
     let local: ClientHost
     let shelf: HostShelf
     private(set) var remotes: [ClientHost] = []
@@ -28,6 +29,7 @@ final class HostRegistry {
         store = ComputerStore(file: folder.appending(path: "computers.json"), vault: Self.vault(paths, folder))
         identity = .stable(defaults: TestMode.defaults, name: ChannelWords.thisMac, model: "Mac")
         policy = TestMode.current ? .tailnetAndLoopback : .tailnet
+        joining = Joining(store: store, identity: identity, device: .mac, policy: policy)
     }
 
     private static func vault(_ paths: ClubmatePaths, _ folder: URL) -> any TokenVault {
@@ -56,6 +58,11 @@ final class HostRegistry {
         shelf.warn()
         started = true
         for host in all { host.start() }
+        joining.admitted = { [weak self] in self?.replace($0) }
+        joining.resume()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [joining] _ in
+            MainActor.assumeIsolated { joining.resume() }
+        }
         #if DEBUG
         TestPairing.run(self)
         #endif
@@ -114,6 +121,10 @@ private enum TestPairing {
                     guard let url = URL(string: String(text)) else { continue }
                     let link = try PairingLink.parse(url, policy: .tailnetAndLoopback)
                     guard hosts.store.trust(for: link.computerID) == nil else { continue }
+                    if link.kind == .person {
+                        if hosts.joining.wait(for: link) == nil { _ = try await hosts.joining.join(hosts.joining.look(link)) }
+                        continue
+                    }
                     _ = try await link.pair(in: hosts.store, identity: hosts.identity, device: .mac, policy: hosts.policy)
                     hosts.sync()
                 } catch {

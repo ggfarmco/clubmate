@@ -240,6 +240,10 @@ func asideLabel(an asideAnchor) string {
 }
 
 func (a *app) newAside(ctx context.Context, parent *session, an asideAnchor, from string) (*session, bool, error) {
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingAside); err != nil {
+		return nil, false, err
+	}
 	prec := parent.snapshot()
 	if prec.isAside() {
 		return nil, false, errAsideOfAside
@@ -257,7 +261,7 @@ func (a *app) newAside(ctx context.Context, parent *session, an asideAnchor, fro
 			return c, true, nil
 		}
 	}
-	rec := record{Workspace: prec.Workspace, Worktree: prec.Worktree, Agent: prec.Agent, Title: asideLabel(an), TitleSet: true, DisallowedTools: asideDenied, Aside: &asideInfo{Anchor: an}, StartedBy: from}
+	rec := record{Workspace: prec.Workspace, Worktree: prec.Worktree, Agent: prec.Agent, Title: asideLabel(an), TitleSet: true, DisallowedTools: asideDenied, Aside: &asideInfo{Anchor: an}, StartedBy: from, StartedByPerson: by}
 	rec.ParentSession = prec.ID
 	return a.createSession(rec, promptArgs{}, nil), false, nil
 }
@@ -366,14 +370,14 @@ func (a *app) asideOf(workspaceID, id string) (*session, record, *session, error
 	return s, rec, parent, nil
 }
 
-func (a *app) asideSummaryCommand(_ context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
+func (a *app) asideSummaryCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errAsideUser
 	}
 	if _, _, _, err := a.asideOf(cmd.WorkspaceID, args.Session); err != nil {
 		return nil, err
 	}
-	return struct{}{}, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: asideSummaryText})
+	return struct{}{}, a.prompt(ctx, cmd.WorkspaceID, promptArgs{Session: args.Session, Text: asideSummaryText})
 }
 
 func (a *app) asideSendCommand(ctx context.Context, cmd pluginsdk.CommandRun, args asideSendArgs) (any, error) {

@@ -23,7 +23,7 @@ const (
 
 var notInherited = map[string]string{
 	"ID": ofItself, "HandoffTo": ofItself, "ImportedFrom": ofItself, "CreatedAt": ofItself, "UpdatedAt": ofItself, "ForkBranch": ofItself, "SlotSeconds": ofItself, "BacklogTask": ofItself, "Making": ofMoment,
-	"Turns": ofTalk, "Unprompted": ofTalk, "NeighboursTold": ofTalk, "MemoryBlockTurn": ofTalk, "QueueTold": ofTalk, "DocIndex": ofTalk,
+	"Turns": ofTalk, "Unprompted": ofTalk, "NeighboursTold": ofTalk, "MemoryBlockTurn": ofTalk, "QueueTold": ofTalk, "PeopleTold": ofTalk, "DocIndex": ofTalk,
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "HandoffFails": ofItself, "HandoffFailedAt": ofItself, "Handing": ofItself, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
 	"UnreadDocs": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "LastEnd": ofTalk,
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
@@ -35,7 +35,7 @@ var notInherited = map[string]string{
 	"FirstMode": ofBegin,
 	"Night":     ofRefused, "NightSealed": ofRefused, "Reads": ofRefused, "Allow": ofRefused, "GateFor": ofRefused, "DisallowedTools": ofRefused,
 	"SystemPrompt": ofRefused, "StartMode": ofRefused, "Aside": ofRefused, "Discuss": ofRefused, "talk": ofRefused, "ForkedFrom": ofRefused,
-	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "HubAsks": ofWaiting, "ComposerDraft": ofWaiting,
+	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "LandReviews": ofWaiting, "HubAsks": ofWaiting, "ComposerDraft": ofWaiting,
 	"DraftRev": ofWaiting, "Returned": ofWaiting, "Unsure": ofWaiting, "Applied": ofItself, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
 	"AskPress": ofWaiting, "AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
 }

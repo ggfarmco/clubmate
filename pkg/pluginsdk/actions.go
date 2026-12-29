@@ -47,6 +47,9 @@ func (rt *runtime) act(ctx context.Context, ev UIEvent) (any, error) {
 	if fn == nil {
 		return nil, methodNotFound("ui.act")
 	}
+	if err := rt.screens.admits(ctx, ev); err != nil {
+		return nil, err
+	}
 	res, err := fn(context.WithValue(ctx, revsKey{}, true), ev)
 	if err != nil {
 		return nil, err

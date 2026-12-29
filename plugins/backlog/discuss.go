@@ -142,7 +142,7 @@ func (b *backlog) keepCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	if failed(err) {
 		return nil, err
 	}
-	return taskReply{Task: t, Cursor: cursor}, nil
+	return b.taskReply(ctx, cmd.WorkspaceID, t, cursor), nil
 }
 
 func (b *backlog) leaveTalk(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs, session string) (any, bool, error) {
@@ -220,11 +220,11 @@ func discussHeld(t *Task) error {
 	return fmt.Errorf("task #%d is in a discussion with %s: open it, or end it first", t.ID, t.Discussion.Agent)
 }
 
-func (t *Task) heldFrom(who actor) error {
+func (t *Task) heldFrom(ctx context.Context, who actor) error {
 	if !who.Agent {
 		return nil
 	}
-	if err := boardHeld(t); err != nil {
+	if err := boardHeld(ctx, t); err != nil {
 		return err
 	}
 	if t.Discussion != nil && who.Session == t.Discussion.Session {
@@ -233,8 +233,8 @@ func (t *Task) heldFrom(who actor) error {
 	return discussHeld(t)
 }
 
-func discussable(t *Task) error {
-	if err := boardHeld(t); err != nil {
+func discussable(ctx context.Context, t *Task) error {
+	if err := boardHeld(ctx, t); err != nil {
 		return err
 	}
 	if err := discussHeld(t); err != nil {
@@ -246,7 +246,7 @@ func discussable(t *Task) error {
 	return fmt.Errorf("task #%d is %s: only an idea or a todo task can be discussed", t.ID, t.Status)
 }
 
-func (t *Task) checkTalkEdit(self string, isAgent bool, args commandArgs) error {
+func (t *Task) checkTalkEdit(ctx context.Context, self string, isAgent bool, args commandArgs) error {
 	own := t.Discussion != nil && t.Discussion.Session == self
 	switch {
 	case args.Agreed != nil && !own:
@@ -258,7 +258,7 @@ func (t *Task) checkTalkEdit(self string, isAgent bool, args commandArgs) error 
 	case own && args.Description != nil:
 		return errUseAgreed
 	case isAgent && t.Discussion != nil && args.Status != nil && *args.Status != t.Status:
-		return t.heldFrom(actor{Owner: self, Agent: true, Session: self})
+		return t.heldFrom(ctx, actor{Owner: self, Agent: true, Session: self})
 	}
 	return nil
 }

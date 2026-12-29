@@ -15,6 +15,11 @@ var (
 	cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	cssURL     = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)`)
 
+	lineBreaks = strings.NewReplacer("\n", " ", "\r", " ")
+	hiddenTags = []string{"script", "style", "template"}
+	inlineTags = []string{"abbr", "b", "code", "del", "em", "i", "ins", "kbd", "mark", "s", "small", "strong", "sub", "sup", "tspan", "u", "wbr"}
+	spacedTags = []string{"a", "button", "label", "span"}
+
 	imageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp", ".ico", ".heic", ".tif", ".tiff"}
 )
 
@@ -53,6 +58,64 @@ func localImages(src []byte) []string {
 			inStyle = false
 		}
 	}
+}
+
+// pageText is what a person reads on an HTML page, a line for each block. An
+// image that has a description leaves it in brackets.
+func pageText(src []byte) string {
+	var b strings.Builder
+	hidden := ""
+	gap := func(tag string) {
+		switch {
+		case slices.Contains(inlineTags, tag):
+		case slices.Contains(spacedTags, tag):
+			b.WriteByte(' ')
+		default:
+			b.WriteByte('\n')
+		}
+	}
+	for z := html.NewTokenizer(bytes.NewReader(src)); ; {
+		switch z.Next() {
+		case html.ErrorToken:
+			return textLines(b.String())
+		case html.TextToken:
+			if hidden == "" {
+				b.WriteString(lineBreaks.Replace(string(z.Text())))
+			}
+		case html.StartTagToken, html.SelfClosingTagToken:
+			tag := z.Token()
+			if hidden == "" && slices.Contains(hiddenTags, tag.Data) && tag.Type == html.StartTagToken {
+				hidden = tag.Data
+			}
+			if hidden != "" {
+				continue
+			}
+			gap(tag.Data)
+			for _, at := range tag.Attr {
+				if at.Key == "alt" && strings.TrimSpace(at.Val) != "" {
+					b.WriteString("[" + at.Val + "]")
+				}
+			}
+		case html.EndTagToken:
+			name, _ := z.TagName()
+			switch tag := string(name); {
+			case hidden == "":
+				gap(tag)
+			case hidden == tag:
+				hidden = ""
+			}
+		}
+	}
+}
+
+func textLines(text string) string {
+	var out []string
+	for line := range strings.Lines(text) {
+		if line = strings.Join(strings.Fields(line), " "); line != "" {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func cssImages(css string) []string {

@@ -65,7 +65,7 @@ func (a *app) ageOpen(after time.Duration) {
 		}
 	}
 	a.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("file old open items"), cleanupLimit)
 	defer cancel()
 	for _, s := range due {
 		if err := a.fileDue(ctx, s, now, after); err != nil {

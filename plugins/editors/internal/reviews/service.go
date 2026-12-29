@@ -184,7 +184,7 @@ func (s *Service) finish(ctx context.Context, id string, h happening) error {
 
 func (s *Service) Follow(workspace string) {
 	s.watches.Go(workspace, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), storeWait)
+		ctx, cancel := context.WithTimeout(s.ports.Host.Own("watch the files of the reviews"), storeWait)
 		defer cancel()
 		watch := s.ports.Watch.Drop
 		if slices.ContainsFunc(s.records.list(), func(r standing) bool { return r.rec.Workspace == workspace }) {

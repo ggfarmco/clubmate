@@ -339,7 +339,7 @@ final class AppNavigation {
         case .screen(let route, let params):
             if let key, let title = screens?.screens(key)?.title(ScreenRef(workspace: WorkspaceRef(computer: key.computer, workspace: key.workspace), route: route, params: params)) { return title }
             if let file = params["path"] ?? params["page"] { return URL(filePath: file).deletingPathExtension().lastPathComponent }
-            return sectionTitle(ScreenRoute.section(route), in: key)
+            return route == ScreenRoute.people ? "People" : sectionTitle(ScreenRoute.section(route), in: key)
         case .decide:
             return Self.decideTitle
         case .inbox:
@@ -374,7 +374,7 @@ final class AppNavigation {
         let doc = Destination.doc(path: path, anchor: anchor)
         let wiki = WikiCommand.page(of: path)
         let unknown = wiki.map(Destination.wiki) ?? doc
-        guard connection.link.state == .online, connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
+        guard connection.link.state == .online, connection.supports(WikiCommand.locate, in: key.workspace) else { return push(unknown, from: origin, in: key) }
         Task {
             let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(wiki.map { ["page": .string($0)] } ?? ["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
             guard workspaceKey == shown else { return }
@@ -571,8 +571,7 @@ final class AppNavigation {
             reach(.inbox)
         case .section where workspaceKey != key:
             switchWorkspace(computer: key.computer, workspace: key.workspace)
-            switchTab(.agents)
-            setPath([StackEntry(destination)], tab: .agents)
+            reset(.agents, destination)
         case .section:
             push(destination, from: origin())
         default:
@@ -728,7 +727,8 @@ final class AppNavigation {
 
     private func reset(_ tab: CompanionTab, _ destination: Destination?, from origin: Origin? = nil) {
         switchTab(tab)
-        setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: tab)
+        // A guest can have no such tab: the page opens in the one that shows.
+        setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: listTab)
         asksUnfold(destination)
     }
 
@@ -830,6 +830,10 @@ final class PairingFlow {
 
     private(set) var phase: Phase = .idle
     private(set) var review: PairingReview?
+    /// What the invitation of a person gives.
+    private(set) var offer: JoinOffer?
+    /// The request that the sheet shows.
+    private(set) var waiting: JoinWait.ID?
     private(set) var paired: Computer?
     /// A computer that the user picked in the list of damaged pairings. An invitation alone never picks one.
     var recovering: String?
@@ -849,15 +853,77 @@ final class PairingFlow {
         // The answer of the pairing that runs now decides about the next one.
         guard !isWorking else { return }
         navigation.showingAddComputer = !Self.autoConfirm
-        review = nil
+        (review, offer, waiting) = (nil, nil, nil)
         do {
-            review = PairingReview(link: try PairingLink.parse(text, policy: model.policy), existing: model.store.computers)
+            let link = try PairingLink.parse(text, policy: model.policy)
+            guard link.kind == .own else { return look(link, model: model) }
+            review = PairingReview(link: link, existing: model.store.computers)
             phase = .idle
         } catch {
             phase = .failed(InvitationFailure(error, device: ClientHost.device))
             return
         }
         if Self.autoConfirm { connect(model: model, navigation: navigation) }
+    }
+
+    /// Asks the computer what the invitation gives. It spends nothing. The same link again shows the request that waits.
+    private func look(_ link: PairingLink, model: CompanionModel) {
+        if let wait = model.joining.wait(for: link) { return show(wait) }
+        phase = .pairing(link.computerName)
+        ask(link, from: nil, model: model) { [recovering] in
+            self.offer = try await model.joining.look(link, recovering: recovering == link.computerID)
+        }
+    }
+
+    func join(_ offer: JoinOffer, model: CompanionModel) {
+        guard !isWorking else { return }
+        phase = .pairing(offer.computer)
+        ask(offer.link, from: offer.from, model: model) { [recovering] in
+            let id = try await model.join(offer, recovering: recovering == offer.link.computerID)
+            // The answer can be here already: then the page of the wait has nothing to show.
+            (self.offer, self.waiting) = (nil, id)
+        }
+    }
+
+    private func ask(_ link: PairingLink, from: String?, model: CompanionModel, _ step: @escaping @MainActor () async throws -> Void) {
+        work = Task {
+            do {
+                try await step()
+                phase = .idle
+            } catch is CancellationError {
+                phase = .idle
+            } catch {
+                guard !Task.isCancelled else { return phase = .idle }
+                offer = nil
+                again = link
+                phase = .failed(InvitationFailure(error, computer: link.computerName, device: ClientHost.device, isDamaged: model.store.damagedIDs.contains(link.computerID), from: from ?? InvitationFailure.someone))
+            }
+        }
+    }
+
+    /// The link that can go once more after a failure.
+    @ObservationIgnored private var again: PairingLink?
+
+    var canRetry: Bool { trouble?.next == .again && again != nil && review == nil }
+
+    func retry(model: CompanionModel) {
+        if let again { look(again, model: model) }
+    }
+
+    func show(_ wait: JoinWait) {
+        guard !isWorking else { return }
+        (phase, review, offer, waiting) = (.idle, nil, nil, wait.id)
+    }
+
+    func open(_ wait: JoinWait, navigation: AppNavigation) {
+        show(wait)
+        navigation.showingAddComputer = true
+    }
+
+    /// The user is on the page of this request, and it is over.
+    func joined(_ computer: String, navigation: AppNavigation) {
+        closed()
+        navigation.openPaired(computer)
     }
 
     func connect(model: CompanionModel, navigation: AppNavigation) {
@@ -888,6 +954,7 @@ final class PairingFlow {
     func closed() {
         guard !isWorking else { return }
         (phase, review, recovering, work) = (.idle, nil, nil, nil)
+        (offer, waiting, again) = (nil, nil, nil)
     }
 
     private static var autoConfirm: Bool {

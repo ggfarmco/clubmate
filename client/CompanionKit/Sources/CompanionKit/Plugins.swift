@@ -14,10 +14,10 @@ public struct PluginRegistry {
         self.plugins = plugins
     }
 
-    public func supported(by hello: Hello?) -> [any CompanionPlugin] {
-        guard let hello else { return [] }
-        let commands = Set(hello.commands)
-        return plugins.filter { commands.isSuperset(of: $0.requiredCommands) }
+    @MainActor
+    public func supported(by connection: ComputerConnection, in workspace: String) -> [any CompanionPlugin] {
+        guard connection.hello != nil else { return [] }
+        return plugins.filter { $0.requiredCommands.allSatisfy { connection.supports($0, in: workspace) } }
     }
 
     public func plugin(_ id: String) -> (any CompanionPlugin)? {

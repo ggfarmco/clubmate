@@ -46,13 +46,6 @@ type fakeHost struct {
 	secret string
 }
 
-func (h *fakeHost) stores(value string, fail error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.secret = value
-	h.fails = map[string]error{cmdid.SecretsMaskText: fail}
-}
-
 type hostPost struct {
 	Method string
 	Params any

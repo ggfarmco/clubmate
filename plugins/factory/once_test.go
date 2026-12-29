@@ -17,7 +17,7 @@ func (e *askEnv) twice(command string, args any) (first, second any) {
 	e.t.Helper()
 	raw, err := json.Marshal(args)
 	require.NoError(e.t, err)
-	cmd := pluginsdk.CommandRun{ID: command, WorkspaceID: testWS, Args: raw, RequestID: "req_" + command}
+	cmd := pluginsdk.CommandRun{By: testutil.Owner, ID: command, WorkspaceID: testWS, Args: raw, RequestID: "req_" + command}
 	first, err = e.a.command(e.t.Context(), nil, cmd)
 	require.NoError(e.t, err)
 	e.reload()

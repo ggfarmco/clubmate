@@ -44,6 +44,8 @@ type Entry struct {
 
 	Cards []string `json:"cards,omitempty"`
 	Send  string   `json:"send,omitempty"`
+
+	NoWake string `json:"noWake,omitempty"`
 }
 
 type JournalRef struct {
@@ -55,7 +57,6 @@ type timeline struct {
 	h       storage
 	now     func() time.Time
 	boardOf func(ws, card string) (string, bool)
-	guard   func(ctx context.Context, ws, board string) error
 	watch   []func(ws, card string)
 	cards   sync.Map
 	boards  sync.Map
@@ -113,11 +114,6 @@ func (t *timeline) append(ctx context.Context, ws, card string, e Entry) (Entry,
 	}
 	if err := checkEntry(e); err != nil {
 		return Entry{}, err
-	}
-	if t.guard != nil {
-		if err := t.guard(ctx, ws, board); err != nil {
-			return Entry{}, err
-		}
 	}
 	line := t.line(ws, card)
 	line.mu.Lock()

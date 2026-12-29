@@ -9,6 +9,20 @@ public struct PairingAttempt: Sendable, Codable, Equatable {
     let pendingBundle: String
     public internal(set) var candidate: Computer?
     var publicKey: Data?
+    /// Only for a request to join as a guest: the owner answers it later, and a restart keeps it.
+    var join: Join?
+
+    struct Join: Codable, Equatable, Sendable {
+        let from: String
+        let workspace: String
+        let preset: String
+        let since: Date
+        /// Nil until the computer said that it has the request.
+        var request: String?
+        var refusal: JoinRefusal?
+        /// The user picked the pairing that cannot be read, so this one may take its place.
+        let recovers: Bool
+    }
 
     // A detached operation, even with a matching id, carries no proof.
     @MainActor
@@ -99,15 +113,117 @@ extension ComputerStore {
         row.quarantine = nil
         row.computer = candidate
         row.provisional = false
-        row.trust.currentKey = hostKey
-        row.trust.generation = proof.deviceGeneration
-        row.trust.machineGeneration = proof.machineGeneration
-        row.trust.operation = attempt.operation
-        row.trust.importedOperation = nil
-        row.trust.activeBundle = attempt.pendingBundle
-        row.trust.signerKey = attempt.publicKey
-        row.trust.hasTicket = relayTicket != nil
+        row.take(attempt, proof, key: hostKey, hasTicket: relayTicket != nil)
         row.attempt = nil
         try saveBinding(row, retiring: old)
+    }
+}
+
+extension Binding {
+    fileprivate mutating func take(_ attempt: PairingAttempt, _ proof: LineAdmission, key: Data, hasTicket: Bool) {
+        trust.currentKey = key
+        trust.generation = proof.deviceGeneration
+        trust.machineGeneration = proof.machineGeneration
+        trust.operation = attempt.operation
+        trust.importedOperation = nil
+        trust.activeBundle = attempt.pendingBundle
+        trust.signerKey = attempt.publicKey
+        trust.hasTicket = hasTicket
+    }
+}
+
+extension ComputerStore {
+    var joins: [PairingAttempt] { state.joins ?? [] }
+
+    func joinSecrets(_ attempt: PairingAttempt) throws -> (signer: Signer, token: String, ticket: String, code: String) {
+        let bundle = attempt.pendingBundle
+        guard let token = try vault.token(for: bundle), let ticket = try vault.token(for: Self.relayKey(bundle)),
+              let code = try vault.token(for: Self.codeKey(bundle)) else { throw CocoaError(.coderReadCorrupt) }
+        return (try readSigner(bundle: bundle, expected: attempt.publicKey), token, ticket, code)
+    }
+
+    /// The secrets and the request are on the disk before anything goes out, so each step can go again after a restart.
+    /// A computer that knows this device already takes only the key and the secrets of that pairing.
+    func beginJoin(_ candidate: Computer, _ join: PairingAttempt.Join, code: String) throws -> PairingAttempt {
+        try writable()
+        let id = candidate.id, operation = UUID()
+        guard TrustStore.valid(id), let key = candidate.hostKey, join.recovers || !damagedIDs.contains(id) else { throw AdmissionProblem.unknownKey }
+        var signer = Signer(), token = Self.secret("cmt_"), ticket = Self.secret("cmk_")
+        if let row = bindings[id], row.quarantine == nil {
+            guard row.trust.currentKey == key else { throw JoinRefusal.otherKey }
+            if !row.blocked, let saved = try self.token(for: id) {
+                (signer, token) = (try self.signer(for: id), saved)
+                ticket = try relayTicket(for: id) ?? ticket
+            }
+        }
+        var attempt = PairingAttempt(computer: id, operation: operation, previousBundle: nil, pendingBundle: TrustStore.bundle(id, operation),
+                                     candidate: candidate, publicKey: signer.publicKey.rawRepresentation)
+        attempt.join = join
+        try writeSigner(signer, bundle: attempt.pendingBundle)
+        try stage(token, ticket: ticket, bundle: attempt.pendingBundle)
+        try vault.setToken(code, for: Self.codeKey(attempt.pendingBundle))
+        // A request that is over says nothing any more once the person asks again.
+        let over = joins.filter { $0.computer == id && $0.join?.refusal != nil }
+        try change(joins: joins.filter { !over.contains($0) } + [attempt], retiring: over)
+        if !over.isEmpty { try? cleanUp(id) }
+        return attempt
+    }
+
+    func update(_ attempt: PairingAttempt, _ edit: (inout PairingAttempt.Join) -> Void) throws {
+        try change(joins: joins.map { row in
+            guard row.operation == attempt.operation, var join = row.join else { return row }
+            var row = row
+            edit(&join)
+            row.join = join
+            return row
+        })
+    }
+
+    func dropJoin(_ operation: UUID) throws {
+        guard let attempt = joins.first(where: { $0.operation == operation }) else { return }
+        try change(joins: joins.filter { $0.operation != operation }, retiring: [attempt])
+        try? cleanUp(attempt.computer)
+    }
+
+    /// The owner let the device in. When it was in already, its pairing stays as it is and only its rights grew.
+    func admit(_ attempt: PairingAttempt, _ proof: LineAdmission) throws {
+        try writable()
+        let id = attempt.computer
+        guard joins.contains(where: { $0.operation == attempt.operation }), let candidate = attempt.candidate, let key = candidate.hostKey,
+              !proof.machineGeneration.isEmpty, !proof.deviceGeneration.isEmpty, let operation = UUID(uuidString: proof.operation) else { throw AdmissionProblem.denied }
+        if let trust = bindings[id]?.trust, trust.operation == operation, trust.generation == proof.deviceGeneration { return try dropJoin(attempt.operation) }
+        guard operation == attempt.operation else { throw AdmissionProblem.denied }
+        _ = try joinSecrets(attempt)
+        var next = state
+        var row = bindings[id] ?? Binding(candidate, importing: false)
+        if damagedIDs.contains(id) {
+            guard attempt.join?.recovers == true else { throw AdmissionProblem.unknownKey }
+            try next.remove(id)
+            next.cleanup[id, default: []].insert(id)
+            row = Binding(candidate, importing: false)
+        } else if let old = bindings[id] {
+            guard old.trust.currentKey == key else { throw JoinRefusal.otherKey }
+            next.cleanup[id, default: []].formUnion([old.trust.activeBundle ?? id, old.attempt?.pendingBundle].compactMap(\.self))
+            (row.computer.hosts, row.computer.port, row.computer.replacing) = (candidate.hosts, candidate.port, nil)
+        }
+        row.provisional = false
+        row.attempt = nil
+        row.take(attempt, proof, key: key, hasTicket: true)
+        next.joins = joins.filter { $0.operation != attempt.operation }
+        try next.put(row)
+        try persist(next)
+        try? cleanUp(id)
+    }
+
+    private func change(joins: [PairingAttempt], retiring over: [PairingAttempt] = []) throws {
+        try writable()
+        var next = state
+        next.joins = joins.isEmpty ? nil : joins
+        for attempt in over { next.cleanup[attempt.computer, default: []].insert(attempt.pendingBundle) }
+        try persist(next)
+    }
+
+    private static func secret(_ prefix: String) -> String {
+        prefix + Tunnel.encodeKey(SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
     }
 }

@@ -191,7 +191,7 @@ func (a *app) flowApply(ctx context.Context, ev flowEvent, s *session, plan flow
 		if asked {
 			return plan.Choose.Asked, err
 		}
-		return plan.Out, s.answer(st.Request, plan.Choose.Option, deviceOf(ev.id.Client == flowPhone))
+		return plan.Out, s.answer(ctx, st.Request, plan.Choose.Option, deviceOf(ev.id.Client == flowPhone))
 	case plan.Respond != nil:
 		if plan.Open != "" {
 			if err := openInBrowser(plan.Open); err != nil {
@@ -209,7 +209,7 @@ func (a *app) flowApply(ctx context.Context, ev flowEvent, s *session, plan flow
 	case plan.Prompt != nil:
 		args := *plan.Prompt
 		args.Session, args.User = st.Session, true
-		if err := a.prompt(workspace, args); err != nil {
+		if err := a.prompt(ctx, workspace, args); err != nil {
 			return flowOutcome{}, err
 		}
 		s.userSpoke()

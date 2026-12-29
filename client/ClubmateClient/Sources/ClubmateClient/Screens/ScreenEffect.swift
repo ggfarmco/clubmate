@@ -46,7 +46,7 @@ public enum ScreenRefusal: Sendable, Equatable {
         case .notSent?: .offline(action: action)
         case .lost?, nil: .mayHaveRun(action: action)
         case .revoked?: .revoked
-        case .refused(_, let reason, let message)?: .said(code: reason, message: message)
+        case .refused(_, let reason, let message)?: .said(code: reason, message: AccessWords.refused("this action", message))
         }
     }
 }

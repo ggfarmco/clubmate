@@ -10,8 +10,10 @@ import (
 	"slices"
 	"sync"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
 )
 
 var (
@@ -40,14 +42,11 @@ func threadAskCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	case closed(c.State):
 		return nil, errAskCardEnded
 	}
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return nil, err
-	}
 	if err := a.tl.load(ctx, ws, c.ID); err != nil {
 		return nil, err
 	}
 	post, ok := a.postOf(ws, c.ID, args.Post)
-	if !ok || !isUserAddress(post.By) {
+	if !ok || !isHuman(post.By) {
 		return nil, errAskNoPost
 	}
 	act := actOf(cmd)
@@ -60,7 +59,7 @@ func threadAskCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if err != nil {
 			return nil, err
 		}
-		r, atGate = asked, isUserAddress(asked.To)
+		r, atGate = asked, isHuman(asked.To)
 	}
 	to, err := a.askTarget(ws, c, args.Run)
 	if err != nil {
@@ -99,15 +98,28 @@ func (a *app) postByUser(ctx context.Context, ws string, c Card, b Board, post s
 		}
 		return newPostReply(entry), nil
 	}
-	if r, ok := a.userGate(ws, c); ok {
+	r, atGate := a.userGate(ws, c)
+	to, asks, err := a.addressee(ctx, ws, b, args.Text, actorOf(ctx), nil)
+	switch {
+	case err != nil:
+		return nil, err
+	case asks:
+		step := c.Step
+		if atGate {
+			step = r.Step
+		}
+		return a.askPerson(ctx, ws, c, Entry{ID: post, By: actorOf(ctx), Step: step, Text: args.Text}, to, "")
+	case atGate:
 		return a.postAtGate(ctx, ws, c, b, r, Entry{ID: post, Text: args.Text}, "", false)
 	}
-	targets := a.mentions(ws, c, b, args.Text, userLocal)
+	targets := a.mentions(ws, c, b, args.Text, actorOf(ctx))
 	reply, err := a.postAndWake(ctx, ws, c, Entry{ID: post, Step: c.Step, Text: args.Text}, targets, "", false)
 	if err != nil {
 		return nil, err
 	}
-	reply.Queued = a.queueFor(ctx, ws, c.ID, targets, userLocal)
+	if reply.Entry.NoWake == "" {
+		reply.Queued = a.queueFor(ctx, ws, c.ID, targets, actorOf(ctx))
+	}
 	return reply, nil
 }
 
@@ -122,7 +134,8 @@ func (a *app) quietPost(ctx context.Context, ws string, c Card, post Entry) (Ent
 }
 
 func (a *app) postAtGate(ctx context.Context, ws string, c Card, b Board, r Request, post Entry, run string, pause bool) (*threadPostReply, error) {
-	targets := slices.DeleteFunc(a.mentions(ws, c, b, post.Text, userLocal), func(t wakeTarget) bool { return t.run == "" })
+	noKey := mayWake(ctx, "") != nil
+	targets := slices.DeleteFunc(a.mentions(ws, c, b, post.Text, actorOf(ctx)), func(t wakeTarget) bool { return t.run == "" && !noKey })
 	if run != "" {
 		to, err := a.askTarget(ws, c, run)
 		if err != nil {
@@ -130,13 +143,13 @@ func (a *app) postAtGate(ctx context.Context, ws string, c Card, b Board, r Requ
 		}
 		targets = []wakeTarget{to}
 	}
-	if len(targets) == 0 {
+	if len(targets) == 0 && (pause || !noKey) {
 		if t, ok := a.senderOf(ws, c, r); ok {
 			targets = append(targets, t)
 		}
 	}
 	request := ""
-	if isUserAddress(r.To) {
+	if isHuman(r.To) {
 		request = r.ID
 	}
 	post.Step, post.Aside = r.Step, true
@@ -159,7 +172,17 @@ func (a *app) postOnce(ctx context.Context, ws string, c Card, post Entry, targe
 	if old, ok := a.postedTwice(ws, c.ID, request, post); ok {
 		return newPostReply(old), nil, nil
 	}
-	post.Kind, post.By = entryPost, userLocal
+	if now, ok := a.store.card(ws, c.ID); ok {
+		if err := mayChange(ctx, now.Board, contract.RightBoardAct); err != nil {
+			return nil, nil, err
+		}
+	}
+	post.Kind, post.By = entryPost, actorOf(ctx)
+	if len(targets) > 0 {
+		if err := mayWake(ctx, "Waking "+a.targetNames(ws, c, targets)); err != nil {
+			post.NoWake, targets, pause = "Posted. "+err.Error(), nil, false
+		}
+	}
 	entry, err := a.tl.append(ctx, ws, c.ID, post)
 	if err != nil {
 		return nil, nil, err
@@ -183,7 +206,7 @@ func (a *app) askAgents(ctx context.Context, ws string, c Card, post Entry, act 
 	if err := a.store.putDelivery(ctx, ws, d); err != nil {
 		return nil, err
 	}
-	wakes, err := a.holdWakes(ctx, ws, c, poster{by: userLocal, tracked: true}, post, act, targets)
+	wakes, err := a.holdWakes(ctx, ws, c, poster{by: actorOf(ctx), tracked: true}, post, act, targets)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +214,18 @@ func (a *app) askAgents(ctx context.Context, ws string, c Card, post Entry, act 
 		a.waitForReply(ctx, ws, c.ID, d.Request, d.Post)
 	}
 	return wakes, nil
+}
+
+// targetNames names who a post was for as the thread writes it: by the role on this board, or by the agent.
+func (a *app) targetNames(ws string, c Card, targets []wakeTarget) string {
+	b, _ := a.store.board(ws, c.Board)
+	names := make([]string, 0, len(targets))
+	for _, t := range targets {
+		s, _ := stepOf(b, t.step)
+		r, _ := roleOf(b, s.Role)
+		names = append(names, "@"+cmp.Or(r.Title, a.whoName(ws, t.agent), "an agent"))
+	}
+	return texts.And(slices.Compact(names))
 }
 
 func (a *app) holdWakes(ctx context.Context, ws string, c Card, p poster, post Entry, act string, targets []wakeTarget) ([]heldWake, error) {
@@ -290,7 +325,7 @@ func (a *app) postOf(ws, card, post string) (Entry, bool) {
 
 func (a *app) userGate(ws string, c Card) (Request, bool) {
 	r, ok := a.waitingGate(ws, c)
-	return r, ok && isUserAddress(r.To)
+	return r, ok && isHuman(r.To)
 }
 
 func (a *app) askable(ws string, c Card) []pastRun {
@@ -311,7 +346,7 @@ func (a *app) senderOf(ws string, c Card, r Request) (wakeTarget, bool) {
 	runs := a.askable(ws, c)
 	i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == c.StepEndedRun })
 	if c.StepEndedRun == "" {
-		i = slices.IndexFunc(runs, func(p pastRun) bool { return p.Agent == r.From && !isUserAddress(r.From) })
+		i = slices.IndexFunc(runs, func(p pastRun) bool { return p.Agent == r.From && !isHuman(r.From) })
 	}
 	if i < 0 {
 		return wakeTarget{}, false
@@ -323,7 +358,7 @@ func (a *app) waitForReply(ctx context.Context, ws, card, request, post string) 
 	now := a.now()
 	_, _, err := a.store.mutateGate(ctx, ws, card, func(_ *Card, put func(Request) Request) error {
 		r, ok := a.store.request(ws, request)
-		if !ok || r.Verdict != nil || !isUserAddress(r.To) {
+		if !ok || r.Verdict != nil || !isHuman(r.To) {
 			return errNoChange
 		}
 		if r.Deadline != nil {

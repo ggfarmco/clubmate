@@ -37,7 +37,7 @@ type screenTarget struct {
 
 func (s *Server) screenMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
-		"ui.screens": catalogMethod(s.uiScreens),
+		"ui.screens": catalogMethod(s, s.uiScreens),
 		"ui.open":    method(s.openLive),
 		"ui.close":   method(s.uiClose),
 
@@ -45,12 +45,14 @@ func (s *Server) screenMethods() map[string]handlerFunc {
 	}
 }
 
-func (s *Server) uiScreens(ctx context.Context, _ empty) ([]sdui.ScreenRoute, error) {
+func (s *Server) uiScreens(ctx context.Context, workspaceID string) ([]sdui.ScreenRoute, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
 	}
-	return lists.NonNil(slices.DeleteFunc(u.routes.List(), func(r sdui.ScreenRoute) bool { return !s.pluginEnabled(r.Plugin) || !catalogRight(ctx, r.Right) })), nil
+	return lists.NonNil(slices.DeleteFunc(u.routes.List(), func(r sdui.ScreenRoute) bool {
+		return !s.pluginEnabled(r.Plugin) || !s.inCatalog(ctx, workspaceID, r.Scope, r.Right, r.On)
+	})), nil
 }
 
 func checkEnv(env pubsdui.Env) error {

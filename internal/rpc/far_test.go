@@ -61,9 +61,10 @@ func TestTheCoreHoldsAPhoneToTheManifests(t *testing.T) {
 	var signed contract.SignInResult
 	require.NoError(t, phone.Call(t.Context(), contract.MethodSignIn, map[string]any{"app": contract.ClientApp{Build: "1", Protocol: contract.ClientProtocol}, "ticket": grant.Ticket}, &signed))
 
-	for _, id := range []string{"hooks.save", "remote.pair", "cron.add", "git.clone", "agents.prompt", "agents.permission", "factory.idea", "backlog.update"} {
+	for _, id := range []string{"hooks.save", "remote.pair", "cron.add", "agents.prompt", "agents.permission", "factory.idea", "backlog.update"} {
 		assert.ErrorContains(t, phone.Call(t.Context(), "command.run", map[string]any{"id": id, "workspaceId": ws.ID}, nil), "works only on ", id)
 	}
+	assert.ErrorContains(t, phone.Call(t.Context(), "command.run", map[string]any{"id": "git.clone", "workspaceId": ws.ID}, nil), "only the plugins [agents]")
 	assert.NoError(t, phone.Call(t.Context(), "command.run", map[string]any{"id": "agents.sessions", "workspaceId": ws.ID}, nil))
 	assert.NoError(t, phone.Call(t.Context(), "command.run", map[string]any{"id": "awake.state", "workspaceId": ws.ID}, nil))
 

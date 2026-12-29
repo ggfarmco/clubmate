@@ -55,7 +55,7 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 		return decision{}
 	}
 	d := decision{Step: step, Role: role}
-	if isUserAddress(role.Filler) {
+	if isHuman(role.Filler) {
 		d.Kind = decideUser
 		return d
 	}

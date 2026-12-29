@@ -32,6 +32,12 @@ type pairResult struct {
 	Relay     bool   `json:"relay"`
 }
 
+func newCode() string {
+	raw := make([]byte, codeBytes)
+	_, _ = rand.Read(raw)
+	return codeEncoding.EncodeToString(raw)
+}
+
 func newPairing(now func() time.Time) *pairing {
 	return &pairing{now: now}
 }
@@ -39,9 +45,7 @@ func newPairing(now func() time.Time) *pairing {
 // issue makes the only live invitation. It does not touch the count of wrong attempts.
 // Round drops the monotonic clock, which stands still while the computer sleeps.
 func (p *pairing) issue(replaces bool) (code, ticket string, expires time.Time) {
-	raw := make([]byte, codeBytes)
-	_, _ = rand.Read(raw)
-	code = codeEncoding.EncodeToString(raw)
+	code = newCode()
 	ticket = newSecret(ticketPrefix)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -68,11 +72,11 @@ func (p *pairing) cancel() {
 }
 
 // try lets one caller through for one invitation. It is spent then, whatever comes after.
-func (p *pairing) try(code string, paired, replace bool) (id, result string) {
+func (p *pairing) try(code string, paired, guest, replace bool) (id, result string) {
 	sum := sha256.Sum256([]byte(strings.ToUpper(code)))
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	result = p.last.answer(sum, p.now(), paired, replace)
+	result = p.last.answer(sum, p.now(), paired, guest, replace)
 	if result == pairOK {
 		p.last.used = true
 	}
@@ -85,9 +89,15 @@ type linkRelay struct {
 	Ticket string
 }
 
-func pairLink(code string, hosts []string, port int, c computer, expires time.Time, key string, relay *linkRelay) string {
+const (
+	linkPair   = "pair"
+	linkInvite = "invite"
+)
+
+// pairLink makes the link of an own device, or with linkInvite the one of a person. Both carry the key of this computer.
+func pairLink(kind, code string, hosts []string, port int, c computer, expires time.Time, key string, relay *linkRelay) string {
 	var b strings.Builder
-	b.WriteString("clubmate://pair?v=" + strconv.Itoa(tunnel.InvitationVersion) + "&c=" + code)
+	b.WriteString("clubmate://" + kind + "?v=" + strconv.Itoa(tunnel.InvitationVersion) + "&c=" + code)
 	for _, h := range hosts {
 		b.WriteString("&h=" + queryEscape(h))
 	}

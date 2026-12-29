@@ -1,6 +1,6 @@
 # Connections: the page of devices and computers in Settings, Mac
 
-Source: `client/Clubmate/App/{DevicesSettings,ConnectionSheets,Connecting}.swift`, `client/ClubmateKit/Sources/ClubmateKit/{RemoteDevices,NativeSetting}.swift`, `plugins/remote/{access,main,pair}.go`. Boards and rules: `design/features/connect-computer/`. The page is only on the Mac and is native: the list of computers belongs to this Mac alone. People (rows of other persons) are not built yet.
+Source: `client/Clubmate/App/{DevicesSettings,ConnectionSheets,Connecting}.swift`, `client/ClubmateKit/Sources/ClubmateKit/{RemoteDevices,NativeSetting}.swift`, `plugins/remote/{access,main,pair}.go`. Boards and rules: `design/features/connect-computer/`. The page is only on the Mac and is native: the list of computers belongs to this Mac alone. The people of a workspace are on their own page (`settings-pages.md` § People of a workspace).
 
 | Today | Place |
 |---|---|
@@ -18,10 +18,17 @@ Source: `client/Clubmate/App/{DevicesSettings,ConnectionSheets,Connecting}.swift
 | ‹computer›, "All workspaces · Owner", "Connected", "Connecting…", "Last seen ‹time›", "Not connected"; "Access revoked", "Connection lost", "Not finished", "Not readable" in red | row |
 | Why the line is down and what to do; "Open new invitation…" when only a new pairing helps | under the row |
 | "Disconnect…": "Disconnect this Mac from ‹computer›?", the workspaces that go away here and stay there, "Your other devices stay connected.", how many unsent items are deleted | row |
+| A computer of another person: the names of the workspaces that this Mac may open; "Access not known yet" before the first answer; "No workspaces now". Your own computer: "All workspaces · Owner" | row |
+| **A request that waits** (also after a restart) | |
+| "‹computer›", "Requests access to ‹workspace› · ‹access›", "Pending"; the code of 12 characters, "Read all 12 characters to ‹name› on a call. Someone else may have seen the invitation in chat.", "Only ‹name› can approve your request." | row |
+| "Cancel request…": "Cancel your request to join ‹workspace›?", "Keep waiting", "Cancel request" | row |
+| It ended: "Not joined", the reason, "Paste another invitation" | row |
 | **Open invitation** (in place of the buttons and lists) | |
-| Field with "Paste", ✕ or ⎋ closes it. A click on a `clubmate://pair` link opens it filled | card |
+| Field with "Paste", ✕ or ⎋ closes it. A click on a `clubmate://pair`, `clubmate://invite` or old `clubmate://board` link opens it filled | card |
 | For, Computer, Access; "One use · 5 min · No call needed"; "Cancel", "Connect" ("Connecting…"). A note when this Mac is connected to that computer already; a warning when that computer has another key | card |
 | "Invitation already used", "Invitation expired", "This invitation is damaged", "This isn’t a Clubmate invitation", "This invitation is from this Mac", "… from another computer", "Another computer answered", "Choose the saved computer first", "The other computer needs an update", "‹computer› refused this invitation", "‹computer› didn’t confirm the connection": "Paste another invitation". "Update Clubmate on this Mac": "Check for updates…". "Too many tries", "‹computer› needs an update" and a line that fails: "Try again" | card |
+| The link of a person: "Join ‹workspace›?"; Invited by, Computer, Access; "Across ‹workspace›", "All boards" or a board, each with "You can …"; "‹name› will check your code on a call before you join."; "Cancel", "Request access" ("Requesting…") | card |
+| Of a person: "Invitation already used", "Invitation expired", "Invitation revoked", "Request refused", "Nobody answered in 24 h", "‹computer› has another key": "Paste another invitation". An old board link: "Shared boards are gone", "Ask for an invitation to the workspace." | card, or the row that waited |
 | **New invitation** (sheet; also from Clubmate › Pair iPhone or iPad… and the palette, in that window) | |
 | For, Computer, Access; QR code; "One use · ‹m:ss› left"; "Scan or paste this invitation on your own device. No call needed."; "Copy invitation" ("Copied"); link to the App Store; "Keep this private. Anyone with it gets owner access." | sheet |
 | "Invitation expired", "New invitation"; the code is faint | sheet |

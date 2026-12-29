@@ -262,7 +262,7 @@ func (a *app) askOpAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.reveal(ctx, ev.WorkspaceID, next.Session, a.selectSession)
 	}
 	if op == askdoc.OpChange {
-		copyID, err := a.askChange(s, request)
+		copyID, err := a.askChange(ctx, s, request)
 		if err != nil {
 			return err
 		}
@@ -298,7 +298,7 @@ func (a *app) askComposerSend(ctx context.Context, workspace string, s *session,
 }
 
 func (a *app) submitDocument(ctx context.Context, workspace string, s *session, request, key string) error {
-	err := a.holdAnswers(s, request, key)
+	err := a.holdAnswers(ctx, s, request, key)
 	if !errors.Is(err, errAskOpen) {
 		return err
 	}
@@ -530,7 +530,7 @@ func (d documentRoutes) add(h *pluginsdk.Host) {
 }
 
 func (d documentRoutes) submit(ctx context.Context, e chatAct) (sdui.Result, error) {
-	if !composerOwner(e.By, e.IsOwner()) {
+	if !namedPerson(e.By, e.IsPerson()) {
 		return sdui.Result{}, errAskUser
 	}
 	sid, doc, ok := parseAskOpen(e.NodeID)
@@ -546,15 +546,20 @@ func (d documentRoutes) document(ctx context.Context, r pluginsdk.ScreenRequest)
 		return sdui.Screen{}, err
 	}
 	doc := r.Params["doc"]
-	if _, err = s.askSnapshot(doc); err != nil {
+	snap, err := s.askSnapshot(doc)
+	if err != nil {
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}
 	id := askNodeID(r.Params[paramSession], doc)
+	asks := snap.Path != "" && d.a.cardNeeds.people.people.HasOthers(r.WorkspaceID, "")
 	tree := d.a.askPageAt(ctx, r.WorkspaceID, id, nil, askFocusAt{block: r.Params["anchor"], rev: 1})
 	tree = onEach(tree, func(n sdui.Node) sdui.Node {
 		if n.ID == id && n.Type == "document" {
 			n = agentsapi.AskDocument(n)
 			n = onEvent(n, sdui.OnSelect, sdui.Event(actOpenDoc))
+			if asks {
+				n = sdui.WithAskPerson(n, r.Params[paramSession], snap.Path)
+			}
 		}
 		return n
 	})
@@ -562,7 +567,7 @@ func (d documentRoutes) document(ctx context.Context, r pluginsdk.ScreenRequest)
 }
 
 func (d documentRoutes) press(ctx context.Context, e chatAct) (sdui.Result, error) {
-	if !composerOwner(e.By, e.IsOwner()) {
+	if !namedPerson(e.By, e.IsPerson()) {
 		return sdui.Result{}, errAskUser
 	}
 	sid, doc := e.Params[paramSession], e.Params["doc"]

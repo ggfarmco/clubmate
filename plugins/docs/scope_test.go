@@ -1,15 +1,18 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 )
 
 func TestScopeSymlinkOut(t *testing.T) {
@@ -24,29 +27,28 @@ func TestScopeSymlinkOut(t *testing.T) {
 	assert.EqualError(t, err, "not in workspace")
 }
 
-func TestGrantOpensOnlyItsFile(t *testing.T) {
+func TestAGuestReadsTheStoredCopiesOnlyOfTheBoardsTheySee(t *testing.T) {
 	root := realDir(t)
-	board := filepath.Join(root, "factory", sharedDir, "ws", "board")
-	plan, note, outside := filepath.Join(board, "plan.md"), filepath.Join(board, "note.md"), filepath.Join(root, "outside.md")
-	for _, path := range []string{plan, note, outside} {
-		write(t, path, "# x")
+	repo, kept := filepath.Join(root, "repo"), filepath.Join(root, "dossier", "ws")
+	gitRepo(t, repo, "")
+	open, hidden := filepath.Join(kept, "fc_open", "plan.md"), filepath.Join(kept, "fc_hidden", "plan.md")
+	write(t, open, "# Open")
+	write(t, hidden, "# Hidden")
+	ws := contract.Workspace{ID: "ws", Folders: []contract.Folder{{Path: repo}}}
+	reads := func(person, path string, sees ...string) error {
+		ctx := pluginsdk.WithSubject(t.Context(), pluginsdk.Subject{Person: person, Kind: contract.KindApp})
+		_, _, err := load(path, allowed(ctx, ws, nil, kept, func(card string) error {
+			if !slices.Contains(sees, card) {
+				return errors.New("no right")
+			}
+			return nil
+		}))
+		return err
 	}
-	require.NoError(t, os.Symlink(outside, filepath.Join(board, "leak.md")))
-	d := &docs{factory: filepath.Join(root, "factory"), key: []byte("key")}
-	grant := d.grant("ws", plan, "Team")
-
-	v := docView{from: "Team"}
-	render([]byte("[Note](note.md#part) [Outside](leak.md)"), plan, within(board), nil, nil, d.linkGrants(&v, "ws"))
-	require.Equal(t, map[string]string{note: d.grant("ws", note, "Team")}, v.grants)
-	_, _, ok := d.granted("other", note, v.grants[note])
-	require.False(t, ok)
-	name, _, ok := d.granted("ws", plan, grant)
-	assert.True(t, ok)
-	assert.Equal(t, "Team", name)
-	for path, forged := range map[string]string{note: grant, outside: d.grant("ws", outside, "Team"), filepath.Join(board, "leak.md"): d.grant("ws", filepath.Join(board, "leak.md"), "Team"), plan: (&docs{factory: d.factory}).grant("ws", plan, "Team")} {
-		_, _, ok := d.granted("ws", path, forged)
-		assert.False(t, ok, path)
-	}
+	require.NoError(t, reads("prs_guest", open, "fc_open"))
+	require.ErrorIs(t, reads("prs_guest", hidden, "fc_open"), errNotInWorkspace)
+	require.ErrorIs(t, reads("prs_guest", open), errNotInWorkspace, "the board was taken away")
+	require.NoError(t, reads(contract.PersonOwner, hidden))
 }
 
 func testScope(t *testing.T, repo string) func(string) bool {

@@ -9,6 +9,7 @@ import ClubmateKit
 final class TranscriptRowShared {
     var environment = EnvironmentValues()
     var asideQuote: AsideQuote?
+    var personQuote: SDUINode?
     var offerFromPrompt: String?
     var away: String?
     @ObservationIgnored var reveal: TranscriptReveal?
@@ -110,6 +111,7 @@ struct TranscriptRowRoot: View {
             .environment(\.inTranscript, true)
             .environment(\.transcriptReveal, shared.reveal)
             .environment(\.asideQuote, shared.asideQuote)
+            .environment(\.personQuote, shared.personQuote)
             .environment(\.offerFromPrompt, shared.offerFromPrompt)
             .modifier(TranscriptRowPane(outer: shared.environment))
             .modifier(TranscriptRowChrome(outer: shared.environment))

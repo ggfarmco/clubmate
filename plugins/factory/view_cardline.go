@@ -121,6 +121,9 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 		_, words := a.needTalk(talk)
 		in.Talk = &lineTalk{Words: words, At: talk.Discuss.At, Timer: talk.Fallback != nil}
 	}
+	if people, asks := a.waitedPeople(ws, c), a.stepAsks(ws, c); len(people) > 0 && len(asks) > 0 {
+		in.People, in.Asked = people, asks[0].Created
+	}
 	in.Vote = c.voteReturn()
 	if !a.asksNow(ws, c) {
 		in.Council = a.councilWords(b, c)

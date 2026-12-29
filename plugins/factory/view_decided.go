@@ -72,7 +72,7 @@ func (a *app) decisionNodes(v *cardBlocks, id string, rows []decidedRow, path fu
 		}
 		closed := header("/open", token, false)
 		// Papers in a hidden detail must not become page cursor stops.
-		details := cardBlocks{closed: v.closed, paths: map[string]string{}}
+		details := cardBlocks{paths: map[string]string{}}
 		opened := sdui.VStack(header("/close", "", true), sdui.WithLead(details.opened(base, row, path, mac), lead))
 		closed.ShowIf = sdui.Expr(decisionOpen + " != '" + token + "'")
 		opened.ShowIf = sdui.Expr(decisionOpen + " == '" + token + "'")
@@ -214,7 +214,7 @@ func (a *app) showMore(ws, id, list string, c Card, mac bool) {
 	}
 	b, _ := a.store.board(ws, c.Board)
 	before := a.blocksOf(ws, id, b, c, false, mac).stops
-	a.fold(ws, foldPage(list, mac))
+	a.fold(foldPage(list, mac))
 	if !mac {
 		return
 	}
@@ -325,7 +325,7 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 	default:
 		ev.Action = actionOpenDoc
 		ev.Value, _ = json.Marshal(s.view.paths[s.at])
-		err = a.openDoc(ctx, ev, s.view.paths[s.at], true)
+		err = a.openDoc(ctx, ev, c.ID, s.view.paths[s.at], true)
 	}
 	return nil, true, err
 }

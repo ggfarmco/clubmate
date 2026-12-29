@@ -40,7 +40,7 @@ func (a *app) returnsOf(ws string, b Board, c Card, step string, atGate bool) re
 		out := make([]agentsapi.DecisionStep, 0, len(ids))
 		for _, id := range ids {
 			s, _ := stepOf(b, id)
-			out = append(out, agentsapi.DecisionStep{ID: id, Title: titleOf(s), Worker: a.returnWorker(ws, b, c, s), Route: routeLine(b, c, id), Rounds: roundsLine(b, c, step, id)})
+			out = append(out, agentsapi.DecisionStep{ID: id, Title: titleOf(s), Worker: a.returnWorker(ws, b, c, s), Route: a.routeWords(b, c, id), Rounds: roundsLine(b, c, step, id)})
 		}
 		return out
 	}
@@ -247,6 +247,15 @@ func routeEnds(b Board, c Card, id string) ([]routeEnd, bool) {
 		return true
 	}
 	return out, walk(id, nil, nil)
+}
+
+// routeWords is routeLine for this reader. Several people may decide on the way, so another person reads no name.
+func (a *app) routeWords(b Board, c Card, step string) string {
+	line := routeLine(b, c, step)
+	if a.me == nil && !a.forOther() {
+		return line
+	}
+	return strings.NewReplacer("You may decide", "A person may decide", "You decide", "A person decides", "you decide", "a person decides", "without you", "without a person").Replace(line)
 }
 
 func userDecides(b Board, c Card, s Step) string {

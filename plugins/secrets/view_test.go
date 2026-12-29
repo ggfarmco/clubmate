@@ -17,7 +17,7 @@ func (e *testEnv) press(act pluginsdk.ActionFunc, value any) error {
 	e.t.Helper()
 	raw, err := json.Marshal(value)
 	require.NoError(e.t, err)
-	_, err = act(e.t.Context(), pluginsdk.UIEvent{Route: routeSettings, Value: raw})
+	_, err = act(e.t.Context(), pluginsdk.UIEvent{By: testutil.Owner, Route: routeSettings, Value: raw})
 	return err
 }
 

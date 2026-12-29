@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
@@ -59,6 +60,8 @@ type threadPostReply struct {
 	Held       []Address `json:"held"`
 	Queued     string    `json:"queued,omitempty"`
 	CapReached bool      `json:"capReached"`
+	Asked      string    `json:"asked,omitempty"`
+	NotAsked   string    `json:"notAsked,omitempty"`
 }
 
 type threadReply struct {
@@ -143,6 +146,19 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		a.actDone(ctx, ws, c.ID, post)
 		return reply, nil
 	}
+	to, asks, err := a.addressee(ctx, ws, b, args.Text, p.by, a.repliesTo(ws, c.ID, p.run))
+	if err != nil {
+		return nil, err
+	}
+	if asks && cmd.Caller != "" {
+		reply, err := a.askPerson(ctx, ws, c, Entry{ID: post, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run}, to, cmd.Caller)
+		if err != nil {
+			return nil, err
+		}
+		a.answeredBy(ctx, ws, c.ID, p.run)
+		a.actDone(ctx, ws, c.ID, post)
+		return reply, nil
+	}
 	targets := a.mentions(ws, c, b, args.Text, p.by)
 	cl, held := a.store.claim(ws, c.ID)
 	aside := p.run != "" && (!held || cl.Run != p.run)
@@ -215,15 +231,11 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 func (a *app) deliverHeld(ctx context.Context, ws string) {
 	for _, r := range a.store.allRequests(ws) {
 		if r.Paused && len(r.WaitsOn) > 0 && r.Verdict == nil {
-			if ctx, ok := a.cardAction(ctx, ws, r.Card); ok {
-				a.timersGoOn(ctx, ws, r.Card, false)
-			}
+			a.timersGoOn(ctx, ws, r.Card, false)
 		}
 	}
 	for _, w := range a.store.wakeList(ws) {
-		if ctx, ok := a.cardAction(ctx, ws, w.Card); ok {
-			a.passWake(ctx, ws, w)
-		}
+		a.passWake(ctx, ws, w)
 	}
 }
 
@@ -268,7 +280,7 @@ func (a *app) sentFailed(ctx context.Context, ev ExecEvent) {
 
 func (a *app) poster(ctx context.Context, cmd pluginsdk.CommandRun, card string, user bool) poster {
 	if user {
-		return poster{by: userLocal}
+		return poster{by: actorOf(ctx)}
 	}
 	if run, ok := a.runOfCaller(ctx, cmd); ok {
 		if agent, ok := a.cardRun(cmd.WorkspaceID, card, run); ok {
@@ -421,9 +433,6 @@ func (a *app) takeOutsideWakes(ctx context.Context, ws, card string, n int) (int
 }
 
 func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, error) {
-	if err := a.stillCard(ctx, ws, w.Card); err != nil {
-		return false, err
-	}
 	keep, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 	defer cancel()
 	delivered, err := a.deliverWake(ctx, keep, ws, w)
@@ -499,9 +508,6 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 			return fmt.Errorf(reopenWhy+": %w", err)
 		}
 		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run, true); err != nil {
-			return err
-		}
-		if err := a.stillCard(ctx, ws, w.Card); err != nil {
 			return err
 		}
 	}
@@ -592,7 +598,7 @@ func wakeText(c Card, p poster, text string) string {
 		who += " (from " + p.from + ")"
 	}
 	language := ""
-	if p.by == userLocal {
+	if isHuman(p.by) {
 		language = " The user reads your answer: write it in the language of their message."
 	}
 	return fmt.Sprintf("%s wrote in the thread of card #%s %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}.%s Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, cardNo(c), c.Title, c.ID, text, c.ID, language)
@@ -620,23 +626,33 @@ func changeSummary(b Board, i Impact) string {
 }
 
 func mentioned(lower, name string) bool {
+	from, _ := mentionAt(lower, name)
+	return from >= 0
+}
+
+// mentionAt finds @name as a whole word: an address of a mail names nobody.
+func mentionAt(lower, name string) (from, to int) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
-		return false
+		return -1, -1
 	}
 	needle := "@" + name
-	for rest := lower; ; {
-		i := strings.Index(rest, needle)
+	for at := 0; ; {
+		i := strings.Index(lower[at:], needle)
 		if i < 0 {
-			return false
+			return -1, -1
 		}
-		rest = rest[i+len(needle):]
-		next, _ := firstRune(rest)
-		if next == 0 || !unicode.IsLetter(next) && !unicode.IsDigit(next) && next != '_' && next != '-' {
-			return true
+		from, to = at+i, at+i+len(needle)
+		before, _ := utf8.DecodeLastRuneInString(lower[:from])
+		next, _ := firstRune(lower[to:])
+		if !inName(before) && !inName(next) {
+			return from, to
 		}
+		at = to
 	}
 }
+
+func inName(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' }
 
 func firstRune(s string) (rune, bool) {
 	for _, r := range s {

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/askdoc"
 )
@@ -128,7 +129,7 @@ func (a *app) askRearm(s *session) {
 	}
 }
 
-func (a *app) holdAnswers(s *session, request, key string) error {
+func (a *app) holdAnswers(ctx context.Context, s *session, request, key string) error {
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocs.Find(request)
@@ -154,6 +155,10 @@ func (a *app) holdAnswers(s *session, request, key string) error {
 	}
 	prompt := askAnswerPrompt(d)
 	if d.ChangeOf != "" {
+		if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingChange); err != nil {
+			s.mu.Unlock()
+			return err
+		}
 		_, base := s.askDocs.Find(d.Base)
 		if base == nil || askChangeCount(base, d) == 0 {
 			s.mu.Unlock()
@@ -162,7 +167,7 @@ func (a *app) holdAnswers(s *session, request, key string) error {
 		prompt = askChangePrompt(base, d)
 	}
 	until := time.Now().Add(askHold).Truncate(time.Millisecond)
-	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{ID: key, Request: request, State: askdoc.Held, Prompt: prompt, HoldUntil: until})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{ID: key, Request: request, State: askdoc.Held, Prompt: prompt, HoldUntil: until, Person: pluginsdk.AskedBy(ctx)})
 	a.askArmLocked(s, request, until)
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
@@ -190,7 +195,7 @@ func (a *app) askRelease(s *session, request, key string, timer chan struct{}) e
 	}
 	prompt := d.Prompt
 	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{ID: key, Request: request, State: askdoc.Answered, Prompt: prompt})
-	answers := s.queuedLocked(promptArgs{ID: d.AnswerID, Text: prompt, User: true})
+	answers := s.queuedLocked(promptArgs{ID: d.AnswerID, Text: prompt, User: true, By: d.Person, Keyless: d.Person != "" && d.ChangeOf == ""})
 	at := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.AskHold == request })
 	for i := range s.queue {
 		if s.queue[i].AskHold == request {
@@ -332,7 +337,11 @@ func (s *session) askCanChangeLocked(d *askDocState) bool {
 	return !s.rec.closed() && s.rec.HandoffTo == "" && s.askDocs.Changeable(d)
 }
 
-func (a *app) askChange(s *session, request string) (string, error) {
+// askChange starts a turn that nobody asked for, so it needs the team key as a message does.
+func (a *app) askChange(ctx context.Context, s *session, request string) (string, error) {
+	if err := pluginsdk.NeedsKey(pluginsdk.AskedBy(ctx), doingChange); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocs.Find(request)

@@ -28,6 +28,7 @@ type noTailnetError struct{ reason string }
 func (e noTailnetError) Error() string { return e.reason }
 
 type listeners struct {
+	ctx      context.Context
 	handler  http.Handler
 	override string
 	scan     func() ([]netip.Addr, error)
@@ -50,15 +51,15 @@ type listenState struct {
 	offline   bool
 }
 
-func newListeners(handler http.Handler, override string, scan func() ([]netip.Addr, error)) *listeners {
-	return &listeners{handler: handler, override: override, scan: scan, active: map[string]net.Listener{}}
+func newListeners(ctx context.Context, handler http.Handler, override string, scan func() ([]netip.Addr, error)) *listeners {
+	return &listeners{ctx: ctx, handler: handler, override: override, scan: scan, active: map[string]net.Listener{}}
 }
 
 func (l *listeners) start(port int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.srv == nil {
-		ctx, cancel := context.WithCancelCause(context.Background())
+		ctx, cancel := context.WithCancelCause(l.ctx)
 		l.srv, l.hangUp = newHTTPServer(l.handler), cancel
 		l.srv.BaseContext = func(net.Listener) context.Context { return ctx }
 		l.port = port

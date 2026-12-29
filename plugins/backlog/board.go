@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/backlogapi"
 )
@@ -207,7 +208,7 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 			if err != nil {
 				return err
 			}
-			if ended || b.store.busy(ws, t) || placeable(t, gone) != nil {
+			if ended || b.store.busy(ws, t) || placeable(ctx, t, gone) != nil {
 				return errUnchanged
 			}
 			t.toBoard(boardCardOf(c, asOf))
@@ -257,8 +258,8 @@ func settle(t *Task, c backlogapi.Card) string {
 	return kindReleased
 }
 
-func placeable(t *Task, gone func(string) bool) error {
-	if err := boardHeld(t); err != nil {
+func placeable(ctx context.Context, t *Task, gone func(string) bool) error {
+	if err := boardHeld(ctx, t); err != nil {
 		return err
 	}
 	switch {
@@ -276,10 +277,13 @@ func (b *backlog) sendCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	if err := b.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
+	if !pluginsdk.MayOn(ctx, args.Board, contract.RightBoardAct) {
+		return nil, pluginsdk.ErrBoardRight
+	}
 	ws := cmd.WorkspaceID
 	gone := b.goneOwner(ctx, ws, args.ID)
 	e := args.edit(stateFields...)
-	t, release, err := b.store.reserve(ctx, ws, args.ID, e, func(t *Task) error { return placeable(t, gone) })
+	t, release, err := b.store.reserve(ctx, ws, args.ID, e, func(t *Task) error { return placeable(ctx, t, gone) })
 	if err != nil && t.Board != nil && (errors.Is(err, errRepeated) || t.Board.Board == args.Board) {
 		return sendReply{Card: t.Board.Card, Number: t.Board.Number}, nil
 	}
@@ -305,7 +309,7 @@ func (b *backlog) sendCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 		if t.Board != nil && t.Board.Card == card.Card {
 			return errUnchanged
 		}
-		if err := placeable(t, gone); err != nil {
+		if err := placeable(ctx, t, gone); err != nil {
 			return err
 		}
 		t.toBoard(card)
@@ -334,7 +338,7 @@ func (b *backlog) returnCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if failed(err) {
 		return nil, err
 	}
-	return taskReply{Task: t, Cursor: cursor}, nil
+	return b.taskReply(ctx, cmd.WorkspaceID, t, cursor), nil
 }
 
 func (b *backlog) change(ctx context.Context, ws string, id int, e edit, kind, reason string, fn func(*Task) error) (Task, string, error) {
@@ -353,6 +357,9 @@ func (b *backlog) change(ctx context.Context, ws string, id int, e edit, kind, r
 		}
 		if before == nil || t.Board != nil {
 			return nil
+		}
+		if !pluginsdk.MayOn(ctx, before.Board, contract.RightBoardAct) {
+			return pluginsdk.ErrBoardRight
 		}
 		end = &backlogapi.End{Card: before.Card, Why: endWhy(t.Status), Reason: reason, At: time.Now().UTC()}
 		return b.store.setEnd(ctx, ws, *end)
@@ -380,6 +387,9 @@ func (b *backlog) deleteTask(ctx context.Context, ws string, id int) error {
 	}
 	var end *backlogapi.End
 	if t.Board != nil {
+		if !pluginsdk.MayOn(ctx, t.Board.Board, contract.RightBoardAct) {
+			return pluginsdk.ErrBoardRight
+		}
 		end = &backlogapi.End{Card: t.Board.Card, Why: backlogapi.WhyDeleted, At: time.Now().UTC()}
 		if err := b.store.setEnd(ctx, ws, *end); err != nil {
 			return err

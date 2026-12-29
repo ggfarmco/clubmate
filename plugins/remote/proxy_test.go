@@ -51,10 +51,10 @@ func TestProxyPeerAndLocalEndpoint(t *testing.T) {
 
 func TestListenerSelection(t *testing.T) {
 	for _, addr := range []string{"0.0.0.0:80", "[::]:80", "example.org:8080", "192.168.1.1:80", "100.64.0.1:80"} {
-		_, err := newListeners(nil, addr, nil).wanted()
+		_, err := newListeners(t.Context(), nil, addr, nil).wanted()
 		require.Error(t, err)
 	}
-	l := newListeners(nil, "", func() ([]netip.Addr, error) {
+	l := newListeners(t.Context(), nil, "", func() ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("100.64.0.1")}, nil
 	})
 	l.port = 80
@@ -89,7 +89,7 @@ func TestLoopbackHTTPS(t *testing.T) {
 	exerciseInterrupts(t, p, base, client)
 	exercisePinRecovery(t, p, base, client)
 	s, key := edgeFixture(t)
-	l := newListeners(s.directHandler(p, proofReceiver()), p.Listen.String(), nil)
+	l := newListeners(t.Context(), s.directHandler(p, proofReceiver()), p.Listen.String(), nil)
 	require.True(t, l.start(8080), l.state().err)
 	defer l.stop()
 	exerciseSocket(t, base, client, key)

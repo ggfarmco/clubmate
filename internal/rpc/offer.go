@@ -39,7 +39,7 @@ func (s *Server) pluginCommand(ctx context.Context, workspaceID, id string, args
 	if err != nil {
 		return err
 	}
-	by, _ := s.actor(ctx, asked{})
+	by, _ := s.actor(ctx, asked{Own: corePlugin})
 	run, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: workspaceID, Args: raw, Via: corePlugin, passedOn: passedOn{By: &by, Through: corePlugin}})
 	if err != nil {
 		return err

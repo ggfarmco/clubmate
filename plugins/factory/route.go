@@ -85,6 +85,7 @@ func moveCard(c *Card, b Board, to string, by Address, why string) (Entry, error
 		c.Loops[key]++
 	}
 	enter(c, b, to)
+	c.movedBy(by)
 	return e, nil
 }
 
@@ -128,6 +129,9 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 		return nil, err
 	}
 	history := a.tl.list(ws, args.Card, 0, a.tl.count(ws, args.Card))
+	if err := a.mayMove(ctx, ws, card, history, args.Step); err != nil {
+		return nil, err
+	}
 	if old, _ := a.store.card(ws, args.Card); old.State == stateWontDo {
 		if err := a.freeTask(ctx, ws, old, args.Step); err != nil {
 			return nil, err
@@ -158,10 +162,13 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 		if c.Step == args.Step {
 			return errSameStep
 		}
+		if err := a.mayMove(ctx, ws, *c, history, args.Step); err != nil {
+			return err
+		}
 		order := routeOrder(b)
 		move := Entry{
 			Kind: entryMove,
-			By:   userLocal,
+			By:   actorOf(ctx),
 			From: c.Step,
 			To:   args.Step,
 			Why:  args.Why,
@@ -170,14 +177,15 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 		entries = append(entries, move)
 		skipped := gatesPast(b, history, c.Step, args.Step)
 		for _, gate := range skipped {
-			entries = append(entries, Entry{Kind: entryMark, By: userLocal, Step: gate, Text: markSkippedByHand})
+			entries = append(entries, Entry{Kind: entryMark, By: actorOf(ctx), Step: gate, Text: markSkippedByHand})
 		}
 		if len(skipped) > 0 {
-			c.Marks.SkippedByHand = &Skip{By: userLocal, At: now, Gate: skipped[0]}
+			c.Marks.SkippedByHand = &Skip{By: actorOf(ctx), At: now, Gate: skipped[0]}
 		}
 		a.dropGates(ws, *c, put, now, markMovedByHand)
 		was := final(*c)
 		enter(c, b, args.Step)
+		c.movedBy(actorOf(ctx))
 		c.StepEndedRun = movedByHandRun
 		enterFinalByHand(c, b)
 		if c.Landing.asksPR() {
@@ -232,7 +240,10 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if parent, part := a.parentOf(ws, old); part && (back || args.Priority != nil) {
 		return nil, partFollows(parent)
 	}
-	if back {
+	if b, _ := a.store.board(ws, old.Board); back {
+		if err := mayEnter(ctx, b, old.Step); err != nil {
+			return nil, err
+		}
 		if err := a.freeTask(ctx, ws, old, old.Step); err != nil {
 			return nil, err
 		}
@@ -273,8 +284,12 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		case back && c.State == stateWontDo && !a.stepStands(ws, *c):
 			return errStepGone
 		case back && c.State == stateWontDo:
+			b, _ := a.store.board(ws, c.Board)
+			if err := mayEnter(ctx, b, c.Step); err != nil {
+				return err
+			}
 			c.State = stateQueued
-			if b, _ := a.store.board(ws, c.Board); onFinal(b, *c) && prIsOpen(c.PR) {
+			if onFinal(b, *c) && prIsOpen(c.PR) {
 				c.State = statePullRequest
 			}
 			reopened(c, now)
@@ -296,18 +311,18 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, err
 	}
 	if branchMark != "" {
-		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: branchMark}}); err != nil {
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: branchMark}}); err != nil {
 			return nil, err
 		}
 	}
 	switch {
 	case wontDo:
-		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: userLocal, At: now}, markWontDo, nil); err != nil {
+		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: actorOf(ctx), At: now}, markWontDo, nil); err != nil {
 			return nil, err
 		}
 		c, _ = a.store.card(ws, c.ID)
 	case back:
-		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markBroughtBack}}); err != nil {
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: markBroughtBack}}); err != nil {
 			return nil, err
 		}
 		a.poke(ws)

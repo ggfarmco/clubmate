@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
@@ -46,7 +48,7 @@ var (
 	errRoleNotFound   = errors.New("the board has no such role")
 	errFillArgs       = errors.New("invalid_params: give filler or agents, not both and not neither")
 	errRoleChanged    = errors.New("the role changed in the meantime")
-	errFillerKind     = errors.New("invalid_params: filler must be user:local, agent:<id> or model:<runtime>/<model>")
+	errFillerKind     = errors.New("invalid_params: filler must be user:local, person:<id>, agent:<id> or model:<runtime>/<model>")
 	errInstructionLen = fmt.Errorf("invalid_params: instructions are longer than %d characters", maxText)
 	errFallbacks      = errors.New(`invalid_params: fallbacks must be strings kind=address, each kind once; the kind is question or limit; the address is user:…, agent:<id> or model:<runtime>/<model> (limit: only model:<runtime>/<model>), or empty to clear the kind`)
 	errFallbackLimit  = errors.New("invalid_params: the limit fallback must be model:<runtime>/<model> on another runtime than the agent's, since a usage limit holds the whole runtime")
@@ -98,6 +100,8 @@ type fillArgs struct {
 	Agents *[]string  `json:"agents,omitempty"`
 	Expect *[]Address `json:"expect,omitempty"`
 	Edit   *int       `json:"edit,omitempty"`
+	// GiveAccess is the yes of the owner or an admin to the access that the role needs.
+	GiveAccess bool `json:"giveAccess,omitempty"`
 }
 
 func agentsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -181,41 +185,17 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 	if err := checkAgentSet(want); err != nil {
 		return nil, err
 	}
+	if isPerson(args.Filler) {
+		if err := a.fillAccess(ctx, cmd, b, args, want); err != nil {
+			return nil, err
+		}
+	}
 	var before Board
-	stored, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+	stored, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(ctx, cmd), func(b *Board) error {
 		before = b.clone()
-		if args.Edit != nil {
-			if err := sameEdit(*b, *args.Edit); err != nil {
-				return err
-			}
-		}
-		if b.Live && !isUser(cmd) {
-			return errFillLiveBoard
-		}
-		waits := !isUser(cmd) && b.Version > 0
-		target := *b
-		if waits {
-			target = switchTarget(*b)
-		}
-		role, ok := roleOf(target, args.Role)
-		if !ok {
-			return errRoleNotFound
-		}
-		for _, id := range want.agents() {
-			if _, ok := a.store.agent(ws, id); !ok {
-				return errAgentNotFound
-			}
-		}
-		same := role.filledLike(want)
-		if b.Pending != nil && !waits {
-			pending, ok := roleOf(*b.Pending, args.Role)
-			same = same && (!ok || pending.filledLike(want))
-		}
-		if same {
-			return errNoChange
-		}
-		if now := a.workers(ws, role); args.Expect != nil && !lists.SameMembers(now, *args.Expect) {
-			return fmt.Errorf("%w: now %s", errRoleChanged, a.workerNames(ws, now))
+		target, waits, err := a.checkFill(cmd, *b, args, want)
+		if err != nil {
+			return err
 		}
 		if waits {
 			next := target.clone()
@@ -223,7 +203,7 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 			if err := refill(&next, args.Role, want); err != nil {
 				return err
 			}
-			b.PendingBy, b.Pending = withAuthor(*b, a.editorOf(cmd)), &next
+			b.PendingBy, b.Pending = withAuthor(*b, a.editorOf(ctx, cmd)), &next
 			return nil
 		}
 		if err := refill(b, args.Role, want); err != nil {
@@ -243,6 +223,65 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 	}
 	a.poke(ws)
 	return a.boardAnswer(cmd, before, stored), nil
+}
+
+// checkFill gives the setup that the role is written to, and says if that is a change that waits to be switched on.
+func (a *app) checkFill(cmd pluginsdk.CommandRun, b Board, args fillArgs, want Role) (target Board, waits bool, err error) {
+	if args.Edit != nil {
+		if err := sameEdit(b, *args.Edit); err != nil {
+			return b, false, err
+		}
+	}
+	if b.Live && !isUser(cmd) {
+		return b, false, errFillLiveBoard
+	}
+	waits = !isUser(cmd) && b.Version > 0
+	target = b
+	if waits {
+		target = switchTarget(b)
+	}
+	role, ok := roleOf(target, args.Role)
+	if !ok {
+		return b, false, errRoleNotFound
+	}
+	for _, id := range want.agents() {
+		if _, ok := a.store.agent(cmd.WorkspaceID, id); !ok {
+			return b, false, errAgentNotFound
+		}
+	}
+	same := role.filledLike(want)
+	if b.Pending != nil && !waits {
+		pending, ok := roleOf(*b.Pending, args.Role)
+		same = same && (!ok || pending.filledLike(want))
+	}
+	if same {
+		return b, false, errNoChange
+	}
+	if now := a.workers(cmd.WorkspaceID, role); args.Expect != nil && !lists.SameMembers(now, *args.Expect) {
+		return b, false, fmt.Errorf("%w: now %s", errRoleChanged, a.workerNames(cmd.WorkspaceID, now))
+	}
+	return target, waits, nil
+}
+
+// fillAccess writes the access that a person needs for the role before the role itself: a stop between the two leaves only a person who sees the board.
+func (a *app) fillAccess(ctx context.Context, cmd pluginsdk.CommandRun, b Board, args fillArgs, want Role) error {
+	if err := mayChange(ctx, b.ID, contract.RightBoardBuild); err != nil {
+		return err
+	}
+	if _, _, err := a.checkFill(cmd, b, args, want); err != nil {
+		return ignoreNoChange(a.editError(ctx, cmd, err))
+	}
+	people, err := a.peopleFor(ctx, cmd.WorkspaceID, []Address{args.Filler})
+	if err != nil {
+		return err
+	}
+	by, _ := pluginsdk.SubjectFrom(ctx)
+	write, err := roleAccess(memberAt(people, args.Filler), b.ID, args.GiveAccess, isUser(cmd) && givesAccess(by))
+	if err != nil || !write {
+		return err
+	}
+	access := contract.BoardAccess{Person: personOf(args.Filler), Board: liveBoard(b.ID)}
+	return a.host.RunCommand(ctx, cmdid.RemoteBoardAccess, cmd.WorkspaceID, access, nil)
 }
 
 func (args fillArgs) role() Role {
@@ -476,7 +515,7 @@ func (a *app) stillFills(ws, board, step string, addr Address) bool {
 		return false
 	}
 	r, ok := roleOf(b, s.Role)
-	return ok && (isUserAddress(addr) && isUserAddress(r.Filler) || slices.ContainsFunc(a.fillers(ws, b, s, r), func(ag Agent) bool { return ag.address() == addr }))
+	return ok && (isHuman(addr) && r.Filler == addr || slices.ContainsFunc(a.fillers(ws, b, s, r), func(ag Agent) bool { return ag.address() == addr }))
 }
 
 func (ag Agent) address() Address {
@@ -653,6 +692,9 @@ func (s *store) putAgent(ctx context.Context, ws string, ag Agent, create bool) 
 		return Agent{}, err
 	}
 	defer s.lock(ws)()
+	if err := mayBuildAll(ctx); err != nil {
+		return Agent{}, err
+	}
 	old, ok := s.agent(ws, ag.ID)
 	if expected, yes := ctx.Value(profileVersion{}).(string); yes && (!ok || revisionOf(old) != expected) {
 		return Agent{}, errRoomChanged

@@ -58,7 +58,7 @@ func TestPageReturnsToItsOwnFields(t *testing.T) {
 	require.Equal(t, "s/open/next", fields[1].Field)
 }
 
-func TestChatDecisionsRequireAnAuthenticatedOwner(t *testing.T) {
+func TestChatDecisionsRequireASignedInPerson(t *testing.T) {
 	for _, action := range []string{actPermission, actElicitation, actElicitPick, actElicitDecline, actConnectAnswer, actLandAnswer, actOpenSend} {
 		ev := pluginsdk.UIEvent{Action: action}
 		require.True(t, refusedPress(ev, false), action)
@@ -69,6 +69,8 @@ func TestChatDecisionsRequireAnAuthenticatedOwner(t *testing.T) {
 		ev.Through = pluginsdk.ViaRemote
 		require.False(t, refusedPress(ev, false), action)
 		ev.By.Person = "visitor"
+		require.False(t, refusedPress(ev, false), "the core checks the right of a visitor: "+action)
+		ev.By.Person = ""
 		require.True(t, refusedPress(ev, false), action)
 		ev.By.Person = contract.PersonOwner
 		ev.Through = "voice"

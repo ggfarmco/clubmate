@@ -905,6 +905,12 @@
     }
   });
 
+  // The entry that the app adds to the menu of the page.
+  const appItem = () => {
+    const title = document.documentElement.dataset.menuItem;
+    return title ? [title, () => C.post({ type: 'menuItem' })] : null;
+  };
+
   const showCtx = (x, y, items) => {
     if (!items.some(Boolean)) {
       ctxEl.hidden = true;
@@ -927,7 +933,7 @@
     if (section) {
       const q = qById(section.dataset.q);
       if (!q) return false;
-      const items = [];
+      const items = [appItem()];
       if (optionRowEl && !ro()) {
         const value = optionRowEl.dataset.value;
         const o = q.options.find((x2) => x2.value === value);
@@ -943,7 +949,7 @@
     const el = target.closest('[data-b]');
     if (!el) return false;
     const b = el.dataset.b;
-    const items = [];
+    const items = [appItem()];
     if (el.matches('figure.cm-figure')) items.push([L('enlarge', 'Enlarge'), () => enlarge(el), '↩']);
     if (!ro()) {
       items.push([L('comment', 'Comment'), () => commentOn(b), 'c']);

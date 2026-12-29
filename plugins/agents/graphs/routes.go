@@ -206,7 +206,7 @@ func (p routes) run(ws string, params sdui.Params) (*Run, pick, error) {
 
 func (p routes) press(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
 	var res sdui.Result
-	if !e.IsOwner() {
+	if !e.IsPerson() {
 		return res, pluginsdk.ErrGone
 	}
 	name, id := strings.TrimPrefix(e.Params["graph"], graphPrefix), e.Params["run"]
@@ -364,7 +364,7 @@ func (e *Engine) GateActions(h *pluginsdk.Host, route string, belongs func(strin
 	for _, name := range []string{actApprove, actContinue} {
 		h.On(route, name, func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
 			id, _, ok := strings.Cut(ev.NodeID, "/")
-			if !ok || !ev.IsOwner() || id == "" || !belongs(ev.WorkspaceID, ev.Params["gate"], id) {
+			if !ok || !ev.IsPerson() || id == "" || !belongs(ev.WorkspaceID, ev.Params["gate"], id) {
 				return sdui.Result{}, pluginsdk.ErrGone
 			}
 			return sdui.Result{}, e.a.answerNeed(ctx, ev, id)

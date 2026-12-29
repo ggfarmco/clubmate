@@ -1,14 +1,12 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
@@ -22,7 +20,6 @@ const (
 	screenHistory  = "factory.history"
 	screenTeam     = "factory.team"
 	screenWorkflow = "factory.workflow"
-	screenPeople   = "factory.people"
 	screenIdea     = "factory.idea"
 	screenCouncil  = "factory.council"
 	screenCard     = "factory.card"
@@ -31,8 +28,6 @@ const (
 	screenNeeds    = "factory.needs"
 	screenAgent    = "factory.agent"
 	screenDay      = "factory.day"
-	screenLink     = "factory.link"
-	screenServer   = "factory.server"
 	screenHowTo    = "factory.howto"
 	screenSession  = "agents.session"
 )
@@ -50,11 +45,13 @@ const (
 
 	viewSpend = "spend"
 
-	maxSaid      = 1000
-	liveAskLimit = 12 * time.Second
+	maxSaid = 1000
 )
 
-var errNoPage = errors.New("invalid_params: this names no page of the Factory")
+var (
+	errNoPage   = errors.New("invalid_params: this names no page of the Factory")
+	errUserOnly = errors.New("only the user does this in the Factory")
+)
 
 // livePage is a page of a board on a route of the clients. It draws only from its params and the stored board, so each client has its own.
 type livePage struct {
@@ -65,7 +62,7 @@ type livePage struct {
 
 type sceneAct func(s scene, ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error)
 
-// scene is one live page as a client has it open. Its app is the Mac of the board, or the reader of a board of another person.
+// scene is one live page as a client has it open. Its app is that of the person who reads it.
 type scene struct {
 	*app
 	ws, id, route string
@@ -126,8 +123,7 @@ func (a *app) refreshLive(ctx context.Context, ws string, sc scope) {
 	}
 }
 
-// sceneOf finds the board of a page. A shared board that this Mac cannot read now gives its link and no app.
-func (a *app) sceneOf(ws, route string, params sdui.Params) (scene, *watched, error) {
+func (a *app) sceneOf(ws, route string, params sdui.Params) (scene, error) {
 	board, kind := params[paramBoard], kindJournal
 	switch {
 	case route == screenBoard:
@@ -135,62 +131,38 @@ func (a *app) sceneOf(ws, route string, params sdui.Params) (scene, *watched, er
 	case params[paramView] == viewSpend:
 		kind = kindSpend
 	}
-	s := scene{app: a, ws: ws, id: kind + ":" + board, route: route, params: params}
-	w := a.linkOf(ws, s.id)
-	if w != nil {
-		s.app = w.viewer()
+	b, ok := a.store.storedBoard(ws, board)
+	if !ok {
+		return scene{}, pluginsdk.ErrGone
 	}
-	ok := false
-	if s.app != nil && !derivedBoard(board) {
-		s.b, ok = s.store.board(ws, board)
-	}
-	switch {
-	case ok:
-	case w == nil:
-		return scene{}, nil, pluginsdk.ErrGone
-	default:
-		s.app = nil
-	}
-	return s, w, nil
+	return scene{app: a.here(board), ws: ws, id: kind + ":" + board, route: route, b: b, params: params}, nil
 }
 
 func (a *app) liveScreen(ctx context.Context, route string, page livePage, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
 	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
 		return sdui.Screen{}, err
 	}
-	s, w, err := a.sceneOf(r.WorkspaceID, route, r.Params)
+	a = a.seenBy(ctx, r.WorkspaceID, r.Person)
+	s, err := a.sceneOf(r.WorkspaceID, route, r.Params)
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	out := sdui.Screen{Meta: sdui.ScreenMeta{Title: s.b.Title}}
-	if w == nil {
-		out.Tree = a.withOwnerStatus(s.ws, s.id, page.draw(s, ctx))
-	} else {
-		out.Tree = a.watchedTree(s.ws, s.id, w, s.app, func() sdui.Node { return page.draw(s, ctx) })
-		out.Meta.Title = cmp.Or(w.status().Title, nameBoard)
-	}
-	out.Tree = goesDirect(out.Tree, r.Params[paramBoard])
-	return out, nil
+	tree := goesDirect(s.forReader(route, s.id, page.draw(s, ctx)), s.b.ID)
+	return sdui.Screen{Tree: tree, Meta: sdui.ScreenMeta{Title: s.b.Title}}, nil
 }
 
 func (a *app) livePress(ctx context.Context, route string, act sceneAct, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	ctx = withAction(ctx)
 	if err := a.ensureScreens(ctx, ev.WorkspaceID); err != nil {
 		return sdui.Result{}, err
 	}
-	s, w, err := a.sceneOf(ev.WorkspaceID, route, ev.Params)
+	a = a.seenBy(ctx, ev.WorkspaceID, "")
+	s, err := a.sceneOf(ev.WorkspaceID, route, ev.Params)
 	if err != nil {
 		return sdui.Result{}, err
 	}
 	kind, _ := pageOf(s.id)
-	switch {
-	case w != nil && ev.Action == actionLeave:
-		nav, err := a.leaveBoard(ctx, ev, w.status())
-		return sdui.Result{Nav: nav}, err
-	case w != nil && (s.app == nil || !watchedPress(kind, ev)):
-		return sdui.Result{}, errWatchOnly
-	case w == nil && a.onlyReads(s.ws, s.id, ev):
-		return sdui.Result{}, a.store.mayWrite(ctx, s.ws, s.b.ID)
+	if err := s.mayKey(kind, ev); err != nil {
+		return sdui.Result{}, err
 	}
 	nav, err := act(s, ctx, ev)
 	return sdui.Result{Nav: nav}, err
@@ -215,15 +187,12 @@ func (s scene) goTo(page string) (*sdui.Nav, error) {
 
 func withBoardActs(own map[string]sceneAct) map[string]sceneAct {
 	acts := map[string]sceneAct{
-		actionView: scene.pickView, actionOpen: scene.openPage, actionLeave: scene.notHere,
+		actionView: scene.pickView, actionOpen: scene.openPage,
 		actionAutomation: scene.setAutomation, actionTrial: scene.checkBoard, actionExport: scene.export, actionSwitchOff: scene.switchOff,
-		actionTake: scene.takeEngine, actionForget: scene.forgetBoard,
 	}
 	maps.Copy(acts, own)
 	return acts
 }
-
-func (s scene) notHere(context.Context, pluginsdk.UIEvent) (*sdui.Nav, error) { return nil, errNoPage }
 
 func (s scene) pickView(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
 	page, err := stringValue(ev.Value)
@@ -284,49 +253,8 @@ func (s scene) switchOff(ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, 
 	return s.say("Switched off", switchedOffText), nil
 }
 
-func (s scene) takeEngine(ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
-	return nil, s.tellServer(ctx, ev, cmdid.FactoryEngineTake, boardArgs{Board: s.b.ID})
-}
-
-func (s scene) forgetBoard(ctx context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, error) {
-	return nil, s.tellServer(ctx, ev, cmdid.FactoryBoardForget, forgetArgs{Board: s.b.ID, Undo: s.forgotten(s.ws, s.b.ID)})
-}
-
-func (s scene) tellServer(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) error {
-	if ev.Agent || ev.Caller != "" {
-		return errUserOnlyTeam
-	}
-	sh, ok := s.store.share(s.ws, s.b.ID)
-	if !ok {
-		return errNotShared
-	}
-	return s.tellTeam(ctx, ev, serverTitle(sh.Server), command, args)
-}
-
-func (a *app) tellTeam(ctx context.Context, ev pluginsdk.UIEvent, server, command string, args any) error {
-	ctx, cancel := context.WithTimeout(ctx, liveAskLimit)
-	defer cancel()
-	if _, err := a.run(ctx, ev, command, args); err != nil {
-		return errors.New(askWords(err, server))
-	}
-	return nil
-}
-
-func teamUser(ev pluginsdk.UIEvent) bool {
+func pressedByUser(ev pluginsdk.UIEvent) bool {
 	return !ev.Agent && ev.Caller == "" && (ev.Via == "" || ev.Via == pluginsdk.ViaCore || ev.Via == pluginsdk.ViaRemote)
-}
-
-func (a *app) leaveBoard(ctx context.Context, ev pluginsdk.UIEvent, st linkStatus) (*sdui.Nav, error) {
-	if !teamUser(ev) {
-		return nil, errUserOnlyTeam
-	}
-	if st.Board == "" || st.Workspace != ev.WorkspaceID || ev.Route != routePage && ev.Route != "" && ev.Params[paramBoard] != st.Board {
-		return nil, pluginsdk.ErrGone
-	}
-	if err := a.tellTeam(ctx, ev, hostOf(st.Server), cmdid.FactoryTeamLeave, forgetArgs{Board: st.Board}); err != nil {
-		return nil, err
-	}
-	return navInstead(place{Route: screenNeeds}), nil
 }
 
 // say shows what a press brought at the top of the board. The words are a param of the page, so they stay with the client that pressed.
@@ -378,11 +306,9 @@ func goesDirect(n sdui.Node, board string) sdui.Node {
 	}
 	places := map[string]sdui.Action{
 		actionNewCard:      goes(sdui.DoPresent, screenIdea, map[string]any{paramBoard: board}),
-		actionServer:       goes(sdui.DoPresent, screenServer, map[string]any{paramBoard: board}),
 		actionChange:       form(sdui.DoPush, screenWorkflow, formChange),
 		actionMergeOpen:    form(sdui.DoPush, screenWorkflow, formMerge),
 		actionBranchesOpen: form(sdui.DoPush, screenWorkflow, formBranches),
-		actionInvite:       form(sdui.DoPush, screenPeople, formInvite),
 	}
 	var walk func(n sdui.Node) sdui.Node
 	walk = func(n sdui.Node) sdui.Node {

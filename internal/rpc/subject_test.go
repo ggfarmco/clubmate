@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/people"
 	"clubmate/internal/rpc"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
@@ -145,4 +147,102 @@ func TestARepeatAfterALostReplyRunsOnce(t *testing.T) {
 	_, err = add(t.Context(), "b")
 	assert.ErrorContains(t, err, "used for another request")
 	assert.Equal(t, 1, runs())
+}
+
+func TestWhoeverIsNotKnownOnlyReadsWhileOthersHaveAccess(t *testing.T) {
+	h := testutil.NewHarness(t)
+	ws, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
+	require.NoError(t, err)
+	manifest := manifestJSON("alpha", `{"commands":[{"id":"alpha.read","title":"Read","agent":true,"readOnly":true},{"id":"alpha.peek","title":"Peek","readOnly":true},{"id":"alpha.write","title":"Write","agent":true}]}`)
+	h.Start(t, testutil.EchoPluginDirAs(t, strings.Replace(manifest, "{", `{"echoAll":true,`, 1)))
+	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == "running" }, 5*time.Second)
+	h.Client(t)
+	line := func(unclear bool) *rpc.Client {
+		h.Unclear.Store(unclear)
+		c, err := rpc.Dial(t.Context(), h.Dirs.CoreSocket())
+		require.NoError(t, err)
+		t.Cleanup(func() { c.Close() })
+		require.NoError(t, c.Call(t.Context(), "core.ping", struct{}{}, nil)) // the core has looked at who is on the line
+		return c
+	}
+	terminal, cron := line(false), line(true)
+	run := func(id string) func(c *rpc.Client) error {
+		return func(c *rpc.Client) error {
+			return c.Call(t.Context(), "command.run", map[string]any{"id": id, "workspaceId": ws.ID}, nil)
+		}
+	}
+	folder := t.TempDir()
+	calls := map[string]struct {
+		do    func(c *rpc.Client) error
+		reads bool
+	}{
+		"a list":                                  {func(c *rpc.Client) error { return c.Call(t.Context(), "workspace.list", struct{}{}, nil) }, true},
+		"the app ends an older core":              {func(c *rpc.Client) error { return c.Call(t.Context(), "core.shutdown", struct{}{}, nil) }, true},
+		"a command that agents read with":         {run("alpha.read"), true},
+		"a command that only a person reads with": {run("alpha.peek"), false},
+		"a command that writes":                   {run("alpha.write"), false},
+		"a method that writes": {func(c *rpc.Client) error {
+			return c.Call(t.Context(), "workspace.rename", map[string]any{"id": ws.ID, "name": folder}, nil)
+		}, false},
+	}
+	check := func(alone bool) {
+		t.Helper()
+		for name, tc := range calls {
+			assert.NoError(t, tc.do(terminal), "in a terminal: "+name)
+			if err := tc.do(cron); alone || tc.reads {
+				assert.NoError(t, err, name)
+			} else {
+				assert.ErrorContains(t, err, "Run this in a terminal window", name)
+			}
+		}
+	}
+	check(true)
+	letIn(t, h, ws.ID)
+	check(false)
+}
+
+func letIn(t *testing.T, h *testutil.PluginHarness, workspace string) {
+	t.Helper()
+	host, all := testutil.AdmitHost(t, h), h.Srv.People()
+	act := func(op string) people.Act { return people.Act{Person: contract.PersonOwner, Operation: op} }
+	hash := func(b string) string { return strings.Repeat(b, 64) }
+	watch := contract.Boards{All: []string{contract.RightBoardWatch}}
+	_, err := all.Invite(t.Context(), act("op1"), contract.Invite{For: contract.Person{Name: "Ann", Handle: "ann"}, Access: contract.Grant{Workspace: workspace, Boards: watch}, CodeHash: hash("a")})
+	require.NoError(t, err)
+	_, err = all.Join(t.Context(), hash("a"), contract.JoinRequest{Operation: "op2", Device: "pad", DeviceName: "Pad", PublicKey: bytes.Repeat([]byte{1}, 32), TokenHash: hash("b"), TicketHash: hash("c")})
+	require.NoError(t, err)
+	open, err := all.Pending(t.Context(), contract.PersonOwner, workspace)
+	require.NoError(t, err)
+	require.Len(t, open.Requests, 1)
+	_, err = all.Answer(t.Context(), act("op3"), people.Verdict{Request: open.Requests[0].Request.ID, Allow: true, Seen: open.Requests[0].Seen, Computer: host.Machine.Computer, Generation: host.Machine.Generation})
+	require.NoError(t, err)
+	require.True(t, all.Others())
+}
+
+func TestAPluginNamesWhoAskedOrItsOwnWork(t *testing.T) {
+	h := testutil.NewHarness(t)
+	ws, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
+	require.NoError(t, err)
+	h.Start(t, testutil.EchoPluginDirAs(t, strings.Replace(manifestJSON("alpha", `{"commands":[{"id":"alpha.see","title":"See"}]}`), "{", `{"echoAll":true,`, 1)))
+	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == "running" }, 5*time.Second)
+	plugin := connectAs(t, h.Srv, rpc.Caller{PluginID: "beta", PID: 1})
+	for name, tc := range map[string]struct {
+		who map[string]any
+		ok  bool
+	}{
+		"nobody":          {map[string]any{}, false},
+		"an empty person": {map[string]any{"by": map[string]any{"kind": "app", "local": true}}, false},
+		"the owner":       {map[string]any{"by": testutil.Owner}, true},
+		"its own work":    {map[string]any{"own": "look every hour"}, true},
+	} {
+		args := map[string]any{"id": "alpha.see", "workspaceId": ws.ID}
+		for k, v := range tc.who {
+			args[k] = v
+		}
+		if err := plugin.Call(t.Context(), "command.run", args, nil); tc.ok {
+			assert.NoError(t, err, name)
+		} else {
+			assert.ErrorContains(t, err, "names no person", name)
+		}
+	}
 }

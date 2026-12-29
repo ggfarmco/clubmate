@@ -231,6 +231,8 @@ A failure in step 1 or 2 deletes the triggers made so far, closes the sessions a
 
 The calls carry the caller (`agent`, `caller`) like a trigger does, so a graph can't do more than its caller could by hand. An agent may stop or remove only runs started by itself or its child sessions.
 
+A run keeps `by`, the person who started it or last continued it (empty for the owner). Starting, running again and continuing need the team key; allowing a step does not, and what follows an allowed step is the work of the run's author. When that author may no longer start agents, the run ends as failed at its next step or prompt, with "Running this graph needs the team key."
+
 ### Stopping
 
 A run stops when:

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/notify"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/news"
@@ -256,7 +257,8 @@ func inboxKey(entry inboxEntry) string {
 	return section + entry.Since.UTC().Format(startLayout) + " " + entry.ID
 }
 
-func (m *inboxMemo) apply(workspace string, infos []sessionInfo) {
+// apply keeps since when each entry waits. A list with rows left out keeps nothing, or the times of those rows would be lost.
+func (m *inboxMemo) apply(workspace string, infos []sessionInfo, keep bool) {
 	entries := inboxEntries(infos)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -268,13 +270,15 @@ func (m *inboxMemo) apply(workspace string, infos []sessionInfo) {
 		if seen, ok := m.since[entry.ID]; ok && seen.open == entry.Open {
 			entry.Since = seen.at
 		}
-		m.since[entry.ID] = inboxSeen{workspace: workspace, open: entry.Open, at: entry.Since}
+		if keep {
+			m.since[entry.ID] = inboxSeen{workspace: workspace, open: entry.Open, at: entry.Since}
+		}
 		entry.Key = inboxKey(entry)
 		entries[i] = entry
 		members[entry.ID] = i
 	}
 	for id, seen := range m.since {
-		if _, ok := members[id]; !ok && seen.workspace == workspace {
+		if _, ok := members[id]; !ok && keep && seen.workspace == workspace {
 			delete(m.since, id)
 		}
 	}
@@ -390,9 +394,10 @@ func cardInboxItem(entry inboxEntry, now time.Time) sdui.TreeItem {
 }
 
 type inboxRoutes struct {
-	app   *app
-	store *news.Store
-	host  *pluginsdk.Host
+	app    *app
+	store  *news.Store
+	host   *pluginsdk.Host
+	people *personNeeds
 }
 
 func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
@@ -403,9 +408,12 @@ func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 	if err != nil {
 		return sdui.Screen{}, err
 	}
+	owner := notify.For("", r.Person)
 	names := map[string]string{}
 	for _, w := range spaces {
-		names[w.ID] = w.Name
+		if owner || b.people.sees(w.ID, r.Person) {
+			names[w.ID] = w.Name
+		}
 	}
 	rows := slices.DeleteFunc(b.store.Notices(r.Person), func(n news.Notice) bool { _, ok := names[n.Workspace]; return !ok })
 	items := make([]sdui.Item, 0, len(rows))
@@ -415,7 +423,11 @@ func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 	}
 	list := sdui.List("notices", items, "")
 	list.Props["notices"] = rows
-	activity := b.app.workspaceActivities(func(rec record) string { return b.app.branchOf(ctx, rec) })
+	activity := map[string]workspaceActivity{}
+	if owner {
+		activity = b.app.workspaceActivities(func(rec record) string { return b.app.branchOf(ctx, rec) })
+	}
+	b.people.addTo(activity, r.Person, maps.Keys(names))
 	for id := range activity {
 		if _, ok := names[id]; !ok {
 			delete(activity, id)
@@ -427,7 +439,7 @@ func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 }
 
 func (b inboxRoutes) opened(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	if !ownerDevice(ev.IsOwner(), ev.By.Person, ev.By.Device) {
+	if !personDevice(ev.IsPerson(), ev.By.Person, ev.By.Device) {
 		return sdui.Result{}, errUserAction
 	}
 	var value struct {

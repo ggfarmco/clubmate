@@ -47,7 +47,11 @@ func (a *app) repoFixCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if kid == nil || kid.snapshot().closed() {
 		return nil, errRepoNoChild
 	}
-	if err := a.submit(kid, &promptArgs{Text: r.fixText()}); err != nil {
+	fix := promptArgs{Text: r.fixText()}
+	if err := fix.sign(ctx); err != nil {
+		return nil, err
+	}
+	if err := a.submit(kid, &fix); err != nil {
 		return nil, err
 	}
 	r.FixAsked = true

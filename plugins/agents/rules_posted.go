@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -13,6 +14,17 @@ type postedCard struct {
 	Request   string `json:"request,omitempty"`
 }
 
+// needKey names what waits for one person: the id of the entry, and with it the person when that is not the owner.
+func needKey(id, to string) string {
+	if to == "" {
+		return id
+	}
+	return id + " " + to
+}
+
+func keyOfNeed(e needEntry) string { return needKey(e.ID, e.To) }
+
+// cardList is what a home lists now. Its cards are keys of needKey.
 type cardList struct {
 	workspace string
 	home      string
@@ -24,9 +36,10 @@ type cardList struct {
 func listOfCards(workspace, home string, prev, next []needEntry) cardList {
 	l := cardList{workspace: workspace, home: home, moved: map[string]string{}}
 	for _, e := range next {
-		l.cards = append(l.cards, e.ID)
-		if slices.ContainsFunc(prev, func(p needEntry) bool { return p.ID == e.ID && p.FactoryRequest != e.FactoryRequest }) {
-			l.moved[e.ID] = e.FactoryRequest
+		key := keyOfNeed(e)
+		l.cards = append(l.cards, key)
+		if slices.ContainsFunc(prev, func(p needEntry) bool { return keyOfNeed(p) == key && p.FactoryRequest != e.FactoryRequest }) {
+			l.moved[key] = e.FactoryRequest
 		}
 	}
 	return l
@@ -48,8 +61,9 @@ func (l cardList) gone(shown map[string]postedCard) []string {
 	return out
 }
 
-func cardResolved(workspace, card string) agentsapi.Changed {
-	return agentsapi.Changed{Workspace: workspace, Session: card, Kind: agentsapi.ChangeResolved, Request: cardRequest + card, RequestKind: agentsapi.RequestGate}
+func cardResolved(workspace, key string) agentsapi.Changed {
+	card, to, _ := strings.Cut(key, " ")
+	return agentsapi.Changed{Workspace: workspace, To: to, Session: card, Kind: agentsapi.ChangeResolved, Request: cardRequest + card, RequestKind: agentsapi.RequestGate}
 }
 
 func ownWake(entries []*entry, turn int, session string) bool {

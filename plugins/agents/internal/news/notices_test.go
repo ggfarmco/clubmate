@@ -3,9 +3,11 @@ package news
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
+	"clubmate/pkg/contract"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,7 +28,7 @@ func (m noticeKV) StorageGet(_ context.Context, key string, out any) (bool, erro
 func (m noticeKV) StorageList(context.Context, string) ([]string, error) { return nil, nil }
 func (m noticeKV) StorageDelete(_ context.Context, key string) error     { delete(m, key); return nil }
 
-func TestReadMarksFollowAPersonAcrossRestart(t *testing.T) {
+func TestEachPersonReadsTheirOwnNoticesAcrossRestart(t *testing.T) {
 	ctx := t.Context()
 	kv := noticeKV{}
 	now := time.Now()
@@ -36,23 +38,30 @@ func TestReadMarksFollowAPersonAcrossRestart(t *testing.T) {
 		return s
 	}
 	s := load()
-	raw := json.RawMessage(`{"id":"ntf_1","workspace":"w","owner":"agt_2","message":"Ready"}`)
 	for i := range 2 {
-		changed, err := s.Post(ctx, raw, now)
-		require.NoError(t, err)
-		require.Equal(t, i == 0, changed)
+		for _, raw := range []string{`{"id":"ntf_1","workspace":"w","owner":"agt_2","message":"Ready"}`, `{"id":"ntf_2","workspace":"w","to":"a","message":"Answer"}`} {
+			changed, err := s.Post(ctx, json.RawMessage(raw), now)
+			require.NoError(t, err)
+			require.Equal(t, i == 0, changed)
+		}
 	}
-	changed, err := s.Opened(ctx, "a", []string{"ntf_1", "old"})
+	for i := range noticeLimit {
+		_, err := s.Post(ctx, json.RawMessage(fmt.Sprintf(`{"id":"ntf_b%d","workspace":"w","to":"b","message":"Many"}`, i)), now)
+		require.NoError(t, err)
+	}
+	changed, err := s.Opened(ctx, contract.PersonOwner, []string{"ntf_1", "ntf_2", "old"})
 	require.NoError(t, err)
 	require.True(t, changed)
 	s = load()
+	require.Len(t, s.Notices(contract.PersonOwner), 1, "the many of another person push nothing out")
+	require.True(t, s.Notices(contract.PersonOwner)[0].Read)
+	require.Equal(t, "agt_2", s.Notices(contract.PersonOwner)[0].Owner)
 	require.Len(t, s.Notices("a"), 1)
-	require.True(t, s.Notices("a")[0].Read)
-	require.False(t, s.Notices("b")[0].Read)
-	require.Equal(t, "agt_2", s.Notices("b")[0].Owner)
-	changed, err = s.Opened(ctx, "a", []string{"ntf_1"})
+	require.Equal(t, "ntf_2", s.Notices("a")[0].ID)
+	require.False(t, s.Notices("a")[0].Read, "only the one whom it is for reads it")
+	changed, err = s.Opened(ctx, contract.PersonOwner, []string{"ntf_1"})
 	require.NoError(t, err)
 	require.False(t, changed)
 	now = now.Add(Keep)
-	require.Empty(t, s.Notices("a"))
+	require.Empty(t, s.Notices(contract.PersonOwner))
 }

@@ -8,13 +8,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 func runCommandOn(t *testing.T, a *app, command, id string) error {
 	t.Helper()
-	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: command, WorkspaceID: "ws1", Args: json.RawMessage(`{"id":"` + id + `"}`)})
+	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner, ID: command, WorkspaceID: "ws1", Args: json.RawMessage(`{"id":"` + id + `"}`)})
 	return err
 }
 

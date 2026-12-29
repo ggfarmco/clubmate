@@ -124,7 +124,7 @@ final class AdmissionQueueTests: XCTestCase {
             switch reason {
             case "person": sign.subject.person = "other"
             case "device": sign.subject.device = "other"
-            case "rights": sign.subject.rights.removeAll { $0 == "agent.prompt" }
+            case "rights": sign.subject.rights.removeAll { $0 == "owner" }
             case "computer": sign.computer.id = "A"
             default: break
             }

@@ -127,7 +127,7 @@ func (a *app) dayOf(ws, day string) (dayretro.Day, bool) {
 
 func (a *app) dayRow(ws string) (sdui.Item, bool) {
 	news := dayNews(a.days.Days(ws))
-	return sdui.Item{ID: kindDay, Label: nameDay, Detail: news, Icon: iconDay, Activity: pageActivity(kindDay)}, news != ""
+	return sdui.Item{ID: kindDay, Label: nameDay, Detail: news, Icon: iconDay, Activity: pageActivity(kindDay)}, news != "" && a.seesDay(ws)
 }
 
 func (a *app) dayScene(ws, id, ref string, mac bool) (dayScene, bool) {
@@ -181,7 +181,7 @@ func (a *app) readTalk(ctx context.Context, ws string, d dayretro.Day) (dayTalk,
 	return readDay(a, ws, d.ID, talkOver(d), func(p *pagesUI) map[string]dayTalk { return p.talks }, func() (dayTalk, error) {
 		out := dayTalk{signals: map[string]dayretro.Signal{}}
 		for round := range d.Round() + 1 {
-			said, err := councils.NewTexts(a.store.h).Round(ctx, ws, *d.Council, round)
+			said, err := councils.NewTexts(a.origin().store.h).Round(ctx, ws, *d.Council, round)
 			if err != nil {
 				return dayTalk{}, err
 			}

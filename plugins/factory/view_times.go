@@ -59,6 +59,7 @@ func (a *app) timesOf(ws string, b Board, c Card) cardTime {
 	if c.Split != nil && c.Split.Done {
 		tm.Note = partsNote(tm.Took, partsWork(parts))
 	}
+	tm.entries = entries
 	return tm
 }
 

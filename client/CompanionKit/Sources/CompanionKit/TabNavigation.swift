@@ -75,6 +75,7 @@ public enum Destination: Hashable, Codable, Sendable {
         if let target { return PhoneSections.page(target.section, target.page) }
         if CardEntry.matches(id) { return .section(id: FactoryPluginInfo.id, item: CardEntry.page(of: id)) }
         if GateEntry.matches(id) { return .section(id: GateEntry.section, item: id) }
+        if QuestionEntry.matches(id) { return .screen(route: QuestionEntry.route, params: [QuestionEntry.param: id]) }
         if SettingsEntry.matches(id) { return .inbox }
         return GraphRun.isRun(id) ? .run(id) : .session(id)
     }
@@ -106,7 +107,11 @@ public enum ScreenRoute {
     public static let wikiList = "wiki.list"
     public static let wikiPage = "wiki.page"
     public static let doc = "docs.doc"
+    /// The one document of a question to a person.
+    public static let askedDoc = "docs.asked"
     public static let process = "processes.process"
+    /// The page People of a workspace. No section of the rail has it, so the clients name it.
+    public static let people = "remote.people"
 
     public static let backlogList = "backlog.list"
     public static let backlogTask = "backlog.task"
@@ -184,7 +189,7 @@ extension Destination {
 
     public var reads: Bool {
         guard case .screen(let route, _) = self else { return false }
-        return route == ScreenRoute.wikiPage || route == ScreenRoute.doc
+        return [ScreenRoute.wikiPage, ScreenRoute.doc, ScreenRoute.askedDoc].contains(route)
     }
 }
 

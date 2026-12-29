@@ -107,6 +107,7 @@ type Session struct {
 	Pending         []string    `json:"pending,omitempty"`
 	PendingSummary  *Pending    `json:"pendingSummary,omitempty"`
 	AskWait         *AskWait    `json:"askWait,omitempty"`
+	AskedPeople     []PersonAsk `json:"askedPeople,omitempty"`
 	Failure         *Failure    `json:"failure,omitempty"`
 	LandQueue       *QueuePlace `json:"landQueue,omitempty"`
 	Landing         *Landing    `json:"landing,omitempty"`
@@ -187,6 +188,7 @@ type LimitWait struct {
 	At    time.Time `json:"at"`
 	Reset time.Time `json:"reset,omitzero"`
 	Name  string    `json:"name,omitempty"`
+	Since time.Time `json:"since,omitzero"`
 }
 
 type Card struct {
@@ -230,7 +232,9 @@ func (c Card) WorksOn(card string) bool {
 }
 
 type NeedEntry struct {
-	ID       string    `json:"id"`
+	ID string `json:"id"`
+	// To is the person whom the entry waits for; empty means the owner. One id may wait for several people.
+	To       string    `json:"to,omitempty"`
 	Title    string    `json:"title"`
 	Label    string    `json:"label,omitempty"`
 	Text     string    `json:"text"`
@@ -627,7 +631,14 @@ type Turn struct {
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
 
-	HandoffFrom string `json:"handoffFrom,omitempty"`
+	HandoffFrom string  `json:"handoffFrom,omitempty"`
+	Served      *Served `json:"served,omitempty"`
+}
+
+type Served struct {
+	Runtime string    `json:"runtime"`
+	Model   string    `json:"model,omitempty"`
+	Since   time.Time `json:"since"`
 }
 
 type SessionStarted struct {
@@ -653,6 +664,8 @@ type Changed struct {
 	Status      string `json:"status,omitempty"`
 	Request     string `json:"request,omitempty"`
 	RequestKind string `json:"requestKind,omitempty"`
+	// To is the person whose request ended; empty means the owner.
+	To string `json:"to,omitempty"`
 }
 
 type Successor struct {

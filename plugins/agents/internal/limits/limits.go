@@ -341,7 +341,7 @@ func (u *Tracker) publish(h Host, rated bool) {
 	u.mu.Lock()
 	share, err := json.Marshal(u.share)
 	u.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("publish the usage"), publishTimeout)
 	defer cancel()
 	if err == nil {
 		err = h.StorageSet(ctx, usageShareKey, json.RawMessage(share))

@@ -51,6 +51,7 @@ func TestLinuxSecretRunRegistration(t *testing.T) {
 	require.NoError(t, err)
 	h := &brokerHost{fakeHost: newFakeHost(), service: svc, owner: core.RootOwner{Plugin: "secrets", PID: os.Getpid()}}
 	p := newPlugin(newMemValues(), dir)
+	p.startOwn(t.Context())
 	defer p.stop()
 	p.h = h
 	previous := ""

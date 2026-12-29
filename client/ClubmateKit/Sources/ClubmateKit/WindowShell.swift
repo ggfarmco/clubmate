@@ -235,7 +235,7 @@ public final class WindowShell {
             }
         }
         do {
-            let sections = try await client.uiSections()
+            let sections = try await client.uiSections(workspace: wireID)
             guard generation == self.generation else { return }
             adopt(sections)
         } catch {
@@ -280,7 +280,7 @@ public final class WindowShell {
     }
 
     private func refreshSections(_ generation: Int) async {
-        guard generation == self.generation, let sections = try? await client.uiSections(), generation == self.generation else { return }
+        guard generation == self.generation, let sections = try? await client.uiSections(workspace: wireID), generation == self.generation else { return }
         let before = Set(allSections.map(\.id))
         adopt(sections)
         let first = home

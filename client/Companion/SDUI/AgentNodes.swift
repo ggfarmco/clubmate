@@ -176,6 +176,7 @@ struct TranscriptNode: View {
         .environment(\.foldScope, scope)
         .environment(\.transcriptMark, cursor)
         .environment(\.chatAsideAction, node.string("asideAction"))
+        .environment(\.chatAskPerson, node.askPerson == nil ? nil : SDUINode(type: node.type, id: node.id))
     }
 }
 
@@ -185,6 +186,7 @@ struct MessageNode: View {
     @Environment(\.sduiInset) private var inset
 
     @Environment(\.chatAsideAction) private var asideAction
+    @Environment(\.chatAskPerson) private var askPerson
 
     @State private var rewinding = false
     @Environment(\.chatSeat) private var seat
@@ -242,16 +244,19 @@ struct MessageNode: View {
         }
         .padding(.horizontal, inset)
         .contextMenu {
+            if let asideAction, !text.isEmpty {
+                Button("Ask aside", systemImage: "bubble.left") {
+                    context.run { await $0.fire(node, .named(asideAction, .object(["quote": .string(text)]))) }
+                }
+            }
+            if let askPerson, !text.isEmpty {
+                AskPersonButton(node: askPerson, context: context, quote: text)
+            }
             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
             ShareLink(item: text)
             if node.props["rewind"]?.numberValue != nil {
                 Button("Rewind", role: .destructive) { rewinding = true }
                     .disabled(seat?.screens.computer.line == nil)
-            }
-            if let asideAction, !text.isEmpty {
-                Button("Ask aside", systemImage: "bubble.left") {
-                    context.run { await $0.fire(node, .named(asideAction, .object(["quote": .string(text)]))) }
-                }
             }
         }
         .confirmationDialog("Rewind to this message?", isPresented: $rewinding) {

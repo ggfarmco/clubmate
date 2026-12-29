@@ -546,6 +546,7 @@ struct TextFieldNodeView: View {
     @State private var hovering = false
     @State private var caretAtEnd = false
     @State private var handed = false
+    @State private var mention = MentionPick()
     @FocusState private var focused: Bool
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -572,6 +573,8 @@ struct TextFieldNodeView: View {
     private var secure: Bool { node.bool("secure") == true }
 
     private var searches: Bool { sidebarSlot != nil && node.id == sidebarField && live }
+
+    private var mentions: [SDUIMention] { secure ? [] : node.mentions }
 
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
@@ -601,6 +604,7 @@ struct TextFieldNodeView: View {
             .frame(minWidth: sidebarSlot == nil ? 160 : 0, idealWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
             .clipped()
             .fieldChrome(focused: focused || targeted, error: node.overLimit(text) ?? node.string("error"), dashed: drops, bare: plain && !focused && !targeted && !hovering)
+            .modifier(MentionPicker(mentions: mentions, id: node.id ?? "", focused: focused, text: text, pick: $mention))
             .onHover { hovering = $0 }
             .padding(.leading, plain ? -theme.spacing.m : 0)
             .overlay(alignment: .trailing) {
@@ -691,6 +695,7 @@ struct TextFieldNodeView: View {
             guard value != text else { return }
             if drops, text.isEmpty, value == "@", filePicker != nil { return pickFile() }
             typed = true
+            mention.typed(value, from: text, in: mentions)
             text = value
             if let id = node.id { form?.touch(id) }
             form?.edited(after: FormState.typingDelay)
@@ -1229,6 +1234,10 @@ struct DecisionField: ViewModifier {
 enum FieldCaret {
     private static let tries = 25
     private static let pause = Duration.milliseconds(10)
+
+    static func editor(of text: String) -> NSTextView? {
+        NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isFieldEditor && $0.string == text }
+    }
 
     @discardableResult
     static func toEnd(of text: String) -> Bool {

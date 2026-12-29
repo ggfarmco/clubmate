@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 )
@@ -155,7 +156,7 @@ func cardWaitCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if _, ok := a.store.card(ws, args.Card); !ok {
 		return nil, errCardNotFound
 	}
-	who := waitCaller{By: userLocal, User: true}
+	who := waitCaller{By: actorOf(ctx), User: true}
 	if !user {
 		run, ok := a.runOfCaller(ctx, cmd)
 		if !ok {
@@ -166,7 +167,7 @@ func cardWaitCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	}
 	asks := make([]waitAsk, 0, len(args.On))
 	for _, on := range args.On {
-		c, err := a.findCard(ws, on)
+		c, err := a.findSeen(ctx, ws, on)
 		if err != nil {
 			return nil, err
 		}
@@ -178,7 +179,7 @@ func cardWaitCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	return a.addWaits(ctx, ws, args.Card, who, asks)
 }
 
-func (a *app) afterAsks(ws string, after []addAfter, who waitCaller) ([]waitAsk, error) {
+func (a *app) afterAsks(ctx context.Context, ws string, after []addAfter, who waitCaller) ([]waitAsk, error) {
 	if len(after) > maxCardWaits {
 		return nil, errWaitFull
 	}
@@ -188,7 +189,7 @@ func (a *app) afterAsks(ws string, after []addAfter, who waitCaller) ([]waitAsk,
 		if err := waitReason(why, who.User); err != nil {
 			return nil, err
 		}
-		on, err := a.findCard(ws, w.On)
+		on, err := a.findSeen(ctx, ws, w.On)
 		if err != nil {
 			return nil, err
 		}
@@ -216,6 +217,19 @@ func (a *app) doneWait(ws, card string) CardWait {
 	return CardWait{Card: on.ID, No: on.Number}
 }
 
+// findSeen gives a card on a board that the caller sees. A card elsewhere reads as a card that is not there.
+func (a *app) findSeen(ctx context.Context, ws, ref string) (Card, error) {
+	c, err := a.findCard(ws, ref)
+	if err == nil && mayChange(ctx, c.Board, contract.RightBoardWatch) != nil {
+		return Card{}, noSuchCard(strings.TrimPrefix(strings.TrimSpace(ref), "#"))
+	}
+	return c, err
+}
+
+func noSuchCard(ref string) error {
+	return fmt.Errorf("invalid_params: there is no card #%s in this workspace", ref)
+}
+
 func (a *app) findCard(ws, ref string) (Card, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "#")
 	if whole, part, cut := strings.Cut(ref, "."); cut && whole != "" && part != "" {
@@ -229,7 +243,7 @@ func (a *app) findCard(ws, ref string) (Card, error) {
 			return c, nil
 		}
 	}
-	return Card{}, fmt.Errorf("invalid_params: there is no card #%s in this workspace", ref)
+	return Card{}, noSuchCard(ref)
 }
 
 func (a *app) recordWait(ws string, all []Card, c *Card, b Board, who waitCaller, ask waitAsk, at time.Time) (added, done bool, err error) {
@@ -377,10 +391,7 @@ func (a *app) tellOther(ctx context.Context, ws, card, from string, by Address, 
 	if !ok {
 		return
 	}
-	ctx, runs := a.loopAction(ctx, ws, on.Board)
-	if !runs {
-		return
-	}
+	ctx = pluginsdk.AsPlugin(ctx, "another card waits for this one")
 	if _, err := a.record(ctx, ws, on, []Entry{{Kind: entryMark, By: by, Step: on.Step, Text: text, Cards: []string{from}}}); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: tell card #%d who waits for it: %v\n", on.Number, err)
 	}
@@ -433,12 +444,13 @@ func (a *app) dropWaits(ctx context.Context, ws, cardID string, who waitCaller, 
 		if err := a.mayRecord(ws, *c, who); err != nil {
 			return err
 		}
+		held := len(c.holding(b)) > 0
 		for _, ask := range asks {
 			i := slices.IndexFunc(c.After, func(w CardWait) bool { return w.Card == ask.On && w.open() })
 			switch {
 			case i < 0:
 				return errWaitNotThere
-			case !who.User && isUserAddress(c.After[i].By):
+			case !who.User && isHuman(c.After[i].By):
 				return errWaitOfUser
 			}
 			end := waitAgent
@@ -447,6 +459,9 @@ func (a *app) dropWaits(ctx context.Context, ws, cardID string, who waitCaller, 
 			}
 			c.After[i].End, c.After[i].EndAt, c.After[i].EndBy = end, a.now(), who.By
 			gone = append(gone, c.After[i])
+		}
+		if held && len(c.holding(b)) == 0 {
+			return mayEnter(ctx, b, c.Step)
 		}
 		return nil
 	})
@@ -478,11 +493,14 @@ func (a *app) startNow(ctx context.Context, ws, cardID string) (any, error) {
 		if !ok {
 			return errBoardNotFound
 		}
+		if err := mayEnter(ctx, b, c.Step); err != nil {
+			return err
+		}
 		for i, w := range c.After {
 			if !w.open() || !holds(b, w, c.Step) {
 				continue
 			}
-			c.After[i].End, c.After[i].EndAt, c.After[i].EndBy = waitUser, a.now(), userLocal
+			c.After[i].End, c.After[i].EndAt, c.After[i].EndBy = waitUser, a.now(), actorOf(ctx)
 			gone = append(gone, w)
 		}
 		if len(gone) == 0 {
@@ -493,7 +511,7 @@ func (a *app) startNow(ctx context.Context, ws, cardID string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.sayWaitsEnd(ctx, ws, c, userLocal, markWaitStart, gone, "")
+	a.sayWaitsEnd(ctx, ws, c, actorOf(ctx), markWaitStart, gone, "")
 	a.poke(ws)
 	return a.withColumn(ws, c), nil
 }
@@ -569,10 +587,6 @@ func (a *app) waitPass(ctx context.Context, ws string) error {
 		if closed(c.State) || c.restsOnNothing(turnOpen) {
 			continue
 		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
-			continue
-		}
 		if err := a.endWaits(ctx, ws, c.ID); err != nil {
 			errs = append(errs, fmt.Errorf("the waits of card #%s: %w", cardNo(c), err))
 		}
@@ -637,7 +651,7 @@ func (a *app) endWaits(ctx context.Context, ws, cardID string) error {
 func (a *app) takeYesBack(ws string, c *Card, b Board, w CardWait, why string, put func(Request) Request) ([]Entry, *Request) {
 	gone := YesGone{At: a.now(), From: c.Step, Card: w.Card, No: w.No, Why: why}
 	for _, r := range a.store.requestsOf(ws, c.ID) {
-		if r.Kind == requestGate && r.Step == c.Step && r.Verdict != nil && r.Verdict.Kind == verdictApprove && isUserAddress(r.Verdict.By) && !r.GivenBack {
+		if r.Kind == requestGate && r.Step == c.Step && r.Verdict != nil && r.Verdict.Kind == verdictApprove && isHuman(r.Verdict.By) && !r.GivenBack {
 			gone.Yes = r.Verdict.At
 		}
 	}

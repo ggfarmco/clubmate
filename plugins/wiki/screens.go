@@ -149,7 +149,7 @@ func (w *wiki) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 	if len(l.rows) == 0 && r.Params["page"] == "" {
 		return sdui.Screen{Tree: noPagesView(l.empty(), len(l.ws.Folders) > 0)}, nil
 	}
-	d, s, err := w.pageData(l, r.Params["page"])
+	d, s, err := w.pageData(ctx, l, r.Params["page"])
 	if err != nil {
 		return sdui.Screen{}, err
 	}
@@ -165,7 +165,7 @@ func (w *wiki) historyScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	d, s, err := w.pageData(l, r.Params["page"])
+	d, s, err := w.pageData(ctx, l, r.Params["page"])
 	if err != nil {
 		return sdui.Screen{}, err
 	}
@@ -181,7 +181,7 @@ func (w *wiki) cardsScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	d, _, err := w.pageData(l, r.Params["page"])
+	d, _, err := w.pageData(ctx, l, r.Params["page"])
 	if err != nil {
 		return sdui.Screen{}, err
 	}
@@ -246,7 +246,7 @@ type pageAction func(ctx context.Context, ev pluginsdk.UIEvent, s *Store, page s
 
 func (w *wiki) onPage(act pageAction) pluginsdk.ActionFunc {
 	return func(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-		if !ev.IsOwner() {
+		if !pluginsdk.IsPerson(ctx) {
 			return sdui.Result{}, errNotForAgents
 		}
 		id, err := pageNamed(ev)
@@ -288,8 +288,12 @@ func pageNamed(ev pluginsdk.UIEvent) (string, error) {
 }
 
 func (w *wiki) opened(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	if !ev.IsOwner() {
+	if !pluginsdk.IsPerson(ctx) {
 		return sdui.Result{}, errNotForAgents
+	}
+	if !ev.IsOwner() {
+		// The marks of opened pages are the owner's.
+		return sdui.Result{}, nil
 	}
 	id, err := pageNamed(ev)
 	if err != nil {
@@ -324,7 +328,7 @@ func push(route string, params sdui.Params) sdui.Result {
 }
 
 func (w *wiki) openFile(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	if !ev.IsOwner() {
+	if !pluginsdk.IsPerson(ctx) {
 		return sdui.Result{}, errNotForAgents
 	}
 	_, abs, _, err := w.linkTarget(ctx, ev)

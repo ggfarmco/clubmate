@@ -142,7 +142,7 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 		body = append(body, sdui.WithLines(sdui.Markdown(prose(ag.Instructions)), instructionsLines))
 	}
 	main := sdui.WithAction(sdui.List(id+"/body", a.profileRows(ws, q.Get("board"), ag, notes, len(fresh)), ""), actionProfileRow)
-	side := sdui.WithAction(sdui.List(id+"/side", profileSide(), ""), actionProfileRow)
+	side := sdui.WithAction(sdui.List(id+"/side", a.profileSide(), ""), actionProfileRow)
 	facts := section(append([]sdui.Node{sdui.StrongText("Runs on")}, a.profileFacts(ws, ag, mac)...)...)
 	if !mac {
 		return pageKeys(id, keys, sdui.VStack(header, asideBody(append(body, main, facts, side)...)))
@@ -151,7 +151,10 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 	left := asideBody(append(body, main.WithFocus(at).WithKeyCursor())...)
 	switch {
 	case !open:
-		form = asideBody(facts, side.WithFocus(at).WithKeyCursor())
+		form = asideBody(facts)
+		if a.makesBoards() {
+			form = asideBody(facts, side.WithFocus(at).WithKeyCursor())
+		}
 	case f.Kind == formEdit:
 		return pageKeys(id, keys, sdui.VStack(header, sdui.Split("horizontal", left, form)))
 	}
@@ -218,7 +221,10 @@ func (a *app) profileRows(ws, board string, ag Agent, notes []Note, fresh int) [
 	if fresh > 0 {
 		lessons.Excerpt, lessons.ExcerptTone = countNoun(fresh, "new note"), toneAccent
 	}
-	out = append(out, lessons, row(formNote, "Add a note", "", "plus"))
+	out = append(out, lessons)
+	if a.makesBoards() {
+		out = append(out, row(formNote, "Add a note", "", "plus"))
+	}
 	head("texts", "Instructions")
 	own := row(formOwn, "Its own instructions", "", iconTexts)
 	if ag.Instructions == "" {
@@ -238,7 +244,10 @@ func (a *app) profileRows(ws, board string, ag Agent, notes []Note, fresh int) [
 	return out
 }
 
-func profileSide() []sdui.Item {
+func (a *app) profileSide() []sdui.Item {
+	if !a.makesBoards() {
+		return nil
+	}
 	return []sdui.Item{
 		{ID: formTakeover, Label: "Choose who takes over", Icon: iconUser, Strong: true},
 		{ID: actionRetro, Label: textRunRetro, Icon: iconRetro, Strong: true},
@@ -248,7 +257,7 @@ func profileSide() []sdui.Item {
 func (a *app) cardsOf(ws string, ag Agent) []Card {
 	who := Address(addrAgent + ":" + ag.ID)
 	var out []Card
-	for _, c := range slices.DeleteFunc(a.store.cardsAll(ws), func(c Card) bool { return a.forgotten(ws, c.Board) }) {
+	for _, c := range a.store.cardsAll(ws) {
 		if a.worksOn(ws, c, who) {
 			out = append(out, c)
 		}
@@ -743,7 +752,7 @@ func (a *app) profileKey(ctx context.Context, ev pluginsdk.UIEvent, id string, a
 }
 
 func (a *app) profileStops(ws string, q url.Values, ag Agent) []string {
-	return rowStops(append(a.profileRows(ws, q.Get("board"), ag, nil, 0), profileSide()...))
+	return rowStops(append(a.profileRows(ws, q.Get("board"), ag, nil, 0), a.profileSide()...))
 }
 
 func (a *app) startRetro(ctx context.Context, ev pluginsdk.UIEvent, id string, ag Agent) (any, error) {

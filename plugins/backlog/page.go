@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/factoryapi"
 )
@@ -17,19 +16,19 @@ import (
 type detail struct {
 	owners map[string]owner
 	linked map[int]Task
-	boards []backlogapi.Board
+	at     places
 	cards  *factoryapi.Refs
 	pages  []wikiPage
 	root   string
 }
 
 func pageView(t *Task, d detail) sdui.Node {
-	top := topOf(t, d.owners, d.boards, d.linked)
+	top := topOf(t, d.owners, d.at, d.linked)
 	state := top.State.header()
 	if state == nil {
 		state = &sdui.HeaderState{Place: statusLabels[t.Status], Text: "saved", Idle: true}
 	}
-	header := sdui.Header(t.Title, sdui.HeaderProps{Number: fmt.Sprintf("#%d", t.ID), Field: fieldTitle, State: state, Menu: pageMenu(t, d.owners[t.ClaimedBy], len(d.boards) > 0)}, wayButtons(t, top)...)
+	header := sdui.Header(t.Title, sdui.HeaderProps{Number: fmt.Sprintf("#%d", t.ID), Field: fieldTitle, State: state, Menu: pageMenu(t, d.owners[t.ClaimedBy], d.at)}, wayButtons(t, top)...)
 	header.ID = "heading"
 	menu := taskEvent(actionFor(actStatus, statusTodo), "", t, nil, rowFields...)
 	header = sdui.WithOn(header, sdui.OnMenu, menu)

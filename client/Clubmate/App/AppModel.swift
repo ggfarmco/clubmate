@@ -11,7 +11,6 @@ import ClubmateKit
 @MainActor
 @Observable
 final class AppModel {
-    private static let linkTimeout: Duration = .seconds(30)
 
     let supervisor: ConnectionSupervisor
     let hosts = HostRegistry(paths: ClubmatePaths.resolve())
@@ -193,7 +192,6 @@ final class AppModel {
         voiceHotkeys.install()
         Task { try? await AgentBrowser.removeSharedStore(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor)) }
         AppDelegate.willQuit = { [weak self] in self?.terminating() }
-        AppDelegate.openLink = { [weak self] in self?.openLink($0) }
         AppDelegate.openInvitation = { [weak self] in self?.openInvitation($0) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.terminating() }
@@ -410,20 +408,6 @@ final class AppModel {
         focus.reveal(workspace, session: session, owner: nil)
     }
 
-    private func openLink(_ link: CommandInvocation) {
-        Task {
-            guard let workspace = await Observed.first(within: Self.linkTimeout, { [weak self] in self?.workspace(for: link) }) else { return }
-            guard await focus.open(workspace) else { return }
-            sessions.existing(workspace)?.store?.markUser()
-            if case .failure(let error) = await run(link, in: workspace) { sessions.existing(workspace)?.banner.show(error.message) }
-        }
-    }
-
-    private func workspace(for link: CommandInvocation) -> String? {
-        guard supervisor.client != nil, phase == .ready, commands.contains(where: { $0.id == link.id }) else { return nil }
-        return windows.activeWorkspace.flatMap { WorkspaceKey($0).isLocal ? $0 : nil } ?? Workspace.home(in: workspaceStore?.workspaces ?? [])?.id
-    }
-
     func openPage(_ target: PageTarget) {
         focus.reveal(target.workspace, session: nil, owner: nil, open: target.open)
     }
@@ -534,7 +518,7 @@ final class AppModel {
 
     func commands(in workspace: String?) -> [Command] {
         guard let workspace, let host = hosts.host(workspace), host.remote != nil else { return commands }
-        return host.commands
+        return host.commands(in: workspace)
     }
 
     /// The name of the computer of a workspace. Nil on this Mac.

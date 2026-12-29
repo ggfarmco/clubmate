@@ -37,7 +37,7 @@ func (a *app) places(ws, board string) []factoryapi.Place {
 	out := []factoryapi.Place{}
 	lines := a.pullLines(ws)
 	for _, b := range a.store.boards(ws) {
-		if b.Live && len(b.Steps) > 0 && (board == "" || board == b.ID) && !a.stoppedHere(ws, b.ID) {
+		if b.Live && len(b.Steps) > 0 && (board == "" || board == b.ID) {
 			out = append(out, a.placeOn(ws, b, lines))
 		}
 	}
@@ -57,7 +57,7 @@ func (a *app) placeOn(ws string, b Board, lines [][]pullItem) factoryapi.Place {
 	open, d, found := a.store.openClaims(ws), decision{}, false
 	line := append(slices.Clone(lines[0]), pullItem{Board: b, Card: card})
 	fairQueue(line, func(item pullItem, first bool) bool {
-		if found || a.stoppedHere(ws, item.Board.ID) {
+		if found {
 			return false
 		}
 		if step, roles := seatsAhead(item.Board, item.Card); item.Card.ID != "" && len(roles) > 0 {

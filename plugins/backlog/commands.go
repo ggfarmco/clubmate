@@ -290,9 +290,14 @@ func (b *backlog) agentCaller(ctx context.Context, cmd pluginsdk.CommandRun) boo
 
 func (b *backlog) reply(ctx context.Context, cmd pluginsdk.CommandRun, t Task, cursor string) any {
 	if b.agentCaller(ctx, cmd) {
+		t = b.sight(ctx, cmd.WorkspaceID).task(t)
 		return agentReply{ID: t.ID, Title: t.Title, Status: t.Status, Priority: t.Priority, Tags: t.Tags, ClaimedBy: t.ClaimedBy, Cursor: cursor}
 	}
-	return taskReply{Task: t, Cursor: cursor}
+	return b.taskReply(ctx, cmd.WorkspaceID, t, cursor)
+}
+
+func (b *backlog) taskReply(ctx context.Context, ws string, t Task, cursor string) taskReply {
+	return taskReply{Task: b.sight(ctx, ws).task(t), Cursor: cursor}
 }
 
 func (b *backlog) notUser(ctx context.Context, cmd pluginsdk.CommandRun) error {
@@ -311,6 +316,8 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	if err != nil {
 		return nil, err
 	}
+	see := b.sight(ctx, cmd.WorkspaceID)
+	t = see.task(t)
 	t.Owners = ownerHistory(t)
 	out := taskView{Task: t, Links: make([]linkView, 0, len(t.Links)), Attachments: make([]attachmentView, 0, len(t.Attachments))}
 	for _, l := range t.Links {
@@ -329,7 +336,7 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	}
 	owners := b.ownerLabels(&t, b.roster(ctx, cmd.WorkspaceID))
 	out.Primary = storePrimary(&t, owners[t.ClaimedBy])
-	top := topOf(&t, owners, b.boardsOf(cmd.WorkspaceID), linked)
+	top := topOf(&t, owners, see.places, linked)
 	if out.Primary != nil && out.Primary.Action == actStart {
 		cat := b.catalog(ctx, cmd.WorkspaceID)
 		out.Primary.Start = startChoicesFor(&t, linked, cat)
@@ -368,8 +375,10 @@ func (b *backlog) linked(ctx context.Context, workspaceID string, t Task) (map[i
 
 func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
 	workspaceID := cmd.WorkspaceID
+	see := b.sight(ctx, workspaceID)
 	if args.Since != nil {
 		p, err := b.store.since(ctx, workspaceID, *args.Since)
+		p.Tasks = see.tasks(p.Tasks)
 		for i := range p.Tasks {
 			p.Tasks[i].Owners = nil
 			p.Tasks[i].Place = p.Tasks[i].place()
@@ -377,7 +386,7 @@ func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 				p.Tasks[i].Description = ""
 			}
 		}
-		p.Boards = len(b.boardsOf(workspaceID)) > 0
+		p.Boards = len(see.send) > 0
 		return p, err
 	}
 	filter := statusOpen
@@ -396,7 +405,7 @@ func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	}
 	tag := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(args.Tag), "#"))
 	tasks := make([]Task, 0, len(all))
-	for _, t := range all {
+	for _, t := range see.tasks(all) {
 		if tag != "" && !slices.Contains(t.Tags, tag) || !matches(t, args.Query) {
 			continue
 		}
@@ -475,13 +484,18 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if args.form {
 		e.writes = nil
 	}
+	see := b.sight(ctx, cmd.WorkspaceID)
 	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, e, kindUpdated, "", func(t *Task) error {
+		if args.Note != nil {
+			note := see.typed(t.Note, *args.Note)
+			args.Note = &note
+		}
 		if args.form {
-			if err := args.keepEdited(t); err != nil {
+			if err := args.keepEdited(t, see); err != nil {
 				return err
 			}
 		}
-		if err := t.checkTalkEdit(self, isAgent, args); err != nil {
+		if err := t.checkTalkEdit(ctx, self, isAgent, args); err != nil {
 			return err
 		}
 		if args.Title != nil {
@@ -524,7 +538,7 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		case status == statusWontDo:
 			return errCloseViaClose
 		case isAgent && t.Board != nil:
-			return boardHeld(t)
+			return boardHeld(ctx, t)
 		case isAgent && t.Status == statusInProgress && t.ClaimedBy != self:
 			return errForeignStatus
 		}
@@ -578,7 +592,7 @@ func (b *backlog) goneOwner(ctx context.Context, workspaceID string, id int) fun
 func (b *backlog) claim(ctx context.Context, workspaceID string, id int, e edit, mv OwnerMove, check func(*Task) error) (Task, string, error) {
 	gone := b.goneOwner(ctx, workspaceID, id)
 	t, cursor, err := b.store.mutate(ctx, workspaceID, id, e, func(t *Task) error {
-		if err := cmp.Or(boardHeld(t), check(t)); err != nil {
+		if err := cmp.Or(boardHeld(ctx, t), check(t)); err != nil {
 			return err
 		}
 		if t.Discussion != nil && t.Discussion.Session != mv.Owner {
@@ -645,11 +659,11 @@ func (b *backlog) takeBack(ctx context.Context, workspaceID string, args command
 	if failed(err) {
 		return taskReply{}, err
 	}
-	return taskReply{Task: t, Cursor: cursor}, nil
+	return b.taskReply(ctx, workspaceID, t, cursor), nil
 }
 
-func startable(t *Task, gone func(string) bool) error {
-	if err := boardHeld(t); err != nil {
+func startable(ctx context.Context, t *Task, gone func(string) bool) error {
+	if err := boardHeld(ctx, t); err != nil {
 		return err
 	}
 	if err := discussHeld(t); err != nil {
@@ -746,7 +760,7 @@ func (b *backlog) releaseCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 		}
 	}
 	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.edit(stateFields...), kindReleased, "", func(t *Task) error {
-		if err := t.heldFrom(who); err != nil {
+		if err := t.heldFrom(ctx, who); err != nil {
 			return err
 		}
 		if t.Discussion != nil {
@@ -782,7 +796,7 @@ func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 		return nil, err
 	}
 	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.edit(stateFields...), kindDone, "", func(t *Task) error {
-		if err := t.heldFrom(who); err != nil {
+		if err := t.heldFrom(ctx, who); err != nil {
 			return err
 		}
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
@@ -813,7 +827,7 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 		return nil, errNoReason
 	}
 	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.edit(stateFields...), kindClosed, reason, func(t *Task) error {
-		if err := t.heldFrom(who); err != nil {
+		if err := t.heldFrom(ctx, who); err != nil {
 			return err
 		}
 		if t.Status == statusWontDo {

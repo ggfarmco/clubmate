@@ -336,7 +336,8 @@ struct DecisionPage: View {
                 .contentShape(.rect.inset(by: decision.page ? -6 : 0))
             }
             .buttonStyle(.plain)
-            .disabled(decision.open == nil)
+            .allowsHitTesting(decision.open != nil)
+            .accessibilityRemoveTraits(decision.open == nil ? .isButton : [])
             .accessibilityHint(decision.open?.label ?? "")
             .accessibilityIdentifier("decision.open")
         }
@@ -370,6 +371,9 @@ struct DecisionPage: View {
             .accessibilityIdentifier("decision.error")
     }
 
+    /// The page of a thing that ended can have nothing left to press.
+    private var footed: Bool { failed != nil || decision.left != nil || decision.form != nil || !buttons.isEmpty || !decision.foot.children.isEmpty }
+
     private var foot: some View {
         VStack(spacing: 0) {
             Divider()
@@ -387,7 +391,7 @@ struct DecisionPage: View {
     @ViewBuilder
     private var actions: some View {
         if decision.page {
-            foot
+            if footed { foot }
         } else if !formShown, !decision.actions.children.isEmpty, decision.form != nil || !buttons.isEmpty || decision.error != nil {
             VStack(spacing: 0) {
                 if bodyHeight > viewHeight + 1, !decision.rests { Divider() }

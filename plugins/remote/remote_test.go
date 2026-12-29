@@ -114,7 +114,7 @@ func newFixture(t *testing.T) *fixture {
 		pairing:  newPairing(f.clock.Now),
 		hub:      newHub(func() {}),
 		identity: &identity{kv: f.kv, rename: func(context.Context, string) (contract.Computer, error) { return contract.Computer{ID: "cmp"}, nil }, publish: f.topics.add, system: "Mac", comp: computer{ID: "cmp", Name: "Mac"}},
-		relay:    newRelayClient(f.kv, http.DefaultClient),
+		relay:    newRelayClient(t.Context(), f.kv, http.DefaultClient),
 		requests: newRequestLog(f.kv, f.clock.Now),
 		presence: fixedPresence(false),
 		quiet:    newQuietLog(f.kv, f.clock.Now),
@@ -124,7 +124,6 @@ func newFixture(t *testing.T) *fixture {
 		now:      f.clock.Now,
 	}
 	f.srv.hub.now = f.clock.Now
-	f.srv.relay.bind(t.Context())
 	f.ts = httptest.NewServer(f.srv.directHandler(proxyConfig{}, f.srv.handler()))
 	t.Cleanup(func() {
 		f.srv.hub.closeAll()

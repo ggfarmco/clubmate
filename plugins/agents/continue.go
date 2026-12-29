@@ -66,7 +66,7 @@ func startResult(r starts.Receipt) sdui.Result {
 
 func (a startRoutes) startScreenSession(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
 	var zero sdui.Result
-	if !ownerDevice(ev.IsOwner(), ev.By.Person, ev.By.Device) {
+	if !personDevice(ev.IsPerson(), ev.By.Person, ev.By.Device) {
 		return zero, errUserAction
 	}
 	var v startForm
@@ -83,7 +83,7 @@ type continueArgs struct {
 
 // The command and the form use the same client session id and receipt.
 func (a startRoutes) continueCommand(ctx context.Context, cmd pluginsdk.CommandRun, v continueArgs) (any, error) {
-	if !ownerDevice(cmd.IsOwner(), cmd.By.Person, cmd.By.Device) {
+	if !personDevice(cmd.IsPerson(), cmd.By.Person, cmd.By.Device) {
 		return nil, errUserAction
 	}
 	ev := pluginsdk.UIEvent{By: cmd.By, Through: cmd.Through, Via: cmd.Via, WorkspaceID: cmd.WorkspaceID, Params: sdui.Params{"from": v.From}, Action: "continue", RequestID: cmp.Or(cmd.RequestID, v.Session)}

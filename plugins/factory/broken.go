@@ -85,7 +85,7 @@ func brokenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args b
 		return a.toAnalyst(ctx, ws, c, check)
 	}
 	if args.Request != "" {
-		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: userLocal, At: a.now()}, markWontDo, check); err != nil {
+		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: actorOf(ctx), At: a.now()}, markWontDo, check); err != nil {
 			return nil, err
 		}
 		c, _ = a.store.card(ws, c.ID)
@@ -125,6 +125,9 @@ func (a *app) moreRounds(ctx context.Context, ws, card string, rounds int, check
 		if !ok {
 			return errBoardNotFound
 		}
+		if err := mayEnter(ctx, b, c.Step); err != nil {
+			return err
+		}
 		for _, m := range b.Moves {
 			key := m.From + ">" + m.To
 			if m.From == c.Step && m.Back && c.Loops[key] >= m.Cap {
@@ -140,14 +143,14 @@ func (a *app) moreRounds(ctx context.Context, ws, card string, rounds int, check
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: fmt.Sprintf("%s+%d", markMoreRounds, rounds)}}); err != nil {
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: fmt.Sprintf("%s+%d", markMoreRounds, rounds)}}); err != nil {
 		return nil, err
 	}
 	return a.withColumn(ws, c), nil
 }
 
 func (a *app) byHand(ctx context.Context, ws string, c Card, open bool, check cardCheck) (any, error) {
-	if run, ok := a.lastRun(ws, c); ok && open {
+	if run, ok := a.lastRun(ws, c); ok && open && actorOf(ctx) == userLocal {
 		if _, err := a.exec.OpenSession(ctx, run, false); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: open the run of card #%d: %v\n", c.Number, err)
 		}
@@ -167,7 +170,7 @@ func (a *app) byHand(ctx context.Context, ws string, c Card, open bool, check ca
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.record(ctx, ws, updated, []Entry{{Kind: entryMark, By: userLocal, Step: updated.Step, Text: markByHand}}); err != nil {
+	if _, err := a.record(ctx, ws, updated, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: updated.Step, Text: markByHand}}); err != nil {
 		return nil, err
 	}
 	return a.withColumn(ws, updated), nil

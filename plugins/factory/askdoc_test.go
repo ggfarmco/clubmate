@@ -110,7 +110,7 @@ func TestAskDocOnTheCardPage(t *testing.T) {
 	page := cardPage(c.ID)
 	var nav *sdui.Nav
 	press := func(on, slot, node, action, value string, agent bool) (any, error) {
-		ev := pluginsdk.UIEvent{WorkspaceID: testWS, Slot: slot, NodeID: node, Action: action, Agent: agent, RequestID: "rq_1234567890abcdef"}
+		ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Slot: slot, NodeID: node, Action: action, Agent: agent, RequestID: "rq_1234567890abcdef"}
 		at, ok := e.a.routeOf(testWS, on)
 		require.True(t, ok)
 		ev.Route, ev.Params = at.Route, at.Params

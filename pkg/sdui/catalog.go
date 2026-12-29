@@ -120,6 +120,7 @@ var (
 	avatarColours     = []string{"sky", "blue", "indigo", "purple", "magenta", "graphite"}
 
 	reservedKeys = []string{"esc", "return", "tab"}
+	mentionKinds = []string{"person", "agent", "role"}
 	badgeTones   = []string{"neutral", "accent", "success", "warning", "danger"}
 	detailTones  = append(slices.Clone(badgeTones), "plain")
 	titleTones   = []string{"caption", "accent"}
@@ -409,7 +410,7 @@ var (
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines, "taskLinks": stringMap, "cardLinks": cardLinksCheck}, children: noChildren},
 		"document": {
 			required:    []string{"html"},
-			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "grants": stringMap, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool, "column": positive},
+			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool, "column": positive, "askPerson": askPersonCheck},
 			children:    noChildren,
 			interactive: true,
 			check:       documentCheck,
@@ -421,7 +422,7 @@ var (
 			interactive: true,
 		},
 		"textField": {
-			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "label": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool},
+			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "label": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool, "mentions": listOf(mentionCheck)},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -467,6 +468,7 @@ var (
 				"menu":      listOf(menuEntryCheck),
 				"materials": objectCheck([]string{"session"}, map[string]propCheck{"session": nonEmptyString, "waiting": countNumber}),
 				"state":     objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones), "idle": isBool}),
+				"askPerson": askPersonCheck,
 			},
 			children: childRule{min: 0, max: 16, only: []string{"button", "textField", "tabs"}, once: []string{"textField", "tabs"}},
 		},
@@ -490,7 +492,7 @@ var (
 			props:    map[string]propCheck{"text": isString, "icon": isString},
 			children: childRule{min: 1, max: 2, only: []string{"button"}},
 		},
-		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "above": nonEmptyString, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck, "foldAction": actionCheck, "foldShortcut": shortcutCheck, "anchorPinned": isBool, "top": isBool}), children: anyChildren},
+		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "above": nonEmptyString, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck, "foldAction": actionCheck, "foldShortcut": shortcutCheck, "anchorPinned": isBool, "top": isBool, "askPerson": askPersonCheck}), children: anyChildren},
 		"message": {
 			required: []string{"role", "text"},
 			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "spoken": isBool, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "cardLinks": cardLinksCheck, "sending": isBool, "at": timeString, "gate": gateMessageCheck, "rewind": countNumber, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
@@ -942,6 +944,11 @@ func isString(_ *validator, v any) error {
 	}
 	return nil
 }
+
+// askPersonCheck holds what a client gives to the form that asks a person. A node without the property offers no such entry.
+var askPersonCheck = objectCheck(nil, map[string]propCheck{"session": nonEmptyString, "doc": nonEmptyString})
+
+var mentionCheck = objectCheck([]string{"name", "handle", "kind"}, map[string]propCheck{"name": nonEmptyString, "handle": nonEmptyString, "about": isString, "kind": oneOf(mentionKinds)})
 
 func recordProps(_ *validator, v any) error {
 	if _, ok := v.(map[string]any); !ok {

@@ -77,11 +77,13 @@ public enum SettingsSearch {
         }
     }
 
-    public static func entries(workspace: String, name: String, tree: (WorkspacePage) -> SDUINode?) -> [SettingsSearchEntry] {
+    public static func entries(workspace: String, name: String, people: Bool = false, pages: [WorkspacePage] = WorkspacePage.allCases, tree: (WorkspacePage) -> SDUINode?) -> [SettingsSearchEntry] {
         let entry = { (place: WorkspaceSettingsPlace, title: String, caption: String, keywords: [String]) in
             SettingsSearchEntry(page: .workspace, anchor: ["workspace", place.page?.section, place.row].compactMap(\.self).joined(separator: "/"), title: title, caption: caption, keywords: keywords, safe: false, workspace: place)
         }
-        return [entry(.folders(of: workspace), WorkspaceSettingsPlace.folders.capitalized, name, ["repo", "worktree", "project"])] + WorkspacePage.allCases.flatMap { page in
+        return [entry(.folders(of: workspace), WorkspaceSettingsPlace.folders.capitalized, name, ["repo", "worktree", "project"])]
+            + (people ? [entry(WorkspaceSettingsPlace(workspace, row: WorkspaceSettingsPlace.people), WorkspaceSettingsPlace.people.capitalized, name, ["invite", "access", "rights", "guest"])] : [])
+            + pages.flatMap { page in
             [entry(WorkspaceSettingsPlace(workspace, page: page), page.title, name, [])] + page.objects(in: tree(page)).map { item in
                 entry(WorkspaceSettingsPlace(workspace, page: page, row: item.id), item.item.label, "\(name) › \(page.title)", [])
             }
@@ -193,6 +195,7 @@ public enum SettingsSearch {
 
 extension WorkspaceSettingsPlace {
     public static let folders = "folders"
+    public static let people = "people"
 
     public static func folders(of workspace: String) -> WorkspaceSettingsPlace {
         WorkspaceSettingsPlace(workspace, row: folders)

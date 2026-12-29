@@ -127,7 +127,7 @@ struct StackNode: View {
                 .scrollsUnlessNested(node)
         } else if let page, let parts = node.pageDocument {
             DocumentNode(node: parts.document, context: context, header: noted(pageHeader(parts.header, document: parts.document, page: page)))
-                .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find))
+                .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find, document: parts.document))
         } else if let key = propertyKey {
             let stacked = textSize.isAccessibilitySize && node.children.last?.type == "select"
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 
@@ -31,7 +32,7 @@ func TestALatePressNeverAnswersTheNextQuestion(t *testing.T) {
 		return answerField(answerForm(cardPage(c.ID), q.asked()), 0)
 	}
 	press := func(field string) error {
-		_, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, NodeID: field, Action: actionAnswerPick, Value: json.RawMessage(`{"` + field + `":"Yes"}`)})
+		_, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, NodeID: field, Action: actionAnswerPick, Value: json.RawMessage(`{"` + field + `":"Yes"}`)})
 		return err
 	}
 	first := ask("rq_1", "Keep the backup?")
@@ -62,7 +63,7 @@ func TestALatePressNeverAnswersTheNextQuestion(t *testing.T) {
 	require.Contains(t, needs, other.ID)
 	value, err := json.Marshal(map[string]string{other.ID: "Keep a copy"})
 	require.NoError(t, err)
-	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, NodeID: formID, Action: actionAnswer, Value: value})
+	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, NodeID: formID, Action: actionAnswer, Value: value})
 	require.NoError(t, err)
 	require.Contains(t, fmt.Sprint(e.fx.Answers), "Keep a copy")
 }

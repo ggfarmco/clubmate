@@ -370,6 +370,8 @@ func ownerLines(t Task, owners map[string]owner) ([]ownerLine, *ownerLine, strin
 
 func storePrimary(t *Task, cur owner) *primaryView {
 	switch {
+	case t.Board != nil && t.Board.closed():
+		return nil
 	case t.Board != nil:
 		return &primaryView{Action: actTakeBack, Label: "Stop card and return to " + statusLabels[t.home()]}
 	case t.Discussion != nil:

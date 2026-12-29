@@ -1,6 +1,7 @@
 package main
 
 import (
+	"clubmate/pkg/contract"
 	"cmp"
 	"fmt"
 	"path/filepath"
@@ -289,6 +290,8 @@ func (q *landQueue) blockHead(groups []dirtyGroup, title string, now time.Time) 
 }
 
 func (q *landQueue) giveTurn(caller string, now time.Time) []queueTell {
+	// A landing starts a review, so one whose author lost the right to start agents leaves the queue and does not hold the others.
+	q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool { return !contract.AuthorMayStart(e.By) })
 	h := q.head()
 	for i := range q.Entries {
 		e := &q.Entries[i]
@@ -405,7 +408,7 @@ func (q *landQueue) rejoin(i int, args landGateArgs, oldTree string, files []str
 	asks := same && e.State == queueAsks
 	e.UserYes = same && e.UserYes
 	e.Worktree, e.Old, e.OldTree, e.Tree, e.Files, e.CalledAt, e.Tip = args.Worktree, args.Old, oldTree, args.Tree, files, now, args.Old
-	e.SourceHead, e.Checked, e.Clean = args.Head, args.Old, true
+	e.SourceHead, e.Checked, e.Clean, e.By = args.Head, args.Old, true, args.by
 	e.State, e.Why, e.Passed = queueReady, "", false
 	if asks {
 		e.State = queueAsks

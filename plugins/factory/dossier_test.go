@@ -16,7 +16,6 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/factory/internal/dossier"
 )
 
 func (k *memKV) of(card string) map[string]string {
@@ -168,41 +167,9 @@ func TestVersionsOfADocumentKeepTheirBytesAfterARewriteAndARestart(t *testing.T)
 	assert.Equal(t, fateApproved, docs[0].Versions[2].Fate.Kind)
 }
 
-func TestAWatcherDoesNotGetACopyWhoseSourceWasClosed(t *testing.T) {
-	e := newTeamEnv(t)
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	gitIn(t, dir, "init", "-q")
-	writeFile(t, filepath.Join(dir, ".gitignore"), "drafts/\n")
-	b := e.a.testBoard(t)
-	c := e.a.testCard(t, b, "dev", stateWorking)
-	keep := func(name, path, text string) {
-		src := dossier.Source{Path: writeFile(t, filepath.Join(dir, path), text), Kind: dossier.KindPlan, Name: name, Root: dir}
-		copies, err := e.a.dossiers.Copy(t.Context(), testWS, c.ID, []dossier.Source{src}, e.clk.now())
-		require.NoError(t, err)
-		_, err = e.a.dossiers.Record(t.Context(), testWS, c.ID, dossier.Change{Step: "dev", Run: text, By: "agent:fa_1", At: e.clk.now(), Copies: copies})
-		require.NoError(t, err)
-	}
-	keep("Open plan", "docs/open.md", "first words")
-	keep("Open plan", "docs/open.md", "second words")
-	keep("Quiet plan", "drafts/quiet.md", "quiet words")
-	keep("Notes", "notes.md", "other words")
-
-	e.share(b)
-	there := e.serverText(b.ID)
-	assert.Contains(t, there, "second words")
-	for _, closed := range []string{"first words", "quiet words", "Quiet plan"} {
-		assert.NotContains(t, there, closed)
-	}
-
-	writeFile(t, filepath.Join(dir, ".gitignore"), "drafts/\ndocs/\n")
-	keep("Later plan", "later/plan.md", "later words")
-	e.a.touchFeeds(testWS, c.ID, "")
-	testutil.Eventually(t, func() bool {
-		there := e.serverText(b.ID)
-		return strings.Contains(there, "later words") && !strings.Contains(there, "second words") && !strings.Contains(there, "Open plan")
-	}, waitFor)
-
-	require.NoError(t, e.a.docShare(t.Context(), testWS, b.ID, filepath.Join(dir, "later"), false))
-	testutil.Eventually(t, func() bool { return !strings.Contains(e.serverText(b.ID), "later words") }, waitFor)
+func writeFile(t *testing.T, path, text string) string {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+	return path
 }

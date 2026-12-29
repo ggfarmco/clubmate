@@ -10,6 +10,7 @@ struct UsedComputer: Identifiable, Equatable {
 
     let id: String
     let name: String
+    var access = "All workspaces · Owner"
     var presence = ""
     var tone = Tone.quiet
     /// Why the line does not come back by itself, and what to do.
@@ -22,6 +23,8 @@ struct UsedComputer: Identifiable, Equatable {
 struct ConnectionsSource {
     var policy = HostPolicy.tailnet
     var own: () -> String?
+    /// Asks to join by the invitation of a person.
+    var joining: Joining?
     var paired: () -> [Computer]
     var used: () -> [UsedComputer]
     /// The computers whose saved pairing cannot be read.
@@ -40,6 +43,8 @@ final class Connecting {
     private(set) var isOpen = false
     private(set) var busy = false
     private(set) var review: PairingReview?
+    /// What the invitation of a person gives.
+    private(set) var offer: JoinOffer?
     private(set) var trouble: InvitationFailure?
     private(set) var notice: String?
     /// The row that the user picked: only it may take the place of a pairing that cannot be read.
@@ -77,31 +82,80 @@ final class Connecting {
         notice = nil
         text = ""
         review = nil
+        offer = nil
         trouble = nil
     }
 
     private func read() {
         review = nil
+        offer = nil
         trouble = nil
         guard !text.isEmpty else { return }
         do {
             let link = try PairingLink.parse(text, policy: source.policy)
             guard link.computerID != source.own() else {
-                trouble = InvitationFailure(title: "This invitation is from this Mac", detail: "Open it on your other device. To connect this Mac to another computer, make the invitation there.", next: .newInvitation)
+                trouble = InvitationFailure(title: "This invitation is from this Mac", detail: link.kind == .person ? "Send it to the person that you invite." : "Open it on your other device. To connect this Mac to another computer, make the invitation there.", next: .newInvitation)
                 return
             }
             if let selected, selected.id != link.computerID {
                 trouble = InvitationFailure(title: "This invitation is from another computer", detail: "You chose \(selected.name). This invitation is from \(link.computerName).", next: .newInvitation)
                 return
             }
+            guard link.kind == .own else { return look(link) }
             review = PairingReview(link: link, existing: source.paired())
         } catch {
             trouble = InvitationFailure(error, device: .mac)
         }
     }
 
+    private var recovering: Bool { selected.map { source.damaged().contains($0.id) } ?? false }
+
+    /// Asks the computer what the invitation gives. It spends nothing.
+    private func look(_ link: PairingLink) {
+        guard let joining = source.joining else { return }
+        // The same link again: the list shows the request that waits.
+        guard joining.wait(for: link) == nil else { return clear() }
+        busy = true
+        task = Task { [recovering] in
+            do {
+                let offer = try await joining.look(link, recovering: recovering)
+                guard !Task.isCancelled else { return }
+                self.offer = offer
+            } catch {
+                guard !Task.isCancelled else { return }
+                trouble = failure(error, link, from: InvitationFailure.someone)
+            }
+            busy = false
+        }
+    }
+
+    private func join(_ offer: JoinOffer) {
+        guard let joining = source.joining else { return }
+        busy = true
+        trouble = nil
+        task = Task { [recovering] in
+            do {
+                _ = try await joining.join(offer, recovering: recovering)
+                guard !Task.isCancelled else { return }
+                busy = false
+                clear()
+            } catch {
+                guard !Task.isCancelled else { return }
+                busy = false
+                self.offer = nil
+                trouble = failure(error, offer.link, from: offer.from)
+            }
+        }
+    }
+
+    private func failure(_ error: any Error, _ link: PairingLink, from: String?) -> InvitationFailure {
+        InvitationFailure(error, computer: link.computerName, device: .mac, isDamaged: source.damaged().contains(link.computerID), from: from)
+    }
+
     func connect() {
-        guard !busy, let link = review?.link else { return }
+        guard !busy else { return }
+        if let offer { return join(offer) }
+        guard let link = review?.link else { return }
         busy = true
         trouble = nil
         task = Task { [selected, task] in
@@ -117,20 +171,15 @@ final class Connecting {
             } catch {
                 guard !Task.isCancelled else { return }
                 busy = false
-                trouble = InvitationFailure(error, computer: link.computerName, device: .mac, isDamaged: source.damaged().contains(link.computerID))
+                trouble = failure(error, link, from: nil)
             }
         }
     }
 
     func again() {
+        guard review != nil else { return read() }
         trouble = nil
         connect()
-    }
-
-    /// The debug app has its own scheme, and the link names the release one.
-    nonisolated static func invitation(in url: URL) -> String? {
-        guard let scheme = url.scheme?.lowercased(), [PairingLink.scheme, PairingLink.scheme + "-dev"].contains(scheme), url.host()?.lowercased() == "pair" else { return nil }
-        return PairingLink.scheme + url.absoluteString.dropFirst(scheme.count)
     }
 }
 
@@ -139,6 +188,7 @@ extension HostRegistry {
         ConnectionsSource(
             policy: policy,
             own: { [local] in local.computer },
+            joining: joining,
             paired: { [store] in store.computers },
             used: { [weak self] in self?.used ?? [] },
             damaged: { [store] in store.damagedIDs },
@@ -156,6 +206,11 @@ extension HostRegistry {
     private func row(_ host: ClientHost) -> UsedComputer {
         let connection = host.connection, id = host.remote ?? ""
         var row = UsedComputer(id: id, name: host.name)
+        switch host.isGuest {
+        case nil: row.access = "Access not known yet"
+        case true?: row.access = host.workspaces.isEmpty ? "No workspaces now" : host.workspaces.map(\.name).sorted().joined(separator: " · ")
+        default: break
+        }
         if store.attempt(for: id) != nil {
             row.presence = "Not finished"
             row.tone = .bad

@@ -25,6 +25,7 @@ extension PairingLink {
                      replace: Bool = false, recovering selected: String? = nil, superseding pending: UUID? = nil,
                      policy: HostPolicy = .tailnet, probe: any NetworkProbe = SystemProbe(),
                      transport: any HTTPTransport = URLSessionTransport()) async throws -> Computer {
+        guard kind == .own else { throw Problem.notAPairingLink }
         guard let key = publicKey else { throw Problem.badKey }
         guard expiresAt > .now else { throw Problem.expired }
         guard replace || store.trust(for: computerID) == nil else { throw AdmissionProblem.replaced }
@@ -77,7 +78,7 @@ extension PairingLink {
         }
     }
 
-    private static func exchange(_ hosts: [String], _ port: Int, _ key: Data, _ policy: HostPolicy,
+    static func exchange(_ hosts: [String], _ port: Int, _ key: Data, _ policy: HostPolicy,
                                  _ probe: any NetworkProbe, _ relay: TunnelTransport?, _ sent: borrowing Mutex<Bool>,
                                  _ request: @escaping WebSocketChannel.Inner) async throws -> WebSocketChannel.Answer {
         var failure = LinkFailure.noAddress

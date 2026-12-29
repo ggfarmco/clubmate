@@ -59,13 +59,14 @@ struct ScreenView: View {
             }
             .onChange(of: voiceColumn, initial: true) { [store] _, shown in store.voiceColumnShown = shown }
         }
-        .environment(\.sduiClientAction, ClientAction(key: "screen/\(store.workspaceID)/\(outer?.key ?? "")") { [store, outer] action in
+        .environment(\.sduiClientAction, ClientAction(key: "screen/\(store.workspaceID)/\(outer?.key ?? "")") { [store, app, outer] action in
             switch action {
             case SDUIClientAction.hideSplit: store.hideAside()
             case SDUIClientAction.hideChat: store.hideChat()
             case SDUIClientAction.toggleChat: store.toggleChat()
             case SDUIClientAction.showChat: store.showChat()
-            case SDUIClientAction.closeDecision: store.leaveDecisions()
+            case SDUIClientAction.closeDecision:
+                if store.screens.deciding { store.leaveDecisions() } else { app.hosts.screens(store.workspaceID)?.leaveFront() }
             default:
                 if let op = SDUIClientAction.docOps[action], let ask = AskPages.shared.page(workspace: store.workspaceID, slot: store.mainFocus) {
                     ask.menu(op)
@@ -212,7 +213,7 @@ private struct MainPane: View {
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
         }
         .modifier(PaneEdge(keyed: keyed))
-        .background { SectionSheet(screens: app.hosts.screens(store.workspaceID), slot: ScreenSlot.sheet) }
+        .background { SectionSheet(screens: app.hosts.screens(store.workspaceID), slot: ScreenSlot.sheet).environment(\.paneCovered, false) }
         .environment(\.chatColumnShown, store.chatShown)
         .environment(\.chatKeys, ChatKeys(store: store))
         .environment(\.asideColumn, asideColumn)

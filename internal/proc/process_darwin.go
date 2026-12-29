@@ -30,6 +30,19 @@ func ParentPID(pid int) (int, error) {
 	return int(k.Eproc.Ppid), nil
 }
 
+// Lookup gives one process, also one of another user. A setuid program has the uid that it runs with.
+func Lookup(pid int) (Ancestor, error) {
+	k, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
+		return Ancestor{}, err
+	}
+	if int(k.Proc.P_pid) != pid {
+		return Ancestor{}, unix.ESRCH
+	}
+	path, _ := Executable(pid)
+	return Ancestor{PID: pid, PPID: int(k.Eproc.Ppid), UID: int(k.Eproc.Ucred.Uid), Program: path, Start: startOf(k)}, nil
+}
+
 func startOf(k *unix.KinfoProc) time.Time {
 	return time.Unix(int64(k.Proc.P_starttime.Sec), int64(k.Proc.P_starttime.Usec)*1000)
 }

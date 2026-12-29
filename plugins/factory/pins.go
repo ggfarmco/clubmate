@@ -27,7 +27,6 @@ var (
 	errPinCards = errors.New("invalid_params: cards must name 1 to 200 cards, as in [\"#47\"]")
 	errPinUser  = errors.New("only the user can attach a card here")
 	errUnpin    = errors.New("only the user can detach a card")
-	errPinWatch = errors.New("this board runs on another Mac: a card is attached only there")
 )
 
 type pin struct {
@@ -124,8 +123,6 @@ func attachCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 	switch {
 	case !user && (cmd.Via != viaWiki || args.Kind != placeWiki):
 		return nil, errPinUser
-	case a.watches():
-		return nil, errPinWatch
 	case len(args.Cards) == 0 || len(args.Cards) > maxWikiPins:
 		return nil, errPinCards
 	}

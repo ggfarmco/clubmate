@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -19,7 +20,7 @@ const (
 	PresentSettings = "settings"
 	PresentStatus   = "status"
 
-	maxParamBytes = 1024
+	maxParamBytes = 8 << 10
 	maxRowBytes   = 256
 )
 
@@ -38,6 +39,8 @@ type ScreenDef struct {
 	Needs        []string `json:"needs,omitempty"`
 	OfflineIndex string   `json:"offlineIndex,omitempty"`
 
+	On *contract.On `json:"on,omitempty"`
+
 	Actions map[string]ActionDef `json:"actions,omitempty"`
 }
 
@@ -47,6 +50,10 @@ type ActionDef struct {
 	Repeat  string   `json:"repeat,omitempty"`
 	Offline string   `json:"offline,omitempty"`
 	Secret  bool     `json:"secret,omitempty"`
+
+	// An action with no On acts where its screen is.
+	Doing string       `json:"doing,omitempty"`
+	On    *contract.On `json:"on,omitempty"`
 }
 
 type ScreenRoute struct {
@@ -78,6 +85,16 @@ func NewRoutes(defs []ScreenRoute) *Routes {
 func (r *Routes) Def(route string) (ScreenRoute, bool) {
 	d, ok := r.byID[route]
 	return d, ok
+}
+
+// Root is the page that a section opens with: <section>.<page> with the presentation root.
+func (r *Routes) Root(section string) (ScreenRoute, bool) {
+	for _, d := range r.list {
+		if i := strings.LastIndexByte(d.ID, '.'); i > 0 && d.ID[:i] == section && d.Presentation == PresentRoot {
+			return d, true
+		}
+	}
+	return ScreenRoute{}, false
 }
 
 func (r *Routes) Owner(route string) (string, bool) {

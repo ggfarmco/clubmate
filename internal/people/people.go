@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"clubmate/internal/kv"
 	"clubmate/pkg/contract"
@@ -27,12 +30,19 @@ type Device struct {
 	PublicKey []byte `json:"publicKey,omitempty"`
 }
 
+// People keeps who may do what in memory. Mu holds one change at a time; a reader of facts takes no lock.
 type People struct {
 	store *kv.Store
+	now   func() time.Time
+	mu    sync.Mutex
+	facts atomic.Pointer[facts]
 }
 
+// New reads the people once. When that fails, only the owner has access until a later read succeeds.
 func New(store *kv.Store) *People {
-	return &People{store: store}
+	p := &People{store: store, now: time.Now}
+	_ = p.reload(context.Background())
+	return p
 }
 
 func (p *People) Owner() string {
@@ -61,7 +71,7 @@ func (p *People) SetDevice(ctx context.Context, d Device) error {
 	}
 	return p.store.Update(ctx, func(tx *kv.Tx) error {
 		var done bool
-		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM kv WHERE plugin=?)", active).Scan(&done); err != nil {
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM kv WHERE plugin=? AND NOT "+stayRows+")", active).Scan(&done); err != nil {
 			return err
 		}
 		if done {

@@ -161,7 +161,7 @@ func (p *agentProc) completeElicitation(params json.RawMessage) {
 	p.elicited[n.ElicitationID] = true
 }
 
-func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.ElicitationArgs) (any, error) {
+func (a *app) elicitationCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.ElicitationArgs) (any, error) {
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 		}
 		switch args.Action {
 		case actionAskAgain:
-			return nil, a.askAgain(s, args.Request)
+			return nil, a.askAgain(ctx, s, args.Request)
 		case actionAnswerHere:
 			return nil, a.answerHere(s, args.Request)
 		}

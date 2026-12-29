@@ -6,7 +6,7 @@ Source: `plugins/agents/maclist.go`, `sidebar.go`, `folderlist.go`, `rules_macli
 |---|---|
 | Open Time and tokens from the dock by click or keyboard | Opens the report locally without selecting a session |
 | Search sessions, matching text and no matches, New Session | Above the list |
-| While you were away, Needs you with the oldest requests, open items and more | Above My sessions |
+| While you were away, Needs you with the oldest requests, open items and more. Another person sees only the sessions there: no absence report, no cards, runs and new gates that wait for the owner | Above My sessions |
 | My sessions, Closed, child and aside rows, status, elapsed time, worktree, actions, number shortcuts | Main tree |
 | Board cards by board and card, Other runs by source with Earlier runs, Landing, Service, Older, empty lists and more rows | Lists opened from the tree |
 | Ordinary session children start folded. Return opens the session. L or Right reveals children. Open repository tasks start expanded. | Main tree, each window keeps its own folds |

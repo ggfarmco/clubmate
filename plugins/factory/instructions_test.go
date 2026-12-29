@@ -7,13 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 )
 
 func TestInstructionsStayWhenAnAgentWritesTheBoardWithoutThem(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()
-	_, err := instructionsSetCommand(e.a, t.Context(), pluginsdk.CommandRun{WorkspaceID: testWS}, instructionsSetArgs{Board: b.ID, Role: "developer", roleTexts: roleTexts{Text: new("Role."), Steps: []stepText{{"dev", "Step."}}}})
+	_, err := instructionsSetCommand(e.a, t.Context(), pluginsdk.CommandRun{By: testutil.Owner, WorkspaceID: testWS}, instructionsSetArgs{Board: b.ID, Role: "developer", roleTexts: roleTexts{Text: new("Role."), Steps: []stepText{{"dev", "Step."}}}})
 	require.NoError(t, err)
 	now, _ := e.a.store.board(testWS, b.ID)
 

@@ -106,7 +106,7 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	switch ev.Action {
 	case actDiscussTask:
-		if !ev.IsOwner() {
+		if !ev.IsPerson() {
 			return errUserAction
 		}
 		if goesTo(ctx, routeTask, sdui.Params{"id": strconv.Itoa(d.Task)}) {

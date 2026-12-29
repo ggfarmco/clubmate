@@ -87,7 +87,7 @@ struct SettingsView: View {
     private var workspace: SettingsWorkspace? {
         guard let id = navigator.workspace, let name = app.workspaceStore == nil ? app.launchCache.record(id)?.name : app.workspace(id)?.name else { return nil }
         let session = app.sessions.existing(id)
-        return SettingsWorkspace(id: id, name: name, store: session?.store, screens: session?.screens, open: app.windows.openWorkspaces.contains(id))
+        return SettingsWorkspace(id: id, name: name, store: session?.store, screens: session?.screens, open: app.windows.openWorkspaces.contains(id), isGuest: app.hosts.host(id)?.isGuest == true)
     }
 
     private func toggleSidebar() {

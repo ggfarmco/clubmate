@@ -50,7 +50,7 @@ func (ns *nightShift) spawnNight(spec nightSpec) (*session, error) {
 	if !spec.confinable() {
 		return nil, errNightSpec
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(ns.host.Own("start a night session"), callTimeout)
 	defer cancel()
 	if _, _, err := workspaceRoot(ctx, ns.host, spec.Workspace); err != nil {
 		return nil, err

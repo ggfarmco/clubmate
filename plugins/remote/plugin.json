@@ -8,7 +8,9 @@
   "contributes": {
     "screens": [
       {"id": "remote.settings", "scope": "app", "presentation": "settings", "right": "owner", "needs": ["local"],
-       "actions": {"verify": {"right":"owner","needs":["local"]}, "recover": {"right":"owner","needs":["local"]}, "reset": {"right":"owner","needs":["local"]}, "invite": {"right":"owner","needs":["local"]}, "cancelInvite": {"right":"owner","needs":["local"]}, "replace": {"right":"owner","needs":["local"]}, "allow": {"right": "owner", "repeat": "safe"}, "revoke": {"right": "owner", "repeat": "safe"}, "push": {"right": "owner", "repeat": "safe"}, "tunnel": {"right": "owner", "repeat": "safe"}, "rotate": {"right": "owner", "repeat": "keyed"}}}
+       "actions": {"verify": {"right":"owner","needs":["local"]}, "recover": {"right":"owner","needs":["local"]}, "reset": {"right":"owner","needs":["local"]}, "invite": {"right":"owner","needs":["local"]}, "cancelInvite": {"right":"owner","needs":["local"]}, "replace": {"right":"owner","needs":["local"]}, "allow": {"right": "owner", "repeat": "safe"}, "revoke": {"right": "owner", "repeat": "safe"}, "push": {"right": "owner", "repeat": "safe"}, "tunnel": {"right": "owner", "repeat": "safe"}, "rotate": {"right": "owner", "repeat": "keyed"}}},
+      {"id": "remote.people", "params": ["person", "invite", "form"], "scope": "workspace", "perPerson": true, "right": "admin",
+       "actions": {"invite": {"right": "admin", "secret": true}, "revokeInvite": {"right": "admin", "repeat": "safe"}, "allow": {"right": "admin"}, "refuse": {"right": "admin"}, "save": {"right": "admin"}, "remove": {"right": "admin"}}}
     ],
     "commands": [
       {"id":"remote.cancel-invite","right":"owner","needs":["local"],"scope":"app","hidden":true,"title":"Cancel the invitation","description":"End the open invitation link and the listener that waits for a paired phone (remote.recover). Works while this computer is not verified. Returns null."},
@@ -107,7 +109,7 @@
       },
       {
         "id": "remote.offer",
-        "right": "owner", "needs": ["local"],
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Offer to pair a phone",
         "hidden": true,
         "scope": "app",
@@ -115,11 +117,26 @@
       },
       {
         "id": "remote.dismiss-offer",
-        "right": "owner", "needs": ["local"],
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Not now (pair a phone)",
         "hidden": true,
         "scope": "app",
         "description": "The user's Not now on the offer to pair a phone: companion.state moves from unpaired or offer to dismissed and stays there across a restart, so the offer does not come back and the Mac's status bar shows Pair iPhone instead. No effect in any other state. User only. Returns the status."
+      },
+      {
+        "id": "remote.board-access",
+        "right": "owner", "from": ["factory"], "needs": ["local"],
+        "timeout": 20,
+        "title": "Give access to a board",
+        "hidden": true,
+        "description": "The factory plugin's call before a role of a board goes to a person of the workspace: adds View cards and Post and decide on that board to their access and changes nothing else. The person of the call must be the owner or an admin who has these rights; the core checks that, as for the page People. With these rights in place already nothing is written. Returns nothing.",
+        "args": {
+          "properties": {
+            "person": {"type": "string", "description": "Id of the person, as in prs_…."},
+            "board": {"type": "string", "description": "Board id, as in fb_…."}
+          },
+          "required": ["person", "board"]
+        }
       },
       {
         "id": "remote.cancel-pair",
@@ -155,7 +172,7 @@
       },
       {
         "id": "remote.device-push-token",
-        "right": "owner", "repeat": "safe",
+        "right": "member", "repeat": "safe",
         "title": "Keep the push token of this phone",
         "hidden": true,
         "scope": "app",
@@ -174,7 +191,7 @@
         "title": "Name this Mac from the phone",
         "hidden": true,
         "scope": "app",
-        "description": "Name this Mac from the paired phone or iPad that calls: up to 40 characters; an empty name goes back to the macOS computer name. A call from anything else is refused; on the Mac it is remote.set-name. Every device sees the new name (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
+        "description": "Name this Mac from the paired phone or iPad of the owner that calls: up to 40 characters; an empty name goes back to the macOS computer name. A call from anything else is refused; on the Mac it is remote.set-name. Every device sees the new name (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
         "args": {
           "properties": {"name": {"type": "string", "description": "New name; empty for the macOS computer name."}},
           "required": ["name"]
@@ -186,7 +203,7 @@
         "title": "Colour this Mac from the phone",
         "hidden": true,
         "scope": "app",
-        "description": "Set this Mac's colour from the paired phone or iPad that calls. A call from anything else is refused; on the Mac it is remote.set-colour. Every device sees the new colour (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
+        "description": "Set this Mac's colour from the paired phone or iPad of the owner that calls. A call from anything else is refused; on the Mac it is remote.set-colour. Every device sees the new colour (topic remote.identity). Returns {computer: {id, name, colour, model}}.",
         "args": {
           "properties": {"colour": {"type": "string", "enum": ["sky", "blue", "indigo", "purple", "magenta", "graphite"], "description": "Colour token."}},
           "required": ["colour"]
@@ -194,7 +211,7 @@
       },
       {
         "id": "remote.device-report",
-        "right": "owner", "repeat": "keyed",
+        "right": "member", "repeat": "keyed",
         "title": "Send a problem report of this phone",
         "hidden": true,
         "scope": "app",
@@ -212,7 +229,7 @@
       },
       {
         "id": "remote.macs",
-        "right": "owner", "repeat": "safe",
+        "right": "member", "repeat": "safe",
         "title": "Tell this Mac about the phone's other Macs",
         "hidden": true,
         "scope": "app",
@@ -242,8 +259,8 @@
         "title": "Push to phone",
         "hidden": true,
         "agent": true,
-        "description": "Send a push to every paired phone with a push token whose app is not in front, through the push relay. Pass one of notification (the JSON text of a notify.posted payload, {{payload}} in a trigger on it) or message (a free push of kind info, with optional title and session). A push can be held: when it is older than 1h, when the session's notification policy mutes its kind, or when the user is here (only a notification with an id is held for that; a free message push goes at once, quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; the full rules are in details. Non-destructive.",
-        "details": "Send a push notification to every paired phone with a push token whose app is not in front, through the push relay. Pass one of notification or message. notification is the JSON text of a notify.posted payload ({{payload}} in a trigger on notify.posted): the push carries its title (or the kind's name), message, session and kind; the push always uses this call's workspace, not the payload's; quiet sends it with no sound at passive level, and collapse equal to its session makes it replace that session's older push; it is held when it is older than 1h or the session's notification policy mutes its kind. While the user is here (at the Mac: screen unlocked, keyboard or mouse input in the last 5 min; or the Companion open on any device, or closed less than 60 s ago) a notification with an id can be held, with the summary \"held: you are here\": a permission, question or needs-input of an agent session, gate or graph run is not sent but kept, and goes with sound once the user is away, while it still needs them, and once quiet when it still waits after 10 min; one of a terminal session or with no session goes at once (quiet at the Mac); any other notification is held while the user is at the Mac or a Companion stream is open right now; a done or stuck that came while the user was at the Mac and no stream was open goes once they are away, unless they touched the Mac or opened the Companion after it, or it is over 1h old. message (with an optional title and session) sends a free push of kind info; it has no id, so it is never held because the user is here and goes at once (quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; summary reads e.g. \"iPhone 200 · iPad skipped, stream open\", \"held: session muted\", \"held: you are here\" or \"no relay set\". Non-destructive.",
+        "description": "Send a push to every paired phone of the owner with a push token whose app is not in front, through the push relay. Pass one of notification (the JSON text of a notify.posted payload, {{payload}} in a trigger on it) or message (a free push of kind info, with optional title and session). A push can be held: when it is older than 1h, when the session's notification policy mutes its kind, or when the user is here (only a notification with an id is held for that; a free message push goes at once, quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; the full rules are in details. Non-destructive.",
+        "details": "Send a push notification to every paired phone of the owner with a push token whose app is not in front, through the push relay. A notification with to goes to the devices of that person instead, and none of the rules about the user being here or the policy of the session holds it; an agent or a trigger can send only one that a plugin posted, and the push then carries the stored person and words, not those of the call. Pass one of notification or message. notification is the JSON text of a notify.posted payload ({{payload}} in a trigger on notify.posted): the push carries its title (or the kind's name), message, session and kind; the push always uses this call's workspace, not the payload's; quiet sends it with no sound at passive level, and collapse equal to its session makes it replace that session's older push; it is held when it is older than 1h or the session's notification policy mutes its kind. While the user is here (at the Mac: screen unlocked, keyboard or mouse input in the last 5 min; or the Companion open on any device, or closed less than 60 s ago) a notification with an id can be held, with the summary \"held: you are here\": a permission, question or needs-input of an agent session, gate or graph run is not sent but kept, and goes with sound once the user is away, while it still needs them, and once quiet when it still waits after 10 min; one of a terminal session or with no session goes at once (quiet at the Mac); any other notification is held while the user is at the Mac or a Companion stream is open right now; a done or stuck that came while the user was at the Mac and no stream was open goes once they are away, unless they touched the Mac or opened the Companion after it, or it is over 1h old. message (with an optional title and session) sends a free push of kind info; it has no id, so it is never held because the user is here and goes at once (quiet at the Mac). Only bad arguments are errors; a held or undelivered push returns ok with what happened. Returns {summary, devices?: [{device, name, outcome}]}; summary reads e.g. \"iPhone 200 · iPad skipped, stream open\", \"held: session muted\", \"held: you are here\" or \"no relay set\". Non-destructive.",
         "args": {
           "properties": {
             "notification": {"type": "string", "description": "JSON text of a notify.posted payload, e.g. {{payload}} in a trigger on notify.posted."},
@@ -324,7 +341,7 @@
       },
       {
         "id": "remote.metrics-read",
-        "right": "owner", "needs": ["local"],
+        "right": "owner", "from": ["metrics"], "needs": ["local"],
         "title": "Read speed days",
         "hidden": true,
         "scope": "app",

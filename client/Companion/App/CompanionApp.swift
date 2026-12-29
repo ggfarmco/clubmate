@@ -178,11 +178,12 @@ struct CompanionApp: App {
         #endif
         .onOpenURL { url in
             launch.opened("a link")
-            guard PairingLink.isPairingURL(url) else { return }
+            guard let invitation = PairingLink.invitation(in: url) else { return }
             if demo.session != nil { demo.exit() }
-            pairing.received(url.absoluteString, model: model, navigation: navigation)
+            pairing.received(invitation, model: model, navigation: navigation)
         }
         .onChange(of: pairing.paired) { _, _ in notifier.requestAuthorization() }
+        .onChange(of: model.computers.isEmpty) { _, none in if !none { notifier.requestAuthorization() } }
         .task {
             delegate.registered = { model.registered($0) }
             notifier.attach(model: model, navigation: navigation)

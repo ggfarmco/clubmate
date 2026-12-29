@@ -605,7 +605,7 @@ func (k *timesKeeper) stepStale(now time.Time) bool {
 	}
 	// A subscribed client calls report on refresh and schedules the next live sample.
 	if k.a.host != nil {
-		logError("refresh times", k.a.host.Invalidate(context.Background(), key.Workspace, routeTimesPage, nil))
+		logError("refresh times", k.a.host.Invalidate(k.a.host.Own("redraw the times"), key.Workspace, routeTimesPage, nil))
 	}
 	k.a.kick(key.Workspace)
 	return true

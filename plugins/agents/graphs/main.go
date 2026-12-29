@@ -335,10 +335,10 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 	a.mu.Unlock()
 	a.persistLogged(ctx)
 	for _, id := range due {
-		a.later(a.outcomeWait, func() { a.recheckDeadEnd(context.Background(), id) })
+		a.later(a.outcomeWait, func() { a.recheckDeadEnd(a.host.Own("look at a node with no outcome again"), id) })
 	}
 	for _, e := range errored {
-		a.later(a.outcomeWait, func() { a.recheckError(context.Background(), e.run, e.move) })
+		a.later(a.outcomeWait, func() { a.recheckError(a.host.Own("look at a node with no outcome again"), e.run, e.move) })
 	}
 	for _, c := range ended {
 		a.queueSummary(c.run, c.move, agentSummaryPrompt, a.turnInput(p.Workspace, p.Session, p.Turn, c.node))

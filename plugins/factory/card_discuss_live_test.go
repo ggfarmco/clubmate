@@ -9,6 +9,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+
 	"github.com/stretchr/testify/require"
 )
 

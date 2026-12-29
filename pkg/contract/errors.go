@@ -21,6 +21,7 @@ const (
 	ReasonNotOpen  = "not_open"
 	ReasonGone     = "gone"
 	ReasonNeeds    = "needs"
+	ReasonTeamKey  = "needs_team_key"
 	ReasonRepeat   = "repeat"
 	ReasonStopped  = "stopped"
 	ReasonUpdated  = "updated"

@@ -200,8 +200,8 @@ func (a *app) syncToolHooks(ctx context.Context) error {
 	return a.writeToolHooksLocked(gates, known, talks)
 }
 
-func (a *app) writeToolHooks(gates []gateConfig) error {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+func (a *app) writeToolHooks(ctx context.Context, gates []gateConfig) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
 	defer cancel()
 	talks := a.discussHookRepos(ctx)
 	a.hookMu.Lock()
@@ -545,7 +545,7 @@ func (a *app) rehook(ctx context.Context, primary string) {
 }
 
 func (a *app) unhooked(primary string) int {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("count the sessions with no hook"), checkpointLimit)
 	defer cancel()
 	n := 0
 	for _, s := range a.allSessions() {
@@ -561,7 +561,7 @@ func (a *app) hooksLater(s *session) bool {
 }
 
 func (a *app) rehookSession(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		a.setHookWhy(s, "")
@@ -613,7 +613,7 @@ func (a *app) cycleStarted(s *session) {
 }
 
 func (a *app) hookCycle(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		return
@@ -655,7 +655,7 @@ func (a *app) hookCycle(s *session) {
 }
 
 func (a *app) hookTurn(s *session) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("give a session its hooks"), checkpointLimit)
 	defer cancel()
 	if !a.needsHook(ctx, s) {
 		a.setHookWhy(s, "")
@@ -777,7 +777,7 @@ func (a *app) hookLoop(poll time.Duration) {
 
 func (a *app) sweepToolHooks(now time.Time) {
 	a.sweepToolMarks(now)
-	gates, known := a.knownGates(context.Background())
+	gates, known := a.knownGates(a.host.Own("clear old hooks"))
 	if !known {
 		return
 	}
@@ -828,7 +828,7 @@ func (a *app) ungated(rec record) *ungatedView {
 	if why == "" {
 		return nil
 	}
-	if want := a.toolHookDir(context.Background(), rec); want == "" || want == have && !s.slotHooked() {
+	if want := a.toolHookDir(a.host.Own("show a session with no gate"), rec); want == "" || want == have && !s.slotHooked() {
 		return &ungatedView{Chip: unlimitedChip, Badge: fmt.Sprintf(unlimitedBadge, why), Line: fmt.Sprintf(unlimitedLine, why)}
 	}
 	return &ungatedView{Chip: ungatedChip, Badge: fmt.Sprintf(ungatedBadge, why), Line: fmt.Sprintf(ungatedLine, why)}

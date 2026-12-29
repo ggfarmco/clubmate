@@ -11,8 +11,10 @@ public struct ClientCatalog<Item: Decodable & Sendable>: Sendable {
 
     public init(_ method: String) { self.method = method }
 
-    public func refreshed(over channel: any CoreChannel) async throws -> Self {
-        let reply = try await channel.call(method, .object(["ifTag": .string(tag)]))
+    public func refreshed(over channel: any CoreChannel, in workspace: String = "") async throws -> Self {
+        var params: [String: JSONValue] = ["ifTag": .string(tag)]
+        if !workspace.isEmpty { params["workspace"] = .string(workspace) }
+        let reply = try await channel.call(method, .object(params))
         guard let next = reply["tag"]?.stringValue, !next.isEmpty else { throw ChannelError.lost }
         if next == tag { return self }
         guard let rows = reply["items"] else { throw ChannelError.lost }
@@ -20,6 +22,59 @@ public struct ClientCatalog<Item: Decodable & Sendable>: Sendable {
         copy.items = try rows.decode([Item].self)
         copy.tag = next
         return copy
+    }
+}
+
+/// One catalog for each workspace of a computer: a guest has other rights in each. The owner has the same ones everywhere, so one answer is enough.
+public struct PlacedCatalog<Item: Decodable & Sendable>: Sendable {
+    private let method: String
+    private var places: [String: ClientCatalog<Item>] = [:]
+
+    public init(_ method: String) { self.method = method }
+
+    public func refreshed(over channel: any CoreChannel, in workspaces: [String]) async throws -> Self {
+        var next = Self(method)
+        for place in [""] + workspaces {
+            next.places[place] = try await (places[place] ?? ClientCatalog(method)).refreshed(over: channel, in: place)
+        }
+        return next
+    }
+
+    public var items: [String: [Item]] { places.mapValues(\.items) }
+
+    public subscript(_ workspace: String) -> [Item] { (places[workspace] ?? places[""])?.items ?? [] }
+}
+
+/// The pages of a computer by workspace, as its last answer named them.
+public struct RouteBook: Sendable, Equatable {
+    private var places: [String: ClientRoutes] = [:]
+
+    public init() {}
+    public init(_ catalog: PlacedCatalog<ClientRoutes.Route>) { places = catalog.items.mapValues(ClientRoutes.init) }
+    init(_ routes: [String: [ClientRoutes.Route]]) { places = routes.mapValues(ClientRoutes.init) }
+
+    public subscript(_ workspace: String) -> ClientRoutes { places[workspace] ?? places[""] ?? ClientRoutes() }
+
+    public static func load(_ computer: String, from storage: any ClientStorage) async -> RouteBook {
+        guard let kept = try? await storage.local(place(computer)) else { return RouteBook() }
+        // An older app kept one list.
+        if let one = try? kept.decode([ClientRoutes.Route].self) { return RouteBook(["": one]) }
+        return RouteBook((try? kept.decode([String: [ClientRoutes.Route]].self)) ?? [:])
+    }
+
+    /// For the core of this Mac: its app is the owner.
+    public static func ask(_ line: ClientLine, storage: any ClientStorage) async throws -> RouteBook {
+        let routes: [ClientRoutes.Route] = try await line.call("ui.screens", JSONValue.object([:]))
+        try await storage.write(local: JSONValue.encoding(["": routes]), of: place(line.signedIn.computer.id))
+        return RouteBook(["": routes])
+    }
+
+    public static func save(_ catalog: PlacedCatalog<ClientRoutes.Route>, for computer: String, in storage: any ClientStorage) async throws {
+        try await storage.write(local: JSONValue.encoding(catalog.items), of: place(computer))
+    }
+
+    private static func place(_ computer: String) -> ScreenRef {
+        ScreenRef(workspace: WorkspaceRef(computer: computer, workspace: ""), route: "ui.screens")
     }
 }
 
@@ -45,24 +100,6 @@ public struct ClientRoutes: Sendable, Equatable {
 
     public init(_ routes: [Route] = []) {
         byID = Dictionary(routes.map { ($0.id, $0) }) { $1 }
-    }
-
-    public static func load(_ computer: String, from storage: any ClientStorage) async -> ClientRoutes {
-        ClientRoutes((try? await storage.local(place(computer))?.decode([Route].self)) ?? [])
-    }
-
-    public static func ask(_ line: ClientLine, storage: any ClientStorage) async throws -> ClientRoutes {
-        let routes: [Route] = try await line.call("ui.screens", JSONValue.object([:]))
-        try await save(routes, for: line.signedIn.computer.id, in: storage)
-        return ClientRoutes(routes)
-    }
-
-    public static func save(_ routes: [Route], for computer: String, in storage: any ClientStorage) async throws {
-        try await storage.write(local: JSONValue.encoding(routes), of: place(computer))
-    }
-
-    private static func place(_ computer: String) -> ScreenRef {
-        ScreenRef(workspace: WorkspaceRef(computer: computer, workspace: ""), route: "ui.screens")
     }
 
     public func contains(_ route: String) -> Bool { byID[route] != nil }

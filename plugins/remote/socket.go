@@ -173,7 +173,14 @@ func takesProof(r *http.Request) bool {
 	if r.Method == http.MethodGet {
 		return r.URL.Path == tunnel.StreamPath
 	}
-	return r.Method == http.MethodPost && (r.URL.Path == tunnel.PairPath || r.URL.Path == tunnel.ProbePath)
+	if r.Method != http.MethodPost {
+		return false
+	}
+	switch r.URL.Path {
+	case tunnel.PairPath, tunnel.ProbePath, tunnel.InviteLookPath, tunnel.InviteJoinPath, tunnel.RequestStatusPath:
+		return true
+	}
+	return false
 }
 
 // proofWriter is a reply that ends a counted attempt with its status.

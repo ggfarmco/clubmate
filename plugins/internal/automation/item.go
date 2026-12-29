@@ -16,6 +16,7 @@ type Item struct {
 	Enabled   bool            `json:"enabled"`
 	Owner     string          `json:"owner,omitempty"`
 	CreatedBy string          `json:"createdBy,omitempty"`
+	By        string          `json:"by,omitempty"`
 	Failures  int             `json:"failures,omitempty"`
 	LastError string          `json:"lastError,omitempty"`
 	History   []Run           `json:"history,omitempty"`
@@ -28,6 +29,10 @@ func (i *Item) Ledger() *[]pluginsdk.Applied {
 	return &i.Applied
 }
 
+func (i *Item) Author() *string {
+	return &i.By
+}
+
 func (i *Item) Action() Action {
 	return Action{
 		ID:        i.ID,
@@ -37,6 +42,7 @@ func (i *Item) Action() Action {
 		Args:      i.Args,
 		Owner:     i.Owner,
 		CreatedBy: i.CreatedBy,
+		By:        i.By,
 	}
 }
 

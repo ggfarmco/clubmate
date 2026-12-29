@@ -159,7 +159,7 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 	case actElicitDecline:
 		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline}, "")
 	case actElicitAskAgain:
-		return a.askAgain(s, id)
+		return a.askAgain(ctx, s, id)
 	case actElicitAnswerHere:
 		return a.answerHere(s, id)
 	case actElicitAskDoc:

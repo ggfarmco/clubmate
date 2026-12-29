@@ -125,7 +125,8 @@ func (a *app) buildRefs(ws string, names map[string]string) factoryapi.Refs {
 
 func (a *app) cardRef(ws string, c Card) factoryapi.CardRef {
 	state, icon := refState(c, a.store.log(ws, c.ID), a.now())
-	return factoryapi.CardRef{ID: c.ID, Number: c.Number, Title: c.Title, State: state, Icon: icon, Opens: true}
+	b, _ := a.store.board(ws, liveBoard(c.Board))
+	return factoryapi.CardRef{ID: c.ID, Board: liveBoard(c.Board), BoardTitle: b.Title, Number: c.Number, Title: c.Title, State: state, Icon: icon, Opens: true}
 }
 
 func (a *app) pinnedRef(ws, card string, p pin, names map[string]string) factoryapi.CardRef {
@@ -138,6 +139,8 @@ func (a *app) pinnedRef(ws, card string, p pin, names map[string]string) factory
 	switch {
 	case p.Workspace != ws:
 		name, open := names[p.Workspace]
+		// The rights of this workspace say nothing about a board of another one.
+		ref.Board, ref.BoardTitle = "", ""
 		ref.Opens, ref.Icon, ref.Note = false, iconRefGone, refElsewhere(name, names != nil && !open)
 	case !ok:
 		ref.Note = refNoBoard

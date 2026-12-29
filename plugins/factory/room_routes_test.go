@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,16 +25,14 @@ func TestRoomScreens(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()
 	ag := e.developer("Ada")
-	for _, route := range []string{screenTeam, screenWorkflow, screenPeople, screenCouncil, screenServer, screenHowTo, screenLink, screenAgent} {
+	for _, route := range []string{screenTeam, screenWorkflow, screenCouncil, screenHowTo, screenAgent} {
 		t.Run(route, func(t *testing.T) {
 			p := sdui.Params{paramBoard: b.ID}
 			switch route {
 			case screenAgent:
 				p[paramAgent] = ag.ID
-			case screenLink, screenHowTo:
+			case screenHowTo:
 				p = nil
-			case screenPeople:
-				p[paramForm] = formInvite
 			}
 			readRoom(t, e.a, route, p)
 		})
@@ -72,7 +72,7 @@ func roomAction(t *testing.T, a *app, route string, p sdui.Params, action, prefi
 		}
 		raw, err := json.Marshal(fields)
 		require.NoError(t, err)
-		return pluginsdk.UIEvent{WorkspaceID: testWS, Route: route, Params: p, Action: action, NodeID: n.ID, Seen: fields["seen"].(string), Value: raw}
+		return pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: route, Params: p, Action: action, NodeID: n.ID, Seen: fields["seen"].(string), Value: raw}
 	}
 	t.Fatalf("no %s on %s", action, route)
 	return pluginsdk.UIEvent{}
@@ -122,7 +122,7 @@ func TestRoomAssignment(t *testing.T) {
 	other := e.developer("Second")
 	p := sdui.Params{paramBoard: b.ID, paramForm: formFill, "role": "developer"}
 	raw, _ := json.Marshal(a.address())
-	chosen, err := e.a.roomPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenTeam, Params: p, Action: actionChoose, Value: raw})
+	chosen, err := e.a.roomPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenTeam, Params: p, Action: actionChoose, Value: raw})
 	require.NoError(t, err)
 	require.NotNil(t, chosen.Nav)
 	selected := chosen.Nav.Replace.Params
@@ -138,26 +138,6 @@ func TestRoomAssignment(t *testing.T) {
 	require.ErrorIs(t, err, errRoomChanged)
 }
 
-func TestRoomReply(t *testing.T) {
-	e := newScreenEnv(t)
-	p := sdui.Params{"reply": "ticket"}
-	readRoom(t, e.a, screenLink, p)
-	e.a.teamReplies.Store(teamReplyKey{testWS, "ticket"}, teamReply{waiting: true})
-	get := func(ws string) (sdui.Screen, error) {
-		return e.a.teamReplyScreen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: ws, Params: p})
-	}
-	_, err := get("elsewhere")
-	require.ErrorIs(t, err, pluginsdk.ErrGone)
-	pending, err := get(testWS)
-	require.NoError(t, err)
-	require.Contains(t, mustJSON(t, pending), textAsking)
-	e.a.teamReplies.Store(teamReplyKey{testWS, "ticket"}, teamReply{target: place{screenTeam, sdui.Params{paramBoard: "b"}}})
-	ready, err := get(testWS)
-	require.NoError(t, err)
-	_, err = sdui.CompileScreen(ready, sdui.AnyRoute, nil)
-	require.NoError(t, err)
-	require.Equal(t, "b", ready.Tree.On[sdui.OnTap].Params[paramBoard])
-}
 func TestRoomCouncils(t *testing.T) {
 	e := newScreenEnv(t)
 	b := e.board()
@@ -189,19 +169,6 @@ func TestRoomDay(t *testing.T) {
 	for _, view := range []string{"", kindDayTalk, kindDayTidy} {
 		readRoom(t, e.a, screenDay, sdui.Params{"day": days[0].ID, paramView: view})
 	}
-}
-
-func TestRoomLeaveNamesTheLinkedBoard(t *testing.T) {
-	a := newScreenEnv(t).a
-	ev := pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenTeam, Params: sdui.Params{paramBoard: "A"}, Action: actionLeave}
-	for _, bad := range []link{{Workspace: testWS, Board: "B"}, {Workspace: "other", Board: "A"}, {Workspace: testWS}} {
-		nav, err := a.leaveBoard(t.Context(), ev, linkStatus{link: bad})
-		require.ErrorIs(t, err, pluginsdk.ErrGone)
-		require.Nil(t, nav)
-	}
-	ev.Via = "another-plugin"
-	_, err := a.leaveBoard(t.Context(), ev, linkStatus{link: link{Workspace: testWS, Board: "A"}})
-	require.ErrorIs(t, err, errUserOnlyTeam)
 }
 
 func TestRoomGone(t *testing.T) {

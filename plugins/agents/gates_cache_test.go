@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"clubmate/pkg/pluginsdk"
+
 	"github.com/stretchr/testify/require"
 )
 

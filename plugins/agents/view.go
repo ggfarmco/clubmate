@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
@@ -135,6 +136,7 @@ type screen struct {
 	Back         string
 	SendBack     *sendBackView
 	CloseAsk     string
+	AskPeople    bool
 	Beside       bool
 	BesideDoc    bool
 	Suggestion   string
@@ -619,6 +621,9 @@ func header(sc screen) sdui.Node {
 			Menu:       sc.Row.menu(),
 		}, buttons...)
 		top = sdui.WithID(top, sid)
+		if sc.AskPeople {
+			top = sdui.WithAskPerson(top, sid, "")
+		}
 	}
 	children := []sdui.Node{top}
 	if l := sc.Row.Landing; l != nil && sc.Code == nil && l.Into != "" {
@@ -728,8 +733,12 @@ func queueView(sc screen) sdui.Node {
 func unsureRows(sid string, prompts []queuedPrompt) []sdui.Node {
 	var out []sdui.Node
 	for _, q := range prompts {
+		note := unsureNote
+		if !q.mayRun() {
+			note = contract.TeamKeyRefusal(doingMessage)
+		}
 		out = append(out, sdui.HStack(
-			sdui.MutedText(unsureNote+" · "+strings.TrimSpace(q.Text)),
+			sdui.MutedText(note+" · "+strings.TrimSpace(q.Text)),
 			sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+"again/"+q.ID, sendAgainWord, "paperplane"), actSendAgain),
 			sdui.WithAction(sdui.Button(sid+"/"+queuePrefix+q.ID, "Remove", "xmark"), actUnqueue),
 		))

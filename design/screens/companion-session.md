@@ -33,6 +33,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Voice on (while a call runs, iPhone) | header |
 | Asides pill (two or more asides); opens the list of asides | header |
 | Banner for a request that waits in another place | under the header |
+| Ask a person… (first, when the workspace lets you ask one): opens the form as a sheet, without a quote | ••• |
 | Back to the card (a card's session) | ••• |
 | Handoff chain, or Earlier session | ••• |
 | To Backlog (open items docked) | ••• |
@@ -41,7 +42,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Materials | Materials button with a waiting dot. Sheet in compact width, popover in regular width. Needs you, Decisions and Documents show counts. Show more expands past three decisions or two documents. Tap a decision or hold a document and choose Show in chat to find its row. A turn without text has its own document row. |
 | Time and Tokens of this session | ••• |
 | Session Settings, Session Info, Refresh, Close Session… | ••• |
-| Ask aside, Copy, Share… on a message; Ask aside or Open aside on an option | long press |
+| Ask aside, Ask a person…, Copy, Share… on a message; Ask aside or Open aside on an option | long press |
 | Attach (photos, videos, files), Queue, Send, dictation | composer |
 | Voice mode; what is missing to send (hint, caption); a suggested prompt that a tap puts in the field; the attached files | composer |
 | Cards that wait for the user: permission, question (with Ask in a doc), ask doc, connect a repo, land request (review, Not now) and land choice, open items (No to all with Undo, Later, Send); "answer on the Mac" for what the phone cannot answer | above the composer |

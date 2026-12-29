@@ -470,7 +470,7 @@ func (a *app) movedAway(ws string, b Board, c Card, code string, parts []Card) s
 		}
 	}
 	step, _ := stepOf(b, c.Step)
-	moved := fmt.Sprintf("You moved the card to %s at %s.", cmp.Or(step.Title, roleTitle(b, step)), clockOrDate(at, a.now()))
+	moved := fmt.Sprintf("%s moved the card to %s at %s.", a.whoMoved(ws, c), cmp.Or(step.Title, roleTitle(b, step)), clockOrDate(at, a.now()))
 	open := len(openParts(parts))
 	order := routeOrder(b)
 	if slices.Index(order, c.Step) > slices.Index(order, code) {
@@ -481,6 +481,15 @@ func (a *app) movedAway(ws string, b Board, c Card, code string, parts []Card) s
 		rest = "the open part"
 	}
 	return fmt.Sprintf("%s When the plan step ends, one developer builds %s in one go.", moved, rest)
+}
+
+func (a *app) whoMoved(ws string, c Card) string {
+	for _, e := range slices.Backward(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))) {
+		if e.Kind == entryMove && e.To == c.Step && isHuman(e.By) {
+			return a.whoDid(ws, e.By)
+		}
+	}
+	return a.whoDid(ws, userLocal)
 }
 
 func wholeParts(parts []Card) int {

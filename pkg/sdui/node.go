@@ -546,6 +546,18 @@ func WithInset(n Node, inset string) Node {
 	return withProp(n, "inset", inset)
 }
 
+// WithAskPerson offers to put a question to a person about this session, this document or both. The client opens the form itself.
+func WithAskPerson(n Node, session, doc string) Node {
+	about := map[string]string{}
+	if session != "" {
+		about["session"] = session
+	}
+	if doc != "" {
+		about["doc"] = doc
+	}
+	return withProp(n, "askPerson", about)
+}
+
 func WithNotes(n Node) Node {
 	return withProp(n, "notes", true)
 }
@@ -1925,6 +1937,21 @@ func Composer(id string, p ComposerProps) Node {
 		props["draft"] = *p.Draft
 	}
 	return Node{Type: "composer", ID: id, Props: props}
+}
+
+// Mention is a name that a text field offers after @. Kind is person, agent or role.
+type Mention struct {
+	Name   string `json:"name"`
+	Handle string `json:"handle"`
+	About  string `json:"about,omitempty"`
+	Kind   string `json:"kind"`
+}
+
+func WithMentions(field Node, names []Mention) Node {
+	if len(names) == 0 {
+		return field
+	}
+	return withProp(field, "mentions", names)
 }
 
 func WithLines(n Node, lines int) Node {

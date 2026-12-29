@@ -21,6 +21,7 @@
   "error": "Error",
   "suspended": true,
   "notify": "Notify",
+  "startedByPerson": "StartedByPerson",
   "parentSession": "ParentSession",
   "root": "Root",
   "fork": "Fork",
@@ -196,7 +197,9 @@
       "lead": "Lead",
       "notice": true,
       "at": "2026-01-02T03:04:05Z",
-      "answers": true
+      "answers": true,
+      "by": "By",
+      "keyless": true
     }
   ],
   "queueSpilled": true,
@@ -214,18 +217,23 @@
       "stopped": true,
       "cronJob": "CronJob",
       "trigger": "Trigger",
-      "handoffFrom": "HandoffFrom"
+      "handoffFrom": "HandoffFrom",
+      "served": {
+        "runtime": "Runtime",
+        "model": "Model",
+        "since": "2026-01-02T03:04:05Z"
+      }
     }
   ],
   "limitWait": {
     "at": "2026-01-02T03:04:05Z",
     "reset": "2026-01-02T03:04:05Z",
     "name": "Name",
+    "since": "2026-01-02T03:04:05Z",
     "job": "Job",
     "attempts": 31,
     "fired": true
   },
-  "elsewhere": true,
   "unsure": [
     {
       "id": "ID",
@@ -302,7 +310,9 @@
       "lead": "Lead",
       "notice": true,
       "at": "2026-01-02T03:04:05Z",
-      "answers": true
+      "answers": true,
+      "by": "By",
+      "keyless": true
     }
   ],
   "applied": [
@@ -575,6 +585,7 @@
     "continues": true,
     "at": "2026-01-02T03:04:05Z"
   },
+  "peopleTold": "PeopleTold",
   "askDocs": [
     "AskDocs"
   ],

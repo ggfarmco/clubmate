@@ -160,6 +160,7 @@ struct PageHeaderBar: ViewModifier {
     let node: SDUINode
     let context: SDUIContext
     let find: DocumentFind?
+    var document: SDUINode?
     @State private var confirming: SDUINode?
     @Environment(\.sduiForm) private var form
     @Environment(\.sectionLine) private var sectionLine
@@ -194,6 +195,7 @@ struct PageHeaderBar: ViewModifier {
                 PageVoiceItem()
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if let document, document.askPerson != nil { AskPersonButton(node: document, context: context) }
                         ShowInButton()
                         if let find {
                             Button("Find in Page", systemImage: "magnifyingglass") { find.show() }

@@ -137,9 +137,6 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step St
 	if err != nil {
 		return comments{}, err
 	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return comments{}, err
-	}
 	a.keepBoardTexts(ctx, ws, b, step, cl)
 	if cl.Reuse {
 		if err := a.unpark(ctx, ws, c.ID, cl.Run); err != nil {
@@ -320,9 +317,6 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	}
 	copies, err := a.checkNamed(ctx, ws, c, named)
 	if err != nil {
-		return nil, err
-	}
-	if err := a.guard(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
 	resultRun, err := a.putResult(ctx, run, args.ResultWords)
@@ -588,12 +582,12 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 }
 
 func userReadsNotes(b Board, step Step) bool {
-	if step.Gate != nil && isUserAddress(step.Gate.Decider) {
+	if step.Gate != nil && isHuman(step.Gate.Decider) {
 		return true
 	}
 	return slices.ContainsFunc(b.Moves, func(m Move) bool {
 		next, ok := stepOf(b, m.To)
-		return ok && m.From == step.ID && !m.Back && next.Gate != nil && next.Gate.Final && isUserAddress(next.Gate.Decider)
+		return ok && m.From == step.ID && !m.Back && next.Gate != nil && next.Gate.Final && isHuman(next.Gate.Decider)
 	})
 }
 

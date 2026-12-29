@@ -194,8 +194,39 @@ func TestWhatAnotherDeviceMayCall(t *testing.T) {
 			}
 		}
 	}
-	slices.Sort(open)
-	want, err := os.ReadFile(farAccess)
+	sameLines(t, farAccess, open)
+}
+
+// readerAccess names all that a right to look opens and that is not known to only read. A line there says that the entry moves, marks or copies, or names the device that asks, and changes nothing that others see or that an agent reads.
+const readerAccess = "testdata/reader-access.txt"
+
+func TestARightToLookChangesNothing(t *testing.T) {
+	looks := []string{contract.RightNone, contract.RightMember, contract.RightWorkSee, contract.RightBoardWatch}
+	paths, err := filepath.Glob("../../plugins/*/plugin.json")
 	require.NoError(t, err)
-	assert.Equal(t, strings.Split(strings.TrimSpace(string(want)), "\n"), open)
+	var open []string
+	for _, path := range paths {
+		m := loadBundled(t, path)
+		for _, c := range m.Contributes.Commands {
+			if !c.ReadOnly && slices.Contains(looks, c.Right) {
+				open = append(open, "command "+c.ID+" "+c.Right)
+			}
+		}
+		for _, sc := range m.Contributes.Screens {
+			for name, a := range sc.Actions {
+				if slices.Contains(looks, a.Right) {
+					open = append(open, "action "+sc.ID+" "+name+" "+a.Right)
+				}
+			}
+		}
+	}
+	sameLines(t, readerAccess, open)
+}
+
+func sameLines(t *testing.T, path string, got []string) {
+	t.Helper()
+	slices.Sort(got)
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, strings.Split(strings.TrimSpace(string(want)), "\n"), got)
 }

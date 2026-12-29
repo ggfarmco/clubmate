@@ -61,6 +61,8 @@ final class ScreenSeat {
     }
 
     var sheet: ScreenRef?
+    /// The invitation whose QR code is on the screen. It is kept nowhere else.
+    var code: String?
     @ObservationIgnored let screens: WorkspaceScreens
     @ObservationIgnored var isVisible = false
     @ObservationIgnored var move: ((Move) -> Void)?
@@ -113,6 +115,10 @@ final class ScreenSeat {
 
     func send(_ node: String, _ action: String, _ value: JSONValue?) {
         guard let model = drawn else { return }
+        if action == SDUIAskPerson.action, let ask = model.tree?.node(node)?.askPerson {
+            sheet = ScreenRef(workspace: screens.ref, route: SDUIAskPerson.route, params: ask.params(value))
+            return
+        }
         screens.use(self)
         let value = value == .null ? nil : value
         if let link = value?.stringValue, model.ref.route.hasPrefix("factory."),
@@ -128,7 +134,7 @@ final class ScreenSeat {
                 return
             }
         }
-        if let line = screens.computer.routes.elsewhere(action, of: model.ref.route, open: model.section, on: screens.computer.status) { return problem = line }
+        if let line = screens.routes.elsewhere(action, of: model.ref.route, open: model.section, on: screens.computer.status) { return problem = line }
         model.enter(node: node, action: action, value: value)
         if model.acting == node {
             sends.follow(node)
@@ -141,8 +147,7 @@ final class ScreenSeat {
             if let numbered = Destination.numbered(link) { return numbered }
             guard screens.computer.line == nil else { return nil }
             if model.ref.route == CompanionKit.ScreenRoute.doc {
-                let grants = model.tree?.node(node)?.props["grants"]?.objectValue
-                return DocLink.saved(link, source: model.ref.params, grants: grants)
+                return DocLink.saved(link)
             }
             return Self.page(of: link, on: model).map(Destination.wiki)
         }
@@ -169,7 +174,7 @@ final class ScreenSeat {
         switch effect {
         case .push(let ref, let title):
             screens.name(ref, title)
-            if ref.route != CompanionKit.ScreenRoute.backlogNew, screens.computer.routes.isSheet(ref.route) { sheet = ref } else { move?(.push(Destination(ref))) }
+            if ref.route != CompanionKit.ScreenRoute.backlogNew, screens.routes.isSheet(ref.route) { sheet = ref } else { move?(.push(Destination(ref))) }
         case .replace(let ref, let title):
             screens.name(ref, title)
             if ref.route == "agents.beside", model?.ref.route == ref.route {
@@ -222,6 +227,7 @@ final class ScreenSeat {
     private func acted(_ answer: ScreenActed) {
         guard let value = answer.current else { return }
         if let text = value["copy"]?.stringValue { UIPasteboard.general.string = text }
+        if let link = value["qr"]?.stringValue { code = link }
         guard let open = SlotOpen(value), let destination = open.destination else { return }
         let key = WorkspaceKey(computer: screens.ref.computer, workspace: value["open"]?["workspace"]?.stringValue ?? screens.ref.workspace)
         move?(.follow(destination, key, open))
@@ -317,6 +323,9 @@ struct ScreenPage: View {
             .modifier(ScreenChat(on: ref.route == CompanionKit.ScreenRoute.wikiPage, connection: connection, workspace: ref.workspace.workspace, visible: isShown))
             .onChange(of: seat.drawn?.title, initial: true) { _, title in if let seen = seat.drawn { screens.name(seen.ref, title) } }
             .onChange(of: seat.sheet) { _, sheet in navigation.recordIdea(sheet, over: ref) }
+            .sheet(isPresented: Binding(get: { seat.code != nil }, set: { if !$0 { seat.code = nil } }), onDismiss: { seat.follow(.dismiss) }) {
+                if let code = seat.code { InvitationCode(link: code) }
+            }
             .sheet(isPresented: Binding(get: { seat.sheet != nil }, set: { if !$0 { seat.sheet = nil } })) {
                 if let ref = seat.sheet, let owner = screens.computer.screens(for: ref.route, in: ref.workspace.workspace) {
                     NavigationStack {
@@ -393,7 +402,7 @@ struct ScreenPage: View {
             default: ContentUnavailableView("Not Found", systemImage: "questionmark")
             }
         } else if let model = seat.drawn, let tree = model.tree {
-            let marked = screens.computer.routes.marked(tree, on: status)
+            let marked = screens.routes.marked(tree, on: status)
             let content = content(seat.pictures.fill(marked.tree), model)
             if marked.tree.pageDocument != nil {
                 content.environment(\.pageNote, AnyView(VStack(spacing: 0) { notes(model, marked) }))
@@ -408,6 +417,7 @@ struct ScreenPage: View {
                             .onChange(of: ref.route == CompanionKit.ScreenRoute.backlogTask ? waiting : []) {
                                 revealEditor(proxy)
                             }
+                            .onChange(of: seat.liveFocus.grew) { revealEditor(proxy) }
                     }
                 }
             }
@@ -612,7 +622,7 @@ struct ScreenPage: View {
             dismiss()
             navigation.follow(destination, in: screens.key)
         case .replace(let destination):
-            if isSheet, ref.route == "factory.idea" {
+            if isSheet, ["factory.idea", SDUIAskPerson.route].contains(ref.route) {
                 dismiss()
                 navigation.push(destination, in: workspace)
                 return

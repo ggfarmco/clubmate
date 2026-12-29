@@ -132,7 +132,7 @@ func (a *app) openFolderSheet(ctx context.Context, workspaceID, path string) err
 	return nil
 }
 
-func (a *app) folderSheetAct(ev pluginsdk.UIEvent) error {
+func (a *app) folderSheetAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p := a.workspaceState(ev.WorkspaceID)
 	sheet := a.openSheet(p)
 	if sheet == nil {
@@ -165,7 +165,7 @@ func (a *app) folderSheetAct(ev pluginsdk.UIEvent) error {
 			return nil
 		}
 		sheet.busy, sheet.note = true, ""
-		go a.finishFolderRemove(ev.WorkspaceID, sheet.impact.Path)
+		go a.finishFolderRemove(pluginsdk.After(ctx), ev.WorkspaceID, sheet.impact.Path)
 	}
 	return nil
 }
@@ -176,8 +176,8 @@ func (u *uiState) openSheet(p *workspaceUI) *folderSheet {
 	return p.folder
 }
 
-func (a *app) finishFolderRemove(workspaceID, folder string) {
-	ctx, cancel := context.WithTimeout(context.Background(), folderRemoveTimeout)
+func (a *app) finishFolderRemove(ctx context.Context, workspaceID, folder string) {
+	ctx, cancel := context.WithTimeout(ctx, folderRemoveTimeout)
 	defer cancel()
 	p := a.workspaceState(workspaceID)
 	res, err := a.removeWithWorktrees(ctx, workspaceID, p, folder)
@@ -880,7 +880,7 @@ func localImpact(n *sdui.Node) {
 
 func (a impactRoutes) submitImpact(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
 	var zero sdui.Result
-	if !ownerDevice(ev.IsOwner(), ev.By.Person, ev.By.Device) || (ev.Route == routeCleanup || ev.Route == routeRepos) && !ev.IsOwnerHere() {
+	if !personDevice(ev.IsPerson(), ev.By.Person, ev.By.Device) || (ev.Route == routeCleanup || ev.Route == routeRepos) && !ev.IsOwnerHere() {
 		return zero, errUserAction
 	}
 	var v impactForm

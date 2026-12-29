@@ -23,7 +23,7 @@ var openActions = []string{actOpenSend, actOpenLater, actOpenBacklog, actOpenNoA
 type questionRoutes struct{ a *app }
 
 func (q questionRoutes) openAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
-	if !ev.IsOwner() {
+	if !ev.IsPerson() {
 		return errUserAction
 	}
 	sid := s.snapshot().ID

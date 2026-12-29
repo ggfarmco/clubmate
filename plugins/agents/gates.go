@@ -242,14 +242,14 @@ func (p agentPages) refreshGates(ws string) {
 		return
 	}
 	for _, route := range []string{routeGatesList, routeGatesPage} {
-		logError("refresh gates", p.a.host.Invalidate(context.Background(), ws, route, nil))
+		logError("refresh gates", p.a.host.Invalidate(p.a.host.Own("redraw the gates"), ws, route, nil))
 	}
 }
 
 func (a *app) gatesChanged() {
 	if a.host != nil {
 		go func() {
-			ws, err := a.host.ListWorkspaces(context.Background())
+			ws, err := a.host.ListWorkspaces(a.host.Own("redraw the gates"))
 			if err != nil {
 				logError("refresh gates", err)
 				return
@@ -290,7 +290,7 @@ func (a *app) checkStep(st landReview) (graphs.GateStep, bool) {
 	if st.Reviewer != "" || st.Run == "" || st.Old == "" {
 		return graphs.GateStep{}, false
 	}
-	return a.graphs.GateStepOpen(context.Background(), st.Run)
+	return a.graphs.GateStepOpen(a.host.Own("read the step of a gate"), st.Run)
 }
 
 func (a *app) gateState(rec record) string {
@@ -430,7 +430,7 @@ func (a *app) callWaitsOn(rec record, c *callHold) string {
 	if len(others) == 0 {
 		return ""
 	}
-	gates, _ := a.knownGates(context.Background())
+	gates, _ := a.knownGates(a.host.Own("show the held calls"))
 	i := slices.IndexFunc(gates, func(g gateConfig) bool { return g.ID == others[0] })
 	name := gateNone
 	if i >= 0 {
@@ -522,7 +522,7 @@ func gateNameOf(into, branch string) string {
 type cachedRepoOnly struct{}
 
 func (p agentPages) refreshRepos(ws string) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(p.a.host.Own("read the repos of the gates"), time.Minute)
 	defer cancel()
 	w, err := p.a.host.GetWorkspace(ctx, ws)
 	if err != nil {

@@ -20,9 +20,9 @@ const (
 var errChangesUnavailable = errors.New("card changes are unavailable")
 
 // The core enforces board.watch for both entry points. Resolve the card on
-// this workspace again. A watched board is not a local repository.
+// this workspace again.
 func (a *app) changesCard(ws, id string) (Card, error) {
-	if ws == "" || id == "" || a.appState == nil || a.store == nil || a.watches() || a.linkOfCard(ws, id) != nil {
+	if ws == "" || id == "" || a.appState == nil || a.store == nil {
 		return Card{}, pluginsdk.ErrGone
 	}
 	c, ok := a.store.card(ws, id)
@@ -39,6 +39,9 @@ func (a *app) changesCard(ws, id string) (Card, error) {
 func (a *app) changesScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
 	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
 		return sdui.Screen{}, err
+	}
+	if a = a.seenBy(ctx, r.WorkspaceID, r.Person); !a.seesWork() {
+		return sdui.Screen{}, pluginsdk.ErrGone
 	}
 	c, err := a.changesCard(r.WorkspaceID, r.Params[paramCard])
 	if err != nil {
@@ -96,11 +99,14 @@ func changesTree(d DiffStat, err error) sdui.Node {
 }
 
 func canReadCard(ev pluginsdk.UIEvent) bool {
-	return ev.May(contract.RightBoardWatch) && ev.By.Person != "" && !ev.Agent && ev.Caller == ""
+	return (ev.May(contract.RightBoardWatch) || ev.By.Boards.Somewhere(contract.RightBoardWatch)) && ev.By.Person != "" && !ev.Agent && ev.Caller == ""
 }
 
 func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
 	if !canReadCard(ev) {
+		return sdui.Result{}, pluginsdk.ErrGone
+	}
+	if a = a.seenBy(ctx, ev.WorkspaceID, ""); !a.seesWork() {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	c, err := a.changesCard(ev.WorkspaceID, ev.Params[paramCard])
@@ -119,7 +125,7 @@ func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resu
 	}
 	if ev.By.Local && a.editors.State().Review != nil {
 		ev.Action = actionReview
-		return a.cardPress(ctx, ev)
+		return a.origin().cardPress(ctx, ev)
 	}
 	return sdui.Result{Nav: navTo(place{screenChanges, sdui.Params{paramCard: c.ID}})}, nil
 }
@@ -139,7 +145,7 @@ func decisionDocs(shown []shownDoc) (out []agentsapi.DecisionDoc) {
 }
 
 func (a *app) openStepDoc(ctx context.Context, ev pluginsdk.UIEvent, c Card, step string) error {
-	if !canReadCard(ev) || a.watches() || a.visit == nil || c.Step != step {
+	if !canReadCard(ev) || a.visit == nil || c.Step != step {
 		return errNoDoc
 	}
 	docs := a.stepDocs(ctx, ev.WorkspaceID, c, step)
@@ -151,12 +157,7 @@ func (a *app) openStepDoc(ctx context.Context, ev pluginsdk.UIEvent, c Card, ste
 		if sel.Row != "first" {
 			return errNoDoc
 		}
-		for i, d := range docs {
-			if !d.Closed {
-				sel.Row = strconv.Itoa(i)
-				break
-			}
-		}
+		sel.Row = "0"
 	} else if sel.Row == "list" {
 		row, err := stringValue(ev.Value)
 		if err != nil {
@@ -165,10 +166,10 @@ func (a *app) openStepDoc(ctx context.Context, ev pluginsdk.UIEvent, c Card, ste
 		sel.Row = row
 	}
 	i, err := strconv.Atoi(sel.Row)
-	if err != nil || i < 0 || i >= len(docs) || docs[i].Closed || docs[i].Path == "" {
+	if err != nil || i < 0 || i >= len(docs) || docs[i].Path == "" {
 		return errNoDoc
 	}
-	a.visit.openStepDoc(docs[i].Path)
+	a.visit.openStepDoc(c.ID, docs[i].Path)
 	return nil
 }
 

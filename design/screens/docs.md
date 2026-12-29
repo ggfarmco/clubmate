@@ -2,7 +2,7 @@
 
 Source: `plugins/docs/view.go`, `screens.go`, `live.go`; `pkg/docrender`, `pkg/docext`; `client/Clubmate` (`PopupPanel.swift`, `App/PopupWindow.swift`, `App/ClientHost.swift`, `SDUI/ScreenPane.swift`, `App/WorkspaceSession.swift`, `App/ClubmateApp.swift`); `client/Companion/SDUI/ScreenPage.swift`; `client/Companion/Plugins/Agents/SessionDetailView.swift`; `client/CompanionKit/Sources/CompanionKit/Docs.swift`, `TabNavigation.swift`; `client/ClubmateDocument`; `docs/shortcuts.md`.
 
-The Mac rows were looked at in the app, apart from cards, shared boards and web links; the iPhone and iPad rows are read from the code. `‹…›` is a value. Ask docs (questions, comments, options) are a separate page of the agents plugin. They share the web view and are not in this list.
+The Mac rows were looked at in the app, apart from cards and web links; the iPhone and iPad rows are read from the code. `‹…›` is a value. Ask docs (questions, comments, options) are a separate page of the agents plugin. They share the web view and are not in this list.
 
 | Today | Place | Device |
 |---|---|---|
@@ -27,13 +27,14 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 | File name | header | Mac |
 | Doc title: first heading, or `<title>` of an artifact, else the file name | bar title | iPhone, iPad (title column in the page on iPad; not on an artifact) |
 | "File · ‹path›" | under the title | iPhone, iPad |
-| "From ‹board›" on a doc of a shared board | header | Mac |
 | "Back", only after a link opened a second doc | header | Mac; iPhone and iPad use the system Back |
 | Zoom level, such as "125%", only when it is not 100%; a click or ⌘0 resets it | header | Mac |
 | "Find" | header; bar on iPhone and iPad | all; ⌘F |
 | "Pop out", "Close" | header | Mac |
 | Voice button | bar | iPhone, iPad |
 | "Show in ‹tab›" when there is one; "Find in Page" when a back chip shows | ••• | iPhone, iPad |
+| "Ask a person…" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
+| The document of a question: title, "From ‹asker›", "Read only until you answer" ("until they answer" for the one who asked), Find. No ask, no copy of the path, links to other pages are plain text. After the end: "The document is no longer available." | page of its own | all |
 | "Copy Path": copies on the phone | ••• | iPhone, iPad |
 | **Document** | | |
 | Markdown (`.md`, `.markdown`): headings, lists, task boxes (drawn only), tables, code with colours, footnotes | body | all |
@@ -43,7 +44,6 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 | A diagram opens the screen "Diagram": Zoom Out, Zoom In, "Fit", pinch, double tap; **failed**: "Can't Show the Figure" | own page | iPhone, iPad; not from an artifact |
 | **Broken diagram**: its source and an error box | body | all |
 | Artifact (`.html`, `.htm`): runs with its scripts | body | all |
-| Artifact of a shared board: web libraries are off | body | Mac |
 | Local images, up to 2 MB each and 8 MB for one doc; more than that: the image's text and "image too large" | body | all |
 | Select and copy text | body | all; `unverified` on iPhone and iPad |
 | Margin, outline, stale notice, comments, diff, history, edit button: do not exist | – | none |
@@ -55,7 +55,6 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 | Code file | body | Mac: opens in the editor; opens Settings › Code and terminal when the chosen editor or command is gone; iPhone, iPad: an alert "Open Docs on ‹computer› to open this file." |
 | Web link: the browser; on the Mac not from an artifact | body | all |
 | **Stored copy of a Factory document**: "this document is a stored copy: the editor does not open it" | message | Mac |
-| Doc of a shared board: links stay in that board, files do not open | body | Mac |
 | **Find and zoom** | | |
 | Find bar: "Find", "3/12", "No results", Previous match ⇧⌘G, Next match ⌘G, Close Find ⎋. The text stays over links and Back | over the doc | Mac; iPhone and iPad use the system find bar |
 | Zoom 50% to 300% (⌘= ⌘-, trackpad pinch); resets when the popup closes | body | Mac |
@@ -73,8 +72,8 @@ The Mac rows were looked at in the app, apart from cards, shared boards and web 
 | **Failed to open from Open Doc…**: a banner with the reason | window | Mac |
 | Reasons: "not in workspace", "not a document" (unsupported file), "too large" (over 4 MB), "not found" | message | all |
 | **Wiki page that no longer exists**: "Page Not Found" | page | iPhone, iPad |
-| A saved document opens at the linked heading even when first saved at another heading or at the start. A plain link opens at the start. All other parameters, including the board grant, must match. | links after offline restart | iPhone, iPad |
-| Follow a document link offline. A saved target opens in the source workspace and board. If missing, Try Again retries the connection. Back returns to the source in one step and cancels the wait. | link in a document | iPhone, iPad |
+| A saved document opens at the linked heading even when first saved at another heading or at the start. A plain link opens at the start. All other parameters must match. | links after offline restart | iPhone, iPad |
+| Follow a document link offline. A saved target opens in the source workspace. If missing, Try Again retries the connection. Back returns to the source in one step and cancels the wait. | link in a document | iPhone, iPad |
 | **Offline**: a doc that was open before shows its copy with "Offline · as of ‹time›" under the title, also after a restart; another one says "Page Not Saved on This iPhone", "Reconnect to ‹computer› to open ‹doc›.", "Try Again", and loads by itself when the computer is back | page | iPhone, iPad |
 | Confirmations, forms, badges and unread marks: none | – | none |
 

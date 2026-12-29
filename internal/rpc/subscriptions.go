@@ -47,6 +47,7 @@ type liveScreen struct {
 	sub    *sdui.LiveSub
 	at     contract.Place
 	hidden bool
+	by     contract.Subject // with the rights that the client sees the screen with
 }
 
 type subscriptionsKey struct{}
@@ -100,13 +101,25 @@ func (r *subscriptions) places() []contract.Place {
 	return out
 }
 
-func (r *subscriptions) live(sid string) (*sdui.LiveSub, error) {
+func (r *subscriptions) live(sid string) (liveScreen, error) {
 	value, _ := r.value(kindScreen, sid)
 	shown, ok := value.(liveScreen)
 	if !ok {
-		return nil, errUnknownSubscription
+		return liveScreen{}, errUnknownSubscription
 	}
-	return shown.sub, nil
+	return shown, nil
+}
+
+func (r *subscriptions) screens() map[string]liveScreen {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]liveScreen{}
+	for sid, e := range r.entries {
+		if shown, ok := e.value.(liveScreen); ok {
+			out[sid] = shown
+		}
+	}
+	return out
 }
 
 func (r *subscriptions) value(kind, sid string) (any, bool) {

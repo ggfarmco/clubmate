@@ -113,7 +113,7 @@ func (s *session) leakLocked(surface string, names []string) {
 
 func (a *app) tellLeak(s *session, surface string, names []string) {
 	rec := s.snapshot()
-	ctx, cancel := context.WithTimeout(context.Background(), leakWait)
+	ctx, cancel := context.WithTimeout(a.host.Own("report a leaked secret"), leakWait)
 	defer cancel()
 	args := secretsapi.LeakArgs{Workspace: rec.Workspace, Session: rec.ID, Title: rec.Title, Surface: surface, Names: names}
 	err := a.host.RunCommand(ctx, cmdid.SecretsLeakSeen, "", args, nil)

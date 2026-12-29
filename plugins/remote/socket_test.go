@@ -250,7 +250,7 @@ func exerciseInterrupts(t *testing.T, p proxyConfig, base string, client *http.C
 	if p.Listen.IsValid() {
 		addr = p.Listen.String()
 	}
-	ln := newListeners(s.directHandler(p, h), addr, nil)
+	ln := newListeners(t.Context(), s.directHandler(p, h), addr, nil)
 	require.True(t, ln.start(0), ln.state().err)
 	defer ln.stop()
 	if base == "" {
@@ -430,7 +430,7 @@ func exercisePinRecovery(t *testing.T, p proxyConfig, base string, client *http.
 		} // Simulate cancellation before a verdict.
 		s.handler().ServeHTTP(w, r)
 	})
-	ln := newListeners(s.directHandler(p, inner), addr, nil)
+	ln := newListeners(t.Context(), s.directHandler(p, inner), addr, nil)
 	require.True(t, ln.start(0), ln.state().err)
 	defer ln.stop()
 	if base == "" {

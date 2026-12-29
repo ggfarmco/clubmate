@@ -30,6 +30,12 @@ struct SDUIDispatch: Sendable, Equatable {
         }
     }
 
+    /// The window that draws the node opens the form (`WorkspaceScreens.takes`); the core never gets this event.
+    @MainActor
+    func askPerson(_ node: SDUINode, quote: String?) {
+        self(node, .named(SDUIAskPerson.action, SDUIAskPerson.value(quote)))
+    }
+
     @MainActor
     func choose(_ entry: SDUIMenuEntry, item: String, in node: SDUINode) {
         let item = entry.item ?? item

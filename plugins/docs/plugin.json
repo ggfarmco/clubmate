@@ -8,9 +8,10 @@
     "sections": [{"id": "docs", "title": "Docs", "icon": "doc.richtext", "order": 90, "rail": false}],
     "screens": [
       {"id": "docs.recent", "presentation": "root", "right": "work.see"},
-      {"id": "docs.doc", "params": ["path", "anchor", "grant"], "parent": "docs.recent", "detailOf": "docs.recent", "right": "work.see",
+      {"id": "docs.doc", "params": ["path", "anchor"], "parent": "docs.recent", "detailOf": "docs.recent", "perPerson": true, "right": "work.see",
        "actions": {"openFile": {"right": "work.see", "needs": ["local"],
-        "repeat": "safe"}, "openDoc": {"right": "work.see", "repeat": "safe"}}}
+        "repeat": "safe"}, "openDoc": {"right": "work.see", "repeat": "safe"}}},
+      {"id": "docs.asked", "params": ["question"], "perPerson": true, "right": "member"}
     ],
     "commands": [
       {
@@ -26,7 +27,6 @@
           "properties": {
             "path": {"type": "string", "description": "File to show; absolute, or relative to the session's worktree (else the workspace's first folder)."},
             "session": {"type": "string", "description": "Agent session whose worktree a relative path is resolved against; default the calling session."},
-            "from": {"type": "string", "agentHidden": true, "description": "Set only by the Factory for a document of a board that another person shares: whose board it comes from (docs/docs-viewer.md § Scope). Nobody else may set it."},
             "gated": {"type": "boolean", "description": "Only the agents plugin can set this for an explicit replay."}
           },
           "required": ["path"]
@@ -68,7 +68,7 @@
         "right": "work.see", "repeat": "safe",
         "title": "Read doc",
         "hidden": true,
-        "description": "Render a Markdown or mermaid file of the workspace to an HTML fragment, or return an HTML page as is; the path stays watched and docs.changed is published when it changes.",
+        "description": "Render a Markdown or mermaid file of the workspace to an HTML fragment, or return an HTML page as is; the path stays watched and docs.changed is published when it changes. A stored copy of a card's document opens only for a person who sees the card's board.",
         "args": {
           "properties": {
             "path": {"type": "string", "description": "File to read; absolute, or relative to the workspace's first folder."}

@@ -33,7 +33,7 @@
         "right": "work.see",
         "title": "Search workspace",
         "hidden": true,
-        "description": "Searches the workspace's agent sessions (agents.search), backlog tasks (backlog.list), wiki pages (wiki.search) and docs (docs.list, name or relative path, any case) at once. Returns {groups:[{id, title, total, items:[{kind, id, title, line, target}]}], errors?:[{id, error}]} in the order sessions, tasks, wiki, docs; a group with no match is left out, a source that is missing or fails is left out and named in errors. A number query puts that task first.",
+        "description": "Searches the workspace's agent sessions (agents.search), backlog tasks (backlog.list), wiki pages (wiki.search) and docs (docs.list, name or relative path, any case) at once. Returns {groups:[{id, title, total, items:[{kind, id, title, line, target}]}], errors?:[{id, error}]} in the order sessions, tasks, wiki, docs; a group with no match is left out, a source that is missing or fails is left out and named in errors, for a person who is not the owner without the cause. A number query puts that task first.",
         "args": {
           "properties": {
             "query": {"type": "string", "description": "Text to find; empty returns no groups."},

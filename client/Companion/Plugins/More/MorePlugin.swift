@@ -20,7 +20,7 @@ struct MorePlugin: CompanionPluginUI {
         if context.connection.state == .unauthorized {
             return AnyView(ConnectionUnavailableView(connection: context.connection))
         }
-        return AnyView(ContentUnavailableView("No Section Selected", systemImage: "ellipsis.circle", description: Text("Pick Cron, Processes or another section to open it.")))
+        return AnyView(ContentUnavailableView("No Section Selected", systemImage: "ellipsis.circle", description: Text("Pick a section to open it.")))
     }
 
     @MainActor
@@ -75,6 +75,27 @@ private struct MoreSectionsList: View {
             QueueSection(now: now)
             OfflineRow(connection: context.connection)
             BeforeUpdateRow()
+            if hasPeople {
+                let destination = Destination(route: ScreenRoute.people, params: [:])
+                let selected = context.navigation.layout != .compact && context.navigation.isTop(destination)
+                Section {
+                    Button {
+                        context.navigation.setPath([StackEntry(destination)], tab: .more)
+                    } label: {
+                        HStack(spacing: 12) {
+                            RowIcon(systemImage: "person.2", tint: selected ? .accentColor : nil)
+                            Text("People")
+                            Spacer(minLength: 8)
+                            RowChevron()
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .foregroundStyle(Color.primary)
+                    .columnRow(selected: selected)
+                    .accessibilityIdentifier("more.people")
+                }
+            }
             Section {
                 ForEach(sections, id: \.id) { section in
                     let selected = context.navigation.layout != .compact && context.navigation.selected(.more) == section.id
@@ -101,10 +122,15 @@ private struct MoreSectionsList: View {
                 ContentUnavailableView("Can't Load Sections", systemImage: "exclamationmark.triangle", description: Text(failure))
             } else if ui.sections.isEmpty {
                 ProgressView()
-            } else if sections.isEmpty {
+            } else if sections.isEmpty, !hasPeople {
                 ContentUnavailableView("Nothing Else Here", systemImage: "ellipsis.circle", description: Text("Plugins with their own screens on the Mac show here."))
             }
         }
+    }
+
+    private var hasPeople: Bool {
+        guard let workspace = context.navigation.workspace(for: context.connection)?.id else { return false }
+        return host.computers[context.connection.computer.id]?.has(ScreenRoute.people, in: workspace) == true
     }
 }
 
@@ -129,7 +155,7 @@ private struct ThisMacSection: View {
                 context.navigation.setPath([StackEntry(destination)], tab: .more)
             } label: {
                 HStack(spacing: 12) {
-                    RowIcon(systemImage: "desktopcomputer", tint: selected ? .accentColor : nil)
+                    RowIcon(systemImage: "desktopcomputer", tint: selected ? .accent : nil)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("This Mac")
                         subtitle

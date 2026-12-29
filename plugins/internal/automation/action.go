@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
@@ -40,6 +41,7 @@ type Action struct {
 	Args      json.RawMessage
 	Owner     string
 	CreatedBy string
+	By        string
 }
 
 type Entry[P any] interface {
@@ -47,6 +49,8 @@ type Entry[P any] interface {
 	Keyed
 	Action() Action
 	Ledger() *[]pluginsdk.Applied
+	Author() *string
+	Work() Work
 	Clone() P
 }
 
@@ -56,6 +60,9 @@ type CommandRequest struct {
 	Args        json.RawMessage `json:"args,omitempty"`
 	Agent       bool            `json:"agent"`
 	Caller      string          `json:"caller,omitempty"`
+
+	By  *pluginsdk.Subject `json:"by,omitempty"`
+	Own string             `json:"own,omitempty"`
 }
 
 type IDArgs struct {
@@ -115,7 +122,8 @@ func (x Executor) Execute(ctx context.Context, act Action, r Run) Run {
 		_ = json.Unmarshal(act.Args, &target)
 		r.Target = target.Session
 	}
-	raw, err := x.RunCommand(ctx, CommandRequest{ID: act.Command, WorkspaceID: act.Workspace, Args: args, Agent: true, Caller: act.Owner})
+	author := pluginsdk.Subject{Person: cmp.Or(act.By, contract.PersonOwner), Kind: contract.KindPlugin}
+	raw, err := x.RunCommand(pluginsdk.WithSubject(ctx, author), CommandRequest{ID: act.Command, WorkspaceID: act.Workspace, Args: args, Agent: true, Caller: act.Owner})
 	switch {
 	case err == nil:
 		r.Status, r.Result = StatusOK, Truncate(string(raw), MaxResult)
@@ -202,6 +210,11 @@ func OwnerLabel(owner string, titles map[string]string) string {
 }
 
 func CallCommand(ctx context.Context, h *pluginsdk.Host, req CommandRequest) (json.RawMessage, error) {
+	if by, asked := pluginsdk.SubjectFrom(ctx); asked {
+		req.By = &by
+	} else {
+		req.Own, _ = pluginsdk.OwnReason(ctx)
+	}
 	var raw json.RawMessage
 	if err := h.Call(ctx, "command.run", req, &raw); err != nil {
 		return nil, err

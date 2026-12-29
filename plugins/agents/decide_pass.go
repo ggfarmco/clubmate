@@ -33,7 +33,8 @@ const (
 )
 
 var (
-	errFlowUser = errors.New("only the user answers here")
+	errFlowUser  = errors.New("only the user answers here")
+	errFlowOwner = errors.New("only the owner sees what waits in other workspaces")
 
 	flowCallLead = regexp.MustCompile(`^plugin \S+ command\.run: `)
 )
@@ -43,6 +44,17 @@ type flowLists struct {
 	steps []flowStep
 	items []flowStep
 	later []string
+}
+
+// ofSessions is the part that a guest sees: the questions of the sessions. The cards, the runs and the new gates wait for the owner,
+// and what waits for the guest is in their Inbox.
+func (l flowLists) ofSessions() flowLists {
+	l.infos = slices.DeleteFunc(l.infos, func(info sessionInfo) bool { return info.Kind != "" })
+	l.steps = slices.DeleteFunc(l.steps, func(st flowStep) bool { return st.Row.Kind != "" })
+	for i := range l.steps {
+		l.steps[i].Entry = nil
+	}
+	return l
 }
 
 type decideArgs struct {
@@ -74,7 +86,7 @@ func (a *app) flowNeedsMoved(workspace string) {
 	if a.host == nil {
 		return
 	}
-	ctx := context.Background()
+	ctx := a.host.Own("redraw the questions")
 	logError("refresh inbox", a.host.Invalidate(ctx, "", routeInbox, nil))
 	logError("draw questions", a.host.Invalidate(ctx, workspace, routeOpen, nil))
 	logError("draw decisions", a.host.Invalidate(ctx, workspace, routeDecide, nil))
@@ -126,15 +138,19 @@ func (q questionRoutes) add(h *pluginsdk.Host) {
 	}
 }
 
-func (q questionRoutes) steps(ws string, params sdui.Params) (flowLists, flowStep, error) {
+func (q questionRoutes) steps(ctx context.Context, ws string, params sdui.Params) (flowLists, flowStep, error) {
 	sid, item := params[paramSession], params[paramItem]
 	infos := q.a.infos(ws)
 	l := flowLists{infos: infos, steps: flowSteps(infos, item), items: openSteps(infos)}
-	keys := make([]string, 0, len(l.steps))
-	for _, st := range l.steps {
-		keys = append(keys, st.Key)
+	if pluginsdk.AskedBy(ctx) != "" {
+		l = l.ofSessions()
+	} else {
+		keys := make([]string, 0, len(l.steps))
+		for _, st := range l.steps {
+			keys = append(keys, st.Key)
+		}
+		q.a.flows.KeepReads(ws, keys)
 	}
-	q.a.flows.KeepReads(ws, keys)
 	// The client carries the deferred requests. A newer reply makes the request visible again.
 	deferred := strings.Split(params["later"], ",")
 	for _, step := range l.steps {
@@ -206,7 +222,7 @@ func (q questionRoutes) decide(ctx context.Context, r pluginsdk.ScreenRequest) (
 	if err := q.ready(ctx); err != nil {
 		return sdui.Screen{}, err
 	}
-	l, st, err := q.steps(r.WorkspaceID, r.Params)
+	l, st, err := q.steps(ctx, r.WorkspaceID, r.Params)
 	if err != nil {
 		return sdui.Screen{}, err
 	}
@@ -235,7 +251,7 @@ func (q questionRoutes) decide(ctx context.Context, r pluginsdk.ScreenRequest) (
 }
 
 func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	if !composerOwner(ev.By, ev.IsOwner()) {
+	if !namedPerson(ev.By, ev.IsPerson()) {
 		return sdui.Result{}, errFlowUser
 	}
 	if err := q.ready(ctx); err != nil {
@@ -262,7 +278,7 @@ func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Res
 	if slices.Contains(openActions, ev.Action) || ev.Action == actTook {
 		sid, _, _ := strings.Cut(ev.NodeID, "/")
 		if ev.Route == routeDecide {
-			_, st, err := q.steps(ev.WorkspaceID, ev.Params)
+			_, st, err := q.steps(ctx, ev.WorkspaceID, ev.Params)
 			if err != nil {
 				return sdui.Result{}, err
 			}
@@ -286,13 +302,16 @@ func (q questionRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Res
 		err = q.openAct(ctx, ev, s)
 		return sdui.Result{Nav: to.nav}, err
 	}
-	l, st, err := q.steps(ev.WorkspaceID, ev.Params)
+	l, st, err := q.steps(ctx, ev.WorkspaceID, ev.Params)
 	if err != nil {
 		return sdui.Result{}, err
 	}
 	id, p := decisionPass(ev.Params, st, l)
 	id.Workspace = ev.WorkspaceID
 	if strings.HasPrefix(ev.NodeID, flowOtherNode) && ev.Action == actFlowOther {
+		if pluginsdk.AskedBy(ctx) != "" {
+			return sdui.Result{}, errFlowOwner
+		}
 		return sdui.Result{Value: flowReply{Open: flowOpens{Workspace: strings.TrimPrefix(ev.NodeID, flowOtherNode), Page: decidePage}}}, nil
 	}
 	if ev.Action == actFlowItems {

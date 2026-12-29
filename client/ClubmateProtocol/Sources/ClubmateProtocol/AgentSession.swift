@@ -897,6 +897,16 @@ public enum CardEntry {
     }
 }
 
+/// A question to a person, by its id.
+public enum QuestionEntry {
+    public static let route = "agents.question"
+    public static let param = "question"
+
+    public static func matches(_ id: String) -> Bool {
+        id.hasPrefix("qst_")
+    }
+}
+
 public enum SettingsEntry {
     public static let prefix = "sec_"
 

@@ -31,7 +31,9 @@ func (f *fixture) editedSession(t *testing.T, workspace string) string {
 	f.waitStatus(t, workspace, session, "done")
 	testutil.Eventually(t, func() bool {
 		var got struct{ Result *struct{ Turn int } }
-		require.NoError(t, f.run(t, workspace, "agents.result-get", map[string]any{"session": session}, &got))
+		require.NoError(t, f.h.PluginCallResult(t, "factory", "command.run", map[string]any{
+			"id": "agents.result-get", "workspaceId": workspace, "args": map[string]any{"session": session},
+		}, &got))
 		return got.Result != nil
 	}, 10*time.Second)
 	return session

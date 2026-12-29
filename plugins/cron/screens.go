@@ -285,5 +285,8 @@ func (a *app) duplicate(ctx context.Context, cmd pluginsdk.CommandRun, jobID str
 	c.Name += " copy"
 	c.Enabled, c.Failures, c.LastError, c.History = false, 0, "", nil
 	c.Paused = automation.Pause(nil, a.now(), "")
+	if err := a.registry.Sign(cmd, automation.Work{}, c); err != nil {
+		return "", err
+	}
 	return c.ID, a.keep(ctx, c)
 }

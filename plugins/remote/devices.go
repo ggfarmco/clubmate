@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/internal/notify"
 	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/contract"
 )
@@ -31,6 +32,8 @@ var errUnknownDevice = errors.New("unknown device")
 // device joins what the core says about a pairing with what this plugin shows about it.
 // Only the fields with a name in JSON are stored here, and none of them gives access.
 type device struct {
+	// Person is whose device it is, as the core says. It is the owner's when the core names nobody.
+	Person     string    `json:"-"`
 	ID         string    `json:"id"`
 	Generation string    `json:"generation"`
 	Name       string    `json:"name"`
@@ -89,10 +92,16 @@ func (s *deviceStore) index(machine string, list []contract.DeviceBinding) {
 }
 
 func (d device) bound(machine string, b contract.DeviceBinding) device {
+	d.Person = b.Person
 	d.TokenHash, d.TicketHash, d.PublicKey = b.TokenHash, b.TicketHash, b.PublicKey
 	d.Admission = &contract.LineAdmission{MachineGeneration: machine, DeviceGeneration: b.Generation, Operation: b.Operation}
 	return d
 }
+
+// gets reports whether a notification for to goes to this device.
+func (d device) gets(to string) bool { return notify.For(to, notify.Person(d.Person)) }
+
+func (d device) guest() bool { return d.Person != "" && d.Person != contract.PersonOwner }
 
 // same is true for the same pairing, not only for the same phone.
 func (d device) same(other device) bool {
@@ -129,6 +138,7 @@ func (s *deviceStore) show(d device) bool {
 		return false
 	}
 	cur := s.devices[i]
+	d.Person = cur.Person
 	d.TokenHash, d.TicketHash, d.PublicKey, d.Admission = cur.TokenHash, cur.TicketHash, cur.PublicKey, cur.Admission
 	s.devices[i], s.saved[d.ID] = d, d.LastSeen
 	return true
@@ -363,6 +373,11 @@ func (s *deviceStore) list() []device {
 	out := slices.Clone(s.devices)
 	slices.SortStableFunc(out, func(a, b device) int { return b.PairedAt.Compare(a.PairedAt) })
 	return out
+}
+
+// owners are the devices of the owner. What the owner sees of their own phones and Macs does not count a guest.
+func (s *deviceStore) owners() []device {
+	return slices.DeleteFunc(s.list(), device.guest)
 }
 
 func (s *deviceStore) editPush(ctx context.Context, need *device, edit func(device) (string, string)) error {

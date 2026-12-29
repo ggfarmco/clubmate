@@ -41,25 +41,29 @@ func (g *grants) take(ticket string) (grant, bool) {
 	return v, ok && time.Now().Before(v.until)
 }
 
-// Called under remoteAccess at issue, consumption and approval.
-func (s *Server) active(ctx context.Context, g grant) error {
+// active gives the grant with the person of its device, or refuses it when that person has no access any more.
+// A plugin does not decide who the person is. Called under remoteAccess at issue, consumption and approval.
+func (s *Server) active(ctx context.Context, g grant) (grant, error) {
 	r := s.remote.ready
-	if g.pipe != s.remote.pipe || !g.pipe.live() || r.State != contract.AdmissionReady || g.Admission == nil || g.Admission.MachineGeneration != r.Generation || r.Computer != s.computer.Get().ID || g.Device == r.Computer || g.Person != s.people.Owner() {
-		return ErrDenied
+	if g.pipe != s.remote.pipe || !g.pipe.live() || r.State != contract.AdmissionReady || g.Admission == nil || g.Admission.MachineGeneration != r.Generation || r.Computer != s.computer.Get().ID || g.Device == r.Computer {
+		return grant{}, ErrDenied
 	}
 
 	err := s.kv.Update(ctx, func(tx *kv.Tx) error {
 		d, err := people.Active(tx, r.Computer, g.Device, g.Admission)
-		if err != nil || d.Person != g.Person || g.key != nil && !bytes.Equal(g.key, d.PublicKey) {
+		if err != nil || g.Person != "" && d.Person != g.Person || g.key != nil && !bytes.Equal(g.key, d.PublicKey) {
 			return ErrDenied
 		}
-
+		g.Person = d.Person
 		return nil
 	})
-	if !g.pipe.live() || ctx.Err() != nil {
-		return ErrDenied
+	if err != nil {
+		return grant{}, err
 	}
-	return err
+	if !g.pipe.live() || ctx.Err() != nil {
+		return grant{}, ErrDenied
+	}
+	return g, nil
 }
 
 // Only remote knows the key verified on this transport. Compare it to
@@ -75,14 +79,10 @@ func (s *Server) clientGrant(ctx context.Context, p grantRequest) (contract.Gran
 	if err := s.onlyRemote(ctx, "asks for a ticket", true); err != nil {
 		return contract.GrantResult{}, err
 	}
-	if p.Person == "" {
-		p.Person = s.people.Owner()
-	}
 	if len(p.PublicKey) == 0 {
 		return contract.GrantResult{}, ErrDenied
 	}
-	g := grant{GrantParams: p.GrantParams, pipe: s.remote.pipe, key: p.PublicKey}
-	err := s.active(ctx, g)
+	g, err := s.active(ctx, grant{GrantParams: p.GrantParams, pipe: s.remote.pipe, key: p.PublicKey})
 	if err != nil {
 		return contract.GrantResult{}, err
 	}

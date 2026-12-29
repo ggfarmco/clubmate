@@ -230,11 +230,11 @@ func startAction(action string) bool {
 
 func refusedPress(ev pluginsdk.UIEvent, sessionCaller bool) bool {
 	if askFamily.chat[ev.Action] != nil {
-		return !composerOwner(ev.By, ev.IsOwner())
+		return !namedPerson(ev.By, ev.IsPerson())
 	}
 	switch ev.Action {
 	case actTook, actSendAgain, actUnqueue:
-		return !composerOwner(ev.By, ev.IsOwner())
+		return !namedPerson(ev.By, ev.IsPerson())
 	}
 	return (ev.Agent || sessionCaller) && userAction(ev)
 }
@@ -264,7 +264,7 @@ func (a *app) rowSession(ev pluginsdk.UIEvent) (*session, error) {
 	return a.lookup(ev.WorkspaceID, id)
 }
 
-func (a *app) start(ev pluginsdk.UIEvent, s *session, node string) error {
+func (a *app) start(ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
 	number, name, _ := strings.Cut(strings.TrimPrefix(node, starterPrefix), "/")
 	n, err := strconv.Atoi(number)
 	rec := s.snapshot()
@@ -280,7 +280,7 @@ func (a *app) start(ev pluginsdk.UIEvent, s *session, node string) error {
 	if list[n-1].attach {
 		args.Attachments = []attachment{{Kind: "file", Path: file}}
 	}
-	return a.prompt(ev.WorkspaceID, args)
+	return a.prompt(ctx, ev.WorkspaceID, args)
 }
 
 func (a *app) show(ctx context.Context, ev pluginsdk.UIEvent, sid string) error {
@@ -343,7 +343,7 @@ func (a *app) send(ctx context.Context, workspaceID string, s *session, m sentMe
 		return nil
 	}
 	s.userSpoke()
-	err := a.prompt(workspaceID, promptArgs{Session: sid, Text: m.Text, Attachments: m.Attachments, User: true, ID: m.Request})
+	err := a.prompt(ctx, workspaceID, promptArgs{Session: sid, Text: m.Text, Attachments: m.Attachments, User: true, ID: m.Request})
 	if err != nil || !m.pane {
 		return err
 	}
@@ -404,7 +404,7 @@ func (a *app) openDocLink(ctx context.Context, ev pluginsdk.UIEvent, sid, path s
 	task, isTask := docrender.TaskID(path)
 	card, isCard := docrender.CardID(path)
 	switch {
-	case (isTask || isCard) && !ev.IsOwner():
+	case (isTask || isCard) && !ev.IsPerson():
 		return errUserAction
 	case isTask:
 		return a.revealTask(ctx, ev.WorkspaceID, task)

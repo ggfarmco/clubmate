@@ -175,7 +175,7 @@ func editArgs(j *Job, values map[string]string) (jobArgs, error) {
 	if err != nil {
 		return jobArgs{}, err
 	}
-	if raw != nil && !sameJSON(raw, j.Args) {
+	if raw != nil && !automation.SameJSON(raw, j.Args) {
 		args.Args = string(raw)
 	}
 	return args, nil
@@ -206,14 +206,4 @@ func editedArgs(j *Job, values map[string]string) (json.RawMessage, error) {
 		pick.Apply(fields)
 	}
 	return json.Marshal(fields)
-}
-
-func sameJSON(a, b json.RawMessage) bool {
-	var x, y any
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(orEmpty(b), &y) != nil {
-		return false
-	}
-	ja, _ := json.Marshal(x)
-	jb, _ := json.Marshal(y)
-	return bytes.Equal(ja, jb)
 }

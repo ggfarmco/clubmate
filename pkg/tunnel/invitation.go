@@ -11,6 +11,11 @@ const (
 	InvitationLifetime = 5 * time.Minute
 	WitnessPath        = "/v3/witness"
 	ProbePath          = "/v3/probe"
+
+	// A device of another person asks for access here. None of these paths works through the relay.
+	InviteLookPath    = "/v3/invite/look"
+	InviteJoinPath    = "/v3/invite/join"
+	RequestStatusPath = "/v3/invite/status"
 )
 
 // ProbeResult names the last step that the probe reached and why it stopped there.

@@ -75,7 +75,7 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	for _, id := range present {
 		w.present(ctx, id, true)
 	}
-	go w.poll(context.Background())
+	go w.poll(h.Own("look for changed wiki pages"))
 	return nil
 }
 

@@ -63,6 +63,23 @@ func inspect(pid int) (Process, []string, error) {
 	return Process{PID: pid, PPID: parent, PGID: group, Comm: line[len(prefix):end], StartTime: boot.Add(time.Duration(start) * tick)}, f, nil
 }
 
+// Lookup gives one process, also one of another user. The path of a root process is hidden, so Program is then its name alone.
+func Lookup(pid int) (Ancestor, error) {
+	p, _, err := inspect(pid)
+	if err != nil {
+		return Ancestor{}, err
+	}
+	info, err := os.Stat(file(pid, ""))
+	if err != nil {
+		return Ancestor{}, err
+	}
+	path, ok := Executable(pid)
+	if !ok {
+		path = p.Comm
+	}
+	return Ancestor{PID: pid, PPID: p.PPID, UID: int(info.Sys().(*syscall.Stat_t).Uid), Program: path, Start: p.StartTime}, nil
+}
+
 func StartTime(pid int) (time.Time, error) { p, _, err := inspect(pid); return p.StartTime, err }
 func ParentPID(pid int) (int, error)       { p, _, err := inspect(pid); return p.PPID, err }
 func List() ([]Process, error) {

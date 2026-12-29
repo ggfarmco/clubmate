@@ -199,7 +199,7 @@ func (a *app) askArmed(ctx context.Context, workspaceID string, s *session, item
 func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
 	rec := s.snapshot()
 	if ev.Route != "" {
-		if !composerOwner(ev.By, ev.IsOwner()) {
+		if !namedPerson(ev.By, ev.IsPerson()) {
 			return errUserAction
 		}
 		if ev.Action == actAsideNext {

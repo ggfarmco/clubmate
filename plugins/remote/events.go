@@ -26,7 +26,7 @@ const (
 var (
 	forwardedTopics  = []string{"agents.changed", "agents.usage", "awake.changed", "backlog.changed", "docs.changed", "docs.opened", "factory.board.changed", "notify.posted", "plugin.changed", "remote.identity", "voice.changed", "voice.conversation-changed", "voice.settings-changed"}
 	busPattern       = strings.Join(forwardedTopics, ",")
-	subscribePattern = busPattern + "," + workspaceCreatedTopic + "," + workspaceDeletedTopic + "," + contract.TopicClientState
+	subscribePattern = busPattern + "," + workspaceCreatedTopic + "," + workspaceDeletedTopic + "," + contract.TopicClientState + "," + contract.TopicPeopleChanged
 )
 
 type hub struct {
@@ -37,14 +37,21 @@ type hub struct {
 	streams map[*stream]struct{}
 	closed  map[string]time.Time
 	// seen is when a line in front said something last, by device.
-	seen   map[string]time.Time
+	seen map[string]word
+	// opened and used are of the lines of the owner: only the owner is at this computer.
 	opened time.Time
 	used   time.Time
+}
+
+type word struct {
+	at    time.Time
+	owner bool
 }
 
 type stream struct {
 	id     string
 	device string
+	owner  bool
 	path   string
 	// line is the pairing that this stream was opened for.
 	line   contract.LineAdmission
@@ -57,11 +64,11 @@ type stream struct {
 }
 
 func newHub(changed func()) *hub {
-	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, seen: map[string]time.Time{}, streams: map[*stream]struct{}{}}
+	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, seen: map[string]word{}, streams: map[*stream]struct{}{}}
 }
 
 func (h *hub) openLine(d device, path string, valid func() bool) (*stream, bool) {
-	st := &stream{id: rand.Text(), device: d.ID, path: path, done: make(chan struct{})}
+	st := &stream{id: rand.Text(), device: d.ID, owner: d.gets(""), path: path, done: make(chan struct{})}
 	if d.Admission != nil {
 		st.line = *d.Admission
 	}
@@ -83,7 +90,7 @@ func (h *hub) admit(st *stream, valid func() bool) (*stream, bool) {
 	h.streams[st] = struct{}{}
 	st.opened = h.now()
 	st.heard = st.opened
-	if h.handLocked(st).inHand(st.opened, false) {
+	if st.owner && h.handLocked(st).inHand(st.opened, false) {
 		h.opened = st.opened
 	}
 	h.mu.Unlock()
@@ -98,10 +105,10 @@ func (h *hub) close(st *stream) {
 	h.mu.Lock()
 	delete(h.streams, st)
 	now := h.now()
-	if hand := h.handLocked(st); hand.inHand(now, true) {
+	if hand := h.handLocked(st); st.owner && hand.inHand(now, true) {
 		h.closed[st.device] = hand.stopped(now)
 	}
-	if h.handLocked(st).live(now) {
+	if st.owner && h.handLocked(st).live(now) {
 		h.used = now
 	}
 	last := !h.connectedLocked(st.device)
@@ -142,9 +149,11 @@ func (h *hub) tell(told contract.ClientState) {
 	device, line, front := told.Device, told.Line, told.Front
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	now, known := h.now(), false
+	now, known, owner := h.now(), false, false
 	for st := range h.streams {
-		known = known || st.device == device && st.id == line && told.Admission != nil && st.line == *told.Admission
+		if st.device == device && st.id == line && told.Admission != nil && st.line == *told.Admission {
+			known, owner = true, st.owner
+		}
 	}
 	if !front {
 		delete(h.closed, device)
@@ -156,13 +165,16 @@ func (h *hub) tell(told contract.ClientState) {
 		if st.device != device {
 			continue
 		}
-		if h.handLocked(st).live(now) {
+		if st.owner && h.handLocked(st).live(now) {
 			h.used = now
 		}
 		st.front = front && st.id == line
 	}
 	if front {
-		h.opened, h.seen[device] = now, now
+		h.seen[device] = word{at: now, owner: owner}
+		if owner {
+			h.opened = now
+		}
 	}
 }
 
@@ -171,21 +183,21 @@ func (h *hub) heard(st *stream) {
 	defer h.mu.Unlock()
 	st.heard = h.now()
 	if st.front {
-		h.seen[st.device] = st.heard
+		h.seen[st.device] = word{at: st.heard, owner: st.owner}
 	}
 }
 
 func (h *hub) heardSince(device string, t time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.seen[device].After(t)
+	return h.seen[device].at.After(t)
 }
 
-func (h *hub) anyHeardSince(t time.Time) bool {
+func (h *hub) ownerHeardSince(t time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, at := range h.seen {
-		if at.After(t) {
+	for _, said := range h.seen {
+		if said.owner && said.at.After(t) {
 			return true
 		}
 	}
@@ -209,11 +221,12 @@ func (h *hub) path(device string) string {
 	return ""
 }
 
+// inUse reports whether the owner has a phone in hand.
 func (h *hub) inUse(now time.Time, grace bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for st := range h.streams {
-		if h.handLocked(st).inHand(now, grace) {
+		if st.owner && h.handLocked(st).inHand(now, grace) {
 			return true
 		}
 	}
@@ -241,7 +254,7 @@ func (h *hub) lastUse(now time.Time) time.Time {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for st := range h.streams {
-		if h.handLocked(st).live(now) {
+		if st.owner && h.handLocked(st).live(now) {
 			return now
 		}
 	}

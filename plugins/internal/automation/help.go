@@ -52,5 +52,5 @@ func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask AskFunc) error {
 	if err != nil {
 		return err
 	}
-	return ask(ctx, ev.WorkspaceID, what, ev.IsOwner())
+	return ask(ctx, ev.WorkspaceID, what, pluginsdk.IsPerson(ctx))
 }

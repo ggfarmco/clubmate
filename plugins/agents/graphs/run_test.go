@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
@@ -124,7 +125,7 @@ func runNamed(t *testing.T, a *app, graph string) *Run {
 
 func trustGraph(t *testing.T, a *app, graph string) error {
 	t.Helper()
-	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "agents.graph-trust", WorkspaceID: "ws1", Args: json.RawMessage(`{"graph":"` + graph + `"}`)})
+	_, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner, ID: "agents.graph-trust", WorkspaceID: "ws1", Args: json.RawMessage(`{"graph":"` + graph + `"}`)})
 	return err
 }
 
@@ -133,7 +134,7 @@ func runWith(t *testing.T, a *app, graph, input string) *Run {
 	require.NoError(t, trustGraph(t, a, graph))
 	args, err := json.Marshal(runArgs{Graph: graph, Input: input})
 	require.NoError(t, err)
-	out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{
+	out, err := a.command(t.Context(), nil, pluginsdk.CommandRun{By: testutil.Owner,
 		ID:          "agents.graph-run",
 		WorkspaceID: "ws1",
 		Args:        args,

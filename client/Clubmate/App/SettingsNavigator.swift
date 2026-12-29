@@ -44,12 +44,14 @@ struct SettingsPageRowsKey: PreferenceKey {
 enum WorkspaceSettingsLevel: Equatable {
     case overview
     case folders
+    case people
     case list(WorkspacePage)
     case object(WorkspacePage)
 
     init(_ place: WorkspaceSettingsPlace) {
         self = switch (place.page, place.row) {
         case (nil, WorkspaceSettingsPlace.folders): .folders
+        case (nil, WorkspaceSettingsPlace.people): .people
         case (nil, _): .overview
         case (.processes, _): .object(.processes)
         case (let page?, nil): .list(page)
@@ -59,7 +61,7 @@ enum WorkspaceSettingsLevel: Equatable {
 
     var page: WorkspacePage? {
         switch self {
-        case .overview, .folders: nil
+        case .overview, .folders, .people: nil
         case .list(let page), .object(let page): page
         }
     }
@@ -67,6 +69,7 @@ enum WorkspaceSettingsLevel: Equatable {
     var slot: String? {
         switch self {
         case .overview, .folders: nil
+        case .people: ScreenSlot.people
         case .list(let page): "\(page.section).sidebar"
         case .object(let page): "\(page.section).main"
         }
@@ -75,7 +78,7 @@ enum WorkspaceSettingsLevel: Equatable {
     var back: WorkspaceSettingsLevel? {
         switch self {
         case .overview: nil
-        case .folders, .list, .object(.processes): .overview
+        case .folders, .people, .list, .object(.processes): .overview
         case .object(let page): .list(page)
         }
     }

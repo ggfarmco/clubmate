@@ -58,7 +58,7 @@ struct DocumentNodeView: View {
     var body: some View {
         let content = content
         let key = placeKey
-        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil) { link in
+        DocumentWebView(content: content, theme: documentTheme, size: fit ? .fit : .fill, zoom: fit ? nil : zoom, find: fit ? nil : find, place: fit ? nil : DocumentPlaces.shared.place(key, for: content), onPlace: fit ? nil : { DocumentPlaces.shared.save(key, for: content, y: $0) }, onAsk: asks ? { answer($0) } : nil, ask: asks ? ask : nil, menuItem: menuItem) { link in
             open(link)
         }
         .frame(maxWidth: .infinity, maxHeight: fit ? nil : .infinity)
@@ -92,6 +92,11 @@ struct DocumentNodeView: View {
                     .padding(.top, theme.spacing.s)
             }
         }
+    }
+
+    private var menuItem: DocumentMenuItem? {
+        guard node.askPerson != nil else { return nil }
+        return DocumentMenuItem(title: SDUIAskPerson.label, icon: SDUIAskPerson.icon) { [node, dispatch] quote in dispatch.askPerson(node, quote: quote) }
     }
 
     private func takeFocus() {

@@ -381,12 +381,20 @@ func (a *app) builderOf(args landGateArgs) (*session, []*session) {
 		return lander, nil
 	}
 	var on []*session
+	resolved := map[string]string{}
 	for _, s := range a.allSessions() {
 		rec := s.snapshot()
-		if rec.isAside() || rec.GateFor != nil || rec.Worktree == "" || gitrepo.Canonical(rec.Worktree) != dir {
+		if rec.isAside() || rec.GateFor != nil || rec.Worktree == "" {
 			continue
 		}
-		on = append(on, s)
+		real, ok := resolved[rec.Worktree]
+		if !ok {
+			real = gitrepo.Canonical(rec.Worktree)
+			resolved[rec.Worktree] = real
+		}
+		if real == dir {
+			on = append(on, s)
+		}
 	}
 	if len(on) == 0 {
 		return nil, nil

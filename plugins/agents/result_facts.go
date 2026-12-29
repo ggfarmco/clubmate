@@ -53,7 +53,7 @@ func (a *app) recordFacts(s *session, ended bool) {
 		return
 	}
 	job.host, job.bases = a.host, &a.baseCache
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("record the facts of a turn"), checkpointLimit)
 	defer cancel()
 	facts := transcript.TurnFacts{Turn: job.turn.Turn}
 	untested := job.addLandings(ctx, &facts)

@@ -18,7 +18,7 @@
       },
       {
         "id": "git.worktree-switch",
-        "right": "work.see", "needs": ["local"], "repeat": "safe",
+        "right": "agent.prompt", "needs": ["local"], "repeat": "safe",
         "title": "Switch worktree",
         "hidden": true,
         "agent": true,
@@ -79,7 +79,7 @@
       },
       {
         "id": "git.repo-facts",
-        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Repo facts",
         "hidden": true,
         "agent": false,
@@ -94,7 +94,7 @@
       },
       {
         "id": "git.repos-in",
-        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Repos in a folder",
         "hidden": true,
         "agent": false,
@@ -110,7 +110,7 @@
       },
       {
         "id": "git.clone",
-        "right": "owner", "needs": ["local"],
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Clone repo",
         "hidden": true,
         "agent": false,
@@ -125,7 +125,7 @@
       },
       {
         "id": "git.worktree-index",
-        "right": "work.see", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Worktree index",
         "hidden": true,
         "agent": false,
@@ -133,7 +133,7 @@
       },
       {
         "id": "git.worktree-state",
-        "right": "work.see", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Worktree state",
         "hidden": true,
         "agent": false,
@@ -149,7 +149,7 @@
       },
       {
         "id": "git.worktree-unpushed",
-        "right": "work.see", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Worktrees with unpushed commits",
         "hidden": true,
         "agent": false,
@@ -158,7 +158,7 @@
       },
       {
         "id": "git.branch-delete",
-        "right": "land", "needs": ["local"],
+        "right": "owner", "from": ["agents", "factory"], "needs": ["local"],
         "title": "Delete a local branch",
         "hidden": true,
         "agent": false,
@@ -175,7 +175,7 @@
       },
       {
         "id": "git.push-branch",
-        "right": "owner", "needs": ["local"],
+        "right": "owner", "from": ["factory"], "needs": ["local"],
         "title": "Push a card's branch",
         "hidden": true,
         "agent": false,
@@ -207,7 +207,7 @@
       },
       {
         "id": "git.worktree-sessions",
-        "right": "work.see", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Worktree sessions",
         "hidden": true,
         "agent": false,
@@ -288,7 +288,7 @@
       },
       {
         "id": "git.test-runs",
-        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["secrets"], "needs": ["local"], "repeat": "safe",
         "title": "Open test runs",
         "hidden": true,
         "scope": "app",
@@ -297,7 +297,7 @@
       },
       {
         "id": "git.test-state",
-        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Test state of a worktree",
         "hidden": true,
         "agent": false,
@@ -322,7 +322,7 @@
       },
       {
         "id": "git.gate-tree",
-        "right": "owner", "needs": ["local"],
+        "right": "owner", "from": ["agents"], "needs": ["local"],
         "title": "Gate worktree",
         "hidden": true,
         "agent": false,
@@ -381,7 +381,7 @@
       },
       {
         "id": "git.worktree-base",
-        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Worktree base",
         "hidden": true,
         "agent": false,

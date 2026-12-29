@@ -149,19 +149,19 @@ type foldStep struct {
 }
 
 type foldFacts struct {
-	index macIndex
-	asks  map[string]bool
-	rows  map[string]sessionRow
-	up    map[string]string
-	kids  map[string][]sessionRow
-	runs  map[string]string
-	under map[string]string
+	index  macIndex
+	asks   map[string]bool
+	rows   map[string]*sessionRow
+	up     map[string]string
+	asides map[string]int
+	runs   map[string]string
+	under  map[string]string
 }
 
 func foldFactsOf(l listRows, runs []agentsapi.RunRow, mac macIndex) foldFacts {
 	byRun := runsByID(runs)
 	index := infoIndex(l.infos)
-	f := foldFacts{index: mac, asks: asksOf(inboxOf(l.infos)), rows: make(map[string]sessionRow, len(l.recs)), up: map[string]string{}, runs: map[string]string{}, under: map[string]string{}}
+	f := foldFacts{index: mac, asks: asksOf(inboxOf(l.infos)), rows: make(map[string]*sessionRow, len(l.recs)), up: map[string]string{}, asides: map[string]int{}, runs: map[string]string{}, under: map[string]string{}}
 	for _, info := range l.infos {
 		if info.Kind == kindRun && info.RowUnder != "" {
 			f.under[info.ID] = info.RowUnder
@@ -174,29 +174,36 @@ func foldFactsOf(l listRows, runs []agentsapi.RunRow, mac macIndex) foldFacts {
 			row.pausedAs(l.infos[i])
 		}
 		if n, ok := l.nests[rec.ID]; ok {
-			row.Nest = &n
+			nested := n
+			row.Nest = &nested
 		}
 		rows = append(rows, row)
-		f.rows[row.Rec.ID] = row
+		f.rows[rec.ID] = &rows[len(rows)-1]
 	}
-	roots, kids := sidebarTree(rows)
-	f.kids = kids
-	for parent, rows := range kids {
-		for _, row := range rows {
-			f.up[row.Rec.ID] = parent
-			f.step(row)
+	open := openByID(rows)
+	var roots []*record
+	for i := range rows {
+		rec := rows[i].Rec
+		switch parent, shown := treeParent(&rows[i], open); {
+		case !shown:
+		case parent == "":
+			roots = append(roots, rec)
+		default:
+			f.up[rec.ID] = parent
+			f.asides[parent] += boolInt(rec.isAside())
+			f.step(rec)
 		}
 	}
-	for _, row := range roots {
-		f.step(row)
+	for _, rec := range roots {
+		f.step(rec)
 	}
 	return f
 }
 
-func (f foldFacts) step(row sessionRow) {
-	run := runID(*row.Rec)
-	if _, ok := f.runs[run]; run != "" && (!ok || !row.Rec.closed()) {
-		f.runs[run] = row.Rec.ID
+func (f foldFacts) step(rec *record) {
+	run := runID(*rec)
+	if _, ok := f.runs[run]; run != "" && (!ok || !rec.closed()) {
+		f.runs[run] = rec.ID
 	}
 }
 
@@ -265,7 +272,7 @@ func (f foldFacts) path(id string) []foldStep {
 		if !nested || seen[parent] {
 			break
 		}
-		if rec.isAside() && f.asides(parent) >= asidesFoldAt {
+		if rec.isAside() && f.asides[parent] >= asidesFoldAt {
 			steps = append(steps, foldStep{Row: groupPrefix + asidesKey + parent, Key: asidesKey + parent})
 		}
 		row = f.rows[parent]
@@ -281,14 +288,6 @@ func (f foldFacts) path(id string) []foldStep {
 func (f foldFacts) parent(id string) foldStep {
 	row, ok := f.rows[id]
 	return foldStep{Row: id, Key: expandPrefix + id, Open: ok && len(row.Rec.repoEntries()) > 0 && !row.Rec.closed()}
-}
-
-func (f foldFacts) asides(parent string) int {
-	n := 0
-	for _, kid := range f.kids[parent] {
-		n += boolInt(kid.Rec.isAside())
-	}
-	return n
 }
 
 func unfolds(steps []foldStep, collapsed map[string]bool) map[string]bool {

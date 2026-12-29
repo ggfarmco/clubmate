@@ -413,7 +413,9 @@ extension CompanionTab {
 }
 
 struct WelcomeView: View {
+    @Environment(CompanionModel.self) private var model
     @Environment(AppNavigation.self) private var navigation
+    @Environment(PairingFlow.self) private var pairing
     @Environment(DemoMode.self) private var demo: DemoMode?
 
     var body: some View {
@@ -431,6 +433,15 @@ struct WelcomeView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
+            ForEach(model.joining.waits) { wait in
+                Button { pairing.open(wait, navigation: navigation) } label: {
+                    Label("\(wait.workspace) · \(wait.failure?.title ?? InvitationWords.waiting(wait.from))", systemImage: "person.badge.clock")
+                        .lineLimit(2)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityIdentifier("welcome.wait." + wait.computerID)
+            }
             if let demo, demo.available, demo.session == nil {
                 Button {
                     Task { await demo.enter() }

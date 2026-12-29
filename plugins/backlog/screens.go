@@ -44,10 +44,10 @@ var (
 )
 
 type board struct {
-	tasks  []Task
-	byID   map[int]Task
-	live   *roster
-	boards []backlogapi.Board
+	tasks []Task
+	byID  map[int]Task
+	live  *roster
+	at    places
 }
 
 func (b *backlog) addRoutes(h *pluginsdk.Host) {
@@ -87,7 +87,9 @@ func (b *backlog) board(ctx context.Context, ws string) (board, error) {
 	if err != nil {
 		return board{}, err
 	}
-	d := board{tasks: tasks, byID: make(map[int]Task, len(tasks)), live: b.roster(ctx, ws), boards: b.boardsOf(ws)}
+	see := b.sight(ctx, ws)
+	tasks = see.tasks(tasks)
+	d := board{tasks: tasks, byID: make(map[int]Task, len(tasks)), live: b.roster(ctx, ws), at: see.places}
 	for _, t := range tasks {
 		d.byID[t.ID] = t
 	}
@@ -118,7 +120,7 @@ func (b *backlog) listScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 		meta.DefaultParam = strconv.Itoa(id)
 	}
 	return sdui.Screen{
-		Tree: listView(d.tasks, rowInfo{owners: b.rowOwners(d.tasks, d.live), boards: len(d.boards) > 0}, typed),
+		Tree: listView(d.tasks, rowInfo{owners: b.rowOwners(d.tasks, d.live), at: d.at}, typed),
 		State: map[string]sdui.StateDef{
 			stateTag:  {Type: "string", Default: r.Params[paramTag]},
 			stateTags: {Type: "list", Default: lists.NonNil(slices.Sorted(maps.Keys(tagCounts(d.tasks))))},
@@ -142,10 +144,9 @@ func (b *backlog) taskScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	bg := context.WithoutCancel(ctx)
 	page := detail{
-		owners: b.ownerLabels(t, d.live), linked: d.byID, boards: d.boards, root: b.root(ctx, r.WorkspaceID),
-		cards: b.cards.Draw(r.WorkspaceID, func() { b.redraw(bg, r.WorkspaceID) }), pages: b.wikiPages(ctx, r.WorkspaceID),
+		owners: b.ownerLabels(t, d.live), linked: d.byID, at: d.at, root: b.root(ctx, r.WorkspaceID),
+		cards: b.cards.Draw(ctx, r.WorkspaceID, func(ctx context.Context) { b.redraw(ctx, r.WorkspaceID) }), pages: b.wikiPages(r.WorkspaceID),
 	}
 	return sdui.Screen{
 		Tree: pageView(t, page), Meta: sdui.ScreenMeta{Title: titleOf(t)},
@@ -171,7 +172,7 @@ func (b *backlog) offlineScreen(ctx context.Context, r pluginsdk.ScreenRequest) 
 	all := make([]any, 0, len(d.tasks))
 	recent := 0
 	for _, t := range d.tasks {
-		mark := markOf([]any{t.UpdatedAt, b.ownerWords(&t, d.live), refs.OnTask(t.ID), len(d.boards)})
+		mark := markOf([]any{t.UpdatedAt, b.ownerWords(&t, d.live), refs.OnTask(t.ID), len(d.at.send)})
 		all = append(all, t.ID, mark)
 		if closed(t.Status) {
 			if recent++; recent > offlineClosed {
@@ -247,7 +248,7 @@ func (b *backlog) reveal(ctx context.Context, ws string, id int) error {
 }
 
 func (b *backlog) askForm(_ context.Context, _ string, d board, t *Task, p sdui.Params) (sdui.Node, error) {
-	top := topOf(t, b.ownerLabels(t, d.live), d.boards, d.byID)
+	top := topOf(t, b.ownerLabels(t, d.live), d.at, d.byID)
 	for _, w := range slices.Concat(top.Actions, top.More) {
 		if w.ID == p[paramWay] && hasForm(w) {
 			return wayForm(t, w), nil

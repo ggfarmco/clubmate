@@ -129,7 +129,7 @@ func (a *app) planDone(s *session, cancelled bool) (plan donePlan) {
 	case !doneHoldable(rec):
 		return donePlan{base: clearedBase}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("gate a done turn"), checkpointLimit)
 	defer cancel()
 	if prior != nil && prior.Release != "" {
 		return donePlan{base: a.releasedBase(ctx, rec, *prior, prior.Release), release: prior.Release}
@@ -721,7 +721,7 @@ func (a *app) releaseHeld(s *session, key, by string) {
 	}
 	rec := s.rec
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("release held work"), checkpointLimit)
 	base := a.releasedBase(ctx, rec, *h, by)
 	cancel()
 	s.mu.Lock()
@@ -756,7 +756,7 @@ func (a *app) logHeld(s *session, h heldTurn, outcome, by string) {
 
 func (a *app) logHeldCall(s *session, h heldTurn, outcome, by, call string) {
 	rec := s.snapshot()
-	a.logGateVerdict(context.Background(), gateVerdict{Gate: h.Gate, Workspace: rec.Workspace, Outcome: outcome, By: by, Lander: rec.ID, Title: rec.Title, Call: call, Round: h.Round, Findings: h.Findings, Deferred: h.Deferred, Summary: h.Summary, At: time.Now().UTC()})
+	a.logGateVerdict(a.host.Own("log the verdict on held work"), gateVerdict{Gate: h.Gate, Workspace: rec.Workspace, Outcome: outcome, By: by, Lander: rec.ID, Title: rec.Title, Call: call, Round: h.Round, Findings: h.Findings, Deferred: h.Deferred, Summary: h.Summary, At: time.Now().UTC()})
 }
 
 func (a *app) turnWrote(ctx context.Context, s *session, tree string) []string {

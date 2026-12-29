@@ -84,7 +84,7 @@ func checkNote(note, next string, may func(step string) bool) error {
 }
 
 func talkOpenable(c Card, r Request) bool {
-	return r.Kind == requestGate && r.Verdict == nil && !r.GivenBack && isUserAddress(r.To) && r.Step == c.Step
+	return r.Kind == requestGate && r.Verdict == nil && !r.GivenBack && isHuman(r.To) && r.Step == c.Step
 }
 
 func (ev ExecEvent) ofTalk() (ExecEvent, bool) {
@@ -176,6 +176,12 @@ func talkWays(approve, next string) []backlogapi.Way {
 	return []backlogapi.Way{back, yes, end}
 }
 
+// pageCopy is an HTML page of the card with the file that holds its text.
+type pageCopy struct {
+	Page string
+	Text string
+}
+
 type talkInput struct {
 	Card   Card
 	Board  Board
@@ -184,6 +190,7 @@ type talkInput struct {
 	Stat   DiffStat
 	Patch  string
 	Docs   []shownDoc
+	Pages  []pageCopy
 	Places returnPlan
 	Lands  string
 	About  string
@@ -210,6 +217,14 @@ func discussPrompt(in talkInput) string {
 		line("## Documents")
 		for _, d := range in.Docs {
 			line("- %s", d.Path)
+		}
+	}
+	if len(in.Pages) > 0 {
+		line("")
+		line("## Text of the HTML pages")
+		line("Clubmate took the text out of each page of the card. Read the text file, not the page, and run no script to get the text: a script stops and asks the user.")
+		for _, p := range in.Pages {
+			line("- %s: the text is in %s", p.Page, p.Text)
 		}
 	}
 	line("")

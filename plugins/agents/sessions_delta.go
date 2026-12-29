@@ -93,7 +93,7 @@ func (a *app) olderMarks(workspaceID string, recs []*record, x closedIndex) []ol
 	return marks
 }
 
-func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sessionInfo, older []olderMark, st graphState, since string, lean, all bool) sessionsPage {
+func (a *app) sessionsPage(ctx context.Context, tracker string, infos []sessionInfo, older []olderMark, st graphState, since string, lean, all bool) sessionsPage {
 	items := make(map[string]any, len(infos)+len(older)+2)
 	for i := range infos {
 		items[infos[i].ID] = &infos[i]
@@ -102,7 +102,7 @@ func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sess
 		items[mark.ID] = mark
 	}
 	items[runsKey], items[dockKey] = st.runs, st.dock
-	v, err := a.sessionRevs.Observe(ctx, sessionsTracker(workspaceID), items, since)
+	v, err := a.sessionRevs.Observe(ctx, tracker, items, since)
 	logError("sessions delta", err)
 	out := sessionsPage{Sessions: infos, Removed: []string{}, Cursor: v.Cursor, Runs: st.runs, Dock: st.dock}
 	if v.Full {
@@ -138,6 +138,10 @@ func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sess
 	return out
 }
 
-func sessionsTracker(workspaceID string) string {
+// sessionsTracker gives guests a line of changes of their own, since their list has no rows that wait for the owner.
+func sessionsTracker(workspaceID string, guest bool) string {
+	if guest {
+		return "sessions/guest/" + workspaceID
+	}
 	return "sessions/" + workspaceID
 }

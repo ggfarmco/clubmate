@@ -85,16 +85,6 @@ func (a *app) askingPart(ws string, c Card) (Card, bool) {
 	return Card{}, false
 }
 
-func (a *app) boardNeeds(ws string, cards []Card, board string) int {
-	n := 0
-	for _, c := range cards {
-		if c.Board == board && a.cardNeedsYou(ws, c) {
-			n++
-		}
-	}
-	return n
-}
-
 func (a *app) partsTime(ws string, b Board, c Card) []cardTime {
 	if c.Split == nil {
 		return nil

@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"clubmate/internal/access"
+	"clubmate/pkg/contract"
 )
 
+// The catalog of a person who is not the owner differs in each workspace. With none it holds what needs only access to something here.
 type catalogParams struct {
-	IfTag *string `json:"ifTag"`
+	IfTag     *string `json:"ifTag"`
+	Workspace string  `json:"workspace"`
 }
 
 type catalogReply struct {
@@ -20,9 +22,12 @@ type catalogReply struct {
 
 // Validate the current list, including changes while the device was away.
 // A tag never grants access and the core keeps no per-device history.
-func catalogMethod[T any](list func(context.Context, empty) ([]T, error)) handlerFunc {
+func catalogMethod[T any](s *Server, list func(ctx context.Context, workspaceID string) ([]T, error)) handlerFunc {
 	return method(func(ctx context.Context, p catalogParams) (any, error) {
-		items, err := list(ctx, empty{})
+		if l := lineFrom(ctx); p.Workspace != "" && l != nil && !s.seesWorkspace(l.who().Person, p.Workspace) {
+			return nil, errNoWorkspace
+		}
+		items, err := list(ctx, p.Workspace)
 		if err != nil || p.IfTag == nil {
 			return items, err
 		}
@@ -40,6 +45,6 @@ func catalogMethod[T any](list func(context.Context, empty) ([]T, error)) handle
 
 // Local-only commands and routes still describe capabilities of the Mac.
 // The client uses their needs to explain where they can run.
-func catalogRight(ctx context.Context, right string) bool {
-	return !fromFar(ctx) || right != "" && access.Check(lineFrom(ctx).who(), right, nil) == nil
+func (s *Server) inCatalog(ctx context.Context, workspaceID, scope, right string, on *contract.On) bool {
+	return !fromFar(ctx) || right != "" && s.offers(lineFrom(ctx).who(), workspaceID, scope, right, on)
 }

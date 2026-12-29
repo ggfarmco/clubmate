@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -179,12 +180,12 @@ func (f *fixture) run(cmd pluginsdk.CommandRun, args any) (any, error) {
 }
 
 func (f *fixture) user(id string, args any) (any, error) {
-	return f.run(pluginsdk.CommandRun{ID: id}, args)
+	return f.run(pluginsdk.CommandRun{By: testutil.Owner, ID: id}, args)
 }
 
 func (f *fixture) list() ListReply {
 	f.t.Helper()
-	out, err := f.run(pluginsdk.CommandRun{ID: cmdList, Agent: true, Caller: "agt_1"}, map[string]any{})
+	out, err := f.run(pluginsdk.CommandRun{By: testutil.Owner, ID: cmdList, Agent: true, Caller: "agt_1"}, map[string]any{})
 	require.NoError(f.t, err)
 	reply, ok := out.(ListReply)
 	require.True(f.t, ok)
@@ -211,7 +212,7 @@ func (f *fixture) saveMac(event, text string) string {
 
 func (f *fixture) runLocal(event, dir string) localResult {
 	f.t.Helper()
-	out, err := f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, gitapi.LocalHookArgs{Workspace: testWorkspace, Event: event, Dir: dir, Env: map[string]string{"CLUBMATE_HOOK_EVENT": event, "OTHER": "x"}})
+	out, err := f.run(pluginsdk.CommandRun{By: testutil.Owner, ID: cmdRunLocal, Via: gitPlugin}, gitapi.LocalHookArgs{Workspace: testWorkspace, Event: event, Dir: dir, Env: map[string]string{"CLUBMATE_HOOK_EVENT": event, "OTHER": "x"}})
 	require.NoError(f.t, err)
 	return out.(localResult)
 }

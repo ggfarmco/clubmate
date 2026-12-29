@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"clubmate/pkg/pluginsdk"
 	"cmp"
 	"context"
 	"fmt"
@@ -67,7 +68,7 @@ func (g *Grants) Revoke(ctx context.Context, args RevokeArgs) error {
 }
 
 func (g *Grants) DropWorkspace(workspaceID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), dropTimeout)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("drop the grants of a workspace"), dropTimeout)
 	defer cancel()
 	err := g.change(ctx, func(grants []Grant) []Grant {
 		return slices.DeleteFunc(grants, func(grant Grant) bool { return grant.From == workspaceID || grant.To == workspaceID })

@@ -1,10 +1,13 @@
 package notify
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -19,6 +22,16 @@ var Kinds = []string{"needs-input", "permission", "question", "done", "stuck", D
 
 func ValidKind(kind string) bool {
 	return slices.Contains(Kinds, kind)
+}
+
+// For reports whether a line that names to is for the person. A line that names nobody is the owner's.
+func For(to, person string) bool {
+	return Person(to) == person
+}
+
+// Person is the one a line is for: to, or the owner when it is empty.
+func Person(to string) string {
+	return cmp.Or(to, contract.PersonOwner)
 }
 
 func Clip(s string, limit int) string {

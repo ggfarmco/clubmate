@@ -44,6 +44,7 @@ type elevenVoice struct {
 }
 
 type elevenSpeaker struct {
+	ctx     context.Context
 	url     string
 	key     string
 	voice   string
@@ -59,13 +60,13 @@ func elevenEndpoint() string {
 	return elevenURL
 }
 
-func newElevenSpeaker(endpoint, key, voice string, speed float64) *elevenSpeaker {
-	return &elevenSpeaker{url: endpoint, key: key, voice: voice, speed: speed, cancels: map[string]context.CancelFunc{}}
+func newElevenSpeaker(ctx context.Context, endpoint, key, voice string, speed float64) *elevenSpeaker {
+	return &elevenSpeaker{ctx: ctx, url: endpoint, key: key, voice: voice, speed: speed, cancels: map[string]context.CancelFunc{}}
 }
 
 func (s *elevenSpeaker) Speak(id, text string) *speechBuf {
 	b := newSpeechBuf(s.speed)
-	ctx, cancel := context.WithTimeout(context.Background(), elevenSpeech)
+	ctx, cancel := context.WithTimeout(s.ctx, elevenSpeech)
 	s.mu.Lock()
 	s.cancels[id] = cancel
 	s.mu.Unlock()

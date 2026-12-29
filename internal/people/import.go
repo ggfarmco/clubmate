@@ -29,11 +29,11 @@ func Freeze(tx *kv.Tx, initial bool) (bool, error) {
 	return n > 0, err
 }
 
-// Reset removes every access that the old computer gave. A push relay that the
+// Reset removes every way in that the old computer gave: bindings, invitations and requests. The people and their rights stay. A push relay that the
 // owner turned off stays off: the new computer must not sign up by itself.
 func Reset(tx *kv.Tx) error {
-	_, err := tx.Exec(`DELETE FROM kv WHERE plugin GLOB '@people.rollback.*' OR plugin IN (?,?) OR (plugin='core' AND key GLOB 'device.*')
- OR (plugin='remote' AND NOT (key='pushRelayMode' AND CAST(value AS TEXT)='"off"'))`, active, frozen)
+	_, err := tx.Exec(`DELETE FROM kv WHERE NOT `+stayRows+` AND (plugin GLOB '@people.rollback.*' OR plugin IN (?,?) OR (plugin='core' AND key GLOB 'device.*')
+ OR (plugin='remote' AND NOT (key='pushRelayMode' AND CAST(value AS TEXT)='"off"')))`, active, frozen)
 	return err
 }
 
@@ -99,7 +99,7 @@ func legacyPairs(tx *kv.Tx, metadata map[string]json.RawMessage) (map[string]con
 			d.Person, d.PublicKey = known.Person, known.PublicKey
 			d.Legacy = len(d.PublicKey) == 0
 		}
-		if !validPair(d) {
+		if !validPair(d) || d.Person != contract.PersonOwner {
 			return nil, ErrBinding
 		}
 		pairs[id] = d
@@ -111,7 +111,7 @@ func legacyPairs(tx *kv.Tx, metadata map[string]json.RawMessage) (map[string]con
 // for a fresh machine with no frozen rows.
 func Import(tx *kv.Tx, computer string, witness *contract.DeviceBinding) error {
 	var exists bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM kv WHERE plugin=?)", active).Scan(&exists); err != nil {
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM kv WHERE plugin=? AND NOT "+stayRows+")", active).Scan(&exists); err != nil {
 		return err
 	}
 	if exists {

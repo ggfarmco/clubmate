@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"clubmate/internal/proc"
+	"clubmate/internal/session"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 )
@@ -168,6 +170,32 @@ func (s *Service) ClassifyPeer(pid int) Peer {
 		}
 	}
 	return Peer{Kind: PeerOutside}
+}
+
+// InTerminal reports whether a process that is no agent, no plugin and not the app was started from a terminal of the owner.
+func (s *Service) InTerminal(pid int) bool {
+	if pid <= 1 {
+		return false
+	}
+	home, _ := os.UserHomeDir()
+	sessions, err := s.sessions.List(context.Background(), session.ListFilter{})
+	if err != nil {
+		s.logger.Warn("read the terminal sessions", "err", err)
+	}
+	return inTerminal(proc.Ancestry(pid), home, func(a proc.Ancestor) bool {
+		return slices.ContainsFunc(sessions, func(t session.Session) bool {
+			return t.State == session.StateRunning && t.ChildPID == a.PID && !a.Start.After(t.StartedAt.Add(startTimeSlack))
+		})
+	}, isMainProgram)
+}
+
+func isMainProgram(program string) bool {
+	bundle := proc.BundleOf(program)
+	if bundle == "" {
+		return false
+	}
+	own, ok := proc.BundleProgram(bundle)
+	return ok && own == program
 }
 
 func (r *rootRecord) liveScope() bool {

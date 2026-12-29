@@ -80,7 +80,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label(connection.revokedBy == nil ? "Pairing Lost" : "Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
+                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad… For a workspace of another person, ask them for a new invitation.")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)
@@ -312,7 +312,7 @@ struct OpenChoices: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .asideMenu(anchor)
+                .optionMenu(anchor, title: option.label, detail: option.description)
             }
             let open = draft.opened.contains(item.id)
             Button {

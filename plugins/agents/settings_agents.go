@@ -94,16 +94,16 @@ func (a *app) agentSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) erro
 	if len(parts) != 3 {
 		return fmt.Errorf("unknown agent action %q", ev.NodeID)
 	}
-	return a.fixAgent(runtime.Fix(parts[1]), parts[2])
+	return a.fixAgent(ctx, runtime.Fix(parts[1]), parts[2])
 }
 
-func (a *app) fixAgent(fix runtime.Fix, agentID string) error {
+func (a *app) fixAgent(ctx context.Context, fix runtime.Fix, agentID string) error {
 	if _, ok := agent.Get(agentID); !ok {
 		return agent.Unknown(agentID)
 	}
 	switch fix {
 	case runtime.FixInstall:
-		return a.setupChecks.install(agentID)
+		return a.setupChecks.install(ctx, agentID)
 	case runtime.FixSignIn:
 		return a.signInAgent(agentID)
 	case runtime.FixCancel:

@@ -11,6 +11,7 @@ import (
 
 	"clubmate/internal/proc"
 	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/hostload"
 )
 
@@ -227,7 +228,7 @@ func (b *Board) stepStarted(request string) func(int) {
 		}
 		b.gen++
 		b.mu.Unlock()
-		b.save(context.Background())
+		b.save(pluginsdk.Own("keep the slots"))
 	}
 }
 
@@ -240,7 +241,7 @@ func (b *Board) stepReleased(request string) func() {
 			b.grantLocked(time.Now())
 			b.touchLocked()
 			b.mu.Unlock()
-			b.save(context.Background())
+			b.save(pluginsdk.Own("keep the slots"))
 			b.changed()
 		})
 	}

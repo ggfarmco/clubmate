@@ -99,7 +99,7 @@ func (s *Service) checkTools(asks func(standing) bool) {
 }
 
 func (s *Service) readTools(workspace string) {
-	ctx, cancel := context.WithTimeout(context.Background(), toolWait)
+	ctx, cancel := context.WithTimeout(s.ports.Host.Own("read the terminals of the reviews"), toolWait)
 	defer cancel()
 	records := s.records.list()
 	runs, err := s.ports.Tools.ReviewTerminals(ctx, workspace)

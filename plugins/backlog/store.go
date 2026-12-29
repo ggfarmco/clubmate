@@ -31,6 +31,7 @@ type store struct {
 	free     sync.Map
 	cached   sync.Map
 	trackers sync.Map
+	sight    func(ctx context.Context, workspaceID string) sight
 }
 
 type taskPage struct {
@@ -506,12 +507,12 @@ func (s *store) fresh(ctx context.Context, workspaceID string, t *Task, e edit) 
 			return err
 		}
 		if t.unseen(marks, e.writes...) {
-			return staleTask(t)
+			return staleTask(s.sight(ctx, workspaceID).task(*t))
 		}
 		return nil
 	}
 	if s.tracker(ctx, workspaceID).Stale(strconv.Itoa(t.ID), e.seen) {
-		return staleTask(t)
+		return staleTask(s.sight(ctx, workspaceID).task(*t))
 	}
 	return nil
 }

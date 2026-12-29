@@ -295,12 +295,12 @@ func (c *chatRoutes) moved(r pluginsdk.ScreenRequest, w *chatWatch, l chatLog, f
 	changed, gone := movedRows(w.rows, now, first)
 	w.rows, w.drawn = now, true
 	if len(changed)+len(gone) > 0 {
-		go c.host.RowsChanged(context.Background(), r.WorkspaceID, r.Route, r.Params, chatList(w.session), changed, gone)
+		go c.host.RowsChanged(c.host.Own("show the changes of a chat"), r.WorkspaceID, r.Route, r.Params, chatList(w.session), changed, gone)
 	}
 	if opened {
-		go c.refresh(context.Background(), r.WorkspaceID)
+		go c.refresh(c.host.Own("show the changes of a chat"), r.WorkspaceID)
 		if s := c.core.session(w.session); s != nil {
-			go c.core.refreshResult(context.Background(), s)
+			go c.core.refreshResult(c.host.Own("show the changes of a chat"), s)
 		}
 	}
 }
@@ -510,7 +510,7 @@ func (c *chatRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result
 	return c.pressed(func(ctx context.Context, press chatAct) (sdui.Result, error) {
 		ev := press.UIEvent
 		if slices.Contains(discussActions, ev.Action) || strings.HasPrefix(ev.Action, "sendBack") {
-			if !composerOwner(ev.By, ev.IsOwner()) {
+			if !namedPerson(ev.By, ev.IsPerson()) {
 				return sdui.Result{}, errUserAction
 			}
 			if slices.Contains(discussActions, ev.Action) {
@@ -568,7 +568,7 @@ func (c *chatRoutes) openDoc(ctx context.Context, ev chatAct) (sdui.Result, erro
 	if !ok {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
-	if !composerOwner(ev.By, ev.IsOwner()) {
+	if !namedPerson(ev.By, ev.IsPerson()) {
 		return sdui.Result{}, errUserAction
 	}
 	c.core.openReport(ctx, ev.WorkspaceID, path, anchor)

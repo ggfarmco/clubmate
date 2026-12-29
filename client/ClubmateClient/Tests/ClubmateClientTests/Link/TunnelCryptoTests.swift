@@ -33,6 +33,7 @@ final class TunnelCryptoTests: XCTestCase {
         XCTAssertEqual(LineAccess.socketChannel(Data(hex: v.msg1)), v.socketChannel)
         let device = try Curve25519.Signing.PublicKey(rawRepresentation: Data(hex: v.streamKey))
         XCTAssertTrue(device.isValidSignature(Data(hex: v.streamSign), for: LineAccess.signed(Data(hex: v.h2), device: v.streamDevice)))
+        XCTAssertEqual(Tunnel.deviceCode(computer: Data(hex: v.macStaticPub), device: Data(hex: v.streamKey)), v.deviceCode)
     }
 
     func testRecordsMatchVectors() throws {

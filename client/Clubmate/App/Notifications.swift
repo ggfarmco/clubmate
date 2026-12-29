@@ -86,7 +86,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         let queue: Outbox
         let watch: Task<Void, Never>
         var sent = Set<String>()
-        /// Another computer tells here which of its sessions wait. It has no event for that.
+        /// Another computer tells here which of its sessions wait. It has no event for that. This Mac takes only the questions between people.
         var activity: JSONValue?
     }
 
@@ -101,7 +101,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
                 guard let self, self.bells[computer]?.model === model else { return }
                 guard let list = tree?.props, let notices = list[NotificationHub.notices]?.arrayValue else { continue }
                 hub.mergeNotices(notices, from: computer, focus: focus())
-                if computer != nil { waits(list["activity"], on: computer) }
+                waits(list["activity"], on: computer)
                 changed()
             }
         }
@@ -111,13 +111,15 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private func waits(_ activity: JSONValue?, on computer: String?) {
         guard let activity, bells[computer]?.activity != activity else { return }
         bells[computer]?.activity = activity
+        guard computer != nil else { return waiting.ask() }
         list(activity, on: computer, from: Date())
         checkOpenWorkspaces(of: computer)
     }
 
     private func list(_ activity: JSONValue, on computer: String?, from start: Date) {
         let known = known(computer)
-        hub.list(HubRow.list(activity, known: known, on: computer), known: known, on: computer, from: start)
+        let rows = computer == nil ? HubRow.list(activity, questions: bells[nil]?.activity, known: known) : HubRow.list(activity, known: known, on: computer)
+        hub.list(rows, known: known, on: computer, from: start)
     }
 
     private func sendReads() {

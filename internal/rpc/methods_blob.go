@@ -55,7 +55,7 @@ func (s *Server) uiBlob(ctx context.Context, p contract.BlobParams) (contract.Bl
 	if err != nil {
 		return none, err
 	}
-	sub, err := subscriptionsFrom(ctx).live(p.Sub)
+	shown, def, err := s.shown(ctx, u, p.Sub)
 	if err != nil {
 		return none, err
 	}
@@ -70,7 +70,7 @@ func (s *Server) uiBlob(ctx context.Context, p contract.BlobParams) (contract.Bl
 		return readChunk(path, "", p.Offset)
 	}
 	var found pubsdui.ViewBlobFound
-	if err := askPlugin(ctx, u, sub.Plugin(), pubsdui.MethodViewBlob, pubsdui.ViewBlob{View: sub.View(), Ref: p.Ref}, &found); err != nil {
+	if err := askPlugin(ctx, u, def.Plugin, pubsdui.MethodViewBlob, personal(def, shown.by, pubsdui.ViewBlob{View: shown.sub.View(), Ref: p.Ref}), &found); err != nil {
 		return none, err
 	}
 	return readChunk(found.Path, found.Type, p.Offset)

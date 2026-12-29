@@ -230,7 +230,7 @@ func (d documentRoutes) materials(ctx context.Context, r pluginsdk.ScreenRequest
 }
 
 func (d documentRoutes) openMaterial(ctx context.Context, e chatAct) (sdui.Result, error) {
-	if !composerOwner(e.By, e.IsOwner()) {
+	if !namedPerson(e.By, e.IsPerson()) {
 		return sdui.Result{}, errUserAction
 	}
 	id, err := itemID(e.UIEvent)

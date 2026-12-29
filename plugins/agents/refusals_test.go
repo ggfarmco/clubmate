@@ -7,6 +7,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+
 	"github.com/stretchr/testify/require"
 )
 

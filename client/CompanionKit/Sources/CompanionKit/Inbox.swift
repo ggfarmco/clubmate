@@ -18,9 +18,11 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
     public let request: String?
     public let open: NotifyOpen?
     public let listed: Bool?
+    /// The question of a person: a press opens its page.
+    public let question: String?
     public let date: Date
 
-    public init(notificationID: String, computerID: String, workspace: String, session: String? = nil, collapse: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, pushed: Bool = false, quiet: Bool = false, always: Bool = false, request: String? = nil, open: NotifyOpen? = nil, listed: Bool? = nil, date: Date) {
+    public init(notificationID: String, computerID: String, workspace: String, session: String? = nil, collapse: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, pushed: Bool = false, quiet: Bool = false, always: Bool = false, request: String? = nil, open: NotifyOpen? = nil, listed: Bool? = nil, question: String? = nil, date: Date) {
         self.notificationID = notificationID
         self.computerID = computerID
         self.workspace = workspace
@@ -36,6 +38,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
         self.request = request
         self.open = open
         self.listed = listed
+        self.question = question
         self.date = date
     }
 
@@ -44,6 +47,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
     }
 
     public var destination: Destination? {
+        if let question { return .of(entry: question) }
         if let open { return PhoneSections.page(open.section, open.page) }
         return session.map { Destination.of(entry: $0) }
     }
@@ -66,6 +70,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
             request: posted.request,
             open: posted.open,
             listed: posted.listed,
+            question: event.payload["question"]?.stringValue,
             date: posted.date ?? received
         )
     }
@@ -179,6 +184,7 @@ public struct LocalAlert: Sendable, Equatable {
     public let quiet: Bool
     public let request: String?
     public let open: NotifyOpen?
+    public let question: String?
 
     public init?(_ item: InboxItem, computerName: String, workspaceName: String?, now: Date) {
         guard Self.kinds.contains(item.kind), now.timeIntervalSince(item.date) < Self.window else { return nil }
@@ -194,12 +200,14 @@ public struct LocalAlert: Sendable, Equatable {
         quiet = item.quiet
         request = item.request
         open = item.open
+        question = item.question
     }
 
     public var userInfo: [String: String] {
         var info = ["id": id, "computer": computerID, "workspace": workspace, "kind": kind.rawValue]
         if let session { info["session"] = session }
         if let request { info["request"] = request }
+        if let question { info["question"] = question }
         if let open {
             info["openSection"] = open.section
             info["openPage"] = open.page
@@ -241,7 +249,7 @@ extension Inbox {
                 kind: row["kind"]?.stringValue.flatMap(NotificationKind.init(rawValue:)) ?? .info,
                 viaAgent: row["agent"]?.boolValue == true, quiet: row["quiet"]?.boolValue == true,
                 always: row["always"]?.boolValue == true, request: row["request"]?.stringValue,
-                open: NotifyOpen(row["open"]), listed: row["listed"]?.boolValue, date: date)
+                open: NotifyOpen(row["open"]), listed: row["listed"]?.boolValue, question: row["question"]?.stringValue, date: date)
             guard !dismissed.contains(item.id) else { continue }
             incoming[item.id] = item
             if row["read"]?.boolValue != true && !alreadyRead.contains(item.id) { unread.insert(item.id) }

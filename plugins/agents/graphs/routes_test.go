@@ -3,8 +3,10 @@ package graphs
 import (
 	"testing"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,7 +21,7 @@ func TestGraphRoutesNameTheirOwnRun(t *testing.T) {
 		page, err := p.screen(ctx, pluginsdk.ScreenRequest{WorkspaceID: "ws1", Params: params})
 		require.NoError(t, err)
 		require.NotEmpty(t, page.Meta.Title)
-		result, err := p.press(ctx, pluginsdk.UIEvent{WorkspaceID: "ws1", Params: params, Action: actRun, Value: []byte(`{"graph":"` + graph + `","input":"for ` + graph + `"}`)})
+		result, err := p.press(ctx, pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: "ws1", Params: params, Action: actRun, Value: []byte(`{"graph":"` + graph + `","input":"for ` + graph + `"}`)})
 		require.NoError(t, err)
 		target := result.Nav.Push
 		r, err := a.lookup("ws1", target.Params["run"])
@@ -32,7 +34,7 @@ func TestGraphRoutesNameTheirOwnRun(t *testing.T) {
 		ids = append(ids, r.ID)
 	}
 	require.NotEqual(t, ids[0], ids[1])
-	_, err := p.press(ctx, pluginsdk.UIEvent{WorkspaceID: "ws1", Params: sdui.Params{"graph": "review-loop", "run": ids[1]}, Action: actStop})
+	_, err := p.press(ctx, pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: "ws1", Params: sdui.Params{"graph": "review-loop", "run": ids[1]}, Action: actStop})
 	require.ErrorIs(t, err, pluginsdk.ErrGone)
 	require.Len(t, a.workspaceRuns("ws1", false), 2)
 }
@@ -62,7 +64,7 @@ func TestOldDeviceCannotAnswerNextMove(t *testing.T) {
 			first := wait(1)
 			next := wait(3)
 			require.NotEqual(t, first, next)
-			ev := pluginsdk.UIEvent{WorkspaceID: "ws1", NodeID: first, Action: action, RequestID: "rq_second", Params: sdui.Params{"run": r.ID}, Value: []byte(`{"request":"tests","option":"once"}`)}
+			ev := pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: "ws1", NodeID: first, Action: action, RequestID: "rq_second", Params: sdui.Params{"run": r.ID}, Value: []byte(`{"request":"tests","option":"once"}`)}
 			_, err := (routes{a: a}).press(t.Context(), ev)
 			require.ErrorIs(t, err, ErrStepAnswered)
 			ev.NodeID = r.ID + "/" + action
@@ -88,7 +90,7 @@ func TestTrustSheetIsAValidScreen(t *testing.T) {
 	body, err := sdui.CompileScreen(screen, nil, nil)
 	require.NoError(t, err)
 	require.Contains(t, string(body), actTrustCancel)
-	require.NoError(t, p.a.trustGraph(t.Context(), pluginsdk.CommandRun{ID: "agents.graph-trust", WorkspaceID: "ws1", Args: []byte(`{"graph":"review-gate"}`)}))
+	require.NoError(t, p.a.trustGraph(t.Context(), pluginsdk.CommandRun{By: testutil.Owner, ID: "agents.graph-trust", WorkspaceID: "ws1", Args: []byte(`{"graph":"review-gate"}`)}))
 	require.True(t, p.a.dirty["ws1"])
 	screen, err = p.screen(t.Context(), pluginsdk.ScreenRequest{WorkspaceID: "ws1", Route: p.page, Params: sdui.Params{"graph": "graph:review-gate"}})
 	require.NoError(t, err)

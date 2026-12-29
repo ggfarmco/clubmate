@@ -13,6 +13,8 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -75,8 +77,9 @@ type worktreeSession struct {
 
 type policyTold struct {
 	neighbours []string
-	hub        hubTold
+	hub        hub.Told
 	memory     bool
+	people     string
 }
 
 func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool) ([]acp.ContentBlock, policyTold) {
@@ -108,6 +111,10 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 		told.memory = true
 	}
+	if text, people := questionPart(a).peopleBlock(ctx, rec, compacted); text != "" {
+		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		told.people = people
+	}
 	if turn == 1 && rec.ParentSession != "" && rec.HandoffFrom == "" && rec.hubMember() {
 		out = append(out, acp.ContentBlock{Type: "text", Text: hubChildText})
 	}
@@ -116,7 +123,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
-	text, told.hub = hubBlock(ctx, a.host, rec)
+	text, told.hub = hubBlock(ctx, a.hubLog, rec)
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
@@ -220,7 +227,7 @@ func taskTreeOf(ctx context.Context, trees []gitrepo.Worktree, own gitrepo.Workt
 }
 
 func (a *app) cleanupChild(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("clean up after a child"), cleanupLimit)
 	defer cancel()
 	rec := s.snapshot()
 	if rec.RepoPath != "" {
@@ -303,7 +310,7 @@ func (a *app) merged(ctx context.Context, rec record, l *childLayout) bool {
 }
 
 func (a *app) closeVanishedChildren(s *session) {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupLimit)
+	ctx, cancel := context.WithTimeout(a.host.Own("close children with no worktree"), cleanupLimit)
 	defer cancel()
 	for _, c := range a.children(s.snapshot().ID) {
 		if _, err := os.Stat(c.snapshot().Worktree); errors.Is(err, os.ErrNotExist) {
@@ -329,7 +336,7 @@ func (a *app) closeIdle(ctx context.Context, s *session) bool {
 }
 
 func (a *app) closeUnlessBusy(ctx context.Context, s *session, evenAsking, idleOK bool, asidesIdle time.Duration) bool {
-	if rec := s.snapshot(); a.activeBelow(rec.Workspace, rec.ID) {
+	if rec := s.snapshot(); a.activeBelow(rec.Workspace, rec.ID) || asking.KeepsOpen(a.questions.Owed(rec.ID), rec.Card != nil, evenAsking) {
 		return false
 	}
 	a.noteBranch(ctx, s)

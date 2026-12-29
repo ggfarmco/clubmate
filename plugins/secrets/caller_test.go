@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -41,7 +42,7 @@ func (e *testEnv) world(w *world) {
 func (e *testEnv) token(via string, args map[string]any) string {
 	e.t.Helper()
 	var out struct{ Token string }
-	require.NoError(e.t, e.run(pluginsdk.CommandRun{ID: "secrets.caller-token", Via: via}, args, &out))
+	require.NoError(e.t, e.run(pluginsdk.CommandRun{By: testutil.Owner, ID: "secrets.caller-token", Via: via}, args, &out))
 	return out.Token
 }
 

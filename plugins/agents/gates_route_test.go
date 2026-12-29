@@ -9,6 +9,7 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
+
 	"github.com/stretchr/testify/require"
 )
 

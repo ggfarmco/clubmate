@@ -243,6 +243,7 @@ public final class ClientWorkspace {
             return true
         } catch {
             _ = try Self.refusal(error)
+            forget(ref, on: error)
             return false
         }
     }
@@ -268,6 +269,7 @@ public final class ClientWorkspace {
                 let plugin = line.plugin(of: asked[0].route)?.id
                 let refused = left.filter { $0 == asked[0] || ["stopped", "unknown"].contains(reason) && plugin != nil && line.plugin(of: $0.route)?.id == plugin }
                 skipped += refused
+                forget(asked[0], on: error)
                 left.removeAll(where: refused.contains)
                 continue
             }
@@ -285,6 +287,12 @@ public final class ClientWorkspace {
         guard let error = error as? ChannelError else { return nil }
         guard case .refused(_, let reason, _) = error else { throw error }
         return reason
+    }
+
+    /// A page that the person may not see any more leaves this device.
+    private func forget(_ ref: ScreenRef, on error: any Error) {
+        guard case ChannelError.refused(CoreLine.deniedCode, _, _) = error else { return }
+        keep(ScreenCopy.gone, at: now(), for: ref)
     }
 
     private func keep(_ answer: ReadAnswer.Screen, of ref: ScreenRef, over held: ScreenCopy?, at: Date) {

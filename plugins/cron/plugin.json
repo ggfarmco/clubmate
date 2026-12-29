@@ -16,24 +16,24 @@
     "sections": [{"id": "cron", "title": "Cron", "icon": "clock", "order": 35}],
     "screens": [
       {"id": "cron.list", "presentation": "root", "right": "admin",
-       "actions": {"run": {"right": "admin"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "edit": {"right": "admin", "repeat": "safe"}, "duplicate": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}}},
+       "actions": {"run": {"right": "admin", "needs": ["team-key"], "doing": "Running this job"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "needs": ["team-key"], "doing": "Running this job", "repeat": "keyed"}, "edit": {"right": "admin", "repeat": "safe"}, "duplicate": {"right": "admin", "needs": ["team-key"], "doing": "Saving a job", "repeat": "keyed"}, "delete": {"right": "admin"}}},
       {"id": "cron.job", "params": ["id"], "parent": "cron.list", "detailOf": "cron.list", "right": "admin",
-       "actions": {"run": {"right": "admin"}, "runMissed": {"right": "admin"}, "missed": {"right": "admin", "repeat": "keyed"}, "agentPick": {"right": "admin", "repeat": "keyed"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "repeat": "keyed"}, "duplicate": {"right": "admin", "repeat": "keyed"}, "delete": {"right": "admin"}, "ask": {"right": "admin"}, "open": {"right": "admin", "repeat": "safe"}, "reveal": {"right": "admin", "repeat": "safe"}, "showRun": {"right": "admin", "repeat": "safe"}, "showLog": {"right": "admin", "repeat": "safe"}}},
+       "actions": {"run": {"right": "admin", "needs": ["team-key"], "doing": "Running this job"}, "runMissed": {"right": "admin", "needs": ["team-key"], "doing": "Running this job"}, "missed": {"right": "admin", "repeat": "keyed"}, "agentPick": {"right": "admin", "needs": ["team-key"], "doing": "Saving a job", "repeat": "keyed"}, "pause": {"right": "admin", "repeat": "keyed"}, "resume": {"right": "admin", "needs": ["team-key"], "doing": "Running this job", "repeat": "keyed"}, "duplicate": {"right": "admin", "needs": ["team-key"], "doing": "Saving a job", "repeat": "keyed"}, "delete": {"right": "admin"}, "ask": {"right": "admin"}, "open": {"right": "admin", "repeat": "safe"}, "reveal": {"right": "admin", "repeat": "safe"}, "showRun": {"right": "admin", "repeat": "safe"}, "showLog": {"right": "admin", "repeat": "safe"}}},
       {"id": "cron.run", "params": ["id", "run"], "parent": "cron.job", "right": "admin",
        "actions": {"open": {"right": "admin", "repeat": "safe"}}},
       {"id": "cron.edit", "params": ["id"], "parent": "cron.list", "presentation": "sheet", "right": "admin",
-       "actions": {"save": {"right": "admin", "repeat": "keyed"}}}
+       "actions": {"save": {"right": "admin", "needs": ["team-key"], "doing": "Saving a job", "repeat": "keyed"}}}
     ],
     "commands": [
       {
         "id": "cron.new",
-        "right": "admin", "needs": ["local"],
+        "right": "admin", "doing": "Saving a job", "needs": ["local", "team-key"],
         "title": "Ask an agent to add a cron job",
         "description": "Start an agent session that asks you what the cron job should do and when, then adds it, and show it in Agents."
       },
       {
         "id": "cron.add",
-        "right": "admin", "needs": ["local"], "repeat": "keyed",
+        "right": "admin", "doing": "Saving a job", "needs": ["local", "team-key"], "repeat": "keyed",
         "title": "Add cron job",
         "hidden": true,
         "agent": true,
@@ -65,7 +65,7 @@
       },
       {
         "id": "cron.jobs-in",
-        "right": "admin", "needs": ["local"], "repeat": "safe",
+        "right": "owner", "from": ["agents"], "needs": ["local"], "repeat": "safe",
         "title": "Cron jobs in worktrees",
         "hidden": true,
         "agent": false,
@@ -85,7 +85,7 @@
         "title": "Show cron job",
         "hidden": true,
         "agent": true,
-        "description": "Show one cron job with its last 100 runs: history [{at, status, reason?, result?, target?}] (target: the session an agents_prompt run prompted) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, missed, previous run still running, owner gone, owner unknown; skips are not failures). Non-destructive.",
+        "description": "Show one cron job with its last 100 runs: history [{at, status, reason?, result?, target?}] (target: the session an agents_prompt run prompted) and paused [{from, to?, reason?}], status ok, error or skipped (busy, no app, missed, previous run still running, owner gone, owner unknown; skips are not failures). by, when set, is the person whose rights the runs have: the last one who changed the text, the command or the schedule; no by is the owner of the computer. Non-destructive.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Job id (cj_…)."}
@@ -95,7 +95,7 @@
       },
       {
         "id": "cron.update",
-        "right": "admin", "needs": ["local"], "repeat": "keyed",
+        "right": "admin", "doing": "Saving a job", "needs": ["local", "team-key"], "repeat": "keyed",
         "title": "Update cron job",
         "hidden": true,
         "agent": true,
@@ -133,7 +133,7 @@
       },
       {
         "id": "cron.resume",
-        "right": "admin", "needs": ["local"], "repeat": "keyed",
+        "right": "admin", "doing": "Running this job", "needs": ["local", "team-key"], "repeat": "keyed",
         "title": "Resume cron job",
         "hidden": true,
         "agent": true,
@@ -147,7 +147,7 @@
       },
       {
         "id": "cron.run",
-        "right": "admin", "needs": ["local"],
+        "right": "admin", "doing": "Running this job", "needs": ["local", "team-key"],
         "title": "Run cron job now",
         "hidden": true,
         "agent": true,

@@ -98,7 +98,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "triggers.emit":
 		return a.emit(ctx, cmd)
 	case "triggers.new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsOwner())
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", pluginsdk.IsPerson(ctx))
 	}
 	defer a.registry.Flush(ctx)
 	switch cmd.ID {
@@ -164,6 +164,9 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, erro
 		t.Owner = cmd.Caller
 	}
 	if err := args.apply(t); err != nil {
+		return nil, err
+	}
+	if err := a.registry.Sign(cmd, automation.Work{}, t); err != nil {
 		return nil, err
 	}
 	a.mu.Lock()

@@ -147,7 +147,7 @@ func (a *app) deciderChip(ws string, b Board, s Step) string {
 	if !isGate(s) {
 		return ""
 	}
-	g, who := s.Gate, a.whom()
+	g, who := s.Gate, a.forGate(ws, b, s).whom()
 	switch {
 	case opensPR(b, s):
 		return "Only " + who

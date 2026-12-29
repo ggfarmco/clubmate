@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -26,7 +27,7 @@ func TestFormOfOneViewerStaysThere(t *testing.T) {
 		return mustJSON(t, sc.Tree)
 	}
 	initial := page(p)
-	res, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenCard, Params: p, NodeID: touchPrefix + card + "/move", Action: actionMoveOpen})
+	res, err := e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenCard, Params: p, NodeID: touchPrefix + card + "/move", Action: actionMoveOpen})
 	require.NoError(t, err)
 	require.NotNil(t, res.Nav)
 	assert.Contains(t, page(res.Nav.Replace.Params), card+"/form")
@@ -40,7 +41,7 @@ func TestFormOfOneViewerStaysThere(t *testing.T) {
 	require.NoError(t, err)
 	_, err = e.a.store.mutateBoard(t.Context(), testWS, b.ID, Editor{By: userLocal}, func(b *Board) error { b.Ends = endsLand; return nil })
 	require.NoError(t, err)
-	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenGate, Params: gate, NodeID: sc.Tree.Children[0].ID, Action: actionKey, Value: json.RawMessage(`"a"`)})
+	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: gate, NodeID: sc.Tree.Children[0].ID, Action: actionKey, Value: json.RawMessage(`"a"`)})
 	require.ErrorIs(t, err, errGateChanged)
 }
 func TestDraftOfAPhoneSurvivesALostConnection(t *testing.T) {
@@ -49,7 +50,7 @@ func TestDraftOfAPhoneSurvivesALostConnection(t *testing.T) {
 	p := sdui.Params{paramBoard: b.ID, paramForm: formMerge}
 	press := func(params sdui.Params, act, value string) sdui.Params {
 		raw, _ := json.Marshal(value)
-		result, err := e.a.roomPress(t.Context(), pluginsdk.UIEvent{WorkspaceID: testWS, Route: screenWorkflow, Params: params, NodeID: touchPrefix + howtoPage(b.ID), Action: act, Value: raw})
+		result, err := e.a.roomPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenWorkflow, Params: params, NodeID: touchPrefix + howtoPage(b.ID), Action: act, Value: raw})
 		require.NoError(t, err)
 		require.NotNil(t, result.Nav)
 		target := result.Nav.Replace
@@ -66,7 +67,7 @@ func TestDraftOfAPhoneSurvivesALostConnection(t *testing.T) {
 	rule := press(picked, actionChoose, choiceAddRule)
 	require.Equal(t, formRule, rule[paramForm])
 	back := press(rule, actionCloseForm, "")
-	scene, err := e.a.room(t.Context(), testWS, screenWorkflow, back)
+	scene, err := e.a.room(t.Context(), testWS, screenWorkflow, back, "")
 	require.NoError(t, err)
 	require.Equal(t, endsPR, scene.form(testWS, scene.id).Merge.Now.Ends)
 }

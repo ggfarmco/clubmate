@@ -101,7 +101,7 @@ func (s *store) logHandOverLocked(ctx context.Context, ws string, changed []Requ
 func (s *store) startLogs(ctx context.Context, ws string) error {
 	var missing []string
 	for _, c := range s.cardsAll(ws) {
-		if len(s.log(ws, c.ID)) == 0 && !closed(c.State) && (s.guard == nil || s.guard(noWait(ctx), ws, c.Board) == nil) {
+		if len(s.log(ws, c.ID)) == 0 && !closed(c.State) {
 			missing = append(missing, c.ID)
 		}
 	}
@@ -194,7 +194,7 @@ func spellState(c Card, reqs []Request, now time.Time) string {
 		if r.Kind != kind || r.Step != c.Step || r.Verdict != nil || r.GivenBack {
 			continue
 		}
-		if isUserAddress(r.To) {
+		if isHuman(r.To) {
 			return c.State
 		}
 		asked = true

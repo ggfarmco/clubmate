@@ -439,7 +439,7 @@ extension LiveScreen {
             switch error as? OutboxError {
             case .refused(let answer):
                 if answer.code == "stale" { changedSince(act, fields, answer) }
-                return refuse(act.requestId, press, .said(code: answer.code, message: answer.message ?? ""))
+                return refuse(act.requestId, press, .said(code: answer.code, message: AccessWords.refused("this action", answer.message ?? "")))
             case .notKept(mayHaveRun: true): return refuse(act.requestId, press, .mayHaveRun(action: title))
             default: return refuse(act.requestId, press, .notStored)
             }

@@ -2,10 +2,6 @@ package main
 
 import "maps"
 
-func ownerDevice(owner bool, person, device string) bool {
-	return owner && person != "" && device != ""
-}
-
 type listRows struct {
 	infos    []sessionInfo
 	recs     []*record
@@ -18,6 +14,8 @@ type listRows struct {
 type rowSkip struct {
 	roots map[string]string
 	out   map[string]bool
+	// guest leaves out what waits for the owner: the rows of cards, graph runs and new gates.
+	guest bool
 }
 
 func skipQuiet(recs []*record, roots map[string]string) rowSkip {
@@ -68,4 +66,29 @@ func (s rowSkip) keepAsking(recs []*record, asking map[string]runNeed) {
 			}
 		}
 	}
+}
+
+func openByID(rows []sessionRow) map[string]bool {
+	open := make(map[string]bool, len(rows))
+	for i := range rows {
+		open[rows[i].Rec.ID] = !rows[i].Rec.closed()
+	}
+	return open
+}
+
+func treeParent(row *sessionRow, open map[string]bool) (parent string, shown bool) {
+	parent = row.Rec.ParentSession
+	if n := row.Nest; n != nil {
+		if !n.Shown {
+			return "", false
+		}
+		parent = ""
+		if open[n.Lander] {
+			parent = n.Lander
+		}
+	}
+	if _, known := open[parent]; !known {
+		parent = ""
+	}
+	return parent, true
 }

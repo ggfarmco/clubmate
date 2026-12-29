@@ -27,12 +27,26 @@ struct AddComputerView: View {
                 }
                 if let review = pairing.review {
                     InvitationSections(review: review)
+                } else if let offer = pairing.offer {
+                    JoinSections(offer: offer)
+                } else if let wait {
+                    WaitSections(wait: wait) { pairing.closed() }
+                } else if pairing.isWorking {
+                    ProgressView("Reading the invitation…").frame(maxWidth: .infinity)
                 } else {
+                    if !model.joining.waits.isEmpty {
+                        Section("Waiting") {
+                            ForEach(model.joining.waits) { wait in
+                                Button { pairing.show(wait) } label: { WaitRow(wait: wait) }
+                                    .foregroundStyle(Color.primary)
+                            }
+                        }
+                    }
                     entry
                     damaged
                 }
             }
-            .navigationTitle("Open invitation")
+            .navigationTitle(wait.map { $0.failure == nil ? InvitationWords.waiting($0.from) : $0.workspace } ?? "Open invitation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -40,7 +54,13 @@ struct AddComputerView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if pairing.review != nil { connect }
+                if pairing.review != nil {
+                    connect
+                } else if let offer = pairing.offer {
+                    action(pairing.isWorking ? "Requesting…" : "Request access", id: "join.request") { pairing.join(offer, model: model) }
+                } else if pairing.canRetry {
+                    action("Try again", id: "join.again") { pairing.retry(model: model) }
+                }
             }
             .fullScreenCover(isPresented: $scanning) {
                 ScannerSheet { code in
@@ -50,6 +70,11 @@ struct AddComputerView: View {
             }
             .interactiveDismissDisabled(pairing.isWorking)
             .onDisappear { pairing.closed() }
+            .onChange(of: wait) { old, now in
+                // The answer came while the user looked at this request.
+                guard now == nil, let old, pairing.waiting == old.id else { return }
+                if model.store.computers.contains(where: { $0.id == old.computerID }) { pairing.joined(old.computerID, navigation: navigation) } else { pairing.closed() }
+            }
             .task {
                 guard navigation.scanOnPair else { return }
                 navigation.scanOnPair = false
@@ -57,6 +82,8 @@ struct AddComputerView: View {
             }
         }
     }
+
+    private var wait: JoinWait? { pairing.waiting.flatMap { id in model.joining.waits.first { $0.id == id } } }
 
     private var entry: some View {
         Section {
@@ -102,12 +129,16 @@ struct AddComputerView: View {
     }
 
     private var connect: some View {
-        Button {
+        action(pairing.isWorking ? "Connecting…" : pairing.trouble == nil ? "Connect" : "Try again", id: "pair.connect") {
             pairing.connect(model: model, navigation: navigation)
-        } label: {
+        }
+    }
+
+    private func action(_ title: String, id: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
             HStack(spacing: 8) {
                 if pairing.isWorking { ProgressView() }
-                Text(pairing.isWorking ? "Connecting…" : pairing.trouble == nil ? "Connect" : "Try again")
+                Text(title)
             }
             .frame(maxWidth: .infinity, minHeight: 32)
         }
@@ -115,7 +146,7 @@ struct AddComputerView: View {
         .disabled(pairing.isWorking)
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-        .accessibilityIdentifier("pair.connect")
+        .accessibilityIdentifier(id)
     }
 
     private func open(_ text: String) {

@@ -9,3 +9,5 @@ Source: `plugins/factory/view_journal.go`, `view_history.go`, `docs/factory.md` 
 | "No card has moved yet"; "Nothing here with this filter and period" | body |
 | History (Show the cards goes back), then Time and cost, with a period picker | beside the counts |
 | The board ••• (`factory-board.md`) | header |
+
+A person who is not the owner reads the journal of the boards they see. Lines name the owner as "The owner" and other people by name; "You" is the reader.

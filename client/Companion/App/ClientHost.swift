@@ -349,7 +349,7 @@ final class ClientHost {
         screens.connection = model.connection(id)
         screens.onNav = { [weak self] in self?.onNav?($0) }
         screens.onCatalog = { [weak connection = model.connection(id)] in
-            connection?.received($0, commands: $1, sections: $2, workspaces: $3)
+            connection?.received($0, commands: $1[""]?.map(\.id) ?? [], sections: $2[""] ?? [], workspaces: $3, catalogs: ComputerScreens.catalogs($1, $2))
         }
         screens.onLeave = { [weak connection = model.connection(id)] in connection?.disconnected(revoked: $0) }
         screens.onJoin = { [model] in model.joined(id) }
@@ -540,7 +540,7 @@ final class ComputerScreens {
     let link: any PhoneLink
     @ObservationIgnored fileprivate var takesApprovals = false
     private(set) var line: ClientLine?
-    private(set) var routes = ClientRoutes()
+    private(set) var routes = RouteBook()
     /// The line is down for longer than a short break.
     private(set) var isCut = false
     @ObservationIgnored fileprivate let storage: any ClientStorage
@@ -553,13 +553,19 @@ final class ComputerScreens {
     @ObservationIgnored private var keeping: Task<Void, Never>?
     @ObservationIgnored private var grace: Task<Void, Never>?
     @ObservationIgnored fileprivate var onNav: ((ScreenRef) -> Void)?
-    private struct CommandID: Decodable, Sendable { let id: String }
-    @ObservationIgnored private var commands = ClientCatalog<CommandID>("command.list")
-    @ObservationIgnored private var sections = ClientCatalog<SectionInfo>("ui.sections")
-    @ObservationIgnored private var screensCatalog = ClientCatalog<ClientRoutes.Route>("ui.screens")
+    fileprivate static func catalogs(_ commands: [String: [CommandID]], _ sections: [String: [SectionInfo]]) -> [String: ComputerConnection.Catalog] {
+        Dictionary(uniqueKeysWithValues: commands.filter { !$0.key.isEmpty }.map { place, rows in
+            (place, .init(commands: rows.map(\.id), sections: sections[place] ?? []))
+        })
+    }
+
+    fileprivate struct CommandID: Decodable, Sendable { let id: String }
+    @ObservationIgnored private var commands = PlacedCatalog<CommandID>("command.list")
+    @ObservationIgnored private var sections = PlacedCatalog<SectionInfo>("ui.sections")
+    @ObservationIgnored private var screensCatalog = PlacedCatalog<ClientRoutes.Route>("ui.screens")
     @ObservationIgnored private var catalog: Task<Void, Never>?
     @ObservationIgnored private var catalogAgain = false
-    @ObservationIgnored fileprivate var onCatalog: ((ClientSignedIn, [String], [SectionInfo], [Workspace]) -> Void)?
+    @ObservationIgnored fileprivate var onCatalog: ((ClientSignedIn, [String: [CommandID]], [String: [SectionInfo]], [Workspace]) -> Void)?
     @ObservationIgnored fileprivate var onLeave: ((Bool) -> Void)?
     @ObservationIgnored fileprivate var onJoin: (() -> Void)?
     @ObservationIgnored fileprivate var onEvent: ((BusEvent) -> Void)?
@@ -575,7 +581,7 @@ final class ComputerScreens {
         self.storage = storage
         self.outbox = outbox
         known = Task { [weak self, id] in
-            let routes = await ClientRoutes.load(id, from: storage)
+            let routes = await RouteBook.load(id, from: storage)
             if !Task.isCancelled, let self, line == nil { self.routes = routes }
         }
         keeping = Task { [link, id] in
@@ -602,8 +608,10 @@ final class ComputerScreens {
 
     var status: LinkStatus { link.status }
 
+    func has(_ route: String, in workspace: String) -> Bool { routes[workspace].contains(route) }
+
     func screens(for route: String, in workspace: String?) -> WorkspaceScreens? {
-        if routes.isApp(route) { return screens("") }
+        if routes[workspace ?? ""].isApp(route) { return screens("") }
         return workspace.map(screens)
     }
 
@@ -611,11 +619,13 @@ final class ComputerScreens {
         if let space = spaces[workspace] { return space }
         let space = WorkspaceScreens(ref: WorkspaceRef(computer: id, workspace: workspace), computer: self)
         spaces[workspace] = space
-        if let line { space.join(line, routes.offlineIndexes) }
+        if let line { space.join(line, routes[workspace].offlineIndexes) }
         return space
     }
 
-    fileprivate private(set) var hasFactory = false {
+    fileprivate func hasFactory(_ workspace: String) -> Bool { factories.contains(sections.items[workspace] == nil ? "" : workspace) }
+
+    private var factories: Set<String> = [] {
         didSet { for space in spaces.values { space.watchBoards() } }
     }
 
@@ -673,26 +683,27 @@ final class ComputerScreens {
         catalog = Task { [weak self, commands, sections, screensCatalog] in
             do {
                 guard let list = try await self?.admitted(line, channel) else { return }
-                async let screens = screensCatalog.refreshed(over: channel)
-                let commands = try await commands.refreshed(over: channel)
-                let sections = try await sections.refreshed(over: channel)
                 let spaces = try list.decode([Workspace].self)
+                let places = line.signedIn.subject.isOwner ? [] : spaces.map(\.id)
+                async let screens = screensCatalog.refreshed(over: channel, in: places)
+                let commands = try await commands.refreshed(over: channel, in: places)
+                let sections = try await sections.refreshed(over: channel, in: places)
                 let updated = try await screens
                 guard !Task.isCancelled, let self, self.line === line else { return }
-                let routes = ClientRoutes(updated.items)
+                let routes = RouteBook(updated)
                 if routes != self.routes || self.screensCatalog.items.isEmpty {
-                    try await ClientRoutes.save(updated.items, for: self.id, in: self.storage)
+                    try await RouteBook.save(updated, for: self.id, in: self.storage)
                     guard !Task.isCancelled, self.line === line else { return }
                 }
                 if routes != self.routes {
                     self.routes = routes
-                    for space in self.spaces.values { space.join(line, routes.offlineIndexes) }
+                    for (workspace, space) in self.spaces { space.join(line, routes[workspace].offlineIndexes) }
                 }
                 self.screensCatalog = updated
                 self.commands = commands
                 self.sections = sections
-                self.hasFactory = sections.items.contains { $0.id == FactoryPluginInfo.id }
-                self.onCatalog?(line.signedIn, commands.items.map(\.id), sections.items, spaces)
+                self.factories = Set(sections.items.filter { $0.value.contains { $0.id == FactoryPluginInfo.id } }.keys)
+                self.onCatalog?(line.signedIn, commands.items, sections.items, spaces)
             } catch {
                 guard !Task.isCancelled, self?.line === line else { return }
                 try? await Task.sleep(for: .seconds(2))
@@ -736,7 +747,7 @@ final class ComputerScreens {
             for topic in Self.topics { await line.listen(to: topic) }
         }
         onJoin?()
-        for space in spaces.values { space.join(line, routes.offlineIndexes) }
+        for (workspace, space) in spaces { space.join(line, routes[workspace].offlineIndexes) }
         known?.cancel()
     }
 }
@@ -754,6 +765,7 @@ final class WorkspaceScreens {
     let ref: WorkspaceRef
     let place: ClubmateClient.Place?
     @ObservationIgnored let computer: ComputerScreens
+    var routes: ClientRoutes { computer.routes[ref.workspace] }
     @ObservationIgnored private(set) var client: ClientWorkspace!
     private var titles: [ScreenRef: String] = [:]
     @ObservationIgnored private var prefetch: Prefetch!
@@ -778,7 +790,7 @@ final class WorkspaceScreens {
 
     // Keep the list live even when its last board disappeared and the tab is hidden.
     fileprivate func watchBoards() {
-        let needed = isShown && computer.hasFactory
+        let needed = isShown && computer.hasFactory(ref.workspace)
         guard needed != (home != nil) else { return }
         if let home {
             client.close(home.ref)

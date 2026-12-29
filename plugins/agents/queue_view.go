@@ -237,8 +237,11 @@ func ownersOf(queues []landQueue, recs []*record) map[string]*queueOwned {
 }
 
 func queueOwners(queues []landQueue, owners map[string]string, recs []*record) map[string]*queueOwned {
-	byID := recordsByID(recs)
 	out := map[string]*queueOwned{}
+	if len(queues) == 0 {
+		return out
+	}
+	byID := recordsByID(recs)
 	for _, q := range queues {
 		counts := map[string]int{}
 		waits := map[string]bool{}
@@ -418,11 +421,11 @@ func (a *app) queueAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	args := queueEntryArgs{Queue: qid, Entry: e.ID, To: act.To}
 	switch ev.Action {
 	case actQueueUp, actQueueDown:
-		return a.reorderQueue(ctx, args, (*landQueue).move)
+		return a.reorderQueue(ctx, ev.WorkspaceID, args, (*landQueue).move)
 	case actQueueSkip:
-		return a.reorderQueue(ctx, args, (*landQueue).skip)
+		return a.reorderQueue(ctx, ev.WorkspaceID, args, (*landQueue).skip)
 	case actQueueRemove:
-		return a.removeEntry(ctx, args)
+		return a.removeEntry(ctx, ev.WorkspaceID, args)
 	}
 	return a.openQueueItem(ctx, ev.WorkspaceID, qid, eid)
 }

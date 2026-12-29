@@ -35,6 +35,9 @@ func (a *app) mergeEnds(ws, id string, b Board, m mergeAt, d mergeDraft, mac boo
 	title := headingEnds
 	if m.Yours || d.Now.Ends == endsPR {
 		title = "After you approve at " + m.Name
+		if d.Now.Ends != endsPR {
+			title = a.mergeVoice(ws, b, m).voice("After you approve", "After %s approves") + " at " + m.Name
+		}
 	}
 	items := []sdui.Item{
 		choiceRow(choiceEndsPrefix+endsLand, labelLandIn+baseOf(b), aboutLand, d.Now.Ends == "", false),
@@ -204,7 +207,7 @@ func (a *app) suggestFrom(ws string, p EndsProposal) string {
 	kind, _, _ := ParseAddress(string(p.By))
 	who := cmp.Or(a.whoName(ws, p.By), "an agent")
 	switch {
-	case isUserAddress(p.By):
+	case isHuman(p.By):
 		who = "a board file"
 	case kind == addrSession && p.From != "":
 		who = p.From
@@ -267,7 +270,7 @@ func (a *app) endYes(ws string, b Board, c Card) gateYes {
 		out.Then = w.in("The pull request opens") + once + "."
 	}
 	text := "Approving pushes " + a.pushText(ws, b, c) + once + "."
-	if by := a.landBy(ws, c, b); !isUserAddress(by) {
+	if by := a.landBy(ws, c, b); !isHuman(by) {
 		text += " " + upperFirst(a.shortName(ws, by)) + " writes its title and text."
 	}
 	out.Lines = line(text)

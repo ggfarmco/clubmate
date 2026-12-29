@@ -48,9 +48,11 @@ const (
 var errStreamClosed = errors.New("stream closed")
 
 type server struct {
-	access    func() bool
-	attempts  attemptBudget
-	backend   backend
+	access   func() bool
+	attempts attemptBudget
+	backend  backend
+	// ask calls a method of the core.
+	ask       func(ctx context.Context, method string, params, result any) error
 	devices   *deviceStore
 	companion *companionStore
 	pairing   *pairing
@@ -62,6 +64,8 @@ type server struct {
 	dial      func(ctx context.Context) (net.Conn, error)
 	ups       relayUps
 	changed   func()
+	// joining draws the page of the people of a workspace again.
+	joining   func(workspace string)
 	watching  func(contract.RemoteWatching)
 	ping      time.Duration
 	now       func() time.Time
@@ -170,6 +174,9 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+tunnel.PairPath, s.pair)
 	mux.HandleFunc("POST "+tunnel.ProbePath, s.probe)
+	mux.HandleFunc("POST "+tunnel.InviteLookPath, s.lookInvite)
+	mux.HandleFunc("POST "+tunnel.InviteJoinPath, s.joinInvite)
+	mux.HandleFunc("POST "+tunnel.RequestStatusPath, s.joinStatus)
 	mux.HandleFunc("GET "+tunnel.StreamPath, s.line)
 	mux.HandleFunc("POST "+tunnel.StreamUpPath, s.lineUp)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {

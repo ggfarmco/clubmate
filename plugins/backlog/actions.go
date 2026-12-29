@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -350,7 +351,7 @@ func (b *backlog) refs(ctx context.Context, p press, change func(t *Task) error)
 	if failed(err) {
 		return nil, nil, err
 	}
-	return taskReply{Task: t, Cursor: cursor}, nil, nil
+	return b.taskReply(ctx, p.WorkspaceID, t, cursor), nil, nil
 }
 
 func (b *backlog) link(ctx context.Context, p press) (any, *sdui.Nav, error) {
@@ -457,7 +458,7 @@ func (b *backlog) openCardAt(ctx context.Context, p press, card string) (any, *s
 	return nil, nil, cardcall.Open(ctx, b.h, p.UIEvent, card)
 }
 
-func away(p press) bool { return p.IsOwner() && !p.IsOwnerHere() }
+func away(p press) bool { return p.By.RemoteApp() || p.IsOwner() && !p.IsOwnerHere() }
 
 func (b *backlog) openSession(ctx context.Context, p press) (any, *sdui.Nav, error) {
 	session, _, _ := strings.Cut(p.value.Session, ownerMark)
@@ -481,6 +482,9 @@ func (b *backlog) openPlace(ctx context.Context, p press) (any, *sdui.Nav, error
 		return nil, nil, err
 	}
 	if t.Board != nil {
+		if !pluginsdk.MayOn(ctx, t.Board.Board, contract.RightBoardWatch) {
+			return nil, nil, errClosedBoard(t.ID)
+		}
 		return b.openCardAt(ctx, p, t.Board.Card)
 	}
 	if p.value.Session = t.worker(); p.value.Session == "" {

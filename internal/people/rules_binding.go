@@ -24,7 +24,7 @@ func digest(s string) bool {
 }
 
 func validPair(d contract.DeviceBinding) bool {
-	return validID(d.Device) && d.Person == contract.PersonOwner && digest(d.TokenHash) &&
+	return validID(d.Device) && validID(d.Person) && digest(d.TokenHash) &&
 		(d.TicketHash == "" || digest(d.TicketHash)) && (d.Legacy && len(d.PublicKey) == 0 || !d.Legacy && len(d.PublicKey) == ed25519.PublicKeySize)
 }
 

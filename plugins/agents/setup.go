@@ -420,7 +420,7 @@ func (sc *setupChecks) claudeCLI(st setupState) agentsapi.SetupClaude {
 
 func (sc *setupChecks) recheckSetup() <-chan struct{} {
 	return sc.runs.Go("probe", func() {
-		st := sc.runSetupProbe(context.Background())
+		st := sc.runSetupProbe(sc.host.Own("check the setup"))
 		sc.setup.mu.Lock()
 		sc.setup.state = st
 		sc.setup.mu.Unlock()
@@ -445,7 +445,7 @@ func (sc *setupChecks) publish() {
 	}
 	event := v
 	event.Claude.CLI = nil
-	if _, err := sc.host.Publish(context.Background(), agentsapi.TopicSetup, event); err != nil {
+	if _, err := sc.host.Publish(sc.host.Own("publish the setup"), agentsapi.TopicSetup, event); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: publish setup:", err)
 		return
 	}
@@ -590,7 +590,7 @@ func (sc *setupChecks) setupFixExited(ev pluginsdk.Event) {
 	delete(sc.setup.fixes, p.ID)
 	sc.setup.mu.Unlock()
 	if ours {
-		sc.storeSetupFixes(context.Background())
+		sc.storeSetupFixes(sc.host.Own("follow a setup fix"))
 		sc.recheckSetup()
 	}
 }

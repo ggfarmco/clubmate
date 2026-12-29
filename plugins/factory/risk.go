@@ -48,9 +48,6 @@ type hold struct {
 }
 
 func holdOf(b Board, c Card) hold {
-	if c.held != nil {
-		return *c.held
-	}
 	if endsOf(b, c) == endsPR {
 		return hold{Kind: holdPR}
 	}

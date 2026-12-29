@@ -93,13 +93,31 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 		}),
 		"workspace.list": method(func(ctx context.Context, _ empty) ([]workspace.Workspace, error) {
 			list, err := svc.ListWorkspaces(ctx)
-			return lists.NonNil(list), err
+			l := lineFrom(ctx)
+			if err != nil || l == nil {
+				return lists.NonNil(list), err
+			}
+			shown := []workspace.Workspace{}
+			for _, ws := range list {
+				if ws, sees := s.workspaceFor(l.who().Person, ws); sees {
+					shown = append(shown, ws)
+				}
+			}
+			return shown, nil
 		}),
 		"workspace.get": method(func(ctx context.Context, p contract.IDParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
-			return svc.GetWorkspace(ctx, p.ID)
+			l := lineFrom(ctx)
+			if l != nil && !s.seesWorkspace(l.who().Person, p.ID) {
+				return workspace.Workspace{}, errNoWorkspace
+			}
+			ws, err := svc.GetWorkspace(ctx, p.ID)
+			if err == nil && l != nil {
+				ws, _ = s.workspaceFor(l.who().Person, ws)
+			}
+			return ws, err
 		}),
 		"workspace.folder.add": method(func(ctx context.Context, p contract.AddFolderParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
@@ -126,6 +144,7 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			if err := svc.DeleteWorkspace(ctx, p.ID); err != nil {
 				return empty{}, err
 			}
+			s.endAccess(ctx, p.ID)
 			return empty{}, nil
 		}),
 		"workspace.rename": method(func(ctx context.Context, p renameParams) (workspace.Workspace, error) {
@@ -140,6 +159,10 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 		"workspace.touch": method(func(ctx context.Context, p contract.IDParams) (empty, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return empty{}, err
+			}
+			if l := lineFrom(ctx); l != nil && l.who().Person != contract.PersonOwner {
+				// The order of the list is the owner's: what a guest opens does not move it.
+				return empty{}, s.requireWorkspace(ctx, p.ID)
 			}
 			return empty{}, svc.TouchWorkspace(ctx, p.ID)
 		}),

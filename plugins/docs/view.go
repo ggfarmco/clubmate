@@ -16,25 +16,21 @@ type docView struct {
 	kind   string
 	html   string
 	gone   bool
-	from   string
-	grants map[string]string
+	// asks offers to put a question about this document to a person.
+	asks bool
 }
 
 func (v docView) tree() sdui.Node {
-	var props sdui.HeaderProps
-	if v.from != "" {
-		props.Meta = "From " + v.from
-	}
 	copyPath := sdui.WithOverflow(sdui.WithCopy(sdui.Button("copyPath", "Copy path", "doc.on.doc"), v.path))
 	copyPath.When = &sdui.When{Input: "touch"}
-	header := sdui.Header(filepath.Base(v.path), props, copyPath)
+	header := sdui.Header(filepath.Base(v.path), sdui.HeaderProps{}, copyPath)
 	if v.gone {
 		return sdui.VStack(header, sdui.EmptyState(goneText, sdui.EmptyProps{Icon: "doc.questionmark", Hint: v.path}))
 	}
 	rev := int(crc32.ChecksumIEEE([]byte(v.html)) & 0x7fffffff)
-	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind, Offline: v.from != ""})
-	if len(v.grants) != 0 {
-		doc.Props["grants"] = v.grants
+	doc := sdui.Document("doc", sdui.DocumentProps{HTML: v.html, Path: v.path, Rev: rev, Size: sdui.SizeFill, Anchor: v.anchor, Kind: v.kind})
+	if v.asks {
+		doc = sdui.WithAskPerson(doc, "", v.path)
 	}
 	doc.On = map[string]sdui.Action{sdui.OnSelect: sdui.Event(actionOpenDoc), sdui.OnMenu: sdui.Event(actionOpenFile)}
 	return sdui.VStack(header, doc)

@@ -21,9 +21,13 @@ func TestCatalogRechecksTheCurrentLineAndPluginList(t *testing.T) {
 	section := sdui.Section{SectionDef: sdui.SectionDef{ID: "test"}}
 	route := sdui.ScreenRoute{ScreenDef: sdui.ScreenDef{ID: "test.view", Right: contract.RightWorkSee}}
 	s.SetUI(sdui.NewSections([]sdui.Section{section}), sdui.NewRoutes([]sdui.ScreenRoute{route}), catalogRouter{})
+	person := "vasya"
 	read := func(method handlerFunc, tag string, rights ...string) catalogReply {
-		ctx := withLine(t.Context(), &line{by: contract.Subject{Kind: contract.KindApp, Device: "phone", Rights: rights}})
-		args := json.RawMessage(`{"ifTag":"` + tag + `"}`)
+		s.grants = func(person string) []contract.Grant {
+			return []contract.Grant{{Person: person, Workspace: "ws", Rights: rights}}
+		}
+		ctx := withLine(t.Context(), &line{by: contract.Subject{Person: person, Kind: contract.KindApp, Device: "phone"}})
+		args := json.RawMessage(`{"workspace":"ws","ifTag":"` + tag + `"}`)
 		result, err := method(ctx, &args)
 		require.NoError(t, err)
 		return result.(catalogReply)
@@ -39,6 +43,7 @@ func TestCatalogRechecksTheCurrentLineAndPluginList(t *testing.T) {
 		require.NotContains(t, string(revoked.Items), id)
 		require.Equal(t, first, read(method, revoked.Tag, contract.RightWorkSee))
 	}
+	person = contract.PersonOwner
 	sections := s.uiMethods()["ui.sections"]
 	first := read(sections, "")
 	require.Contains(t, string(first.Items), "test")

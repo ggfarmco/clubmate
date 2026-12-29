@@ -14,6 +14,7 @@ The `cron` plugin calls an agent-visible command on a schedule: a job is "call c
 | `enabled` | `false` while paused. |
 | `owner` | The agent session the job belongs to, if any (see [Owner](#owner)). |
 | `createdBy` | The agent session that added it; `unknown` when an agent without an agent session added it (`cm --agent`, Claude in a plain terminal), so the sessions it starts with `agents.new` count as that agent's ([agents](agents.md)); `plugin:<id>` when a plugin added it; empty when added by the user or the CLI. |
+| `by` | The author: the last person who changed the text, the command or the schedule. Empty for the owner of the computer, and so for each job from before this field. A pause, a resume, a rename and the `missed` policy keep it; a copy of a job has the person who copied it. |
 | `missed` | `once` or `skip` (see [Missed runs](#missed-runs)). |
 | `nextRun` | When it fires next. |
 | `failures`, `lastError` | Errors in a row and the last error message. |
@@ -35,7 +36,7 @@ Times are wall-clock times. `every` and `in` don't stop while the Mac sleeps: a 
 
 ## Firing
 
-The plugin checks its jobs at least every 30 s and calls `command.run` with `agent: true`, so a job can only do what an agent may: a destructive command asks for your approval in the app when it fires. A job with an owner runs as that session, and only while the session is open. A job without an owner runs with no caller (an `agents.new` then starts a top-level session). A recurring job never runs twice at once.
+The plugin checks its jobs at least every 30 s and calls `command.run` with `agent: true`, so a job can only do what an agent may: a destructive command asks for your approval in the app when it fires. A job with an owner runs as that session, and only while the session is open. A job without an owner runs with no caller (an `agents.new` then starts a top-level session). A recurring job never runs twice at once. The run has the rights of the job's author (`by`), also the team key. So only a person with the team key may save or copy a job; the rule is `Author` in `plugins/internal/automation/rules_author.go`, the same for Triggers.
 
 A run is skipped, never counted as a failure, with one of these reasons:
 

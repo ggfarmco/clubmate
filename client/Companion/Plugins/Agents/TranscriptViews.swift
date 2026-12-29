@@ -207,6 +207,7 @@ struct NoticeView: View {
                     .multilineTextAlignment(.center)
             }
         }
+        .textSelection(.enabled)
         .foregroundStyle(Color.captionInk)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)

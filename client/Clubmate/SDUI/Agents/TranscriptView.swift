@@ -71,6 +71,10 @@ struct TranscriptNodeView: View {
         return AsideQuote(action: action, dispatch: dispatch)
     }
 
+    private var personQuote: SDUINode? {
+        node.askPerson == nil ? nil : SDUINode(type: node.type, id: node.id)
+    }
+
     private var foldCombos: [KeyCombo] {
         guard node.string("foldShortcut") != nil else { return [] }
         return ShortcutOverrides.shared.combos(node.string("foldShortcut"), slot: dispatch.slot)
@@ -125,6 +129,7 @@ struct TranscriptNodeView: View {
                 list?.bottom()
             }
             .onChange(of: asideQuote, initial: true) { shared.asideQuote = asideQuote }
+            .onChange(of: personQuote, initial: true) { _, quote in shared.personQuote = quote }
             .onChange(of: reached, initial: true) { shared.offerFromPrompt = reached }
             .onAppear {
                 bind()
@@ -248,7 +253,7 @@ struct TranscriptNodeView: View {
 
     private func copy(_ event: NSEvent) -> Bool {
         guard CopyKey.matches(event), let cursor else { return false }
-        guard !CopyKey.hasSelection(in: event.window) else { return false }
+        if CopyKey.hasSelection(event.window?.firstResponder) { return false }
         guard let markdown = TranscriptBlocks.markdown(cursor, in: node, docked: docked) else { return false }
         Clipboard.copy(markdown)
         panes?.flash(CopyKey.note, for: .seconds(2))
@@ -476,11 +481,11 @@ struct TranscriptItemView: View, Equatable {
         switch item {
         case let .node(child):
             if child.node.flushRow {
-                SDUINodeView(node: child.node).equatable()
+                SDUINodeView(node: child.node).equatable().selectableText(child.node)
                     .environment(\.sduiGutter, false)
                     .environment(\.sduiFlush, true)
             } else {
-                SDUINodeView(node: child.node).equatable()
+                SDUINodeView(node: child.node).equatable().selectableText(child.node)
             }
         case let .action(child), let .member(child, _, _): ToolActionLine(id: child.id, node: child.node, expanded: ToolExpansion.shared.state.isExpanded(card: child.id)).equatable()
         case let .actions(_, cards, _): ToolActionsView(cards: cards)
@@ -539,28 +544,27 @@ enum AsideKey {
 
 extension EnvironmentValues {
     @Entry var asideQuote: AsideQuote?
+    /// The transcript that offers Ask a person…, without its rows.
+    @Entry var personQuote: SDUINode?
     @Entry var askAside: ((String?) -> Void)?
+    @Entry var askPerson: ((String?) -> Void)?
     @Entry var proseClick: (() -> Void)?
 }
 
 enum CopyKey {
     static let note = "Copied as Markdown"
 
-    @MainActor
-    static func hasSelection(in window: NSWindow?) -> Bool {
-        guard let responder = window?.firstResponder else { return false }
-        if let text = responder as? NSTextView { return text.selectedRange().length > 0 }
-        // Selectable SwiftUI Text exposes its selection through AppKit Services.
-        guard let source = responder.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor else { return false }
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
-        guard source.writeSelection?(to: board, types: [.string]) == true else { return false }
-        return board.string(forType: .string)?.isEmpty == false
-    }
-
     static func matches(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         return flags == .command && event.charactersIgnoringModifiers?.lowercased() == "c"
+    }
+
+    /// A selection in a SwiftUI `Text` is in a private view, not an `NSTextView`: it enables Copy only while it has one.
+    @MainActor static func hasSelection(_ responder: NSResponder?) -> Bool {
+        if let text = responder as? NSTextView { return text.selectedRange().length > 0 }
+        let copy = #selector(NSText.copy(_:))
+        guard let responder, responder.responds(to: copy) else { return false }
+        return (responder as AnyObject).validateMenuItem?(NSMenuItem(title: "", action: copy, keyEquivalent: "")) == true
     }
 }
 

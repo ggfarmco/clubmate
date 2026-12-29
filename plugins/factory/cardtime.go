@@ -26,6 +26,7 @@ type cardTime struct {
 	Recorded time.Time
 	Took     time.Duration
 	Note     string
+	entries  []Entry
 }
 
 type timeVisit struct {

@@ -16,6 +16,7 @@ import (
 	"clubmate/internal/rpc"
 	"clubmate/internal/schema"
 	"clubmate/internal/sdui"
+	"clubmate/pkg/contract"
 	pubsdui "clubmate/pkg/sdui"
 )
 
@@ -166,8 +167,16 @@ func (m Manifest) validate() error {
 		if c.Timeout != 0 && (c.Timeout < 1 || c.Timeout > maxCommandTimeout) {
 			return invalid(m.Dir, "command %q timeout %d, want 1..%d seconds", c.ID, c.Timeout, maxCommandTimeout)
 		}
-		if err := m.validateAccess(fmt.Sprintf("command %q", c.ID), c.Right, c.Needs, c.Repeat); err != nil {
+		if err := m.validateAccess(fmt.Sprintf("command %q", c.ID), accessOf{c.Right, c.Needs, c.Repeat, c.Doing, c.On, argNames(c.Args)}); err != nil {
 			return err
+		}
+		if len(c.From) > 0 && access.OpenToPeople(c.Right) {
+			return invalid(m.Dir, "command %q names the plugins that call it, so its right is %q", c.ID, contract.RightOwner)
+		}
+		for _, id := range c.From {
+			if !idPattern.MatchString(id) || id == m.ID {
+				return invalid(m.Dir, "command %q has invalid caller %q in from", c.ID, id)
+			}
 		}
 	}
 	if err := m.validateAliases(commandIDs); err != nil {
@@ -202,12 +211,15 @@ func (m Manifest) validateScreens() error {
 		} else if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) {
 			return invalid(m.Dir, "screen id %q must be <section>.<name> with a section of this plugin and a name that is not a slot", sc.ID)
 		}
-		if err := m.validateAccess(fmt.Sprintf("screen %q", sc.ID), sc.Right, sc.Needs, ""); err != nil {
+		if err := m.validateAccess(fmt.Sprintf("screen %q", sc.ID), accessOf{right: sc.Right, needs: sc.Needs, on: sc.On, params: sc.Params}); err != nil {
 			return err
+		}
+		if sc.On != nil && sc.On.Kind == contract.OnFilter && !sc.PerPerson {
+			return invalid(m.Dir, "screen %q filters what each person sees, so it needs perPerson", sc.ID)
 		}
 		for _, name := range slices.Sorted(maps.Keys(sc.Actions)) {
 			a := sc.Actions[name]
-			if err := m.validateAccess(fmt.Sprintf("action %q of screen %q", name, sc.ID), a.Right, a.Needs, a.Repeat); err != nil {
+			if err := m.validateAccess(fmt.Sprintf("action %q of screen %q", name, sc.ID), accessOf{a.Right, a.Needs, a.Repeat, a.Doing, cmp.Or(a.On, sc.On), sc.Params}); err != nil {
 				return err
 			}
 			if err := m.validateOffline(sc, name, a); err != nil {
@@ -249,16 +261,17 @@ func (m Manifest) validateScreens() error {
 	return nil
 }
 
+// validateAppScreen looks at a screen that belongs to no section. Only one of the whole app can be the settings.
 func (m Manifest) validateAppScreen(sc sdui.ScreenDef) error {
-	if sc.Scope != sdui.ScopeApp {
-		return invalid(m.Dir, "screen %q has invalid scope %q: name app, or leave it out for the scope of the section", sc.ID, sc.Scope)
+	if sc.Scope != sdui.ScopeApp && sc.Scope != sdui.ScopeWorkspace {
+		return invalid(m.Dir, "screen %q has invalid scope %q: name app or workspace, or leave it out for the scope of the section", sc.ID, sc.Scope)
 	}
 	name, own := strings.CutPrefix(sc.ID, m.ID+".")
 	settings := name == sdui.PresentSettings
 	if !own || !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) && !settings {
-		return invalid(m.Dir, "screen id %q of scope app must be %s.<name> with a name that is not a slot", sc.ID, m.ID)
+		return invalid(m.Dir, "screen id %q of scope %s must be %s.<name> with a name that is not a slot", sc.ID, sc.Scope, m.ID)
 	}
-	if settings != (sc.Presentation == sdui.PresentSettings) {
+	if settings != (sc.Presentation == sdui.PresentSettings) || settings && sc.Scope != sdui.ScopeApp {
 		return invalid(m.Dir, "screen %q: the name settings and the presentation settings go together", sc.ID)
 	}
 	return nil
@@ -276,17 +289,41 @@ func (m Manifest) validateOffline(sc sdui.ScreenDef, name string, a sdui.ActionD
 	return nil
 }
 
-func (m Manifest) validateAccess(what, right string, needs []string, repeat string) error {
-	if !access.KnownRight(right) {
-		return invalid(m.Dir, "%s has unknown right %q", what, right)
+// accessOf is what a command, a screen or an action asks of a person. Params are the names that on may point to.
+type accessOf struct {
+	right  string
+	needs  []string
+	repeat string
+	doing  string
+	on     *contract.On
+	params []string
+}
+
+func argNames(args *schema.Object) []string {
+	if args == nil {
+		return nil
 	}
-	for _, need := range needs {
+	return slices.Collect(maps.Keys(args.Properties))
+}
+
+func (m Manifest) validateAccess(what string, a accessOf) error {
+	if !access.KnownRight(a.right) {
+		return invalid(m.Dir, "%s has unknown right %q", what, a.right)
+	}
+	for _, need := range a.needs {
 		if !access.KnownNeed(need) {
 			return invalid(m.Dir, "%s has unknown need %q", what, need)
 		}
 	}
-	if !access.KnownRepeat(repeat) {
-		return invalid(m.Dir, "%s has unknown repeat %q", what, repeat)
+	switch {
+	case !access.KnownRepeat(a.repeat):
+		return invalid(m.Dir, "%s has unknown repeat %q", what, a.repeat)
+	case slices.Contains(a.needs, contract.NeedsTeamKey) && a.doing == "":
+		return invalid(m.Dir, "%s needs the team key, so it says in doing what a person may not do without it", what)
+	case access.OfBoard(a.right) && a.on == nil:
+		return invalid(m.Dir, "%s has the right %q, so it says in on which board it acts on", what, a.right)
+	case a.on != nil && a.on.Named() && !slices.Contains(a.params, a.on.Param):
+		return invalid(m.Dir, "%s names %q in on, which is none of its params", what, a.on.Param)
 	}
 	return nil
 }

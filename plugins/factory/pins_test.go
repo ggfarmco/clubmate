@@ -39,6 +39,8 @@ func TestADetachedCardComesBackToAPageOnlyWhenAsked(t *testing.T) {
 	assert.Zero(t, shown())
 	attach(false)
 	assert.Equal(t, 1, shown())
+	assert.NotEmpty(t, a.buildRefs(testWS, nil).Wiki[page.Ref][0].Board)
+	assert.Empty(t, a.buildRefs("ws_other", nil).Wiki[page.Ref][0].Board, "the readers of another workspace have no right on this board")
 }
 
 func TestTheStateOfACardInWords(t *testing.T) {

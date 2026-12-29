@@ -15,15 +15,12 @@ import (
 	"clubmate/pkg/sdui"
 )
 
-const screenTeamReply = "factory.teamreply"
-
-var roomRoutes = []string{screenTeam, screenCouncil, screenPeople, screenWorkflow, screenAgent, screenDay, screenLink, screenServer, screenHowTo}
+var roomRoutes = []string{screenTeam, screenCouncil, screenWorkflow, screenAgent, screenDay, screenHowTo}
 var errRoomChanged = pluginsdk.Stale(errors.New("This form has changed. Check the current values before saving."), nil)
 
 type profileVersion struct{}
 
 func (a *app) addRooms(h *pluginsdk.Host) {
-	h.Route(screenTeamReply, a.teamReplyScreen)
 	for _, route := range roomRoutes {
 		h.Route(route, a.roomScreen)
 		for _, act := range roomEvents[route] {
@@ -53,17 +50,17 @@ type roomScene struct {
 	*app
 	ws, id, route, title, stamp string
 	b                           Board
-	link                        *watched
 }
 
 func roomBoardStamp(b Board) string { return revisionOf(b.ID, b.Edit, b.Roles, b.Steps, b.Pending) }
 
-func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomScene, error) {
+func (a *app) room(ctx context.Context, ws, route string, p sdui.Params, person string) (roomScene, error) {
 	if err := a.ensureScreens(ctx, ws); err != nil {
 		return roomScene{}, err
 	}
+	a = a.seenBy(ctx, ws, person).here(p[paramBoard])
 	v := &cardVisit{Forms: map[string]pageForm{}, Folds: map[string]bool{}, Cursors: map[string]string{}}
-	s := roomScene{app: &app{appState: a.appState, visit: v}, ws: ws, route: route, title: "Factory"}
+	s := roomScene{app: &app{appState: a.appState, visit: v, me: a.me}, ws: ws, route: route, title: "Factory"}
 	var x roomPicks
 	if raw := p["picks"]; raw != "" && json.Unmarshal([]byte(raw), &x) != nil {
 		return s, errNoPage
@@ -72,9 +69,9 @@ func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomSc
 	if strings.ContainsAny(board+p[paramAgent]+p["day"], "?:/") {
 		return s, pluginsdk.ErrGone
 	}
-	f := pageForm{Kind: p[paramForm], Step: p["role"], At: p["step"], About: p["subject"], Cursor: x.Row, Lines: x.Lines}
+	f := pageForm{Kind: p[paramForm], Step: p["role"], At: p["step"], Cursor: x.Row, Lines: x.Lines}
 	switch route {
-	case screenTeam, screenPeople, screenCouncil:
+	case screenTeam, screenCouncil:
 		s.id = teamPage(board)
 	case screenWorkflow:
 		s.id = howtoPage(board)
@@ -84,20 +81,11 @@ func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomSc
 		}
 	case screenHowTo:
 		s.id = howtoPage(boardNew)
-	case screenServer:
-		s.id = serverPage(board)
-		if board == "" || p[paramView] == kindMove {
-			s.id = movePage(cmp.Or(board, boardNew))
-		}
 	case screenAgent:
 		s.id = agentPage(p[paramAgent], board)
-	case screenLink:
-		s.id = pageLink
-		f.Kind = formLink
-		f.Code = p["link"]
 	case screenDay:
 		d, ok := a.dayOf(ws, p["day"])
-		if !ok {
+		if !ok || !a.seesDay(ws) {
 			return s, pluginsdk.ErrGone
 		}
 		s.stamp = revisionOf(d)
@@ -119,21 +107,9 @@ func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomSc
 	default:
 		return s, errNoPage
 	}
-	if route == screenTeam || route == screenWorkflow || route == screenPeople || route == screenCouncil || board != "" && (route == screenAgent || route == screenServer) {
+	if route == screenTeam || route == screenWorkflow || route == screenCouncil || board != "" && route == screenAgent {
 		if board == "" || derivedBoard(board) {
 			return s, pluginsdk.ErrGone
-		}
-		if w := a.linkOf(ws, s.id); w != nil {
-			s.link = w
-			reader := w.viewer()
-			if reader == nil {
-				s.app = &app{appState: a.appState, visit: v}
-				return s, nil
-			}
-			if route == screenServer || route == screenPeople || route == screenCouncil || f.Kind != "" && f.Kind != formRole {
-				return s, errWatchOnly
-			}
-			s.app = &app{appState: reader.appState, visit: v}
 		}
 		b, ok := s.store.board(ws, board)
 		if !ok {
@@ -143,13 +119,6 @@ func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomSc
 		s.stamp = roomBoardStamp(b)
 		if route == screenTeam || route == screenCouncil {
 			s.stamp = revisionOf(s.stamp, s.store.agents(ws))
-		}
-		if route == screenServer || route == screenPeople {
-			sh, _ := s.store.share(ws, board)
-			s.stamp = revisionOf(s.stamp, sh)
-			if route == screenServer {
-				s.stamp = revisionOf(s.stamp, s.hostTeams())
-			}
 		}
 	}
 	if route == screenAgent {
@@ -167,7 +136,7 @@ func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomSc
 			s.stamp = revisionOf(ag.ID, notes[i])
 		}
 	}
-	if route == screenTeam || route == screenCouncil || route == screenPeople {
+	if route == screenTeam || route == screenCouncil {
 		r, ok := roleOf(s.b, f.Step)
 		if f.Step != "" && !ok && f.Kind != formResult {
 			return s, pluginsdk.ErrGone
@@ -229,7 +198,7 @@ func (a *app) room(ctx context.Context, ws, route string, p sdui.Params) (roomSc
 		}
 	}
 	if s.stamp == "" {
-		s.stamp = revisionOf(route, s.id, f.Code)
+		s.stamp = revisionOf(route, s.id)
 	}
 	v.seen = cmp.Or(p["seen"], s.stamp)
 	v.Cursors[s.id], v.Cursors[s.id+panelSuffix], v.Cursors[s.id+roleCursor] = x.Cursor, x.Panel, x.Row
@@ -243,15 +212,13 @@ func (s roomScene) place(p sdui.Params, mac bool) place {
 	f := v.Forms[id]
 	x := roomPicks{Cursor: v.Cursors[id], Panel: v.Cursors[id+panelSuffix], Row: cmp.Or(f.Cursor, v.Cursors[id+roleCursor]), Expanded: v.Folds[id], Lines: f.Lines}
 	route := s.route
-	if route == screenTeam || route == screenPeople || route == screenCouncil {
+	if route == screenTeam || route == screenCouncil {
 		route = screenTeam
-		if isPeopleForm(f.Kind) {
-			route = screenPeople
-		} else if isCouncilForm(f.Kind) {
+		if isCouncilForm(f.Kind) {
 			route = screenCouncil
 		}
 	}
-	params := sdui.Params{paramBoard: p[paramBoard], paramAgent: p[paramAgent], paramView: p[paramView], paramForm: f.Kind, "role": f.Step, "step": f.At, "subject": f.About}
+	params := sdui.Params{paramBoard: p[paramBoard], paramAgent: p[paramAgent], paramView: p[paramView], paramForm: f.Kind, "role": f.Step, "step": f.At}
 	switch f.Kind {
 	case formFill, formNewAgent:
 		draft := append([]Address{}, f.Draft...)
@@ -264,8 +231,7 @@ func (s roomScene) place(p sdui.Params, mac bool) place {
 		x.Merge = &mergeDraft{Now: f.Merge.Now, Rule: f.Merge.Rule, Off: f.Merge.Off}
 		x.Ends = f.Merge.Now.Ends
 	}
-	switch route {
-	case screenDay:
+	if route == screenDay {
 		params = maps.Clone(p)
 		if params == nil {
 			params = sdui.Params{}
@@ -274,12 +240,10 @@ func (s roomScene) place(p sdui.Params, mac bool) place {
 			f = v.Forms[phoneForm+id]
 		}
 		x.Day = &f.Day
-	case screenLink:
-		params = sdui.Params{"link": f.Code}
 	}
 	sameWorkers := (f.Kind == formFill || f.Kind == formNewAgent) && (p[paramForm] == formFill || p[paramForm] == formNewAgent) && f.Step == p["role"]
 	sameMerge := merging(f) && (p[paramForm] == formMerge || p[paramForm] == formRule)
-	if f.Kind != "" && route != screenDay && route != screenLink && route == s.route && (f.Kind == p[paramForm] || sameWorkers || sameMerge) {
+	if f.Kind != "" && route != screenDay && route == s.route && (f.Kind == p[paramForm] || sameWorkers || sameMerge) {
 		params["seen"] = v.seen
 	}
 	if raw, _ := json.Marshal(x); string(raw) != "{}" {
@@ -303,52 +267,27 @@ func (s roomScene) draw(ctx context.Context, mac bool) sdui.Node {
 		return s.dayTalkView(ctx, s.ws, s.id, ref, mac)
 	case kindDayTidy:
 		return s.dayTidyView(ctx, s.ws, s.id, ref, mac)
-	case kindServer:
-		return s.serverView(s.ws, s.id, ref)
-	case kindMove:
-		return s.moveView(s.ws, s.id, ref, mac)
-	case pageLink:
-		return s.linkView(ctx, s.ws, s.id, mac)
 	}
 	return sdui.Empty(textGone)
 }
 
 func (a *app) roomScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	s, err := a.room(ctx, r.WorkspaceID, r.Route, r.Params)
+	s, err := a.room(ctx, r.WorkspaceID, r.Route, r.Params, r.Person)
 	if err != nil {
 		return sdui.Screen{}, err
 	}
-	if s.link == nil {
-		s.warm()
-	}
+	s.warm()
 	draw := func(mac bool) sdui.Node {
-		var n sdui.Node
-		if s.link != nil {
-			if s.b.ID == "" {
-				n = a.linkedView(s.ws, s.id, s.link.status())
-			} else {
-				n = a.watchedTree(s.ws, s.id, s.link, s.app, func() sdui.Node { return s.draw(ctx, mac) })
-			}
-		} else {
-			n = s.withOwnerStatus(s.ws, s.id, s.draw(ctx, mac))
-		}
-		n = goesDirect(n, s.b.ID)
-		n = s.buttons(n)
-		if ticket := r.Params["reply"]; ticket != "" {
-			n = sdui.VStack(n, sdui.Embed(s.id+"/reply", screenTeamReply, sdui.Params{"reply": ticket}, sdui.MutedText("Waiting for the server…")))
-		}
-		return cardNodesFor(n, !mac, "")
+		n := goesDirect(s.forReader(r.Route, s.id, s.draw(ctx, mac)), s.b.ID)
+		return cardNodesFor(s.buttons(n), !mac, "")
 	}
-	tree := draw(true)
-	if r.Route != screenServer {
-		tree = sdui.VStack(forInput(tree, "pointer"), forInput(sdui.VStack(draw(false)), "touch"))
-	}
+	tree := sdui.VStack(forInput(draw(true), "pointer"), forInput(sdui.VStack(draw(false)), "touch"))
 	return sdui.Screen{Tree: tree, State: s.visit.state, Meta: sdui.ScreenMeta{Title: s.title}}, nil
 }
 
 func roomSubmit(action string) bool {
 	switch action {
-	case actionApply, actionMake, actionSave, actionNoteSave, actionTextsApply, actionLinkText, actionLinkGo, actionChangeSend, actionSwitchOn, actionDayRun, actionDayUndo, actionLessonBack, actionMoveBoard, actionMoveStop, actionTakeBack, actionTakeAlone, actionReplace, actionJoinLet, actionJoinRefuse, actionPersonRemove, actionInviteMake, actionInviteCancel, actionRuleAdd:
+	case actionApply, actionMake, actionSave, actionNoteSave, actionTextsApply, actionChangeSend, actionSwitchOn, actionDayRun, actionDayUndo, actionLessonBack, actionRuleAdd:
 		return true
 	}
 	return false
@@ -356,9 +295,6 @@ func roomSubmit(action string) bool {
 
 func (s roomScene) warm() {
 	switch s.route {
-	case screenServer:
-		s.countPapers(s.ws, s.b.ID, false)
-		return
 	case screenWorkflow:
 		if s.visit.Forms[s.id].Kind == formBranches {
 			s.warmIdea(s.ws)
@@ -371,7 +307,7 @@ func (s roomScene) warm() {
 		return
 	}
 	s.ui.warms.Go("rooms/"+s.ws, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), runtimeTimeout+time.Second)
+		ctx, cancel := context.WithTimeout(ownContext("the list of models is the same for all"), runtimeTimeout+time.Second)
 		defer cancel()
 		was := s.cachedRuntimes(s.ws)
 		s.warmRuntimes(ctx, s.ws)
@@ -392,6 +328,10 @@ func (s roomScene) buttons(n sdui.Node) sdui.Node {
 					f := s.visit.Forms[s.id]
 					if action == actionApply || action == actionMake {
 						value["workers"] = f.Draft
+						// The yes to the access goes only with the button that asked for it.
+						if label, _ := n.Props["label"].(string); label == wordGiveAccess {
+							value["access"] = true
+						}
 						if isCouncilForm(f.Kind) {
 							value["council"] = f.Council.Now
 							value["others"] = f.Council.Others
@@ -403,14 +343,6 @@ func (s roomScene) buttons(n sdui.Node) sdui.Node {
 						if ag, ok := s.store.agent(s.ws, agent); ok && len(s.cardsChoiceOf(s.ws, ag).Boards) < 2 {
 							value[s.id+"/form/per"] = cmp.Or(f.Per, ag.CardsPer, cardsPerAll)
 						}
-					}
-					if action == actionMoveBoard {
-						if hosts := s.hostTeams(); len(hosts) == 1 {
-							value[s.id+"/form/server"] = hosts[0].URL
-						}
-					}
-					if action == actionLinkGo {
-						value["link"] = f.Code
 					}
 				}
 			}
@@ -460,6 +392,7 @@ func (s roomScene) submit(ev pluginsdk.UIEvent) error {
 			Workers []Address
 			Council *councilSettings
 			Others  bool
+			Access  bool
 		}
 		if json.Unmarshal(ev.Value, &val) != nil {
 			return errNoPage
@@ -478,7 +411,7 @@ func (s roomScene) submit(ev pluginsdk.UIEvent) error {
 			if keys["workers"] == nil {
 				return errNoPage
 			}
-			f.Draft = val.Workers
+			f.Draft, f.Access = val.Workers, val.Access
 		}
 	case actionSave:
 		if f.Kind != formEdit && f.Kind != formTakeover {
@@ -506,36 +439,23 @@ func (s roomScene) submit(ev pluginsdk.UIEvent) error {
 		if _, ok := fields[f.Texts.field(s.id, keyOfRole)]; !ok || f.Kind != formTexts {
 			return errNoPage
 		}
-	case actionLinkGo:
-		if fields["link"] != f.Code {
-			return errNoPage
-		}
-	case actionMoveBoard:
-		if !slices.ContainsFunc(s.hostTeams(), func(t teamServer) bool { return t.URL == fields[s.id+"/form/server"] }) {
-			return errNoPage
-		}
 	}
 	s.visit.Forms[s.id] = f
 	return nil
 }
 
 func (a *app) roomPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {
-	ctx = withAction(ctx)
-	s, err := a.room(ctx, ev.WorkspaceID, ev.Route, ev.Params)
+	s, err := a.room(ctx, ev.WorkspaceID, ev.Route, ev.Params, "")
 	if err != nil {
 		return sdui.Result{}, err
 	}
 	kind, ref := pageOf(s.id)
 	touch := cleanTouch(&ev)
-	if !teamUser(ev) {
-		return sdui.Result{}, errUserOnlyTeam
+	if !pressedByUser(ev) {
+		return sdui.Result{}, errUserOnly
 	}
-	if s.link != nil && ev.Action == actionLeave {
-		nav, err := a.leaveBoard(ctx, ev, s.link.status())
-		return sdui.Result{Nav: nav}, err
-	}
-	if s.link != nil && (s.b.ID == "" || !watchedPress(kind, ev)) || s.link == nil && s.onlyReads(s.ws, s.id, ev) {
-		return sdui.Result{}, errWatchOnly
+	if err := s.mayKey(kind, ev); err != nil {
+		return sdui.Result{}, err
 	}
 	if ev.Action == actionKey {
 		combo, _ := stringValue(ev.Value)
@@ -572,7 +492,7 @@ func (a *app) roomPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 		return sdui.Result{Nav: nav}, err
 	}
 	switch {
-	case ev.Action == actionOpenCard || ev.Action == actionFolder || ev.Action == actionOpenDoc || ev.Action == actionOpen && kind != kindHowto:
+	case ev.Action == actionOpenCard || ev.Action == actionOpenDoc || ev.Action == actionOpen && kind != kindHowto:
 		out, err = s.act(ctx, ev, s.id, mac)
 	case kind == kindTeam:
 		out, err = s.teamAct(ctx, ev, s.id, ref, mac)
@@ -586,10 +506,6 @@ func (a *app) roomPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 		out, err = s.dayTalkAct(ctx, ev, s.id, ref, mac)
 	case kind == kindDayTidy:
 		out, err = s.dayTidyAct(ctx, ev, s.id, ref, mac)
-	case kind == kindServer || kind == kindMove:
-		out, err = s.shareAct(ctx, ev, s.id, ref, mac)
-	case kind == pageLink:
-		out, err = s.linkAct(ctx, ev, s.id, mac)
 	default:
 		err = errNoPage
 	}
@@ -611,16 +527,13 @@ func (a *app) roomPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result,
 
 var roomEvents = func() map[string][]string {
 	common := []string{actionKey, actionBack, actionOpen, actionOpenCard, actionOpenSession, actionRevealSession}
-	board := slices.Concat(common, []string{actionView, actionAutomation, actionTrial, actionExport, actionSwitchOff, actionTake, actionForget, actionLeave})
-	team := slices.Concat(board, []string{actionTeamRow, actionNewAgent, actionNewRole, actionMake, actionAdd, actionTeamBack, actionRoleChange, actionCloseForm, actionChoose, actionApply, actionTextsApply, actionTextsCompare, actionVoteRule, actionVoters, actionConnect})
+	board := slices.Concat(common, []string{actionView, actionAutomation, actionTrial, actionExport, actionSwitchOff})
+	team := slices.Concat(board, []string{actionTeamRow, actionNewAgent, actionNewRole, actionMake, actionAdd, actionTeamBack, actionRoleChange, actionCloseForm, actionChoose, actionApply, actionTextsApply, actionTextsCompare, actionVoteRule, actionVoters})
 	return map[string][]string{
 		screenTeam: team, screenCouncil: team,
-		screenPeople:   slices.Concat(team, []string{actionInviteMake, actionInviteCancel, actionJoinLet, actionJoinRefuse, actionPersonRemove}),
 		screenWorkflow: slices.Concat(board, []string{actionChangeSend, actionChangeForm, actionSwitchOn, actionChoose, actionMergeWho, actionMergeAfter, actionRuleAdd, actionCloseForm, actionEntry, actionSelect, actionApply}),
 		screenAgent:    slices.Concat(common, []string{actionProfileRow, actionProfileBack, actionEditOpen, actionNoteOpen, actionNoteEdit, actionNoteSave, actionNoteUndo, actionNoteAccept, actionNotesAccept, actionNoteRemove, actionNoteTranscript, actionNoteDay, actionRetro, actionCloseForm, actionSave}),
 		screenDay:      slices.Concat(common, []string{actionDayRun, actionDayUndo, actionDayTalk, actionDayRow, actionDayPick, actionDayTidy, actionDaySession, actionPickAgent, actionPickProblem, actionPickRole, actionLessonBack, actionSort, actionSelect}),
-		screenLink:     {actionKey, actionBack, actionLinkGo, actionLinkClear, actionLinkText, actionForget, actionCancel},
-		screenServer:   {actionKey, actionBack, actionOpen, actionMoveBoard, actionMoveStop, actionReplace, actionOpenTeam, actionOpenBoard, actionTakeBack, actionTakeAlone, actionFolder, actionConnect, actionCancel, actionInvite, actionOpenDoc, actionTake, actionForget},
 		screenHowTo:    {actionKey, actionBack, actionChangeSend, actionCloseForm},
 	}
 }()

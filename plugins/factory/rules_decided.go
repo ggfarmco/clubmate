@@ -259,7 +259,7 @@ func (f decidedFacts) changeWords(changed map[string]string, spots map[string]ve
 		parts = append(parts, fmt.Sprintf("%s changed from v%d to v%d", name, was.n+1, now.n+1))
 	}
 	while := " while the review was open."
-	if isUserAddress(v.By) && f.You == "You" {
+	if f.who(v.By) == "You" {
 		while = " while you were deciding."
 	}
 	return texts.And(parts) + while
@@ -321,6 +321,9 @@ func (f decidedFacts) answerRow(r Request) (decidedRow, bool) {
 	row := decidedRow{ID: r.ID, Icon: "questionmark.bubble", Who: f.You, Did: "answered", Mine: true, Entry: r.ID, Question: r.askedText()}
 	settled := v != nil && v.Kind == verdictAnswer
 	byOther := settled && !isHuman(v.By)
+	if settled && !byOther {
+		row.Who = f.who(v.By)
+	}
 	if byOther {
 		row.Who, row.Mine, row.ForYou = f.who(v.By), false, v.forUser()
 	}
@@ -669,7 +672,7 @@ func (f decidedFacts) reviewed(i int, e Entry) []string {
 
 func (f decidedFacts) fateWords(fate versionFate) string {
 	by := ""
-	if fate.By != "" && !(isUserAddress(fate.By) && f.You == "You") {
+	if fate.By != "" && f.who(fate.By) != "You" {
 		by = " by " + lowerThe(f.who(fate.By))
 	}
 	switch fate.Kind {

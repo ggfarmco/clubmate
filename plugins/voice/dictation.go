@@ -94,12 +94,12 @@ func plausible(heard, text string) bool {
 	return strings.IndexFunc(text, isWordRune) >= 0 && n <= maxCleanGrow*len([]rune(heard))
 }
 
-func startStreamCleaner(finder *claudecli.Finder, prompt, tag string) cleaner {
+func startStreamCleaner(ctx context.Context, finder *claudecli.Finder, prompt, tag string) cleaner {
 	claude, err := finder.Find()
 	if err != nil {
 		return &claudeCleaner{err: err}
 	}
-	cmd := claude.Command(context.Background(), claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	cmd := claude.Command(ctx, claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 	c := newClaudeCleaner(cmd)
 	c.tag = tag
 	return c

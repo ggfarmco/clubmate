@@ -122,6 +122,8 @@ public enum WorkspacePage: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    public var route: String { section + ".list" }
+
     public var title: String {
         switch self {
         case .cron: "Cron"

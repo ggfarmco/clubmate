@@ -50,6 +50,8 @@ public final class CompanionModel {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored let cursors: UserDefaults?
     @ObservationIgnored let folds: UserDefaults?
+    /// The requests of this device to join a workspace of another person.
+    @ObservationIgnored public let joining: Joining
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let bannerGrace: Duration
     @ObservationIgnored private var media: [String: SessionMedia] = [:]
@@ -76,10 +78,35 @@ public final class CompanionModel {
         self.cursors = cursors
         self.folds = folds
         self.sleep = sleep
+        joining = Joining(store: store, identity: device, device: device.link, policy: policy)
         computers = store.computers
         for computer in computers {
             attach(computer)
         }
+        joining.admitted = { [weak self] id in Task { await self?.admitted(id) } }
+    }
+
+    /// The first step of a join. A forgotten computer can still have work on this disk: then nothing new begins.
+    public func join(_ offer: JoinOffer, recovering: Bool = false) async throws -> JoinWait.ID {
+        try willPair?()
+        guard store.isRead else { throw NotSaved() }
+        return try await joining.join(offer, recovering: recovering)
+    }
+
+    /// The store has a pairing that came with no invitation of the user's own device. What was made under an access that ended does not go out with it.
+    private func admitted(_ id: String) async {
+        if connections[id]?.revokedBy != nil, let refuse = try? await willReplace?(id, true) { try? await refuse() }
+        computers = store.computers
+        guard pairing[id] == nil, let computer = computers.first(where: { $0.id == id }) else { return }
+        if connections[id] != nil {
+            detach(id)
+            life?(.detached(id))
+        }
+        exchanging.remove(id)
+        attach(computer)
+        if isStarted { connections[id]?.start() }
+        life?(.attached(id))
+        sendMacs(excluding: id)
     }
 
     /// The pairings could not be read at the start. True when they are here.
@@ -90,6 +117,7 @@ public final class CompanionModel {
             if isStarted { connections[computer.id]?.start() }
         }
         if computers != store.computers { computers = store.computers }
+        joining.resume()
         return true
     }
 
@@ -98,6 +126,7 @@ public final class CompanionModel {
         for connection in connections.values {
             connection.start()
         }
+        joining.resume()
         life?(.started)
     }
 
@@ -115,6 +144,7 @@ public final class CompanionModel {
             if opened { connection.restartBannerGrace() }
             connection.reconnectNow()
         }
+        joining.resume()
         life?(.foreground)
     }
 
@@ -122,6 +152,7 @@ public final class CompanionModel {
         for connection in connections.values {
             connection.networkReturned()
         }
+        joining.resume()
         life?(.network)
     }
 

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -86,7 +87,7 @@ func (c *Folders) Get(ctx context.Context, repo string) (*gitrepo.Folder, error)
 }
 
 func (c *Folders) refresh(repo string) {
-	ctx, cancel := context.WithTimeout(context.Background(), ReadLimit)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("read the folders of a repo"), ReadLimit)
 	defer cancel()
 	_, _ = c.fresh(ctx, repo)
 }

@@ -285,7 +285,7 @@ func (s *Server) runPluginCommandWithin(ctx context.Context, id, workspaceID str
 	if err != nil {
 		return nil, err
 	}
-	by, _ := s.actor(ctx, asked{})
+	by, _ := s.actor(ctx, asked{Own: corePlugin})
 	run, err := json.Marshal(commandRunParams{ID: c.ID, WorkspaceID: workspaceID, Args: rawArgs, passedOn: passedOn{By: &by, Through: corePlugin}})
 	if err != nil {
 		return nil, err

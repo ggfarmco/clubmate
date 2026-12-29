@@ -149,6 +149,8 @@ func toRPCError(err error) *jsonrpc2.Error {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonNotOpen})
 	} else if _, ok := errors.AsType[needsError](err); ok {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonNeeds})
+	} else if _, ok := errors.AsType[teamKeyError](err); ok {
+		out.SetError(contract.ErrorReason{Reason: contract.ReasonTeamKey})
 	} else if _, ok := errors.AsType[stoppedError](err); ok {
 		out.SetError(contract.ErrorReason{Reason: contract.ReasonStopped})
 	} else if _, ok := errors.AsType[refusedRepeat](err); ok {

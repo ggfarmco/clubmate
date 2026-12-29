@@ -66,6 +66,10 @@ type worktreeOp struct {
 }
 
 func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, from string, args newArgs) (newResult, error) {
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingStart); err != nil {
+		return newResult{}, err
+	}
 	ag, err := a.startAgent(workspaceID, from, args)
 	if err != nil {
 		return newResult{}, err
@@ -96,7 +100,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if err != nil {
 		return newResult{}, err
 	}
-	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger, BacklogTask: args.Task, Job: args.job()}
+	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger, BacklogTask: args.Task, Job: args.job(), StartedByPerson: by}
 	if args.clientStart != nil {
 		rec.ClientStart = &args.clientStart.startIdentity
 	}
@@ -200,7 +204,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if rec.discusses() {
 		rec.AFK = false
 	}
-	first := promptArgs{Text: args.Prompt, From: from, Review: args.review}
+	first := promptArgs{Text: args.Prompt, From: from, Review: args.review, By: by}
 	if start := args.clientStart; start != nil {
 		first.User, first.ID, first.Lead, first.Attachments = true, start.Request, start.lead, start.attachments
 		if err := a.saveUploads(sid, first.Attachments); err != nil {
@@ -209,7 +213,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	}
 	s, err := a.spawn(rec, first, ready)
 	if ready != nil && s != nil && s.setup == ready && rec.Making == nil {
-		go a.createWorktree(s, ready)
+		go a.createWorktree(pluginsdk.After(ctx), s, ready)
 	}
 	if err != nil {
 		return newResult{}, err
@@ -420,7 +424,7 @@ func (a *app) publishStarted(rec record, ready *setup) {
 	if a.host == nil || ready.wait() != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("publish a new session"), callTimeout)
 	defer cancel()
 	ev := agentsapi.SessionStarted{Workspace: rec.Workspace, Session: rec.ID, Worktree: rec.Worktree, ParentSession: rec.ParentSession, ByUser: a.userStarted(rec)}
 	if _, err := a.host.Publish(ctx, agentsapi.TopicSessionStarted, ev); err != nil {
@@ -479,10 +483,10 @@ func (a *app) workspaceWorktree(ctx context.Context, p pluginsdk.Workspace, dir 
 	return nil
 }
 
-func (a *app) createWorktree(s *session, ready *setup) {
+func (a *app) createWorktree(ctx context.Context, s *session, ready *setup) {
 	a.worktreeMu.Lock()
 	defer a.worktreeMu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), worktreeLimit)
+	ctx, cancel := context.WithTimeout(ctx, worktreeLimit)
 	defer cancel()
 	rec := s.snapshot()
 	create := func(ctx context.Context) (string, error) { return a.newWorktree(ctx, rec.Workspace, ready.args) }
@@ -517,7 +521,7 @@ func (a *app) makeStartWorktree(s *session) {
 	ready, making := s.setup, s.rec.Making != nil
 	s.mu.RUnlock()
 	if making && ready.pending() {
-		go a.createWorktree(s, ready)
+		go a.createWorktree(a.host.Own("make the worktree of a session"), s, ready)
 	}
 }
 

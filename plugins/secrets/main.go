@@ -94,6 +94,7 @@ func main() {
 	p.keys = newKeyStore(p.values)
 	pluginsdk.Main(pluginsdk.Plugin{
 		Init: func(ctx context.Context, h *pluginsdk.Host) error {
+			p.startOwn(h.Own("keep the secrets"))
 			p.addRoutes(h)
 			return p.start(ctx, h)
 		},
@@ -105,15 +106,18 @@ func main() {
 	})
 }
 
+// startOwn starts the life of the plugin's own work. It ends with stop.
+func (p *plugin) startOwn(own context.Context) {
+	p.bg, p.stop = context.WithCancel(own)
+}
+
 func newPlugin(values valueStore, dir string) *plugin {
-	bg, stop := context.WithCancel(context.Background())
 	p := &plugin{
 		values:    values,
 		keys:      values,
 		now:       time.Now,
 		ready:     make(chan struct{}),
-		bg:        bg,
-		stop:      stop,
+		stop:      func() {},
 		askWait:   askWait,
 		transport: newTransport(),
 		masks:     newMaskCache(),

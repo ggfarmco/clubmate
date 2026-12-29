@@ -64,7 +64,15 @@ type mergeAt struct {
 
 func (a *app) mergeAtOf(b Board) (mergeAt, bool) {
 	s, ok := finalStep(b)
-	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID], Yours: ok && a.isOwner(s.Gate.Decider)}, ok
+	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID], Yours: ok && s.Gate.Decider == userLocal}, ok
+}
+
+// mergeVoice speaks to the one whose answer a card waits for at the last gate, which can be the person of its role.
+func (a *app) mergeVoice(ws string, b Board, m mergeAt) *app {
+	if !m.Yours {
+		return a
+	}
+	return a.forGate(ws, b, m.Step)
 }
 
 func (m mergeAt) free() bool { return m.Step.Gate.Decider == "" }
@@ -122,6 +130,7 @@ func (d mergeDraft) ready(m mergeAt) bool {
 }
 
 func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
+	a = a.mergeVoice(ws, b, m)
 	s := mergeOf(b)
 	if s.Ends == endsPR {
 		return a.endsSentence(ws, b, m)
@@ -217,9 +226,10 @@ func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Nod
 		return sdui.MutedText("At " + m.Name + ", " + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you.")
 	}
 	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d.Base.To, d.Now.To), string(d.Now.To)), actionMergeWho)
-	rows := []sdui.Node{sdui.StrongText(headingAnswer), labeled("Who decides", who)}
+	a = a.mergeVoice(ws, b, m)
+	rows := []sdui.Node{sdui.StrongText("If " + a.noAnswer()), labeled("Who decides", who)}
 	if d.Now.To == "" {
-		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for you."))...)
+		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for "+a.whom()+"."))...)
 	}
 	after := sdui.WithAction(sdui.Select(id+"/form/after", afterOptions(d), strconv.FormatInt(d.Now.After, 10)), actionMergeAfter)
 	note := a.shortName(ws, d.Now.To) + " approves the card or sends it back, and reads the summary and the start of the diff, not all of it."
@@ -390,14 +400,15 @@ func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSett
 	var cards []Card
 	for _, c := range a.store.cards(ws, b.ID) {
 		r, ok := a.waitingRequest(ws, c)
-		if ok && c.Step == m.Step.ID && r.Kind == requestGate && isUserAddress(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
+		if ok && c.Step == m.Step.ID && r.Kind == requestGate && isHuman(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
 			cards = append(cards, c)
 		}
 	}
 	if len(cards) == 0 {
 		return ""
 	}
-	slices.SortFunc(cards, func(x, y Card) int { return a.needSince(ws, x).Compare(a.needSince(ws, y)) })
+	since := a.needTimes(ws, cards)
+	slices.SortFunc(cards, func(x, y Card) int { return since[x.ID].Compare(since[y.ID]) })
 	numbers := make([]string, 0, len(cards))
 	for _, c := range cards {
 		numbers = append(numbers, "#"+strconv.Itoa(c.Number))
@@ -539,7 +550,7 @@ func (a *app) decidesText(ws string, b Board, m mergeAt) string {
 	case !m.Yours:
 		return a.shortName(ws, m.Step.Gate.Decider) + " decides"
 	case s.To == "":
-		return "the card waits for you"
+		return "the card waits for " + a.mergeVoice(ws, b, m).whom()
 	}
 	return a.shortName(ws, s.To) + " decides after " + secondsText(s.After)
 }

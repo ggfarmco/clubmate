@@ -20,6 +20,7 @@ var ErrRemoteAddress = errors.New("remote addresses are not supported yet")
 const (
 	addrUser    = "user"
 	addrAgent   = "agent"
+	addrPerson  = "person"
 	addrModel   = "model"
 	addrSession = "session"
 	addrCron    = "cron"
@@ -62,7 +63,7 @@ func modelOf(a Address) (runtime, model string) {
 
 func fillerKind(a Address) bool {
 	kind, _, err := ParseAddress(string(a))
-	return err == nil && (kind == addrUser || kind == addrAgent || kind == addrModel)
+	return err == nil && (kind == addrUser || kind == addrPerson || kind == addrAgent || kind == addrModel)
 }
 
 const (
@@ -230,6 +231,7 @@ type Card struct {
 	Priority     int            `json:"priority,omitempty"`
 	Requester    Address        `json:"requester"`
 	BroughtBy    Address        `json:"broughtBy"`
+	Unstarted    bool           `json:"unstarted,omitempty"`
 	From         string         `json:"from,omitempty"`
 	Branch       string         `json:"branch,omitempty"`
 	Base         string         `json:"base,omitempty"`
@@ -270,12 +272,9 @@ type Card struct {
 
 	Limit *agentsapi.Limit `json:"limit,omitempty"`
 
-	held    *hold
 	council *council
 	ballot  *council
 	acts    acts
-
-	waitsOut, awaitedOut int
 }
 
 type CardWait struct {

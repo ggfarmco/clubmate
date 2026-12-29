@@ -20,6 +20,7 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Documents, Decisions, Description, route and time (All steps), thread field | At 1116 pt of page width, the steps, Timeline, Documents, Decisions and Description scroll separately in a 320 pt column on the right. Smaller windows and accessibility text keep one column. The thread field stays at the bottom. For an open question, iPhone replaces the field with answer controls. iPad keeps both. The arrow sends only the thread comment |
 | Thread on the card: Show all on a long post, Open timeline; Documents: Show N more files / Show all files and versions | body |
 | Opinions, Parts, Attached to (a tap opens the place, its menu has Detach), the pull request block | body, only when there is one |
+| Questions to people, Take back, "Waits for ‹name›", the list after @ and the line over the field: as on the Mac, `factory-card-mac.md` | body, thread field |
 | Timeline: All entries / Moves only, Show earlier / Show later, Ask… / Ask again / Ask someone else… | page |
 
 ## Reading decisions offline
@@ -30,3 +31,7 @@ The open row and list length survive restart. The address and the Post to
 thread draft stay the same.
 
 On iPhone and iPad a restored comment in Write to thread keeps that card in front when a question arrives at launch. Sending or clearing the comment releases the hold. A comment on another card does not hold this page.
+
+## For a person who is not the owner
+
+The same as on the Mac: `factory-card-mac.md` § For a person who is not the owner. The decision page of another person's gate has no buttons at the bottom; Ask in thread stays in the page.

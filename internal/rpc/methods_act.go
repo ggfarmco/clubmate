@@ -62,12 +62,27 @@ func (s *Server) uiAct(ctx context.Context, wire wireActParams) (json.RawMessage
 	if fromFar(ctx) {
 		p.Agent, p.Caller = false, ""
 	}
-	p.passedOn = s.passOn(ctx, asked{By: p.By, Caller: p.Caller, Agent: p.Agent})
-	act := def.Actions[p.Action]
-	right, needs := cmp.Or(act.Right, def.Right), slices.Concat(def.Needs, act.Needs)
-	if err := s.mayRun(ctx, *p.By, p.Through, fmt.Sprintf("action %q of %s", p.Action, p.Route), right, needs); err != nil {
+	by, through := s.actor(ctx, asked{By: p.By, Own: p.Own, Caller: p.Caller, Agent: p.Agent})
+	act, named := def.Actions[p.Action]
+	right := cmp.Or(act.Right, def.Right)
+	if !named && def.Right != "" {
+		right = contract.RightOwner // what plugin.json does not name is open to the owner alone
+	}
+	asks := demand{
+		what:  fmt.Sprintf("action %q of %s", p.Action, p.Route),
+		doing: act.Doing, right: right, needs: slices.Concat(def.Needs, act.Needs), on: cmp.Or(act.On, def.On),
+	}
+	at := site{workspace: p.WorkspaceID, app: def.Scope == sdui.ScopeApp, ids: inParams(p.Params)}
+	if by.Person != contract.PersonOwner {
+		// An action is only on a screen that the person can open.
+		if _, err := s.mayRun(ctx, by, through, at, demand{what: "screen " + p.Route, right: def.Right, on: def.On}); err != nil {
+			return nil, err
+		}
+	}
+	if by, err = s.mayRun(ctx, by, through, at, asks); err != nil {
 		return nil, err
 	}
+	p.passedOn = passedOn{By: &by, Through: through}
 	if p.NodeID == "" || len(p.State) > maxStateBytes {
 		return nil, invalidParams(fmt.Sprintf("an action needs the id of its node and a state of at most %d bytes", maxStateBytes))
 	}
@@ -87,7 +102,7 @@ func (s *Server) uiAct(ctx context.Context, wire wireActParams) (json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	req.check = func(ctx context.Context, again bool) error { return s.liveAction(ctx, u, def, p, needs, again) }
+	req.check = func(ctx context.Context, again bool) error { return s.liveAction(ctx, u, def, p, asks, again) }
 	out, err := s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) {
 		return u.router.UIEvent(ctx, def.Plugin, raw)
 	})

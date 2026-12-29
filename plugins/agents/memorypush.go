@@ -24,7 +24,7 @@ func (a *app) pushMemory(s *session, c editedCall) {
 	if len(repos) == 0 || !hearsMemory(rec) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), memoryCallTimeout)
+	ctx, cancel := context.WithTimeout(a.host.Own("give memory notes to a session"), memoryCallTimeout)
 	defer cancel()
 	primary, err := a.hookPrimary(ctx, rec.Worktree)
 	if err != nil || !slices.Contains(repos, primary) || !s.claimMemoryCall(c.id) {

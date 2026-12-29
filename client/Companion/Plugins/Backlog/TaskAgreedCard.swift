@@ -32,7 +32,7 @@ struct TaskAgreedCard: View {
 
     private var ways: [SDUIChild] {
         guard let model = seat.drawn, let tree = model.tree else { return [] }
-        let marked = screens.computer.routes.marked(tree, on: screens.computer.status).tree
+        let marked = screens.routes.marked(tree, on: screens.computer.status).tree
         let ways = marked.firstNode(type: "header")?.headerWays ?? []
         return ways.contains { $0.id == Self.openTalk } ? ways.filter { $0.id != Self.openTalk } : []
     }

@@ -109,13 +109,13 @@ func (a *app) startNews(ctx context.Context, h *pluginsdk.Host, head int64) erro
 
 func (a *app) newsBatch() {
 	batch, left := a.news.Take(), news.NewBatch[record]()
-	ctx, cancel := context.WithTimeout(context.Background(), newsBatchBudget)
+	ctx, cancel := context.WithTimeout(a.host.Own("collect the news"), newsBatchBudget)
 	defer cancel()
 	if batch.Spaces && !batch.Pass {
 		newsSpaces(ctx, a.host, a.news)
 		for _, ws := range a.openSpaces() {
 			if a.host != nil {
-				logError("refresh away", a.host.Invalidate(context.Background(), ws, routeAwayPage, nil))
+				logError("refresh away", a.host.Invalidate(a.host.Own("collect the news"), ws, routeAwayPage, nil))
 			}
 			a.kick(ws)
 		}
@@ -172,7 +172,7 @@ func (a *app) newsChanged(ctx context.Context, touched map[string]bool) {
 	}
 	for _, ws := range a.openSpaces() {
 		if a.host != nil {
-			logError("refresh away", a.host.Invalidate(context.Background(), ws, routeAwayPage, nil))
+			logError("refresh away", a.host.Invalidate(a.host.Own("redraw the news"), ws, routeAwayPage, nil))
 		}
 		a.kick(ws)
 	}
@@ -436,7 +436,7 @@ func forgetNews(wire *newsWire, workspace string) {
 	if wire == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(pluginsdk.Own("forget the news of a workspace"), callTimeout)
 	defer cancel()
 	logError("forget the news", wire.Store.Forget(ctx, workspace))
 }

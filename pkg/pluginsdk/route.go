@@ -3,6 +3,7 @@ package pluginsdk
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
@@ -30,7 +31,11 @@ func (h *Host) Route(id string, fn ScreenFunc) {
 
 func (h *Host) OpenPlace(ctx context.Context, p contract.ClientOpenParams) (contract.ClientOpenResult, error) {
 	var out contract.ClientOpenResult
-	err := h.Call(ctx, contract.MethodClientOpen, openPlaceParams{ClientOpenParams: p, By: passedBy(ctx)}, &out)
+	asker, err := askerOf(ctx)
+	if err != nil {
+		return out, fmt.Errorf("open %s: %w", p.Route, err)
+	}
+	err = h.Call(ctx, contract.MethodClientOpen, openPlaceParams{ClientOpenParams: p, onBehalfOf: asker}, &out)
 	return out, err
 }
 
@@ -57,7 +62,7 @@ func (h *Host) Computer(ctx context.Context, name string) (contract.Computer, er
 
 type openPlaceParams struct {
 	contract.ClientOpenParams
-	By *Subject `json:"by,omitempty"`
+	onBehalfOf
 }
 
 func passedBy(ctx context.Context) *Subject {

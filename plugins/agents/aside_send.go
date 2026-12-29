@@ -164,7 +164,7 @@ func lastAgentMessageUpTo(v transcriptView, upTo int) string {
 	return ""
 }
 
-func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
+func (a *app) openSendBack(ctx context.Context, workspaceID string, s *session, slot string) error {
 	rec := s.snapshot()
 	if !rec.isAside() {
 		return errNotAside
@@ -187,7 +187,7 @@ func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
 	}
 	a.uiMu.Unlock()
 	if !open {
-		if err := a.fillSendBack(workspaceID, s, st, false); err != nil {
+		if err := a.fillSendBack(ctx, workspaceID, s, st, false); err != nil {
 			a.dropSendBack(st)
 			return err
 		}
@@ -196,7 +196,7 @@ func (a *app) openSendBack(workspaceID string, s *session, slot string) error {
 	return nil
 }
 
-func (a *app) fillSendBack(workspaceID string, s *session, st *sessionUI, pick bool) error {
+func (a *app) fillSendBack(ctx context.Context, workspaceID string, s *session, st *sessionUI, pick bool) error {
 	a.uiMu.Lock()
 	d := st.sendBack
 	if d == nil || d.edited() {
@@ -226,7 +226,7 @@ func (a *app) fillSendBack(workspaceID string, s *session, st *sessionUI, pick b
 		return nil
 	}
 	turn := s.currentTurn()
-	if err := a.prompt(workspaceID, promptArgs{Session: s.snapshot().ID, Text: asideSummaryText}); err != nil {
+	if err := a.prompt(ctx, workspaceID, promptArgs{Session: s.snapshot().ID, Text: asideSummaryText}); err != nil {
 		return err
 	}
 	a.uiMu.Lock()
@@ -376,7 +376,7 @@ func (a *app) sendBackAct(ctx context.Context, ev pluginsdk.UIEvent, s *session)
 	st := a.sessionState(ev.WorkspaceID, rec.ID)
 	switch ev.Action {
 	case actSendBackOpen:
-		return a.openSendBack(ev.WorkspaceID, s, ev.Slot)
+		return a.openSendBack(ctx, ev.WorkspaceID, s, ev.Slot)
 	case actSendBackCancel:
 		a.dropSendBack(st)
 		return nil
@@ -406,7 +406,7 @@ func (a *app) sendBackAct(ctx context.Context, ev pluginsdk.UIEvent, s *session)
 		return nil
 	}
 	if changed {
-		if err := a.fillSendBack(ev.WorkspaceID, s, st, true); err != nil {
+		if err := a.fillSendBack(ctx, ev.WorkspaceID, s, st, true); err != nil {
 			return err
 		}
 	}
@@ -496,7 +496,7 @@ func (a *app) asideFormAction(ctx context.Context, ev pluginsdk.UIEvent, s *sess
 			p["turn"], p["from"] = ev.Params["turn"], from
 		} else if from == fromSummary && !turnActive(rec) {
 			p["turn"], p["from"] = strconv.Itoa(s.currentTurn()), fromSummary
-			if err := a.prompt(ev.WorkspaceID, promptArgs{Session: rec.ID, Text: asideSummaryText, ID: ev.RequestID}); err != nil {
+			if err := a.prompt(ctx, ev.WorkspaceID, promptArgs{Session: rec.ID, Text: asideSummaryText, ID: ev.RequestID}); err != nil {
 				return sdui.Result{}, err
 			}
 		}

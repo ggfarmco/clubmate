@@ -67,8 +67,8 @@ func agentCall(cmd pluginsdk.CommandRun) bool {
 	return false
 }
 
-func (a *app) editorOf(cmd pluginsdk.CommandRun) Editor {
-	by := Editor{By: userLocal, At: a.now()}
+func (a *app) editorOf(ctx context.Context, cmd pluginsdk.CommandRun) Editor {
+	by := Editor{By: actorOf(ctx), At: a.now()}
 	switch {
 	case agentCall(cmd) && cmd.Caller != "":
 		by.By = Address(sessionPrefix + cmd.Caller)
@@ -117,10 +117,12 @@ func (a *app) editorName(ctx context.Context, cmd pluginsdk.CommandRun, by *Edit
 		return ""
 	case by.By == authorUnknown:
 		return "an earlier author"
-	case by.By == userLocal && isUser(cmd):
+	case by.By == actorOf(ctx) && isUser(cmd):
 		return "you"
 	case by.By == userLocal:
 		return "the user"
+	case isHuman(by.By):
+		return a.humanName(cmd.WorkspaceID, by.By)
 	}
 	session, ok := strings.CutPrefix(string(by.By), sessionPrefix)
 	switch {

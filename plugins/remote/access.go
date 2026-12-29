@@ -84,6 +84,7 @@ func (g *access) init(ctx context.Context, h *pluginsdk.Host) error {
 	g.ctx, g.host = ctx, h
 	_ = g.check(ctx, machineVerifier.begin)
 	g.addSettings(h)
+	g.addPeople(h)
 	close(g.ready)
 	return nil
 }

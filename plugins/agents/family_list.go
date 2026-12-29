@@ -30,13 +30,13 @@ var listFamily = family{
 	slot: func(ev pluginsdk.UIEvent) actFunc {
 		switch {
 		case ev.Slot == sheetSlot && isArchiveAction(ev.Action):
-			return onlyEvent((*app).archiveSheetAct)
+			return (*app).archiveSheetAct
 		case ev.Slot == sheetSlot && isCleanupAction(ev.Action):
-			return onlyEvent((*app).cleanupSheetAct)
+			return (*app).cleanupSheetAct
 		case ev.Slot == sheetSlot && isAddReposAction(ev.Action):
-			return onlyEvent((*app).reposSheetAct)
+			return (*app).reposSheetAct
 		case ev.Slot == sheetSlot:
-			return onlyEvent((*app).folderSheetAct)
+			return (*app).folderSheetAct
 		case isFolderAction(ev.Action):
 			return (*app).folderAct
 		}
@@ -143,16 +143,12 @@ var listFamily = family{
 	},
 }
 
-func onlyEvent(fn func(*app, pluginsdk.UIEvent) error) actFunc {
-	return func(a *app, _ context.Context, ev pluginsdk.UIEvent) error { return fn(a, ev) }
-}
-
 func (a *app) newAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if ev.Held(modifierOption) {
 		a.openPicker(ev.WorkspaceID, "")
 		return nil
 	}
-	args := newArgs{byUser: ev.IsOwner(), via: ev.Via}
+	args := newArgs{byUser: ev.IsPerson(), via: ev.Via}
 	if args.byUser {
 		var err error
 		if args.Session, err = openedSession(ev); err != nil {

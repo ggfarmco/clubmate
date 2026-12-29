@@ -83,10 +83,6 @@ func (a *app) councilPass(ctx context.Context, ws string) error {
 		if len(c.councils()) == 0 && !a.lostBallot(ws, c) {
 			continue
 		}
-		ctx, ok := a.loopAction(ctx, ws, c.Board)
-		if !ok {
-			continue
-		}
 		for _, pass := range []func(context.Context, string, string) error{a.mendBallot, a.passSeats, a.postCouncils, a.settleBallot, a.stopStrays} {
 			if err := ignoreNoChange(pass(ctx, ws, c.ID)); err != nil {
 				errs = append(errs, fmt.Errorf("experts of card #%s: %w", cardNo(c), err))
@@ -183,9 +179,6 @@ func seatStart(err error) error {
 }
 
 func (o cardSeats) Remind(ctx context.Context, ref councils.Ref, s seat, ask string) error {
-	if err := o.a.stillCard(ctx, ref.Workspace, ref.ID); err != nil {
-		return fmt.Errorf("%w: %w", councils.ErrNotNow, err)
-	}
 	if err := o.a.exec.Deliver(ctx, Delivery{Card: ref.ID, Run: s.Run, Text: fmt.Sprintf(askTexts[ask], ref.ID, ref.Council), Wake: true}); err != nil {
 		return errors.New(clip(strings.TrimSpace(err.Error()), maxSkipWhy))
 	}
@@ -230,9 +223,6 @@ func (a *app) openCouncil(ctx context.Context, ws string, b Board, c Card, step 
 		if from, ok, err = a.readBranches(ctx, ws, b, c, step.ID, committeeOf(step.ID)); err != nil || !ok {
 			return err
 		}
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
 	}
 	_, err := a.store.mutateCard(ctx, ws, c.ID, func(c *Card) error {
 		if c.Step != step.ID || !needsCouncil(*c, step) || c.council != nil && !c.council.Posted {
@@ -330,9 +320,6 @@ func (a *app) takeSeat(ctx context.Context, ws string, b Board, c Card, k *counc
 			return true, nil
 		}
 		addr := d.Agent.address()
-		if err := a.still(ctx, ws, b.ID); err != nil {
-			return false, err
-		}
 		full := false
 		err := a.seats.Take(ctx, seatRef(ws, c.ID, k), s.Role, func(cur seat) (councils.Work, error) {
 			if full = !mayTake(d.Agent, a.store.openClaims(ws)[addr], b.ID); full {
@@ -419,9 +406,6 @@ func (a *app) startSeat(ctx context.Context, ref councils.Ref, s seat) error {
 		in.Stat, in.Patch = a.readDiff(ctx, b, c)
 	}
 	prompt := expertPrompt(in)
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
-	}
 	if !s.BoardTexts && len(instructionLines(b, seatWork(s))) > 0 {
 		if err := a.store.updatePast(ctx, ws, c.ID, run, func(p *pastRun) { p.BoardTexts = true }); err != nil {
 			return err
@@ -461,9 +445,6 @@ func (a *app) wakeSeat(ctx context.Context, ws, card, run, text string) error {
 		}
 	}
 	if err := a.store.reopenPast(ctx, ws, card, run, false); err != nil {
-		return err
-	}
-	if err := a.stillCard(ctx, ws, card); err != nil {
 		return err
 	}
 	return a.exec.Deliver(ctx, Delivery{Card: card, Run: run, Text: text, Wake: true})
@@ -545,6 +526,9 @@ func councilSkipCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 		if !c.live(k) {
 			return errSeatClosed
 		}
+		if err := mayWake(ctx, "Going on without this agent"); err != nil {
+			return err
+		}
 		if !k.Skip(args.Role, whyWentOn) {
 			return errSeatClosed
 		}
@@ -589,7 +573,7 @@ func (a *app) postCouncil(ctx context.Context, ws string, c Card, k *council) er
 	if k.Outcome == outcomeBack && c.Loops[k.Step+reviseKey] >= reviseCap {
 		k.Outcome = outcomeUser
 	}
-	entries = append(entries, Entry{ID: councilEntryID(k.ID, "mark/"), Kind: entryMark, By: by, Step: k.Step, Council: k.ID, Text: k.markText(r.Verdict != nil && isUserAddress(r.Verdict.By) && r.Verdict.Kind != verdictDropped)})
+	entries = append(entries, Entry{ID: councilEntryID(k.ID, "mark/"), Kind: entryMark, By: by, Step: k.Step, Council: k.ID, Text: k.markText(r.Verdict != nil && isHuman(r.Verdict.By) && r.Verdict.Kind != verdictDropped)})
 	if _, err := a.record(ctx, ws, c, entries); err != nil {
 		return err
 	}
@@ -687,7 +671,7 @@ func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 		a.dropQuestions(ctx, ws, ev.Card, ev.Run)
 		err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventTurnEnded, Why: whySilentSeat})
 	case execIdle:
-		if _, asks := openQuestion(a.store.requestsOf(ws, ev.Card), ev.Run); !asks {
+		if _, asks := openQuestion(a.store.requestsOf(ws, ev.Card), ev.Run); !asks && len(a.openAsks(ws, ev.Card, ev.Run)) == 0 {
 			err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventStill, Why: whySilentSeat})
 		}
 	case execEnded, execFailed:

@@ -77,7 +77,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "cron.show":
 		return a.registry.Show(cmd)
 	case "cron.new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.IsOwner())
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", pluginsdk.IsPerson(ctx))
 	}
 	defer a.registry.Flush(ctx)
 	switch cmd.ID {
@@ -127,6 +127,9 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 		j.Owner = cmd.Caller
 	}
 	j.Missed = cmp.Or(args.Missed, defaultMissed(j))
+	if err := a.registry.Sign(cmd, automation.Work{}, j); err != nil {
+		return nil, err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	j.ID = automation.NewID(idPrefix, cmd)

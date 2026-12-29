@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/texts"
 	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/internal/plural"
 )
@@ -125,6 +126,14 @@ func manyWords(list []busyAgent, name func(busyCard) string) string {
 	return strings.Join(busy, " and ") + " busy"
 }
 
+// peopleWords says whom a card waits for when its agent asked people.
+func peopleWords(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return upperFirst(leadWaitsFor) + texts.And(names)
+}
+
 func pageWaits(list []busyAgent) string {
 	another := func(busyCard) string { return "another card" }
 	if len(list) != 1 {
@@ -141,14 +150,6 @@ func pageWaits(list []busyAgent) string {
 		return ag.Name + " waits for the limit"
 	}
 	return ag.Name + " busy"
-}
-
-func waitsOutside(c Card) string {
-	if len(c.WaitsFor) == 0 {
-		own, _, _ := strings.Cut(c.Waits, ", "+leadBusy)
-		return own
-	}
-	return busyOutside(c.WaitsFor)
 }
 
 func busyOutside(busy []busyAgent) string {

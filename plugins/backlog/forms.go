@@ -281,9 +281,9 @@ func priorityWords(priority string) (string, string) {
 	return priorityNames[priority], strings.Fields(priorityText[priority])[0]
 }
 
-func menuActions(t *Task, cur owner, boards bool) []string {
+func menuActions(t *Task, cur owner, at places) []string {
 	var out []string
-	for _, w := range slices.Concat(ways(t, cur, boards), moreWays(t)) {
+	for _, w := range slices.Concat(ways(t, cur, at), moreWays(t)) {
 		action := wayActions[w.ID]
 		if hasForm(w) || w.ID == backlogapi.WaySend {
 			action = askPrefix + w.ID
@@ -299,8 +299,8 @@ func menuActions(t *Task, cur owner, boards bool) []string {
 	return append(out, actPriority)
 }
 
-func menuOff(t *Task, cur owner, boards bool) []string {
-	has := menuActions(t, cur, boards)
+func menuOff(t *Task, cur owner, at places) []string {
+	has := menuActions(t, cur, at)
 	off := []string{actionFor(actPriority, t.Priority)}
 	if t.Board == nil && slices.Contains(moveTargets, t.Status) {
 		off = append(off, actionFor(actStatus, t.Status))
@@ -313,8 +313,8 @@ func menuOff(t *Task, cur owner, boards bool) []string {
 	return off
 }
 
-func pageMenu(t *Task, cur owner, boards bool) []sdui.MenuEntry {
-	off, item := menuOff(t, cur, boards), strconv.Itoa(t.ID)
+func pageMenu(t *Task, cur owner, at places) []sdui.MenuEntry {
+	off, item := menuOff(t, cur, at), strconv.Itoa(t.ID)
 	var menu []sdui.MenuEntry
 	for _, e := range entries {
 		if e.Action == actStartNow || slices.Contains(off, e.Action) {

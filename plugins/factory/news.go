@@ -39,7 +39,7 @@ func (a *app) sendNews(ctx context.Context, ws string) {
 		return
 	}
 	news := a.newsOf(ws)
-	ctx, cancel := context.WithTimeout(noWait(ctx), needsTimeout)
+	ctx, cancel := context.WithTimeout(ctx, needsTimeout)
 	defer cancel()
 	var read []agentsapi.NewsRead
 	a.sendChanged(ctx, sentKey{what: sentNews, workspace: ws}, news, func(ctx context.Context) (err error) {
@@ -86,7 +86,7 @@ func (a *app) newsOf(ws string) News {
 		out.Stuck, out.Page = len(stuck), blockedPage(stuck[0].Board.ID)
 	}
 	boards := map[string]Board{}
-	for _, b := range a.runningBoards(ws) {
+	for _, b := range a.store.boards(ws) {
 		boards[b.ID] = b
 	}
 	settled := a.lastSettled(ws)
@@ -116,10 +116,6 @@ func (a *app) lastSettled(ws string) map[string]Request {
 		}
 	}
 	return last
-}
-
-func (a *app) runningBoards(ws string) []Board {
-	return slices.DeleteFunc(a.store.boards(ws), func(b Board) bool { return a.stoppedHere(ws, b.ID) })
 }
 
 func stopped(state string) bool {
@@ -286,7 +282,7 @@ func awayActCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, errAwayDoor
 	}
 	user := cmd
-	user.Via, user.Through, user.By = "", "", pluginsdk.Subject{}
+	user.Via, user.Through = "", ""
 	ws := cmd.WorkspaceID
 	c, ok := a.store.card(ws, args.Card)
 	if !ok {
@@ -295,9 +291,6 @@ func awayActCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return nil, errBoardNotFound
-	}
-	if err := a.still(ctx, ws, b.ID); err != nil {
-		return nil, err
 	}
 	e, ok := a.newsEntry(ws, b, c, a.lastSettled(ws)[c.ID])
 	if !ok || strings.TrimSpace(args.Rev) == "" || e.Rev != args.Rev {

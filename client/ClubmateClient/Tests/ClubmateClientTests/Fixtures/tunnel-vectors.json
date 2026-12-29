@@ -15,6 +15,7 @@
     "padding: the whole message plaintext (realLen included) rounds up to a multiple of 64, at least 64, up to 1024; above 1024 to the first b \u003e= size of b = 1024, b = b + floor(b / 20).",
     "stream (/v2/stream): streamKey = Ed25519 public key of the device; streamSign = Ed25519(streamSeed, UTF-8 'clubmate stream v1' | h2 | UTF-8 streamDevice). Over a WebSocket the channel id is socketChannel = 'ws_' | hex(SHA256(msg1)[0:12]), and each counter must be the last one plus 1.",
     "host key: hostKeyProof = HMAC-SHA256(key SHA256(UTF-8 hostKeyToken), hostKeyNonce | macStaticPub).",
+    "device code (/pair of a person): deviceCode = the first 12 characters of Crockford base32 (0123456789ABCDEFGHJKMNPQRSTVWXYZ) of SHA256(UTF-8 'clubmate device code v1' | macStaticPub | streamKey), in groups of 4 joined by '-'.",
     "push batch = repeated kind (1 data, 2 end) | id (16 bytes) | len (u32 BE) | bytes. SSE frame = 'data: ' | base64(bytes) | '\\n\\n'."
   ],
   "macStaticPriv": "dcd4172e0b5e0b5ffbe0d3b00fcbae17051de314742b9930e7d3f5dc961d2d90",
@@ -47,6 +48,7 @@
   "streamKey": "f6c91c8de9be7206602b9696aea36e6f39d2adf848251feb3a96ff76ffec3c15",
   "streamDevice": "device-1",
   "streamSign": "50f705db625fe6a5be877cc66bd6dd897122d4c312a724f1dcb66c713f05f7bec26cff39a14ee014f3115421bd51cff310ff92a7837b1e7aa502fc761a41920f",
+  "deviceCode": "H9XN-Y50R-A4QS",
   "socketChannel": "ws_ab11d894787b79eafb7adc64",
   "buckets": [
     {

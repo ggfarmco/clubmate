@@ -163,6 +163,10 @@ func (a *app) resumeRun(ctx context.Context, cmd pluginsdk.CommandRun) (*Run, er
 	if err := a.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
+	by := pluginsdk.AskedBy(ctx)
+	if err := pluginsdk.NeedsKey(by, doingRun); err != nil {
+		return nil, err
+	}
 	var args automation.IDArgs
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
@@ -208,7 +212,7 @@ func (a *app) resumeRun(ctx context.Context, cmd pluginsdk.CommandRun) (*Run, er
 		logError(errors.Join(x.unwind(ctx)...))
 		return nil, err
 	}
-	if err := a.continueRun(ctx, r); err != nil {
+	if err := a.continueRun(ctx, r, by); err != nil {
 		return nil, err
 	}
 	a.flush(ctx)
@@ -294,7 +298,7 @@ type resumePrompt struct {
 	text    string
 }
 
-func (a *app) continueRun(ctx context.Context, connected *Run) error {
+func (a *app) continueRun(ctx context.Context, connected *Run, by string) error {
 	sessions := a.sessionMap(ctx, connected.Workspace)
 	a.mu.Lock()
 	r := a.runs[connected.ID]
@@ -316,7 +320,7 @@ func (a *app) continueRun(ctx context.Context, connected *Run) error {
 	for i := range r.Edges {
 		r.Edges[i].Trigger = connected.Edges[i].Trigger
 	}
-	r.Status, r.End, r.Reason, r.StoppedAt = statusRunning, "", "", nil
+	r.Status, r.End, r.Reason, r.StoppedAt, r.By = statusRunning, "", "", nil, by
 	x := &runner{call: a.runCommand, run: r}
 	var owed []delivery
 	var prompts []resumePrompt

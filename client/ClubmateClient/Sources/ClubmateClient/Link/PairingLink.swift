@@ -8,9 +8,11 @@ public struct PairingLink: Sendable, Equatable {
         case missing(String)
         case badPort
         case expired
+        case personExpired
         case noTailnetHost
         case badRelay
         case badKey
+        case sharedBoard
 
         public var message: String {
             switch self {
@@ -18,17 +20,37 @@ public struct PairingLink: Sendable, Equatable {
             case .unsupportedVersion(let version): "This pairing link is version \(version); update the app to use it."
             case .missing(let field): "The pairing link has no \(field)."
             case .badPort: "The pairing link has an invalid port."
+            case .personExpired: "This invitation has expired. Ask for a new one."
             case .expired: "This pairing code has expired. Ask Clubmate for a new one."
             case .noTailnetHost: "This link has no Tailscale address. Make sure Tailscale is running on the Mac, then show a new code."
             case .badRelay: "The pairing link has a relay address this app can't use."
             case .badKey: "The pairing link has an invalid computer key. Show a new code on the Mac."
+            case .sharedBoard: "\(InvitationWords.sharedBoardsGone). \(InvitationWords.askForWorkspace)"
             }
         }
     }
 
+    /// Whose device the link lets in.
+    public enum Kind: String, Sendable {
+        /// The owner's own device, at once.
+        case own = "pair"
+        /// The device of another person, after an owner or an admin allowed it.
+        case person = "invite"
+
+        /// The clock of a guest is not the clock of the computer, which has the last word about the end.
+        var lifetime: TimeInterval { self == .own ? OwnerInvitation.lifetime : 25 * 3600 }
+        var fields: Set<String> {
+            let common: Set = ["v", "c", "h", "p", "id", "n", "e", "k"]
+            return self == .own ? common.union(["r", "kid", "pt"]) : common
+        }
+    }
+
     public static let scheme = "clubmate"
+    private static let schemes = [scheme, scheme + "-dev"]
+    private static let sharedBoard = "board"
     public static let defaultPort = 47621
 
+    public private(set) var kind = Kind.own
     public private(set) var publicKey: Data?
     public let code: String
     public let hosts: [String]
@@ -50,8 +72,12 @@ public struct PairingLink: Sendable, Equatable {
         self.pairingTicket = pairingTicket
     }
 
-    public static func isPairingURL(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == scheme && url.host()?.lowercased() == "pair"
+    /// The text of a link that Open invitation takes, or nil. The debug app has its own scheme, and the links name the release one.
+    /// A link to a shared board of an older version comes here too: the answer tells what took its place.
+    public static func invitation(in url: URL) -> String? {
+        guard let own = url.scheme?.lowercased(), schemes.contains(own), let host = url.host()?.lowercased(),
+              Kind(rawValue: host) != nil || host == sharedBoard else { return nil }
+        return scheme + url.absoluteString.dropFirst(own.count)
     }
 
     public static func parse(_ text: String, policy: HostPolicy = .tailnet, now: Date = .now) throws(Problem) -> PairingLink {
@@ -60,14 +86,16 @@ public struct PairingLink: Sendable, Equatable {
     }
 
     public static func parse(_ url: URL, policy: HostPolicy = .tailnet, now: Date = .now) throws(Problem) -> PairingLink {
-        let fields = try Fields(url, kind: "pair", allowed: ["v","c","h","p","id","n","e","k","r","kid","pt"])
+        guard url.scheme?.lowercased() != scheme || url.host() != sharedBoard else { throw .sharedBoard }
+        guard let kind = url.host().flatMap(Kind.init) else { throw .notAPairingLink }
+        let fields = try Fields(url, kind: kind.rawValue, allowed: kind.fields)
         guard let v = fields["v"] else { throw .missing("version") }
         guard v == String(OwnerInvitation.currentVersion) else { throw .unsupportedVersion(v.count == 1 && v.allSatisfy(\.isNumber) ? v : "?") }
         guard let id = fields["id"], TrustStore.valid(id) else { throw .missing("computer id") }
         guard let code = fields["c"] else { throw .missing("code") }
         guard let seconds = fields["e"].flatMap(Int64.init) else { throw .missing("expiry") }
         let expiry = Date(timeIntervalSince1970: Double(seconds))
-        guard expiry > now, expiry.timeIntervalSince(now) <= OwnerInvitation.lifetime else { throw .expired }
+        guard expiry > now, expiry.timeIntervalSince(now) <= kind.lifetime else { throw kind == .own ? .expired : .personExpired }
         let key = try fields.key()
         let port = try fields.port()
         let hosts = policy.directHosts(fields.hosts)
@@ -82,6 +110,7 @@ public struct PairingLink: Sendable, Equatable {
         var link = PairingLink(code: code, hosts: hosts, port: port, computerID: id, computerName: fields["n"] ?? "Mac",
                                expiresAt: expiry, relay: relay, pairingTicket: fields["pt"])
         link.publicKey = key
+        link.kind = kind
         return link
     }
 
@@ -98,7 +127,7 @@ public struct PairingLink: Sendable, Equatable {
             for item in items {
                 guard allowed.contains(item.name), let value = item.value, !value.isEmpty,
                       value.rangeOfCharacter(from: .controlCharacters) == nil else { throw .notAPairingLink }
-                if item.name == "h", kind == "pair" { hosts.append(value) }
+                if item.name == "h", Kind(rawValue: kind) != nil { hosts.append(value) }
                 else if values.updateValue(value, forKey: item.name) != nil { throw .notAPairingLink }
             }
         }

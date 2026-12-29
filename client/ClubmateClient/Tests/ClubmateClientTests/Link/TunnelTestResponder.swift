@@ -34,6 +34,7 @@ struct TunnelVectors: Decodable {
         var wire: String
     }
 
+    var deviceCode: String
     var ticketHash: String
     var macStaticPriv: String
     var macStaticPub: String

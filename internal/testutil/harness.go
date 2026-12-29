@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,6 +47,7 @@ type PluginHarness struct {
 	Dirs    paths.Dirs
 	IsApp   func(pid int) bool
 	Child   func(pid int) bool
+	Unclear atomic.Bool
 	client  *rpc.Client
 	logs    SyncBuffer
 }
@@ -72,7 +74,8 @@ func NewHarness(t *testing.T, opts ...plugin.SupervisorOption) *PluginHarness {
 	computer, err := core.OpenComputer(context.Background(), store)
 	require.NoError(t, err)
 	h.Srv = rpc.NewServer(h.Svc, h.Bus, rpc.WithKV(store), rpc.WithDirs(h.Dirs), rpc.WithComputer(computer), rpc.WithPluginPIDs(h.pluginPIDs),
-		rpc.WithAppLookup(func(pid int) bool { return h.IsApp != nil && h.IsApp(pid) }))
+		rpc.WithAppLookup(func(pid int) bool { return h.IsApp != nil && h.IsApp(pid) }),
+		rpc.WithTerminalLookup(func(int) bool { return !h.Unclear.Load() }))
 	opts = append([]plugin.SupervisorOption{plugin.WithShutdownTimeout(Timeout(pluginShutdownWait)), plugin.WithBus(h.Bus), plugin.WithEnabled(func(m plugin.Manifest) bool { return h.Control.StartEnabled(m) })}, opts...)
 	h.Sup = plugin.NewSupervisor(h.Srv, h.Dirs, slog.New(slog.NewTextHandler(&h.logs, nil)), opts...)
 	h.Srv.SetPluginRestart(h.Sup.Restart)
@@ -155,7 +158,7 @@ func (h *PluginHarness) pluginCall(t *testing.T, ctx context.Context, pluginID, 
 	defer server.Close()
 	client := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(clientSide), noopHandler{})
 	defer client.Close()
-	err := client.Call(t.Context(), method, params, result)
+	err := client.Call(t.Context(), method, askedByPlugin(method, params), result)
 	var rpcErr *jsonrpc2.Error
 	if errors.As(err, &rpcErr) {
 		return rpc.NewRemoteError(rpcErr)

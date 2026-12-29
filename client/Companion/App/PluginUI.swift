@@ -39,20 +39,20 @@ enum CompanionPlugins {
     static let all: [any CompanionPluginUI] = [AgentsPlugin(), FactoryPlugin(), BacklogPlugin(), WikiPlugin(), InboxPlugin(), MorePlugin()]
     static let registry = PluginRegistry(all)
 
-    static func supported(by connection: ComputerConnection) -> [any CompanionPluginUI] {
+    static func supported(by connection: ComputerConnection, in workspace: String) -> [any CompanionPluginUI] {
         guard connection.state != .unauthorized else { return [] }
-        let ids = Set(registry.supported(by: connection.hello).map(\.id))
+        let ids = Set(registry.supported(by: connection, in: workspace).map(\.id))
         return all.filter { ids.contains($0.id) && (!$0.needsUI || connection.supportsUI) }
     }
 
     static func liveTabs(_ connection: ComputerConnection?, ui: WorkspaceUI?, known: [CompanionTab]? = nil) -> [CompanionTab]? {
         guard let connection, connection.state != .unauthorized, connection.hello != nil, !connection.supportsUI || ui?.sectionsLoaded == true else { return nil }
         let boards = ui.flatMap { connection.boardCount?($0.workspace) }
-        return tabs(connection, sections: ui?.sections ?? [], boards: boards, known: known)
+        return tabs(connection, in: ui?.workspace ?? "", sections: ui?.sections ?? [], boards: boards, known: known)
     }
 
-    static func tabs(_ connection: ComputerConnection?, sections: [SectionInfo], boards: Int? = nil, known: [CompanionTab]? = nil) -> [CompanionTab] {
-        let supported = Set(connection.map(supported(by:))?.compactMap(\.tab) ?? [])
+    static func tabs(_ connection: ComputerConnection?, in workspace: String = "", sections: [SectionInfo], boards: Int? = nil, known: [CompanionTab]? = nil) -> [CompanionTab] {
+        let supported = Set(connection.map { supported(by: $0, in: workspace) }?.compactMap(\.tab) ?? [])
         let tabs = CompanionTab.shown(sections: sections, boards: boards, known: known).filter(supported.contains)
         return tabs.isEmpty ? [.agents] : tabs
     }

@@ -25,6 +25,8 @@ const (
 var (
 	errNoUI           = errors.New("ui not configured")
 	errUnknownCommand = errors.New("unknown command")
+	// The same words for a workspace of others and for one that does not exist.
+	errNoWorkspace = deniedError("you have no access to this workspace")
 )
 
 type Router interface {
@@ -60,6 +62,10 @@ type CommandDef struct {
 	Right       string         `json:"right,omitempty"`
 	Needs       []string       `json:"needs,omitempty"`
 	Repeat      string         `json:"repeat,omitempty"`
+	// Doing is needed with the team key, On with a right on a board. From names the plugins that alone call the command.
+	Doing string       `json:"doing,omitempty"`
+	On    *contract.On `json:"on,omitempty"`
+	From  []string     `json:"from,omitempty"`
 }
 
 type Command struct {
@@ -123,23 +129,31 @@ func (s *Server) viewLeft(router Router) func(plugin, view string) {
 
 func (s *Server) uiMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
-		"ui.sections":          catalogMethod(s.uiSections),
+		"ui.sections":          catalogMethod(s, s.uiSections),
 		"ui.presence":          method(s.uiPresence),
 		"ui.focus":             method(s.uiFocus),
 		"ui.approve":           method(s.uiApprove),
-		"command.list":         catalogMethod(s.commandList),
+		"command.list":         catalogMethod(s, s.commandList),
 		"command.run":          method(s.commandRun),
 		"command.capabilities": method(s.commandCapabilities),
 		"command.broadcast":    method(s.commandBroadcast),
 	}
 }
 
-func (s *Server) uiSections(context.Context, empty) ([]sdui.Section, error) {
+// uiSections shows a section to a guest when its first page is in their catalog: a section itself names no right.
+func (s *Server) uiSections(ctx context.Context, workspaceID string) ([]sdui.Section, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
 	}
-	return lists.NonNil(slices.DeleteFunc(u.sections.List(), func(sec sdui.Section) bool { return !s.pluginEnabled(sec.Plugin) })), nil
+	guest := fromFar(ctx) && lineFrom(ctx).who().Person != contract.PersonOwner
+	return lists.NonNil(slices.DeleteFunc(u.sections.List(), func(sec sdui.Section) bool {
+		if !s.pluginEnabled(sec.Plugin) {
+			return true
+		}
+		root, found := u.routes.Root(sec.ID)
+		return guest && !(found && s.inCatalog(ctx, workspaceID, root.Scope, root.Right, root.On))
+	})), nil
 }
 
 func (s *Server) uiPresence(context.Context, empty) ([]string, error) {
@@ -204,13 +218,13 @@ func (s *Server) focusRoute(ctx context.Context, u *uiState, p contract.FocusPar
 	return false
 }
 
-func (s *Server) commandList(ctx context.Context, _ empty) ([]Command, error) {
+func (s *Server) commandList(ctx context.Context, workspaceID string) ([]Command, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
 	}
 	commands := append(primitiveCommands(), u.router.Commands()...)
-	return slices.DeleteFunc(commands, func(c Command) bool { return !catalogRight(ctx, c.Right) }), nil
+	return slices.DeleteFunc(commands, func(c Command) bool { return !s.inCatalog(ctx, workspaceID, c.Scope, c.Right, c.On) }), nil
 }
 
 func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMessage, error) {
@@ -226,13 +240,17 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 			return nil, fmt.Errorf("%w: %q", errUnknownCommand, p.ID)
 		}
 	}
+	if s.onlyReads(lineFrom(ctx)) && !(c.Agent && c.ReadOnly) {
+		return nil, errUnclear
+	}
 	if fromFar(ctx) {
 		p.Agent, p.Caller, p.Terminal = false, "", ""
 	}
-	p.passedOn = s.passOn(ctx, asked{By: p.By, Caller: p.Caller, Agent: p.Agent})
-	if err := s.mayRun(ctx, *p.By, p.Through, p.ID, c.Right, c.Needs); err != nil {
+	by, through := s.actor(ctx, asked{By: p.By, Own: p.Own, Caller: p.Caller, Agent: p.Agent})
+	if by, err = s.mayRun(ctx, by, through, commandSite(c, p.WorkspaceID, p.Args), commandDemand(c, p.Own)); err != nil {
 		return nil, err
 	}
+	p.passedOn = passedOn{By: &by, Through: through}
 	if fromSessionConn(ctx) {
 		switch {
 		case !strings.HasPrefix(p.Caller, agentSessionPrefix):
@@ -311,6 +329,14 @@ func (s *Server) commandRun(ctx context.Context, p commandRunParams) (json.RawMe
 	return s.once(ctx, req, func(ctx context.Context) (json.RawMessage, error) { return u.router.Command(ctx, c, raw) })
 }
 
+func commandDemand(c Command, own string) demand {
+	return demand{what: c.ID, doing: c.Doing, right: c.Right, needs: c.Needs, on: c.On, from: c.From, own: own}
+}
+
+func commandSite(c Command, workspaceID string, args json.RawMessage) site {
+	return site{workspace: workspaceID, app: c.Scope == sdui.ScopeApp, ids: inArgs(args)}
+}
+
 func commandRequest(p commandRunParams, id, repeat string) request {
 	return request{by: *p.By, id: p.RequestID, repeat: repeat, body: commandRunParams{ID: id, WorkspaceID: p.WorkspaceID, Args: p.Args}}
 }
@@ -340,6 +366,9 @@ func (s *Server) uiState() (*uiState, error) {
 func (s *Server) requireWorkspace(ctx context.Context, workspaceID string) error {
 	if err := requireID(workspacePrefix, workspaceID); err != nil {
 		return err
+	}
+	if l := lineFrom(ctx); l != nil && !s.seesWorkspace(l.who().Person, workspaceID) {
+		return errNoWorkspace
 	}
 	_, err := s.svc.GetWorkspace(ctx, workspaceID)
 	return err

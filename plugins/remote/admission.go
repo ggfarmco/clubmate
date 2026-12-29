@@ -254,6 +254,16 @@ func (c *tunnelClient) change(ctx context.Context, action string, expected contr
 	return contract.LineAdmission{MachineGeneration: m.record.Generation, DeviceGeneration: r.Generation, Operation: d.Operation}, nil
 }
 
+// lineOf names a pairing that the core made without this plugin, with the machine key of now.
+func (c *tunnelClient) lineOf(ctx context.Context, d contract.DeviceBinding) (contract.LineAdmission, error) {
+	c.keyMu.Lock()
+	defer c.keyMu.Unlock()
+	if err := c.refreshKeys(ctx); err != nil {
+		return contract.LineAdmission{}, err
+	}
+	return contract.LineAdmission{MachineGeneration: c.machine.record.Generation, DeviceGeneration: d.Generation, Operation: d.Operation}, nil
+}
+
 // A tunnel may only attach to a verified installation. In particular it
 // cannot turn a missing primary into a new key, or start a migration.
 func (a machineAccount) attach(ctx context.Context, kv kvStore) (*machineCheck, error) {

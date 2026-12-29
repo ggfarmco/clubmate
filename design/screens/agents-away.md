@@ -2,6 +2,8 @@
 
 Source: plugins/agents/away_view.go, away_events.go, rules_away.go
 
+The page is the owner's. Another person has no entry of it in the list and cannot open it.
+
 | Today | Place |
 |---|---|
 | Absence intervals, last read, empty state, Mark all read (Shift M), waiting item and Open it | Report header on Mac and phone |

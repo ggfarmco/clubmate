@@ -3,7 +3,6 @@ package turntimes
 import (
 	"cmp"
 	"slices"
-	"strings"
 	"time"
 
 	"clubmate/plugins/internal/agentsapi"
@@ -172,12 +171,7 @@ func letThrough(s Stop, rows []Row, stopped map[turnKey]bool) time.Time {
 }
 
 func (s Stop) stops(model string) bool {
-	switch s.Name {
-	case "", agentsapi.LimitWeekly, agentsapi.LimitSession:
-		return true
-	}
-	family, _, _ := strings.Cut(model, " ")
-	return slices.ContainsFunc(strings.Fields(s.Name), func(w string) bool { return strings.EqualFold(w, family) })
+	return agentsapi.Limit{Name: s.Name}.Stops(model)
 }
 
 func (r Row) real() bool {

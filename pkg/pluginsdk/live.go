@@ -179,13 +179,13 @@ func (h *Host) drawLocked(ctx context.Context, sc *liveScreen) error {
 		l.mu.Unlock()
 		return nil
 	}
-	named, views := sc.named, slices.Clone(sc.views)
+	named, views, req := sc.named, slices.Clone(sc.views), sc.req
 	sc.dirty, sc.named, sc.last = false, nil, time.Now()
 	l.mu.Unlock()
 	if len(views) == 0 {
 		return nil
 	}
-	drawn, err := h.draw(ctx, sc.req, sc.drawn)
+	drawn, err := h.draw(ctx, req, sc.drawn)
 	if err != nil {
 		if ReasonOf(err) != contract.ReasonGone {
 			l.mu.Lock()
@@ -224,7 +224,10 @@ func (h *Host) draw(ctx context.Context, req ScreenRequest, last drawnScreen) (d
 	if fn == nil {
 		return last, fmt.Errorf("screen %s: %w", req.Route, ErrNotBuilt)
 	}
-	screen, err := fn(withoutRecorder(ctx), req)
+	if err := h.screens.admitsScreen(ctx, req); err != nil {
+		return last, err
+	}
+	screen, err := fn(req.as(withoutRecorder(ctx)), req)
 	if err != nil {
 		return last, err
 	}
@@ -308,16 +311,20 @@ func (h *Host) sendFrame(ctx context.Context, f sdui.ViewFrame) {
 	}
 }
 
-func (l *live) join(p sdui.ViewOpen) {
+// join puts a view on its screen. Somebody who opens a perPerson screen with other rights than it was drawn with makes it draw again.
+func (l *live) join(p sdui.ViewOpen, by *Subject) {
 	ref := placeOf(p.ScreenAt)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	sc := l.open[ref]
+	if sc != nil && by != nil && !sameRights(sc.req.by, by) {
+		sc.req.by, sc.dirty = by, true
+	}
 	if l.views[p.View] != nil {
 		return
 	}
-	sc := l.open[ref]
 	if sc == nil {
-		sc = &liveScreen{req: requestAt(p.ScreenAt), dirty: true}
+		sc = &liveScreen{req: requestAt(p.ScreenAt, by), dirty: true}
 		sc.req.Gen = l.rev.Add(1)
 		l.open[ref] = sc
 	}
@@ -326,8 +333,14 @@ func (l *live) join(p sdui.ViewOpen) {
 	l.views[p.View] = v
 }
 
-func requestAt(at sdui.ScreenAt) ScreenRequest {
-	return ScreenRequest{WorkspaceID: at.Workspace, Route: at.Route, Params: at.Params, Person: at.Person}
+func requestAt(at sdui.ScreenAt, by *Subject) ScreenRequest {
+	return ScreenRequest{WorkspaceID: at.Workspace, Route: at.Route, Params: at.Params, Person: at.Person, by: by}
+}
+
+func (l *live) request(sc *liveScreen) ScreenRequest {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return sc.req
 }
 
 func (rt *runtime) leaveView(ctx context.Context, req *jsonrpc2.Request) {
@@ -349,9 +362,10 @@ func (rt *runtime) leaveView(ctx context.Context, req *jsonrpc2.Request) {
 	if last {
 		delete(l.open, v.ref)
 	}
+	screen := v.screen.req
 	l.mu.Unlock()
 	if last {
-		go rt.screens.closeLive(ctx, v.screen.req)
+		go rt.screens.closeLive(ctx, screen)
 	}
 }
 
@@ -360,7 +374,7 @@ func (s *screens) closeLive(ctx context.Context, req ScreenRequest) {
 	fn := s.closers[req.Route]
 	s.mu.Unlock()
 	if fn != nil {
-		fn(ctx, req)
+		fn(req.as(ctx), req)
 	}
 }
 
@@ -465,15 +479,17 @@ func (h *Host) readView(ctx context.Context, p sdui.ViewRead) (sdui.ViewAnswer, 
 	return out, nil
 }
 
+// peek takes the open screen when it was drawn with the rights of the one who asks, and else draws one for this call only.
 func (h *Host) peek(ctx context.Context, at sdui.ScreenAt) (drawnScreen, error) {
-	if sc := h.screens.live.at(at); sc != nil {
+	l, by := h.screens.live, personOf(ctx, at)
+	if sc := l.at(at); sc != nil && sameRights(l.request(sc).by, by) {
 		sc.work.Lock()
 		defer sc.work.Unlock()
 		if err := h.drawLocked(ctx, sc); err != nil || sc.drawn.Tree != nil {
 			return sc.drawn, err
 		}
 	}
-	req := requestAt(at)
+	req := requestAt(at, by)
 	drawn, err := h.draw(ctx, req, drawnScreen{})
 	if h.screens.live.at(at) == nil {
 		h.screens.closeLive(ctx, req)
@@ -509,7 +525,7 @@ func (h *Host) viewAction(ctx context.Context, p sdui.ViewAction) (sdui.ViewActi
 		return out, nil
 	}
 	for _, list := range drawn.Tree.TailLists() {
-		rows, _, err := h.askRows(ctx, requestAt(p.ScreenAt), drawn.state, list, sdui.RowsAsk{IDs: []string{p.Item}})
+		rows, _, err := h.askRows(ctx, requestAt(p.ScreenAt, personOf(ctx, p.ScreenAt)), drawn.state, list, sdui.RowsAsk{IDs: []string{p.Item}})
 		if err != nil {
 			return out, err
 		}
@@ -532,7 +548,7 @@ func (h *Host) askRows(ctx context.Context, req ScreenRequest, state map[string]
 	if fn == nil {
 		return sdui.LiveScreen{}, Rows{}, nil
 	}
-	found, err := fn(ctx, RowsRequest{ScreenRequest: req, List: list, RowsAsk: ask})
+	found, err := fn(req.as(ctx), RowsRequest{ScreenRequest: req, List: list, RowsAsk: ask})
 	if err != nil || len(found.Rows) == 0 {
 		return sdui.LiveScreen{}, found, err
 	}
@@ -565,7 +581,7 @@ func (h *Host) viewRows(ctx context.Context, p sdui.ViewRows) (sdui.RowsPage, er
 		if len(ask.IDs) > 0 {
 			ask.IDs = found.Missing
 		}
-		older, page, err := h.askRows(ctx, v.screen.req, state, p.List, ask)
+		older, page, err := h.askRows(ctx, l.request(v.screen), state, p.List, ask)
 		if err != nil {
 			return sdui.RowsPage{}, fmt.Errorf("rows of %s: %w", p.List, err)
 		}
@@ -574,7 +590,27 @@ func (h *Host) viewRows(ctx context.Context, p sdui.ViewRows) (sdui.RowsPage, er
 	return found.Page(rev, p)
 }
 
+// asker is the person that the core adds to a call about a perPerson screen. Their rights are those at the place of the screen.
+type asker struct {
+	By *Subject `json:"by"`
+}
+
+// personOf is the person for whom a perPerson screen is drawn, and nobody for a shared screen.
+func personOf(ctx context.Context, at sdui.ScreenAt) *Subject {
+	if at.Person == "" {
+		return nil
+	}
+	return passedBy(ctx)
+}
+
 func (rt *runtime) liveRequest(ctx context.Context, h *Host, req *jsonrpc2.Request) (any, error) {
+	var who asker
+	if err := decode(req, &who); err != nil {
+		return nil, err
+	}
+	if who.By != nil {
+		ctx = WithSubject(ctx, *who.By)
+	}
 	switch req.Method {
 	case sdui.MethodViewOpen:
 		return ask(ctx, req, h.openView)
@@ -610,7 +646,11 @@ func (h *Host) viewBlob(ctx context.Context, p sdui.ViewBlob) (sdui.ViewBlobFoun
 	if fn == nil {
 		return sdui.ViewBlobFound{}, ErrGone
 	}
-	blob, err := fn(ctx, v.screen.req, p.Ref)
+	screen := l.request(v.screen)
+	if err := h.screens.admitsScreen(ctx, screen); err != nil {
+		return sdui.ViewBlobFound{}, err
+	}
+	blob, err := fn(screen.as(ctx), screen, p.Ref)
 	return sdui.ViewBlobFound{Path: blob.Path, Type: blob.Type}, err
 }
 

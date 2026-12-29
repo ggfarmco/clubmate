@@ -8,6 +8,11 @@ struct Drawn {
     var ticks = false
 }
 
+extension SDUINode {
+    /// The row in a form that says why the last press was refused.
+    public static let formProblem = "form.problem"
+}
+
 struct Materialiser {
     private static let numbers: Set<String> = ["progress.value", "progress.total"]
     private static let switches: Set<String> = ["toggle.value"]
@@ -88,13 +93,17 @@ struct Materialiser {
             out.ticks = out.ticks || drawn.ticks
             if let node = drawn.node { children.append(node) }
         }
-        if let problem = problems[node.id] { children.append(Self.row(of: problem)) }
+        if let problem = problems[node.id] {
+            // The buttons stay the last row: a sheet keeps that row in sight.
+            let buttons = children.last.map { $0.type == "stack" && $0.children.contains { $0.type == "button" } } == true
+            children.insert(Self.row(of: problem), at: children.count - (buttons ? 1 : 0))
+        }
         out.node = SDUINode(type: node.type, id: node.id, props: props, children: children)
         return out
     }
 
     private static func row(of problem: String) -> SDUINode {
-        SDUINode(type: "stack", id: "form.problem", props: ["direction": .string("horizontal")], children: [
+        SDUINode(type: "stack", id: SDUINode.formProblem, props: ["direction": .string("horizontal")], children: [
             SDUINode(type: "text", id: "form.problem/key", props: ["text": .string(""), "style": .string("muted")]),
             SDUINode(type: "text", id: "form.problem/text", props: ["text": .string(problem), "tone": .string("danger")]),
         ])

@@ -17,7 +17,7 @@ const (
 )
 
 func (a *app) nvimEvent(h *pluginsdk.Host, e *editor, ev nvimEvent) {
-	ctx := context.Background()
+	ctx := h.Own("follow the editor")
 	if ev.Event == openErrorEvent {
 		e.X.setOpenError(shortError(ev.Message))
 		a.scheduleStatus(h, e)
@@ -46,7 +46,7 @@ func (a *app) refreshStatus(h *pluginsdk.Host, workspaceID string) {
 }
 
 func (a *app) openDoc(h *pluginsdk.Host, e *editor, path string) {
-	if err := h.RunCommand(context.Background(), cmdid.DocsOpen, e.ID, map[string]string{"path": path}, nil); err != nil {
+	if err := h.RunCommand(h.Own("open a document from the editor"), cmdid.DocsOpen, e.ID, map[string]string{"path": path}, nil); err != nil {
 		e.X.setOpenError(shortError(err.Error()))
 		a.scheduleStatus(h, e)
 	}
@@ -71,6 +71,7 @@ func (a *app) unwatch(ctx context.Context, h *pluginsdk.Host, workspaceID string
 }
 
 func (a *app) refreshBranches(h *pluginsdk.Host, workspaceID string) {
+	ctx := h.Own("read the branches of the editors")
 	a.branchMu.Lock()
 	defer a.branchMu.Unlock()
 	for _, e := range a.host.Workspace(workspaceID) {
@@ -78,7 +79,7 @@ func (a *app) refreshBranches(h *pluginsdk.Host, workspaceID string) {
 			continue
 		}
 		file := e.X.current().File
-		if e.X.setBranch(file, gitrepo.BranchAt(context.Background(), branchDir(file, e.Root))) {
+		if e.X.setBranch(file, gitrepo.BranchAt(ctx, branchDir(file, e.Root))) {
 			a.scheduleStatus(h, e)
 		}
 	}

@@ -63,7 +63,7 @@ func (a *app) timelineView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	before, _ := strconv.Atoi(q.Get(queryBefore))
 	v := timelineView{before: before, moves: q.Get(queryMoves) != "", from: q.Get(paramAt), mac: mac}
-	p := cardSubpage{id: id, title: nameTimeline, card: c, mac: mac, body: a.timelineNodes(ws, id, b, c, v), foot: []sdui.Node{postForm(id, a.postNote(ws, b, c), mac)}}
+	p := cardSubpage{id: id, title: nameTimeline, card: c, mac: mac, body: a.timelineNodes(ws, id, b, c, v), foot: []sdui.Node{postForm(id, a.postField(ws, b, c), mac)}}
 	f := a.form(ws, id)
 	if f.Kind == formAskRun {
 		p.foot = []sdui.Node{a.askRunForm(ws, id, b, c, f.Step, "", mac)}
@@ -98,7 +98,7 @@ func (a *app) timelineAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref str
 		if mac {
 			return a.show(ctx, ws, other, mac)
 		}
-		a.root().openAnew(ws, other)
+		a.openAnew(ws, other)
 		return replacePage(other), nil
 	}
 	switch ev.Action {
@@ -240,14 +240,17 @@ func (r *entryRows) add(e Entry) {
 		row = wholePost(row, e.Text)
 	}
 	line, told := r.posts.of(e)
-	if told {
+	asked, asks := r.posts.asks[e.ID]
+	if told && !asks {
 		row = line.under(row)
 	}
 	r.items = append(r.items, row)
 	if long {
 		r.put(sdui.WithLines(a.prose(r.ws, r.card, e.Text), postLinesMax))
 	}
-	if n, ok := r.posts.buttons(r.id, e, line); ok {
+	if asks {
+		r.put(sdui.WithInset(sdui.VStack(a.askFoot(r.id, asked)), sdui.InsetEvent))
+	} else if n, ok := r.posts.buttons(r.id, e, line); ok {
 		r.put(n)
 	}
 }
@@ -312,9 +315,20 @@ func (a *app) threadBlock(ws, id string, b Board, c Card, mac bool) sdui.Node {
 		}
 	}
 	rows := a.entryRows(ws, id, b, c, mac)
+	for _, r := range a.stepAsks(ws, c) {
+		rows.posts.apart[r.Person.Post] = true
+	}
+	last := len(posts) - 1
+	for last >= 0 && rows.posts.apart[posts[last].ID] {
+		last--
+	}
+	answered := ""
+	if last >= 0 {
+		answered = rows.posts.questionOf(posts[last].ID)
+	}
 	for i, e := range posts {
 		t, _ := rows.posts.of(e)
-		if i == len(posts)-1 || rows.posts.waits(e, t) {
+		if i == last || e.ID == answered || rows.posts.waits(e, t) {
 			shown = append(shown, e)
 		}
 	}

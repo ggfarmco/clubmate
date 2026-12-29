@@ -216,13 +216,6 @@ type HomeDir struct {
 	real string
 }
 
-func MainRoot(root string) string {
-	if main, ok := mainRoot(root); ok {
-		return main
-	}
-	return root
-}
-
 func PrimaryRoot(root string) (string, bool) {
 	if os.Getenv("GIT_DIR") != "" {
 		return "", false

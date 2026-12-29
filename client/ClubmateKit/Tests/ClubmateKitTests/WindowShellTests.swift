@@ -16,12 +16,9 @@ final class WindowShellTests: XCTestCase {
         XCTAssertEqual(PageAddress.route(of: FactorySection.newCard(on: "factory:page/needs")), PageRoute("factory.idea"))
         for (local, page) in [
             ("needs", PageRoute("factory.needs")),
-            ("link", PageRoute("factory.link")),
             ("gate:fr_1?card=fc_1", PageRoute("factory.gate", ["request": "fr_1", "card": "fc_1"])),
             ("howto:new", PageRoute("factory.howto")),
-            ("howto:fb_1", PageRoute("factory.workflow", ["board": "fb_1"])),
-            ("move:new", PageRoute("factory.server")),
-            ("server:fb_1", PageRoute("factory.server", ["board": "fb_1"]))
+            ("howto:fb_1", PageRoute("factory.workflow", ["board": "fb_1"]))
         ] {
             XCTAssertEqual(PageAddress.route(of: "factory:page/" + local), page)
         }

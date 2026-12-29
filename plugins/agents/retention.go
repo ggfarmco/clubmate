@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -51,7 +50,7 @@ func (a *app) deleteOld(after time.Duration) {
 		if slices.ContainsFunc(a.subtree(root), func(s *session) bool { return !s.snapshot().expired(cutoff) }) {
 			continue
 		}
-		if err := a.deleteTree(context.Background(), root); err != nil {
+		if err := a.deleteTree(a.host.Own("delete old sessions"), root); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: delete old session:", err)
 		}
 	}

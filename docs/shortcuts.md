@@ -218,13 +218,14 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | F | On a card page: open its Timeline. On the Timeline: moves only, or all entries again (also on the iPad). On the Journal (not in History): show the posts and retros, or hide them again; the other kinds of events stay as they are, and with only posts and retros on F does nothing, since one kind always stays | factory |
 | T | Write to the card's thread: opens the thread form and moves the focus to its field (Esc folds it and keeps the text) | factory |
 | ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card, which has two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
-| ⇧@ | Mention a role or an agent in the card's thread: opens the thread form as T does | factory |
+| ⇧@ | Mention a person, a role or an agent in the card's thread: opens the thread form as T does | factory |
+| ↑ ↓, ↩, Esc | While the list of names after `@` is open in a text field (`mentions`): move, take the name, close only the list. With the list closed the keys work as before (↩ sends the form). Also on the iPad | client (`textField` `mentions`) |
 | N | Next question of a card page that asks several, after a check list or in Other (a pick in a radio list moves on by itself) | client (`button` `next`) |
 | ↩ | On a card page at a gate, or with a gate given back to you: open the gate page to approve, until J or K picks a row | factory |
 | D | Move the card to the step of the done column (card page, only while it can move there) | factory |
 | E | Edit the card's title and text, and the branch it merges into while its code has not started | factory |
 | S | Move the card to a step, also past a gate: j k or ↑ ↓ pick the step, ⌘↩ moves, Esc cancels | factory |
-| P | Set the card's priority (j k or ↑ ↓ pick, ↩ sets, Esc cancels); on the team page, and on the page of a board that has just moved to a team server: Invite a person, the form with a link for one person | factory |
+| P | Set the card's priority (j k or ↑ ↓ pick, ↩ sets, Esc cancels) | factory |
 | W | Mark the card won't do (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field. On the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
 | B | On a card page: Keep and restart when an agent suggests closing the card (with the note), Bring back on a closed card | factory |
 | H | Wait for a card (card page): pick the card to wait for and the step that waits; on a card that waits, change its waits (↑ ↓ choose, / filters, ↩ takes the card, ⌘↩ saves, Esc cancels) | factory |
@@ -244,7 +245,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | C | On a gate page, and on the page of a card that waits for you at a gate: Discuss (opens the form: the agent and what to talk about; ⌘↩ starts, Esc cancels), or Open discussion while you talk; it works while the list of reviews is open (R) and closes that list | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents); on a card page while the experts vote: open the gate to decide it yourself | factory |
-| ⌘↩ | Ask, send back, move or save in the open form of a Factory page (Cancel closes the form); on the page of a stuck card, with no form open, try again; on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; ⌘↩ is the only key that sends an answer); on the team page it applies the form of a role or its instructions, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or merge because of its branch, with no form open, press the main button of that block; in the sheet New card it adds the card | factory |
+| ⌘↩ | Ask, send back, move or save in the open form of a Factory page (Cancel closes the form); on the page of a stuck card, with no form open, try again; on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; ⌘↩ is the only key that sends an answer); on the team page it applies the form of a role or its instructions; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or merge because of its branch, with no form open, press the main button of that block; in the sheet New card it adds the card | factory |
 | ⇧Q | Ask an agent about your comment: Ask again, or Ask… when no agent got it (card and gate page, only while the page shows the button) | factory |
 | ⌥1–⌥9 | Pick that step in the Send back form of a gate page, or that agent in the list of an Ask form (gate and card page) | factory |
 | G | Take back what a fallback decided for you (`factory.give-back`), on the card's page while its approved merge has not happened yet; in the form of a role on the team page: who decides after the step, chosen as with X | factory |
@@ -260,7 +261,6 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | W | Won't do… for the blocked card picked on While you were away (confirmed) | agents |
 | G | Take back what was decided without you, for the card picked on While you were away: its gate asks you again | agents |
 | ↑ ↓ or J K / ← → / ↩ | On While you were away: the row above or below / fold or unfold / open | agents |
-| ⌘C | Copy the code of this Mac, while a shared board waits for its owner (that page has no text field) | factory |
 | Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
 
 ## Quick session
@@ -316,6 +316,8 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | ⌥⌘O | Open the session, card, run or gate of the request, and leave the flow |
 | ⎋ | Close the open form of a gate, its words stay; else leave the flow. In a field: ⌘[ leaves the flow |
 | ⌘[ | Leave the flow |
+
+The page of a question to a person takes ⌘↩ (Send), ⌥⌘L (Later: the next question), ⌥⌘O (Open), ↩ (Next) and ⎋. In the form Ask a person… ⌘↩ sends and ⎋ cancels.
 
 A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-agents-main-pane-the-web-view-has-focus); ⌥⌘L, ⌥⌘O and ⌘[ work there too. Defined in `plugins/agents/decide_view.go`, `client/ClubmateProtocol` (`Decision`) and `client/Clubmate/SDUI/DecisionNodeView.swift`; on the iPad in `client/Companion/SDUI/DecisionKeys.swift`.
 
