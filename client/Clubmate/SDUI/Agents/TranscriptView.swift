@@ -206,7 +206,7 @@ struct TranscriptNodeView: View {
 
     private func copy(_ event: NSEvent) -> Bool {
         guard CopyKey.matches(event), let cursor else { return false }
-        if let text = event.window?.firstResponder as? NSTextView, text.selectedRange().length > 0 { return false }
+        if CopyKey.hasSelection(event.window?.firstResponder) { return false }
         guard let markdown = TranscriptBlocks.markdown(cursor, in: node, docked: docked) else { return false }
         Clipboard.copy(markdown)
         panes?.flash(CopyKey.note, for: .seconds(2))
@@ -479,6 +479,14 @@ enum CopyKey {
     static func matches(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         return flags == .command && event.charactersIgnoringModifiers?.lowercased() == "c"
+    }
+
+    /// A selection in a SwiftUI `Text` is in a private view, not an `NSTextView`: it enables Copy only while it has one.
+    @MainActor static func hasSelection(_ responder: NSResponder?) -> Bool {
+        if let text = responder as? NSTextView { return text.selectedRange().length > 0 }
+        let copy = #selector(NSText.copy(_:))
+        guard let responder, responder.responds(to: copy) else { return false }
+        return (responder as AnyObject).validateMenuItem?(NSMenuItem(title: "", action: copy, keyEquivalent: "")) == true
     }
 }
 
