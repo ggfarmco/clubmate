@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/pkg/sdui"
 )
 
 func TestAClosedJobKeepsItsRowAndItsNewNameReachesAClientAfterARestart(t *testing.T) {
@@ -47,7 +49,7 @@ func TestAClosedJobKeepsItsRowAndItsNewNameReachesAClientAfterARestart(t *testin
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{"since": page.Cursor}, &page))
 	assert.Equal(t, []string{news}, page.Removed)
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{"since": ""}, &page))
-	screen, err := f.h.ScreenClient(t).Open(t.Context(), workspace, "agents.list", nil)
+	screen, err := f.h.ScreenClient(t).Open(t.Context(), workspace, "agents.list", sdui.Params{"part": "list:runs"})
 	require.NoError(t, err)
 	require.Contains(t, string(screen.Tree()), "News")
 }

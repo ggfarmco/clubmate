@@ -380,7 +380,7 @@ var (
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "historyMenus": arrayOf(historyMenuCheck), "continuedIn": stringMap, "continues": recordProps, "phoneGroups": arrayOf(recordProps), "phoneDock": arrayOf(recordProps), "runs": arrayOf(recordProps), "selected": isString, "selectedIn": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool, "roots": listOf(treeRootCheck), "rowMenu": listOf(menuEntryCheck), "submenus": listOf(menuEntryCheck), "tag": isString}),
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "historyMenus": arrayOf(historyMenuCheck), "continuedIn": stringMap, "continues": recordProps, "phoneGroups": arrayOf(recordProps), "phoneDock": arrayOf(recordProps), "selected": isString, "selectedIn": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool, "roots": listOf(treeRootCheck), "rowMenu": listOf(menuEntryCheck), "submenus": listOf(menuEntryCheck), "tag": isString}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -1498,7 +1498,7 @@ func treeItemCheck(c *validator, v any) error {
 		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck, "caption": isString, "block": treeBlockCheck, "offer": isString, "thin": isBool,
 		"mark":  objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
 		"waits": treeWaitsCheck, "second": isString, "count": countNumber, "opensList": isBool, "lines": textLines, "menuOff": arrayOf(isString), "phoneTone": isBool,
-		"tags": arrayOf(isString), "seen": isString, "touchDetail": isString, "touchIcon": isString,
+		"tags": arrayOf(isString), "seen": isString, "part": isString, "left": countNumber, "touchDetail": isString, "touchIcon": isString,
 	}
 	for k, f := range itemFields {
 		if k == "section" || k == "disabled" || k == "footer" {

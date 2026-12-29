@@ -7,19 +7,36 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	phoneNeeds     = "needsYou"
+	phoneMine      = "mine"
+	phoneRuns      = "runs"
+	phoneClosed    = "closed"
+	phoneScheduled = "scheduled"
+	phoneCards     = "cards"
+	phoneOther     = "otherRuns"
+	phoneService   = "service"
+	phoneOlder     = "older"
+	phoneSourceKey = "src:"
 )
 
 // Rows point into the same tree as the Mac. A source is stable across
-// renames and across changes to its newest run.
+// renames and across changes to its newest run. A group or a source without
+// its rows names the part that has them.
 type phoneGroup struct {
 	Key     string        `json:"key"`
 	Label   string        `json:"label"`
 	Count   int           `json:"count"`
 	Words   string        `json:"words,omitempty"`
 	Tone    string        `json:"tone,omitempty"`
+	Part    string        `json:"part,omitempty"`
 	Rows    []string      `json:"rows,omitempty"`
 	Sources []phoneSource `json:"sources,omitempty"`
+
+	units  []*macUnit
+	active []macEntry
 }
 type phoneSource struct {
 	Key     string     `json:"key"`
@@ -29,7 +46,11 @@ type phoneSource struct {
 	Tone    string     `json:"tone,omitempty"`
 	Time    string     `json:"time"`
 	Changed time.Time  `json:"changed"`
+	Part    string     `json:"part,omitempty"`
 	Runs    []phoneRun `json:"runs"`
+
+	past  []macEntry
+	broke time.Time
 }
 type phoneRun struct {
 	ID     string `json:"id"`
@@ -37,78 +58,64 @@ type phoneRun struct {
 	Failed bool   `json:"failed,omitempty"`
 }
 
-func phoneGroups(x macIndex, lifted map[string]bool, needs []sdui.TreeItem, now time.Time) []phoneGroup {
+// phoneGroups divides the sessions as the phone shows them. The rows have no words yet.
+func (x *listIndex) phoneGroups(lifted map[string]bool) []phoneGroup {
 	groups := []phoneGroup{
-		{Key: "needsYou", Label: inboxNeedsWord}, {Key: "mine", Label: macTitles[macMine]}, {Key: "runs", Label: "Runs"},
-		{Key: "closed", Label: macTitles[macClosed]}, {Key: "scheduled", Label: "Scheduled"}, {Key: "cards", Label: macTitles[macCards]},
-		{Key: "otherRuns", Label: macTitles[macRuns]}, {Key: "service", Label: macTitles[macService]}, {Key: "older", Label: olderTitle},
+		{Key: phoneNeeds, Label: inboxNeedsWord}, {Key: phoneMine, Label: macTitles[macMine]}, {Key: phoneRuns, Label: "Runs"},
+		{Key: phoneClosed, Label: macTitles[macClosed]}, {Key: phoneScheduled, Label: "Scheduled"}, {Key: phoneCards, Label: macTitles[macCards]},
+		{Key: phoneOther, Label: macTitles[macRuns]}, {Key: phoneService, Label: macTitles[macService]}, {Key: phoneOlder, Label: olderTitle},
 	}
 	byKey := map[string]*phoneGroup{}
 	for i := range groups {
 		byKey[groups[i].Key] = &groups[i]
 	}
-	for _, n := range needs {
-		byKey["needsYou"].add(n.ID)
-	}
-	own := map[macGroup]*phoneGroup{macMine: byKey["mine"], macClosed: byKey["closed"], macService: byKey["service"], macOlder: byKey["older"]}
-	var cards []*macUnit
-	var closed []*macUnit
-	for _, u := range x.units {
-		if lifted[u.Root.ID] {
-			continue
-		}
-		switch u.Group {
-		case macCards:
-			cards = append(cards, u)
-		case macRuns:
-		case macMine:
-			own[macMine].add(u.Root.ID)
-		default:
-			closed = append(closed, u)
+	own := map[macGroup]*phoneGroup{macMine: byKey[phoneMine], macClosed: byKey[phoneClosed], macService: byKey[phoneService], macOlder: byKey[phoneOlder]}
+	for key, g := range own {
+		for _, u := range x.mac.lists[key] {
+			to := g
+			if u.Older && key == macService {
+				to = byKey[phoneOlder]
+			}
+			if !lifted[u.Root.ID] {
+				to.units = append(to.units, u)
+			}
 		}
 	}
-	slices.SortFunc(closed, newestFirst)
-	for _, u := range closed {
-		key := u.Group
-		if u.Older && key == macService {
-			key = macOlder
-		}
-		own[key].add(u.Root.ID)
+	slices.SortFunc(byKey[phoneOlder].units, newestFirst)
+	for _, g := range own {
+		g.Count = len(g.units)
 	}
-	board := macFolds{}.cards(cards, false)
-	byKey["cards"].Count = board.Count
-	if board.Working > 0 {
-		byKey["cards"].Words = fmt.Sprintf(workingCount, board.Working)
+	var boards []macBoard
+	for _, b := range x.mac.boards {
+		boards = append(boards, b.shown(lifted))
+	}
+	var working int
+	if byKey[phoneCards].Count, working = workingCards(boards); working > 0 {
+		byKey[phoneCards].Words = fmt.Sprintf(workingCount, working)
 	}
 	failed := map[*phoneGroup]int{}
-	var active []macEntry
-	for _, src := range x.sources {
-		g := byKey["otherRuns"]
+	active := byKey[phoneRuns]
+	for _, src := range x.mac.sources {
+		g := byKey[phoneOther]
 		if src.Kind == jobCron {
-			g = byKey["scheduled"]
+			g = byKey[phoneScheduled]
 		}
-		row := phoneSource{Key: "src:" + src.Key, Label: cmp.Or(src.Name, graphRun)}
-		var past []macEntry
+		row := phoneSource{Key: phoneSourceKey + src.Key, Label: cmp.Or(src.Name, graphRun), Part: partSource + src.Key}
 		for _, e := range src.Entries {
-			if e.lifted(lifted) {
-				continue
+			switch {
+			case e.lifted(lifted):
+			case e.active():
+				active.active = append(active.active, e)
+			default:
+				row.past = append(row.past, e)
 			}
-			if e.busy() || e.Run == nil && slices.ContainsFunc(e.Units, func(u *macUnit) bool { return !u.Root.closed() }) {
-				active = append(active, e)
-				continue
-			}
-			past = append(past, e)
-			bad, _ := e.result()
-			row.Runs = append(row.Runs, phoneRun{ID: e.ID, Time: phoneTime(e.At, now), Failed: bad})
 		}
-		if len(past) == 0 {
+		if len(row.past) == 0 {
 			continue
 		}
-		row.Count = len(past)
-		row.Time, row.Changed = row.Runs[0].Time, past[0].At
+		row.Count, row.Changed = len(row.past), row.past[0].At
 		row.Words = counted(row.Count, "run")
-		if at := (macSource{Entries: past}).broken(); !at.IsZero() {
-			row.Words, row.Tone = "Failed "+(macDraw{now: now}).day(at), toneDanger
+		if row.broke = (macSource{Entries: row.past}).broken(); !row.broke.IsZero() {
 			failed[g]++
 		}
 		g.Sources = append(g.Sources, row)
@@ -117,16 +124,70 @@ func phoneGroups(x macIndex, lifted map[string]bool, needs []sdui.TreeItem, now 
 	for g, n := range failed {
 		g.Words, g.Tone = fmt.Sprintf(failedCount, n), toneDanger
 	}
-	slices.SortFunc(active, macEntry.newer)
-	for _, e := range active {
-		byKey["runs"].add(e.ID)
+	slices.SortFunc(active.active, macEntry.newer)
+	active.Count = len(active.active)
+	return groups
+}
+
+func (e macEntry) active() bool {
+	return e.busy() || e.Run == nil && slices.ContainsFunc(e.Units, func(u *macUnit) bool { return !u.Root.closed() })
+}
+
+// phoneRows fills in what this reply shows: the base has the groups with work, a part has its own group.
+func (d macDraw) phoneRows(needs []sdui.TreeItem) []phoneGroup {
+	if d.pick.phone != nil {
+		return []phoneGroup{d.phoneFilled(*d.pick.phone)}
+	}
+	if !d.pick.part.base() {
+		return nil
+	}
+	groups := d.index.phoneGroups(d.pick.lifted)
+	for i := range groups {
+		switch g := &groups[i]; g.Key {
+		case phoneNeeds:
+			for _, n := range needs {
+				g.Rows = append(g.Rows, n.ID)
+			}
+			g.Count = len(needs)
+		case phoneMine, phoneRuns:
+			shown := g.units
+			if g.units, _ = firstOf(shown, partStep); len(g.units) < len(shown) {
+				g.Part = partPhone + g.Key
+			}
+			*g = d.phoneFilled(*g)
+		default:
+			g.Sources, g.units = nil, nil
+			if g.Count > 0 {
+				g.Part = partPhone + g.Key
+			}
+		}
 	}
 	return groups
 }
 
-func (g *phoneGroup) add(id string) {
-	g.Rows = append(g.Rows, id)
-	g.Count++
+func (d macDraw) phoneFilled(g phoneGroup) phoneGroup {
+	for _, u := range g.units {
+		g.Rows = append(g.Rows, u.Root.ID)
+	}
+	for _, e := range g.active {
+		g.Rows = append(g.Rows, e.ID)
+	}
+	g.Sources = slices.Clone(g.Sources)
+	for i := range g.Sources {
+		s := &g.Sources[i]
+		s.Time, s.Runs = phoneTime(s.Changed, d.now), []phoneRun{}
+		if !s.broke.IsZero() {
+			s.Words, s.Tone = "Failed "+d.day(s.broke), toneDanger
+		}
+		if s.Part != d.pick.part.key() {
+			continue
+		}
+		for _, e := range s.past {
+			bad, _ := e.result()
+			s.Runs = append(s.Runs, phoneRun{ID: e.ID, Time: phoneTime(e.At, d.now), Failed: bad})
+		}
+	}
+	return g
 }
 
 func phoneTime(at, now time.Time) string {
@@ -137,39 +198,4 @@ func phoneTime(at, now time.Time) string {
 		day = "Yesterday"
 	}
 	return day + " " + at.Local().Format(clockForm)
-}
-
-// Keep counts from the full index. Only the requested history is part of
-// this subscription. The index and its entry slices can be shared by viewers.
-func (d *macDraw) selectHistory(groups []phoneGroup) {
-	hidden := map[string]bool{}
-	for i := range groups {
-		group := &groups[i]
-		if group.Key == "older" && d.history != group.Key {
-			for _, id := range group.Rows {
-				hidden[id] = true
-			}
-			group.Rows = nil
-		}
-		for j := range group.Sources {
-			source := &group.Sources[j]
-			if source.Key == d.history {
-				continue
-			}
-			for _, run := range source.Runs {
-				hidden[run.ID] = true
-			}
-			source.Runs = []phoneRun{}
-		}
-	}
-	d.index.units = slices.DeleteFunc(slices.Clone(d.index.units), func(u *macUnit) bool { return hidden[u.Root.ID] })
-	var sources []macSource
-	for _, source := range d.index.sources {
-		source.Entries = slices.DeleteFunc(slices.Clone(source.Entries), func(e macEntry) bool { return hidden[e.ID] })
-		if len(source.Entries) > 0 {
-			sources = append(sources, source)
-		}
-	}
-	d.index.sources = sources
-	d.plus.runs = slices.DeleteFunc(slices.Clone(d.plus.runs), func(run agentsapi.RunRow) bool { return hidden[runPrefix+run.ID] })
 }

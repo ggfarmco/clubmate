@@ -31,9 +31,6 @@ const (
 	olderKey     = "older:"
 	olderTitle   = "Older"
 	olderIcon    = "clock.arrow.circlepath"
-	closedBatch  = 25
-	closedMore   = "Show %d more"
-	closedLeft   = "Show %d more · %d left"
 	serviceIcon  = "gearshape.2"
 	runPrefix    = "run:"
 	runsGroupKey = "runs:"
@@ -46,7 +43,6 @@ const (
 	searchNode = "search"
 	searchTree = "searchResults"
 	hitPrefix  = "hit:"
-	noMatches  = "No sessions match “%s”"
 
 	asksWord    = "↑ asks"
 	foldedBelow = "%s · %d below"
@@ -101,7 +97,6 @@ var (
 		childrenRunning:  "Waiting for child sessions",
 		childrenWaiting:  "Child session waiting",
 	}
-	hitIcons     = map[string]string{textsearch.HitPrompt: "person", textsearch.HitReply: "text.bubble", textsearch.HitAgent: "cpu"}
 	childDisplay = map[string]string{statusRunning: childrenRunning, statusWaiting: childrenWaiting}
 	notifyLabels = map[string]string{notifyNeedsInput: "Input only", notifyMuted: "Muted"}
 	notifyMenu   = []notifyChoice{
@@ -143,13 +138,8 @@ type sidebarPlus struct {
 	dock   []agentsapi.DockRow
 	gates  []sdui.TreeItem
 	counts gateCount
-	index  macIndex
-	more   map[string]int
 	away   *awayEntry
-	over   func(id string) []foldStep
-
-	inboxMore map[string]bool
-	label     func(worktree, branch string) string
+	label  func(worktree, branch string) string
 }
 
 const (
@@ -183,36 +173,6 @@ func (plus sidebarPlus) treeDock() []sdui.TreeDock {
 		}
 	}
 	return out
-}
-
-func dockMatches(items []sdui.TreeItem, query string) []sdui.TreeItem {
-	var out []sdui.TreeItem
-	for _, item := range items {
-		if strings.Contains(strings.ToLower(item.Label), query) {
-			out = append(out, item)
-			continue
-		}
-		if children := dockMatches(item.Children, query); len(children) > 0 {
-			item.Children = children
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-type sidebarSearch struct {
-	query   string
-	results []textsearch.Result
-}
-
-func (plus sidebarPlus) selectedIn(items []sdui.TreeItem, selected string) string {
-	if plus.over == nil || selected == "" {
-		return ""
-	}
-	if _, home := treeItem(items, selected); home {
-		return ""
-	}
-	return foldedOver(onScreen(items), plus.over(selected))
 }
 
 const dupMark = "@dup"
@@ -921,6 +881,7 @@ const (
 )
 
 type listRoutes struct {
+	indexes      *listIndexes
 	chat         *chatRoutes
 	inFolders    func(context.Context, pluginsdk.Workspace, string) bool
 	refs         func(string) []*record
@@ -942,6 +903,10 @@ type listRoutes struct {
 }
 
 func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
+	part, known := partOf(r.Params["part"], r.Params["count"])
+	if !known {
+		return sdui.Screen{}, pluginsdk.ErrGone
+	}
 	ws := r.WorkspaceID
 	w, err := a.host.GetWorkspace(ctx, ws)
 	if err != nil {
@@ -949,25 +914,29 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	}
 	home, _, _ := workRoot(w)
 	all := a.refs(ws)
-	order := groupKeys(all, home)
 	runs := a.graphs.Runs(ws)
-	closed := a.closedIndex(ws, all, runs)
-	index := macIndexOf(all, closed, runs)
-	skip := closed.skipQuiet()
+	index := a.indexes.of(ws, home, all, runs, a.closedIndex)
+	// The index is the same for each person. What a guest may see is decided after it.
+	skip := index.closed.skipQuiet()
 	skip.guest = pluginsdk.AskedBy(ctx) != ""
 	l := a.infosOf(ws, all, skip)
+	inbox := inboxOf(l.infos)
+	asks := asksOf(inbox)
+	lifted := index.tree.lifted(asks)
+	pick, found := index.pick(part, lifted)
+	if !found {
+		return sdui.Screen{}, pluginsdk.ErrGone
+	}
 	graphs := a.graphState(ctx, ws, l, runs)
 	plus := graphs.plus(nil)
-	plus.index = index
 	if !skip.guest {
 		plus.away = awayEntryOf(a.news.View(ws))
 	}
 	folders, tools := a.spaceFolders(ctx, w), a.rowTools(w)
 	plus.label = folders.label
 	menus := menuSourcesOf(all, tools, folders)
-	infoAt, byRun, nest := infoIndex(l.infos), runsByID(graphs.runs), nestsOf(all)
-	rows := make([]sessionRow, 0, len(all))
-	for _, rec := range all {
+	infoAt, byRun, nest := infoIndex(l.infos), runsByID(graphs.runs), index.tree.nests
+	rowOf := func(rec *record) sessionRow {
 		// Closed history needs neither a live process nor a Git lookup.
 		row := sessionRow{Rec: rec, Children: l.children[rec.ID], Branch: rec.ClosedBranch, AgentWords: rowAgentWords(*rec)}
 		if !skip.skips(rec.ID) {
@@ -987,14 +956,32 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 		if rec.Run != nil {
 			row.RunRow = byRun[rec.Run.ID]
 		}
-		rows = append(rows, row)
+		return row
 	}
-	roots, kids := sidebarTree(rows)
-	inbox := inboxOf(l.infos)
-	d := newMacDraw(rows, roots, kids, inbox, plus)
-	d.now, d.home = time.Now(), home
-	d.history = r.Params["history"]
-	tree := sdui.WithPickLocal(d.completeTree(rows, inbox, order))
+	now := time.Now()
+	draw := func(pick listPick) (macDraw, sdui.Node) {
+		rows := make([]sessionRow, 0, len(pick.rows))
+		for _, rec := range all {
+			if pick.rows[rec.ID] {
+				rows = append(rows, rowOf(rec))
+			}
+		}
+		d := newMacDraw(index, pick, rows, asks, plus)
+		d.now = now
+		return d, sdui.WithPickLocal(d.tree(inbox, index.order))
+	}
+	d, tree := draw(pick)
+	if !part.base() {
+		// Rows with much work below them can pass the limit of one screen: then send fewer.
+		for part.Count > partStep && treeWeight(tree) > partWeight {
+			part.Count = max(part.Count/2/partStep, 1) * partStep
+			if pick, found = index.pick(part, lifted); !found {
+				return sdui.Screen{}, pluginsdk.ErrGone
+			}
+			_, tree = draw(pick)
+		}
+		return sdui.Screen{Tree: sdui.VStack(tree), Meta: sdui.ScreenMeta{Title: "Agents"}}, nil
+	}
 	var open int
 	for _, info := range l.infos {
 		if !info.closed() {
@@ -1010,14 +997,14 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	add := sdui.WithShortcut(sdui.WithHiddenButton(sdui.Button(newWithNode, pickerLabel, "chevron.down")), newWithKey)
 	add.Right = contract.RightAgentPrompt
 	add.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoPresent, Route: routeNew}}
-	body := []sdui.Node{add, foldersView(w, folders, folders.uses(roots, order), tools)}
-	if len(rows) > 0 {
+	body := []sdui.Node{add, foldersView(w, folders, folders.uses(d.roots(), index.order), tools)}
+	if len(all) > 0 {
 		body = append(body, field)
 	} else if items, ok := tree.Props["items"].([]sdui.TreeItem); ok && len(items) == 0 {
 		body = append(body, sdui.WithID(sdui.Empty(noSessions), "noSessions"))
 	}
 	body = append(body, tree)
-	if len(rows) == 0 {
+	if len(all) == 0 {
 		first := a.firstScreen(ctx, w, true, false)
 		node := first.node()
 		firstActions(&node)

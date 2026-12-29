@@ -29,7 +29,7 @@ func (a *app) wire() {
 	a.chatRoutes = chatRoutes{core: a, ui: &a.uiState, loaded: a.loaded, stateDir: a.stateDir, frames: map[string]*chatFrame{}}
 	a.chatRoutes.add(a.host)
 	h := a.host
-	l := listRoutes{chat: &a.chatRoutes, inFolders: a.inFolders, refs: a.refs, closedIndex: a.closedIndex, infosOf: a.infosOf, graphState: a.graphState, spaceFolders: a.spaceFolders, rowTools: a.rowTools, sessionRow: a.sessionRow, objectFacts: a.objectFacts, firstScreen: a.firstScreen, search: a.search, pickFirst: a.pickFirst, firstAct: a.firstAct, runSetupFix: a.setupChecks.runShownFix, host: a.host, graphs: a.graphs, news: a.news}
+	l := listRoutes{indexes: &listIndexes{}, chat: &a.chatRoutes, inFolders: a.inFolders, refs: a.refs, closedIndex: a.closedIndex, infosOf: a.infosOf, graphState: a.graphState, spaceFolders: a.spaceFolders, rowTools: a.rowTools, sessionRow: a.sessionRow, objectFacts: a.objectFacts, firstScreen: a.firstScreen, search: a.search, pickFirst: a.pickFirst, firstAct: a.firstAct, runSetupFix: a.setupChecks.runShownFix, host: a.host, graphs: a.graphs, news: a.news}
 	s := startPart(a)
 	i := impactRoutes{lookup: a.lookup, folderImpact: a.folderImpact, proveWorktrees: a.proveWorktrees, dropFolder: a.dropFolder, archivePlan: a.archivePlan, archive: a.archive, cleanupPlan: a.cleanupPlan, proveRows: a.proveRows, reposIn: a.reposIn, kick: a.kick, host: a.host, cleanupOps: cleanupOps{a.pauseJobs, a.resumeJobs, a.removeRows}}
 

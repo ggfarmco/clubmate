@@ -183,6 +183,8 @@ type TreeItem struct {
 	Add         *TreeAdd      `json:"add,omitempty"`
 	Caption     string        `json:"caption,omitempty"`
 	Block       *TreeBlock    `json:"block,omitempty"`
+	Part        string        `json:"part,omitempty"`
+	Left        int           `json:"left,omitempty"`
 	Offer       string        `json:"offer,omitempty"`
 	Thin        bool          `json:"thin,omitempty"`
 	Activity    string        `json:"activity,omitempty"`

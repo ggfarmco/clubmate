@@ -169,9 +169,6 @@ func (a *app) foldAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	p := a.workspaceState(ev.WorkspaceID)
 	a.uiMu.Lock()
 	key := cmp.Or(p.sourceRows[id], foldKey(id))
-	if ev.Action == actCollapse {
-		delete(p.more, key)
-	}
 	a.uiMu.Unlock()
 	return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{key: ev.Action == actCollapse})
 }
@@ -188,19 +185,6 @@ func (a *app) selectAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return a.revealCard(ctx, ev.WorkspaceID, card)
 		}
 		id = talk
-	}
-	if key, ok := strings.CutPrefix(id, moreRowsID); ok {
-		p := a.workspaceState(ev.WorkspaceID)
-		a.uiMu.Lock()
-		if p.more == nil {
-			p.more = map[string]int{}
-		}
-		p.more[key] += closedBatch
-		a.uiMu.Unlock()
-		return nil
-	}
-	if section, ok := strings.CutPrefix(id, inboxMoreKey); ok {
-		return a.toggleInboxMore(ctx, ev.WorkspaceID, section)
 	}
 	if strings.HasPrefix(id, groupPrefix) {
 		return nil

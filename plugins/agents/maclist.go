@@ -4,29 +4,25 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/internal/textsearch"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
-	landWord      = "Land"
-	askingWord    = "Waits for you"
-	pastTitle     = "Earlier runs"
-	emptyListWord = "Nothing here"
-	emptyListID   = groupPrefix + "mac:empty"
-	workingCount  = "%d working"
-	workingWord   = "working"
-	failedCount   = "%d failed"
-	childWord     = "child session"
-	cardStepWord  = "session"
-	runningWord   = "running"
+	landWord     = "Land"
+	askingWord   = "Waits for you"
+	pastTitle    = "Earlier runs"
+	workingCount = "%d working"
+	workingWord  = "working"
+	failedCount  = "%d failed"
+	childWord    = "child session"
+	cardStepWord = "session"
+	runningWord  = "running"
 )
 
 var (
@@ -49,103 +45,58 @@ var (
 	sourceWords = map[string]string{jobCron: "Cron", jobTrigger: "Trigger", jobGraph: "Graph", jobMemory: "Memory"}
 )
 
+// macDraw draws one reply: the base of the list or one part.
 type macDraw struct {
-	history   string
+	index     *listIndex
+	pick      listPick
+	list      []sessionRow
 	rows      map[string]sessionRow
 	kids      map[string][]sessionRow
 	runs      map[string][]sessionRow
 	landers   map[string]string
-	shared    map[string]bool
-	index     macIndex
-	folds     macFolds
-	selected  string
 	collapsed map[string]bool
 	now       time.Time
-	home      string
 	plus      sidebarPlus
 }
 
-func macSidebar(rows []sessionRow, built listTree, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
-	if plus.label == nil {
-		plus.label = spaceFolders{}.label
-	}
-	picker := plus.picker
-	if picker.Type == "" {
-		picker = sdui.WithPopover(sdui.WithOpen(newWithButton(), false), sdui.Form(newWithForm))
-	}
-	field := sdui.WithGap(sdui.HStack(sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, search.query, "Search sessions")), actSearch), picker), 0)
-	roots, kids := built.roots, built.kids
-	numbered := numberedSet(roots)
-	d := newMacDraw(rows, roots, kids, inbox, plus)
-	d.folds.collapsed, d.folds.more, d.folds.picked = collapsed, plus.more, d.index.unit(selected)
-	d.selected, d.collapsed, d.now, d.home = selected, collapsed, now, home
-	finish := func(id string, items []sdui.TreeItem) sdui.Node {
-		sessions := make(map[string]bool, len(rows))
-		for _, row := range rows {
-			sessions[row.Rec.ID] = true
-		}
-		items = markActivities(items, sessions)
-		uniqueItemIDs(items, map[string]int{})
-		numberRows(onScreen(items), numbered)
-		tree := sdui.WithTreeRoots(sdui.Tree(id, items, selected), treeRoots(rows, worktreeOrder, plus.label))
-		return sdui.WithTreeDock(tree, plus.treeDock())
-	}
-	if search.query != "" {
-		items := d.found(search)
-		if len(items) == 0 {
-			return sdui.VStack(field, sdui.Empty(fmt.Sprintf(noMatches, search.query)), finish(sessionsTree, nil))
-		}
-		return sdui.VStack(field, finish(searchTree, items))
-	}
-	d.folds.collapsed = d.index.sourceFolds(d.folds)
-	d.collapsed = d.folds.collapsed
-	needs := d.needs(inbox)
-	items := d.lists(needs)
-	pointHome(items, asksHome(inbox), failedHome(rows))
-	items = slices.Concat(plus.awayItems(), d.needsGroup(needs), items)
-	tree := sdui.WithSelectedIn(sdui.WithInboxCap(sdui.WithTreeHold(finish(sessionsTree, items), sessionsTree+string(openList(collapsed))), inboxCap), plus.selectedIn(items, selected))
-	switch {
-	case len(rows) > 0 || len(d.index.units) > 0 || len(d.index.sources) > 0:
-		return sdui.VStack(field, tree)
-	case len(items) > 0:
-		return sdui.VStack(picker, tree)
-	}
-	return sdui.VStack(picker, sdui.Empty(noSessions), tree)
-}
-
-func newMacDraw(rows, roots []sessionRow, kids map[string][]sessionRow, inbox []inboxEntry, plus sidebarPlus) macDraw {
-	d := macDraw{rows: make(map[string]sessionRow, len(rows)), kids: make(map[string][]sessionRow, len(kids)), runs: map[string][]sessionRow{}, landers: map[string]string{}, shared: map[string]bool{}, index: withStrays(plus.index, roots), plus: plus}
-	asks := asksOf(inbox)
-	lifted := maps.Clone(asks)
+// newMacDraw takes the rows of the pick, in the order of the list.
+func newMacDraw(x *listIndex, p listPick, rows []sessionRow, asks map[string]bool, plus sidebarPlus) macDraw {
+	d := macDraw{index: x, pick: p, list: rows, rows: make(map[string]sessionRow, len(rows)), kids: map[string][]sessionRow{}, runs: map[string][]sessionRow{}, landers: map[string]string{}, collapsed: map[string]bool{}, plus: plus}
 	for _, row := range rows {
-		d.rows[row.Rec.ID] = row
+		id, run := row.Rec.ID, runID(*row.Rec)
+		d.rows[id] = row
+		// All rows are drawn open, then folds() sets how they start.
+		d.collapsed[expandPrefix+id], d.collapsed[asidesKey+id] = false, false
 		if row.GateAsk != nil {
-			d.landers[row.GateAsk.Run] = row.Rec.ID
+			d.landers[row.GateAsk.Run] = id
 		}
-		if run := runID(*row.Rec); run != "" && !asks[row.Rec.ID] && (row.Nest == nil || row.Nest.Shown) {
-			d.runs[run] = append(d.runs[run], row)
-			if asks[runPrefix+run] {
-				lifted[row.Rec.ID] = true
+		parent, shown := x.tree.up[id]
+		if run != "" {
+			d.collapsed[expandPrefix+runPrefix+run] = false
+			if shown && !asks[id] {
+				d.runs[run] = append(d.runs[run], row)
 			}
 		}
-	}
-	for parent, in := range kids {
-		d.kids[parent] = slices.DeleteFunc(slices.Clone(in), func(row sessionRow) bool { return lifted[row.Rec.ID] })
-	}
-	d.folds.lifted = lifted
-	names := map[string]bool{}
-	for _, row := range roots {
-		if u := d.index.byRoot[row.Rec.ID]; u != nil && u.Group == macRuns {
-			continue
+		if shown && parent != "" && !p.lifted[id] {
+			d.kids[parent] = append(d.kids[parent], row)
 		}
-		if name := cmp.Or(row.Rec.Title, newSessionText); !row.Rec.closed() {
-			d.shared[name], names[name] = names[name], true
-		}
-	}
-	for _, s := range d.index.sources {
-		d.shared[s.Name], names[s.Name] = d.shared[s.Name] || names[s.Name], true
 	}
 	return d
+}
+
+// sharedNames are the names that more than one row of the list has.
+func (x *listIndex) sharedNames() map[string]bool {
+	shared, names := map[string]bool{}, map[string]bool{}
+	add := func(name string) { shared[name], names[name] = names[name], true }
+	for _, rec := range x.tree.kids[""] {
+		if u := x.mac.byRoot[rec.ID]; (u == nil || u.Group != macRuns) && !rec.closed() {
+			add(cmp.Or(rec.Title, newSessionText))
+		}
+	}
+	for _, s := range x.mac.sources {
+		add(s.Name)
+	}
+	return shared
 }
 
 func treeRoots(rows []sessionRow, order map[string]string, label func(worktree, branch string) string) []sdui.TreeRoot {
@@ -186,7 +137,7 @@ func (d macDraw) run(rows []sessionRow) sdui.TreeItem {
 }
 
 func (d macDraw) place(row sessionRow, name string) string {
-	if row.Rec.Worktree == "" || row.Rec.Worktree == d.home && !d.shared[name] {
+	if row.Rec.Worktree == "" || row.Rec.Worktree == d.index.home && !d.index.shared[name] {
 		return ""
 	}
 	return d.plus.label(row.Rec.Worktree, row.Branch)
@@ -194,8 +145,8 @@ func (d macDraw) place(row sessionRow, name string) string {
 
 func (d macDraw) children(row sessionRow) string {
 	n := 0
-	for _, kid := range d.kids[row.Rec.ID] {
-		n += boolInt(!kid.Rec.isAside())
+	for _, kid := range d.index.tree.kids[row.Rec.ID] {
+		n += boolInt(!kid.isAside() && !d.pick.lifted[kid.ID])
 	}
 	if n == 0 {
 		return ""
@@ -294,7 +245,7 @@ func (d macDraw) asker(ask inboxAsk) (sdui.TreeItem, sessionRow, bool) {
 	item := d.nested(row)
 	item.Detail, item.Waits = "", nil
 	kind := ""
-	if u := d.index.byRoot[ask.ID]; u != nil && u.Group == macRuns {
+	if u := d.index.mac.byRoot[ask.ID]; u != nil && u.Group == macRuns {
 		kind = sourceWords[sourceOf(u.Mark, "", ask.ID, nil).Kind]
 	}
 	if row.Nest != nil {
@@ -308,52 +259,58 @@ func (d macDraw) asker(ask inboxAsk) (sdui.TreeItem, sessionRow, bool) {
 }
 
 func (d macDraw) needsGroup(needs []sdui.TreeItem) []sdui.TreeItem {
+	count := len(needs)
+	if !d.pick.part.base() {
+		needs = slices.DeleteFunc(slices.Clone(needs), func(item sdui.TreeItem) bool { return item.ID != d.pick.needs })
+	}
 	if len(needs) == 0 {
 		return nil
 	}
-	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(needs, d.plus.inboxMore, d.selected), !d.collapsed[inboxFoldKey])
-	group.Detail, group.DetailTone, group.Help = strconv.Itoa(len(needs)), toneWarning, inboxNeedsHelp
+	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", needs, true)
+	group.Count, group.Detail, group.DetailTone, group.Help = count, thousands(count), toneWarning, inboxNeedsHelp
 	return []sdui.TreeItem{group}
 }
 
 func (d macDraw) lists(needs []sdui.TreeItem) []sdui.TreeItem {
-	lists := d.index.macGroups(d.folds)
-	at := slices.IndexFunc(lists, func(l macList) bool { return l.Key == macService })
-	landing := d.landing(needs)
-	lists = slices.Insert(lists, at, macList{Key: macLanding, Open: d.folds.all || openList(d.collapsed) == macLanding, Count: len(landing)})
+	lists := d.index.mac.listsOf(d.pick)
+	var landing []sdui.TreeItem
+	if d.pick.part.base() {
+		landing = d.landing(needs)
+		at := slices.IndexFunc(lists, func(l macList) bool { return l.Key == macService })
+		lists = slices.Insert(lists, at, macList{Key: macLanding, Count: len(landing)})
+	}
 	waiting := d.waiting()
 	var out []sdui.TreeItem
 	for _, l := range lists {
-		list := slices.Contains(macLists, l.Key)
-		if l.Count == 0 && l.Failed == 0 && (d.folds.all || !(list && l.Open)) {
-			continue
-		}
 		children := landing
 		if l.Key != macLanding {
 			children = d.listRows(l)
 		}
-		children = append(children, moreItem(string(l.Key), l.Left)...)
-		item := groupItem(string(l.Key), macTitles[l.Key], macIcons[l.Key], children, l.Open)
+		if l.Count == 0 && l.Failed == 0 || !d.pick.part.base() && len(children) == 0 {
+			continue
+		}
+		item := l.group(string(l.Key), macTitles[l.Key], macIcons[l.Key], children)
 		item.Detail = thousands(l.Count)
-		if list {
+		if slices.Contains(macLists, l.Key) {
 			item.OpensList, item.Count = true, l.Count
 			d.summary(&item, l)
-			if l.Open && len(children) == 0 {
-				item.Children = []sdui.TreeItem{{ID: emptyListID, Label: emptyListWord, Faint: true, Fixed: true}}
-			}
 		}
-		if d.folds.all {
-			item.Expanded = l.Key == macMine
-		}
+		item.Expanded = l.Key == macMine
 		out = append(out, withWaits(item, waiting[l.Key], d.kids))
 	}
 	return out
 }
 
+func (m listMore) group(key, label, icon string, children []sdui.TreeItem) sdui.TreeItem {
+	item := groupItem(key, label, icon, children, true)
+	item.Part, item.Left = m.Part, m.Left
+	return item
+}
+
 func (d macDraw) waiting() map[macGroup][]sessionRow {
 	out := map[macGroup][]sessionRow{}
-	for _, u := range d.index.units {
-		if row, ok := d.rows[u.Root.ID]; ok && !d.folds.up(u) && u.Group != macCards {
+	for _, row := range d.list {
+		if u := d.index.mac.byRoot[row.Rec.ID]; u != nil && !d.pick.lifted[row.Rec.ID] && u.Group != macCards {
 			out[u.Group] = append(out[u.Group], row)
 		}
 	}
@@ -396,17 +353,15 @@ func (d macDraw) board(b macBoard) sdui.TreeItem {
 	var cards []sdui.TreeItem
 	for _, c := range b.Cards {
 		var steps []sdui.TreeItem
-		if c.Open {
-			for _, u := range c.Units {
-				if row, ok := d.rows[u.Root.ID]; ok {
-					item := d.nested(row)
-					item.Label, item.Badges, item.Truncate = u.Label, nil, "middle"
-					steps = append(steps, item)
-				}
+		for _, u := range c.Units {
+			if row, ok := d.rows[u.Root.ID]; ok {
+				item := d.nested(row)
+				item.Label, item.Badges, item.Truncate = u.Label, nil, "middle"
+				steps = append(steps, item)
 			}
 		}
-		card := groupItem(c.Key, cmp.Or(c.Card.Title, cardRowLabel(c.Card)), cardIcon, steps, c.Open)
-		card.Help = cardRowLabel(c.Card)
+		card := c.group(c.Key, cmp.Or(c.Card.Title, cardRowLabel(c.Card)), cardIcon, steps)
+		card.Help, card.Expanded = cardRowLabel(c.Card), false
 		state := counted(c.Count, cardStepWord)
 		if c.Busy {
 			state = workingWord
@@ -414,7 +369,7 @@ func (d macDraw) board(b macBoard) sdui.TreeItem {
 		card.Second = strings.Join(nonEmpty(c.Card.Ref(), state), " · ")
 		cards = append(cards, card)
 	}
-	board := groupItem(b.Key, cmp.Or(b.Title, boardLabel), "", append(cards, moreItem(b.Key, b.Left)...), b.Open)
+	board := b.group(b.Key, cmp.Or(b.Title, boardLabel), "", cards)
 	board.Detail = thousands(b.Count)
 	return board
 }
@@ -422,7 +377,7 @@ func (d macDraw) board(b macBoard) sdui.TreeItem {
 func (d macDraw) entry(e macEntry) (sdui.TreeItem, sessionRow) {
 	var rows []sessionRow
 	for _, u := range e.Units {
-		if row, ok := d.rows[u.Root.ID]; ok && !d.folds.up(u) {
+		if row, ok := d.rows[u.Root.ID]; ok && !d.pick.lifted[u.Root.ID] {
 			rows = append(rows, row)
 		}
 	}
@@ -447,15 +402,8 @@ func (d macDraw) source(s macSource) sdui.TreeItem {
 	latest := s.Entries[0]
 	item, row := d.entry(latest)
 	item.Label = cmp.Or(s.Name, graphRun)
-	kids := 0
-	if !strings.HasPrefix(latest.ID, runPrefix) {
-		kids = len(d.kids[row.Rec.ID])
-	}
-	if past := s.Entries[1:]; len(past) > 0 {
-		item.HasChildren, item.Expanded = true, d.folds.unfolded(expandPrefix+latest.ID)
-		if item.Expanded {
-			item.Children = append(item.Children, d.past(s))
-		}
+	if len(s.Entries) > 1 {
+		item.HasChildren, item.Children = true, append(item.Children, d.past(s))
 	}
 	state, broke := "", ""
 	item.DetailTone, item.Detail = "", ""
@@ -472,7 +420,7 @@ func (d macDraw) source(s macSource) sdui.TreeItem {
 		state = d.day(latest.At)
 	}
 	below := ""
-	if kids > 0 {
+	if !strings.HasPrefix(latest.ID, runPrefix) {
 		below = d.children(row)
 	}
 	item.Second = strings.Join(nonEmpty(sourceWords[s.Kind], state, broke, below, d.place(row, item.Label)), " · ")
@@ -481,7 +429,7 @@ func (d macDraw) source(s macSource) sdui.TreeItem {
 
 func (d macDraw) past(s macSource) sdui.TreeItem {
 	key := macPastKey + s.Key
-	items := make([]sdui.TreeItem, 0, len(s.Past)+1)
+	items := make([]sdui.TreeItem, 0, len(s.Past))
 	for _, e := range s.Past {
 		item, _ := d.entry(e)
 		item.Label = startText(e.At, d.now)
@@ -490,8 +438,8 @@ func (d macDraw) past(s macSource) sdui.TreeItem {
 		}
 		items = append(items, item)
 	}
-	group := groupItem(key, pastTitle, olderIcon, append(items, moreItem(key, s.Left)...), d.folds.unfolded(key))
-	group.Detail = strconv.Itoa(len(s.Entries) - 1)
+	group := s.group(key, pastTitle, olderIcon, items)
+	group.Detail, group.Expanded = strconv.Itoa(len(s.Entries)-1), false
 	return group
 }
 
@@ -513,55 +461,6 @@ func (d macDraw) landing(needs []sdui.TreeItem) []sdui.TreeItem {
 	return out
 }
 
-func (d macDraw) found(search sidebarSearch) []sdui.TreeItem {
-	in := map[macGroup][]sdui.TreeItem{}
-	for _, res := range search.results {
-		key, u := macMine, d.index.unit(res.Session)
-		switch {
-		case u != nil:
-			key = u.Group
-		case res.Status == statusClosed:
-			key = macClosed
-		}
-		in[key] = append(in[key], d.hit(res, u, key))
-	}
-	in[macLanding] = dockMatches(d.landing(nil), strings.ToLower(search.query))
-	var out []sdui.TreeItem
-	for _, key := range slices.Concat(macOwn, macLists) {
-		if items := in[key]; len(items) > 0 {
-			group := groupItem(string(key), macTitles[key], "", items, true)
-			group.Detail, group.Fixed = strconv.Itoa(len(items)), true
-			out = append(out, group)
-		}
-	}
-	return out
-}
-
-func (d macDraw) hit(res textsearch.Result, u *macUnit, key macGroup) sdui.TreeItem {
-	item := sdui.TreeItem{ID: res.Session, Label: cmp.Or(res.Title, newSessionText), Help: timeHelp(res.UpdatedAt, d.now), DetailTone: statusTones[res.Status]}
-	row, shown := d.rows[res.Session]
-	switch {
-	case key == macCards:
-		item.Second, item.DetailTone = strings.Join(nonEmpty(cardRowLabel(u.Mark.aboutCard()), strings.ToLower(statusLabels[res.Status])), " · "), ""
-	case res.Status == statusClosed:
-		item.Detail = d.day(res.UpdatedAt)
-	case shown && needsYou(*row.Rec):
-		item.Second, item.DetailTone = askingWord, toneWarning
-	case shown:
-		item.Second = strings.Join(nonEmpty(upperFirst(statusLabels[res.Status]), d.place(row, item.Label)), " · ")
-	default:
-		item.Second = upperFirst(statusLabels[res.Status])
-	}
-	for i, hit := range res.Hits {
-		if hit.Kind != textsearch.HitTitle {
-			item.Children = append(item.Children, sdui.TreeItem{ID: hitPrefix + res.Session + ":" + strconv.Itoa(i), Label: hit.Snippet, Icon: hitIcons[hit.Kind], Muted: true})
-		}
-	}
-	item.HasChildren = len(item.Children) > 0
-	item.Expanded, item.Fixed = item.HasChildren, item.HasChildren
-	return item
-}
-
 func thousands(n int) string {
 	s := strconv.Itoa(n)
 	for at := len(s) - 3; at > 0; at -= 3 {
@@ -570,103 +469,141 @@ func thousands(n int) string {
 	return s
 }
 
-// completeTree includes the children even for a group folded by default.
-// Nothing here is chosen by a window. Only the client slices and folds it.
-func (d macDraw) completeTree(rows []sessionRow, inbox []inboxEntry, order map[string]string) sdui.Node {
-	open, more := map[string]bool{}, map[string]int{}
-	for _, row := range rows {
-		open[expandPrefix+row.Rec.ID] = false
-		if row.Rec.Run != nil {
-			open[expandPrefix+runPrefix+row.Rec.Run.ID] = false
-		}
-	}
-	for _, u := range d.index.units {
-		if u.Group == macCards {
-			open[u.cardKey()] = false
-			more[u.boardKey()] = len(rows)
-		}
-	}
-	for _, s := range d.index.sources {
-		for _, e := range s.Entries {
-			open[expandPrefix+e.ID] = false
-		}
-		open[macPastKey+s.Key] = false
-		more[macPastKey+s.Key] = len(s.Entries)
-	}
-	for _, key := range append(slices.Clone(macLists), macClosed) {
-		open[string(key)] = false
-		more[string(key)] = len(rows) + len(d.index.sources)
-	}
-	d.folds.collapsed, d.folds.more, d.folds.all = open, more, true
-	d.collapsed = open
+// tree draws the reply. The client only folds it and adds the parts to the base.
+func (d macDraw) tree(inbox []inboxEntry, order map[string]string) sdui.Node {
+	base := d.pick.part.base()
 	needs := d.needs(inbox)
-	var items []sdui.TreeItem
-	items = append(items, d.plus.awayItems()...)
-	if len(needs) > 0 {
-		group := groupItem(inboxNeedsKey, inboxNeedsWord, "", needs, true)
-		group.Count, group.Detail, group.DetailTone, group.Help = len(needs), thousands(len(needs)), toneWarning, inboxNeedsHelp
-		items = append(items, group)
-	}
-	groups := phoneGroups(d.index, d.folds.lifted, needs, d.now)
-	if d.history != "" {
-		d.selectHistory(groups)
-	}
 	lists := d.lists(needs)
-	pointHome(lists, asksHome(inbox), failedHome(rows))
-	items = append(items, lists...)
-	ids := make(map[string]bool, len(rows))
+	pointHome(lists, asksHome(inbox), failedHome(d.list))
+	items := slices.Concat(d.needsGroup(needs), lists)
+	if base {
+		items = slices.Concat(d.plus.awayItems(), items)
+	}
+	d.finish(items)
+	ids := make(map[string]bool, len(d.list))
 	links := map[string]string{}
 	reports := map[string]map[string]string{}
-	for _, row := range rows {
+	for _, row := range d.list {
 		ids[row.Rec.ID] = true
 		if start := row.Rec.ClientStart; start != nil && start.From != "" && !row.Rec.closed() {
 			links[start.From] = row.Rec.ID
 			reports[row.Rec.ID] = map[string]string{"id": start.From, "title": start.Title}
 		}
 	}
-	d.initialSessionFolds(items)
 	items = markActivities(items, ids)
 	uniqueItemIDs(items, map[string]int{})
-	roots, _ := sidebarTree(rows)
-	numberRows(items, numberedSet(roots))
-	menus := sharedHistoryMenus(items, d.rows)
-	tree := sdui.WithInboxCap(sdui.WithTreeHold(sdui.Tree(sessionsTree, items, ""), sessionsTree), inboxCap)
-	tree = sdui.WithTreeDock(sdui.WithTreeRoots(tree, treeRoots(rows, order, d.plus.label)), d.plus.treeDock())
+	if base {
+		numberRows(items, numberedSet(d.roots()))
+	}
+	menus := sharedMenus(items)
+	tree := sdui.WithTreeHold(sdui.Tree(sessionsTree, items, ""), sessionsTree)
 	if len(menus) > 0 {
 		tree.Props["historyMenus"] = menus
 	}
-	tree.Props["phoneGroups"] = groups
+	if groups := d.phoneRows(needs); groups != nil {
+		tree.Props["phoneGroups"] = groups
+	}
+	if !base {
+		return tree
+	}
+	tree = sdui.WithTreeDock(sdui.WithTreeRoots(sdui.WithInboxCap(tree, inboxCap), treeRoots(d.list, order, d.plus.label)), d.plus.treeDock())
 	tree.Props["continuedIn"], tree.Props["phoneDock"] = links, d.plus.dock
-	tree.Props["runs"] = d.plus.runs
 	tree.Props["continues"] = reports
 	return tree
 }
 
-// Building the complete tree needs every child. Only repository tasks start
-// expanded. The client can then override the default without another fetch.
-func (d macDraw) initialSessionFolds(items []sdui.TreeItem) {
+func (d macDraw) roots() []sessionRow {
+	var out []sessionRow
+	for _, rec := range d.index.tree.kids[""] {
+		if row, ok := d.rows[rec.ID]; ok {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func treeWeight(tree sdui.Node) int {
+	items, _ := tree.Props["items"].([]sdui.TreeItem)
+	var count func([]sdui.TreeItem) int
+	count = func(items []sdui.TreeItem) int {
+		n := len(items)
+		for _, item := range items {
+			n += count(item.Children)
+		}
+		return n
+	}
+	return count(items)
+}
+
+// finish names the part of each row with children that are not here, and sets
+// how the rows start: only an open task with its repos is unfolded. The client
+// keeps what the person folds.
+func (d macDraw) finish(items []sdui.TreeItem) {
 	for i := range items {
 		item := &items[i]
-		if row, ok := d.rows[item.ID]; ok && item.HasChildren {
-			item.Expanded = !row.Rec.closed() && len(row.Rec.repoEntries()) > 0
-			if !item.Expanded {
+		if item.Fixed {
+			continue
+		}
+		d.finish(item.Children)
+		row, session := d.rows[item.ID]
+		run, isRun := strings.CutPrefix(item.ID, runPrefix)
+		switch {
+		case session:
+			d.markMore(item, d.index.tree.kids[item.ID])
+			if !item.HasChildren {
+				continue
+			}
+			repos := len(row.Rec.repoEntries()) > 0
+			if repos && item.Part != "" && !slices.ContainsFunc(item.Children, func(kid sdui.TreeItem) bool { _, ok := d.rows[kid.ID]; return ok }) {
+				item.Children = nil
+			}
+			if item.Expanded = repos && !row.Rec.closed(); !item.Expanded {
 				item.Waits = foldedWaits(row, d.kids)
 			}
+		case isRun:
+			d.markMore(item, d.index.tree.runs[run])
+			if item.HasChildren {
+				item.Expanded = false
+				*item = withWaits(*item, d.runs[run], d.kids)
+			}
+		case strings.HasPrefix(item.ID, groupPrefix+asidesKey):
+			item.Expanded = false
+			*item = withWaits(*item, d.asides(item.Children), d.kids)
 		}
-		d.initialSessionFolds(item.Children)
 	}
 }
 
-// A long history has thousands of equal menus. Send each menu once and
-// name its rows after disambiguating duplicate ids in the tree.
+func (d macDraw) markMore(item *sdui.TreeItem, all []*record) {
+	missing := 0
+	for _, rec := range all {
+		_, drawn := d.rows[rec.ID]
+		missing += boolInt(!drawn && (!d.pick.lifted[rec.ID] || d.pick.lifted[item.ID]))
+	}
+	more := d.pick.moreOf(partUnder+item.ID, missing)
+	item.Part, item.Left = more.Part, more.Left
+	item.HasChildren = item.HasChildren || missing > 0
+}
+
+func (d macDraw) asides(items []sdui.TreeItem) []sessionRow {
+	var out []sessionRow
+	for _, item := range items {
+		if row, ok := d.rows[item.ID]; ok {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// Many rows have equal menus. Send such a menu once and name its rows after
+// disambiguating duplicate ids in the tree.
 type historyMenu struct {
 	Items []string         `json:"items"`
 	Menu  []sdui.MenuEntry `json:"menu"`
 }
 
-func sharedHistoryMenus(items []sdui.TreeItem, rows map[string]sessionRow) []historyMenu {
-	var menus []historyMenu
-	indices := map[string]int{}
+func sharedMenus(items []sdui.TreeItem) []historyMenu {
+	rows := map[string][]*sdui.TreeItem{}
+	var order []string
 	var visit func([]sdui.TreeItem)
 	visit = func(items []sdui.TreeItem) {
 		for i := range items {
@@ -675,25 +612,28 @@ func sharedHistoryMenus(items []sdui.TreeItem, rows map[string]sessionRow) []his
 			if len(n.Menu) == 0 {
 				continue
 			}
-			row, ok := rows[undup(n.ID)]
-			if !ok || !row.Rec.closed() {
-				continue
-			}
 			raw, err := json.Marshal(n.Menu)
 			if err != nil {
 				continue
 			}
-			key := string(raw)
-			j, ok := indices[key]
-			if !ok {
-				j = len(menus)
-				indices[key] = j
-				menus = append(menus, historyMenu{Menu: n.Menu})
+			if rows[string(raw)] == nil {
+				order = append(order, string(raw))
 			}
-			menus[j].Items = append(menus[j].Items, n.ID)
-			n.Menu = nil
+			rows[string(raw)] = append(rows[string(raw)], n)
 		}
 	}
 	visit(items)
+	var menus []historyMenu
+	for _, key := range order {
+		same := rows[key]
+		if len(same) < 2 {
+			continue
+		}
+		menu := historyMenu{Menu: same[0].Menu}
+		for _, n := range same {
+			menu.Items, n.Menu = append(menu.Items, n.ID), nil
+		}
+		menus = append(menus, menu)
+	}
 	return menus
 }

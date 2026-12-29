@@ -21,13 +21,9 @@ const (
 	inboxPrefix    = "inbox:"
 	inboxNeedsKey  = inboxPrefix + inboxSection
 	inboxFoldKey   = inboxPrefix + "needs-you"
-	inboxMoreKey   = inboxPrefix + "more:"
 	mirrorPrefix   = "mirror:"
 	inboxCap       = 4
-	inboxMoreWord  = "%d more"
-	inboxFoldWord  = "Show 4"
 	inboxSection   = "needs"
-	inboxStoreKey  = "inbox/"
 	inboxNeedsWord = "Needs you"
 	inboxNeedsHelp = "Answer them one by one ⌥⌘J"
 	inboxNeeds     = "0"
@@ -304,63 +300,6 @@ func inboxOf(infos []sessionInfo) []inboxEntry {
 	}
 	slices.SortFunc(out, func(x, y inboxEntry) int { return strings.Compare(x.Key, y.Key) })
 	return out
-}
-
-func capInbox(items []sdui.TreeItem, more map[string]bool, picked string) []sdui.TreeItem {
-	if len(items) <= inboxCap {
-		return items
-	}
-	row := sdui.TreeItem{ID: inboxMoreKey + inboxSection, Action: true, Muted: true, Thin: true}
-	if more[inboxSection] {
-		row.Label, row.Icon = inboxFoldWord, "chevron.up"
-		return append(items, row)
-	}
-	shown, left := pageOf(items, inboxCap, func(item sdui.TreeItem) bool { return showsRow([]sdui.TreeItem{item}, picked) })
-	if left == 0 {
-		return shown
-	}
-	row.Label, row.Icon = fmt.Sprintf(inboxMoreWord, left), "chevron.down"
-	return append(shown[:len(shown):len(shown)], row)
-}
-
-func (a *app) inboxMore(ctx context.Context, workspaceID string) (map[string]bool, error) {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	loaded, more := p.inboxLoaded, maps.Clone(p.inboxMore)
-	a.uiMu.Unlock()
-	if loaded {
-		return more, nil
-	}
-	var stored map[string]bool
-	if _, err := a.host.StorageGet(ctx, inboxStoreKey+workspaceID, &stored); err != nil {
-		return nil, err
-	}
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if !p.inboxLoaded {
-		p.inboxMore, p.inboxLoaded = stored, true
-	}
-	return maps.Clone(p.inboxMore), nil
-}
-
-func (a *app) toggleInboxMore(ctx context.Context, workspaceID, section string) error {
-	more, err := a.inboxMore(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
-	if more == nil {
-		more = map[string]bool{}
-	}
-	if more[section] {
-		delete(more, section)
-	} else {
-		more[section] = true
-	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	p.inboxMore = maps.Clone(more)
-	a.uiMu.Unlock()
-	return a.host.StorageSet(ctx, inboxStoreKey+workspaceID, more)
 }
 
 func gateInboxItem(entry inboxEntry) sdui.TreeItem {

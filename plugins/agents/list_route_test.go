@@ -76,11 +76,13 @@ func TestListScreensAndInbox(t *testing.T) {
 		list.Wait(t, shows("wt:mac:closed"))
 		list.Wait(t, shows(active))
 	}
-	// Each viewer has the full group contents, also after the second change.
+	closed, err := b.Open(ctx, ws, "agents.list", sdui.Params{"part": "list:closed"})
+	require.NoError(t, err)
+	// The base and the open group stay right for each viewer, also after the second change.
 	left, right := map[string]bool{"wt:mac:mine": true}, map[string]bool{"wt:mac:closed": true}
 	check := func() {
 		require.Equal(t, []string{active}, visibleRoots(t, one, left))
-		require.Equal(t, []string{id}, visibleRoots(t, two, right))
+		require.Equal(t, []string{id}, visibleRoots(t, closed, right))
 	}
 	check()
 	extra := f.newSession(t, ws)
@@ -88,7 +90,7 @@ func TestListScreensAndInbox(t *testing.T) {
 		list.Wait(t, shows(extra))
 	}
 	require.ElementsMatch(t, []string{active, extra}, visibleRoots(t, one, left))
-	require.Equal(t, []string{id}, visibleRoots(t, two, right))
+	require.Equal(t, []string{id}, visibleRoots(t, closed, right))
 	inbox, err := a.Open(ctx, "", "agents.inbox", nil)
 	require.NoError(t, err)
 	raw, _ := json.Marshal(map[string]string{"id": "ntf_001", "kind": "done", "title": "Done", "workspace": ws, "message": "Ready"})
@@ -151,13 +153,17 @@ func TestContinueOneReportFromTwoClients(t *testing.T) {
 	require.NoError(t, f.h.Sup.SetEnabled(ctx, "agents", true))
 	testutil.Eventually(t, func() bool { return f.run(t, ws, "agents.sessions", map[string]any{}, nil) == nil }, restartWait)
 	phone := f.h.ScreenClient(t)
-	summary, err := phone.Open(ctx, ws, "agents.list", sdui.Params{"history": "summary"})
+	base, err := phone.Open(ctx, ws, "agents.list", nil)
 	require.NoError(t, err)
-	require.NotContains(t, string(summary.Tree()), id)
-	require.Contains(t, string(summary.Tree()), "src:cron:job_001")
-	runs, err := phone.Open(ctx, ws, "agents.list", sdui.Params{"history": "src:cron:job_001"})
+	require.NotContains(t, string(base.Tree()), id)
+	group, err := phone.Open(ctx, ws, "agents.list", sdui.Params{"part": "phone:scheduled"})
+	require.NoError(t, err)
+	require.Contains(t, string(group.Tree()), "phone:src:cron:job_001")
+	runs, err := phone.Open(ctx, ws, "agents.list", sdui.Params{"part": "phone:src:cron:job_001"})
 	require.NoError(t, err)
 	require.Contains(t, string(runs.Tree()), id)
+	_, err = phone.Open(ctx, ws, "agents.list", sdui.Params{"part": "at:agt_0000000000000000"})
+	require.Error(t, err)
 	report, err := phone.Open(ctx, ws, "agents.session", sdui.Params{"session": id})
 	require.NoError(t, err)
 	report.Wait(t, shows("New Session"))
