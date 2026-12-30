@@ -10,6 +10,8 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | New Session (+) | top, trailing |
 | Search sessions, results, no results, Search Failed | under the title |
 | Needs you | first group |
+| No Reply Needed on a session that waits only by its text or an ask doc; Put Back in Needs You after it | swipe left on the row |
+| Last sentence of a finished session that you have not opened, muted | row, second line |
 | Open (open items); "Answer all" opens the queue | after Needs you |
 | Group per worktree with "New session in ‹folder›" | group header |
 | Starting: a session that is being made, cancel; dismiss queue notes | own section |

@@ -486,6 +486,7 @@ struct SessionListView: View {
             .tag(row.selects)
             .selectionDisabled(item.repo != nil || item.node.session.settings != nil)
             .columnRow(selected: picked == row.selects)
+            .modifier(NoReplySwipe(way: item.repo == nil && context.connection.supports(AgentCommand.noReply) ? item.node.session.noReply : nil) { try await store.noReply(item.node.session.id, $0) })
             .accessibilityIdentifier(row.section.hasPrefix("inbox") ? "inbox." + item.id : "row." + item.id)
             .onAppear { store.visibleRows.insert(row.id) }
             .onDisappear { store.visibleRows.remove(row.id) }
@@ -639,6 +640,28 @@ struct SubagentToggle: View {
         .buttonStyle(.borderless)
         .tint(Color.captionInk)
         .accessibilityLabel(expanded ? "Hide \(count) subagents" : "Show \(count) subagents")
+    }
+}
+
+private struct NoReplySwipe: ViewModifier {
+    let way: NoReply?
+    let send: @MainActor (NoReply) async throws -> Void
+
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if let way {
+                    Button(way.label, systemImage: way.symbol) {
+                        Task {
+                            do { try await send(way) } catch { failure = (error as? RemoteError)?.message ?? error.localizedDescription }
+                        }
+                    }
+                    .tint(Color.accent)
+                }
+            }
+            .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
     }
 }
 

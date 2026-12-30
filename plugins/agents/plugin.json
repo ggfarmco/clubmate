@@ -1361,6 +1361,21 @@
         }
       },
       {
+        "id": "agents.no-reply",
+        "title": "No Reply Needed",
+        "hidden": true,
+        "remote": true,
+        "agent": false,
+        "description": "The user takes a session out of Needs you when its last message or an ask doc waits by mistake, for the turn it is on; back: true puts it back until the next turn. noReply in agents.sessions says what the call does now: clear, back, or absent when there is nothing to put aside. The message, the doc and its answers stay, and nothing goes to the agent. Refused while a permission, a question of a tool, a connect request, a landing, a gate, a browser handoff or a card also waits. Only the user: an agent session is refused.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id."},
+            "back": {"type": "boolean", "description": "Put it back in Needs you."}
+          },
+          "required": ["session"]
+        }
+      },
+      {
         "id": "agents.open-items",
         "title": "Post open items",
         "hidden": true,

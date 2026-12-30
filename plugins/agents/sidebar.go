@@ -685,7 +685,12 @@ func sessionItem(row sessionRow, now time.Time) sdui.TreeItem {
 	if rec.MayAsk && display == statusDone && rec.OpenCount == 0 {
 		mayAsk = mayAskDetail
 	}
+	var aside *sdui.TreeAdd
+	if noReplyWay(rec) == noReplyClear {
+		aside = &sdui.TreeAdd{Action: actNoReply, Label: noReplyLabel, Help: noReplyHelp, Icon: noReplyIcon}
+	}
 	return sdui.TreeItem{
+		Add:        aside,
 		ID:         rec.ID,
 		Label:      cmp.Or(rec.Title, "New session"),
 		Detail:     word,
@@ -749,6 +754,9 @@ func rowWordsOf(row sessionRow) rowWords {
 	}
 	if docs := rec.OpenOnSelect; len(docs) > 0 {
 		return rowWords{Word: docWord, Line: fmt.Sprintf(docWaitLine, docName(docs[0]))}
+	}
+	if displayStatus(rec, row.Children) == statusDone {
+		return rowWords{Line: rec.EndWords.Text}
 	}
 	return rowWords{}
 }

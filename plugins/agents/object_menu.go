@@ -24,9 +24,10 @@ const (
 	actAsideMenu    = "asideMenu"
 	actChainMenu    = "chainMenu"
 	actShowSession  = "showSession"
+	doneWord        = "Done"
 )
 
-var sessionMenuActions = []string{actStop, actContext, actTimes, actOpenReview, actCloseReviews, actBackToCard, actAsideNext}
+var sessionMenuActions = []string{actNoReply, actNoReplyBack, actStop, actContext, actTimes, actOpenReview, actCloseReviews, actBackToCard, actAsideNext}
 
 type notifyChoice struct {
 	action string
@@ -176,6 +177,12 @@ func objectMenu(f objectFacts) []sdui.MenuEntry {
 	}
 	if stopInMenu(f.Rec) {
 		group(sdui.MenuEntry{Action: actStop, Label: "Stop", Key: stopKey})
+	}
+	switch noReplyWay(f.Rec) {
+	case noReplyClear:
+		group(sdui.MenuEntry{Action: actNoReply, Label: noReplyLabel})
+	case noReplyBack:
+		group(sdui.MenuEntry{Action: actNoReplyBack, Label: needBackLabel})
 	}
 	group(f.workEntries()...)
 	if len(f.Folder) > 0 {

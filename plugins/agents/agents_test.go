@@ -162,6 +162,8 @@ type record struct {
 	Paused          bool             `json:"paused"`
 	PausedUntil     *int64           `json:"pausedUntil"`
 	MayAsk          bool             `json:"mayAsk"`
+	NoReply         string           `json:"noReply"`
+	RowLine         string           `json:"rowLine"`
 	OpenCount       int              `json:"openCount"`
 	OpenDecisions   int              `json:"openDecisions"`
 	OpenOffers      int              `json:"openOffers"`

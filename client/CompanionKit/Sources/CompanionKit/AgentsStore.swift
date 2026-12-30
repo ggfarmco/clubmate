@@ -1261,6 +1261,11 @@ public final class AgentsStore {
         try await noOpen(session)
     }
 
+    public func noReply(_ session: String, _ way: NoReply) async throws {
+        try await submit(AgentCommand.noReply, ["session": .string(session), "back": .bool(way == .back)], target: QueuedAction.sessionTarget + session, title: way.label)
+        await afterOpen(session)
+    }
+
     public func convertOpen(_ session: String) async throws {
         try await submit(OpenCommand.convert, ["session": .string(session)], target: QueuedAction.sessionTarget + session, title: "Open items to a task")
         await afterOpen(session)

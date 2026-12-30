@@ -117,6 +117,7 @@ var (
 		"agents.self-undo":             withArgs((*app).selfUndoCommand),
 		"agents.open-items":            withArgs((*app).openItemsCommand),
 		"agents.needs-you":             withArgs((*app).needsYouCommand),
+		"agents.no-reply":              withArgs((*app).noReplyCommand),
 		"agents.result":                withArgs((*app).resultCommand),
 		"agents.result-get":            withArgs((*app).resultGetCommand),
 		"agents.result-fold":           withArgs((*app).resultFoldCommand),
@@ -586,7 +587,7 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if !a.factoryCard(cmd, s) {
 			return nil, errCardLandOrigin
 		}
-		if s.setCardLand() {
+		if s.edit((*record).setCardLand) {
 			a.saveNow(ctx, s)
 		}
 	}
@@ -853,6 +854,9 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		lives, slot = a.callLives(rec), slotOnly(a.resources.View(rec.ID))
 		now := time.Now()
 		key = decorationKey(rec, w, append(callStamp(lives, now), slotStamp(slot, now)...)...) + slotCallsKey(slot)
+	}
+	if cmd.Via == remotePlugin && a.userWord(cmd) && s.edit((*record).readEndWords) {
+		s.changed(changeUpdate, true)
 	}
 	var since *cursor
 	var always func(*entry) bool

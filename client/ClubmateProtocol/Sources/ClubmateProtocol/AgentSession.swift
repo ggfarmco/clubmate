@@ -1,5 +1,12 @@
 import Foundation
 
+public enum NoReply: String, Sendable {
+    case clear, back
+
+    public var label: String { self == .clear ? "No Reply Needed" : "Put Back in Needs You" }
+    public var symbol: String { self == .clear ? "bell.slash" : "bell" }
+}
+
 public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let workspace: String
@@ -53,6 +60,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public let openOffers: Int
     public let openSince: Date?
     public let mayAsk: Bool
+    public let noReply: NoReply?
     public let repo: String?
     public let taskRows: [RepoRow]
     public let taskBadge: String?
@@ -124,7 +132,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         childStatus: AgentSessionStatus? = nil, pendingSummary: PendingSummary? = nil, question: String? = nil, turnStartedAt: Date? = nil, needsYou: Bool? = nil,
         needsYouSince: Date? = nil, activity: SessionActivity? = nil, failure: SessionFailure? = nil, reopen: FailureAction? = nil, continued: HandoffNext? = nil, handoffChain: [HandoffChainEntry] = [], modeLabel: String? = nil,
         autoClosed: Bool = false, review: Bool = false, asksParent: Bool = false, service: Bool = false, group: SessionGroup? = nil, paused: Bool = false, pausedUntil: Date? = nil, active: Bool = false, kind: String? = nil, run: SessionRun? = nil,
-        reviewProgress: ReviewProgress? = nil, openCount: Int = 0, openDecisions: Int = 0, openOffers: Int = 0, openSince: Date? = nil, mayAsk: Bool = false,
+        reviewProgress: ReviewProgress? = nil, openCount: Int = 0, openDecisions: Int = 0, openOffers: Int = 0, openSince: Date? = nil, mayAsk: Bool = false, noReply: NoReply? = nil,
         repo: String? = nil, taskRows: [RepoRow] = [], taskBadge: String? = nil, archivable: Bool = false, taskFinished: Bool = false, requests: [String] = [], turns: Int = 0, rowDetail: String? = nil,
         limitShare: [String: Double] = [:], shareLabel: String? = nil, shareWords: [String: String] = [:], shareDetail: String? = nil, listKey: String? = nil,
         hidden: Bool = false, rowUnder: String? = nil, gateRound: GateRound? = nil, landing: SessionLanding? = nil, ungated: SessionUngated? = nil, turnHeld: Bool = false, heldRound: HeldRound? = nil,
@@ -183,6 +191,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         self.openOffers = openOffers
         self.openSince = openSince
         self.mayAsk = mayAsk
+        self.noReply = noReply
         self.repo = repo
         self.taskRows = taskRows
         self.taskBadge = taskBadge
@@ -222,7 +231,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, workspace, worktree, agent, agentSessionId, parentSession, fork, handoffFrom, handoffTo, importedFrom
         case title, titleSet, status, mode, finish, afk, createdAt, updatedAt, asks, notify, error, pending, cardRequests, notifyEffective, childStatus
-        case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
+        case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, noReply, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card, discussion, cardDiscussion, talk
@@ -290,6 +299,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
             openOffers: try c.decodeIfPresent(Int.self, forKey: .openOffers) ?? 0,
             openSince: date(.openSince),
             mayAsk: try flag(.mayAsk),
+            noReply: try optional(.noReply).flatMap(NoReply.init),
             repo: try optional(.repo),
             taskRows: (try? c.decodeIfPresent([RepoRow].self, forKey: .taskRows)) ?? [],
             taskBadge: try optional(.taskBadge),
@@ -410,6 +420,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encode(openOffers, forKey: .openOffers)
         try c.encodeIfPresent(openSince.map(formatter.string(from:)), forKey: .openSince)
         try c.encode(mayAsk, forKey: .mayAsk)
+        try c.encodeIfPresent(noReply?.rawValue, forKey: .noReply)
         try c.encodeIfPresent(repo, forKey: .repo)
         try c.encode(taskRows, forKey: .taskRows)
         try c.encodeIfPresent(taskBadge, forKey: .taskBadge)

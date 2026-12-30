@@ -9,6 +9,7 @@ import (
 const (
 	ByAgent = "agent"
 	ByModel = "model"
+	ByUser  = "user"
 
 	judgeWait = "wait"
 	judgeNone = "none"
@@ -46,6 +47,19 @@ type Verdict struct {
 	Turn int    `json:"turn"`
 	Ask  string `json:"ask,omitempty"`
 	By   string `json:"by"`
+
+	Docs []string `json:"docs,omitempty"`
+	Was  *Said    `json:"was,omitempty"`
+}
+
+type Said struct {
+	Ask string `json:"ask,omitempty"`
+	By  string `json:"by"`
+}
+
+type EndWords struct {
+	Turn int    `json:"turn"`
+	Text string `json:"text,omitempty"`
 }
 
 type TurnEnd struct {
@@ -71,6 +85,10 @@ func EndAsk(e TurnEnd) string {
 
 func bareEnd(text string) string {
 	return strings.TrimRight(WithoutInsight(text), " \t\r\n*_`")
+}
+
+func LastWords(text string) string {
+	return plainWords(lastSentence(bareEnd(text)))
 }
 
 func ClosingQuestion(text string) string {

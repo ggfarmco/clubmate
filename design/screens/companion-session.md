@@ -13,6 +13,7 @@ Source: `client/Companion/Plugins/Agents/SessionDetailView.swift`, `ComposerView
 | Handoff chain, or Earlier session | ••• |
 | To Backlog (open items docked) | ••• |
 | Archive Task… (a finished task across repos) | ••• |
+| No Reply Needed, or Put Back in Needs You | ••• |
 | Turn into Items | ••• |
 | Docs | ••• |
 | Time and Tokens of this session | ••• |

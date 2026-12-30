@@ -407,6 +407,21 @@ actor FixtureServer {
                 Self.entry("agent", "icon", text: "The icon", images: [Self.imageRef("/Users/me/src/shop/build/icon.png", width: 60, height: 40)]),
             ])]
         }
+        if FixtureFlags.bool(forKey: "noReply"), let template = sessions.first {
+            var asks = Self.session(template, id: "agt_0000000000000051", title: "Rename the checkout labels", status: "done", ago: 240)
+            asks["needsYou"] = .bool(true)
+            asks["needsYouSince"] = Self.stamp(ago: 240)
+            asks["question"] = .string("Keep the old label for guests?")
+            asks["pendingSummary"] = .object(["kind": .string("question"), "text": .string("Keep the old label for guests?"), "at": Self.stamp(ago: 240)])
+            asks["noReply"] = .string("clear")
+            Self.regroup(&asks)
+            var unread = Self.session(template, id: "agt_0000000000000052", title: "Update the price table", status: "done", ago: 600)
+            unread["endWords"] = .object(["turn": .number(1), "text": .string("Tell me if the yearly plan stays at the old price.")])
+            Self.regroup(&unread)
+            sessions += [asks, unread]
+            transcripts["agt_0000000000000051"] = ["entries": .array([Self.entry("user", "p", text: "Rename the labels"), Self.entry("agent", "a", text: "The labels are renamed.\n\nKeep the old label for guests?")])]
+            transcripts["agt_0000000000000052"] = ["entries": .array([Self.entry("user", "p", text: "Update the prices"), Self.entry("agent", "a", text: "The table is updated. Tell me if the yearly plan stays at the old price.")])]
+        }
         if FixtureFlags.bool(forKey: "openFixture"), let template = sessions.first {
             for (id, title, ago, report, items) in Self.openSessions {
                 var record = Self.session(template, id: id, title: title, status: "done", ago: ago)
@@ -610,7 +625,7 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, AgentCommand.resultFold, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, AgentCommand.noReply, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, AgentCommand.resultFold, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
             let ways = (WaysFixture.on ? WaysFixture.commands.map(JSONValue.string) : []) + (TalkFixture.stage == nil ? [] : [.string(TalkCommand.answer)])
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands + ways + (CaptureFixture.on ? CaptureFixture.commands.map(JSONValue.string) : [])), "topics": .array([.string("voice.conversation-changed"), .string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")] + (NeedsFixture.on ? [.string(Topic.factoryBoardChanged)] : [])), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
@@ -901,6 +916,14 @@ actor FixtureServer {
         case "agents.cancel":
             turns.removeValue(forKey: session)?.cancel()
             update(session) { $0["status"] = .string("done"); $0["pending"] = nil }
+            return .null
+        case AgentCommand.noReply:
+            let back = args["back"] == .bool(true)
+            update(session) {
+                $0["needsYou"] = .bool(back)
+                $0["asks"] = .bool(back)
+                $0["noReply"] = .string(back ? "clear" : "back")
+            }
             return .null
         case AgentCommand.docSeen:
             update(session) { $0["docsWaiting"] = nil; $0["rowWord"] = nil; $0["rowLine"] = nil }
@@ -2376,6 +2399,8 @@ actor FixtureServer {
                 fields["rowWord"] = .string(words)
                 fields["rowLine"] = landing["line"] ?? .string(words)
                 fields["rowTone"] = landing["tone"]
+            } else if case .object(let words)? = fields["endWords"] {
+                fields["rowLine"] = words["text"]
             }
             let id = fields["id"]?.stringValue ?? ""
             if !service, group == "needsYou" {

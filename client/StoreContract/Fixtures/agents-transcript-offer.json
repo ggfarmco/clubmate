@@ -14,6 +14,10 @@
     "updatedAt": "2026-10-30T09:41:00Z",
     "finish": "ask",
     "asks": false,
+    "endWords": {
+      "turn": 1,
+      "text": "I can show it."
+    },
     "handoff": "context"
   },
   "modes": null,

@@ -233,7 +233,7 @@ func (a *app) cleanupChild(s *session) {
 		return
 	}
 	unseen := a.unseenIn(ctx, rec.Workspace, l.primary.Real)
-	if s.setCleanupOnSeen(unseen) {
+	if s.edit(func(r *record) bool { return r.setCleanupOnSeen(unseen) }) {
 		a.saveNow(ctx, s)
 	}
 	if unseen || !a.merged(ctx, rec, l) || !rec.closed() && !a.closeIdle(ctx, s) {
@@ -266,24 +266,22 @@ func (a *app) cleanupOnSeen(workspaceID string) {
 	}
 }
 
-func (s *session) setCardLand() bool {
+func (s *session) edit(change func(r *record) bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.rec.CardLand {
-		return false
-	}
-	s.rec.CardLand = true
-	return true
+	return change(&s.rec)
 }
 
-func (s *session) setCleanupOnSeen(on bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.rec.CleanupOnSeen == on {
-		return false
-	}
-	s.rec.CleanupOnSeen = on
-	return true
+func (r *record) setCardLand() bool {
+	was := r.CardLand
+	r.CardLand = true
+	return !was
+}
+
+func (r *record) setCleanupOnSeen(on bool) bool {
+	was := r.CleanupOnSeen
+	r.CleanupOnSeen = on
+	return was != on
 }
 
 func (a *app) merged(ctx context.Context, rec record, l *childLayout) bool {

@@ -602,12 +602,14 @@ public struct SDUITreeDock: Sendable, Equatable, Identifiable {
         public let action: String
         public let label: String
         public let help: String?
+        public let icon: String?
 
         public init?(_ value: JSONValue?) {
             guard let fields = value?.objectValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
             self.action = action
             self.label = label
             help = fields["help"]?.stringValue
+            icon = fields["icon"]?.stringValue
         }
     }
 

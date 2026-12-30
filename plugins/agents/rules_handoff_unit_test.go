@@ -27,7 +27,7 @@ var notInherited = map[string]string{
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "HandoffFails": ofItself, "HandoffFailedAt": ofItself, "Handing": ofItself, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
 	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "ResultFold": ofTalk, "LastEnd": ofTalk,
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
-	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "QuestionAt": ofMoment, "MayAsk": ofMoment, "AskVerdict": ofMoment, "ParkedDocs": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
+	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "QuestionAt": ofMoment, "MayAsk": ofMoment, "AskVerdict": ofMoment, "EndWords": ofMoment, "ParkedDocs": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "BrowserSince": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,
 	"secretCards":    ofMoment,
 	"AgentSessionID": ofProcess, "Mode": ofProcess, "ModeLabel": ofProcess, "ModelID": ofProcess, "ModelName": ofProcess, "EffortName": ofProcess,

@@ -649,6 +649,13 @@ struct SessionDetailView: View {
                     if session?.archivable == true, context.connection.supports(TaskCommand.archive) {
                         Button("Archive Task…", systemImage: "archivebox") { archiving = true }
                     }
+                    if let way = session?.noReply, context.connection.supports(AgentCommand.noReply) {
+                        Button(way.label, systemImage: way.symbol) {
+                            perform { try await store.noReply(sessionID, way) }
+                        }
+                        .disabled(blocked != nil)
+                        .accessibilityIdentifier("session.noReply")
+                    }
                     if session?.mayAsk == true, session?.isClosed == false, context.connection.supports(OpenCommand.convert) {
                         Button("Turn into Items", systemImage: "checklist") {
                             perform { try await store.convertOpen(sessionID) }

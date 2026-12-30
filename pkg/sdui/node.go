@@ -215,6 +215,7 @@ type TreeAdd struct {
 	Action string `json:"action"`
 	Label  string `json:"label"`
 	Help   string `json:"help,omitempty"`
+	Icon   string `json:"icon,omitempty"`
 }
 
 type Option struct {

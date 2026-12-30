@@ -19,19 +19,37 @@ import (
 const (
 	needsOn  = "on"
 	needsOff = "off"
+
+	noReplyClear = "clear"
+	noReplyBack  = "back"
+
+	actNoReply     = "noReply"
+	actNoReplyBack = "noReplyBack"
+	noReplyIcon    = "bell.slash"
+	noReplyLabel   = "No Reply Needed"
+	noReplyHelp    = "No reply needed: take it out of Needs you"
+	needBackLabel  = "Put Back in Needs You"
 )
 
 var (
-	errNeedsAgent = errors.New("only an agent session sets its own Needs you")
-	errNeedsState = errors.New("state is on or off")
-	errNeedsAsk   = fmt.Errorf("on needs ask: one sentence of at most %d characters that says what the user must answer or do", summaryRunes)
-	errNeedsNoAsk = errors.New("off takes no ask")
-	errNeedsCard  = errors.New("a card's session waits for the user through its card: ask with your question tool")
+	errNeedsAgent  = errors.New("only an agent session sets its own Needs you")
+	errNeedsState  = errors.New("state is on or off")
+	errNeedsAsk    = fmt.Errorf("on needs ask: one sentence of at most %d characters that says what the user must answer or do", summaryRunes)
+	errNeedsNoAsk  = errors.New("off takes no ask")
+	errNoReplyUser = errors.New("only the user takes a session out of Needs you")
+	errNoReplyNone = errors.New("this session has no question that can be put aside: answer what waits on its card")
+	errNoReplyBack = errors.New("this session was not taken out of Needs you")
+	errNeedsCard   = errors.New("a card's session waits for the user through its card: ask with your question tool")
 )
 
 type needsYouArgs struct {
 	State string `json:"state"`
 	Ask   string `json:"ask"`
+}
+
+type noReplyArgs struct {
+	Session string `json:"session"`
+	Back    bool   `json:"back"`
 }
 
 type needsYouResult struct {
@@ -61,39 +79,129 @@ func (a *app) needsYouCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if err := args.check(); err != nil {
 		return nil, err
 	}
-	waits, err := s.declareNeed(args.State == needsOn, oneLine(args.Ask))
+	on, ask := args.State == needsOn, oneLine(args.Ask)
+	var waits bool
+	err = a.changeNeed(ctx, s, func(r *record, turn int) error {
+		switch {
+		case r.closed():
+			return errClosed
+		case r.Card != nil:
+			return errNeedsCard
+		}
+		masked, names := s.masks.Text(ask)
+		s.leakLocked(secretsapi.SurfaceTranscript, names)
+		r.AskVerdict = &asking.Verdict{Turn: turn, Ask: masked, By: asking.ByAgent}
+		if on {
+			r.raiseDocs()
+		} else {
+			r.parkDocs()
+		}
+		then := *r
+		then.Status, then.Asks = statusDone, on
+		waits = needsYou(then)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	a.notes.persist(ctx, s)
-	s.changed(changeStatus, true)
 	return needsYouResult{NeedsYou: waits}, nil
 }
 
-func (s *session) declareNeed(on bool, ask string) (bool, error) {
+func (a *app) changeNeed(ctx context.Context, s *session, change func(r *record, turn int) error) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.loadLocked()
-	switch {
-	case s.rec.closed():
-		return false, errClosed
-	case s.rec.Card != nil:
-		return false, errNeedsCard
-	}
-	ask, names := s.masks.Text(ask)
-	s.leakLocked(secretsapi.SurfaceTranscript, names)
-	s.rec.AskVerdict = &asking.Verdict{Turn: s.turn, Ask: ask, By: asking.ByAgent}
-	if on {
-		s.rec.raiseDocs()
-	} else {
-		s.rec.parkDocs()
-	}
-	if s.rec.Status == statusDone {
+	err := change(&s.rec, s.turn)
+	if err == nil && s.rec.Status == statusDone {
 		s.askAtEndLocked()
 	}
-	then := s.rec
-	then.Status, then.Asks = statusDone, on
-	return needsYou(then), nil
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	a.notes.persist(ctx, s)
+	s.changed(changeStatus, true)
+	return nil
+}
+
+func noReplyWay(r record) string {
+	switch {
+	case r.closed() || r.Card != nil || r.isAside() || !r.AskHoldUntil.IsZero():
+		return ""
+	case needsYou(r):
+		r.dropQuestion()
+		r.parkDocs()
+		if needsYou(r) {
+			return ""
+		}
+		return noReplyClear
+	case r.AskVerdict != nil && r.AskVerdict.By == asking.ByUser && r.turnEnded():
+		return noReplyBack
+	}
+	return ""
+}
+
+func (r *record) dropVerdict() {
+	r.AskVerdict, r.EndWords = nil, asking.EndWords{}
+}
+
+func (r *record) clearNeed(turn int) {
+	v := &asking.Verdict{Turn: turn, By: asking.ByUser}
+	if was := r.AskVerdict; was != nil && was.Turn == turn {
+		v.Was = &asking.Said{Ask: was.Ask, By: was.By}
+	}
+	v.Docs = slices.DeleteFunc(slices.Clone(r.AskDocs), func(doc string) bool { return slices.Contains(r.ParkedDocs, doc) })
+	r.AskVerdict, r.EndWords.Text = v, ""
+	r.parkDocs()
+}
+
+func (r *record) bringNeedBack() {
+	v := r.AskVerdict
+	r.AskVerdict = nil
+	if v.Was != nil {
+		r.AskVerdict = &asking.Verdict{Turn: v.Turn, Ask: v.Was.Ask, By: v.Was.By}
+	}
+	r.ParkedDocs = slices.DeleteFunc(slices.Clone(r.ParkedDocs), func(doc string) bool { return slices.Contains(v.Docs, doc) })
+}
+
+func (a *app) noReplyCommand(ctx context.Context, cmd pluginsdk.CommandRun, args noReplyArgs) (any, error) {
+	if !a.userWord(cmd) {
+		return nil, errNoReplyUser
+	}
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.changeNeed(ctx, s, func(r *record, turn int) error { return r.setNoReply(turn, args.Back) })
+}
+
+func (r *record) setNoReply(turn int, back bool) error {
+	way := noReplyWay(*r)
+	switch {
+	case back && way != noReplyBack:
+		return errNoReplyBack
+	case !back && way != noReplyClear:
+		return errNoReplyNone
+	case back:
+		r.bringNeedBack()
+	default:
+		r.clearNeed(turn)
+	}
+	return nil
+}
+
+func (r *record) readEndWords() bool {
+	unread := r.EndWords.Text != ""
+	r.EndWords.Text = ""
+	return unread
+}
+
+func (u *uiState) sessionsInFront(workspaceID string) []string {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	if !u.present[workspaceID] {
+		return nil
+	}
+	return openSessions(u.screens[workspaceID])
 }
 
 func turnEndOf(rec record, turn int, entries, opens []*entry) asking.TurnEnd {
@@ -135,7 +243,7 @@ func (s *session) askAtEndLocked() {
 	s.rec.MayAsk = mayAsk(s.rec, s.turn, s.entries, s.opens)
 }
 
-func (s *session) toJudge(t agentsapi.Turn) (string, bool) {
+func (s *session) toJudge(t agentsapi.Turn, seen bool) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t.Status != statusDone || t.Stopped || s.deleted || s.running || s.turn != t.Turn || !s.rec.judgeable() {
@@ -143,6 +251,12 @@ func (s *session) toJudge(t agentsapi.Turn) (string, bool) {
 	}
 	e := turnEndOf(s.rec, s.turn, s.entries, s.opens)
 	text, _ := s.masks.Text(asking.WithoutInsight(e.Text))
+	if s.rec.EndWords.Turn != t.Turn {
+		s.rec.EndWords = asking.EndWords{Turn: t.Turn}
+		if !seen {
+			s.rec.EndWords.Text = asking.LastWords(text)
+		}
+	}
 	return text, !e.Posted && !e.Judged() && strings.TrimSpace(e.Text) != ""
 }
 
@@ -160,7 +274,7 @@ func (s *session) takeVerdict(turn int, ask string, err error) (asks, still bool
 }
 
 func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
-	text, ok := s.toJudge(t)
+	text, ok := s.toJudge(t, slices.Contains(a.sessionsInFront(t.Workspace), t.Session))
 	if !ok || !a.setupChecks.canAsk() {
 		a.postEnd(s, t)
 		return

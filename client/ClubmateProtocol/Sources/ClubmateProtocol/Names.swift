@@ -20,6 +20,7 @@ public enum AgentCommand {
     public static let new = "agents.new"
     public static let sessionsOlder = "agents.sessions-older"
     public static let docSeen = "agents.doc-seen"
+    public static let noReply = "agents.no-reply"
 }
 
 public enum BacklogCommand {

@@ -67,9 +67,18 @@ func TestAnAgentOrTheModelDecidesThatASessionNeedsYou(t *testing.T) {
 	assert.False(t, out.NeedsYou)
 	f.waitRecord(t, ws, step, "taken out", calm)
 
+	asleep := func(r record) bool { return calm(r) && r.NoReply == "back" }
+	require.Error(t, f.runAs(t, ws, own, "agents.no-reply", map[string]any{"session": offline}, nil), "an agent never does it")
+	require.Error(t, f.run(t, ws, "agents.no-reply", map[string]any{"session": report}, nil), "nothing to put aside")
+	require.NoError(t, f.run(t, ws, "agents.no-reply", map[string]any{"session": offline}, nil))
+	f.waitRecord(t, ws, offline, "put aside", asleep)
+
 	f.waitSaved(t, ws)
 	f.restartPlugin(t, ws)
 	f.waitRecord(t, ws, own, "its own word after a restart", needs("Press Install."))
 	f.waitRecord(t, ws, step, "taken out after a restart", calm)
-	f.waitRecord(t, ws, talk, "small talk after a restart", calm)
+	f.waitRecord(t, ws, talk, "small talk after a restart", func(r record) bool { return calm(r) && r.RowLine == "How are you?" })
+	f.waitRecord(t, ws, offline, "put aside after a restart", asleep)
+	require.NoError(t, f.run(t, ws, "agents.no-reply", map[string]any{"session": offline, "back": true}, nil))
+	f.waitRecord(t, ws, offline, "put back", needs("Delete them?"))
 }

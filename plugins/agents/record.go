@@ -166,6 +166,7 @@ type askingSection struct {
 	PermAskedAt   *time.Time      `json:"permAskedAt,omitempty"`
 	MayAsk        bool            `json:"mayAsk,omitempty"`
 	AskVerdict    *asking.Verdict `json:"askVerdict,omitempty"`
+	EndWords      asking.EndWords `json:"endWords,omitzero"`
 	Reminding     bool            `json:"reminding,omitempty"`
 	OpenCount     int             `json:"openCount,omitempty"`
 	OpenDecisions int             `json:"openDecisions,omitempty"`
@@ -266,6 +267,7 @@ type sessionInfo struct {
 	NeedsYouSince   *time.Time                `json:"needsYouSince,omitempty"`
 	Numbered        bool                      `json:"numbered,omitempty"`
 	NeedsRank       int                       `json:"needsRank,omitempty"`
+	NoReply         string                    `json:"noReply,omitempty"`
 	CardShown       bool                      `json:"cardShown,omitempty"`
 	WorkCard        *agentsapi.Card           `json:"workCard,omitempty"`
 	Activity        *toolActivity             `json:"activity,omitempty"`

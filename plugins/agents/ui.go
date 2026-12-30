@@ -747,6 +747,11 @@ func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 	case "ui.section":
 		a.setSection(p.Workspace, p.Section)
 	}
+	for _, id := range a.sessionsInFront(p.Workspace) {
+		if s := a.session(id); s != nil && s.edit((*record).readEndWords) {
+			s.changed(changeUpdate, true)
+		}
+	}
 	a.kick(p.Workspace)
 }
 
