@@ -12,6 +12,7 @@ import (
 
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/provenance"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/tuihost"
@@ -19,6 +20,7 @@ import (
 
 const (
 	stopRootWait = 4 * time.Second
+	testApps     = runtime.TestApps("/tmp")
 
 	busySelf  = "The agent is still working. Close the session and stop its turn?"
 	busyChild = "A child session is still working. Close the session and its child sessions?"
@@ -192,6 +194,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 		}
 	}
 	if !rec.handingOff() {
+		logError("mark the test apps of "+rec.ID, testApps.Ended(rec.ID))
 		if gone := s.endPluginAsks(); len(gone) > 0 {
 			a.asksClosed(ctx, s, gone)
 		}

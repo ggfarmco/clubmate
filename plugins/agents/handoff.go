@@ -117,6 +117,7 @@ func (a *app) linkHandoff(ctx context.Context, s, next *session) {
 	a.moveAsks(ctx, s, next)
 	a.moveChildren(ctx, old.ID, to.ID)
 	a.saveNow(ctx, s)
+	logError("move the test apps of "+old.ID, testApps.Moved(old.ID, to.ID))
 	a.publishSuccessor(ctx, old.Workspace, old.ID, to.ID)
 	a.giveWakes(to.ID, a.watchdog.endHandoff(old.ID, to.ID))
 	a.kick(old.Workspace)
@@ -138,6 +139,7 @@ func (a *app) endHandoff(ctx context.Context, s, next *session) {
 	if !left {
 		return
 	}
+	logError("mark the test apps of "+s.snapshot().ID, testApps.Ended(s.snapshot().ID))
 	if gone := s.endPluginAsks(); len(gone) > 0 {
 		a.asksClosed(ctx, s, gone)
 	}

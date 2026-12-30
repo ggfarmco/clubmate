@@ -12,6 +12,7 @@ usage: $0 start [name] [app] [-- app args]   start an invisible test instance
        $0 stop [name]                        quit it and remove its dirs
        $0 list                               running instances
 name defaults to the current branch; app to the Debug build of this checkout
+An instance that an agent session starts stops by itself after that session closes.
 EOF
   exit 2
 }
@@ -55,6 +56,45 @@ instance_pids() {
   } | { grep -v grep || true; } | awk '{print $1}' | sort -u | tr '\n' ' '
 }
 
+# The session comes from the parent processes: agents start instances under env -i.
+owner_session() {
+  local pid=$$ session
+  while [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]]; do
+    session="$(ps -E -ww -o command= -p "$pid" 2>/dev/null | tr ' ' '\n' | sed -n 's/^CLUBMATE_AGENT_SESSION=\(agt_[0-9a-f]*\)$/\1/p' | tail -1 || true)"
+    if [[ -n "$session" ]]; then echo "$session"; return; fi
+    pid="$(ps -o ppid= -p "$pid" | tr -d ' ' || true)"
+  done
+}
+
+# The Agents plugin of the user's Clubmate reads owner ("<session> <token>") and writes owner-closed when that
+# session closes, or names the next session in owner after a handoff (internal/runtime/testapps.go).
+watch_owner() {
+  local dir="$1" name="$2" session token
+  session="$(owner_session)"
+  [[ -n "$session" ]] || return 0
+  token="$$.$(date +%s)"
+  echo "$session $token" > "$dir/owner"
+  # Its own process group and a clean environment: closing the session must not end the watcher.
+  set -m
+  env -i HOME="$HOME" USER="$USER" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${TMPDIR:-/tmp}" \
+    nohup /bin/bash "$ROOT/scripts/test-app.sh" watch "$name" "$token" </dev/null >/dev/null 2>&1 &
+  disown
+  set +m
+}
+
+watch() {
+  local name="$1" token="$2" dir current
+  check_name "$name"
+  dir="$(dir_of "$name")"
+  cd /
+  while sleep 5; do
+    current="$(cat "$dir/owner" 2>/dev/null || true)"
+    # Stopped, or started again under the same name: that instance has its own watcher.
+    [[ "${current#* }" == "$token" ]] || return 0
+    if [[ -e "$dir/owner-closed" ]]; then stop "$name"; return 0; fi
+  done
+}
+
 kill_app() {
   local dir="$1" pids
   pids="$(app_pid "$dir")"
@@ -83,6 +123,7 @@ start() {
   mkdir -p "$dir"/{state,run,xdg/config,xdg/data,xdg/state,xdg/cache}
   chmod 700 "$dir/run"
   echo "$app/Contents/Resources/bin/clubmate" > "$dir/cli"
+  watch_owner "$dir" "$name"
   launch "$dir" "$app" "$@"
   for _ in $(seq 1 100); do
     if [[ ! -f "$dir/app.pid" ]]; then
@@ -236,5 +277,6 @@ case "$cmd" in
   stop) stop "$@" ;;
   list) list ;;
   cm) cm "$@" ;;
+  watch) watch "$@" ;;
   *) usage ;;
 esac
