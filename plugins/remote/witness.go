@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,12 +23,30 @@ type witnessProof struct {
 	Signature []byte `json:"signature"`
 	Token     string `json:"-"`
 	Ticket    string `json:"ticket,omitempty"`
+	Code      []byte `json:"code"`
 }
 
-// The local recovery action supplies a Tailscale-only listener. It must
-// close the listener and active connections when ctx ends.
+type witnessChallenge struct {
+	Computer string `json:"computer"`
+	Check    string `json:"check"`
+	Code     []byte `json:"code"`
+}
+
+const (
+	codeOfComputer = "computer"
+	codeOfPhone    = "phone"
+)
+
+// witnessDoors are the two ways to one proof receiver: a socket on a listener, and calls through the relay.
+type witnessDoors struct {
+	direct, relay http.Handler
+	key           *tunnel.Static
+}
+
+// The local recovery action supplies a Tailscale listener, a relay stream or both. It must
+// close them and the active connections when ctx ends.
 type witnessTransport interface {
-	serve(context.Context, http.Handler) error
+	serve(context.Context, witnessDoors) error
 }
 
 func (v machineVerifier) witnessCandidate(ctx context.Context) (*machineCheck, error) {
@@ -46,8 +65,8 @@ func (v machineVerifier) witnessCandidate(ctx context.Context) (*machineCheck, e
 }
 
 // Only invoked by explicit local recovery. Do not mount on server.handler.
-func (s *server) serveWitness(parent context.Context, v machineVerifier, transport witnessTransport) error {
-	if s == nil || s.attempts == nil || s.now == nil || s.admitted() || transport == nil {
+func (s *server) serveWitness(parent context.Context, v machineVerifier, code string, transport witnessTransport) error {
+	if s == nil || code == "" || s.attempts == nil || s.now == nil || s.admitted() || transport == nil {
 		return errAdmission
 	}
 	ctx, cancel := context.WithTimeout(parent, tunnel.InvitationLifetime)
@@ -58,7 +77,8 @@ func (s *server) serveWitness(parent context.Context, v machineVerifier, transpo
 	}
 	// Edge authenticates the socket, enforces the single inner route and
 	// charges the same address budget as pairing. No ordinary mux is mounted.
-	handler := s.witnessHandler(candidate.primary, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	key := candidate.primary
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.pairMu.Lock()
 		defer s.pairMu.Unlock()
 		if ctx.Err() != nil || candidate == nil || s.admitted() || r.Context().Err() != nil {
@@ -79,12 +99,12 @@ func (s *server) serveWitness(parent context.Context, v machineVerifier, transpo
 		}
 		challenge := candidate.challenge
 		if len(body) == 0 {
-			writeJSON(w, http.StatusPreconditionRequired, map[string]string{"computer": challenge.Computer, "check": challenge.Check})
+			writeJSON(w, http.StatusPreconditionRequired, witnessChallenge{Computer: challenge.Computer, Check: challenge.Check, Code: link.ch.CodeProof(code, codeOfComputer)})
 			return
 		}
 		var p witnessProof
 		token, ok := presentedToken(r)
-		if !ok || json.Unmarshal(body, &p) != nil || p.Computer != challenge.Computer || p.Check != challenge.Check || p.Device == "" || !link.ch.Signed(p.PublicKey, p.Device, p.Signature) {
+		if !ok || json.Unmarshal(body, &p) != nil || p.Computer != challenge.Computer || p.Check != challenge.Check || p.Device == "" || !hmac.Equal(p.Code, link.ch.CodeProof(code, codeOfPhone)) || !link.ch.Signed(p.PublicKey, p.Device, p.Signature) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -107,17 +127,25 @@ func (s *server) serveWitness(parent context.Context, v machineVerifier, transpo
 		candidate = nil
 		onReplySent(r.Context(), cancel)
 		w.WriteHeader(http.StatusNoContent)
-	}))
-	return transport.serve(ctx, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	})
+	return transport.serve(ctx, witnessDoors{
+		direct: endsWith(ctx, s.witnessHandler(key, inner)),
+		relay:  endsWith(ctx, s.witnessRelayHandler(inner)),
+		key:    key,
+	})
+}
+
+func endsWith(ctx context.Context, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
-			w.WriteHeader(http.StatusForbidden)
+			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		request, stop := context.WithCancel(r.Context())
 		defer stop()
 		defer context.AfterFunc(ctx, stop)()
-		handler.ServeHTTP(w, r.WithContext(request))
-	}))
+		h.ServeHTTP(w, r.WithContext(request))
+	})
 }
 
 func (m *machineCheck) commitWitness(ctx context.Context, p witnessProof) error {

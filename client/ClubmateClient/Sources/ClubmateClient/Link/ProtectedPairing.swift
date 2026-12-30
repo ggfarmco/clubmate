@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import ClubmateProtocol
@@ -119,37 +120,53 @@ public struct RecoveryLink: Sendable {
     }
 }
 
+/// Where a computer waits for a phone that was paired before: its Tailscale address, its relay, or both.
 public struct WitnessAddress: Sendable {
-    private let host: String
+    private typealias Route = @Sendable (@escaping WebSocketChannel.Inner) async throws -> WebSocketChannel.Answer
+
+    private let code: String
+    private let host: String?
     private let port: Int
 
     public init(_ url: URL) throws {
-        let fields = try PairingLink.Fields(url, kind: "witness", allowed: ["h", "p"])
-        guard let host = fields["h"], HostPolicy.tailnet.numeric(host), fields["p"] != nil else {
+        let fields = try PairingLink.Fields(url, kind: "witness", allowed: ["c", "h", "p"])
+        guard let code = fields["c"] else { throw PairingLink.Problem.missing("code") }
+        let host = fields["h"]
+        guard host.map(HostPolicy.tailnet.numeric) ?? true, (host == nil) == (fields["p"] == nil) else {
             throw PairingLink.Problem.noTailnetHost
         }
+        self.code = code
         self.host = host
         port = try fields.port()
     }
 
     private struct Proof: Encodable {
         let computer, check, device: String
-        let publicKey, signature: Data
+        let publicKey, signature, code: Data
         let ticket: String?
     }
 
     private struct Challenge: Decodable {
         let computer, check: String
+        let code: Data
     }
 
-    static func answer(_ body: Data, on channel: TunnelChannel, selected: String,
-                       access: LineAccess) throws -> URLRequest {
+    static func proof(of code: String, side: String, on channel: TunnelChannel) -> Data {
+        let bytes = Data(("clubmate code v1 " + side).utf8) + channel.keys.h2
+        return Data(HMAC<SHA256>.authenticationCode(for: bytes, using: SymmetricKey(data: Data(code.utf8))))
+    }
+
+    /// The token goes only to the computer that shows the code: another one with the same key cannot make `code`.
+    func answer(_ body: Data, asked: TunnelChannel, on channel: TunnelChannel, selected: String,
+                access: LineAccess) throws -> URLRequest {
         guard let challenge = try? JSONDecoder().decode(Challenge.self, from: body),
-              challenge.computer == selected, !challenge.check.isEmpty else { throw AdmissionProblem.denied }
+              challenge.computer == selected, !challenge.check.isEmpty,
+              challenge.code == Self.proof(of: code, side: "computer", on: asked) else { throw AdmissionProblem.denied }
         let signature = try access.signer.signature(for: LineAccess.signed(channel.keys.h2, device: access.device))
         let proof = Proof(computer: selected, check: challenge.check, device: access.device,
-                          publicKey: access.signer.publicKey.rawRepresentation, signature: signature, ticket: access.relayTicket)
-        var request = challengeRequest()
+                          publicKey: access.signer.publicKey.rawRepresentation, signature: signature,
+                          code: Self.proof(of: code, side: "phone", on: channel), ticket: access.relayTicket)
+        var request = Self.challengeRequest()
         request.setValue("Bearer " + access.token, forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(proof)
         return request
@@ -162,21 +179,53 @@ public struct WitnessAddress: Sendable {
     }
 
     @MainActor
-    public func witness(in store: ComputerStore, selected: String, identity: DeviceIdentity) async throws {
+    public func witness(in store: ComputerStore, selected: String, identity: DeviceIdentity,
+                        transport: any HTTPTransport = URLSessionTransport()) async throws {
         let key = try store.witnessKey(for: selected)
-        guard let url = LineAccess.url(host, port: port, path: LineAccess.path, scheme: "ws") else { throw LinkFailure.noAddress }
-        let (body, head) = try await within(LineDial.hostTimeout, or: .noAnswer(4)) {
-            try await WebSocketChannel.call(url, key: key) { _ in Self.challengeRequest() }
+        let ticket = try store.relayTicket(for: selected)
+        let relay = store.computers.first { $0.id == selected }?.relay
+        var routes: [(limit: Duration, call: Route)] = []
+        if let host {
+            guard let url = LineAccess.url(host, port: port, path: LineAccess.path, scheme: "ws") else { throw LinkFailure.noAddress }
+            routes.append((LineDial.hostTimeout, { try await WebSocketChannel.call(url, key: key, inner: $0) }))
         }
-        guard head.statusCode == 428, try store.witnessKey(for: selected) == key,
-              let token = try store.token(for: selected) else { throw AdmissionProblem.missingProof }
-        let access = try LineAccess(token: token, device: identity.id, signer: store.signer(for: selected),
-                                    relayTicket: store.relayTicket(for: selected))
+        if let relay, let ticket, HostPolicy.tailnet.allowsRelay(relay.url) {
+            let tunnel = TunnelTransport(relay: relay.url, macKey: key, ticket: ticket, outer: transport)
+            routes.append((LineDial.relayTimeout, { try await tunnel.protectedCall($0) }))
+        }
+        let (route, asked, body) = try await Self.challenge(routes)
+        guard try store.witnessKey(for: selected) == key, let token = try store.token(for: selected) else {
+            throw AdmissionProblem.missingProof
+        }
+        let access = try LineAccess(token: token, device: identity.id, signer: store.signer(for: selected), relayTicket: ticket)
+        // The proof goes the way the challenge came: a lost reply is never sent again on another one.
         try await within(LineDial.relayTimeout, or: .noAnswer(10)) {
-            let (_, response) = try await WebSocketChannel.call(url, key: key) { channel in
-                try Self.answer(body, on: channel, selected: selected, access: access)
+            let (_, response) = try await route { channel in
+                try answer(body, asked: asked, on: channel, selected: selected, access: access)
             }
             guard response.statusCode == 204 else { throw AdmissionProblem.denied }
         }
+    }
+
+    private static func challenge(_ routes: [(limit: Duration, call: Route)]) async throws -> (Route, TunnelChannel, Data) {
+        var failure = LinkFailure.noAddress
+        for (limit, call) in routes {
+            do {
+                let asked = Mutex<TunnelChannel?>(nil)
+                let (body, head) = try await within(limit, or: .noAnswer(Int(limit.components.seconds))) {
+                    try await call { channel in
+                        asked.withLock { $0 = channel }
+                        return challengeRequest()
+                    }
+                }
+                guard head.statusCode == 428, let channel = asked.withLock({ $0 }) else { throw AdmissionProblem.missingProof }
+                return (call, channel, body)
+            } catch {
+                try Task.checkCancellation()
+                failure = .from(error)
+                guard failure.fallsOver else { throw error }
+            }
+        }
+        throw failure
     }
 }

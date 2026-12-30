@@ -532,7 +532,7 @@ func TestPairingOfMain(t *testing.T) {
 		}
 		h.start()
 		require.Equal(t, accessPhone, h.g.status().Access.State)
-		require.NoError(t, witnessServer().serveWitness(t.Context(), h.g.verifier(hostBackend{host: h.g.host}), phoneFor(t, mac.Public(), key)))
+		require.NoError(t, witnessServer().serveWitness(t.Context(), h.g.verifier(hostBackend{host: h.g.host}), testCode, phoneFor(t, mac.Public(), key)))
 		h.must("remote.verify", nil)
 		p := &phone{id: "phone", key: key, token: "secret"}
 		wrong := &phone{id: "phone", key: newPhone("x").key, token: "secret"}
@@ -552,4 +552,48 @@ func TestPairingOfMain(t *testing.T) {
 		require.Equal(t, 401, status)
 		h.stop()
 	}
+}
+
+// A computer and a phone that knew only the relay: an update must not cost them the pairing.
+func TestConfirmThroughTheRelay(t *testing.T) {
+	t.Setenv(testModeEnv, "1")
+	pub, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	mac, tr := staticFor(t), newTestRelay(t)
+	tr.writeTickets(t, "original")
+	tr.cur.Store(tr.newRelay(t))
+	h := newLiveHost(t)
+	h.legacy(pub, true, mac)
+	for k, v := range map[string]any{pushRelayModeKey: relayManual, pushRelayURLKey: tr.ts.URL, pushRelayTokenKey: testMacToken, tunnelOnKey: true} {
+		require.NoError(t, h.core.KV.Set(t.Context(), "remote", k, mustJSON(t, v)))
+	}
+	h.start()
+	link, err := url.Parse(h.must("remote.recover", nil).(recoverResult).Link)
+	require.NoError(t, err)
+	code := link.Query().Get("c")
+
+	p := &fakePhone{base: tr.ts.URL, ticket: "original"}
+	open := func() {
+		testutil.Eventually(t, func() bool { return p.open(t.Context(), t, mac.Public()) == http.StatusOK }, 10*time.Second)
+	}
+	open()
+	head, _ := p.call(t, "/v1/rpc", "secret", nil)
+	require.Equal(t, http.StatusServiceUnavailable, head.Status, "nothing else is open, and the phone does not forget its pairing")
+	head, body := p.call(t, tunnel.WitnessPath, "", nil)
+	require.Equal(t, http.StatusPreconditionRequired, head.Status)
+	proof := witnessProof{Device: "phone", PublicKey: pub, Ticket: "original"}
+	require.NoError(t, json.Unmarshal(body, &proof))
+	require.Equal(t, p.ch.CodeProof(code, codeOfComputer), proof.Code)
+	send := func(code string) int {
+		open()
+		proof.Signature, proof.Code = p.ch.Sign(key, "phone"), p.ch.CodeProof(code, codeOfPhone)
+		head, _ := p.call(t, tunnel.WitnessPath, "secret", mustJSON(t, proof))
+		return head.Status
+	}
+	require.Equal(t, http.StatusForbidden, send("another code"))
+	require.Zero(t, tr.puts.Load(), "the relay keeps the tickets of all phones until the computer is accepted")
+	require.Equal(t, http.StatusNoContent, send(code))
+	testutil.Eventually(t, func() bool { return h.g.status().Access.State == accessReady }, 10*time.Second)
+	require.Equal(t, "Phone", h.g.app().devices()[0].Name)
+	h.stop()
 }

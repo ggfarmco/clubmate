@@ -251,7 +251,13 @@ The route `remote.people` (right `admin`, one for each workspace) is the page Pe
 | `nokey` | This computer has no key: it comes from an older version whose relay path was never on, the key was removed, or the state is a copy from another computer. Nothing can tell the original from a copy here, so no phone can confirm it. | `remote.reset`, then a new link for each device. A phone keeps its texts and its queue for reading |
 | `denied` | The proof does not match, as on a copy of the state folder. | `remote.reset` makes a new computer: phones pair again, and the original keeps its own pairings |
 
-`remote.recover` on a computer in state `phone` listens for 5 minutes on one Tailscale address and answers only the confirmation of a paired phone (`clubmate://witness?h=…&p=…`). It never uses the relay, HTTPS or the local network, and it changes neither the switch nor the pairings. With no Tailscale address it fails, and can be tried again. On a `ready` computer it returns `clubmate://recover?id=…&k=…`, the public key for a phone that lost it.
+`remote.recover` on a computer in state `phone` waits 5 minutes for the confirmation of a paired phone and answers nothing else. It waits on one Tailscale address, on the relay, or on both; never on HTTPS or the local network. It changes neither the switch nor the pairings. It fails, and can be tried again, when there is no Tailscale address and the relay path is off or does not connect in 10 s.
+
+- **The link:** `clubmate://witness?c=…`, with `h` and `p` when there is a Tailscale address. The phone tries that address first, then the relay it was paired with, with its saved relay ticket. A relay path that was turned off stays off, and no sign-up runs.
+- **The code `c`** is made for each link and never sent. The computer proves first that it knows the code, and the phone sends its token only after that; then the phone proves it too. A proof is an HMAC-SHA256 with the code over the handshake of that channel. So a copy of the state folder with the same relay token cannot take the place of the computer whose screen shows the code.
+- **On the relay before the confirmation** the computer sends no list of tickets, so the relay keeps the one it has. Any other call of a phone gets `503`: the phone sees a computer that does not answer, and keeps its pairing.
+
+On a `ready` computer it returns `clubmate://recover?id=…&k=…`, the public key for a phone that lost it.
 
 ## Offline actions
 

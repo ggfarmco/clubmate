@@ -108,7 +108,7 @@ func TestMainRotationSurvivesPrimaryWitness(t *testing.T) {
 			s := witnessServer()
 			offline := phoneFor(t, tablet.Public(), tabletKey)
 			offline.proof.Device, offline.proof.Token, offline.proof.Ticket = "tablet", "tablet-secret", ""
-			require.Error(t, s.serveWitness(ctx, h.v, offline))
+			require.Error(t, s.serveWitness(ctx, h.v, testCode, offline))
 			require.Nil(t, offline.ch)
 			if tc == "lost import reply" {
 				call := h.v.call
@@ -119,9 +119,9 @@ func TestMainRotationSurvivesPrimaryWitness(t *testing.T) {
 					}
 					return r, err
 				}
-				require.Error(t, s.serveWitness(ctx, h.v, phoneFor(t, primary.Public(), phone)))
+				require.Error(t, s.serveWitness(ctx, h.v, testCode, phoneFor(t, primary.Public(), phone)))
 			} else {
-				require.NoError(t, s.serveWitness(ctx, h.v, phoneFor(t, primary.Public(), phone)))
+				require.NoError(t, s.serveWitness(ctx, h.v, testCode, phoneFor(t, primary.Public(), phone)))
 			}
 			h.start()
 			m, err := h.v.begin(ctx)

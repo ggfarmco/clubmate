@@ -50,8 +50,10 @@ final class ProtectedLinkTests: XCTestCase {
         let link = try PairingLink.parse(good, now: now)
         XCTAssertEqual(link.publicKey, try Tunnel.decodeKey(key))
         XCTAssertThrowsError(try RecoveryLink(URL(string: good)!))
-        XCTAssertThrowsError(try WitnessAddress(URL(string: "clubmate://witness?h=100.64.1.2&p=123&k=" + key)!))
-        XCTAssertNoThrow(try WitnessAddress(URL(string: "clubmate://witness?h=100.64.1.2&p=123")!))
+        XCTAssertThrowsError(try WitnessAddress(URL(string: "clubmate://witness?c=A&h=100.64.1.2&p=123&k=" + key)!))
+        XCTAssertNoThrow(try WitnessAddress(URL(string: "clubmate://witness?c=A&h=100.64.1.2&p=123")!))
+        XCTAssertNoThrow(try WitnessAddress(URL(string: "clubmate://witness?c=A")!))
+        XCTAssertThrowsError(try WitnessAddress(URL(string: "clubmate://witness?h=100.64.1.2&p=123")!))
     }
 
     func testNoProbeWritesOrDNSRebinding() async throws {
@@ -111,10 +113,16 @@ final class ProtectedLinkTests: XCTestCase {
         let request = try probe.request(on: pair.device)
         XCTAssertEqual(request.url?.path, "/v3/probe")
         XCTAssertEqual(request.httpMethod, "POST")
-        let msg = Data(#"{"computer":"B","check":"nonce"}"#.utf8)
+        let witness = try WitnessAddress(URL(string: "clubmate://witness?c=CODE")!)
+        func challenge(_ code: String) -> Data {
+            let proof = WitnessAddress.proof(of: code, side: "computer", on: pair.mac).base64EncodedString()
+            return Data(#"{"computer":"B","check":"nonce","code":"\#(proof)"}"#.utf8)
+        }
+        let msg = challenge("CODE")
         XCTAssertNil(WitnessAddress.challengeRequest().httpBody)
-        XCTAssertThrowsError(try WitnessAddress.answer(msg, on: pair.device, selected: "C", access: access))
-        let reply = try WitnessAddress.answer(msg, on: pair.device, selected: "B", access: access)
+        XCTAssertThrowsError(try witness.answer(msg, asked: pair.device, on: pair.device, selected: "C", access: access))
+        XCTAssertThrowsError(try witness.answer(challenge("OTHER"), asked: pair.device, on: pair.device, selected: "B", access: access))
+        let reply = try witness.answer(msg, asked: pair.device, on: pair.device, selected: "B", access: access)
         XCTAssertEqual(reply.value(forHTTPHeaderField: "Authorization"), "Bearer token")
         let fields = try JSONDecoder().decode([String:String].self, from: XCTUnwrap(reply.httpBody))
         XCTAssertEqual(fields["check"], "nonce")

@@ -30,9 +30,14 @@ const (
 
 	retryFirst = 5 * time.Second
 	retryMax   = 5 * time.Minute
+
+	witnessDial = 10 * time.Second
 )
 
-var errVerified = errors.New("this computer is verified, so it is not set up again")
+var (
+	errVerified = errors.New("this computer is verified, so it is not set up again")
+	errRelayOff = errors.New("the relay path is off")
+)
 
 type accessView struct {
 	State     string `json:"state"`
@@ -291,7 +296,8 @@ func (g *access) reset(ctx context.Context) (status, error) {
 }
 
 // recover gives the owner one QR code. On a verified computer it carries the public key, for a phone
-// that lost it. Otherwise it leads a phone that was paired before to a listener that only confirms this computer.
+// that lost it. Otherwise it leads a phone that was paired before to a place that only confirms this computer:
+// a Tailscale address, the relay, or both.
 func (g *access) recover(ctx context.Context) (recoverResult, error) {
 	if a := g.app(); a != nil {
 		key, err := a.tun.key(ctx)
@@ -305,31 +311,44 @@ func (g *access) recover(ctx context.Context) (recoverResult, error) {
 	if w := g.waiting(); w != nil {
 		return w.recoverResult, nil
 	}
-	ips, err := pickTailnet(lookupTailscale(ctx), utunAddrs)
-	if err != nil {
-		return recoverResult{}, err
+	ways := &witnessWays{opened: make(chan struct{})}
+	code := newCode()
+	link := "clubmate://witness?c=" + code
+	ips, offline := pickTailnet(lookupTailscale(ctx), utunAddrs)
+	if offline == nil {
+		ways.ln, offline = net.Listen("tcp", netip.AddrPortFrom(ips[0], 0).String())
 	}
-	ln, err := net.Listen("tcp", netip.AddrPortFrom(ips[0], 0).String())
-	if err != nil {
-		return recoverResult{}, err
+	if offline == nil {
+		at := netip.MustParseAddrPort(ways.ln.Addr().String())
+		link += "&h=" + queryEscape(at.Addr().String()) + "&p=" + strconv.Itoa(int(at.Port()))
 	}
-	at := netip.MustParseAddrPort(ln.Addr().String())
 	run, cancel := context.WithCancel(g.ctx)
+	relay, err := relayBefore(ctx, run, g.host)
+	if err != nil && offline != nil {
+		cancel()
+		return recoverResult{}, fmt.Errorf("no phone can reach this computer: %w, and %w", offline, err)
+	}
+	ways.relay = relay
 	w := &witnessRun{cancel: cancel, done: make(chan struct{})}
-	w.Link = "clubmate://witness?h=" + queryEscape(at.Addr().String()) + "&p=" + strconv.Itoa(int(at.Port()))
+	w.Link = link
 	w.ExpiresAt = time.Now().Add(tunnel.InvitationLifetime).UTC().Format(time.RFC3339)
-	opened, failed := make(chan struct{}), make(chan error, 1)
+	opened, failed := ways.opened, make(chan error, 1)
 	go func() {
 		s := &server{attempts: g.attempts, now: time.Now}
-		failed <- s.serveWitness(run, g.verifier(hostBackend{host: g.host}), tailnetWitness{ln, opened})
+		failed <- s.serveWitness(run, g.verifier(hostBackend{host: g.host}), code, ways)
 	}()
 	select {
 	case <-opened:
 	case err := <-failed:
 		cancel()
-		_ = ln.Close()
+		if ways.ln != nil {
+			_ = ways.ln.Close()
+		}
 		if err == nil {
 			err = errAdmission
+		}
+		if offline != nil {
+			err = fmt.Errorf("no phone can reach this computer: %w, and %w", offline, err)
 		}
 		return recoverResult{}, err
 	}
@@ -355,14 +374,41 @@ func (g *access) finishWitness(w *witnessRun, ended <-chan error) {
 	}
 }
 
-// tailnetWitness is one listener on one Tailscale address. It ends with its context.
-type tailnetWitness struct {
+// relayBefore is the relay of this computer as it was set before the core accepts it. It makes no sign-up.
+func relayBefore(ctx, run context.Context, kv kvStore) (*relayClient, error) {
+	var on bool
+	if _, err := kv.StorageGet(ctx, tunnelOnKey, &on); err != nil {
+		return nil, err
+	}
+	if !on {
+		return nil, errRelayOff
+	}
+	relay := newRelayClient(run, kv, &http.Client{Timeout: relayTimeout})
+	if err := relay.load(ctx); err != nil {
+		return nil, err
+	}
+	if !relay.configured() {
+		return nil, errRelayOff
+	}
+	return relay, nil
+}
+
+// witnessWays is one listener on one Tailscale address, a stream to the relay, or both. They end with the context.
+type witnessWays struct {
 	ln     net.Listener
+	relay  *relayClient
 	opened chan struct{}
 }
 
-func (t tailnetWitness) serve(ctx context.Context, h http.Handler) error {
-	srv := newHTTPServer(h)
+func (t *witnessWays) serve(ctx context.Context, d witnessDoors) error {
+	failed := make(chan error, 1)
+	if t.relay != nil {
+		defer t.stream(ctx, d, failed).stop()
+	}
+	if t.ln == nil {
+		return t.wait(ctx, failed)
+	}
+	srv := newHTTPServer(d.direct)
 	srv.BaseContext = func(net.Listener) context.Context { return ctx }
 	defer context.AfterFunc(ctx, func() { _ = srv.Close() })()
 	close(t.opened)
@@ -371,6 +417,49 @@ func (t tailnetWitness) serve(ctx context.Context, h http.Handler) error {
 		return nil
 	}
 	return err
+}
+
+// wait holds a stream that is the only way. The first connection decides whether there is a code to show; a later break heals by itself.
+func (t *witnessWays) wait(ctx context.Context, first <-chan error) error {
+	late := time.NewTimer(witnessDial)
+	defer late.Stop()
+	select {
+	case err := <-first:
+		if err != nil {
+			return err
+		}
+	case <-late.C:
+		return errRelayUnreachable
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	close(t.opened)
+	<-ctx.Done()
+	return nil
+}
+
+// stream tells first how the first connection ended. It sends no list of tickets: the relay keeps the one it has,
+// so each phone that was paired can still come in.
+func (t *witnessWays) stream(ctx context.Context, d witnessDoors, first chan<- error) *tunnelClient {
+	var tc *tunnelClient
+	tell := func() {
+		st := tc.status()
+		var err error
+		if !st.Connected {
+			if st.Error == "" {
+				return
+			}
+			err = errors.New(st.Detail)
+		}
+		select {
+		case first <- err:
+		default:
+		}
+	}
+	tc = newTunnelClient(ctx, t.relay, nil, nil, d.relay, tell)
+	tc.fixed, tc.on, tc.allowed = d.key, true, true
+	tc.restart()
+	return tc
 }
 
 // pickTailnet keeps the addresses of this computer that Tailscale names and that are up now.

@@ -225,6 +225,21 @@ func (s *server) relayHandler() http.Handler {
 	})
 }
 
+// witnessRelayHandler takes only the confirmation of this computer. Any other call of a phone gets a
+// passing failure: a refusal would tell the phone that its pairing is over.
+func (s *server) witnessRelayHandler(inner http.Handler) http.Handler {
+	route := socketRoute{witness: true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		counted, ok := w.(proofWriter)
+		if !ok || linkFrom(r.Context()) == nil || s.attempts == nil || !route.allows(r) {
+			writeError(w, http.StatusServiceUnavailable, codeFailed, errAdmission.Error())
+			return
+		}
+		// No list of tickets is open yet, so all phones share one count.
+		s.serveProof(counted, r, relaySource(tunnel.WitnessPath), inner, func() {})
+	})
+}
+
 func readFrame(ctx context.Context, conn *websocket.Conn) ([]byte, error) {
 	kind, frame, err := conn.Read(ctx)
 	if err == nil && kind != websocket.MessageBinary {

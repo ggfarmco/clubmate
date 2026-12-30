@@ -70,8 +70,10 @@ type tunnelClient struct {
 	backoffMax   time.Duration
 	liveness     time.Duration
 
-	runMu   sync.Mutex
-	keyMu   sync.Mutex
+	runMu sync.Mutex
+	keyMu sync.Mutex
+	// fixed is the key of a stream that only confirms this computer. The core did not accept it yet, so nothing is read again.
+	fixed   *tunnel.Static
 	machine *machineCheck
 	reading *keyRead
 	cancel  context.CancelFunc
@@ -231,6 +233,9 @@ func (c *tunnelClient) allow(allowed bool) {
 }
 
 func (c *tunnelClient) key(ctx context.Context) (*tunnel.Static, error) {
+	if c.fixed != nil {
+		return c.fixed, ctx.Err()
+	}
 	c.keyMu.Lock()
 	defer c.keyMu.Unlock()
 	if err := c.refreshKeys(ctx); err != nil {
@@ -317,6 +322,9 @@ func (c *tunnelClient) expireOld(ctx context.Context) {
 // hostKeys reads the proof again for a handshake. Handshakes that wait at the same time share one read
 // that starts after each of them came, so many of them cannot keep a revoke from the key lock.
 func (c *tunnelClient) hostKeys(ctx context.Context) ([]*tunnel.Static, error) {
+	if c.fixed != nil {
+		return []*tunnel.Static{c.fixed}, ctx.Err()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

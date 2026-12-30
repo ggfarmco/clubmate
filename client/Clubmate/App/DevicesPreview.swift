@@ -94,7 +94,7 @@ enum DevicesPreview {
         let invite = #"{"link":"\#(link)","code":"K7Q2M4XJ9P3RT6WZB5N8C2D4F6H8J2L4","expiresAt":"\#(expires)","relay":false}"#
         let recover = identity.access == "ready"
             ? #"{"link":"clubmate://recover?id=cmp_3f9a1c&k=\#(key)"}"#
-            : #"{"link":"clubmate://witness?h=100.101.1.2&p=51234","expiresAt":"\#(expires)"}"#
+            : #"{"link":"clubmate://witness?c=J2QK7M4T9XWB&h=100.101.1.2&p=51234","expiresAt":"\#(expires)"}"#
         return [
             "remote.status": listening,
             "remote.devices": devices(state, now: now),

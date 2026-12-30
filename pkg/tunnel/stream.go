@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -26,6 +27,7 @@ const (
 	MaxFrame      = MaxUp + 128<<10
 
 	signLabel     = "clubmate stream v1"
+	codeLabel     = "clubmate code v1 "
 	socketPrefix  = "ws_"
 	socketIDBytes = 12
 )
@@ -69,6 +71,14 @@ func (c *Channel) Signed(key []byte, device string, sign []byte) bool {
 
 func (c *Channel) signed(device string) []byte {
 	return slices.Concat([]byte(signLabel), c.keys.h2, []byte(device))
+}
+
+// CodeProof shows on this channel alone that a side knows the code of a QR image. The code itself is never sent.
+func (c *Channel) CodeProof(code, side string) []byte {
+	mac := hmac.New(sha256.New, []byte(code))
+	mac.Write([]byte(codeLabel + side))
+	mac.Write(c.keys.h2)
+	return mac.Sum(nil)
 }
 
 func (c *Channel) SealChunk(t Type, re, seq uint32, body []byte) ([]byte, error) {

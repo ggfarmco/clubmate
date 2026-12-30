@@ -20,9 +20,11 @@ import (
 	"clubmate/pkg/tunnel"
 )
 
-type testTransport func(context.Context, http.Handler) error
+const testCode = "CODE"
 
-func (f testTransport) serve(ctx context.Context, h http.Handler) error { return f(ctx, h) }
+type testTransport func(context.Context, witnessDoors) error
+
+func (f testTransport) serve(ctx context.Context, h witnessDoors) error { return f(ctx, h) }
 
 type witnessPhone struct {
 	t     *testing.T
@@ -43,11 +45,11 @@ func witnessServer() *server {
 
 // Double only the source address. Use edge's real WebSocket, tunnel
 // transport and shared budget for both challenge and proof.
-func (p *witnessPhone) serve(ctx context.Context, h http.Handler) error {
+func (p *witnessPhone) serve(ctx context.Context, h witnessDoors) error {
 	t := p.t
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "100.64.1.2:4567"
-		h.ServeHTTP(w, r)
+		h.direct.ServeHTTP(w, r)
 	}))
 	defer ts.Close()
 	conn, _, err := websocket.Dial(ctx, ts.URL+tunnel.StreamPath, nil)
@@ -83,11 +85,13 @@ func (p *witnessPhone) serve(ctx context.Context, h http.Handler) error {
 		return errAdmission
 	}
 	require.NoError(t, json.Unmarshal(body, &p.proof))
+	require.Equal(t, ch.CodeProof(testCode, codeOfComputer), p.proof.Code)
 	line := dialEdge(t, ts.URL, ts.Client(), p.host, 1)
 	defer line.conn.CloseNow()
 	p.ch = line.ch
 	p.proof.PublicKey = p.key.Public().(ed25519.PublicKey)
 	p.proof.Signature = p.ch.Sign(p.key, p.proof.Device)
+	p.proof.Code = p.ch.CodeProof(testCode, codeOfPhone)
 	if p.edit != nil {
 		p.edit(&p.proof)
 	}
@@ -145,7 +149,7 @@ func TestWitnessBothSnapshots(t *testing.T) {
 				s := witnessServer()
 				p := phoneFor(t, a.Public(), key)
 				p.proof.Ticket = ""
-				err = s.serveWitness(ctx, h.v, p)
+				err = s.serveWitness(ctx, h.v, testCode, p)
 				if h == copyHost {
 					require.Error(t, err)
 					require.Nil(t, p.ch)
@@ -195,20 +199,20 @@ func TestWitnessRejectAndRetry(t *testing.T) {
 	s := witnessServer()
 	// No stored hosts are needed. The transport supplies only the route.
 	down := errors.New("tailnet offline")
-	require.ErrorIs(t, s.serveWitness(ctx, h.v, testTransport(func(context.Context, http.Handler) error { return down })), down)
+	require.ErrorIs(t, s.serveWitness(ctx, h.v, testCode, testTransport(func(context.Context, witnessDoors) error { return down })), down)
 	_, err = h.store("A").binding(ctx)
 	require.ErrorIs(t, err, errNoKey)
 	for _, edit := range []func(*witnessProof){
 		func(p *witnessProof) { p.Computer = "B" }, func(p *witnessProof) { p.Check = "stale" },
 		func(p *witnessProof) { p.Signature[0] ^= 1 }, func(p *witnessProof) { p.Token = "wrong" },
-		func(p *witnessProof) { p.Ticket = "" }, func(p *witnessProof) { p.Ticket = hashToken(p.Ticket) },
+		func(p *witnessProof) { p.Code = p.Code[1:] }, func(p *witnessProof) { p.Ticket = "" }, func(p *witnessProof) { p.Ticket = hashToken(p.Ticket) },
 	} {
 		p := phoneFor(t, host.Public(), key)
 		p.edit = edit
-		require.Error(t, s.serveWitness(ctx, h.v, p))
+		require.Error(t, s.serveWitness(ctx, h.v, testCode, p))
 		require.NotEqual(t, "A", c.Get().ID)
 	}
-	require.NoError(t, s.serveWitness(ctx, h.v, testTransport(func(ctx context.Context, handler http.Handler) error {
+	require.NoError(t, s.serveWitness(ctx, h.v, testCode, testTransport(func(ctx context.Context, handler witnessDoors) error {
 
 		deadline, ok := ctx.Deadline()
 		require.True(t, ok)
@@ -262,7 +266,7 @@ func TestWitnessStoppedOrDeleted(t *testing.T) {
 					cancel()
 				}
 			}
-			require.Error(t, s.serveWitness(ctx, h.v, p))
+			require.Error(t, s.serveWitness(ctx, h.v, testCode, p))
 			require.NotEqual(t, "A", c.Get().ID)
 			if tc == "missing primary" || tc == "budget" {
 				require.Nil(t, p.ch)
@@ -276,7 +280,7 @@ func TestWitnessCannotCompleteOrdinaryAdmission(t *testing.T) {
 	c := h.start()
 	pending := c.Get()
 	s := witnessServer()
-	require.Error(t, s.serveWitness(t.Context(), h.v, testTransport(func(context.Context, http.Handler) error {
+	require.Error(t, s.serveWitness(t.Context(), h.v, testCode, testTransport(func(context.Context, witnessDoors) error {
 		t.Fatal("listener opened for fresh computer")
 		return nil
 	})))
@@ -300,7 +304,7 @@ func TestWitnessLostImportReplyAndRollback(t *testing.T) {
 		return r, err
 	}
 	s := witnessServer()
-	require.Error(t, s.serveWitness(ctx, h.v, phoneFor(t, host.Public(), key)))
+	require.Error(t, s.serveWitness(ctx, h.v, testCode, phoneFor(t, host.Public(), key)))
 	rec, err := h.store("A").binding(ctx)
 	require.NoError(t, err)
 	require.True(t, rec.WitnessPending)
@@ -331,11 +335,11 @@ func TestWitnessSharesAttemptBudgetAcrossRetries(t *testing.T) {
 	}
 	bad := phoneFor(t, host.Public(), key)
 	bad.proof.Token = "bad"
-	require.Error(t, s.serveWitness(ctx, h.v, bad))
+	require.Error(t, s.serveWitness(ctx, h.v, testCode, bad))
 	require.NotNil(t, bad.ch)
 	denied := phoneFor(t, host.Public(), key)
-	require.Error(t, s.serveWitness(ctx, h.v, denied))
+	require.Error(t, s.serveWitness(ctx, h.v, testCode, denied))
 	require.Nil(t, denied.ch)
 	now = now.Add(time.Hour)
-	require.NoError(t, s.serveWitness(ctx, h.v, phoneFor(t, host.Public(), key)))
+	require.NoError(t, s.serveWitness(ctx, h.v, testCode, phoneFor(t, host.Public(), key)))
 }
