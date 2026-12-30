@@ -23,6 +23,9 @@ struct SectionRoute: Equatable {
     static let panes: Set = ["terminals.terminal", "editor-nvim.pane"]
     /// Screens that lie beside a page and not over it.
     static let columns: Set = ["agents.aside", "agents.beside", "agents.discuss"]
+    /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
+    /// The parameter is the object of the page, since a form or a view of it is the same page.
+    static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
     static let lists = Set((all + settings).map(\.sidebar))
     static let pane = CodeSection.id + RoutedSlots.main
     static let terminal = TerminalsSection.id + RoutedSlots.main
@@ -295,7 +298,12 @@ extension WorkspaceScreens: RoutedSections {
 
     /// A page with the page that it lies over. A question to a person lies over what they read before it, so Back returns there.
     private func over(_ ref: ScreenRef, in section: SectionRoute) -> [ScreenRef] {
-        let before = ref.route == QuestionEntry.route ? pages(section).last { $0.address != nil && $0.route != ref.route } : nil
+        let read = pages(section)
+        if let param = SectionRoute.details[ref.route], !read.isEmpty {
+            // A page that is already in the history comes to the front again, and what lay over it goes.
+            return read.prefix { $0.route != ref.route || $0.params[param] != ref.params[param] } + [ref]
+        }
+        let before = ref.route == QuestionEntry.route ? read.last { $0.address != nil && $0.route != ref.route } : nil
         return [before ?? routes.page(under: ref), ref].compactMap(\.self)
     }
 
