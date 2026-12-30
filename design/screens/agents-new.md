@@ -21,6 +21,8 @@ On a phone in landscape the New sheet uses less vertical space around the tabs. 
 
 The session draft keeps the checkout, branch, agent, model, effort, mode, text and files. Switching forms, reopening New and undoing a queued start restore those choices. Tool call gates follow the selected agent. Adding a task closes New and opens the task.
 
+On the Mac, Esc throws the session draft away with its unfinished uploads: a file that arrives later goes nowhere and shows no notice. Going to another session keeps the upload, and the file arrives in the draft that it was added to.
+
 If another device has already continued the report, Open Session takes you there. The second message and its attachments stay in Report draft. Opening the existing session sends nothing.
 
 On upgrade from Companion 1.3, Before the update opens once. Copy and Dismiss work on the saved entries. Old problem reports also keep their attachments for Save to Files. They stay in More until dismissed. A graph answer includes the run, node and decision. Recovered entries cannot enter the send queue.

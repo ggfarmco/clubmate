@@ -47,6 +47,7 @@ extension LiveScreen {
     }
 
     func discard() {
+        model.draftGeneration += 1
         problems = [:]
         clear(local.fields)
         changed()

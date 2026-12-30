@@ -195,8 +195,8 @@ struct ComposerNodeView: View {
         guard let image else { return }
         guard saved else { return editor.forgetPasted(image) }
         let shown = shownID == id
-        // Out of view the page has the newest draft: another device can have changed it.
-        if !shown, let text = page?.tree?.node(id)?.string("text"), text != editor.text { editor.text = text }
+        // Out of view the page has the newest draft. A draft with no text is empty.
+        if !shown, let node = page?.tree?.node(id) { editor.text = node.string("text") ?? "" }
         let text = editor.text
         let ends = selected.map { [$0.lowerBound, $0.upperBound].map { text.distance(from: text.startIndex, to: min($0, text.endIndex)) } }
         guard let moved = editor.removePasted(image) else { return }
@@ -752,6 +752,7 @@ struct ComposerNodeView: View {
         editor.uploads += 1
         // The page stays open until the file is in its draft, also when the user goes to another session.
         let page = screen.client.open(screen.model.ref)
+        let draft = page.draftGeneration
         Task {
             defer {
                 screen.client.close(page.ref)
@@ -761,11 +762,14 @@ struct ComposerNodeView: View {
             let url = URL(fileURLWithPath: path)
             do {
                 let file = try await ComposerUpload.send(url, over: screen.client) {
+                    guard page.draftGeneration == draft else { return }
                     dispatch.banner?.show("\(url.lastPathComponent) waits for the connection.")
                 }
+                guard page.draftGeneration == draft else { return }
                 page.attach(file, to: editor, node: id)
                 settle(pasted, saved: true, in: editor, node: id, page: page)
             } catch {
+                guard page.draftGeneration == draft else { return }
                 settle(pasted, saved: false, in: editor, node: id, page: page)
                 dispatch.banner?.show("Could not attach \(url.lastPathComponent). \(ComposerUpload.words(error))")
             }

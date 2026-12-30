@@ -64,6 +64,9 @@ public final class ScreenModel {
     public internal(set) var title: String?
     public internal(set) var defaultParam: String?
 
+    /// Grows when the user throws the draft away. An upload that started before then writes nothing in the next draft.
+    @ObservationIgnored public internal(set) var draftGeneration = 0
+
     @ObservationIgnored public var readingRows: [String: String] = [:]
 
     nonisolated public static func composerStart(_ id: String) -> String { id + "/draftStart" }
