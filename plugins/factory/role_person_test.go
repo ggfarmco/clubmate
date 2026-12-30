@@ -28,10 +28,10 @@ func TestARoleGoesToAPersonAfterTheirAccessAndBackToTheOwnerWithoutIt(t *testing
 	e := newPullEnv(t)
 	people := fakePeople{}
 	act := []string{contract.RightBoardWatch, contract.RightBoardAct}
+	e.a.folks = people
 	b := e.board()
 	vasya := people.add("prs_vasya", contract.Boards{})
 	dev := people.add("prs_dev", contract.Boards{All: append([]string{contract.RightBoardBuild}, act...)})
-	e.a.folks = people
 	c, _ := e.a.waitAtGate(t, b)
 	step, _ := stepOf(b, c.Step)
 	filler := func() Address {
@@ -41,6 +41,7 @@ func TestARoleGoesToAPersonAfterTheirAccessAndBackToTheOwnerWithoutIt(t *testing
 	}
 	before := filler()
 	give := assert.AnError
+	e.a.stopWork()
 	e.a.host = accessHost{e.host, func() error {
 		assert.Equal(t, before, filler(), "the access is written before the role")
 		if give == nil {

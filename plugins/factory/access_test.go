@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -138,7 +139,7 @@ func TestAGateOfAPersonWaitsForThemAndNotForTheOwner(t *testing.T) {
 	assert.Empty(t, sent().To, "the gate of a person with no access is the owner's")
 	assert.Len(t, e.a.needList(testWS), 1)
 	// A pass of the board that began before the person left can write its count last. The next one puts it right.
-	require.Eventually(t, func() bool { e.a.sendNeeds(t.Context(), testWS); return dot() == 1 }, 5*time.Second, 10*time.Millisecond)
+	testutil.Eventually(t, func() bool { e.a.sendNeeds(t.Context(), testWS); return dot() == 1 }, 5*time.Second)
 }
 
 func TestACardThatWentToAHiddenBoardIsGone(t *testing.T) {
