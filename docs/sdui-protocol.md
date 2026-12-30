@@ -920,7 +920,7 @@ A plugin's `session.create` (`pluginsdk.Host.CreateSession`) also takes `env`, e
 | composer | stop (Esc while `running`) | `"stop"` | `null` |
 | composer | pick a mode | `"mode"` | object `{mode}` |
 | composer | pick a `pickers` option | `"config"` | object `{id, value}` |
-| composer | attach a file (picker, `@`, an image path dropped or pasted into the text: the Mac removes the path from the text and attaches it, or ⌘V of clipboard image data: the Mac writes it to a temporary `Pasted image.png`, sends its path and deletes it once the event is answered) | `"attachFile"` | object `{path}`: absolute path |
+| composer | attach a file (picker, `@`, an image path dropped or pasted into the text: the Mac attaches it and removes the path from the text when the attachment is saved; a path that was not attached stays, or ⌘V of clipboard image data: the Mac writes it to a temporary `Pasted image.png`, sends its path and deletes it once the event is answered) | `"attachFile"` | object `{path}`: absolute path |
 | composer | attach the editor selection | `"attachSelection"` | `null` |
 | composer | remove an attachment chip | `"detach"` | object `{id}` |
 | composer | ✕ on the `lead` chip | `lead.action` | `null` |

@@ -74,6 +74,8 @@ struct ComposerNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.undoManager) private var undoManager
     @State private var local = ComposerDrafts()
+    /// The composer on screen now. A closure that waited has the node of its own time.
+    @State private var shownID: String?
     @State private var keeping: Task<Void, Never>?
     @Environment(\.chatScreen) private var screen
     @Environment(\.screenField) private var screenField
@@ -136,6 +138,7 @@ struct ComposerNodeView: View {
             selection = TextSelection(insertionPoint: model.text.endIndex)
         }
         .onDisappear {
+            shownID = nil
             drafts.focus(node.id ?? "", false)
             guard let keeping, !keeping.isCancelled, let id = node.id else { return }
             keeping.cancel()
@@ -143,8 +146,12 @@ struct ComposerNodeView: View {
         }
         .onFocusPending(router, initial: true) { claim() }
         .onChange(of: node.id) { claim() }
-        .onChange(of: node.id, initial: true) { drafts.shown(node.id ?? "") }
+        .onChange(of: node.id, initial: true) {
+            shownID = node.id
+            drafts.shown(node.id ?? "")
+        }
         .onAppear {
+            shownID = node.id
             guard let session = ComposerFocus.afterSend, session == ComposerFocus.session(of: node.id), !disabled else { return }
             ComposerFocus.afterSend = nil
             focused = true
@@ -171,21 +178,34 @@ struct ComposerNodeView: View {
         }
     }
 
-    /// A pasted or dropped path of an image, such as the thumbnail of a screenshot, leaves the text and attaches the image.
+    /// A pasted or dropped path of an image, such as the thumbnail of a screenshot, attaches the image. The path leaves the text when the attachment is saved.
     /// Only an edit of the user in the field comes here: the text can also come from the other computer, which must not name files of this Mac.
     private func takeImages(old: String, new: String) {
         guard attachKinds.contains("file") else { return }
         let model = model
         let id = node.id
         Task { @MainActor in
-            guard node.id == id, model.text == new else { return }
-            let paths = model.takePastedImages(after: old)
-            guard !paths.isEmpty else { return }
-            if let screen, let id { screen.model.set(id, .string(model.text)) }
-            undoManager?.removeAllActions()
-            if let caret = model.caret { selection = TextSelection(insertionPoint: model.text.index(model.text.startIndex, offsetBy: caret)) }
-            for path in paths { attach(path) }
+            guard shownID == id, model.text == new else { return }
+            for image in model.pastedImages(after: old) { attach(image.path, pasted: image.id) }
         }
+    }
+
+    /// The user can have typed more or gone to another session since the paste.
+    private func settle(_ image: UUID?, saved: Bool, in editor: ComposerModel, node id: String, page: ScreenModel?) {
+        guard let image else { return }
+        guard saved else { return editor.forgetPasted(image) }
+        let shown = shownID == id
+        // Out of view the page has the newest draft: another device can have changed it.
+        if !shown, let text = page?.tree?.node(id)?.string("text"), text != editor.text { editor.text = text }
+        let text = editor.text
+        let ends = selected.map { [$0.lowerBound, $0.upperBound].map { text.distance(from: text.startIndex, to: min($0, text.endIndex)) } }
+        guard let moved = editor.removePasted(image) else { return }
+        if let page { page.set(id, .string(editor.text)) } else { screenField?(id, .string(editor.text)) }
+        guard shown else { return }
+        undoManager?.removeAllActions()
+        guard let ends else { return }
+        let places = ends.map { editor.text.index(editor.text.startIndex, offsetBy: moved($0)) }
+        selection = places[0] == places[1] ? TextSelection(insertionPoint: places[0]) : TextSelection(range: places[0]..<places[1])
     }
 
     /// The device keeps the text after a pause: each write draws the page again.
@@ -712,18 +732,23 @@ struct ComposerNodeView: View {
         return model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .idle : .typed
     }
 
-    private func attach(_ path: String, done: @escaping @MainActor () -> Void = {}) {
+    private func attach(_ path: String, pasted: UUID? = nil, done: @escaping @MainActor () -> Void = {}) {
+        let editor = model
         guard let screen else {
-            dispatch(node, .attachFile(path)) { _ in done() }
+            let id = node.id ?? ""
+            dispatch(node, .attachFile(path)) { saved in
+                settle(pasted, saved: saved, in: editor, node: id, page: nil)
+                done()
+            }
             return
         }
         guard screen.client.line != nil else {
             dispatch.banner?.show("Connect to upload a file.")
+            if let pasted { editor.forgetPasted(pasted) }
             done()
             return
         }
         guard let id = node.id else { done(); return }
-        let editor = model
         editor.uploads += 1
         // The page stays open until the file is in its draft, also when the user goes to another session.
         let page = screen.client.open(screen.model.ref)
@@ -739,7 +764,9 @@ struct ComposerNodeView: View {
                     dispatch.banner?.show("\(url.lastPathComponent) waits for the connection.")
                 }
                 page.attach(file, to: editor, node: id)
+                settle(pasted, saved: true, in: editor, node: id, page: page)
             } catch {
+                settle(pasted, saved: false, in: editor, node: id, page: page)
                 dispatch.banner?.show("Could not attach \(url.lastPathComponent). \(ComposerUpload.words(error))")
             }
         }

@@ -74,6 +74,7 @@ public final class ComposerModel {
     public var text = "" {
         didSet {
             guard text != oldValue else { return }
+            if !pasted.isEmpty { follow(from: oldValue) }
             highlighted = 0
             if text != dismissed { dismissed = nil }
             if text.isEmpty != oldValue.isEmpty { onTyping?() }
@@ -111,6 +112,7 @@ public final class ComposerModel {
     public private(set) var draftRev = 0
     public private(set) var submitRequest = 0
     private var dismissed: String?
+    @ObservationIgnored private var pasted: [UUID: Range<Int>] = [:]
 
     public init() {}
 
@@ -181,27 +183,65 @@ public final class ComposerModel {
         submitRequest += 1
     }
 
-    public func takePastedImages(after old: String, isFile: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> [String] {
+    /// An image path in the text. It stays there until its attachment is saved.
+    public struct PastedImage: Sendable {
+        public let id = UUID()
+        public let path: String
+    }
+
+    public func pastedImages(after old: String, isFile: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> [PastedImage] {
         let now = Array(text), before = Array(old)
         var head = 0
         while head < min(now.count, before.count), now[head] == before[head] { head += 1 }
         var tail = 0
         while tail < min(now.count, before.count) - head, now[now.count - 1 - tail] == before[before.count - 1 - tail] { tail += 1 }
-        guard now.count - tail - head > 1, let paths = Self.imagePaths(in: String(now[head..<(now.count - tail)]), isFile: isFile) else { return [] }
-        text = String(now[..<head]) + String(now[(now.count - tail)...])
-        caret = head
-        return paths
+        guard now.count - tail - head > 1, let found = Self.imagePaths(in: Array(now[head..<(now.count - tail)]), isFile: isFile) else { return [] }
+        return found.map { path, range in
+            let image = PastedImage(path: path)
+            pasted[image.id] = range.lowerBound + head..<range.upperBound + head
+            return image
+        }
+    }
+
+    /// Takes the path out of the text and gives the new place of an old position. Nil when the user changed or deleted the path.
+    public func removePasted(_ id: UUID) -> ((Int) -> Int)? {
+        guard let range = pasted.removeValue(forKey: id) else { return nil }
+        var now = Array(text)
+        now.removeSubrange(range)
+        text = String(now)
+        return { $0 >= range.upperBound ? $0 - range.count : min($0, range.lowerBound) }
+    }
+
+    public func forgetPasted(_ id: UUID) { pasted[id] = nil }
+
+    /// An edit before or after a path moves it. An edit inside makes it text of the user.
+    private func follow(from old: String) {
+        let now = Array(text), before = Array(old)
+        let head = zip(now, before).prefix { $0 == $1 }.count
+        let tail = zip(now.reversed(), before.reversed()).prefix { $0 == $1 }.count
+        let shift = now.count - before.count
+        pasted = pasted.compactMapValues { range in
+            if range.upperBound <= head { return range }
+            guard before.count - range.lowerBound <= tail else { return nil }
+            return range.lowerBound + shift..<range.upperBound + shift
+        }
     }
 
     private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp"]
 
-    private static func imagePaths(in inserted: String, isFile: (String) -> Bool) -> [String]? {
-        let whole = inserted.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let path = imagePath(whole, isFile: isFile) { return [path] }
-        let lines = whole.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard lines.count > 1 else { return nil }
-        let paths = lines.compactMap { imagePath($0, isFile: isFile) }
-        return paths.count == lines.count ? paths : nil
+    /// The paths with their places. The places together cover all that was inserted, so no empty line stays.
+    private static func imagePaths(in inserted: [Character], isFile: (String) -> Bool) -> [(String, Range<Int>)]? {
+        if let path = imagePath(String(inserted).trimmingCharacters(in: .whitespacesAndNewlines), isFile: isFile) { return [(path, inserted.indices)] }
+        var found: [(String, Range<Int>)] = []
+        for line in inserted.split(whereSeparator: \.isNewline) {
+            let candidate = String(line).trimmingCharacters(in: .whitespaces)
+            if candidate.isEmpty { continue }
+            guard let path = imagePath(candidate, isFile: isFile) else { return nil }
+            let start = found.isEmpty ? 0 : line.startIndex
+            if let last = found.indices.last { found[last].1 = found[last].1.lowerBound..<start }
+            found.append((path, start..<inserted.count))
+        }
+        return found.count > 1 ? found : nil
     }
 
     private static func imagePath(_ candidate: String, isFile: (String) -> Bool) -> String? {
