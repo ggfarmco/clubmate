@@ -17,7 +17,7 @@ public enum ClubmateError: Error, Equatable {
         case .untrustedPeer: "untrusted core peer"
         case .notRunning: "core is not running"
         case .timeout: "request timed out"
-        case .rpc(let code, let message): "\(message) (\(code))"
+        case .rpc(let code, let message): code == 0 ? message : "\(message) (\(code))"
         case .outcomeUnknown(let message): message
         case .protocolError(let detail): "protocol error: \(detail)"
         case .coreStartFailed(let detail): "core start failed: \(detail)"

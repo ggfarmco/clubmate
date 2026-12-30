@@ -464,7 +464,10 @@ final class WorkspaceSession {
 
     func new(_ target: ShellNew, commands: [Command]) {
         guard let store else { return }
-        guard offersNew(target, commands: commands) else { return banner.show("Your access here does not include this. Ask an owner of the workspace.") }
+        guard offersNew(target, commands: commands) else {
+            // A new page opens in the editor of its computer, so no right helps here.
+            return banner.show(target == .plugin(RoutedSlots.wiki) ? ClubmateError.onlyHere("New pages").message : "Your access here does not include this. Ask an owner of the workspace.")
+        }
         switch target {
         case .plugin(FactorySection.id): return store.show(FactorySection.newCard(on: store.activity))
         case .plugin(RoutedSlots.wiki): return send("newPage", to: "wiki.sidebar", node: "new")

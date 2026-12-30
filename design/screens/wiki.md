@@ -8,6 +8,7 @@ The main iPhone and iPad rows were also looked at in the simulator. `‹…›` 
 |---|---|---|
 | **Tree: head** | | |
 | Screen title and the button **New page** (+) | list header | all; ⌘N on the Mac only |
+| In a workspace of another computer: no +; ⌘N says "New pages open only in a workspace of this Mac" | list header | Mac |
 | No +: a new page opens in the editor of the computer | list header | iPhone, iPad |
 | "‹N› pages" (agent notes are not counted): sent to the phone, not drawn there | head of the tree | none |
 | Search field, placeholder "Search wiki", searches as you type | top of the tree | all; system search field on iPhone and iPad, ⇧⌘F puts the keys in it there |
