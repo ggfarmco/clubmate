@@ -84,6 +84,7 @@ type screenUI struct {
 }
 
 type pagesUI struct {
+	screen int64
 	views  []string
 	behind []string
 	seats  map[string]*seatUI
@@ -615,22 +616,46 @@ func (a *app) renderView(ctx context.Context, ws, id string) {
 	d := &pageDraw{}
 	draws[id] = d
 	a.ui.mu.Unlock()
-	ctx = context.WithoutCancel(ctx)
+	a.runDraw(context.WithoutCancel(ctx), ws, id, d, a.drawView)
+}
+
+func (a *app) runDraw(ctx context.Context, ws, id string, d *pageDraw, step func(ctx context.Context, ws, id string)) {
 	var drawn chan struct{}
 	for {
-		a.drawView(ctx, ws, id)
+		step(ctx, ws, id)
+		step = a.drawView
 		a.ui.mu.Lock()
 		if drawn != nil {
 			close(drawn)
 		}
 		drawn, d.next = d.next, nil
 		if drawn == nil {
-			delete(draws, id)
+			delete(a.ui.pages(ws).draws, id)
 			a.ui.mu.Unlock()
 			return
 		}
 		a.ui.mu.Unlock()
 	}
+}
+
+// dropView takes the turn of a draw, so a drop never lands after a newer draw of the same page.
+func (a *app) dropView(ctx context.Context, ws, id string) {
+	a.ui.mu.Lock()
+	p := a.ui.pages(ws)
+	_, redrawn := p.sent[viewSlot(id)]
+	if redrawn || p.draws[id] != nil || slices.Contains(p.views, id) || slices.Contains(p.behind, id) {
+		a.ui.mu.Unlock()
+		return
+	}
+	d := &pageDraw{}
+	p.draws[id] = d
+	a.ui.mu.Unlock()
+	a.runDraw(context.WithoutCancel(ctx), ws, id, d, func(ctx context.Context, ws, id string) {
+		ctx, cancel := context.WithTimeout(ctx, renderTimeout)
+		defer cancel()
+		slot := viewSlot(id)
+		logUI("drop "+slot, a.uiHost.DropSlot(ctx, ws, slot))
+	})
 }
 
 func (a *app) drawView(ctx context.Context, ws, id string) {
@@ -720,7 +745,7 @@ func (a *app) publishPages(ctx context.Context, ws string) {
 	logUI("publish pages", a.uiHost.PublishPages(rctx, ws, list))
 }
 
-func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
+func (a *app) screenEvent(ctx context.Context, seq int64, payload json.RawMessage) {
 	var s contract.UIScreen
 	if err := json.Unmarshal(payload, &s); err != nil || s.Workspace == "" {
 		return
@@ -736,7 +761,11 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	}
 	a.ui.mu.Lock()
 	p := a.ui.pages(s.Workspace)
-	p.views, p.behind = front, behind
+	if seq < p.screen {
+		a.ui.mu.Unlock()
+		return
+	}
+	p.screen, p.views, p.behind = seq, front, behind
 	mac := a.here(s.Workspace)
 	seen := make([]string, 0, len(front))
 	for _, id := range front {
@@ -749,7 +778,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	var gone []string
 	for slot := range p.sent {
 		if !keep[slot] {
-			gone = append(gone, slot)
+			gone = append(gone, strings.TrimPrefix(slot, viewSlot("")))
 			delete(p.sent, slot)
 		}
 	}
@@ -763,8 +792,8 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 		a.renderView(ctx, s.Workspace, id)
 	}
 	slices.Sort(gone)
-	for _, slot := range gone {
-		logUI("drop "+slot, a.uiHost.DropSlot(ctx, s.Workspace, slot))
+	for _, id := range gone {
+		a.dropView(ctx, s.Workspace, id)
 	}
 	if len(front) > 0 {
 		logUI("keep the last board", a.store.noteBoard(ctx, s.Workspace, liveBoard(viewBoard(front[0])), func() bool { return a.frontPage(s.Workspace) == front[0] }))
@@ -774,7 +803,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 func (a *app) uiBusEvent(ctx context.Context, ev pluginsdk.Event) bool {
 	switch ev.Topic {
 	case contract.TopicUIScreen:
-		a.screenEvent(ctx, ev.Payload)
+		a.screenEvent(ctx, ev.Seq, ev.Payload)
 	case contract.TopicUIOpened:
 		var p contract.UIPresence
 		if json.Unmarshal(ev.Payload, &p) == nil && p.Workspace != "" {

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
+	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
@@ -45,6 +47,7 @@ func (f *fakeUI) DropSlot(_ context.Context, _, slot string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.drops = append(f.drops, slot)
+	delete(f.trees, slot)
 	return nil
 }
 
@@ -299,4 +302,45 @@ func TestWorkflowCountsTheMovesOfANewStepInItsRow(t *testing.T) {
 		"Main way on from Step s1: Step s2 → Step n1",
 		"Main way on from Step s2: Step s3 → Step done",
 	}, changeTexts(foldStepMoves(old, next, all)))
+}
+
+func TestBackKeepsTheBoardWhenItsDropComesLate(t *testing.T) {
+	e := newScreenEnv(t)
+	b := e.board()
+	c, _ := e.a.waitAtGate(t, b)
+	board, card := boardPage(b.ID), cardPage(c.ID)
+	shown := func(id string) bool {
+		e.ui.mu.Lock()
+		defer e.ui.mu.Unlock()
+		_, ok := e.ui.trees[viewSlot(id)]
+		return ok
+	}
+	screen := func(seq int64, id string) {
+		raw, err := json.Marshal(contract.UIScreen{Workspace: testWS, Views: []string{pageActivity(id)}})
+		require.NoError(t, err)
+		e.a.screenEvent(t.Context(), seq, raw)
+	}
+	screen(1, board)
+	require.True(t, shown(board))
+
+	gate, done := make(chan struct{}), make(chan struct{})
+	e.ui.mu.Lock()
+	e.ui.gate = gate
+	e.ui.mu.Unlock()
+	go func() {
+		defer close(done)
+		screen(2, card)
+	}()
+	testutil.Eventually(t, func() bool { return shown(card) }, 5*time.Second)
+	e.ui.mu.Lock()
+	e.ui.gate = nil
+	e.ui.mu.Unlock()
+	_, err := e.a.goBack(t.Context(), testWS, card)
+	require.NoError(t, err)
+	close(gate)
+	<-done
+	screen(3, board)
+	assert.True(t, shown(board))
+	screen(2, card)
+	assert.True(t, shown(board))
 }
