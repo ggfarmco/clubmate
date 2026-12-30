@@ -62,8 +62,9 @@ func FormTitle(icon, title string) sdui.Node {
 }
 
 func Footer(id, button, variant string) sdui.Node {
+	cancel := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"-cancel", "Cancel", ""), dismissAction), sdui.VariantSecondary)
 	return sdui.HStack(
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"-cancel", "Cancel", ""), dismissAction), sdui.VariantSecondary),
+		sdui.WithOn(cancel, sdui.OnTap, sdui.Action{Do: sdui.DoDismiss}),
 		sdui.WithVariant(sdui.Button(id+"-go", button, ""), variant),
 	)
 }

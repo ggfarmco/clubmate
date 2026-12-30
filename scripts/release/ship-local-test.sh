@@ -13,7 +13,7 @@ local_setup() {
     printf '#!/bin/bash\n' >"$WORK/scripts/$name.sh"
   done
   printf '#!/bin/bash\n[[ ! -e "$STATE/tests-fail" ]] || { echo "--- FAIL: TestBroken"; exit 1; }\n[[ -z "${GH_TOKEN:-}" ]] || { echo "tests got the publish token"; exit 1; }\n' >"$WORK/scripts/ci/go-test.sh"
-  printf '#!/bin/bash\nmkdir -p dist; echo "$1" >dist/built\n' >"$WORK/scripts/release/build.sh"
+  printf '#!/bin/bash\nmkdir -p dist; echo "$1" >dist/built; echo "$2" >"$STATE/build"\n' >"$WORK/scripts/release/build.sh"
   printf '#!/bin/bash\ncp dist/built "dist/Clubmate-$2.dmg"\n' >"$WORK/scripts/release/dmg.sh"
   printf '#!/bin/bash\n[[ -e "$STATE/no-ticket" ]] || touch "$1.ticket"\n' >"$WORK/scripts/release/notarize.sh"
   printf '#!/bin/bash\nprintf "a.delta\\t1\\t2\\t\\n" >dist/deltas.tsv\n' >"$WORK/scripts/release/deltas.sh"
@@ -39,7 +39,7 @@ local_setup() {
 local_run() {
   local status=0
   GIT_CONFIG_GLOBAL="$STATE/gitconfig" PATH="$STATE/bin:$PATH" SHIP_AWAKE=1 SHIP_PATH="$STATE/bin" SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_CLAUDE="$STATE/claude" SHIP_POLL_SECONDS=0.1 SHIP_CACHE="$STATE/cache" SHIP_LOGS="$STATE/logs" \
-    "$WORK/scripts/release/ship-local.sh" "$@" ws_test >"$STATE/out" 2>&1 || status=$?
+    "$WORK/scripts/release/ship-local.sh" "$@" ws_test ${BETA_SHA:+"$BETA_SHA"} >"$STATE/out" 2>&1 || status=$?
   compgen -G "$STATE/cache/build.*" >/dev/null && fail "ship-local.sh left its build directory"
   return "$status"
 }
@@ -56,6 +56,25 @@ grep -q "^release create v$VERSION dist/Clubmate-$VERSION.dmg dist/appcast.xml d
 grep -q "^workflow run" "$STATE/gh.log" && fail "ship-local.sh started a GitHub workflow"
 grep -q -- "--kind done .*v$VERSION published" "$STATE/notify.log" || fail "no done notification from ship-local.sh"
 echo "ok: ship-local.sh publishes the tip of origin/main without GitHub's runners, a dry run publishes nothing, and an app that cannot pause the agents' tests does not stop it"
+
+git -C "$WORK" checkout -q -b feature
+cp "$ROOT/scripts/release/beta-notes.md" "$WORK/scripts/release/"
+git -C "$WORK" add .
+git -C "$WORK" commit -q -m beta
+BETA="$(git -C "$WORK" rev-parse HEAD)"
+MAIN="$(git -C "$WORK" rev-list --count main)"
+BETA_SHA="$BETA" local_run --beta || fail "the beta exited $?"
+[[ "$(cat "$STATE/build")" == "$MAIN.1" ]] || fail "the beta has the build $(cat "$STATE/build"), not $MAIN.1"
+[[ "$(git --git-dir "$ORIGIN" rev-parse "refs/tags/beta-9.9.10-1^{commit}")" == "$BETA" ]] || fail "the beta did not tag its commit"
+grep -q "^release create beta-9.9.10-1 dist/Clubmate-9.9.10-beta.1.dmg --prerelease --latest=false " "$STATE/gh.log" || fail "the beta is not a pre-release with only its dmg"
+git -C "$WORK" checkout -q main
+git -C "$WORK" merge -q --squash feature >/dev/null
+git -C "$WORK" commit -q -m landed
+GIT_CONFIG_GLOBAL="$STATE/gitconfig" git -C "$WORK" push -q origin main
+VERSION=9.9.10 local_run || fail "the release after a beta exited $?"
+grep -q "^release create v9.9.10 dist/Clubmate-9.9.10.dmg dist/appcast.xml " "$STATE/gh.log" || fail "the release after a beta did not take the next version"
+grep -q "v9.9.10 (build $((MAIN + 1)))" "$STATE/out" || fail "the build of the release is not higher than the beta's $MAIN.1"
+echo "ok: a beta is a pre-release of a commit that is not on main, without an appcast, and the next release takes the next version and a higher build"
 
 refused() {
   local case="$1"
