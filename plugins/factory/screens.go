@@ -245,6 +245,29 @@ func pageActivity(id string) string {
 	return factorySection + ":" + pageLocal + id
 }
 
+// pageActivity is the address that a client opens by itself. A client knows a gate by its request, and only the plugin finds the request of a step.
+func (a *app) pageActivity(ws, id string) string {
+	if kind, _ := pageOf(id); kind != kindGate {
+		return pageActivity(id)
+	}
+	at, ok := a.routeOf(ws, id)
+	switch {
+	case !ok:
+		return pageActivity(id)
+	case at.Route == screenCard:
+		return pageActivity(cardPage(at.Params[paramCard]))
+	case at.Route != screenGate:
+		return pageActivity(id)
+	}
+	q := url.Values{}
+	for k, v := range at.Params {
+		if k != "request" {
+			q.Set(k, v)
+		}
+	}
+	return pageActivity(kindGate + ":" + at.Params["request"] + "?" + q.Encode())
+}
+
 func viewSlot(id string) string {
 	return viewPrefix + pageLocal + id
 }

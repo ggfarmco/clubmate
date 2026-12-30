@@ -120,7 +120,7 @@ func (a *app) needRows(ws string, needs []Need, mac bool) []sdui.Item {
 			continue
 		}
 		target := a.cardTarget(ws, n.ID)
-		row := sdui.Item{ID: target, Label: n.Question, Excerpt: n.Title, Strong: true, Tone: toneWarning, Activity: pageActivity(target)}
+		row := sdui.Item{ID: target, Label: n.Question, Excerpt: n.Title, Strong: true, Tone: toneWarning, Activity: a.pageActivity(ws, target)}
 		word, icon := a.needAction(ws, c)
 		row.Icon = icon
 		row.Detail = joinRow(a.whoWaits(ws, c, n), a.boardLabel(ws, n.Label), a.sinceText(n.Since))
@@ -136,7 +136,7 @@ func (a *app) stuckRows(ws string, mac bool) []sdui.Item {
 	var rows []sdui.Item
 	for _, s := range a.stuckForMe(ws) {
 		target := a.cardTarget(ws, s.Card.ID)
-		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: pageActivity(target)}
+		row := sdui.Item{ID: target, Label: a.stuckReason(ws, s.Board, s.Card), Excerpt: cardTitle(s.Card), Strong: true, Icon: iconStuck, Tone: toneDanger, Activity: a.pageActivity(ws, target)}
 		row.Detail = joinRow(a.boardLabel(ws, s.Board.Title), a.sinceText(s.Since))
 		if !mac {
 			row.Badge = labelOpen

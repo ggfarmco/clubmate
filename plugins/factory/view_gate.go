@@ -228,7 +228,7 @@ func (a *app) gateQueue(ws, id string, b Board, s Step, cards []Card, selected s
 		if r.discussed() {
 			caption, icon = a.talkCaption(r), agentsapi.TalkIcon
 		}
-		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: caption, Icon: icon, Tone: a.alert(toneWarning), Activity: pageActivity(target)})
+		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: caption, Icon: icon, Tone: a.alert(toneWarning), Activity: a.pageActivity(ws, target)})
 	}
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen)).WithMarked(selected)
 }
@@ -529,7 +529,7 @@ func (a *app) leftNode(ws, id string, b Board, card string) sdui.Node {
 	}
 	line := fmt.Sprintf("#%d left this gate · %s", c.Number, where)
 	target := a.cardTarget(ws, c.ID)
-	row := sdui.Item{ID: target, Label: line, Caption: "Open " + cardTitle(c), Icon: "arrow.right.circle", Activity: pageActivity(target)}
+	row := sdui.Item{ID: target, Label: line, Caption: "Open " + cardTitle(c), Icon: "arrow.right.circle", Activity: a.pageActivity(ws, target)}
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/left", []sdui.Item{row}, ""), actionOpen))
 }
 

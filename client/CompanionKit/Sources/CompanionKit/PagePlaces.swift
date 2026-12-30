@@ -36,9 +36,10 @@ extension ScreenRoute {
             ScreenPlace(route: route, params: params.compactMapValues(\.self))
         }
         if section == FactoryPluginInfo.id, let item, item.hasPrefix("gate:") {
-            let parts = item.dropFirst("gate:".count).components(separatedBy: "?card=")
-            if parts.count == 2, !parts[0].isEmpty, !parts[0].contains(":"), !parts[1].isEmpty {
-                return place("factory.gate", ["request": parts[0], "card": parts[1]])
+            let parts = URLComponents(string: String(item.dropFirst("gate:".count)).replacingOccurrences(of: ":", with: "%3A"))
+            let params = Dictionary((parts?.queryItems ?? []).map { ($0.name, $0.value) }) { $1 }
+            if let request = parts?.path, !request.isEmpty, !request.contains(":"), params["card"]??.isEmpty == false {
+                return place("factory.gate", params.merging(["request": request]) { $1 })
             }
         }
         return switch (section, item) {

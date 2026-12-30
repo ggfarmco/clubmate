@@ -301,7 +301,8 @@ extension WorkspaceScreens: RoutedSections {
         let read = pages(section)
         if let param = SectionRoute.details[ref.route], !read.isEmpty {
             // A page that is already in the history comes to the front again, and what lay over it goes.
-            return read.prefix { $0.route != ref.route || $0.params[param] != ref.params[param] } + [ref]
+            // The Timeline, the Description and the steps of a card are pages over the card.
+            return read.prefix { $0.route != ref.route || $0.params[param] != ref.params[param] || $0.params["view"] != ref.params["view"] } + [ref]
         }
         let before = ref.route == QuestionEntry.route ? read.last { $0.address != nil && $0.route != ref.route } : nil
         return [before ?? routes.page(under: ref), ref].compactMap(\.self)

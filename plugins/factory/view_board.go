@@ -388,7 +388,7 @@ func (a *app) boardCard(ws string, b Board, c Card, inProgress bool) sdui.BoardC
 		Tone:     words.Tone,
 		Who:      words.Who,
 		Doing:    words.Doing,
-		Activity: pageActivity(a.cardTarget(ws, c.ID)),
+		Activity: a.pageActivity(ws, a.cardTarget(ws, c.ID)),
 	}
 	bc.Marks, bc.Note, bc.Live = tileExtra(words.Reason, phrase, marks, lands, where)
 	if words.Reason == "" {

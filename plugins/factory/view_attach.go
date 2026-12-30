@@ -487,7 +487,7 @@ func (a *app) placeRow(ws string, c Card, p pin, names *nameList, mac bool) sdui
 		}
 	case r.Why != "":
 	case p.Kind == placeCard:
-		item.Activity = pageActivity(a.cardTarget(ws, r.Ref))
+		item.Activity = a.pageActivity(ws, a.cardTarget(ws, r.Ref))
 	case p.Kind == placeWiki:
 		item.Activity = wikiActivity + p.Ref
 	case p.Kind == placeTask:

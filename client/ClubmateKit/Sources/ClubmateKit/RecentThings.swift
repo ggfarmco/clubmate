@@ -47,9 +47,7 @@ public struct RecentThings: Equatable, Sendable {
 
     public static func thing(of activity: String?) -> String? {
         guard let activity else { return nil }
-        if activity.hasPrefix(gatePrefix), let card = activity.range(of: "?card=") {
-            return cardPrefix + activity[card.upperBound...]
-        }
+        if activity.hasPrefix(gatePrefix), let card = PageAddress.route(of: activity)?.params["card"] { return cardPrefix + card }
         return PaletteKind(activity: activity) == nil ? nil : CardVisit.without(activity)
     }
 
