@@ -88,7 +88,7 @@ func (p awayPage) foldKey(id string) string {
 }
 
 func (p awayPage) selects(items []sdui.TreeItem, id string) (awayMove, error) {
-	if id == awayQuietID {
+	if awayQuiet(id) {
 		return awayMove{}, nil
 	}
 	if strings.HasPrefix(id, awayActID) {
