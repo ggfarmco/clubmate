@@ -94,6 +94,7 @@ public struct Command: Codable, Sendable, Equatable {
     private static let doneByWindow: Set<String> = [
         "agents.new", "agents.step", "agents.jump", "agents.last", "agents.needs", "agents.decide", "agents.open-toggle",
         "agents.away-open", "agents.times-open", "agents.gates-open", "agents.graph-start", "agents.cleanup-sheet", "backlog.new",
+        "factory.idea",
     ]
 
     /// False for a command that the core of another computer refuses.
