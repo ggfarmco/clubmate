@@ -748,7 +748,8 @@ struct FormNodeView: View {
                 drafts?.formTyping.focus(key, false)
             }
         }
-        .onChange(of: UIForm.fieldIDs(in: node)) { old, ids in
+        // A kept state can hold picks of fields that left while the form was not on screen, so it also runs at the start.
+        .onChange(of: UIForm.fieldIDs(in: node), initial: true) { old, ids in
             if state.dirty, state.sends(mount), !old.isSubset(of: ids) {
                 send(.object(state.values.filter { old.contains($0.key) }))
             }
