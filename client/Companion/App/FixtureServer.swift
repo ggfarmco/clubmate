@@ -357,7 +357,7 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string("agents.places")]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.quotas-refresh", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string("agents.places")]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
             let ways: [JSONValue] = TalkFixture.stage == nil ? [] : [.string(TalkCommand.answer)]
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands + ways + (CaptureFixture.on ? CaptureFixture.commands.map(JSONValue.string) : [])), "topics": .array([.string("voice.conversation-changed"), .string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")] + (NeedsFixture.on ? [.string(Topic.factoryBoardChanged)] : [])), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
@@ -686,8 +686,8 @@ actor FixtureServer {
             TalkFixture.decide(args, &sessions)
             publish("agents.changed", ["workspace": .string(workspace)])
             return .object([:])
-        case "agents.usage":
-            return usageState
+        case "agents.usage", "agents.quotas-refresh":
+            return UsageFixture.state(mac)
         case "awake.state", "awake.settings-set":
             return awakeState
         case "awake.set":
@@ -1327,28 +1327,6 @@ actor FixtureServer {
             "off": .object(["title": .string("Turn Off")]),
         ])
         return .object(["on": .bool(on), "armed": .bool(awakeMode == "agents" && !on), "text": .string(text), "detail": .string(detail), "mode": .string(awakeMode), "hours": .number(Double(awakeHours)), "until": .number(awakeUntil.map { $0.timeIntervalSince1970.rounded() } ?? 0), "value": .string(value), "ends": .string(awakeMode == "hours" ? "until " + time : ""), "holds": .array(holds), "labels": labels, "laptop": .bool(battery), "onBattery": .bool(battery), "battery": .bool(false), "display": .bool(false)])
-    }
-
-    private var usageState: JSONValue {
-        let state = FixtureFlags.string(forKey: "usage") ?? "none"
-        guard state != "none" else { return .object(["windows": .object([:])]) }
-        let now = Date.now.timeIntervalSince1970.rounded()
-        let home = mac.id == FixtureMac.pro.id
-        let five: (Double, String) = home ? (12, "allowed") : state == "warning" ? (91, "allowed_warning") : state == "reached" ? (100, "rejected") : (42, "allowed")
-        let seven: (Double, String) = home ? (30, "allowed") : (81, "allowed")
-        let window = { (used: Double, status: String, resets: Double) -> JSONValue in
-            .object(["used": .number(used), "resetsAt": .number(now + resets), "status": .string(status)])
-        }
-        var out: [String: JSONValue] = [
-            "account": .string(home ? "fx-home" : "fx-acme"),
-            "accountEmail": .string(home ? "alex@home.example" : "alex@acme.example"),
-            "windows": .object(["five_hour": window(five.0, five.1, home ? 4 * 3_600 : 2 * 3_600), "seven_day": window(seven.0, seven.1, home ? 4 * 86_400 : 2 * 86_400)]),
-            "updatedAt": .number(now - (mac.id == FixtureMac.studio.id ? 120 : home ? 60 : 300)),
-        ]
-        if five.1 != "allowed" {
-            out["alert"] = .object(["window": .string("five_hour"), "status": .string(five.1), "used": .number(five.0), "resetsAt": .number(now + 2 * 3_600)])
-        }
-        return .object(out)
     }
 
     private func askChanged(_ workspace: String) {

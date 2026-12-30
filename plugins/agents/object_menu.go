@@ -47,6 +47,7 @@ type objectFacts struct {
 	Forked      string
 	Chain       []chainEntry
 	Asides      []*record
+	Subagents   int
 }
 
 type menuSources struct {
@@ -112,6 +113,9 @@ func (a *app) objectFacts(m menuSources, row sessionRow) *objectFacts {
 		Review:      row.Review,
 		Parent:      title(rec.ParentSession),
 		Forked:      title(rec.ForkedFrom),
+	}
+	if s := a.session(rec.ID); s != nil {
+		_, _, _, f.Subagents = s.handoffState()
 	}
 	if title(rec.HandoffFrom) == "" {
 		f.Rec.HandoffFrom = ""
@@ -197,9 +201,8 @@ func objectMenu(f objectFacts) []sdui.MenuEntry {
 
 func (f objectFacts) workEntries() []sdui.MenuEntry {
 	var out []sdui.MenuEntry
-	if handoffRefused(f.Rec) == nil {
-		out = append(out, sdui.MenuEntry{Action: actHandoff, Label: "Hand Off to New Session"})
-	}
+	why := handoffReason(f.Rec, f.Subagents)
+	out = append(out, sdui.MenuEntry{Action: actHandoff, Label: handoffLabel, Disabled: why != "", Detail: why})
 	if f.Review != nil {
 		out = append(out,
 			sdui.MenuEntry{Action: actOpenReview, Label: openReviewLabel, Key: openReviewKey},

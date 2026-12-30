@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/claudectx"
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -128,7 +126,7 @@ func contextView(sc screen) sdui.Node {
 	}
 	split := sdui.Split("vertical", tree, sdui.Scroll(body))
 	var head []sdui.Node
-	for _, line := range []string{contextLine(sc.View.Session, sc.View.Usage, sc.HandoffLimit), c.Problem} {
+	for _, line := range []string{contextLine(sc.View.Session, sc.View.Usage, sc.HandoffRule), c.Problem} {
 		if line != "" {
 			head = append(head, sdui.MutedText(line))
 		}
@@ -280,35 +278,6 @@ func isContextEvent(ev pluginsdk.UIEvent) (string, bool) {
 		return "", false
 	}
 	return sid, true
-}
-
-func (u *uiState) contextScreen(st *sessionUI, rec record) *contextScreen {
-	u.uiMu.Lock()
-	open, selected, reader := st.context, st.contextSelected, st.contextReader
-	expanded := maps.Clone(st.contextOpen)
-	u.uiMu.Unlock()
-	if !open || !hasContext(rec) {
-		return nil
-	}
-	c := &contextScreen{Selected: selected, Open: expanded, Worktree: rec.Worktree}
-	if reader == nil {
-		path, err := claudectx.Find(claudecli.ConfigDir(), rec.AgentSessionID)
-		if err != nil {
-			c.Problem = problemText(err)
-			return c
-		}
-		reader = claudectx.NewReader(path)
-		u.uiMu.Lock()
-		st.contextReader = reader
-		u.uiMu.Unlock()
-	}
-	data, err := reader.Read()
-	if err != nil {
-		c.Problem = problemText(err)
-		return c
-	}
-	c.Data = data
-	return c
 }
 
 func problemText(err error) string {

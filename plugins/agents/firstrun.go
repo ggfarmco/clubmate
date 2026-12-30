@@ -20,7 +20,7 @@ const (
 
 	firstPrompt  = "Find one small bug, fix it and run the tests"
 	needsYouNote = "The agent waits until you answer. Anything waiting also shows under Needs you and in notifications."
-	phoneOffer   = "Answer Claude from your iPhone when you step away."
+	phoneOffer   = "Answer %s from your iPhone when you step away."
 	phonePair    = "Pair iPhone…"
 	phoneNotNow  = "Not now"
 
@@ -225,13 +225,16 @@ func (fs *firstSteps) offerTurn(sid string) int {
 	return turn
 }
 
-func offerRow(sid string) sdui.Node {
+func offerRow(sid, agentID string) sdui.Node {
 	pair := sdui.WithClientAction(sdui.WithVariant(sdui.Button(sid+"/phone/pair", phonePair, ""), sdui.VariantSecondary), sdui.ClientPairDevice)
 	notNow := sdui.WithAction(sdui.WithVariant(sdui.Button(sid+"/phone/not-now", phoneNotNow, ""), sdui.VariantGhost), actPhoneNotNow)
-	return sdui.Offer(sid+"/phone/offer", phoneOffer, "iphone", pair, notNow)
+	return sdui.Offer(sid+"/phone/offer", fmt.Sprintf(phoneOffer, agentLabel(agentID)), "iphone", pair, notNow)
 }
 
 type remoteStatus struct {
+	Computer struct {
+		Name string `json:"name"`
+	} `json:"computer"`
 	Companion struct {
 		State string `json:"state"`
 	} `json:"companion"`

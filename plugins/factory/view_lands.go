@@ -139,18 +139,6 @@ func (p branchPick) refused(err error) (branchPick, bool) {
 	return p, ok
 }
 
-func (f branchField) row(p branchPick) sdui.Node {
-	rows := []sdui.Node{labeled(labelLandsIn, f.node(p))}
-	switch {
-	case p.Err != "":
-	case p.Typing:
-		rows = append(rows, sdui.MutedText("Empty means "+f.board+", as the board."))
-	case p.Value != f.empty:
-		rows = append(rows, sdui.MutedText(textEveryStep))
-	}
-	return section(rows...)
-}
-
 func (a *app) cardField(ws, id string, b Board) (branchField, bool) {
 	rows, show := a.branchRows(ws, b)
 	return branchField{id: id + "/form/base/" + b.ID, board: baseOf(b), quiet: true, rows: rows}, show
@@ -209,19 +197,6 @@ func (a *app) openEdit(ctx context.Context, ws, id string, c Card, atBranch, mac
 
 func (a *app) focusField(ctx context.Context, ws, id, node string) error {
 	return a.focusNode(ctx, ws, id, strings.TrimPrefix(node, id+"/"))
-}
-
-func (a *app) refuseBranch(ctx context.Context, ws, id string, f pageForm, field branchField, err error, mac bool) error {
-	p, ok := f.Branch.refused(err)
-	if !ok {
-		return err
-	}
-	f.Branch = p
-	a.setForm(ws, id, f)
-	if !mac {
-		return nil
-	}
-	return a.focusField(ctx, ws, id, field.focus(p))
 }
 
 func (a *app) landsLine(b Board, c Card) (sdui.Node, bool) {

@@ -80,9 +80,3 @@ struct WikiHomeDetail: View {
         self.list = nil
     }
 }
-
-struct WikiPageGone: View {
-    var body: some View {
-        ContentUnavailableView("Page Not Found", systemImage: "book", description: Text("It was deleted or moved on the Mac."))
-    }
-}

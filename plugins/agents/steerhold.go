@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -291,5 +291,5 @@ func (a *app) tellSteerCut(s *session, c steerCut) {
 }
 
 func isToolUpdate(kind string) bool {
-	return kind == acp.UpdateToolCall || kind == acp.UpdateToolCallUpdate
+	return kind == harness.UpdateToolCall || kind == harness.UpdateToolCallUpdate
 }

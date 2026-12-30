@@ -1,0 +1,29 @@
+THREAD {"content":{"type":"text","text":"I"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"’ll"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" locate"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" the"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" Club"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"mate"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" MCP"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" ping"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" tool"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" and"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" call"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" it"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" once"},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"."},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":12407}
+THREAD {"_meta":{"is_mcp_tool_call":true},"kind":"execute","rawInput":{"arguments":{},"server":"clubmate","tool":"ping"},"sessionUpdate":"tool_call","status":"in_progress","title":"mcp.clubmate.ping","toolCallId":"id-3"}
+THREAD {"content":[{"content":{"type":"text","text":"Status: In progress\nAction: MCP ping on clubmate"},"type":"content"}],"kind":"think","rawInput":{"threadId":"THREAD","turnId":"TURN","reviewId":"id-4","targetItemId":"id-3","review":{"status":"inProgress","riskLevel":null,"userAuthorization":null,"rationale":null},"action":{"type":"mcpToolCall","server":"clubmate","toolName":"ping","connectorId":null,"connectorName":null,"toolTitle":null}},"sessionUpdate":"tool_call","status":"in_progress","title":"Guardian Review","toolCallId":"guardian_assessment:id-4"}
+THREAD {"content":[{"content":{"type":"text","text":"Status: Approved\nAction: MCP ping on clubmate\nRisk: low\nAuthorization: high\nRationale: The user explicitly requested one call to the Clubmate MCP ping tool, with no payload or consequential side effect."},"type":"content"}],"rawOutput":{"threadId":"THREAD","turnId":"TURN","reviewId":"id-4","targetItemId":"id-3","decisionSource":"agent","review":{"status":"approved","riskLevel":"low","userAuthorization":"high","rationale":"The user explicitly requested one call to the Clubmate MCP ping tool, with no payload or consequential side effect."},"action":{"type":"mcpToolCall","server":"clubmate","toolName":"ping","connectorId":null,"connectorName":null,"toolTitle":null}},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"guardian_assessment:id-4"}
+THREAD {"rawOutput":{"error":null,"result":{"content":[{"type":"text","text":"pong"}],"structuredContent":null,"_meta":null}},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-3"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":12517}
+THREAD {"content":{"type":"text","text":"Club"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"mate"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" ping"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" succeeded"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":":"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":" `"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"pong"},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"content":{"type":"text","text":"`."},"messageId":"id-5","sessionUpdate":"agent_message_chunk"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":12565}

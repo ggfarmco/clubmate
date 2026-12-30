@@ -142,6 +142,10 @@ Each string tells the person at the screen about their thing: what it is, what i
 - **Stopped part** (card #64, `design/features/remote-workspace/final.html`): a section whose plugin crashed says it where its page is: `‹Plugin› crashed, restarting` or `‹Plugin› stopped`, the last error (3 lines at most), one button Restart. A page that was read before stays under that line. No empty pane without words.
 - **Queue on this device** (card #64): an action that waits for the link shows in place as `Queued` and in one list with its change and Undo. The status line counts it only while the list is not empty, in warning ink only when an entry asks something. Changed elsewhere: both values are shown, then `Send again` and `Keep ‹value›`. Typed text is never thrown away without a question.
 - **Not from here** (card #64): an action that needs the link or the other computer is grey, or refuses at the press, and says why in one line: `Can't ‹action› — ‹computer› is offline`; `Open Wiki on ‹computer› to edit this page.` It never waits in secret.
+- **Usage limits** (card #68): one button with the most critical current window (`Claude · 7d 100%`); the panel lists every account with its windows, shortest first. Unknown is `—`, never 0%. Quotas are never added up.
+- **Refused action** (card #68): the entry stays, disabled, with the reason under it in the menu and in the tooltip of its button; no line appears in the page.
+- **Change of provider** (card #68): a form names the provider and the account before anything is sent; the current agent is picked first.
+- **Agent roles** (card #68): one row per role with `‹Agent› · ‹Model› · ‹Effort›`; `Auto` names the model it uses.
 
 ## SDUI additions the language needs (not in the protocol yet)
 

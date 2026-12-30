@@ -13,9 +13,12 @@ import (
 )
 
 type Deps struct {
-	Host       *pluginsdk.Host
-	StateDir   string
-	Ask        func(ctx context.Context, system, input string) (string, error)
+	Host     *pluginsdk.Host
+	StateDir string
+	// Ask writes a summary. session is where the input comes from, empty for the output of a command.
+	Ask func(ctx context.Context, session, system, input string) (string, error)
+	// StepAgent gives the agent, the model and the effort that a node runs with, and the model that it named and does not get.
+	StepAgent  func(n StepAgent) (runs StepAgent, asked string)
 	Sessions   func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	Needs      func(ctx context.Context, workspace string, needs []agentsapi.RunNeed)
 	ShowRun    func(ctx context.Context, workspace, run string) error
@@ -42,6 +45,9 @@ func New(d Deps) *Engine {
 	a.host, a.stateDir, a.sessions, a.needs, a.pruneAfter = d.Host, d.StateDir, d.Sessions, d.Needs, d.PruneAfter
 	if d.Ask != nil {
 		a.summarize = d.Ask
+	}
+	if d.StepAgent != nil {
+		a.stepAgent = d.StepAgent
 	}
 	if d.ShowRun != nil {
 		a.showRun = d.ShowRun

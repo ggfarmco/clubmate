@@ -53,7 +53,7 @@ struct ScreenPane<Absent: View>: View {
                     return .success(.null)
                 }
                 .equatable()
-                .id(SectionRoute.of(ScreenRoute.section(slot)) == nil ? nil : ScreenSeat.page(model.ref))
+                .id(SectionRoute.of(ScreenRoute.section(slot)) == nil ? nil : ScreenSeat.page(model))
             } else if stopShown, let model, case .stopped(let stop) = model.status {
                 PaneStateView(icon: "exclamationmark.triangle", text: stop.title(name(stop)), detail: stop.detail(), action: stop.canRestart ? "Restart" : nil, running: stop.isRestarting, keyed: keyed) { restart(stop) }
             } else if let refusal = seat.refusal {
@@ -68,7 +68,7 @@ struct ScreenPane<Absent: View>: View {
         .screenFields(screens, slot)
         .onAppear { seat.banner = banner }
         // The previous page can take the pane focus while its replacement loads.
-        .onChange(of: model?.ref.route == "factory.card" ? model?.tree?.paneFocusOwner : nil, initial: true) { _, id in
+        .onChange(of: model?.behaves.focus == true ? model?.tree?.paneFocusOwner : nil, initial: true) { _, id in
             guard keyed, let model, model.ref == seat.ref, let id,
                   router?.pending?.node == nil else { return }
             router?.request(SectionRoute.slot(slot, drawing: model.ref), node: id)
@@ -80,7 +80,7 @@ struct ScreenPane<Absent: View>: View {
             if ref != nil { banner?.show(ScreenRefusal.offline(action: seat.filterWord).text(nil, on: LinkStatus(computer: screens.status().computer))) }
         }
         .onChange(of: seat.isGone ? model?.ref : nil, initial: true) { _, gone in
-            if let gone, gone.route != ScreenRoute.doc { screens.leave(gone) }
+            if let gone, !screens.behaviour(gone).copies { screens.leave(gone) }
         }
         .task(id: model.map { Pictures(ref: $0.ref, revision: $0.revision, live: $0.status == .live) }) { await seat.loadPictures() }
         .modifier(ScreenAppear(screens: screens, slot: slot))
@@ -97,7 +97,7 @@ struct ScreenPane<Absent: View>: View {
 
     private func contentTree(_ seat: ScreenSeat, _ tree: SDUINode) -> SDUINode {
         var result = seat.dressed(tree)
-        if seat.drawn?.ref.route == "agents.list" {
+        if seat.drawn?.behaves.layout == .sessions {
             // Settings renders the folder tree. The main pane renders setup.
             result.children.removeAll { $0.type == "empty" && $0.id != "noSessions" || $0.node(type: "tree", id: "folders") != nil }
         }

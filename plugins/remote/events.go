@@ -276,15 +276,6 @@ func (h *hub) connectedLocked(device string) bool {
 	return false
 }
 
-func (st *stream) stopped() bool {
-	select {
-	case <-st.done:
-		return true
-	default:
-		return false
-	}
-}
-
 func (st *stream) stop() {
 	st.stopWith(closeError)
 }

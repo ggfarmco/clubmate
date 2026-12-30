@@ -17,7 +17,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/id"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
@@ -154,7 +154,7 @@ type heldCall struct {
 	agent   string
 	tool    string
 	text    string
-	input   json.RawMessage
+	uses    []toolgate.Use
 	hits    []toolgate.Hit
 	marks   []callMark
 	repo    string
@@ -165,7 +165,7 @@ type heldCall struct {
 	waiting []string
 	decided map[string]*callHold
 	taken   bool
-	options []acp.PermissionOption
+	options []harness.PermissionOption
 	reply   chan callAnswer
 }
 
@@ -249,14 +249,15 @@ type clearedCall struct {
 	call  string
 }
 
-func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
+func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request string, req harness.PermissionRequest) (harness.PermissionOutcome, bool) {
 	entered := time.Now()
 	rec := s.snapshot()
-	dir := a.toolHookDir(ctx, rec)
+	dir := a.holdDir(ctx, rec, p)
 	if dir == "" {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	call, tool, input := s.callOf(req)
+	uses := usesOf(rec, tool, input)
 	primary, err := a.hookPrimary(ctx, rec.Worktree)
 	gates := a.gatesOrLast(ctx)
 	place := markedPlace(dir, call)
@@ -265,7 +266,7 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 	}
 	var hits []toolgate.Hit
 	if (err == nil || place.Repo != "") && tool != "" && len(input) > 0 {
-		hits = toolgate.Hits(callRules(gates, primary, place.Repo), tool, input)
+		hits = toolgate.HitsOf(callRules(gates, primary, place.Repo), uses)
 	}
 	unread := err != nil || tool == "" || len(input) == 0 || call == "" || marked(dir, call)
 	if rec.quiet() {
@@ -275,13 +276,13 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 		if unread {
 			s.markUserOnly(request)
 		}
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
-	c := &heldCall{id: call, request: request, agent: req.SessionID, repo: filepath.Base(cmp.Or(primary, place.Repo)), primary: primary, other: place.Repo, tree: cmp.Or(place.Tree, rec.Worktree), at: time.Now().UTC(), tool: tool, text: toolgate.Input(tool, input), input: input, hits: hits, options: req.Options, reply: make(chan callAnswer, 1)}
+	c := &heldCall{id: call, request: request, agent: req.SessionID, repo: filepath.Base(cmp.Or(primary, place.Repo)), primary: primary, other: place.Repo, tree: cmp.Or(place.Tree, rec.Worktree), at: time.Now().UTC(), tool: tool, text: toolgate.Input(tool, input), uses: uses, hits: hits, options: req.Options, reply: make(chan callAnswer, 1)}
 	s.mu.Lock()
 	if s.rec.closed() || ctx.Err() != nil || p != nil && s.proc != p {
 		s.mu.Unlock()
-		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}, true
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}, true
 	}
 	s.loadLocked()
 	if e := s.toolEntryLocked(c.agent, c.id); e != nil && !e.At.IsZero() {
@@ -318,7 +319,7 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 	}
 	s.noteWait(c.id, turntimes.WaitGate, entered, time.Now())
 	if answer == callHandOn {
-		return acp.PermissionOutcome{}, false
+		return harness.PermissionOutcome{}, false
 	}
 	return callOutcome(c.options, answer), true
 }
@@ -370,7 +371,7 @@ func (a *app) takeCall(ctx context.Context, s *session, c *heldCall) {
 		tree, head = "", ""
 	}
 	gates := a.gatesOrLast(ctx)
-	live := toolgate.Hits(callRules(gates, c.primary, c.other), c.tool, c.input)
+	live := toolgate.HitsOf(callRules(gates, c.primary, c.other), c.uses)
 	hits := s.hitsOf(c)
 	keys := make(map[string]string, len(hits))
 	for _, hit := range hits {
@@ -507,8 +508,8 @@ func (a *app) regateCalls(ctx context.Context, s *session, g *gateConfig, gateID
 		switch {
 		case by == byGatePaused:
 			return c.taken
-		case by == byGateChanged && g != nil:
-			return len(toolgate.Hits([]toolgate.Rule{{ID: g.ID, Tool: g.Tool, How: g.How, Text: g.Text}}, c.tool, c.input)) > 0
+		case by == byGateChanged:
+			return sameHits(c.uses, g)
 		}
 		return false
 	}
@@ -1955,7 +1956,7 @@ func (s *session) endCallsLocked(drop bool) ([]droppedHold, []callSpare) {
 	return dropped, spares
 }
 
-func callOutcome(options []acp.PermissionOption, answer callAnswer) acp.PermissionOutcome {
+func callOutcome(options []harness.PermissionOption, answer callAnswer) harness.PermissionOutcome {
 	kind := ""
 	switch answer {
 	case callAllow:
@@ -1964,16 +1965,16 @@ func callOutcome(options []acp.PermissionOption, answer callAnswer) acp.Permissi
 		kind = rejectOnce
 	}
 	if kind == "" {
-		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+		return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 	}
-	if i := slices.IndexFunc(options, func(o acp.PermissionOption) bool { return o.Kind == kind }); i >= 0 {
-		return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: options[i].OptionID}
+	if i := slices.IndexFunc(options, func(o harness.PermissionOption) bool { return o.Kind == kind }); i >= 0 {
+		return harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: options[i].OptionID}
 	}
 	fmt.Fprintf(os.Stderr, "agents: "+callNoOptLog+"\n", kind)
-	return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+	return harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 }
 
-func (s *session) callOf(req acp.RequestPermissionRequest) (string, string, json.RawMessage) {
+func (s *session) callOf(req harness.PermissionRequest) (string, string, json.RawMessage) {
 	var rc requestCall
 	_ = json.Unmarshal(req.ToolCall, &rc)
 	tool, input := cmp.Or(rc.Name, rc.Meta.ClaudeCode.ToolName), rc.RawInput
@@ -2021,7 +2022,7 @@ func (s *session) markUserOnly(request string) {
 }
 
 func (s *session) markCallLocked(agentSession, call string, mark *gateMark) {
-	payload, err := json.Marshal(map[string]any{"sessionUpdate": acp.UpdateToolCallUpdate, "toolCallId": call, "gate": mark})
+	payload, err := json.Marshal(map[string]any{"sessionUpdate": harness.UpdateToolCallUpdate, "toolCallId": call, "gate": mark})
 	if err != nil {
 		return
 	}
@@ -2244,7 +2245,7 @@ func (s *session) callStatusLocked(agentSession, kind string, payload json.RawMe
 	var u struct {
 		ID string `json:"toolCallId"`
 	}
-	if kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate || json.Unmarshal(payload, &u) != nil {
+	if kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate || json.Unmarshal(payload, &u) != nil {
 		return ""
 	}
 	var status string
@@ -2255,7 +2256,7 @@ func (s *session) callStatusLocked(agentSession, kind string, payload json.RawMe
 }
 
 func (s *session) endedCallLocked(agentSession, kind, was string, payload json.RawMessage) *endedCall {
-	if kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate || was == toolCompleted || was == toolFailed {
+	if kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate || was == toolCompleted || was == toolFailed {
 		return nil
 	}
 	var u struct {

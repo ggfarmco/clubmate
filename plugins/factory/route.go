@@ -217,117 +217,68 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if !isUser(cmd) {
 		return nil, errUserOnlyCardSet
 	}
-	var title string
-	if args.Title != nil {
-		title = strings.TrimSpace(*args.Title)
-		switch {
-		case title == "":
-			return nil, errTitleNeeded
-		case len([]rune(title)) > maxTitle:
-			return nil, errTitleLong
-		}
-	}
-	if args.Text != nil && len([]rune(*args.Text)) > maxText {
-		return nil, errTextLong
-	}
-	if args.Priority != nil && (*args.Priority < 0 || *args.Priority > maxPriority) {
-		return nil, fmt.Errorf("invalid_params: priority must be from 0 to %d", maxPriority)
+	edit, err := cardEditOf(args)
+	if err != nil {
+		return nil, err
 	}
 	ws := cmd.WorkspaceID
-	wontDo := args.WontDo != nil && *args.WontDo
-	back := args.WontDo != nil && !*args.WontDo
-	old, _ := a.store.card(ws, args.Card)
-	if parent, part := a.parentOf(ws, old); part && (back || args.Priority != nil) {
-		return nil, partFollows(parent)
-	}
-	if b, _ := a.store.board(ws, old.Board); back {
-		if err := mayEnter(ctx, b, old.Step); err != nil {
-			return nil, err
-		}
-		if err := a.freeTask(ctx, ws, old, old.Step); err != nil {
-			return nil, err
-		}
-	}
-	args.Base = trimmed(args.Base)
-	if err := a.checkCardBase(ctx, ws, args.Card, "", args.Base); err != nil {
+	if err := a.mayEditCard(ctx, ws, args.Card, edit); err != nil {
 		return nil, err
 	}
 	now := a.now()
-	var branchMark string
-	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
-		if args.Seen != "" {
-			b, ok := a.store.board(ws, c.Board)
-			if !ok || args.Seen != editRevision(*c, b) {
-				return errFormChanged
-			}
-		}
-		if wontDo && c.Part != nil {
-			if err := a.mayLeaveOut(ws, *c); err != nil {
-				return err
-			}
-		}
-		if args.Base != nil {
-			b, ok := a.store.board(ws, c.Board)
-			if !ok {
-				return errBoardNotFound
-			}
-			var err error
-			if branchMark, err = setBase(c, b, *args.Base); err != nil {
-				return err
-			}
-		}
-		switch {
-		case wontDo && c.State == stateDone:
-			return errCardDone
-		case back && c.State == stateWontDo && endedWhy(*c) == backlogapi.WhyDeleted:
-			return errTaskDeleted
-		case back && c.State == stateWontDo && !a.stepStands(ws, *c):
-			return errStepGone
-		case back && c.State == stateWontDo:
-			b, _ := a.store.board(ws, c.Board)
-			if err := mayEnter(ctx, b, c.Step); err != nil {
-				return err
-			}
-			c.State = stateQueued
-			if onFinal(b, *c) && prIsOpen(c.PR) {
-				c.State = statePullRequest
-			}
-			reopened(c, now)
-		default:
-			back = false
-		}
-		if args.Title != nil {
-			c.Title = title
-		}
-		if args.Text != nil {
-			c.Text = *args.Text
-		}
-		if args.Priority != nil {
-			c.Priority = *args.Priority
-		}
-		return nil
+	var done cardEdited
+	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) (err error) {
+		done, err = edit.apply(c, a.cardEditFacts(ctx, ws, *c, edit), now)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	if branchMark != "" {
-		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: branchMark}}); err != nil {
+	for _, mark := range done.marks() {
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: mark}}); err != nil {
 			return nil, err
 		}
 	}
 	switch {
-	case wontDo:
+	case edit.WontDo:
 		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: actorOf(ctx), At: now}, markWontDo, nil); err != nil {
 			return nil, err
 		}
 		c, _ = a.store.card(ws, c.ID)
-	case back:
-		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: actorOf(ctx), Step: c.Step, Text: markBroughtBack}}); err != nil {
-			return nil, err
-		}
+	case done.Back:
 		a.poke(ws)
 	}
 	return a.withColumn(ws, c), nil
+}
+
+// mayEditCard asks what needs git or the backlog, so it runs before the card is locked.
+func (a *app) mayEditCard(ctx context.Context, ws, card string, edit cardEdit) error {
+	old, _ := a.store.card(ws, card)
+	if parent, part := a.parentOf(ws, old); part && (edit.Back || edit.Priority != nil) {
+		return partFollows(parent)
+	}
+	if edit.Back {
+		b, _ := a.store.board(ws, old.Board)
+		if err := mayEnter(ctx, b, old.Step); err != nil {
+			return err
+		}
+		if err := a.freeTask(ctx, ws, old, old.Step); err != nil {
+			return err
+		}
+	}
+	return a.checkCardBase(ctx, ws, card, "", edit.Base)
+}
+
+func (a *app) cardEditFacts(ctx context.Context, ws string, c Card, edit cardEdit) cardEditFacts {
+	b, ok := a.store.board(ws, c.Board)
+	f := cardEditFacts{Board: b, OnBoard: ok}
+	if edit.WontDo && c.Part != nil {
+		f.LeaveOut = a.mayLeaveOut(ws, c)
+	}
+	if edit.Back {
+		f.Enter = mayEnter(ctx, b, c.Step)
+	}
+	return f
 }
 
 func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([]Entry, error) {

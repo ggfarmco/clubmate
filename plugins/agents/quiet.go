@@ -18,6 +18,11 @@ func (r record) quiet() bool {
 	return r.Card != nil && r.Card.Quiet
 }
 
+// ownToolsOnly closes the MCP servers, apps, web search and subagents that the user gave to the agent: they run with no request when a server calls its tool harmless.
+func (r record) ownToolsOnly() bool {
+	return r.quiet() || purposeOf(r) != agent.PurposeWork
+}
+
 func (r record) unlisted() bool {
 	return r.Night != "" || r.quiet()
 }

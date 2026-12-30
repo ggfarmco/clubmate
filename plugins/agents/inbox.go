@@ -306,23 +306,6 @@ func inboxOf(infos []sessionInfo) []inboxEntry {
 	return out
 }
 
-func capInbox(items []sdui.TreeItem, more map[string]bool, picked string) []sdui.TreeItem {
-	if len(items) <= inboxCap {
-		return items
-	}
-	row := sdui.TreeItem{ID: inboxMoreKey + inboxSection, Action: true, Muted: true, Thin: true}
-	if more[inboxSection] {
-		row.Label, row.Icon = inboxFoldWord, "chevron.up"
-		return append(items, row)
-	}
-	shown, left := pageOf(items, inboxCap, func(item sdui.TreeItem) bool { return showsRow([]sdui.TreeItem{item}, picked) })
-	if left == 0 {
-		return shown
-	}
-	row.Label, row.Icon = fmt.Sprintf(inboxMoreWord, left), "chevron.down"
-	return append(shown[:len(shown):len(shown)], row)
-}
-
 func (a *app) inboxMore(ctx context.Context, workspaceID string) (map[string]bool, error) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
@@ -425,7 +408,7 @@ func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 	list.Props["notices"] = rows
 	activity := map[string]workspaceActivity{}
 	if owner {
-		activity = b.app.workspaceActivities(func(rec record) string { return b.app.branchOf(ctx, rec) })
+		activity = b.app.workspaceActivities(true, func(rec record) string { return b.app.branchOf(ctx, rec) })
 	}
 	b.people.addTo(activity, r.Person, maps.Keys(names))
 	for id := range activity {

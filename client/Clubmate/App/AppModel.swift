@@ -117,10 +117,6 @@ final class AppModel {
         await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
 
-    @ObservationIgnored private(set) lazy var usage = SubscriptionUsageModel { [weak self] invocation in
-        await self?.run(invocation, in: "") ?? .failure(.notRunning)
-    }
-
     @ObservationIgnored private(set) lazy var awake = KeepAwakeModel { [weak self] invocation in
         await self?.run(invocation, in: "") ?? .failure(.notRunning)
     }
@@ -210,6 +206,7 @@ final class AppModel {
 
     /// Gives a computer its way to the windows. Each closure gets the key of a workspace.
     private func wire(_ host: ClientHost) {
+        host.run = { [weak self, key = host.key("")] in await self?.run($0, in: key) ?? .failure(.notRunning) }
         host.banner = { [weak self] in NSApp.keyWindow?.isSettings == true ? self?.settingsBanner : self?.sessions.existing($0)?.banner }
         host.store = { [weak self] workspace in
             guard let store = self?.sessions.existing(workspace)?.store else { return nil }
@@ -426,7 +423,7 @@ final class AppModel {
             client.screens("")?.openReview(ref, in: owner)
             return
         }
-        if ref.route == ScreenRoute.doc { return host.screens(ref.workspace.workspace)?.openDoc(ref) ?? () }
+        if let screens = host.screens(ref.workspace.workspace), screens.behaviour(ref).copies { return screens.openDoc(ref) }
         guard SectionRoute.panes.contains(ref.route) || sessions.existing(workspace)?.store?.userActed == true else {
             clientLog.notice("\(ref.route) came with no act of the user: the page stays")
             return
@@ -688,7 +685,7 @@ final class AppModel {
         }
         usageChanges?.cancel()
         usageChanges = Task { [weak self] in
-            guard let usage = self?.usage else { return }
+            guard let usage = self?.client.usage else { return }
             await usage.follow(client)
         }
         awakeChanges?.cancel()
@@ -743,7 +740,7 @@ final class AppModel {
             await self?.reloadCommands(client)
             for await _ in events {
                 await self?.reloadCommands(client)
-                await self?.usage.load()
+                await self?.client.usage.load()
                 await self?.awake.load()
                 await self?.remoteDevices.load()
                 await self?.voiceSettings.load()

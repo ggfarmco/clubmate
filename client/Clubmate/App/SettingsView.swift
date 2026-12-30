@@ -59,7 +59,10 @@ struct SettingsView: View {
         .background { WorkspaceSettingsWatch(navigator: navigator, workspace: workspace) }
         .background { SectionSheet(screens: workspace?.screens, slot: ScreenSlot.settingsSheet) }
         .background { SectionSheet(screens: app.client.screens(""), slot: ScreenSlot.settingsSheet) }
-        .onChange(of: drawnPlugins, initial: true) { _, drawn in app.client.screens("")?.settings(of: drawn) }
+        .onChange(of: drawnPlugins, initial: true) { _, drawn in
+            app.client.screens("")?.navigator = navigator
+            app.client.screens("")?.settings(of: drawn)
+        }
         .onDisappear { app.client.screens("")?.settings(of: []) }
         .onAppear { navigator.opened(in: app.windows.activeWorkspace) }
         .onChange(of: app.workspaceStore?.workspaces.map(\.id)) { if workspace == nil { navigator.opened(in: app.windows.activeWorkspace) } }

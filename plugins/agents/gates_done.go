@@ -126,18 +126,6 @@ func doneMatchWords(sessions, wrote []string) string {
 	return who + " · wrote " + what
 }
 
-func doneWroteClause(wrote []string) string {
-	switch wroteMode(wrote) {
-	case gateWroteNone:
-		return ""
-	case gateWrotePlans:
-		return " when it wrote a plan or a spec"
-	case gateWroteAny:
-		return " when it wrote a file"
-	}
-	return " when it wrote files like " + strings.Join(wrote, ", ")
-}
-
 func pointIcon(point string) string {
 	switch point {
 	case gatePointTurn:
@@ -268,14 +256,6 @@ func (d gateDraft) takenDone() (gateConfig, bool) {
 		return gateConfig{}, false
 	}
 	return d.Gates[i], true
-}
-
-func doneSentenceOf(d gateDraft, graph, repo string) string {
-	if !validKinds(d.Sessions) {
-		return gatePickSessions
-	}
-	whose, _ := doneWho(d.Sessions)
-	return fmt.Sprintf(gateDoneSentence, whose, repo, doneWroteClause(d.wrote()), graph)
 }
 
 type heldBlock struct {

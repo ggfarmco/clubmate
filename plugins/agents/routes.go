@@ -30,10 +30,16 @@ const (
 	routeGatesEdit  = "agents.gates.edit"
 	routeTimesPage  = "agents.times.page"
 	routeAwayPage   = "agents.away.page"
+
+	routeRoles       = "agents.roles"
+	routeHandoffForm = "agents.handoff-form"
 )
 
 // addRoutes registers questions and the pages linked from a session.
 func addRoutes(h *pluginsdk.Host, a *app) {
 	questionRoutes{a}.add(h)
 	documentRoutes{a}.add(h)
+	handoffAsksPart(a).add(h)
+	handoffForm{a}.add(h)
+	rolePages{a}.add(h)
 }

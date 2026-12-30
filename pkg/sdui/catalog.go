@@ -1364,7 +1364,7 @@ func historyMenuCheck(c *validator, v any) error {
 }
 
 func menuEntryCheck(c *validator, v any) error {
-	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck, "offline": oneOf([]string{OfflineQueue, OfflineRefuse}), "swipe": swipeCheck, "when": whenCheck})(c, v)
+	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck, "detail": isString, "offline": oneOf([]string{OfflineQueue, OfflineRefuse}), "swipe": swipeCheck, "when": whenCheck})(c, v)
 }
 
 func whenCheck(c *validator, v any) error {

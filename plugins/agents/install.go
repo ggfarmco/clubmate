@@ -15,9 +15,9 @@ import (
 	"clubmate/internal/paths"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/claude"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/environ"
 	"clubmate/plugins/internal/factoryapi"
@@ -32,7 +32,7 @@ const (
 	agentSessionEnv = "CLUBMATE_AGENT_SESSION"
 )
 
-var commandEnv = agent.CommandEnv(agentClaude)
+var commandEnv = agent.CommandEnv(agent.Default())
 
 func dropQwenCaches(stateDir string) error {
 	dir := filepath.Join(stateDir, "qwen-code")
@@ -56,36 +56,36 @@ func dropQwenCaches(stateDir string) error {
 }
 
 func agentOf(rec record) agent.Agent {
-	return agentByID(rec.Agent)
+	return routed(agentByID(rec.Agent), rec.Route)
 }
 
 func agentByID(id string) agent.Agent {
-	if ag, ok := agent.Get(cmp.Or(id, agentClaude)); ok {
+	if ag, ok := agent.Get(cmp.Or(id, agentsapi.LegacyAgent)); ok {
 		return ag
 	}
 	return agent.Gone(id)
 }
 
 func gone(rec record) bool {
-	_, ok := agent.Get(cmp.Or(rec.Agent, agentClaude))
+	_, ok := agent.Get(cmp.Or(rec.Agent, agentsapi.LegacyAgent))
 	return !ok
 }
 
 func goneText(rec record) string {
-	return agentLabel(rec.Agent) + " is no longer in Clubmate. This session stays read-only."
+	return agent.GoneText(agentLabel(rec.Agent))
 }
 
 func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root string, sessionEnv map[string]string, drop []string, confined bool, installing func(bool)) (launch, error) {
 	cmd := os.Getenv(agent.CommandEnv(ag.ID()))
-	mcp := []acp.McpServer{}
+	mcp := []harness.McpServer{}
 	if cmd == "" {
 		mcp = clubmateMCP(workspace)
 	}
-	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Confined: confined, Installing: installing})
+	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Confined: confined, CallHook: callHookOf(stateDir, ag, sessionEnv), Installing: installing})
 	if err != nil {
 		return launch{}, err
 	}
-	return launch{argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered}, nil
+	return launch{connect: l.Connect, argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered}, nil
 }
 
 var droppedEnv = []string{"CREDENTIALS_DIRECTORY", contract.WorkspaceEnv, contract.MCPToolsEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}
@@ -120,39 +120,39 @@ func appendTools(env []string, tools string) []string {
 	return env
 }
 
-func clubmateMCP(workspace string) []acp.McpServer {
+func clubmateMCP(workspace string) []harness.McpServer {
 	exe, err := os.Executable()
 	if err != nil {
-		return []acp.McpServer{}
+		return []harness.McpServer{}
 	}
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
-		return []acp.McpServer{}
+		return []harness.McpServer{}
 	}
 	cli := filepath.Join(filepath.Dir(exe), "..", "..", "clubmate")
 	if info, err := os.Stat(cli); err != nil || info.Mode().Perm()&0o111 == 0 {
-		return []acp.McpServer{}
+		return []harness.McpServer{}
 	}
-	return []acp.McpServer{{Name: mcpName, Command: cli, Args: []string{"mcp"}, Env: append([]acp.EnvVariable{{Name: contract.WorkspaceEnv, Value: workspace}}, coreDirs()...)}}
+	return []harness.McpServer{{Name: mcpName, Command: cli, Args: []string{"mcp"}, Env: append([]harness.EnvVariable{{Name: contract.WorkspaceEnv, Value: workspace}}, coreDirs()...)}}
 }
 
-func coreDirs() []acp.EnvVariable {
+func coreDirs() []harness.EnvVariable {
 	var env []string
 	for _, name := range []string{"CLUBMATE_STATE_DIR", "CLUBMATE_RUNTIME_DIR"} {
 		if dir := os.Getenv(name); dir != "" {
 			env = append(env, name+"="+dir)
 		}
 	}
-	var out []acp.EnvVariable
+	var out []harness.EnvVariable
 	for _, kv := range paths.StripDefaults(env) {
 		name, dir, _ := strings.Cut(kv, "=")
-		out = append(out, acp.EnvVariable{Name: name, Value: dir})
+		out = append(out, harness.EnvVariable{Name: name, Value: dir})
 	}
 	return out
 }
 
 func sessionInput(stateDir string, ag agent.Agent, rec record, self selfParts, chrome, plain bool) agent.SessionInput {
 	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome && runtime.GOOS == "darwin", Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
-	in.Night = rec.confined()
+	in.Night, in.Purpose = rec.confined(), purposeOf(rec)
 	if rec.SystemPrompt != "" {
 		in.SystemText = rec.SystemPrompt
 		return in
@@ -180,6 +180,17 @@ func sessionInput(stateDir string, ag agent.Agent, rec record, self selfParts, c
 	}
 	in.SystemText = strings.TrimSpace(text)
 	return in
+}
+
+// purposeOf finds the sessions that nobody watches: a gate reviewer, and a helper that a plugin starts with its own prompt or mode.
+func purposeOf(rec record) agent.Purpose {
+	switch {
+	case rec.GateFor != nil:
+		return agent.PurposeReview
+	case rec.Night == "" && rec.restricted():
+		return agent.PurposeVoice
+	}
+	return agent.PurposeWork
 }
 
 func cardReads(stateDir string, rec record) []string {

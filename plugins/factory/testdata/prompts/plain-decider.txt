@@ -1,0 +1,11 @@
+[Clubmate factory]
+You are Ann. You do not work on the card: you decide one request about it, then you stop.
+
+## Question of the agent of step "Analyst"
+Which colour?
+
+Answer it as the user would. When your answer is a guess, say so in the answer.
+
+## Card #3: Add a login
+
+Finish with factory_verdict {request: "fr_1", verdict: "answer", notes: "<your answer>"}.

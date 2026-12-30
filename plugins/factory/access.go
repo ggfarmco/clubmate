@@ -187,13 +187,25 @@ func (a *app) decideFacts(ws string, b Board, r Request, by contract.Subject) de
 	}
 }
 
+func (d decideRight) err() error {
+	switch d {
+	case decideNoAct:
+		return pluginsdk.ErrBoardRight
+	case decideNoMerge:
+		return errNeedsMerge
+	case decideNotTheirs:
+		return errNotYours
+	}
+	return nil
+}
+
 // mayAnswer asks mayDecide for the one who pressed. The plugin itself and the owner may answer every gate of a person.
 func (a *app) mayAnswer(ctx context.Context, ws string, b Board, r Request) error {
 	by, ok := pluginsdk.SubjectFrom(ctx)
 	if !ok || !guestOf(by) {
 		return nil
 	}
-	return mayDecide(a.decideFacts(ws, b, r, by))
+	return mayDecide(a.decideFacts(ws, b, r, by)).err()
 }
 
 // mayAnswerHere is the same question for the page that draws the buttons of the gate.
@@ -201,7 +213,7 @@ func (a *app) mayAnswerHere(ws string, b Board, r Request) error {
 	if a.me == nil {
 		return nil
 	}
-	return mayDecide(a.decideFacts(ws, b, r, a.me.by))
+	return mayDecide(a.decideFacts(ws, b, r, a.me.by)).err()
 }
 
 // mayPass holds a person to the gates that a move by hand goes past: each is theirs to decide, or the move is refused.

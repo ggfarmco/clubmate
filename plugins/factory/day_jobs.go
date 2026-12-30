@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	// tidyModel tidies the lessons when the runtime has it; another runtime uses its own default.
 	tidyModel = "opus"
 
 	dayRemindText = "[Clubmate factory] You ended your turn, but the daily retro has no answer from you yet. Finish the work and give it with factory_day, day %s."
@@ -60,7 +61,7 @@ func (a *app) startDaySession(ctx context.Context, ws string, d dayretro.Day, b 
 		Workspace: ws, Card: d.ID, Title: title, Step: work.Step, Kind: kindReview, Size: sizeOther, Handoff: handoffOff,
 		Ref:    CardRef{ID: d.ID, Board: liveBoard(b.ID), BoardTitle: b.Title, Title: title, Quiet: true},
 		Prompt: prompt, Base: b.Base, Repo: b.Repo, Worktree: a.dayPlace(ctx, ws, b), Run: work.Run,
-		Runtime: cmp.Or(work.Runtime, defaultRuntime), Model: work.Model, Effort: work.Effort,
+		Runtime: cmp.Or(work.Runtime, legacyRuntime), Model: work.Model, Effort: work.Effort,
 	}
 	_, err := a.exec.StartStep(ctx, start)
 	return err
@@ -97,11 +98,19 @@ func (a *app) dayJobPass(ctx context.Context, ws string, d dayretro.Day) {
 		return
 	}
 	job, starts := d.StartsJob()
-	if !starts || len(a.dayBoards(ctx, ws)) == 0 {
+	if !starts {
 		return
 	}
-	who := dayJobWork(job)
-	if room := a.exec.Capacity(who.Runtime); !room.Free && d.Runs[job].State != seatWorking {
+	b, ok := a.dayBoard(ctx, ws, d.Cards)
+	if !ok {
+		return
+	}
+	infos, known := a.exec.RuntimesNow(ws, b.Repo)
+	if !known || len(infos) == 0 {
+		return
+	}
+	who := dayJobWork(job, infos)
+	if room := a.exec.Capacity(who.Runtime, who.Model); !room.Free && d.Runs[job].State != seatWorking {
 		if err := a.days.HoldJob(ctx, ws, d.ID, job, room.LimitUntil, room.Limit); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: hold the %s of day %s: %v\n", job, d.ID, err)
 		}
@@ -168,9 +177,10 @@ func daySeatSaid(ev ExecEvent) (councils.SeatEvent, bool) {
 	return councils.SeatEvent{}, false
 }
 
-func dayJobWork(job string) councils.Work {
-	w := councils.Work{Agent: Address(addrModel + ":" + defaultRuntime), Runtime: defaultRuntime}
-	if job == dayretro.JobTidy {
+func dayJobWork(job string, infos []RuntimeInfo) councils.Work {
+	runtime := ownRuntime(infos, quietNeed)
+	w := councils.Work{Agent: runtimeAddress(runtime), Runtime: runtime}
+	if job == dayretro.JobTidy && slices.Contains(runtimeInfo(infos, runtime).Models, tidyModel) {
 		w.Model = tidyModel
 	}
 	return w

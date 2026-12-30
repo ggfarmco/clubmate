@@ -5,6 +5,7 @@ extension ScreenRoute {
     public static let agentsList = "agents.list"
     public static let session = "agents.session"
     public static let askDoc = "agents.askdoc"
+    public static let beside = "agents.beside"
     public static let decide = "agents.decide"
     public static let openItems = "agents.open"
     public static let newSession = "agents.new"

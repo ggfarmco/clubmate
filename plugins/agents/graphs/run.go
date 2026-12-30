@@ -119,6 +119,8 @@ type newArgs struct {
 	RunAfter []agentsapi.RunAfter `json:"runAfter,omitempty"`
 	RunNext  []string             `json:"runNext,omitempty"`
 	RunCron  string               `json:"runCron,omitempty"`
+	// StepModel is the model that the node names and its agent does not have.
+	StepModel string `json:"stepModel,omitempty"`
 }
 
 type newResult struct {
@@ -162,7 +164,12 @@ type runner struct {
 	live    func() bool
 	stopped func() bool
 	newNode func(ctx context.Context, n GateNode) (string, error)
+	// stepAgent is for the nodes of a graph. The gate picks the agent of its own nodes.
+	stepAgent func(n StepAgent) (runs StepAgent, asked string)
 }
+
+// StepAgent is what a node says about who does it.
+type StepAgent struct{ Agent, Model, Effort string }
 
 func newRun(g *Graph, workspace, input string, agent bool, caller string, now time.Time) (*Run, error) {
 	if strings.Contains(input, "{{") {
@@ -220,6 +227,7 @@ func (x *runner) start(ctx context.Context, g *Graph) error {
 		if x.newNode != nil {
 			out.Session, err = x.newNode(ctx, GateNode{Title: n.label(), Run: args.Run, Agent: n.Agent, Model: n.Model, Effort: n.Effort, Verdict: n.decides()})
 		} else {
+			x.pickAgent(&args)
 			err = x.do(ctx, "agents.new", args, &out)
 		}
 		if err != nil {
@@ -231,6 +239,15 @@ func (x *runner) start(ctx context.Context, g *Graph) error {
 		}
 	}
 	return x.connect(ctx, g)
+}
+
+func (x *runner) pickAgent(args *newArgs) {
+	if x.stepAgent == nil {
+		return
+	}
+	var runs StepAgent
+	runs, args.StepModel = x.stepAgent(StepAgent{Agent: args.Agent, Model: args.Model, Effort: args.Effort})
+	args.Agent, args.Model, args.Effort = runs.Agent, runs.Model, runs.Effort
 }
 
 func (x *runner) connect(ctx context.Context, g *Graph) error {

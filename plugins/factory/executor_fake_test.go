@@ -84,6 +84,8 @@ type fakeExecutor struct {
 	Talks    map[string]TalkNow
 	TalkSets []agentsapi.CardDiscussion
 
+	On map[string]runsOn
+
 	events chan ExecEvent
 }
 
@@ -338,9 +340,12 @@ func (f *fakeExecutor) Changed(ctx context.Context, card, _ string) (string, []s
 	return tip, files, nil
 }
 
-func (f *fakeExecutor) Capacity(runtime string) CapacityState {
+func (f *fakeExecutor) Capacity(runtime, model string) CapacityState {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if c, ok := f.Caps[runtime+"/"+model]; ok {
+		return c
+	}
 	if c, ok := f.Caps[runtime]; ok {
 		return c
 	}
@@ -408,6 +413,15 @@ func (f *fakeExecutor) RunFor(_ context.Context, _, session string) (string, boo
 	run, ok := f.RunOf(session)
 	return run, ok, nil
 }
+
+func (f *fakeExecutor) RunsOn(run string) (runsOn, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	on, ok := f.On[run]
+	return on, ok
+}
+
+func (f *fakeExecutor) HandsOver(context.Context, string) (bool, error) { return false, nil }
 
 func (f *fakeExecutor) Works(string, string) bool { return true }
 

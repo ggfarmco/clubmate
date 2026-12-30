@@ -139,7 +139,7 @@ type endResult struct {
 type utterance struct {
 	workspace  string
 	where      Context
-	clean      cleaner
+	clean      *draft
 	state      State
 	decoder    *opusDecoder
 	audioBytes int
@@ -195,7 +195,7 @@ func (v *voice) start(ctx context.Context, workspace string, args startArgs) (st
 		u.state.Phase = phaseListening
 	}
 	if mode == modeDictation {
-		u.clean = v.cleaner(v.loadDictionary(ctx))
+		u.clean = v.draft(cleaning(v.loadDictionary(ctx)))
 		u.state.Send = !args.InsertOnly && v.dictationSends(ctx)
 	}
 	v.mu.Lock()
@@ -462,9 +462,6 @@ func (v *voice) update(u *utterance, change func(*State)) bool {
 	}
 	rev := u.state.Rev
 	v.mu.Unlock()
-	if ended && u.clean != nil {
-		u.clean.Close()
-	}
 	if ended && u.gate != nil {
 		v.closeGate(u)
 	}
@@ -546,5 +543,3 @@ func (u *utterance) recognizing() bool {
 func (u *utterance) terminal() bool {
 	return u.state.Phase == phaseDone || u.state.Phase == phaseError || u.state.Phase == phaseCancelled
 }
-
-var phases = []string{phaseLoading, phaseListening, phaseSending, phaseThinking, phaseConfirm, phaseDone, phaseError, phaseCancelled}

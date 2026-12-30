@@ -676,7 +676,7 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 		return err
 	}
 	rec := s.snapshot()
-	next := askNextOf(rec, a.infos(rec.Workspace))
+	next := askNextOf(rec, a.infos(rec.Workspace, false))
 	if next == nil || d.State != askdoc.Answered {
 		return errAskNoNext
 	}
@@ -741,7 +741,7 @@ func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos 
 	}
 	if d.State == askdoc.Answered {
 		if infos == nil {
-			infos = a.infos(rec.Workspace)
+			infos = a.infos(rec.Workspace, false)
 		}
 		c.Next = askNextOf(rec, infos)
 	}

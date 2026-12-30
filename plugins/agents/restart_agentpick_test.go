@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/sdui"
 )
 
 type startReply struct {
@@ -49,13 +50,21 @@ func TestThePickedAgentStartsTheUsersSessionsAlsoAfterARestart(t *testing.T) {
 	ws := f.workspace(t, newRepo(t))
 	page, err := f.h.ScreenClient(t).Open(t.Context(), "", "agents.settings", nil)
 	require.NoError(t, err)
-	act(t, page, "agentPick/codex", "agentPick", "codex")
+	asks := act(t, page, "agentPick/codex", "agentPick", "codex")
+	assert.Equal(t, "claude", f.isDefault(t, ws, map[string]any{}))
+
+	// The roles that are Auto go to another provider, so the pick counts only after a yes.
+	require.NotNil(t, asks.Nav)
+	form, err := f.h.ScreenClient(t).Open(t.Context(), "", "agents.settings", asks.Nav.Push.Params)
+	require.NoError(t, err)
+	var question sdui.Node
+	form.Look(func(w *testutil.ScreenWindow) { question, _ = w.Node("role-form") })
+	act(t, form, question.ID, "role-confirm", question.On[sdui.OnSubmit].Value)
 
 	f.restartPlugin(t, ws)
 	assert.Equal(t, "codex", f.startsWith(t, ws, map[string]any{}))
-	assert.Equal(t, "claude", f.startsWith(t, ws, map[string]any{"model": "opus"}))
 	assert.Equal(t, "codex", f.isDefault(t, ws, map[string]any{}))
-	assert.Equal(t, "claude", f.isDefault(t, ws, map[string]any{"for": "job"}))
+	assert.Equal(t, "codex", f.isDefault(t, ws, map[string]any{"for": "job"}))
 
 	var parent, child startReply
 	require.NoError(t, f.run(t, ws, "agents.new", map[string]any{"agent": "claude"}, &parent))

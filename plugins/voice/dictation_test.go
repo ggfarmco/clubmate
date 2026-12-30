@@ -1,46 +1,64 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
-	"fmt"
-	"os"
-	"sync"
+	"errors"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+
+	"clubmate/internal/testutil"
 )
 
-const fakeClaudeEnv = "VOICE_FAKE_CLAUDE"
-
-type fakeCleaner struct {
-	mu     sync.Mutex
-	text   string
-	err    error
-	got    string
-	closed bool
+// fakeWriter answers each kind of text by its tag.
+type fakeWriter struct {
+	texts map[string]string
+	err   error
+	late  time.Duration
 }
 
-func (c *fakeCleaner) Clean(_ context.Context, text string) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.got = text
-	return c.text, c.err
-}
+func (w fakeWriter) Warm(context.Context, writing) error { return nil }
 
-func (c *fakeCleaner) Close() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.closed = true
-}
-
-func fakeClaude(reply string) {
-	in := bufio.NewScanner(os.Stdin)
-	if !in.Scan() {
-		os.Exit(1)
+func (w fakeWriter) Write(ctx context.Context, k writing, _ string) (string, error) {
+	select {
+	case <-time.After(testutil.Timeout(w.late)):
+		return w.texts[k.tag], w.err
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
-	var msg streamUserMessage
-	if err := json.Unmarshal(in.Bytes(), &msg); err != nil || msg.Message.Content != "<dictation>ну сделай мерж</dictation>" {
-		os.Exit(2)
+}
+
+func TestDictationKeepsTheWordsThatWereHeard(t *testing.T) {
+	const heard = "ну сделай мерж"
+	says := func(text string) fakeWriter {
+		return fakeWriter{texts: map[string]string{"dictation": text}}
 	}
-	fmt.Println(`{"type":"system","subtype":"init"}`)
-	fmt.Println(reply)
+	late := says("Сделай мерж.")
+	late.late = time.Minute
+	for name, tt := range map[string]struct {
+		writer fakeWriter
+		want   string
+	}{
+		"clean":       {says("Сделай мерж."), "Сделай мерж."},
+		"no agent":    {fakeWriter{err: errors.New("not signed in")}, heard},
+		"late":        {late, heard},
+		"empty":       {says(""), heard},
+		"an answer":   {says("Я не могу сделать мерж: у меня нет доступа к репозиторию."), heard},
+		"only a sign": {says("…"), heard},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := newVoice()
+				v.ctx, v.texts = t.Context(), tt.writer
+				began := time.Now()
+
+				got, _ := v.draft(cleaning(dictionary{})).tidy(t.Context(), heard)
+
+				assert.Equal(t, tt.want, got)
+				assert.LessOrEqual(t, time.Since(began), testutil.Timeout(cleanTimeout))
+			})
+		})
+	}
 }

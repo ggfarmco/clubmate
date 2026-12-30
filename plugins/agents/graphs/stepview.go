@@ -19,6 +19,9 @@ import (
 )
 
 const (
+	// summaryBy names no agent, since the role picks it.
+	summaryBy = "written by an agent"
+
 	actApprove    = "approve"
 	actContinue   = "continue"
 	actFullOutput = "fullOutput"
@@ -29,8 +32,6 @@ const (
 	optAlways     = "always"
 	tailLines     = 12
 )
-
-var userOnly = []string{actApprove, actContinue, actResume, actTrust, actTrustConfirm}
 
 type runExtras struct {
 	pending     map[string]*pendingInfo
@@ -200,7 +201,7 @@ func agentPanel(r *Run, node string, move int, summarizing bool) sdui.Node {
 	var notes []sdui.Node
 	switch {
 	case m.Summary != "":
-		text, notes = sdui.Text(m.Summary), []sdui.Node{sdui.MutedText("summary by Haiku")}
+		text, notes = sdui.Text(m.Summary), []sdui.Node{sdui.MutedText(summaryBy)}
 	case summarizing:
 		text = sdui.MutedText("Summarizing…")
 	case m.Reply != "":
@@ -272,7 +273,7 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 		body = append(body, sdui.BlockText(strings.Join(shown, "\n")), sdui.HStack(append(buttons, copyButton)...))
 		var notes []string
 		if r.Moves[move].Summary != "" {
-			notes = append(notes, "summary by Haiku")
+			notes = append(notes, summaryBy)
 		}
 		if all := max(lines, len(split)); len(shown) < all {
 			notes = append(notes, fmt.Sprintf("last %d of %d lines", len(shown), all))

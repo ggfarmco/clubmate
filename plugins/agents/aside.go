@@ -12,8 +12,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -308,17 +308,19 @@ func (an asideAnchor) same(other asideAnchor) bool {
 	return an == other
 }
 
-func (a *app) enterAsideMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *acp.SessionModeState) error {
+func (a *app) enterAsideMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *harness.ModeState) error {
 	return a.enterMode(ctx, s, p, agentID, modes, asideMode, errNoPlanMode)
 }
 
-func (a *app) enterMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *acp.SessionModeState, mode string, missing error) error {
+func (a *app) enterMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *harness.ModeState, mode string, missing error) error {
 	if modes != nil && modes.CurrentModeID == mode {
 		return nil
 	}
 	err := missing
-	if modes != nil && slices.ContainsFunc(modes.AvailableModes, func(m acp.SessionMode) bool { return m.ID == mode }) {
-		err = a.sendMode(ctx, s, mode)
+	if modes != nil && slices.ContainsFunc(modes.AvailableModes, func(m harness.Mode) bool { return m.ID == mode }) {
+		if err = a.sendMode(ctx, s, mode); err != nil {
+			err = fmt.Errorf("the agent did not take the mode %q: %w", mode, err)
+		}
 	}
 	if err == nil {
 		return nil

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -73,6 +75,19 @@ func (a *app) recordFacts(s *session, ended bool) {
 	s.work.Stale()
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
+}
+
+// factsKept says if the journal has the facts of this end.
+func factsKept(log *eventLog, t turnTail) bool {
+	kept := false
+	err := log.Scan(func(line []byte) bool { return bytes.Contains(line, []byte(kindResultFacts)) }, func(e envelope) {
+		var f transcript.TurnFacts
+		if e.Kind == kindResultFacts && !e.TS.Before(t.At) && json.Unmarshal(e.Payload, &f) == nil {
+			kept = kept || f.Turn == t.Turn && f.Changed != nil
+		}
+	})
+	logError("look for the facts of a turn", err)
+	return kept
 }
 
 func (a *app) refreshResult(ctx context.Context, s *session) {

@@ -116,7 +116,7 @@ func openEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	case en.ID == sc.Open.Entry && rec.Status == statusWaiting:
 		line := resolvedLine(sc.Open.Resolved, sc.Open.Agent)
 		return sdui.MutedText(line), line != ""
-	case en.ID == sc.Open.Entry && sc.Open.Later && !sc.Expanded[en.ID]:
+	case en.ID == sc.Open.Entry && sc.Open.Later:
 		state := openStateName(rec.ID)
 		return sdui.VStack(showIf(openFolded(rec, sc.Open), "!"+state), showIf(openCard(rec.ID, rec.OpenCount, sc.Open), state)), true
 	case en.ID == sc.Open.Entry:

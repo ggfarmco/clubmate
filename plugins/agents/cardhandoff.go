@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -42,10 +44,37 @@ func askFactoryFor[T any](ctx context.Context, h *pluginsdk.Host, id, workspace 
 	}
 }
 
-func mayHandoff(ctx context.Context, h *pluginsdk.Host, rec record, prompt bool, limit time.Duration) (factoryapi.MayHandoffReply, error) {
+// mayHandoff asks as args say; it fills in the card and the session.
+func mayHandoff(ctx context.Context, h *pluginsdk.Host, rec record, args factoryapi.MayHandoffArgs, limit time.Duration) (factoryapi.MayHandoffReply, error) {
 	if rec.Card == nil {
 		return factoryapi.MayHandoffReply{OK: true}, nil
 	}
-	args := factoryapi.MayHandoffArgs{Card: rec.Card.ID, Session: rec.ID, Prompt: prompt}
+	args.Card, args.Session = rec.Card.ID, rec.ID
 	return askFactoryFor[factoryapi.MayHandoffReply](ctx, h, cmdid.FactoryMayHandoff, rec.Workspace, args, limit)
+}
+
+// allowed asks the Factory about a card's session and gives the prompt of the step. After a yes the card keeps this handoff in
+// mind, so its own change of the model does not start a second session. unmark ends that when the handoff does not happen.
+func (h *handover) allowed(ctx context.Context, rec record, to heirAgent, request string) (string, error) {
+	may, err := mayHandoff(ctx, h.app.host, rec, factoryapi.MayHandoffArgs{
+		Prompt: true, Request: request, Runtime: cmp.Or(to.ID, agentsapi.LegacyAgent), Model: to.Model, Effort: to.Effort,
+	}, mayHandoffHand)
+	switch {
+	case err != nil:
+		logError("ask if a card's session may be handed off", err)
+		h.unmark(ctx, rec, request)
+		return "", errFactorySilent
+	case !may.OK:
+		return "", errors.New(may.Text)
+	}
+	return may.Prompt, nil
+}
+
+// unmark tells the Factory that the handoff did not happen. It does nothing once the session has the intent or its heir.
+func (h *handover) unmark(ctx context.Context, rec record, request string) {
+	if now := h.old.snapshot(); now.HandoffRequest == request && (now.Handing != "" || now.HandoffTo != "") {
+		return
+	}
+	_, err := mayHandoff(context.WithoutCancel(ctx), h.app.host, rec, factoryapi.MayHandoffArgs{Request: request, Done: true}, mayHandoffQuick)
+	logError("tell the Factory that a handoff did not happen", err)
 }

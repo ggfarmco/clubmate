@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -135,9 +135,9 @@ func (s *session) confirmedAnswer(kind, id string) bool {
 	en := s.entries[i]
 	switch kind {
 	case entryElicitation:
-		return en.Response != nil && (en.Response.Action == acp.ElicitationAccept || en.Response.Action == acp.ElicitationDecline)
+		return en.Response != nil && (en.Response.Action == harness.AnswerAccept || en.Response.Action == harness.AnswerDecline)
 	case entryPermission:
-		return en.Outcome != nil && en.Outcome.Outcome == acp.OutcomeSelected
+		return en.Outcome != nil && en.Outcome.Outcome == harness.OutcomeSelected
 	}
 	return false
 }

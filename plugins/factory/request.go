@@ -205,8 +205,9 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, limited fu
 		var runtime string
 		var back *time.Time
 		if held {
-			runtime, _ = a.runtimeOf(ws, r.Fallback.To)
-			_, back = a.limitedFor(runtime)
+			who, _ := a.participantOf(ws, r.Fallback.To)
+			runtime = who.Runtime
+			_, back = a.limitedFor(who.Runtime, who.Model)
 		}
 		switch {
 		case !passed && r.WaitsForLimit && !held:

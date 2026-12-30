@@ -161,13 +161,18 @@ public enum AgentsSection {
         return message
     }
 
+    /// The window does step and jump by itself on the rows it shows. The plugin has no such commands; it only has to run.
+    private static func moves(_ commands: [Command]) -> Bool {
+        commands.contains { $0.id == needsCommand }
+    }
+
     public static func step(_ by: Int, commands: [Command]) -> CommandInvocation? {
-        guard commands.contains(where: { $0.id == stepCommand }) else { return nil }
+        guard moves(commands) else { return nil }
         return CommandInvocation(id: stepCommand, args: .object(["by": .number(Double(by))]))
     }
 
     public static func jump(_ n: Int, commands: [Command]) -> CommandInvocation? {
-        guard commands.contains(where: { $0.id == jumpCommand }) else { return nil }
+        guard moves(commands) else { return nil }
         return CommandInvocation(id: jumpCommand, args: .object(["n": .number(Double(n))]))
     }
 

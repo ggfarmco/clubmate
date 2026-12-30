@@ -179,7 +179,7 @@ func (a *app) closeIfDone(ctx context.Context, root *session) bool {
 func (s *session) settled(after time.Duration, idleOK, evenAsking bool, asksPeople int) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.askKeepsOpen(evenAsking) && !asking.KeepsOpen(asksPeople, s.rec.Card != nil, evenAsking) && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.talking() && s.idleLocked(after) && (evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
+	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.asksOwner() && !s.rec.askKeepsOpen(evenAsking) && !asking.KeepsOpen(asksPeople, s.rec.Card != nil, evenAsking) && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.talking() && s.idleLocked(after) && (evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
 }
 
 func (a *app) asidesSettled(tree []*session, after time.Duration) bool {

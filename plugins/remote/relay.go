@@ -73,13 +73,12 @@ type relayClient struct {
 
 type relayPush struct {
 	// to is the person whose devices get it; empty means the owner.
-	to           string
-	pushType     string
-	collapseID   string
-	notification string
-	payload      json.RawMessage
-	opens        json.RawMessage
-	anyStream    bool
+	to         string
+	pushType   string
+	collapseID string
+	payload    json.RawMessage
+	opens      json.RawMessage
+	anyStream  bool
 }
 
 type relayDevices struct {

@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"clubmate/internal/proc"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
-var cycleKinds = []string{acp.UpdateAgentMessageChunk, acp.UpdateAgentThoughtChunk, acp.UpdateToolCall}
+var cycleKinds = []string{harness.UpdateAgentMessageChunk, harness.UpdateAgentThoughtChunk, harness.UpdateToolCall}
 
 type backgroundUpdate struct {
 	Cost       json.RawMessage `json:"cost"`
@@ -39,7 +39,7 @@ func (s *session) workingLocked() bool {
 func (s *session) trackLocked(kind string, payload json.RawMessage) (started, ended bool) {
 	switch {
 	case s.rec.closed():
-	case kind == acp.UpdateToolCallUpdate:
+	case kind == harness.UpdateToolCallUpdate:
 		var u backgroundUpdate
 		_ = json.Unmarshal(payload, &u)
 		var res struct {
@@ -54,9 +54,9 @@ func (s *session) trackLocked(kind string, payload json.RawMessage) (started, en
 		s.noteBackgroundCallLocked(u, res.BackgroundTaskID)
 	case slices.Contains(cycleKinds, kind) && s.running && s.answered:
 		s.late = true
-	case kind == acp.UpdateUsage && s.late && s.running && hasCost(payload):
+	case kind == harness.UpdateUsage && s.late && s.running && hasCost(payload):
 		s.late = false
-	case kind == acp.UpdateUsage && s.cycle && !s.running && hasCost(payload):
+	case kind == harness.UpdateUsage && s.cycle && !s.running && hasCost(payload):
 		s.endCycleLocked()
 		return false, true
 	case slices.Contains(cycleKinds, kind) && s.cycle && !s.running:
@@ -105,7 +105,7 @@ func hasCost(payload json.RawMessage) bool {
 }
 
 func (s *session) dropBackgroundLocked() {
-	s.cycle = false
+	s.cycle, s.late = false, false
 	s.background = nil
 }
 

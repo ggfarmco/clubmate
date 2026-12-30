@@ -492,7 +492,7 @@ struct ComposerNodeView: View {
 
     @ViewBuilder private var settings: some View {
         let parts = chipParts
-        if let screen, screen.model.ref.route == ScreenRoute.newSession {
+        if let screen, screen.model.behaves.layout == .start {
             let ref = screen.model.ref
             let key = "agents.new." + screen.key(ref.params["root"] ?? "") + screen.key(ref.params["from"] ?? "")
             if let reason = startBlock ?? node.string("note") { Text(reason).font(theme.uiSmall) }
@@ -554,7 +554,7 @@ struct ComposerNodeView: View {
     }
 
     private var startBlock: String? {
-        guard screen?.model.ref.route == ScreenRoute.newSession else { return nil }
+        guard screen?.model.behaves.layout == .start else { return nil }
         return node.string("blocked")
     }
 
@@ -570,14 +570,14 @@ struct ComposerNodeView: View {
         if let screen, let id = node.id {
             var fields: [String: JSONValue] = ["text": .string(text)]
             if !model.files.isEmpty { fields["attachments"] = .array(model.submittedFiles) }
-            if screen.model.ref.route == ScreenRoute.newSession {
+            if screen.model.behaves.layout == .start {
                 fields["session"] = .string(CaptureThought(text: text, kind: .session).session)
                 fields["root"] = node.props["root"]
                 fields["agent"] = node.props["agent"]
                 for (key, value) in startOptions { fields[key] = .string(value) }
             }
             screen.model.set(id, .string(model.text))
-            if ["agents.session", ScreenRoute.newSession].contains(screen.model.ref.route) {
+            if screen.model.behaves.submits {
                 screen.model.send(node: id, action: "submit", value: .object(fields))
             } else {
                 dispatch(node, .named("send", .object(fields)))

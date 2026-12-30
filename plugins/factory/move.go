@@ -49,7 +49,7 @@ func (a *app) moveLimited(ctx context.Context, ws string, rts *runtimeReader) er
 
 func (a *app) moveTarget(ws string, cl claim, rts *runtimeReader) (route, bool) {
 	c, ok := a.store.card(ws, cl.Card)
-	if !ok || !cl.Started || c.State != stateWaitsForLimit || c.Landing != nil || c.Step != cl.Step {
+	if !ok || !cl.Started || cl.Handing != nil || c.State != stateWaitsForLimit || c.Landing != nil || c.Step != cl.Step {
 		return route{}, false
 	}
 	if c.LimitBack != nil && !c.LimitBack.After(a.now().Add(moveAfter)) {
@@ -64,7 +64,7 @@ func (a *app) moveTarget(ws string, cl claim, rts *runtimeReader) (route, bool) 
 		return route{}, false
 	}
 	ag, ok := a.fillerOf(ws, b, step, cl.Agent)
-	if !ok || cmp.Or(cl.Runtime, ag.Runtime, defaultRuntime) != cmp.Or(ag.Runtime, defaultRuntime) {
+	if !ok || cmp.Or(cl.Runtime, ag.Runtime, legacyRuntime) != cmp.Or(ag.Runtime, legacyRuntime) {
 		return route{}, false
 	}
 	r := a.route(ag, rts.of(b.Repo))
@@ -74,7 +74,7 @@ func (a *app) moveTarget(ws string, cl claim, rts *runtimeReader) (route, bool) 
 func (a *app) markMoving(ctx context.Context, ws string, cl claim, r route) (bool, error) {
 	_, err := a.store.mutateCard(ctx, ws, cl.Card, func(c *Card) error {
 		cur, ok := a.store.claim(ws, c.ID)
-		if !ok || cur.Run != cl.Run || cur.Moving || c.State != stateWaitsForLimit || c.Landing != nil {
+		if !ok || cur.Run != cl.Run || cur.Moving || cur.Handing != nil || c.State != stateWaitsForLimit || c.Landing != nil {
 			return errNoChange
 		}
 		cur.Moving, cur.MoveRuntime, cur.MoveModel, cur.MoveEffort = true, r.Runtime, r.Model, r.Effort
@@ -124,5 +124,5 @@ func (a *app) swapMoved(ctx context.Context, ws, card, run string) {
 
 func (a *app) runtimeOfMoved(ws string, cl claim) string {
 	runtime, _ := a.runtimeOf(ws, cl.Agent)
-	return cmp.Or(runtime, defaultRuntime)
+	return cmp.Or(runtime, legacyRuntime)
 }

@@ -29,15 +29,15 @@
       }
     ],
     "screens": [
-      {"id": "backlog.list", "params": ["search", "tag"], "presentation": "root", "perPerson": true, "right": "work.see", "offlineIndex": "backlog.offline",
+      {"id": "backlog.list", "behaves": {"layout": "tasks", "queue": "section", "typed": ["search", "tag"]}, "params": ["search", "tag"], "presentation": "root", "perPerson": true, "right": "work.see", "offlineIndex": "backlog.offline",
        "actions": {"status.todo": {"right": "agent.prompt", "repeat": "keyed"}, "status.idea": {"right": "agent.prompt", "repeat": "keyed"}, "status.not-now": {"right": "agent.prompt", "repeat": "keyed"}, "priority.high": {"right": "agent.prompt", "repeat": "keyed"}, "priority.normal": {"right": "agent.prompt", "repeat": "keyed"}, "priority.low": {"right": "agent.prompt", "repeat": "keyed"}, "takeback": {"right": "agent.prompt", "repeat": "keyed"}, "release": {"right": "agent.prompt", "repeat": "keyed"}, "done": {"right": "agent.prompt", "repeat": "keyed"}, "close": {"right": "agent.prompt", "repeat": "keyed"}, "keep": {"right": "agent.prompt", "repeat": "keyed"}, "delete": {"right": "agent.prompt"}, "return": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}, "start": {"right": "agent.prompt", "repeat": "safe"}, "startNow": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}, "discuss": {"right": "agent.prompt", "repeat": "safe"}, "ask.send": {"right": "agent.prompt", "repeat": "safe"}, "ask.return": {"right": "agent.prompt", "repeat": "safe"}, "ask.end-discussion": {"right": "agent.prompt", "repeat": "safe"}, "ask.done": {"right": "agent.prompt", "repeat": "safe"}, "ask.wont-do": {"right": "agent.prompt", "repeat": "safe"}, "ask.delete": {"right": "agent.prompt", "repeat": "safe"}, "open.discussion": {"right": "work.see", "repeat": "safe"}, "open.card": {"right": "work.see", "repeat": "safe"}, "open.session": {"right": "work.see", "repeat": "safe"}}},
-      {"id": "backlog.task", "params": ["id"], "parent": "backlog.list", "detailOf": "backlog.list", "perPerson": true, "right": "work.see", "offlineIndex": "backlog.offline",
+      {"id": "backlog.task", "behaves": {"layout": "task", "queue": "object", "gone": {"title": "Task Not Found", "icon": "checklist", "text": "It was deleted or moved out of this workspace."}}, "params": ["id"], "parent": "backlog.list", "detailOf": "backlog.list", "perPerson": true, "right": "work.see", "offlineIndex": "backlog.offline",
        "actions": {"note": {"right": "agent.prompt", "repeat": "keyed", "offline": "queue"}, "status.todo": {"right": "agent.prompt", "repeat": "keyed"}, "status.idea": {"right": "agent.prompt", "repeat": "keyed"}, "status.not-now": {"right": "agent.prompt", "repeat": "keyed"}, "priority.high": {"right": "agent.prompt", "repeat": "keyed"}, "priority.normal": {"right": "agent.prompt", "repeat": "keyed"}, "priority.low": {"right": "agent.prompt", "repeat": "keyed"}, "takeback": {"right": "agent.prompt", "repeat": "keyed"}, "release": {"right": "agent.prompt", "repeat": "keyed"}, "done": {"right": "agent.prompt", "repeat": "keyed"}, "close": {"right": "agent.prompt", "repeat": "keyed"}, "keep": {"right": "agent.prompt", "repeat": "keyed"}, "delete": {"right": "agent.prompt"}, "return": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "workHere": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}, "start": {"right": "agent.prompt", "repeat": "safe"}, "discuss": {"right": "agent.prompt", "repeat": "safe"}, "ask.send": {"right": "agent.prompt", "repeat": "safe"}, "ask.return": {"right": "agent.prompt", "repeat": "safe"}, "ask.end-discussion": {"right": "agent.prompt", "repeat": "safe"}, "ask.done": {"right": "agent.prompt", "repeat": "safe"}, "ask.wont-do": {"right": "agent.prompt", "repeat": "safe"}, "ask.delete": {"right": "agent.prompt", "repeat": "safe"}, "open.discussion": {"right": "work.see", "repeat": "safe"}, "open.card": {"right": "work.see", "repeat": "safe"}, "open.session": {"right": "work.see", "repeat": "safe"}, "add": {"right": "agent.prompt", "repeat": "keyed", "offline": "queue"}, "save": {"right": "agent.prompt", "repeat": "keyed"}, "link": {"right": "agent.prompt", "repeat": "keyed"}, "unlink": {"right": "agent.prompt", "repeat": "keyed"}, "attach": {"right": "agent.prompt", "repeat": "keyed"}, "drop": {"right": "agent.prompt", "repeat": "keyed"}, "detach": {"right": "agent.prompt", "repeat": "keyed"}, "send": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "openDoc": {"right": "work.see", "repeat": "safe"}, "openFile": {"right": "work.see", "repeat": "safe"}, "openSession": {"right": "work.see", "repeat": "safe"}, "openCard": {"right": "work.see", "repeat": "safe"}, "openMove": {"right": "work.see", "repeat": "safe"}}},
-      {"id": "backlog.new", "parent": "backlog.list", "presentation": "sheet", "right": "agent.prompt",
+      {"id": "backlog.new", "behaves": {"pushed": true, "after": "tab"}, "parent": "backlog.list", "presentation": "sheet", "right": "agent.prompt",
        "actions": {"add": {"right": "agent.prompt", "repeat": "keyed", "offline": "queue"}}},
       {"id": "backlog.edit", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
        "actions": {"save": {"right": "agent.prompt", "repeat": "keyed"}}},
-      {"id": "backlog.ask", "params": ["id", "way"], "parent": "backlog.task", "presentation": "sheet", "perPerson": true, "right": "agent.prompt",
+      {"id": "backlog.ask", "behaves": {"short": true, "gone": {"title": "Not Possible Now", "icon": "checklist", "text": "The task moved on or was deleted.", "why": true}}, "params": ["id", "way"], "parent": "backlog.task", "presentation": "sheet", "perPerson": true, "right": "agent.prompt",
        "actions": {"send": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "return": {"right": "board.act", "on": "filter", "repeat": "keyed"}, "keep": {"right": "agent.prompt", "repeat": "keyed"}, "done": {"right": "agent.prompt", "repeat": "keyed"}, "close": {"right": "agent.prompt", "repeat": "keyed"}, "delete": {"right": "agent.prompt"}}},
       {"id": "backlog.start", "params": ["id"], "parent": "backlog.task", "presentation": "sheet", "right": "agent.prompt",
        "actions": {"start": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Starting an agent", "repeat": "keyed"}}},
@@ -987,8 +987,7 @@
             },
             "agent": {
               "type": "string",
-              "enum": ["claude", "codex"],
-              "description": "Agent to run (agents.new agent); omit for claude. agents.models lists the agents with their models and effort levels."
+              "description": "Agent to run (agents.new agent): an id from agents.models, which lists the agents with their models, effort levels and modes. Omit for your own agent, or from the user for the default agent."
             },
             "model": {
               "type": "string",
@@ -1000,7 +999,7 @@
             },
             "mode": {
               "type": "string",
-              "description": "Mode the session starts in (agents.new firstMode), at most 32 characters: for claude one of default, acceptEdits, plan, bypassPermissions; for another agent one of its modes in agents.models. Omit for the agent's last used mode in the worktree."
+              "description": "Mode the session starts in (agents.new firstMode), at most 32 characters: one of the modes of the agent in agents.models. Omit for the agent's last used mode in the worktree."
             },
             "where": {
               "type": "string",
@@ -1125,11 +1124,7 @@
             },
             "agent": {
               "type": "string",
-              "enum": [
-                "claude",
-                "codex"
-              ],
-              "description": "Agent to talk to; omit for claude."
+              "description": "Agent to talk to: an id from agents.models whose can.actions has no discuss refusal. Omit for the default agent, or the first one that can discuss."
             },
             "model": {
               "type": "string",

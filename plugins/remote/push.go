@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -105,16 +104,6 @@ type notifyPost struct {
 	Kind    string `json:"kind"`
 	Title   string `json:"title"`
 	Message string `json:"message"`
-}
-
-type pushLog struct {
-	mu   sync.Mutex
-	sent map[pushedKey]time.Time
-}
-
-type pushedKey struct {
-	device       string
-	notification string
 }
 
 type pushTokenRequest struct {
@@ -367,7 +356,7 @@ func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayloa
 		}
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, cmp.Or(s.pushBudget, pushBudget))
-	devices := s.pushAll(sendCtx, relayPush{to: n.To, pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), notification: n.ID, payload: body, opens: opens, anyStream: anyStream})
+	devices := s.pushAll(sendCtx, relayPush{to: n.To, pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), payload: body, opens: opens, anyStream: anyStream})
 	cancel()
 	if i := slices.IndexFunc(devices, func(d devicePush) bool { return d.err != nil }); i >= 0 {
 		s.alertRelayDown(ctx, workspace, devices[i].err)
@@ -480,15 +469,11 @@ func (s *server) pushUnlessHeard(ctx context.Context, d device, p relayPush, at 
 
 func (s *server) pushTo(ctx context.Context, d device, p relayPush) devicePush {
 	r := devicePush{Device: d.ID, Name: d.Name}
-	s.pushed.add(d.ID, p.notification)
 	sent := p
 	if p.opens != nil && d.opensPages() {
 		sent.payload = p.opens
 	}
 	reply, err := s.sendPush(ctx, d, sent)
-	if err != nil || reply.Status != http.StatusOK {
-		s.pushed.forget(d.ID, p.notification)
-	}
 	switch {
 	case err != nil:
 		logEvent("push", "device", logID(d.ID), "status", "error")
@@ -509,51 +494,6 @@ func (s *server) pushTo(ctx context.Context, d device, p relayPush) devicePush {
 		r.Outcome = replyWords(reply)
 	}
 	return r
-}
-
-func (s *server) replayed(ctx context.Context, device string, ev pluginsdk.Event) pluginsdk.Event {
-	if ev.Topic != notifyTopic {
-		return ev
-	}
-	var n notifyPayload
-	if err := json.Unmarshal(ev.Payload, &n); err != nil || n.ID == "" {
-		return ev
-	}
-	var marks []string
-	if s.pushed.has(device, n.ID) {
-		marks = append(marks, "pushed")
-	}
-	if !n.Quiet && s.quiet.quieted(ctx, n.ID) {
-		marks = append(marks, "quiet")
-	}
-	return markPayload(ev, marks...)
-}
-
-func (l *pushLog) add(device, notification string) {
-	if notification == "" {
-		return
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := time.Now()
-	if l.sent == nil {
-		l.sent = map[pushedKey]time.Time{}
-	}
-	maps.DeleteFunc(l.sent, func(_ pushedKey, at time.Time) bool { return now.Sub(at) > pushMaxAge })
-	l.sent[pushedKey{device, notification}] = now
-}
-
-func (l *pushLog) forget(device, notification string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.sent, pushedKey{device, notification})
-}
-
-func (l *pushLog) has(device, notification string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.sent[pushedKey{device, notification}]
-	return ok
 }
 
 func (s *server) policy(ctx context.Context, workspace string, n notifyPayload) string {

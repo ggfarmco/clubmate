@@ -16,7 +16,6 @@ import (
 const (
 	maxNumbered = 9
 
-	actJump  = "jump"
 	actLast  = "last"
 	actNeeds = "needs"
 )
@@ -25,10 +24,6 @@ var (
 	errNoPrevious = errors.New("no previous session")
 	errNoNeeds    = errors.New("nothing needs you")
 )
-
-type jumpArgs struct {
-	N int `json:"n"`
-}
 
 func numberable(row sessionRow) bool {
 	return row.Nest == nil && row.Rec.Run == nil && !row.Rec.isAside() && !row.Rec.restricted()
@@ -69,55 +64,6 @@ func numberRows(items []sdui.TreeItem, numbered map[string]bool) {
 		}
 	}
 	walk(items)
-}
-
-type listSent struct {
-	tree       string
-	items      []sdui.TreeItem
-	selected   string
-	selectedIn string
-}
-
-func (p *workspaceUI) sentSidebar() []byte {
-	p.render.Lock()
-	defer p.render.Unlock()
-	return p.sent[sidebarSlot]
-}
-
-func sentTree(sidebar []byte) (listSent, bool) {
-	var root sdui.Node
-	if json.Unmarshal(sidebar, &root) != nil {
-		return listSent{}, false
-	}
-	tree, ok := findTree(root)
-	if !ok {
-		return listSent{}, false
-	}
-	raw, err := json.Marshal(tree.Props["items"])
-	if err != nil {
-		return listSent{}, false
-	}
-	sent := listSent{tree: tree.ID}
-	if json.Unmarshal(raw, &sent.items) != nil {
-		return listSent{}, false
-	}
-	sent.selected, _ = tree.Props["selected"].(string)
-	sent.selectedIn, _ = tree.Props["selectedIn"].(string)
-	return sent, true
-}
-
-func numberedRow(items []sdui.TreeItem, n int) string {
-	for _, item := range items {
-		if item.Number == n {
-			return item.ID
-		}
-		if strings.HasPrefix(item.ID, groupPrefix) {
-			if id := numberedRow(item.Children, n); id != "" {
-				return id
-			}
-		}
-	}
-	return ""
 }
 
 func needsOrder(infos []sessionInfo) []int {
@@ -193,13 +139,6 @@ func targetOf(id string) navTarget {
 	return navTarget{Session: id}
 }
 
-func (a *app) jumpCommand(ctx context.Context, cmd pluginsdk.CommandRun, args jumpArgs) (any, error) {
-	if a.bySession(cmd) {
-		return nil, errUserAction
-	}
-	return a.jump(cmd.WorkspaceID, args.N), nil
-}
-
 func (a *app) selectCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
 	if a.bySession(cmd) {
 		return nil, errUserAction
@@ -225,7 +164,7 @@ func (a *app) needsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args s
 	if a.bySession(cmd) {
 		return nil, errUserAction
 	}
-	return a.nextNeeds(cmd.WorkspaceID, args.By)
+	return a.nextNeeds(ctx, cmd.WorkspaceID, args.By)
 }
 
 func (a *app) jumpEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
@@ -233,29 +172,18 @@ func (a *app) jumpEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) 
 	if ev.Action != actLast && json.Unmarshal(ev.Value, &n) != nil {
 		return nil, nil
 	}
-	switch ev.Action {
-	case actJump:
-		return a.jump(ev.WorkspaceID, int(n)), nil
-	case actNeeds:
-		return a.nextNeeds(ev.WorkspaceID, int(n))
+	if ev.Action == actNeeds {
+		return a.nextNeeds(ctx, ev.WorkspaceID, int(n))
 	}
 	return a.last(ctx, ev.WorkspaceID)
 }
 
-func (a *app) jump(workspaceID string, n int) navTarget {
-	sent, ok := sentTree(a.workspaceState(workspaceID).sentSidebar())
-	if !ok || n < 1 || n > maxNumbered {
-		return navTarget{}
-	}
-	return targetOf(numberedRow(onScreen(sent.items), n))
-}
-
-func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
+func (a *app) nextNeeds(ctx context.Context, workspaceID string, by int) (navTarget, error) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	selected := p.selected
 	a.uiMu.Unlock()
-	infos := a.infos(workspaceID)
+	infos := a.infos(workspaceID, pluginsdk.AskedBy(ctx) == "")
 	from := cmp.Or(a.keysSession(workspaceID), a.keysRun(workspaceID), a.shownCardEntry(workspaceID, infos), selected)
 	at := from
 	if i := slices.IndexFunc(infos, func(info sessionInfo) bool { return from != "" && info.talkSession() == from }); i >= 0 {
@@ -335,11 +263,6 @@ func (a *app) previous(ctx context.Context, workspaceID string) (string, error) 
 	return prev, nil
 }
 
-func listShows(sidebar []byte, id string) bool {
-	sent, ok := sentTree(sidebar)
-	return ok && sent.tree == sessionsTree && showsRow(onScreen(sent.items), id)
-}
-
 func (a *app) openSession(ctx context.Context, workspaceID, id string) error {
 	if err := a.selectSession(ctx, workspaceID, id); err != nil {
 		return err
@@ -352,9 +275,6 @@ func (a *app) unfoldOver(ctx context.Context, workspaceID, id string) error {
 		return nil
 	}
 	p := a.workspaceState(workspaceID)
-	if listShows(p.sentSidebar(), askOwner(id)) {
-		return nil
-	}
 	runs := a.graphs.Runs(workspaceID)
 	recs := a.refs(workspaceID)
 	index := a.closedIndex(workspaceID, recs, runs)
@@ -390,7 +310,6 @@ func (a *app) open(ctx context.Context, workspaceID, id string) error {
 	if pluginsdk.RemoteApp(ctx) {
 		return nil
 	}
-	a.setSection(workspaceID, sectionID)
 	if err := a.selectPage(ctx, workspaceID, id); err != nil {
 		return err
 	}

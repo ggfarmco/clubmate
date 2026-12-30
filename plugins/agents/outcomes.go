@@ -3,13 +3,11 @@ package main
 import (
 	"bufio"
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,8 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/agents/internal/repairs"
 	"clubmate/plugins/internal/gitrepo"
@@ -443,8 +440,8 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Root:        cmp.Or(rec.Root, rec.ID),
 		HandoffFrom: rec.HandoffFrom,
 		Worktree:    rec.Worktree,
-		Model:       cmp.Or(configCurrent(s.configs, acp.CategoryModel), rec.StartModel),
-		Effort:      cmp.Or(configCurrent(s.configs, acp.CategoryThoughtLevel), rec.StartEffort),
+		Model:       cmp.Or(configCurrent(s.configs, harness.CategoryModel), rec.StartModel),
+		Effort:      cmp.Or(configCurrent(s.configs, harness.CategoryThoughtLevel), rec.StartEffort),
 		CreatedAt:   rec.CreatedAt,
 		LastTurnEnd: s.lastEnd,
 		Turns:       s.turn,
@@ -473,8 +470,8 @@ func countTools(entries []*entry) int {
 	return n
 }
 
-func configCurrent(configs []acp.SessionConfigOption, category string) string {
-	i := slices.IndexFunc(configs, func(o acp.SessionConfigOption) bool { return o.Category == category })
+func configCurrent(configs []harness.ConfigOption, category string) string {
+	i := slices.IndexFunc(configs, func(o harness.ConfigOption) bool { return o.Category == category })
 	if i < 0 {
 		return ""
 	}
@@ -511,140 +508,6 @@ func parseSince(since string) (time.Time, error) {
 		return t, nil
 	}
 	return time.Time{}, fmt.Errorf("%w: %q", errOutcomeTime, since)
-}
-
-func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, args outcomesArgs) (any, error) {
-	if args.OldWorkspace != nil {
-		return nil, errOutcomesWorkspaceArg
-	}
-	since, err := parseSince(args.Since)
-	if err != nil {
-		return nil, err
-	}
-	agent := a.bySession(cmd)
-	if agent {
-		args.OnlyWorkspace = cmd.WorkspaceID
-	}
-	j := a.journal()
-	pending := a.refreshRepairs(j.landings)
-	landedAt := map[string]time.Time{}
-	for _, e := range j.landings {
-		landedAt[e.Landing.Squash] = e.At
-	}
-	hits := map[string]repairs.Hit{}
-	if a.repairs != nil {
-		hits = a.repairs.Of(landedAt)
-	}
-	live := map[string]*session{}
-	recs := map[string]record{}
-	for _, s := range a.allSessions() {
-		rec := s.snapshot()
-		if rec.isAside() || agent && rec.unlisted() && rec.ID != cmd.Caller {
-			continue
-		}
-		live[rec.ID], recs[rec.ID] = s, rec
-	}
-	if agent {
-		maps.DeleteFunc(j.sessions, func(id string, o sessionOutcome) bool { return o.Night && id != cmd.Caller })
-	}
-	facts := map[string]sessionOutcome{}
-	factsOf := func(id string) (sessionOutcome, bool) {
-		if o, ok := facts[id]; ok {
-			return o, true
-		}
-		o, ok := j.sessions[id]
-		if s := live[id]; s != nil && !(ok && recs[id].closed()) {
-			o, ok = s.outcome(), true
-			if recs[id].closed() {
-				a.journalFacts(o)
-			}
-		}
-		if ok {
-			facts[id] = o
-		}
-		return o, ok
-	}
-	costOf := func(id string) float64 {
-		if o, ok := factsOf(id); ok && (o.Cost > 0 || j.costs[id] == 0) {
-			return o.Cost
-		}
-		return j.costs[id]
-	}
-	match := func(workspace string, created time.Time) bool {
-		return (args.OnlyWorkspace == "" || workspace == args.OnlyWorkspace) && !created.Before(since)
-	}
-	builders := map[string]outcomeEntry{}
-	for _, e := range j.landings {
-		if e.Landing.Builder != "" {
-			builders[e.Landing.Builder] = e
-		}
-	}
-	ids := map[string]bool{}
-	for id, rec := range recs {
-		if rec.ParentSession != "" && rec.GateFor == nil && match(rec.Workspace, rec.CreatedAt) {
-			ids[id] = true
-		}
-	}
-	for id, o := range j.sessions {
-		if o.Parent != "" && o.GateFor == nil && match(o.Workspace, o.CreatedAt) {
-			ids[id] = true
-		}
-	}
-	for id := range builders {
-		if o, ok := factsOf(id); ok && match(o.Workspace, o.CreatedAt) {
-			ids[id] = true
-		}
-	}
-	gates := map[string]*gateFor{}
-	created := map[string]time.Time{}
-	for id, o := range j.sessions {
-		gates[id], created[id] = o.GateFor, o.CreatedAt
-	}
-	for id, rec := range recs {
-		gates[id], created[id] = rec.GateFor, rec.CreatedAt
-	}
-	rows := []outcomeRow{}
-	for id := range ids {
-		o, ok := factsOf(id)
-		if !ok {
-			continue
-		}
-		row := outcomeRow{sessionOutcome: o}
-		if !o.LastTurnEnd.IsZero() {
-			row.WallSeconds = int64(o.LastTurnEnd.Sub(o.CreatedAt).Seconds())
-		}
-		if e, ok := builders[id]; ok {
-			l := j.landingRow(e, gates, created)
-			l.Repairs = append([]string{}, hits[l.Squash].Fixes...)
-			l.RepairWeight = hits[l.Squash].Weight
-			row.Landing = &l
-			for _, r := range l.Reviewers {
-				row.ReviewersCost += costOf(r)
-			}
-			chain := map[string]bool{}
-			for prev := o.HandoffFrom; prev != "" && !chain[prev] && len(chain) < treeDepth; {
-				chain[prev] = true
-				p, _ := factsOf(prev)
-				prev = p.HandoffFrom
-			}
-			for _, f := range l.Fixers {
-				if !chain[f] {
-					row.FixersCost += costOf(f)
-				}
-			}
-			row.CostToLanding = costOf(id) + row.ReviewersCost + row.FixersCost
-			for prev := range chain {
-				row.CostToLanding += costOf(prev)
-			}
-		}
-		rows = append(rows, row)
-	}
-	slices.SortFunc(rows, func(x, y outcomeRow) int {
-		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.Session, y.Session))
-	})
-	trees := buildTrees(ctx, treeInput{journal: j, recs: recs, gates: gates, created: created, match: match, factsOf: factsOf, costOf: costOf, landingRow: func(e outcomeEntry) landingRow { return j.landingRow(e, gates, created) }})
-	chains := handoffChains(rows)
-	return outcomesResult{Outcomes: rows, Trees: trees, Arms: summarizeArms(chains, time.Now()), PromptArms: summarizePromptArms(chains, time.Now()), PromptTrees: summarizePromptTrees(trees), RepairsPending: pending}, nil
 }
 
 func handoffChains(rows []outcomeRow) []outcomeRow {

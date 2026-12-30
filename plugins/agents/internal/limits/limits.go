@@ -1,36 +1,29 @@
 package limits
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
-	usageKey         = "usage"
-	usageShareKey    = "usage-share"
-	rateLimitMetaKey = "_claude/rateLimit"
-	FiveHour         = "five_hour"
-	SevenDay         = "seven_day"
-
-	limitWarning  = "allowed_warning"
-	limitRejected = "rejected"
+	usageKey      = "usage"
+	usageShareKey = "usage-share"
+	quotasKey     = "quotas"
+	FiveHour      = "five_hour"
+	SevenDay      = "seven_day"
 
 	costMarkTTL    = 8 * 24 * time.Hour
 	publishTimeout = 10 * time.Second
@@ -68,41 +61,6 @@ type Host interface {
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 }
 
-type claudeConfig struct {
-	OAuthAccount struct {
-		AccountUUID      string `json:"accountUuid"`
-		OrganizationUUID string `json:"organizationUuid"`
-		EmailAddress     string `json:"emailAddress"`
-	} `json:"oauthAccount"`
-}
-
-type accountCache struct {
-	path  string
-	mod   time.Time
-	size  int64
-	id    string
-	email string
-}
-
-type rateLimitWindow struct {
-	Utilization float64 `json:"utilization"`
-	ResetsAt    int64   `json:"resetsAt"`
-	Status      string  `json:"status"`
-}
-
-type rateLimitInfo struct {
-	Status         string                     `json:"status"`
-	ResetsAt       int64                      `json:"resetsAt"`
-	RateLimitType  string                     `json:"rateLimitType"`
-	Utilization    *float64                   `json:"utilization"`
-	UnifiedWindows map[string]rateLimitWindow `json:"unifiedWindows"`
-}
-
-type rateLimitUpdate struct {
-	Meta map[string]json.RawMessage `json:"_meta"`
-	Cost *acp.Cost                  `json:"cost"`
-}
-
 type shareWindow struct {
 	From     int64              `json:"from,omitempty"`
 	ResetsAt int64              `json:"resetsAt"`
@@ -126,25 +84,57 @@ type usageWeek struct {
 
 type shareState struct {
 	Windows map[string]*shareWindow `json:"windows"`
-	Costs   map[string]costMark     `json:"costs"`
 	Weeks   []usageWeek             `json:"weeks,omitempty"`
 }
 
-type Report struct {
+// savedShares keeps the share of the Claude account of now where a build from before the quotas reads it.
+type savedShares struct {
+	shareState
+	Costs map[string]costMark    `json:"costs"`
+	Quota string                 `json:"quota,omitempty"`
+	More  map[string]*shareState `json:"more,omitempty"`
+}
+
+type savedQuotas struct {
+	Quotas   []agentsapi.Quota `json:"quotas"`
+	Accounts map[string]string `json:"accounts,omitempty"`
+}
+
+// Event is what the topic agents.usage carries. State has the fields from before the quotas, for Claude alone.
+type Event struct {
 	State
+	agentsapi.Usage
+}
+
+type Report struct {
+	Event
 	Sessions map[string]map[string]float64 `json:"sessions"`
 }
 
+// NoReport is the answer for somebody who may not see the subscription: each field is there and empty.
+func NoReport() Report {
+	return Report{Event: Event{State: State{Windows: map[string]Window{}}, Usage: agentsapi.Usage{Quotas: []agentsapi.Quota{}, Accounts: map[string]string{}}}, Sessions: map[string]map[string]float64{}}
+}
+
 type Tracker struct {
-	host    Host
-	mu      sync.Mutex
-	pubMu   sync.Mutex
-	state   State
-	share   shareState
+	host  Host
+	mu    sync.Mutex
+	pubMu sync.Mutex
+	// quotas is by the id of a quota, accounts and trouble by provider.
+	quotas   map[string]agentsapi.Quota
+	accounts map[string]string
+	trouble  map[string]string
+	claude   claudeAccount
+	// shares is by the id of a quota, costs by the agent's own id of a session.
+	shares  map[string]*shareState
+	costs   map[string]costMark
 	shown   map[string]string
-	account accountCache
+	files   accountFile
+	reads   refresher
 	OnShare func(sessions []string)
 	Tree    func() Tree
+	// Providers takes no lock of the Tracker.
+	Providers func() []Provider
 }
 
 type Tree map[string][]string
@@ -181,135 +171,58 @@ func (u *Tracker) lineage() Tree {
 }
 
 func (u *Tracker) Load(ctx context.Context, h Host) error {
-	var saved State
-	found, err := h.StorageGet(ctx, usageKey, &saved)
-	if err != nil {
+	var old State
+	if _, err := h.StorageGet(ctx, usageKey, &old); err != nil {
 		return err
 	}
-	var share shareState
-	shareFound, err := h.StorageGet(ctx, usageShareKey, &share)
-	if err != nil {
+	var saved savedQuotas
+	if _, err := h.StorageGet(ctx, quotasKey, &saved); err != nil {
 		return err
 	}
+	var shares savedShares
+	if _, err := h.StorageGet(ctx, usageShareKey, &shares); err != nil {
+		return err
+	}
+	now := time.Now()
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.host = h
-	if found {
-		u.state = saved
+	u.quotas, u.accounts, u.trouble = map[string]agentsapi.Quota{}, map[string]string{}, map[string]string{}
+	for _, q := range saved.Quotas {
+		u.quotas[q.ID] = q
 	}
-	if shareFound {
-		u.share = share
-	}
-	u.shown = u.share.keys(time.Now(), nil)
+	maps.Copy(u.accounts, saved.Accounts)
+	u.loadClaudeLocked(old)
+	u.costs = shares.Costs
+	u.shares = map[string]*shareState{}
+	maps.Copy(u.shares, shares.More)
+	u.shares[cmp.Or(shares.Quota, u.claudeQuotaLocked())] = &shares.shareState
+	prune(u.quotas, u.accounts, now)
+	u.shown = u.shareLocked().keys(now, nil)
 	return nil
 }
 
-func (u *Tracker) Snapshot() State {
+// shareLocked is the share of the Claude account of now: the only provider that tells the cost of a turn.
+func (u *Tracker) shareLocked() *shareState {
+	id := u.claudeQuotaLocked()
+	s := u.shares[id]
+	if s == nil {
+		s = &shareState{}
+		if u.shares == nil {
+			u.shares = map[string]*shareState{}
+		}
+		u.shares[id] = s
+	}
+	return s
+}
+
+func (u *Tracker) changedShares(now time.Time, tree Tree, publish bool) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
-	out := u.state
-	now := time.Now().Unix()
-	out.Windows = map[string]Window{}
-	for name, w := range u.state.Windows {
-		if w.ResetsAt > now {
-			out.Windows[name] = w
-		}
-	}
-	out.Alert = alertOf(out.Windows)
-	return out
-}
-
-func alertOf(windows map[string]Window) *Alert {
-	for _, status := range []string{limitRejected, limitWarning} {
-		for _, name := range Windows {
-			if w, ok := windows[name]; ok && w.Status == status {
-				return &Alert{Window: name, Status: status, Used: w.Used, ResetsAt: w.ResetsAt}
-			}
-		}
-	}
-	return nil
-}
-
-func (u *Tracker) accountLocked() (string, string) {
-	path := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), ".claude.json")
-	if os.Getenv("CLAUDE_CONFIG_DIR") == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", ""
-		}
-		path = filepath.Join(home, ".claude.json")
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", ""
-	}
-	if c := u.account; c.path == path && c.mod.Equal(info.ModTime()) && c.size == info.Size() {
-		return c.id, c.email
-	}
-	u.account = accountCache{path: path, mod: info.ModTime(), size: info.Size()}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", ""
-	}
-	var cfg claudeConfig
-	if json.Unmarshal(raw, &cfg) != nil || cfg.OAuthAccount.AccountUUID == "" {
-		return "", ""
-	}
-	sum := sha256.Sum256([]byte(cfg.OAuthAccount.AccountUUID + ":" + cfg.OAuthAccount.OrganizationUUID))
-	u.account.id, u.account.email = hex.EncodeToString(sum[:8]), cfg.OAuthAccount.EmailAddress
-	return u.account.id, u.account.email
-}
-
-func (u *Tracker) Observe(agentSession, session string, update json.RawMessage) {
-	rated := bytes.Contains(update, []byte(rateLimitMetaKey))
-	costed := session != "" && bytes.Contains(update, []byte(`"cost"`))
-	if !rated && !costed {
-		return
-	}
-	var up rateLimitUpdate
-	if json.Unmarshal(update, &up) != nil {
-		return
-	}
-	var windows map[string]rateLimitWindow
-	if rated {
-		var info rateLimitInfo
-		if json.Unmarshal(up.Meta[rateLimitMetaKey], &info) == nil {
-			windows = info.windows()
-		}
-	}
-	spent := costed && up.Cost != nil
-	if len(windows) == 0 && !spent {
-		return
-	}
-	now := time.Now()
-	tree := u.lineage()
-	u.mu.Lock()
-	if len(windows) > 0 {
-		if account, email := u.accountLocked(); account != "" {
-			if account != u.state.Account && u.state.Account != "" {
-				u.state.Windows = nil
-				u.share.closeWeek(now)
-				u.share.Windows = nil
-			}
-			u.state.Account, u.state.Email = account, email
-		}
-		if u.state.Windows == nil {
-			u.state.Windows = map[string]Window{}
-		}
-		for name, w := range windows {
-			u.state.Windows[name] = Window{Used: percent(w.Utilization), ResetsAt: w.ResetsAt, Status: w.Status}
-		}
-		u.state.UpdatedAt = now.Unix()
-		u.share.see(windows, now)
-	}
-	if spent {
-		u.share.spend(agentSession, session, up.Cost.Amount, now)
-	}
 	changed := u.shareChangesLocked(now, tree)
 	host, onShare := u.host, u.OnShare
 	u.mu.Unlock()
 	if host != nil {
-		go u.publish(host, len(windows) > 0)
+		go u.publish(host, publish)
 	}
 	if onShare != nil && len(changed) > 0 {
 		onShare(changed)
@@ -317,7 +230,7 @@ func (u *Tracker) Observe(agentSession, session string, update json.RawMessage) 
 }
 
 func (u *Tracker) shareChangesLocked(now time.Time, tree Tree) []string {
-	cur := u.share.keys(now, tree)
+	cur := u.shareLocked().keys(now, tree)
 	var out []string
 	for id, key := range cur {
 		if u.shown[id] != key {
@@ -337,9 +250,13 @@ func (u *Tracker) shareChangesLocked(now time.Time, tree Tree) []string {
 func (u *Tracker) publish(h Host, rated bool) {
 	u.pubMu.Lock()
 	defer u.pubMu.Unlock()
-	state := u.Snapshot()
+	event := u.event()
 	u.mu.Lock()
-	share, err := json.Marshal(u.share)
+	id := u.claudeQuotaLocked()
+	more := maps.Clone(u.shares)
+	delete(more, id)
+	share, err := json.Marshal(savedShares{shareState: *u.shareLocked(), Costs: u.costs, Quota: id, More: more})
+	saved := savedQuotas{Quotas: slices.Collect(maps.Values(u.quotas)), Accounts: maps.Clone(u.accounts)}
 	u.mu.Unlock()
 	ctx, cancel := context.WithTimeout(pluginsdk.Own("publish the usage"), publishTimeout)
 	defer cancel()
@@ -352,18 +269,40 @@ func (u *Tracker) publish(h Host, rated bool) {
 	if !rated {
 		return
 	}
-	if err := h.StorageSet(ctx, usageKey, state); err != nil {
+	if err := errors.Join(h.StorageSet(ctx, quotasKey, saved), h.StorageSet(ctx, usageKey, event.State)); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: save usage:", err)
 	}
-	if _, err := h.Publish(ctx, agentsapi.TopicUsage, state); err != nil {
+	if _, err := h.Publish(ctx, agentsapi.TopicUsage, event); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: publish:", err)
 	}
+}
+
+// event has no lock while it asks for the providers: they read the sessions.
+func (u *Tracker) event() Event {
+	var providers []Provider
+	if u.Providers != nil {
+		providers = u.Providers()
+	}
+	now := time.Now()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	usage := agentsapi.Usage{Quotas: listed(u.quotas, u.accounts, u.trouble, providers, now), Accounts: maps.Clone(u.accounts)}
+	if usage.Accounts == nil {
+		usage.Accounts = map[string]string{}
+	}
+	for i, q := range usage.Quotas {
+		if q.Provider == claude && q.AccountID != "" && q.AccountID == AccountID(claude, u.claude.id) {
+			usage.Quotas[i].Email = u.claude.email
+		}
+	}
+	usage.Worst = worst(usage.Quotas, u.accounts)
+	return Event{State: u.stateLocked(now), Usage: usage}
 }
 
 func (u *Tracker) SessionShare(ids []string) map[string]float64 {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.share.of(ids, time.Now())
+	return u.shareLocked().of(ids, time.Now())
 }
 
 func (u *Tracker) Fold(child, parent string) {
@@ -371,7 +310,10 @@ func (u *Tracker) Fold(child, parent string) {
 		return
 	}
 	u.mu.Lock()
-	moved := u.share.fold(child, parent)
+	moved := false
+	for _, s := range u.shares {
+		moved = s.fold(child, parent) || moved
+	}
 	host := u.host
 	u.mu.Unlock()
 	if moved && host != nil {
@@ -444,16 +386,21 @@ func (s *shareState) closeWeek(now time.Time) {
 	s.Weeks = slices.Clone(s.Weeks[max(len(s.Weeks)-closedWeeksKept, 0):])
 }
 
-func (s *shareState) spend(agentSession, session string, amount float64, now time.Time) {
-	if s.Costs == nil {
-		s.Costs = map[string]costMark{}
+// costLocked is what the session spent since its last report.
+func (u *Tracker) costLocked(agentSession string, amount float64, now time.Time) float64 {
+	if u.costs == nil {
+		u.costs = map[string]costMark{}
 	}
 	delta := amount
-	if prev, ok := s.Costs[agentSession]; ok && amount >= prev.Amount {
+	if prev, ok := u.costs[agentSession]; ok && amount >= prev.Amount {
 		delta = amount - prev.Amount
 	}
-	s.Costs[agentSession] = costMark{Amount: amount, At: now.Unix()}
-	maps.DeleteFunc(s.Costs, func(_ string, m costMark) bool { return now.Sub(time.Unix(m.At, 0)) > costMarkTTL })
+	u.costs[agentSession] = costMark{Amount: amount, At: now.Unix()}
+	maps.DeleteFunc(u.costs, func(_ string, m costMark) bool { return now.Sub(time.Unix(m.At, 0)) > costMarkTTL })
+	return delta
+}
+
+func (s *shareState) spend(session string, delta float64, now time.Time) {
 	if delta <= 0 {
 		return
 	}
@@ -516,40 +463,30 @@ func (s *shareState) all(now time.Time, tree Tree) map[string]map[string]float64
 	return out
 }
 
-func (r rateLimitInfo) windows() map[string]rateLimitWindow {
-	out := map[string]rateLimitWindow{}
-	for _, name := range Windows {
-		if w, ok := r.UnifiedWindows[name]; ok && w.ResetsAt > 0 {
-			out[name] = w
-		}
-	}
-	if _, ok := out[r.RateLimitType]; !ok && r.Utilization != nil && r.ResetsAt > 0 && (r.RateLimitType == FiveHour || r.RateLimitType == SevenDay) {
-		out[r.RateLimitType] = rateLimitWindow{Utilization: *r.Utilization, ResetsAt: r.ResetsAt, Status: r.Status}
-	}
-	return out
-}
-
-func percent(fraction float64) int {
-	return int(math.Round(max(fraction, 0) * 100))
-}
-
 func (u *Tracker) Report(tree Tree) Report {
-	state := u.Snapshot()
+	event := u.event()
 	u.mu.Lock()
-	sessions := u.share.all(time.Now(), tree)
-	u.mu.Unlock()
-	return Report{State: state, Sessions: sessions}
+	defer u.mu.Unlock()
+	return Report{Event: event, Sessions: u.shareLocked().all(time.Now(), tree)}
 }
 
+// Weeks are the weeks of each Claude account that was signed in here.
 func (u *Tracker) Weeks(now time.Time) []agentsapi.SpendWeek {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	out := make([]agentsapi.SpendWeek, 0, len(u.share.Weeks)+1)
-	for _, w := range u.share.Weeks {
+	var closed []usageWeek
+	for _, s := range u.shares {
+		closed = append(closed, s.Weeks...)
+	}
+	slices.SortFunc(closed, func(x, y usageWeek) int { return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To)) })
+	closed = closed[max(len(closed)-closedWeeksKept, 0):]
+	out := make([]agentsapi.SpendWeek, 0, len(closed)+1)
+	for _, w := range closed {
 		out = append(out, agentsapi.SpendWeek{From: w.From, To: w.To, ResetsAt: w.ResetsAt, Rate: w.Rate})
 	}
-	if w, ok := u.share.week(now); ok {
-		out = append(out, agentsapi.SpendWeek{From: w.From, To: w.ResetsAt, ResetsAt: w.ResetsAt, Rate: w.Rate, Used: u.share.Windows[SevenDay].Last, Open: now.Unix() < w.ResetsAt})
+	share := u.shareLocked()
+	if w, ok := share.week(now); ok {
+		out = append(out, agentsapi.SpendWeek{From: w.From, To: w.ResetsAt, ResetsAt: w.ResetsAt, Rate: w.Rate, Used: share.Windows[SevenDay].Last, Open: now.Unix() < w.ResetsAt})
 	}
 	return out
 }

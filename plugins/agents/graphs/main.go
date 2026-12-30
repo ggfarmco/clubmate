@@ -15,10 +15,10 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/editorapi"
 )
 
@@ -91,7 +91,8 @@ type app struct {
 	managedPath string
 	publish     func(ctx context.Context, topic string, payload any) error
 
-	summarize    func(ctx context.Context, system, input string) (string, error)
+	summarize    func(ctx context.Context, session, system, input string) (string, error)
+	stepAgent    func(n StepAgent) (runs StepAgent, asked string)
 	summarizing  map[string]bool
 	needs        func(ctx context.Context, workspace string, needs []runNeed)
 	onSubscribed func()
@@ -157,7 +158,8 @@ func newApp() *app {
 	a.spawn = func(f func()) { go f() }
 	a.background = func(f func()) { go f() }
 	a.publish = a.publishEvent
-	a.summarize = func(context.Context, string, string) (string, error) { return "", claudecli.ErrMissing }
+	a.summarize = func(context.Context, string, string, string) (string, error) { return "", harness.ErrAbsent }
+	a.stepAgent = func(n StepAgent) (StepAgent, string) { return n, "" }
 	a.summarizing = map[string]bool{}
 	a.onSubscribed = func() {}
 	a.showRun = func(context.Context, string, string) error { return nil }
@@ -341,7 +343,7 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 		a.later(a.outcomeWait, func() { a.recheckError(a.host.Own("look at a node with no outcome again"), e.run, e.move) })
 	}
 	for _, c := range ended {
-		a.queueSummary(c.run, c.move, agentSummaryPrompt, a.turnInput(p.Workspace, p.Session, p.Turn, c.node))
+		a.queueSummary(c.run, c.move, p.Session, agentSummaryPrompt, a.turnInput(p.Workspace, p.Session, p.Turn, c.node))
 	}
 	for _, r := range spent {
 		a.finish(ctx, r)

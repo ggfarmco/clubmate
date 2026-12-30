@@ -54,6 +54,9 @@ func (o dayCouncil) Free(ref councils.Ref, c councils.Council, s seat) councils.
 	}
 	infos, _ := a.exec.RuntimesNow(ws, b.Repo)
 	r := a.route(ag, infos)
+	if why := refusedQuiet(infos, r.Runtime); why != "" {
+		return councils.Room{Hold: councils.Hold{Missing: true, Why: why}}
+	}
 	switch r.Kind {
 	case routeHard:
 		return councils.Room{Hold: councils.Hold{Missing: true, Why: r.Runtime + ": " + r.Why}}

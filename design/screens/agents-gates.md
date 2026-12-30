@@ -5,7 +5,7 @@ Source: plugins/agents/gates_{view,sheet,done,trust}.go, landrows.go, CompanionK
 | Today | Place |
 |---|---|
 | New gate (⌘N), help, folders, active and paused rules, queue and counts | Mac sidebar and Agents dock. Phone list opens detail |
-| Match, graph, trust warning, Open graph, trust, pause or resume, edit, delete with confirmation | Gate header and details. Only the host Mac shows Edit and New gate. On Mac, iPhone and iPad, Open graph and Back keep the selected rule. Mac Settings returns to the source rule even when two rules use the same graph. The main window keeps its page |
+| Match, graph (under a step with no agent whose model its agent does not have: "Runs on ‹agent› · ‹model›, from Agent roles"), trust warning, Open graph, trust, pause or resume, edit, delete with confirmation | Gate header and details. Only the host Mac shows Edit and New gate. On Mac, iPhone and iPad, Open graph and Back keep the selected rule. Mac Settings returns to the source rule even when two rules use the same graph. The main window keeps its page |
 | Held work, checks, review rounds, open review or source session, previous verdicts and dates | Detail cards and history. Compact table for held work |
 | Repository and landing destination (default, base, any or pattern), Done sessions and written files, or tool preset or custom tool and input condition | New or edit sheet. No repository, duplicate with Open it, invalid pattern and unavailable graph have explanations |
 | Graph, test command and warning, rounds, paused, summary, Save and Cancel | Sheet. Save depends on a valid match and graph. Restarting Agents keeps the rule, sheet and draft. Cancel discards the draft and returns to that rule |

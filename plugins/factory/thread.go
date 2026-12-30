@@ -457,7 +457,7 @@ func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, e
 }
 
 func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (bool, error) {
-	if !a.exec.Capacity(a.wakeRuntime(ws, w)).Free {
+	if !a.exec.Capacity(a.wakeRoute(ws, w)).Free {
 		return false, nil
 	}
 	cl, held := a.store.claim(ws, w.Card)
@@ -549,13 +549,19 @@ func (a *app) answerLoads(ws string, w heldWake) (loads, loads) {
 	return load, answers
 }
 
-func (a *app) wakeRuntime(ws string, w heldWake) string {
+// wakeRoute is the runtime and the model that the woken run goes on with.
+func (a *app) wakeRoute(ws string, w heldWake) (runtime, model string) {
+	who, _ := a.participantOf(ws, w.Agent)
+	who.Runtime = cmp.Or(who.Runtime, legacyRuntime)
 	runs := append(a.openRuns(ws, w.Card), a.store.pastRuns(ws, w.Card)...)
 	if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == w.Run }); i >= 0 && runs[i].Runtime != "" {
-		return runs[i].Runtime
+		model = runs[i].Model
+		if model == "" && runs[i].Runtime == who.Runtime {
+			model = who.Model
+		}
+		return runs[i].Runtime, model
 	}
-	runtime, _ := a.runtimeOf(ws, w.Agent)
-	return cmp.Or(runtime, defaultRuntime)
+	return who.Runtime, who.Model
 }
 
 func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string) {

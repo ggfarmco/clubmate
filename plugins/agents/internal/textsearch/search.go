@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/eventlog"
 )
 
@@ -38,7 +38,7 @@ var (
 	mdHeading    = regexp.MustCompile(`(?m)^#{1,6}\s+`)
 	mdMarks      = strings.NewReplacer("**", "", "__", "", "`", "")
 	promptMarker = []byte(`"kind":"` + eventlog.KindPrompt + `"`)
-	replyMarker  = []byte(`"` + acp.UpdateAgentMessageChunk + `"`)
+	replyMarker  = []byte(`"` + harness.UpdateAgentMessageChunk + `"`)
 )
 
 type Hit struct {
@@ -281,7 +281,7 @@ func (l *indexedLog) add(line []byte) {
 	switch {
 	case e.Kind == eventlog.KindPrompt:
 		var p struct {
-			Prompt []acp.ContentBlock `json:"prompt"`
+			Prompt []harness.ContentBlock `json:"prompt"`
 		}
 		if json.Unmarshal(e.Payload, &p) != nil {
 			return
@@ -295,11 +295,11 @@ func (l *indexedLog) add(line []byte) {
 		l.append(HitPrompt, e.Turn, "", strings.Join(parts, "\n"))
 	case e.Kind == eventlog.KindUpdate:
 		var u struct {
-			SessionUpdate string           `json:"sessionUpdate"`
-			MessageID     string           `json:"messageId"`
-			Content       acp.ContentBlock `json:"content"`
+			SessionUpdate string               `json:"sessionUpdate"`
+			MessageID     string               `json:"messageId"`
+			Content       harness.ContentBlock `json:"content"`
 		}
-		if json.Unmarshal(e.Payload, &u) != nil || u.SessionUpdate != acp.UpdateAgentMessageChunk {
+		if json.Unmarshal(e.Payload, &u) != nil || u.SessionUpdate != harness.UpdateAgentMessageChunk {
 			return
 		}
 		if n := len(l.texts); n > 0 {

@@ -36,17 +36,13 @@ struct ChatBody: View {
     @Environment(\.objectQueue) private var queue
     @Environment(\.horizontalSizeClass) private var size
 
-    static func handles(route: String) -> Bool {
-        ["agents.session", "agents.beside", "agents.discuss", "agents.aside", "agents.askdoc", "agents.context"].contains(route)
-    }
-
     private var needsBarSpace: Bool {
         let largeStatus = typeSize.isAccessibilitySize && seat.screens.computer.status.state != .online
         return height == .compact && navigation.typing && (!queue.isEmpty || largeStatus)
     }
 
     private var voiceHere: Bool {
-        guard let session = seat.drawn?.ref.chatSession else { return false }
+        guard let session = seat.drawn?.chatSession else { return false }
         return (mode.running || mode.status == .linkLost) && (mode.conversation?.session ?? session) == session
     }
 
@@ -121,7 +117,7 @@ struct ChatBody: View {
     }
 
     private func paneKeys(history: SDUINode, composer: SDUINode?) -> PaneKeys? {
-        guard seat.drawn?.ref.chatSession != nil, !materials else { return nil }
+        guard seat.drawn?.chatSession != nil, !materials else { return nil }
         let facts = PaneFacts(hasMessages: !history.children.isEmpty, canType: composer != nil,
                               listReachable: navigation.layout != .compact && (ownerTab ?? navigation.tab) == .agents
                                 && seat.drawn?.ref.route == CompanionKit.ScreenRoute.session,
@@ -203,7 +199,7 @@ struct ChatBody: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
             .environment(\.chatKeyboard, keyboard)
-            .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.ref.chatSession ?? "", panes: panes,
+            .modifier(SessionKeysRegistration(keys: keyboard.actions(session: seat.drawn?.chatSession ?? "", panes: panes,
                 canStop: end < children.count && children[end].node.bool("stops") == true && panes?.facts.turnRunning == true && seat.screens.computer.line != nil)))
             .sheet(isPresented: $keyboard.showHelp) {
                 PaneKeysSheet { keyboard.showHelp = false }
@@ -279,6 +275,10 @@ private struct ChatMenu: View {
                             }
                         }
                     }
+                    if let seat, showsRoles(seat) {
+                        Button("Agent roles") { seat.sheet = ScreenRef(workspace: seat.screens.ref, route: CompanionKit.ScreenRoute.agentRoles) }
+                            .accessibilityIdentifier("chat.agentRoles")
+                    }
                 }
                 .disabled(seat?.screens.computer.line == nil)
             }
@@ -286,6 +286,11 @@ private struct ChatMenu: View {
             Label("Session", systemImage: "ellipsis")
         }
         .menuConfirm($confirm, node: header, context: context)
+    }
+
+    /// Only the owner of the computer gets the roles, and an older computer has no such screen.
+    private func showsRoles(_ seat: ScreenSeat) -> Bool {
+        seat.screens.computer.line?.signedIn.subject.isOwner == true && seat.screens.routes.isSheet(CompanionKit.ScreenRoute.agentRoles)
     }
 
     private func change(_ composer: SDUINode, _ picker: SDUIPicker, _ value: String) {

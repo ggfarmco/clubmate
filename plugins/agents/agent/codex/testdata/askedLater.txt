@@ -1,0 +1,5 @@
+ASKS {"type":"object","properties":{"question_0":{"type":"string","description":"Which color do you like?","oneOf":[{"const":"Red","title":"Red"},{"const":"Blue","title":"Blue"}]},"question_0_custom":{"type":"string","title":"Your answer"}},"required":[]}
+  -> <send_user_message_question_reply>
+[{"answer":"Blue","question":"Which color do you like?","questionItemId":"[\"request_user_input_async\",\"id-2\",0]"}]
+</send_user_message_question_reply>
+THREAD {"content":{"type":"text","text":"Blue"},"messageId":"id-4","sessionUpdate":"agent_message_chunk"}

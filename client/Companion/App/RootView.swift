@@ -63,7 +63,7 @@ struct RootView: View {
             ReportView(sheet: sheet)
         }
         .sheet(item: $navigation.usageSheet) { sheet in
-            ClaudeUsageView(computerID: sheet.computer)
+            UsageLimitsView(computerID: sheet.computer)
         }
         .modifier(CaptureHost())
         .modifier(BeforeUpdateHost(isClear: isClear))

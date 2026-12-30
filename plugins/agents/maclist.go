@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/internal/textsearch"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -58,59 +57,10 @@ type macDraw struct {
 	shared    map[string]bool
 	index     macIndex
 	folds     macFolds
-	selected  string
 	collapsed map[string]bool
 	now       time.Time
 	home      string
 	plus      sidebarPlus
-}
-
-func macSidebar(rows []sessionRow, built listTree, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
-	if plus.label == nil {
-		plus.label = spaceFolders{}.label
-	}
-	picker := plus.picker
-	if picker.Type == "" {
-		picker = sdui.WithPopover(sdui.WithOpen(newWithButton(), false), sdui.Form(newWithForm))
-	}
-	field := sdui.WithGap(sdui.HStack(sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, search.query, "Search sessions")), actSearch), picker), 0)
-	roots, kids := built.roots, built.kids
-	numbered := numberedSet(roots)
-	d := newMacDraw(rows, roots, kids, inbox, plus)
-	d.folds.collapsed, d.folds.more, d.folds.picked = collapsed, plus.more, d.index.unit(selected)
-	d.selected, d.collapsed, d.now, d.home = selected, collapsed, now, home
-	finish := func(id string, items []sdui.TreeItem) sdui.Node {
-		sessions := make(map[string]bool, len(rows))
-		for _, row := range rows {
-			sessions[row.Rec.ID] = true
-		}
-		items = markActivities(items, sessions)
-		uniqueItemIDs(items, map[string]int{})
-		numberRows(onScreen(items), numbered)
-		tree := sdui.WithTreeRoots(sdui.Tree(id, items, selected), treeRoots(rows, worktreeOrder, plus.label))
-		return sdui.WithTreeDock(tree, plus.treeDock())
-	}
-	if search.query != "" {
-		items := d.found(search)
-		if len(items) == 0 {
-			return sdui.VStack(field, sdui.Empty(fmt.Sprintf(noMatches, search.query)), finish(sessionsTree, nil))
-		}
-		return sdui.VStack(field, finish(searchTree, items))
-	}
-	d.folds.collapsed = d.index.sourceFolds(d.folds)
-	d.collapsed = d.folds.collapsed
-	needs := d.needs(inbox)
-	items := d.lists(needs)
-	pointHome(items, asksHome(inbox), failedHome(rows))
-	items = slices.Concat(plus.awayItems(), d.needsGroup(needs), items)
-	tree := sdui.WithSelectedIn(sdui.WithInboxCap(sdui.WithTreeHold(finish(sessionsTree, items), sessionsTree+string(openList(collapsed))), inboxCap), plus.selectedIn(items, selected))
-	switch {
-	case len(rows) > 0 || len(d.index.units) > 0 || len(d.index.sources) > 0:
-		return sdui.VStack(field, tree)
-	case len(items) > 0:
-		return sdui.VStack(picker, tree)
-	}
-	return sdui.VStack(picker, sdui.Empty(noSessions), tree)
 }
 
 func newMacDraw(rows, roots []sessionRow, kids map[string][]sessionRow, inbox []inboxEntry, plus sidebarPlus) macDraw {
@@ -168,13 +118,6 @@ func treeRoots(rows []sessionRow, order map[string]string, label func(worktree, 
 	}
 	slices.SortStableFunc(out, func(x, y sdui.TreeRoot) int { return strings.Compare(order[x.Path], order[y.Path]) })
 	return out
-}
-
-func onScreen(items []sdui.TreeItem) []sdui.TreeItem {
-	if i := slices.IndexFunc(items, func(item sdui.TreeItem) bool { return item.OpensList && item.Expanded }); i >= 0 {
-		return items[i : i+1]
-	}
-	return items
 }
 
 func (d macDraw) nested(row sessionRow) sdui.TreeItem {
@@ -305,15 +248,6 @@ func (d macDraw) asker(ask inboxAsk) (sdui.TreeItem, sessionRow, bool) {
 	}
 	item.Second = strings.Join(nonEmpty(kind, words), " · ")
 	return item, row, true
-}
-
-func (d macDraw) needsGroup(needs []sdui.TreeItem) []sdui.TreeItem {
-	if len(needs) == 0 {
-		return nil
-	}
-	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(needs, d.plus.inboxMore, d.selected), !d.collapsed[inboxFoldKey])
-	group.Detail, group.DetailTone, group.Help = strconv.Itoa(len(needs)), toneWarning, inboxNeedsHelp
-	return []sdui.TreeItem{group}
 }
 
 func (d macDraw) lists(needs []sdui.TreeItem) []sdui.TreeItem {
@@ -511,55 +445,6 @@ func (d macDraw) landing(needs []sdui.TreeItem) []sdui.TreeItem {
 		out = append(out, item)
 	}
 	return out
-}
-
-func (d macDraw) found(search sidebarSearch) []sdui.TreeItem {
-	in := map[macGroup][]sdui.TreeItem{}
-	for _, res := range search.results {
-		key, u := macMine, d.index.unit(res.Session)
-		switch {
-		case u != nil:
-			key = u.Group
-		case res.Status == statusClosed:
-			key = macClosed
-		}
-		in[key] = append(in[key], d.hit(res, u, key))
-	}
-	in[macLanding] = dockMatches(d.landing(nil), strings.ToLower(search.query))
-	var out []sdui.TreeItem
-	for _, key := range slices.Concat(macOwn, macLists) {
-		if items := in[key]; len(items) > 0 {
-			group := groupItem(string(key), macTitles[key], "", items, true)
-			group.Detail, group.Fixed = strconv.Itoa(len(items)), true
-			out = append(out, group)
-		}
-	}
-	return out
-}
-
-func (d macDraw) hit(res textsearch.Result, u *macUnit, key macGroup) sdui.TreeItem {
-	item := sdui.TreeItem{ID: res.Session, Label: cmp.Or(res.Title, newSessionText), Help: timeHelp(res.UpdatedAt, d.now), DetailTone: statusTones[res.Status]}
-	row, shown := d.rows[res.Session]
-	switch {
-	case key == macCards:
-		item.Second, item.DetailTone = strings.Join(nonEmpty(cardRowLabel(u.Mark.aboutCard()), strings.ToLower(statusLabels[res.Status])), " · "), ""
-	case res.Status == statusClosed:
-		item.Detail = d.day(res.UpdatedAt)
-	case shown && needsYou(*row.Rec):
-		item.Second, item.DetailTone = askingWord, toneWarning
-	case shown:
-		item.Second = strings.Join(nonEmpty(upperFirst(statusLabels[res.Status]), d.place(row, item.Label)), " · ")
-	default:
-		item.Second = upperFirst(statusLabels[res.Status])
-	}
-	for i, hit := range res.Hits {
-		if hit.Kind != textsearch.HitTitle {
-			item.Children = append(item.Children, sdui.TreeItem{ID: hitPrefix + res.Session + ":" + strconv.Itoa(i), Label: hit.Snippet, Icon: hitIcons[hit.Kind], Muted: true})
-		}
-	}
-	item.HasChildren = len(item.Children) > 0
-	item.Expanded, item.Fixed = item.HasChildren, item.HasChildren
-	return item
 }
 
 func thousands(n int) string {

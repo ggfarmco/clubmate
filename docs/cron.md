@@ -38,6 +38,8 @@ Times are wall-clock times. `every` and `in` don't stop while the Mac sleeps: a 
 
 The plugin checks its jobs at least every 30 s and calls `command.run` with `agent: true`, so a job can only do what an agent may: a destructive command asks for your approval in the app when it fires. A job with an owner runs as that session, and only while the session is open. A job without an owner runs with no caller (an `agents.new` then starts a top-level session). A recurring job never runs twice at once. The run has the rights of the job's author (`by`), also the team key. So only a person with the team key may save or copy a job; the rule is `Author` in `plugins/internal/automation/rules_author.go`, the same for Triggers.
 
+A job that runs `agents.new` stores its agent. Without one it takes the agent of jobs ([agents § Roles](agents.md#roles)), or for an agent's own job the agent of that session. A record from before this has no agent and starts `claude`. An unknown agent is refused when the job is saved.
+
 A run is skipped, never counted as a failure, with one of these reasons:
 
 | Reason | When |

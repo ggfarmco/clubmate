@@ -27,7 +27,6 @@ const (
 	WaitSlot     = "slot"
 	WaitGate     = "gate"
 
-	agentClaude = "claude"
 	waitTool    = "agents_wait"
 	launchTool  = "Agent"
 	advisorTool = "advisor"
@@ -59,8 +58,19 @@ var (
 	eventKinds  = []string{"session/prompt", "session/update", "session/request_permission", "permission", "elicitation/create", "elicitation"}
 )
 
+// Traits is how the journal of an agent tells its tool calls.
+type Traits struct {
+	// ClaudeSession says that the journal names the session of Claude Code, whose own log has the tokens.
+	ClaudeSession bool
+	// LosesCalls says that a call with no result was dropped by the agent when the turn went on.
+	LosesCalls bool
+	// JoinsCalls says that the start and the result of a call can come together, so a very short call has no known time.
+	JoinsCalls bool
+}
+
 type Meter struct {
 	agent    string
+	traits   Traits
 	turns    []*turn
 	open     *turn
 	requests []tagged
@@ -218,8 +228,8 @@ type optionValue struct {
 	Options []optionValue `json:"options"`
 }
 
-func NewMeter(agent string, last *Row) *Meter {
-	m := &Meter{agent: agent, seen: map[string]bool{}, notes: stopNotes{agent: agent}}
+func NewMeter(agent string, traits Traits, last *Row) *Meter {
+	m := &Meter{agent: agent, traits: traits, seen: map[string]bool{}, notes: stopNotes{agent: agent}}
 	if last != nil {
 		m.turns = []*turn{{row: *last, stored: true, last: last.To.UnixMilli()}}
 		m.end, m.lastSeq = last.Off, last.Last
@@ -327,7 +337,7 @@ func (m *Meter) Open(now time.Time) (Row, bool) {
 		return Row{}, false
 	}
 	t := *m.open
-	t.settle(m.agent, max(now.UnixMilli(), t.last))
+	t.settle(m.traits, max(now.UnixMilli(), t.last))
 	return t.row, true
 }
 
@@ -423,7 +433,7 @@ func (m *Meter) begin(h head, own bool, claude string) {
 		byID:   map[string]*call{},
 		option: m.option,
 	}
-	if m.agent != agentClaude {
+	if !m.traits.ClaudeSession {
 		m.open.row.ClaudeSession = ""
 	}
 	m.turns = append(m.turns, m.open)
@@ -433,7 +443,7 @@ func (m *Meter) close(at int64, cut bool, off, seq int64) Row {
 	t := m.open
 	m.open = nil
 	t.row.Cut, t.row.Off, t.row.Last = cut, off, seq
-	t.settle(m.agent, at)
+	t.settle(m.traits, at)
 	return t.row
 }
 
@@ -591,7 +601,7 @@ func (m *Meter) again(t *turn) []Row {
 	if t == m.open {
 		return nil
 	}
-	t.settle(m.agent, t.row.To.UnixMilli())
+	t.settle(m.traits, t.row.To.UnixMilli())
 	return []Row{t.row}
 }
 

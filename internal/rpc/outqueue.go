@@ -203,13 +203,3 @@ func (q *outqueue) notify(ctx context.Context, done <-chan struct{}, conn *jsonr
 	}
 	return q.awaitRoom(done) && conn.Notify(ctx, method, params) == nil
 }
-
-func (q *outqueue) awaitSent(done <-chan struct{}) bool {
-	if q == nil {
-		return true
-	}
-	q.mu.Lock()
-	upTo := q.put
-	q.mu.Unlock()
-	return q.await(done, func() bool { return q.sent >= upTo })
-}

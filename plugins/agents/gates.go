@@ -60,6 +60,8 @@ type gateVerdict struct {
 	Reason      string    `json:"reason,omitempty"`
 	CarriedFrom string    `json:"carriedFrom,omitempty"`
 	At          time.Time `json:"at"`
+	// Key names the event that wrote the line, so a repeat of it writes no second one.
+	Key string `json:"key,omitempty"`
 }
 
 type gateLanding struct {
@@ -182,9 +184,13 @@ func (a *app) logGateVerdict(ctx context.Context, v gateVerdict) {
 	if s := a.session(v.Lander); s != nil {
 		v.Workspace = s.snapshot().Workspace
 	}
-	a.journalVerdict(v)
 	a.gateLogMu.Lock()
 	history, err := a.readGateHistory(ctx, v.Gate)
+	if v.Key != "" && slices.ContainsFunc(history, func(h gateVerdict) bool { return h.Key == v.Key }) {
+		a.gateLogMu.Unlock()
+		return
+	}
+	a.journalVerdict(v)
 	if err == nil {
 		history = append([]gateVerdict{v}, history[:min(len(history), gateHistoryKeep-1)]...)
 		if err = a.host.StorageSet(ctx, gateHistoryKey+v.Gate, history); err == nil {

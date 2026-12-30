@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -49,6 +49,8 @@ type (
 		detail     string
 		retry      retryMode
 		newSession bool
+		// typed: the agent named the kind itself, so the words of the text decide nothing.
+		typed bool
 	}
 
 	textKind struct {
@@ -138,24 +140,27 @@ var (
 )
 
 func classifyFailure(err error) (turnFailure, bool) {
-	rpcErr, ok := errors.AsType[*acp.Error](err)
-	if !ok || rpcErr.Code != acp.CodeInternal && rpcErr.Code != acp.CodeQuotaExceeded {
+	rpcErr, ok := errors.AsType[*harness.Error](err)
+	if !ok || rpcErr.Code != harness.CodeInternal && rpcErr.Code != harness.CodeQuotaExceeded {
 		return turnFailure{}, false
 	}
 	detail := texts.FirstLine(rpcErr.Message)
 	text := strings.TrimPrefix(detail, internalErrorPrefix)
-	if rpcErr.Code == acp.CodeQuotaExceeded || slices.ContainsFunc(usageLimitPrefixes, func(p string) bool { return strings.HasPrefix(text, p) }) {
-		return turnFailure{kind: failureQuota, title: text, detail: detail}, true
-	}
-	var codex acp.CodexErrorData
-	if json.Unmarshal(rpcErr.Data, &codex) == nil && string(codex.CodexErrorInfo) == codexUsageLimit {
+	var codex harness.CodexErrorData
+	_ = json.Unmarshal(rpcErr.Data, &codex)
+	info := string(codex.CodexErrorInfo)
+	if info == codexUsageLimit {
 		title := cmp.Or(texts.FirstLine(codex.Message), codexLimitTitle)
-		return turnFailure{kind: failureQuota, title: title, detail: title}, true
+		return turnFailure{kind: failureQuota, title: title, detail: title, typed: true}, true
+	}
+	named := info != "" && info != "null"
+	if rpcErr.Code == harness.CodeQuotaExceeded || !named && slices.ContainsFunc(usageLimitPrefixes, func(p string) bool { return strings.HasPrefix(text, p) }) {
+		return turnFailure{kind: failureQuota, title: text, detail: detail}, true
 	}
 	if i := slices.IndexFunc(textKinds, func(k textKind) bool { return strings.Contains(rpcErr.Message, k.text) }); i >= 0 {
 		return policyFailure(textKinds[i].kind, detail), true
 	}
-	var data acp.ErrorData
+	var data harness.ErrorData
 	if json.Unmarshal(rpcErr.Data, &data) == nil && data.ErrorKind != "" {
 		return policyFailure(cmp.Or(errorKinds[data.ErrorKind], failureProvider), detail), true
 	}
@@ -196,7 +201,7 @@ func failureWord(text string) string {
 func failureOf(rec record) sessionFailure {
 	if w := rec.LimitWait; w.pausing() {
 		word := limitBadge(w)
-		return sessionFailure{Word: word, Badge: statusLabels[statusError] + " · " + word, Line: fmt.Sprintf(limitLine, limitClock(w.At, time.Now()))}
+		return sessionFailure{Word: word, Badge: statusLabels[statusError] + " · " + word, Line: fmt.Sprintf(limitLine, strings.Join(nonEmpty(agentLabel(rec.Agent), cmp.Or(w.Window, "usage")), " "), limitClock(w.At, time.Now()))}
 	}
 	word := failureWord(rec.Error)
 	return sessionFailure{
@@ -263,5 +268,5 @@ func reopenAction(sid string, cannotResume, task bool) failureAction {
 }
 
 func continueAction(sid string) failureAction {
-	return failureAction{ID: recoverContinue, Label: "Hand off to a new session", Icon: "arrow.turn.down.right", Command: "agents.handoff", Args: map[string]string{"session": sid}, action: actContinue}
+	return failureAction{ID: recoverContinue, Label: handoffTitle, Icon: handoffIcon, Command: "agents.handoff", Args: map[string]string{"session": sid}, action: actContinue}
 }

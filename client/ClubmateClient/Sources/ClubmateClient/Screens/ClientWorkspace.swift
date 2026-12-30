@@ -10,6 +10,17 @@ public final class ClientWorkspace {
     public private(set) var env: ScreenEnv
     public private(set) var line: ClientLine?
 
+    /// The screens of this workspace as the computer named them last. An open screen follows a change.
+    public var routes = ClientRoutes() {
+        didSet {
+            guard routes != oldValue else { return }
+            for screen in screens.values {
+                let behaves = routes.behaviour(of: screen.ref.route)
+                if screen.model.behaves != behaves { screen.model.behaves = behaves }
+            }
+        }
+    }
+
     let caps: ScreenCaps?
     let storage: any ClientStorage
     let queue: any ActionQueue
@@ -207,7 +218,7 @@ public final class ClientWorkspace {
     }
 
     func displayCopy(_ ref: ScreenRef) async -> (screen: StoredScreen, exact: Bool)? {
-        guard ref.route == "docs.doc" else { return await stored(ref).map { ($0, true) } }
+        guard routes.behaviour(of: ref.route).copies else { return await stored(ref).map { ($0, true) } }
         await writing?.value
         return try? await storage.documentCopy(ref)
     }

@@ -330,7 +330,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 		return "", errNoDeveloper
 	}
 	for _, ag := range a.candidates(ws, b, c, step, role, a.store.openClaims(ws)) {
-		if limited, _ := a.limitedFor(ag.Runtime); limited {
+		if limited, _ := a.limitedFor(cmp.Or(ag.Runtime, legacyRuntime), ag.Model); limited {
 			continue
 		}
 		run := id.New("fs")
@@ -350,13 +350,13 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 			Repo:      b.Repo,
 			Under:     a.under(ws, c),
 			Run:       run,
-			Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
+			Runtime:   cmp.Or(ag.Runtime, legacyRuntime),
 		}
 		if _, err := a.exec.StartStep(ctx, start); err != nil {
 			return "", fmt.Errorf("start the run: %w", err)
 		}
 		if s.Remember {
-			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address(), Turn: everyTurnTalks}); err != nil {
+			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address(), Runtime: start.Runtime, Model: ag.Model, Turn: everyTurnTalks}); err != nil {
 				return "", err
 			}
 		}

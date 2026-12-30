@@ -11,7 +11,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -37,7 +37,7 @@ type rewindReply struct {
 }
 
 func (s *session) applyCursor(turn int, payload json.RawMessage) {
-	var u acp.CursorUpdate
+	var u harness.CursorUpdate
 	if json.Unmarshal(payload, &u) != nil || u.CursorID == "" {
 		return
 	}
@@ -67,8 +67,15 @@ func (s *session) applyCursor(turn int, payload json.RawMessage) {
 	s.touch(last)
 }
 
+func reindex(index map[string]int, entries []*entry) {
+	clear(index)
+	for i, en := range entries {
+		index[key(en.Kind, en.ID)] = i
+	}
+}
+
 func (s *session) applyRewound(payload json.RawMessage) {
-	var u acp.SessionRewound
+	var u harness.SessionRewound
 	if json.Unmarshal(payload, &u) != nil || u.CursorID == "" {
 		return
 	}
@@ -78,10 +85,7 @@ func (s *session) applyRewound(payload json.RawMessage) {
 	}
 	from := s.entries[i].Turn
 	s.entries = slices.DeleteFunc(s.entries, func(en *entry) bool { return en.Turn >= from })
-	clear(s.index)
-	for i, en := range s.entries {
-		s.index[key(en.Kind, en.ID)] = i
-	}
+	reindex(s.index, s.entries)
 	for id, turn := range s.openTools {
 		if turn >= from {
 			delete(s.openTools, id)
@@ -126,8 +130,12 @@ func (a *app) rewind(ctx context.Context, s *session, turn int, device string) (
 	if err != nil {
 		return rewindReply{}, err
 	}
-	if err := p.conn.Call(ctx, acp.MethodSessionRewind, acp.RewindRequest{SessionID: agentID, CursorID: cursor}, nil); err != nil {
-		return rewindReply{}, fmt.Errorf("session/rewind: %w", err)
+	r, ok := p.conn.(harness.Rewinder)
+	if !ok {
+		return rewindReply{}, errNoRewindPoint
+	}
+	if err := r.Rewind(ctx, agentID, cursor); err != nil {
+		return rewindReply{}, err
 	}
 	s.mu.Lock()
 	s.rec.giveBack(sdui.Returned{Text: text, Device: device})

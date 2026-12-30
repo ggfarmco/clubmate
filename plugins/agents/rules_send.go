@@ -1,12 +1,11 @@
 package main
 
 import (
-	"errors"
 	"slices"
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const returnedForDevice = time.Minute
@@ -40,34 +39,14 @@ func wayOf(f sendFacts) sendWay {
 	return sendSteer
 }
 
-type steerEnd int
-
-const (
-	steerSent steerEnd = iota
-	steerRefused
-	steerUnknown
-)
-
-// steerEndOf calls a prompt refused only on the word of the agent: a timeout or a closed connection says nothing about whether the agent has it.
-func steerEndOf(outcome string, err error) steerEnd {
-	var refused *acp.Error
-	switch {
-	case err == nil && outcome == acp.SteerInjected:
-		return steerSent
-	case err == nil, errors.As(err, &refused):
-		return steerRefused
-	}
-	return steerUnknown
-}
-
-func afterCut(steering, logged bool) steerEnd {
+func afterCut(steering, logged bool) harness.SteerEnd {
 	switch {
 	case logged:
-		return steerSent
+		return harness.SteerSent
 	case steering:
-		return steerUnknown
+		return harness.SteerUnknown
 	}
-	return steerRefused
+	return harness.SteerRefused
 }
 
 func returnedAt(list []sdui.Returned, now time.Time) []sdui.Returned {

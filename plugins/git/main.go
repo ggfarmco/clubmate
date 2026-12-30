@@ -58,6 +58,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	if ev.Topic == agentsapi.TopicTurn && ev.Source == sourceAgents {
+		var t agentsapi.Turn
+		if decodeEvent(ev, &t) {
+			go a.sweepTurn(context.WithoutCancel(ctx), h, t.Session)
+		}
+	}
 	if a.scriptEvent(ctx, h, ev) {
 		return
 	}

@@ -227,13 +227,17 @@ private struct ContextRing: View {
             .onHover { hovering = $0 }
             .fixedSize()
             .help("Session details")
-            .accessibilityLabel(node.string("meta") ?? "Session details")
+            .accessibilityLabel(facts.isEmpty ? "Session details" : facts)
             .testNode("header.details", role: "button", label: "Session details")
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 SessionDetailsPopover(details: details, context: context, buttons: ["context", "times"].compactMap(popoverButton))
                     .environment(\.theme, theme)
             }
         }
+    }
+
+    private var facts: String {
+        [node.string("meta") ?? "", node.headerContext.map { "\($0.fill)% context" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func popoverButton(_ action: String) -> SDUINode? {

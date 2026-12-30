@@ -137,7 +137,7 @@ func (a *app) deliveryText(ws string, see deliverySight, d delivery) deliveryTex
 }
 
 func (a *app) whyWaits(ws string, w heldWake) string {
-	if state := a.exec.Capacity(a.wakeRuntime(ws, w)); !state.Free {
+	if state := a.exec.Capacity(a.wakeRoute(ws, w)); !state.Free {
 		if state.LimitUntil == nil {
 			return "usage limit"
 		}

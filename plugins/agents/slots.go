@@ -16,7 +16,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/agents/internal/turntimes"
 )
@@ -294,7 +294,7 @@ type slotCall struct {
 }
 
 func slotCallOf(kind string, payload json.RawMessage) *slotCall {
-	if kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate {
+	if kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate {
 		return nil
 	}
 	var u struct {

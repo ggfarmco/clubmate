@@ -213,7 +213,8 @@ extension View {
 }
 
 extension PluginContext {
+    /// A Mac tells its limits to its owner only.
     @MainActor var showsUsage: Bool {
-        model.claudeAccounts.line(for: connection.computer.id, now: .now) != nil
+        connection.usage?.quotas.isEmpty == false
     }
 }

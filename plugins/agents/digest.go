@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -69,7 +69,7 @@ func digestEntries(v transcriptView) []entry {
 		lastAt[en.Turn] = en.At
 	}
 	for _, t := range v.Turns {
-		if t.StopReason == acp.StopCancelled {
+		if t.StopReason == harness.StopCancelled {
 			out = append(out, entry{Kind: entryCancelled, Turn: t.Turn, At: lastAt[t.Turn]})
 		}
 	}
@@ -146,10 +146,10 @@ func digestTurns(entries []entry) []string {
 }
 
 func rejected(en entry) bool {
-	if en.Outcome == nil || en.Outcome.Outcome != acp.OutcomeSelected {
+	if en.Outcome == nil || en.Outcome.Outcome != harness.OutcomeSelected {
 		return false
 	}
-	i := slices.IndexFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == en.Outcome.OptionID })
+	i := slices.IndexFunc(en.Options, func(o harness.PermissionOption) bool { return o.OptionID == en.Outcome.OptionID })
 	return i >= 0 && strings.HasPrefix(en.Options[i].Kind, rejectPrefix)
 }
 

@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 var workMarks = [][]byte{
 	[]byte(`"` + kindPrompt + `"`),
-	[]byte(`"` + acp.UpdateAgentMessageChunk + `"`),
-	[]byte(`"` + acp.UpdateAgentThoughtChunk + `"`),
-	[]byte(`"` + acp.UpdateToolCall + `"`),
+	[]byte(`"` + harness.UpdateAgentMessageChunk + `"`),
+	[]byte(`"` + harness.UpdateAgentThoughtChunk + `"`),
+	[]byte(`"` + harness.UpdateToolCall + `"`),
 }
 
 type spendLog struct {
@@ -85,8 +85,8 @@ func (l *spendLog) take(line []byte) {
 		return
 	}
 	var u struct {
-		SessionUpdate string    `json:"sessionUpdate"`
-		Cost          *acp.Cost `json:"cost"`
+		SessionUpdate string        `json:"sessionUpdate"`
+		Cost          *harness.Cost `json:"cost"`
 	}
 	if e.Kind != kindUpdate || json.Unmarshal(e.Payload, &u) != nil {
 		return
@@ -94,7 +94,7 @@ func (l *spendLog) take(line []byte) {
 	switch {
 	case slices.Contains(cycleKinds, u.SessionUpdate):
 		l.begin(e.TS)
-	case u.SessionUpdate == acp.UpdateUsage && u.Cost != nil:
+	case u.SessionUpdate == harness.UpdateUsage && u.Cost != nil:
 		from := l.open
 		l.open = time.Time{}
 		if from.IsZero() {

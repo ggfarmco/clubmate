@@ -230,7 +230,7 @@ func worktreeRemoveCommand(ctx context.Context, a *app, c call) (any, error) {
 		return nil, errSeenRefused
 	}
 	return a.startOp(ctx, c, func(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs) (opFunc, error) {
-		return prepareRemove(ctx, h, workspaceID, args, c.hookCaller())
+		return prepareRemove(ctx, h, workspaceID, args, "", c.hookCaller())
 	})
 }
 

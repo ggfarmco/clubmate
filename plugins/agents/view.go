@@ -13,8 +13,8 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
@@ -78,19 +78,13 @@ var (
 type screen struct {
 	ReportLink   *sdui.Node
 	View         transcriptView
-	Chips        []contextChip
-	HandoffLimit int
+	HandoffRule  handoffRule
 	Workspace    string
 	Pending      map[string]bool
 	OnCard       string
 	NoDocOnCard  bool
-	WindowFirst  string
 	RestoreNote  string
-	Anchor       string
-	AnchorRev    int
-	Expanded     map[string]bool
 	Repos        reposScreenData
-	Attachments  []pendingAttachment
 	Queue        []queuedPrompt
 	Sending      *entry
 	Composer     string
@@ -100,6 +94,7 @@ type screen struct {
 	Browsing     bool
 	SignInFailed string
 	Continue     bool
+	HandoffAsk   *sdui.Node
 	Continued    *handoffNext
 	SignIn       string
 	NodeProblem  string
@@ -138,7 +133,6 @@ type screen struct {
 	CloseAsk     string
 	AskPeople    bool
 	Beside       bool
-	BesideDoc    bool
 	Suggestion   string
 	NeedsYou     string
 	DiscussBoard string
@@ -147,8 +141,6 @@ type screen struct {
 	OfferTurn    int
 	Result       resultState
 	Fold         bool
-	AnchorPinned bool
-	FoldRev      int
 	Notes        map[int]string
 	Live         *liveChat
 }
@@ -219,8 +211,6 @@ func mainView(sc screen) sdui.Node {
 		children = append(children, starterView(sc))
 	case sc.Live != nil:
 		children = append(children, sc.Live.body...)
-	case sc.folded():
-		children = append(children, resultPage(sc))
 	default:
 		children = append(children, transcriptNode(sc))
 	}
@@ -402,6 +392,12 @@ func (f firstScreen) signInNote(note string) (string, string) {
 	if f.Claude.SignInFailed != "" {
 		return runtime.SignInFailedLead + " " + f.Claude.SignInFailed, runtime.ToneDanger
 	}
+	if f.Claude.InstallFailed != "" {
+		return runtime.InstallFailedNote(agentLabel(agentClaude), f.Claude.InstallFailed), runtime.ToneDanger
+	}
+	if f.Claude.Installing {
+		return installingNote(agentClaude), ""
+	}
 	return note, ""
 }
 
@@ -527,7 +523,9 @@ func header(sc screen) sdui.Node {
 		notify, head = "", h.meta()
 	}
 	meta := append(head, nonEmpty(afkDetail(rec), notify, activity)...)
-	meta = append(meta, nonEmpty(usageLabel(sc.View.Usage, sc.handoffEnd()))...)
+	if sc.Code != nil {
+		meta = append(meta, nonEmpty(usageLabel(sc.View.Usage))...)
+	}
 	meta = append(meta, shareParts(sc.Share)...)
 	if talk := rec.cardTalk(); talk != nil {
 		meta = append(nonEmpty(talk.Card.Title, talk.Card.StepTitle), meta...)
@@ -597,6 +595,7 @@ func header(sc screen) sdui.Node {
 		if pill, ok := reposPill(rec); ok {
 			buttons = append(buttons, pill)
 		}
+		buttons = append(buttons, handoffButton(sc.Row, rec)...)
 		icon, segments, statusTone := statusIcons[display], headerSegments(sc, display, told), ""
 		if l := sc.Row.Landing; l != nil && len(l.MacSegments) > 0 && !needsYou(rec) && rec.Status != statusError {
 			icon, segments, statusTone = l.Glyph, l.MacSegments, toneNeutral
@@ -629,14 +628,30 @@ func header(sc screen) sdui.Node {
 	if l := sc.Row.Landing; l != nil && sc.Code == nil && l.Into != "" {
 		children = append(children, landingLine(sid, *l))
 	}
+	return sdui.VStack(append(children, problemRow(sc)...)...)
+}
+
+// problemRow is the line under the header of a session that stopped, with what the person can do.
+func problemRow(sc screen) []sdui.Node {
+	rec := sc.View.Session
+	sid, limited := rec.ID, rec.LimitWait.pausing()
+	if rec.stuck && rec.handingOff() {
+		return []sdui.Node{handoffHalfway(sid)}
+	}
 	if rec.Status != statusError {
-		return sdui.VStack(children...)
+		return nil
 	}
 	problem := []sdui.Node{sdui.MutedText(failureOf(rec).Line)}
-	for _, act := range labelSignIn(failureActions(sid, sc.NeedsAuth, sc.Continue, rec.LimitWait != nil && !rec.LimitWait.Fired), sc.SignInLabel) {
+	for _, act := range labelSignIn(failureActions(sid, sc.NeedsAuth, sc.Continue, limited), sc.SignInLabel) {
 		problem = append(problem, failureButton(sid, act))
 	}
-	return sdui.VStack(append(children, sdui.HStack(problem...))...)
+	if limited && !sc.NeedsAuth && !sc.Continue && handoffRefused(rec) == nil {
+		// The header of a phone has the same button right above.
+		hand := failureButton(sid, failureAction{ID: recoverContinue, Label: handoffAct, Icon: handoffIcon, action: actContinue})
+		hand.When = &sdui.When{Input: "pointer"}
+		problem = append(problem, hand)
+	}
+	return []sdui.Node{sdui.HStack(problem...)}
 }
 
 func headerSegments(sc screen, display string, told bool) []string {
@@ -657,13 +672,13 @@ func headerSegments(sc screen, display string, told bool) []string {
 	return nonEmpty(word, place)
 }
 
-func headerContext(u *acp.UsageUpdate, end int) *sdui.HeaderContext {
-	fill, ok := contextFill(u, end)
+func headerContext(u *harness.UsageUpdate, end int) *sdui.HeaderContext {
+	fill, ok := contextFill(u)
 	if !ok {
 		return nil
 	}
 	c := sdui.HeaderContext{Fill: fill}
-	if fill >= contextWarnPercent {
+	if contextWarns(u, end) {
 		c.Tone = "warning"
 	}
 	return &c
@@ -682,8 +697,8 @@ func byUrgency(badges []sdui.HeaderBadge) []sdui.HeaderBadge {
 	return badges
 }
 
-func modeWord(agentID, mode string, modes []acp.SessionMode) string {
-	if i := slices.IndexFunc(modes, func(m acp.SessionMode) bool { return m.ID == mode }); i >= 0 {
+func modeWord(agentID, mode string, modes []harness.Mode) string {
+	if i := slices.IndexFunc(modes, func(m harness.Mode) bool { return m.ID == mode }); i >= 0 {
 		return modeLabel(agentID, modes[i])
 	}
 	return cmp.Or(modeLabels(agentID)[mode], mode)
@@ -757,31 +772,12 @@ func composer(sc screen) sdui.Node {
 		_ = json.Unmarshal(c.Input, &input)
 		commands = append(commands, sdui.Command{Name: c.Name, Description: clipRunes(c.Description, commandRunes), Hint: input.Hint})
 	}
-	attachments := make([]sdui.Attachment, 0, len(sc.Attachments))
-	for _, a := range sc.Attachments {
-		path := relPath(a.Path, rec.Worktree)
-		if a.Kind == "image" {
-			path = a.Name
-		}
-		attachments = append(attachments, sdui.Attachment{ID: a.ID, Kind: a.Kind, Path: path, StartLine: a.StartLine, EndLine: a.EndLine})
-	}
 	contextLabel := ""
-	if len(sc.Chips) > 0 {
-		chips := make([]sdui.Attachment, 0, len(sc.Chips))
-		for _, c := range sc.Chips {
-			chips = append(chips, c.chip)
-		}
-		attachments = append(chips, attachments...)
-	}
+	var attachments []sdui.Attachment
 	if sc.Code != nil {
-		chips := make([]sdui.Attachment, 0, len(sc.Code.Chips))
 		for _, c := range sc.Code.Chips {
-			if slices.ContainsFunc(attachments, func(a sdui.Attachment) bool { return a.ID == c.chip.ID }) {
-				continue
-			}
-			chips = append(chips, c.chip)
+			attachments = append(attachments, c.chip)
 		}
-		attachments = append(chips, attachments...)
 		if sc.Code.Wiki {
 			contextLabel = composerContext(sc)
 		}
@@ -932,7 +928,7 @@ func pickers(sc screen) []sdui.Picker {
 			continue
 		}
 		p := sdui.Picker{ID: o.ID, Title: o.Name, Help: cmp.Or(o.Description, o.Name), Value: o.Current(), Section: menuOf(o)}
-		if o.Type == acp.ConfigBoolean {
+		if o.Type == harness.ConfigBoolean {
 			p.Options, p.Toggle = toggleOptions, true
 		} else {
 			p.Options = make([]sdui.Option, 0, len(o.Choices()))
@@ -956,7 +952,7 @@ func pickers(sc screen) []sdui.Picker {
 	}
 	return append(append(out,
 		sdui.Picker{ID: finishID, Title: "Finish", Help: finishHelp, Value: cmp.Or(sc.View.Session.Finish, finishAsk), Options: finish, Section: sdui.ChipMenuFinish},
-		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelpFor(sc.HandoffLimit), Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoffOptions(sc.HandoffLimit), Section: sdui.ChipMenuFinish},
+		sdui.Picker{ID: handoffID, Title: "Handoff", Help: handoffHelpFor(sc.HandoffRule, windowOf(sc.View.Usage)), Value: cmp.Or(sc.View.Session.Handoff, handoffOff), Options: handoffOptions(sc.HandoffRule, windowOf(sc.View.Usage)), Section: sdui.ChipMenuFinish},
 		sdui.Picker{ID: afkID, Title: afkLabel, Help: afkHelp, Value: strconv.FormatBool(sc.View.Session.AFK), Options: toggleOptions, Toggle: true, Section: sdui.ChipMenuFinish},
 	), inFinish...)
 }
@@ -968,7 +964,7 @@ func modeLabels(agentID string) map[string]string {
 	return nil
 }
 
-func modeLabel(agentID string, m acp.SessionMode) string {
+func modeLabel(agentID string, m harness.Mode) string {
 	return cmp.Or(modeLabels(agentID)[m.ID], m.Name, m.ID)
 }
 

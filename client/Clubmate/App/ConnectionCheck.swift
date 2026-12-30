@@ -9,6 +9,8 @@ final class LinkPanelModel {
     enum Kind {
         case check
         case queue
+        /// It stands over its button in the status bar.
+        case limits
     }
 
     static let check = "Check connection"
@@ -60,13 +62,13 @@ struct LinkPanelAnchor: View {
         switch model.kind(in: windowID) {
         case .check: ConnectionPanel(windowID: windowID)
         case .queue: QueuePanel(windowID: windowID)
-        case nil: EmptyView()
+        case .limits, nil: EmptyView()
         }
     }
 
     private var presented: Binding<Bool> {
-        Binding { model.kind(in: windowID) != nil } set: { shown in
-            if !shown, model.kind(in: windowID) != nil { model.close() }
+        Binding { [.check, .queue].contains(model.kind(in: windowID)) } set: { shown in
+            if !shown, [.check, .queue].contains(model.kind(in: windowID)) { model.close() }
         }
     }
 
@@ -77,19 +79,24 @@ struct LinkPanelAnchor: View {
     }
 }
 
-struct LinkPanelFrame<Trailing: View, Content: View>: View {
+struct LinkPanelFrame<Trailing: View, Content: View, Footer: View>: View {
     let title: String
     let actions: [String]
+    var width: CGFloat = 460
+    /// The parts that ↑ and ↓ scroll to.
+    var stops: [String] = []
     @Binding var cursor: String?
     let run: (String) -> Void
     @ViewBuilder let trailing: Trailing
     @ViewBuilder let content: Content
+    /// It stays when the content scrolls.
+    @ViewBuilder let footer: Footer
 
     @State private var height: CGFloat = 0
+    @State private var stop: String?
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
-    private static var width: CGFloat { 460 }
     private static var tallest: CGFloat { 400 }
 
     var body: some View {
@@ -118,9 +125,13 @@ struct LinkPanelFrame<Trailing: View, Content: View>: View {
                 .onChange(of: cursor) { _, id in
                     if let id { scroll.scrollTo(id) }
                 }
+                .onChange(of: stop) { _, id in
+                    if let id { scroll.scrollTo(id, anchor: .top) }
+                }
             }
+            footer
         }
-        .frame(width: Self.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .keyMonitor(active: true, handle: handle)
         .background(PopoverKeyWindow())
     }
@@ -131,6 +142,10 @@ struct LinkPanelFrame<Trailing: View, Content: View>: View {
         switch event.keyCode {
         case 53: app.linkPanel.close()
         case 48: step(flags == .shift ? -1 : 1)
+        case 125, 126:
+            guard !stops.isEmpty else { return false }
+            let at = stop.flatMap(stops.firstIndex) ?? 0
+            stop = stops[min(max(at + (event.keyCode == 125 ? 1 : -1), 0), stops.count - 1)]
         case 36, 76:
             if let cursor, actions.contains(cursor) { run(cursor) }
         default: return false
@@ -142,6 +157,12 @@ struct LinkPanelFrame<Trailing: View, Content: View>: View {
         guard !actions.isEmpty else { return }
         guard let at = cursor.flatMap(actions.firstIndex) else { return cursor = by > 0 ? actions.first : actions.last }
         cursor = actions[(at + by + actions.count) % actions.count]
+    }
+}
+
+extension LinkPanelFrame where Footer == EmptyView {
+    init(title: String, actions: [String], cursor: Binding<String?>, run: @escaping (String) -> Void, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+        self.init(title: title, actions: actions, cursor: cursor, run: run, trailing: trailing, content: content) { EmptyView() }
     }
 }
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/files"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/toolgate"
 )
@@ -48,7 +48,7 @@ func (l *landQueues) repos() []string {
 }
 
 func (s *session) editedCallLocked(agentSession, kind string, payload json.RawMessage) *editedCall {
-	if agentSession != "" || kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate {
+	if agentSession != "" || kind != harness.UpdateToolCall && kind != harness.UpdateToolCallUpdate {
 		return nil
 	}
 	hooked := s.hookDir != "" && !isSlotDir(s.hookDir) && hookable(s.rec)

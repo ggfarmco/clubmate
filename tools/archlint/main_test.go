@@ -143,3 +143,54 @@ func TestBagFunctionsMayGrowToTheCeiling(t *testing.T) {
 	r.write(ceilingList, "plugins/agents 4\n")
 	r.fails(ceilingList, "may only go down")
 }
+
+func TestAComplexFunctionNeedsAReason(t *testing.T) {
+	const file, list = "internal/core/core.go", "tools/archlint/complexity.txt"
+	// deep has the complexity 1+2+…+levels.
+	deep := func(name string, levels int) string {
+		return "func " + name + "(a bool) {\n" + strings.Repeat("if a {\n", levels) + strings.Repeat("}\n", levels) + "}\n"
+	}
+	r := newRepo(t)
+	r.write(file, "package core\n\n"+deep("old", 9))
+	r.commit()
+	r.passes()
+
+	r.write(file, "package core\n\n"+deep("old", 9)+"\n//gocognit:ignore\n"+deep("fresh", 7))
+	r.fails(file, "internal/core fresh has complexity 28, 0 in the base")
+	r.write(list, "internal/core fresh 28 reason # a table would hide the order\n")
+	r.passes()
+
+	r.write(file, "package core\n\n"+deep("old", 10))
+	r.write(list, "internal/core old 55 dispatcher # one case for each kind\n")
+	r.fails(file, "old has complexity 55, 45 in the base", "yes: who, where")
+	r.write(list, "internal/core old 55 dispatcher # one case for each kind; yes: the user, card 1\n")
+	r.passes()
+
+	r.write(list, "internal/core old 55 debt # stood before\n")
+	r.passes()
+	r.commit()
+	r.write(file, "package core\n\n"+deep("old", 11))
+	r.fails(file, "old has complexity 66, 55 in the base")
+	r.write(list, "internal/core old 66 debt # stood before\n")
+	r.fails(list, "was 55 and may only go down")
+
+	r.write(list, "internal/core old 55 debt # stood before\n")
+	r.write(file, "package core\n\n"+deep("old", 7))
+	_, printed := r.lint()
+	assert.Contains(t, printed, "internal/core old has complexity 28 now")
+	r.commit()
+	r.write(file, "package core\n\n"+deep("old", 8))
+	r.write(list, "internal/core old 36 debt # stood before\n")
+	r.fails(file, "old has complexity 36, 28 in the base")
+}
+
+func TestOnlyAdaptersImportTheProtocol(t *testing.T) {
+	r := newRepo(t)
+	const text = "package x\n\nimport _ \"clubmate/plugins/agents/acp\"\n"
+	r.write("plugins/agents/agent/codex/codex.go", text)
+	r.passes()
+	r.write("plugins/agents/turn_test.go", strings.Replace(text, "package x", "package main", 1))
+	problems, _ := r.lint()
+	require.Len(t, problems, 1)
+	assert.Contains(t, problems[0], "plugins/agents/turn_test.go:3: imports plugins/agents/acp.")
+}

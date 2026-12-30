@@ -277,15 +277,6 @@ func (a *app) addRepos(ctx context.Context, workspaceID string, sheet *reposShee
 	a.renderLogged(workspaceID)
 }
 
-func (u *uiState) reposSheetTree(p *workspaceUI) (sdui.Node, bool) {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	if p.repos == nil {
-		return sdui.Node{}, false
-	}
-	return sdui.VStack(p.repos.view()), true
-}
-
 func (s *reposSheet) name() string {
 	return filepath.Base(s.folder)
 }

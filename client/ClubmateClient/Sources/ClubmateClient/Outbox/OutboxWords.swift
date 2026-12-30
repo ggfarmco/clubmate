@@ -98,7 +98,8 @@ public enum OutboxWords {
     private static func heading(_ action: QueuedAction) -> String {
         switch action.state {
         case .retrying: action.title + " · trying again"
-        case .refused: action.title + " didn’t go through"
+        case .unknown where action.tries > 0: action.title + " may have run"
+        case .refused, .unknown: action.title + " didn’t go through"
         case .mayHaveRun: action.title + " may have run"
         default: action.title
         }
@@ -116,7 +117,9 @@ public enum OutboxWords {
         case .refused:
             if action.answer?.code == OutboxRules.revoked { return "Access to \(computer) was revoked." }
             return action.answer?.message.flatMap { $0.isEmpty ? nil : $0 } ?? "\(computer) refused it."
-        case .mayHaveRun:
+        case .unknown where action.tries == 0:
+            return "Not sent. A newer Clubmate saved it."
+        case .mayHaveRun, .unknown:
             return action.check.map { "Check \($0) on \(computer) before trying again." } ?? "Check it on \(computer) before trying again."
         case .tooOld:
             return "Update Clubmate on \(computer) to send this change."
@@ -134,7 +137,7 @@ public enum OutboxWords {
             return action.canUndo ? [OutboxButton(answer: .undo, title: undo)] : []
         case .asks:
             return [OutboxButton(answer: .sendNow, title: online ? "Send now" : "Queue again"), OutboxButton(answer: .undo, title: undo)]
-        case .refused, .mayHaveRun:
+        case .refused, .mayHaveRun, .unknown:
             return copies + [OutboxButton(answer: .dismiss, title: dismiss)]
         }
     }

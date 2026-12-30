@@ -229,6 +229,7 @@ struct WorkspaceView: View {
         case .capture: session.quickField()
         case .materials: MaterialsShown.shared.session = materials
         case .checkConnection: app.showLinkPanel(.check, in: windowID)
+        case .usageLimits: app.showLinkPanel(.limits, in: windowID)
         case .queued: app.showLinkPanel(.queue, in: windowID)
         case .editor(let id): runEditor(id)
         case .folder(let action, let path): session.folderAction(action, path)

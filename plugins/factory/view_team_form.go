@@ -161,7 +161,7 @@ func (a *app) agentChoices(ws string, d roleDraft, f pageForm) []sdui.Item {
 func (a *app) agentChoice(ws string, d roleDraft, ag Agent) sdui.Item {
 	about := titleCase(ag.Runtime)
 	if about == "" {
-		about = titleCase(defaultRuntime)
+		about = titleCase(legacyRuntime)
 	}
 	if !hasRole(ag, d.role) && len(ag.Roles) > 0 {
 		about = strings.Join(ag.Roles, ", ")
@@ -292,21 +292,16 @@ func (a *app) accessOf(ws string, d roleDraft) (contract.Member, bool) {
 }
 
 func (a *app) modelChoices(ws string) []Address {
-	var first, rest []Address
+	var out []Address
 	for _, r := range a.cachedRuntimes(ws) {
 		if !r.Usable {
 			continue
 		}
 		for _, m := range pickerModels(r) {
-			addr := Address(addrModel + ":" + r.Name + "/" + m)
-			if r.Name == defaultRuntime {
-				first = append(first, addr)
-			} else {
-				rest = append(rest, addr)
-			}
+			out = append(out, Address(addrModel+":"+r.Name+"/"+m))
 		}
 	}
-	return append(first, rest...)
+	return out
 }
 
 func choiceRow(id, label, detail string, on, many bool) sdui.Item {

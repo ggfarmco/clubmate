@@ -10,7 +10,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 func TestASessionOfAnotherWorkspaceIsAsOneThatIsNotThere(t *testing.T) {
@@ -86,8 +86,8 @@ func TestAnAnswerNeedsTheRightOfItsDeed(t *testing.T) {
 
 	ask := func(secret *secretAsk) *session {
 		s := &session{loaded: true, index: map[string]int{key(entryPermission, "p"): 0}}
-		s.entries = []*entry{{Options: []acp.PermissionOption{{OptionID: secretDeny}}}}
-		s.perms = map[string]*pendingPermission{"p": {secret: secret, reply: make(chan acp.PermissionOutcome, 1)}}
+		s.entries = []*entry{{Options: []harness.PermissionOption{{OptionID: secretDeny}}}}
+		s.perms = map[string]*pendingPermission{"p": {secret: secret, reply: make(chan harness.PermissionOutcome, 1)}}
 		return s
 	}
 	secret := ask(&secretAsk{request: "ask_1"})

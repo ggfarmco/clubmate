@@ -25,8 +25,6 @@ const (
 	backSuffix     = "/back"
 )
 
-type history struct{ pages []string }
-
 func pageKey(id string) string {
 	kind, ref := pageOf(id)
 	switch {

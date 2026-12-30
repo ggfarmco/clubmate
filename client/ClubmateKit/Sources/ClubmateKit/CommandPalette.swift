@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateShared
+
 public struct PaletteEntry: Hashable, Sendable {
     public let id: String
     public let title: String
@@ -115,6 +117,7 @@ public enum PaletteAction: Hashable, Sendable {
     case capture
     case materials
     case checkConnection
+    case usageLimits
     case queued
     case editor(String)
     case folder(FolderAction, String)
@@ -136,7 +139,7 @@ public enum PaletteAction: Hashable, Sendable {
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture, .materials, .checkConnection, .queued,
+        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture, .materials, .checkConnection, .usageLimits, .queued,
     ]
 
     public init?(entryID: String) {
@@ -193,6 +196,7 @@ public enum PaletteAction: Hashable, Sendable {
         case .capture: "capture"
         case .materials: "materials"
         case .checkConnection: "check-connection"
+        case .usageLimits: "usage-limits"
         case .queued: "queued"
         }
     }
@@ -215,6 +219,7 @@ extension CommandPalette {
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let linkEntries = [
             PaletteEntry(id: PaletteAction.checkConnection.entryID, title: "Check connection", detail: ""),
+            PaletteEntry(id: PaletteAction.usageLimits.entryID, title: UsageWords.title, detail: ""),
             PaletteEntry(id: PaletteAction.queued.entryID, title: "Queued", detail: "Actions that wait to be sent"),
         ]
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }

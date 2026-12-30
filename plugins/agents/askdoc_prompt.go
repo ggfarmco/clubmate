@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/docrender"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 )
 
@@ -25,13 +25,13 @@ const (
 	askWaitsNote       = "[Clubmate ask doc] Your ask doc %q (%s) still waits for the user's answers; they come in a later prompt. This message is not an answer to it: reply to it and keep the doc's questions open."
 )
 
-func askWaitsBlocks(s *session) []acp.ContentBlock {
-	var out []acp.ContentBlock
+func askWaitsBlocks(s *session) []harness.ContentBlock {
+	var out []harness.ContentBlock
 	for _, d := range s.askWaiting() {
 		if d.ChangeOf != "" {
 			continue
 		}
-		out = append(out, acp.ContentBlock{Type: "text", Text: fmt.Sprintf(askWaitsNote, d.Title, d.Request)})
+		out = append(out, harness.ContentBlock{Type: "text", Text: fmt.Sprintf(askWaitsNote, d.Title, d.Request)})
 	}
 	return out
 }

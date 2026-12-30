@@ -15,7 +15,7 @@ func TestLinuxGitSetup(t *testing.T) {
 		require.NotEmpty(t, version)
 	}
 	p := setupProbe{git: func(context.Context) (string, bool) { return "", false }, node: func(context.Context) (string, string) { return "", "" }, brew: func() string { return "" }}
-	st := p.run(t.Context())
+	st := p.run(t.Context(), true)
 	require.True(t, st.gitMissing)
 	require.Nil(t, st.gitFix)
 }

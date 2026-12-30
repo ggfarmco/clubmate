@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 
@@ -29,29 +28,6 @@ type sessionsPage struct {
 type listTree struct {
 	roots []sessionRow
 	kids  map[string][]sessionRow
-}
-
-func (t listTree) setRuns(runs []agentsapi.RunRow) {
-	steps := map[string][]sessionRow{}
-	for _, rows := range t.all() {
-		for _, row := range rows {
-			if run := runID(*row.Rec); run != "" {
-				steps[run] = append(steps[run], row)
-			}
-		}
-	}
-	byRun := runsByID(runs)
-	for i := range t.roots {
-		t.roots[i].RunRow = byRun[runID(*t.roots[i].Rec)]
-	}
-	for i := range runs {
-		n := waitsIn(steps[runs[i].ID], t.kids)
-		runs[i].Needs, runs[i].Words = n, needsWords(n)
-	}
-}
-
-func (t listTree) all() [][]sessionRow {
-	return append(slices.Collect(maps.Values(t.kids)), t.roots)
 }
 
 func setClosedRows(infos []sessionInfo, x closedIndex) {
@@ -138,10 +114,17 @@ func (a *app) sessionsPage(ctx context.Context, tracker string, infos []sessionI
 	return out
 }
 
-// sessionsTracker gives guests a line of changes of their own, since their list has no rows that wait for the owner.
-func sessionsTracker(workspaceID string, guest bool) string {
-	if guest {
+// sessionsTrackers are the lines of changes of a workspace: what one reader does not see gives no change to that reader.
+func sessionsTrackers(workspaceID string) []string {
+	return []string{sessionsTracker(workspaceID, rowSkip{}), sessionsTracker(workspaceID, rowSkip{guest: true}), sessionsTracker(workspaceID, rowSkip{owner: true})}
+}
+
+func sessionsTracker(workspaceID string, reader rowSkip) string {
+	switch {
+	case reader.guest:
 		return "sessions/guest/" + workspaceID
+	case reader.owner:
+		return "sessions/owner/" + workspaceID
 	}
 	return "sessions/" + workspaceID
 }

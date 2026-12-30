@@ -31,6 +31,11 @@ const (
 	keySet           = "set"
 	keyNone          = "none"
 	pauseGap         = 8
+
+	voiceInputHint = "Hold ⌥Space or click the mic in the status bar to talk."
+	originalWords  = "Your original words will be inserted."
+	rolesTitle     = "Agent roles"
+	rolesPage      = "agents.settings"
 )
 
 var (
@@ -265,14 +270,14 @@ type settingsPage struct {
 	settings settings
 	hasKey   bool
 	mics     []microphone
-	claude   string
+	cleanup  string
 }
 
 func (v *voice) showSettings(ctx context.Context, s settings, key string) error {
 	if key != "" {
 		v.refreshVoices(key)
 	}
-	v.page.Store(&settingsPage{settings: s, hasKey: key != "", mics: v.loadMicrophones(ctx), claude: v.claude.note()})
+	v.page.Store(&settingsPage{settings: s, hasKey: key != "", mics: v.loadMicrophones(ctx), cleanup: cleanupHint(v.cleanerNow())})
 	return v.h.Invalidate(ctx, "", routeSettings, nil)
 }
 
@@ -312,7 +317,8 @@ func (v *voice) settingsTree(page settingsPage) sdui.Node {
 	chosen, _ := findModel(s.Model)
 	return sdui.VStack(
 		sdui.SettingsMain(
-			sdui.SettingRow("Voice input", strings.Join(slices.DeleteFunc([]string{voiceInputHint, page.claude}, func(s string) bool { return s == "" }), "\n"), changes(sdui.Toggle("enabled", s.Enabled))),
+			sdui.SettingRow("Voice input", voiceInputHint, changes(sdui.Toggle("enabled", s.Enabled))),
+			sdui.SettingRow("Dictation cleanup", page.cleanup, rolesLink()),
 			microphoneRow(page.mics, s),
 			sdui.SettingRow("Agent's voice", s.voiceHint(), changes(sdui.Select("voice", v.voiceOptions(s, page.hasKey), s.Voice))),
 			sdui.SettingRow("Speech speed", "", changes(sdui.WithSegmented(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed)))),
@@ -334,6 +340,12 @@ func (v *voice) settingsTree(page settingsPage) sdui.Node {
 			sdui.WithID(sdui.SettingRow("Privacy", chosen.privacy(), sdui.Spacer()), "privacy"),
 		),
 	)
+}
+
+func rolesLink() sdui.Node {
+	b := sdui.WithVariant(sdui.Button("roles", rolesTitle, ""), sdui.VariantSecondary)
+	b.On = map[string]sdui.Action{sdui.OnTap: sdui.Push(rolesPage, nil, nil)}
+	return b
 }
 
 func (m model) privacy() string {

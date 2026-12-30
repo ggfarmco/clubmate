@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
@@ -135,16 +136,20 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, erro
 	if err != nil {
 		return nil, err
 	}
-	command, targetArgs, err := a.validateTarget(ctx, args.Command, cmp.Or(args.Args, "{}"))
-	if err != nil {
-		return nil, err
-	}
 	caller := automation.CallerOf(cmd)
 	switch {
 	case cmd.Via != graphsPlugin:
 		args.Run, args.RunTitle = "", ""
 	case !cmd.Agent:
 		caller = ""
+	}
+	var owner string
+	if cmd.Agent && args.Owner != automation.OwnerNone {
+		owner = cmd.Caller
+	}
+	command, targetArgs, err := a.validateTarget(ctx, &Trigger{Item: automation.Item{Workspace: cmd.WorkspaceID, Owner: owner}, Run: args.Run}, args.Command, cmp.Or(args.Args, "{}"))
+	if err != nil {
+		return nil, err
 	}
 	t := &Trigger{
 		Item: automation.Item{
@@ -154,14 +159,12 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, erro
 			Args:      targetArgs,
 			Enabled:   true,
 			CreatedBy: caller,
+			Owner:     owner,
 		},
 		On:       args.On,
 		Match:    match,
 		Run:      args.Run,
 		RunTitle: args.RunTitle,
-	}
-	if cmd.Agent && args.Owner != automation.OwnerNone {
-		t.Owner = cmd.Caller
 	}
 	if err := args.apply(t); err != nil {
 		return nil, err
@@ -225,7 +228,7 @@ func (a *app) apply(ctx context.Context, t *Trigger, args triggerArgs) error {
 		t.Match = match
 	}
 	if args.Command != "" || args.Args != "" {
-		command, raw, err := a.validateTarget(ctx, cmp.Or(args.Command, t.Command), cmp.Or(args.Args, string(t.Args), "{}"))
+		command, raw, err := a.validateTarget(ctx, t, cmp.Or(args.Command, t.Command), cmp.Or(args.Args, string(t.Args), "{}"))
 		if err != nil {
 			return err
 		}
@@ -337,9 +340,14 @@ func (a *app) checkGraphReport(ctx context.Context, cmd pluginsdk.CommandRun, na
 	return fmt.Errorf(errNotReporter, name, node, run)
 }
 
-func (a *app) validateTarget(ctx context.Context, command, args string) (string, json.RawMessage, error) {
+func (a *app) validateTarget(ctx context.Context, t *Trigger, command, args string) (string, json.RawMessage, error) {
 	if strings.HasPrefix(command, "triggers.") || strings.HasPrefix(command, "cron.") {
 		return "", nil, fmt.Errorf("command %q cannot be run by a trigger", command)
 	}
-	return agentcall.ValidateTarget(ctx, a.host, command, args)
+	command, raw, err := agentcall.ValidateTarget(ctx, a.host, command, args)
+	if err != nil || t.Run != "" {
+		return command, raw, err
+	}
+	raw, err = agentpick.NewRecord(command, t.Owner, raw, func() (agentpick.Catalog, error) { return a.loadCatalog(ctx, t.Workspace, t.Owner) })
+	return command, raw, err
 }

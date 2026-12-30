@@ -1,0 +1,6 @@
+{"method": "turn/started", "params": {"threadId": "THREAD", "turn": {"id": "TURN", "items": [], "status": "inProgress", "error": null}}}
+{"method": "item/started", "params": {"threadId": "THREAD", "turnId": "TURN", "item": {"type": "plan", "id": "id-1", "text": ""}}}
+{"method": "item/plan/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-1", "delta": "##"}}
+{"method": "item/plan/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-1", "delta": " Create"}}
+{"method": "item/completed", "params": {"threadId": "THREAD", "turnId": "TURN", "item": {"type": "plan", "id": "id-1", "text": "## Create `a.txt`\n\n### Summary\nCreate `a.txt` in the workspace root with exactly `hi` as its contents.\n\n### Changes\n- Add the file `a.txt`; include no extra text.\n\n### Test Plan\n- Confirm the file contents are exactly `hi`.\n\n### Assumptions\n- \u201cThe word hi\u201d means the two characters `hi`, with no required trailing newline.\n"}}}
+{"method": "turn/completed", "params": {"threadId": "THREAD", "turn": {"id": "TURN", "items": [], "status": "completed", "error": null}}}

@@ -101,14 +101,9 @@ func (v *voice) onProgress(ctx context.Context, p agentsapi.Progress) {
 	if !v.mayReport(p.Turn, true) {
 		return
 	}
-	sum := v.takeProgressor()
-	if sum == nil {
-		return
-	}
 	cctx, cancel := context.WithTimeout(ctx, summaryTimeout)
-	text, err := sum.Clean(cctx, p.Text)
+	text, err := v.write(cctx, progressWriting, p.Text)
 	cancel()
-	sum.Close()
 	if err != nil || strings.IndexFunc(text, isWordRune) < 0 {
 		logError("progress text", err)
 		return
@@ -117,20 +112,6 @@ func (v *voice) onProgress(ctx context.Context, p agentsapi.Progress) {
 		return
 	}
 	v.reportProgress(p.Turn, text)
-}
-
-func (v *voice) takeProgressor() cleaner {
-	c := v.conv
-	c.mu.Lock()
-	sum := c.psum
-	if sum != nil {
-		c.psum = nil
-	}
-	c.mu.Unlock()
-	if sum != nil {
-		v.restock(func(c *convState) *cleaner { return &c.psum }, v.progressor)
-	}
-	return sum
 }
 
 func (v *voice) mayReport(turn int, text bool) bool {

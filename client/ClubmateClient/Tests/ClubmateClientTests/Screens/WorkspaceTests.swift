@@ -162,7 +162,7 @@ final class WorkspaceTests: XCTestCase {
     func testOpenQueueButtonSendsOnlyCurrentSessionChoices() throws {
         let page = ScreenRef(workspace: ref.workspace, route: "agents.open")
         var presses: [ScreenPress] = []
-        let model = ScreenModel(ref: page, onSet: { _, _ in XCTFail("Changed draft") }, onSend: { presses.append($0) })
+        let model = ScreenModel(ref: page, behaves: ClientRoutes().behaviour(of: page.route), onSet: { _, _ in XCTFail("Changed draft") }, onSend: { presses.append($0) })
         let first = SDUINode(type: "choice", id: "a/open/oi-1", props: ["value": .string("Yes")])
         let second = SDUINode(type: "choice", id: "b/open/oi-1", props: ["other": .object(["value": .string("Tomorrow")])])
         let empty = SDUINode(type: "choice", id: "c/open/oi-1")

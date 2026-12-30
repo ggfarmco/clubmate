@@ -1,6 +1,7 @@
 import Foundation
 
 import ClubmateProtocol
+import ClubmateShared
 
 public struct ListSection: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
@@ -82,7 +83,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
 
     public func title(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String? {
         guard case .paused(let until) = kind, let until else { return title }
-        return "Paused until \(LimitWindow.clock(until, now: now, calendar: calendar))"
+        return "Paused until \(UsageWords.clock(until, now: now, calendar: calendar))"
     }
 
     public func rows(_ folds: ListFolds) -> [ListRow] {

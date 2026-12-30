@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,9 +13,9 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/turntimes"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -36,7 +37,7 @@ const (
 	limitGiveUpHint  = "send a message to continue"
 	limitNoJob       = "Stopped by the usage limit; could not schedule the continue"
 	limitWord        = "resumes %s"
-	limitLine        = "Stopped by the usage limit · resumes %s"
+	limitLine        = "Stopped by the %s limit · resumes %s"
 )
 
 type limitWaitsCore interface {
@@ -53,13 +54,46 @@ type limitWaits struct {
 }
 
 type limitWait struct {
-	At       time.Time `json:"at"`
-	Reset    time.Time `json:"reset,omitzero"`
-	Name     string    `json:"name,omitempty"`
+	At    time.Time `json:"at"`
+	Reset time.Time `json:"reset,omitzero"`
+	Name  string    `json:"name,omitempty"`
+	// Window is the length of the used-up window, as 5h or 7d. A wait from before it was stored has none.
+	Window   string    `json:"window,omitempty"`
 	Since    time.Time `json:"since,omitzero"`
 	Job      string    `json:"job,omitempty"`
 	Attempts int       `json:"attempts,omitempty"`
 	Fired    bool      `json:"fired,omitempty"`
+	agentsapi.LimitOf
+}
+
+// dropLimitAccount changes a copy: the records of a session share one wait.
+func (q *turnQueueSection) dropLimitAccount() {
+	if q.LimitWait == nil {
+		return
+	}
+	own := *q.LimitWait
+	own.LimitOf = agentsapi.LimitOf{}
+	q.LimitWait = &own
+}
+
+// readsAccounts reports whether the reply may name the account that a limit stopped: the owner, and a plugin, whose code reads it.
+func readsAccounts(cmd pluginsdk.CommandRun) bool {
+	plugin := cmp.Or(cmd.Through, cmd.Via)
+	return composerOwner(cmd.By, cmd.IsOwner()) || !cmd.Agent && plugin != "" && plugin != pluginsdk.ViaCore && plugin != pluginsdk.ViaRemote
+}
+
+func hideAccounts(cmd pluginsdk.CommandRun, infos []sessionInfo) []sessionInfo {
+	if readsAccounts(cmd) {
+		return infos
+	}
+	for i := range infos {
+		if rec := infos[i].record; rec != nil && rec.LimitWait != nil {
+			own := *rec
+			own.dropLimitAccount()
+			infos[i].record = &own
+		}
+	}
+	return infos
 }
 
 type limitJobs struct {
@@ -84,70 +118,15 @@ type cronJobRef struct {
 	Args    json.RawMessage `json:"args"`
 }
 
-func readLimit(f turnFailure, usage limits.State, now time.Time) (limits.Refusal, bool) {
-	if f.kind != failureQuota {
-		return limits.Refusal{}, false
-	}
-	r, ok := limits.ReadRefusal(f.title, now)
-	if !ok {
-		r.Reset = limits.RetryTime(f.title, now)
-	}
-	if !ok || !r.Reset.IsZero() {
-		return r, !r.Reset.IsZero()
-	}
-	for _, w := range usage.Windows {
-		at := time.Unix(w.ResetsAt, 0)
-		if (w.Status == "rejected" || w.Used >= 100) && at.After(now) && at.After(r.Reset) {
-			r.Reset = at
-		}
-	}
-	return r, true
-}
-
-func (lw *limitWaits) limitUsage(agentID string) limits.State {
-	if ag, ok := agent.Get(agentID); !ok || !agent.Can(ag).Usage {
-		return limits.State{}
-	}
-	return lw.usage.Snapshot()
-}
-
-type limitPlan struct {
-	prev   *limitWait
-	wait   *limitWait
-	stop   *turntimes.LimitStop
-	giveUp bool
-}
-
 func (lw *limitWaits) planLimitWait(s *session, err error, stopped bool, turn int, at time.Time) limitPlan {
 	rec := s.snapshot()
-	plan := limitPlan{prev: rec.LimitWait}
 	f, typed := classifyFailure(err)
 	if err == nil || !typed || stopped || rec.Night != "" {
-		return plan
+		return limitPlan{prev: rec.LimitWait}
 	}
-	r, ok := readLimit(f, lw.limitUsage(rec.Agent), time.Now())
-	if !ok {
-		return plan
-	}
-	if !r.Money {
-		plan.stop = &turntimes.LimitStop{Turn: turn, At: at, Name: r.Name, Reset: r.Reset.UTC()}
-	}
-	if r.Reset.IsZero() {
-		return plan
-	}
-	attempts := 1
-	if plan.prev != nil && plan.prev.Fired {
-		attempts = plan.prev.Attempts + 1
-	}
-	if attempts > limitMaxAttempts {
-		plan.giveUp = true
-		return plan
-	}
-	plan.wait = &limitWait{At: r.Reset.Add(envDelay(limitMarginEnv, limitMargin)), Reset: r.Reset, Name: r.Name, Since: at.UTC(), Attempts: attempts}
-	if plan.stop != nil {
-		plan.stop.Next = plan.wait.At.UTC()
-	}
-	return plan
+	id := agentOf(rec).ID()
+	refused := refusedTurn{agent: id, account: lw.usage.Account(id), modelID: rec.ModelID, model: rec.ModelName, quotas: lw.usage.Quotas(id)}
+	return planLimit(limitFacts{failure: f, refused: refused, prev: rec.LimitWait, turn: turn, at: at, now: time.Now(), margin: envDelay(limitMarginEnv, limitMargin)})
 }
 
 func (lw *limitWaits) settleLimitWait(s *session, plan limitPlan) {
@@ -211,6 +190,20 @@ func (lw *limitWaits) dropLimitWait(s *session, wait *limitWait) {
 	s.mu.Unlock()
 	if wait != nil && !wait.Fired && wait.Job != "" {
 		go lw.releaseLimitJob(s.snapshot().Workspace, wait.Job)
+	}
+}
+
+// takeLimitWait removes the wait of a session that another one continues. The write that names the next session removes it too.
+func (q *turnQueueSection) takeLimitWait() *limitWait {
+	w := q.LimitWait
+	q.LimitWait = nil
+	return w
+}
+
+// leaveLimitWait deletes the job of a wait that takeLimitWait removed.
+func (lw *limitWaits) leaveLimitWait(workspace string, wait *limitWait) {
+	if wait.pausing() && wait.Job != "" {
+		go lw.releaseLimitJob(workspace, wait.Job)
 	}
 }
 
@@ -286,23 +279,27 @@ func (lw *limitWaits) continueLimited(workspace string, now time.Time) int {
 	n := 0
 	for _, s := range lw.core.workspaceSessions(workspace) {
 		s.mu.Lock()
-		w := s.rec.LimitWait
-		due := w != nil && !w.Fired && !w.At.After(now.Add(limitDueSlack))
-		if !due {
+		if s.rec.handingOff() || s.rec.HandoffTo != "" {
 			s.mu.Unlock()
 			continue
 		}
-		waiting := s.rec.Status == statusError && !s.rec.closed() && !s.running && !s.deleted
-		if waiting {
+		w := s.rec.LimitWait
+		step := w.dueStep(s.rec.restsOnLimit(s.running || s.deleted), now)
+		switch step {
+		case limitStays:
+		case limitDrops:
+			s.rec.LimitWait = nil
+		case limitContinues:
 			fired := *w
 			fired.Fired = true
 			s.rec.LimitWait = &fired
-		} else {
-			s.rec.LimitWait = nil
 		}
 		s.mu.Unlock()
+		if step == limitStays {
+			continue
+		}
 		s.changed(changeStatus, true)
-		if !waiting {
+		if step == limitDrops {
 			continue
 		}
 		if !lw.core.submitIdle(s, promptArgs{Text: limitText}) {
@@ -349,10 +346,9 @@ func (lw *limitWaits) reconcileLimitWaits() {
 	ahead := map[string][]*session{}
 	for _, s := range lw.core.allSessions() {
 		rec := s.snapshot()
-		w := rec.LimitWait
 		switch {
-		case w == nil || w.Fired || rec.closed():
-		case !w.At.After(now.Add(limitDueSlack)):
+		case !rec.LimitWait.pausing() || rec.closed():
+		case rec.LimitWait.dueStep(true, now) == limitContinues:
 			due[rec.Workspace] = true
 		default:
 			ahead[rec.Workspace] = append(ahead[rec.Workspace], s)

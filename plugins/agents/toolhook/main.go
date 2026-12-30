@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"clubmate/plugins/agents/internal/callpolicy"
 	"clubmate/plugins/internal/toolgate"
 )
 
@@ -48,6 +49,9 @@ type batchContext struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == callpolicy.HookArg {
+		os.Exit(checkCall(os.Args[2:], os.Stdin, os.Stdout, askCore, orphaned()))
+	}
 	run(os.Args[1:], os.Stdin, os.Stdout)
 }
 

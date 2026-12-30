@@ -27,6 +27,7 @@ const (
 
 	pendingQuestion = "question"
 	pendingConnect  = "connect"
+	pendingHandoff  = "handoff"
 	pendingAskDoc   = "askDoc"
 
 	notifyAll        = "all"
@@ -44,8 +45,6 @@ const (
 	titleAsksMax = 3
 	summaryRunes = 200
 )
-
-var pendingKinds = []string{entryPermission, pendingQuestion, pendingConnect, pendingLand, pendingFailed, pendingAskDoc}
 
 var notifyPolicies = []string{notifyAll, notifyNeedsInput, notifyMuted}
 
@@ -120,6 +119,7 @@ type startSection struct {
 	FirstMode       string         `json:"firstMode,omitempty"`
 	StartModel      string         `json:"startModel,omitempty"`
 	StartEffort     string         `json:"startEffort,omitempty"`
+	StepModel       string         `json:"stepModel,omitempty"`
 	ModelID         string         `json:"modelId,omitempty"`
 	ModelName       string         `json:"modelName,omitempty"`
 	EffortName      string         `json:"effortName,omitempty"`
@@ -132,6 +132,8 @@ type startSection struct {
 	AuthWait        bool           `json:"authWait,omitempty"`
 	SignIn          string         `json:"signIn,omitempty"`
 	Hooked          bool           `json:"hooked,omitempty"`
+	// Route is how the session last reached Codex: routeDirect or routeACP. Empty is the old codex-acp.
+	Route string `json:"route,omitempty"`
 }
 
 type turnQueueSection struct {
@@ -140,7 +142,9 @@ type turnQueueSection struct {
 	QueueSpilled bool              `json:"queueSpilled,omitempty"`
 	TurnsOwed    []agentsapi.Turn  `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait        `json:"limitWait,omitempty"`
+	Tail         *turnTail         `json:"tail,omitempty"`
 	unsaved      bool
+	after        tailWaits
 
 	Unsure        []queuedPrompt      `json:"unsure,omitempty"`
 	Applied       []pluginsdk.Applied `json:"applied,omitempty"`
@@ -195,6 +199,7 @@ type askingSection struct {
 	AskDeclined   []string    `json:"askDeclined,omitempty"`
 	LastEnd       *turnMark   `json:"lastEnd,omitempty"`
 	PeopleTold    string      `json:"peopleTold,omitempty"`
+	NotifiedTurn  int         `json:"notifiedTurn,omitempty"`
 }
 
 type askDocsSection struct {
@@ -227,6 +232,16 @@ type handoffSection struct {
 
 	HandoffFails    int       `json:"handoffFails,omitempty"`
 	HandoffFailedAt time.Time `json:"handoffFailedAt,omitzero"`
+
+	// HandoffRequest is the id of the request that made the last handoff, so a repeat of it finds the same new session.
+	HandoffRequest string `json:"handoffRequest,omitempty"`
+	// HandingAsks are the ask docs that waited when the handoff began.
+	HandingAsks []string    `json:"handingAsks,omitempty"`
+	HandoffAsk  *handoffAsk `json:"handoffAsk,omitempty"`
+	// stuck says that a write failed in the middle of the handoff. After a restart Clubmate finishes it by itself.
+	stuck bool
+	// ownerAsked says that HandoffAsk counts for the reader of this copy.
+	ownerAsked bool
 }
 
 type hubSection struct {
@@ -253,6 +268,11 @@ type sessionInfo struct {
 	Returned        *struct{}                 `json:"returned,omitempty"`
 	ComposerDraft   *composerDraft            `json:"composerDraft,omitempty"`
 	LastEnd         *turnMark                 `json:"lastEnd,omitempty"`
+	HandoffRequest  *struct{}                 `json:"handoffRequest,omitempty"`
+	HandingAsks     *struct{}                 `json:"handingAsks,omitempty"`
+	Tail            *struct{}                 `json:"tail,omitempty"`
+	NotifiedTurn    *struct{}                 `json:"notifiedTurn,omitempty"`
+	HandoffAsk      *handoffAsk               `json:"handoffAsk,omitempty"`
 	AgentLabel      string                    `json:"agentLabel,omitempty"`
 	AgentWords      string                    `json:"agentWords,omitempty"`
 	Can             agentsapi.Can             `json:"can,omitzero"`
@@ -424,7 +444,11 @@ func loadRecords(ctx context.Context, kv sessionStore) ([]record, error) {
 	legacy := map[string]string{}
 	for _, k := range keys {
 		var stored savedRecord
-		if found, err := kv.StorageGet(ctx, k, &stored); err != nil || !found || !agentsapi.Valid(stored.ID) {
+		found, err := kv.StorageGet(ctx, k, &stored)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "agents: skip the session record %s: %v\n", k, err)
+		}
+		if err != nil || !found || !agentsapi.Valid(stored.ID) {
 			continue
 		}
 		rec := stored.current()
@@ -476,6 +500,7 @@ func (r record) forWire() record {
 
 func (r record) hideStart() record {
 	r.BacklogTask, r.Making, r.ClientStart = 0, nil, nil
+	r.HandoffRequest, r.HandingAsks, r.HandoffAsk, r.Tail, r.NotifiedTurn = "", nil, nil, nil, 0
 	return r
 }
 
@@ -531,7 +556,7 @@ func configStorageKey(agentID, id, worktree string) string {
 }
 
 func agentKeyPart(agentID string) string {
-	if agentID == "" || agentID == agentClaude {
+	if agentID == "" || agentID == agentsapi.LegacyAgent {
 		return ""
 	}
 	return agentID + "/"

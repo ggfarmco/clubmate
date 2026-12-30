@@ -207,6 +207,10 @@ func compare(base, tree files, given []byte) ([]string, []string, error) {
 			c.rise(m.name, place, was[place], items, len(items)-len(was[place]), func(i item) string { return m.advice }, "")
 		}
 	}
+	c.imports()
+	if err := c.complexity(); err != nil {
+		return nil, nil, err
+	}
 	for _, a := range c.allowed {
 		if !c.used[a.line] {
 			c.fail(allowPath, a.line, fmt.Sprintf("%q lets nothing through. Remove the line", a.text))

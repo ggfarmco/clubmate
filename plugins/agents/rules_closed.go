@@ -349,20 +349,6 @@ func jobGroups(units []*closedUnit, names map[string]string, now time.Time) []cl
 	return []closedGroup{closedJobsGroup.with(out)}
 }
 
-func withEmptied(groups []closedGroup, runs []agentsapi.RunRow) []closedGroup {
-	emptied := slices.DeleteFunc(slices.Clone(runs), func(r agentsapi.RunRow) bool { return len(r.Sessions) > 0 })
-	if len(emptied) == 0 {
-		return groups
-	}
-	if n := len(groups); n == 0 || groups[n-1].Kind != closedJobs {
-		groups = append(groups, closedJobsGroup)
-	}
-	jobs := &groups[len(groups)-1]
-	jobs.Runs = emptied
-	jobs.Count += len(emptied)
-	return groups
-}
-
 func (g closedGroup) with(rows []closedRow) closedGroup {
 	for i := range rows {
 		rows[i].sort()

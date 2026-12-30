@@ -233,7 +233,7 @@ func (a *app) goneRuntime(ws string, workers []Address) string {
 		runtime, _ := modelOf(addr)
 		ag, isAgent := a.agentAt(ws, addr)
 		if isAgent {
-			runtime = cmp.Or(ag.Runtime, defaultRuntime)
+			runtime = cmp.Or(ag.Runtime, legacyRuntime)
 		}
 		if runtime == "" || a.runtimeNote(ws, runtime) == "" {
 			continue

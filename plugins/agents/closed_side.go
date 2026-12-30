@@ -29,10 +29,6 @@ func pageOf[T any](all []T, n int, picked func(T) bool) ([]T, int) {
 	return shown, len(all) - len(shown)
 }
 
-type closedDraw struct {
-	rows map[string]sessionRow
-}
-
 func moreItem(key string, left int) []sdui.TreeItem {
 	if left <= 0 {
 		return nil
@@ -42,26 +38,6 @@ func moreItem(key string, left int) []sdui.TreeItem {
 		label = fmt.Sprintf(closedLeft, closedBatch, left)
 	}
 	return []sdui.TreeItem{{ID: moreRowsID + key, Label: label, Faint: true, Action: true}}
-}
-
-func (d closedDraw) roots(in ...closedRow) []sessionRow {
-	var out []sessionRow
-	for _, r := range in {
-		for _, e := range r.Entries {
-			out = append(out, d.units(e)...)
-		}
-	}
-	return out
-}
-
-func (d closedDraw) units(e closedEntry) []sessionRow {
-	var rows []sessionRow
-	for _, u := range e.Units {
-		if row, ok := d.rows[u.Root.ID]; ok {
-			rows = append(rows, row)
-		}
-	}
-	return rows
 }
 
 func closedBranch(row sessionRow) string {

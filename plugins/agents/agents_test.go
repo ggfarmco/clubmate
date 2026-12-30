@@ -330,6 +330,10 @@ func startSeeded(t *testing.T, env []string, script map[string]any, seed func(h 
 	harnesses <- struct{}{}
 	t.Cleanup(func() { <-harnesses })
 	f.h = testutil.NewHarness(t, plugin.WithEnv(env...))
+	if slices.Contains(env, fakeCodex(t)) {
+		// The fake speaks ACP.
+		require.NoError(t, f.h.KV.Set(t.Context(), "agents", "codexRoute", json.RawMessage(`"acp"`)))
+	}
 	if seed != nil {
 		seed(f.h)
 	}

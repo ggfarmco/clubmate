@@ -23,6 +23,8 @@ The `triggers` plugin calls an agent-visible command when a bus event arrives: a
 | `history` | The last 100 runs: `{at, topic, seq, status, reason?, result?, target?, chain?}`, `topic` and `seq` of the event, `status` `ok`, `error` or `skipped`; `result` is the command's raw result cut to 200 characters; `target` is the session an `agents.prompt` run prompted; `chain` is what led to the event (see [Chain](#chain)). Only `triggers.show` returns it. |
 | `paused` | When it was paused, as for a [cron job](cron.md#job). |
 
+A trigger that runs `agents.new` stores its agent. Without one it takes the agent of jobs ([agents § Roles](agents.md#roles)), or for an agent's own trigger the agent of that session. A record from before this has no agent and starts `claude`. An unknown agent is refused when the trigger is saved.
+
 ## Filter
 
 An event fires a trigger when all of these hold:

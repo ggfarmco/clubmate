@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+import ClubmateShared
+
 public enum LinkLife: Sendable, Equatable {
     case attached(String), detached(String), removed(String), started, stopped, foreground, background, network
     case path(String, PathChoice)
@@ -376,10 +378,27 @@ public final class CompanionModel {
         connection.release()
     }
 
-    public var claudeAccounts: ClaudeAccounts {
-        ClaudeAccounts(connections.values.compactMap { connection in
-            connection.usage.map { UsageReport(computer: connection.computer.id, mac: connection.computer.name, usage: $0) }
+    /// The limits of all Macs, those of `computer` first.
+    public func limits(first computer: String) -> UsageBoard {
+        let order = computers.filter { $0.id == computer } + computers.filter { $0.id != computer }
+        return UsageBoard(order.compactMap { connections[$0.id] }.map {
+            UsageSource(id: $0.computer.id, name: $0.computer.name, report: $0.usage, online: !$0.isOffline)
         })
+    }
+
+    /// The Macs of this person that can be asked now. A Mac of somebody else tells no limits.
+    public var limitReaders: [ComputerConnection] {
+        connections.values.filter { $0.state == .online && $0.usage?.quotas.isEmpty == false }
+    }
+
+    /// Returns the names of the Macs that did not answer.
+    public func refreshLimits() async -> [String] {
+        await withTaskGroup(of: String?.self) { group in
+            for connection in limitReaders { group.addTask { await connection.refreshUsage() ? nil : connection.computer.name } }
+            var failed: [String] = []
+            for await name in group { if let name { failed.append(name) } }
+            return failed.sorted()
+        }
     }
 
     public var namesMacs: Bool {

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"clubmate/pkg/files"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/agents/internal/turntimes"
@@ -771,10 +772,18 @@ func (k *timesKeeper) meter(src timesSource, f *os.File) (*timesMeter, error) {
 	if !continues(f, info.Size(), cursor) {
 		cursor, last = turntimes.Cursor{}, nil
 	}
-	mt := &timesMeter{Meter: turntimes.NewMeter(src.Agent, last), off: cursor.Off, paths: map[string]string{}, read: map[string]int64{}}
+	mt := &timesMeter{Meter: turntimes.NewMeter(src.Agent, callTimes(src.Agent), last), off: cursor.Off, paths: map[string]string{}, read: map[string]int64{}}
 	mt.Resume(cursor.Off, cursor.Last)
 	k.meters[src.ID] = mt
 	return mt, nil
+}
+
+// callTimes reads a journal with care when its agent says nothing about it.
+func callTimes(agentID string) turntimes.Traits {
+	if t, ok := agentByID(agentID).(agent.Timed); ok {
+		return t.CallTimes()
+	}
+	return turntimes.Traits{JoinsCalls: true}
 }
 
 func continues(f *os.File, size int64, c turntimes.Cursor) bool {

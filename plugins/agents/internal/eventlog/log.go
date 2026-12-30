@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"clubmate/pkg/files"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -39,12 +39,13 @@ const (
 	KindTurnEnd    = "turn_end"
 	KindPresented  = "doc_presented"
 	KindError      = "error"
+	KindUnsent     = "prompt_unsent"
 
 	ActorUser     = "user"
 	ActorClubmate = "clubmate"
 )
 
-var chunkIDFields = map[string]string{acp.UpdateCompactionChunk: "compactionId"}
+var chunkIDFields = map[string]string{harness.UpdateCompactionChunk: "compactionId"}
 
 type Envelope struct {
 	Workspace     string          `json:"workspace"`
@@ -210,7 +211,7 @@ func UpdateOf(raw json.RawMessage) string {
 	if !bytes.Contains(raw, []byte(`"sessionUpdate"`)) {
 		return ""
 	}
-	var head acp.UpdateHeader
+	var head harness.UpdateHeader
 	if json.Unmarshal(raw, &head) != nil {
 		return ""
 	}

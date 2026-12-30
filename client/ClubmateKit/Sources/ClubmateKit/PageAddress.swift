@@ -45,8 +45,6 @@ public enum PageAddress {
     ]
     private static let factory: [String: String] = ["card": "card", "gate": "request", "doc": "doc", "agent": "agent", "day": "day", "page": "id", "needs": "", "howto": ""]
     private static let boards = ["board", "journal", "history", "team", "workflow", "idea", "council"]
-    /// Where a list stood in the page is not a part of its address.
-    private static let passing: [String: Set<String>] = ["wiki.page": ["find"]]
     private static let page = ":page/"
     private static let ask = "ask:"
     private static let askDoc = "agents.askdoc"
@@ -89,9 +87,9 @@ public enum PageAddress {
         return plugin + self.page + name + key + (rest.isEmpty ? "" : "?" + rest.joined(separator: "&"))
     }
 
-    /// The same page, also when one of them holds what only passes through it.
-    public static func same(_ a: PageRoute, _ b: PageRoute) -> Bool {
-        a.route == b.route && a.params.filter { passing[a.route]?.contains($0.key) != true } == b.params.filter { passing[b.route]?.contains($0.key) != true }
+    /// The same page, also when one of them holds a param of `once`, which only passes through it.
+    public static func same(_ a: PageRoute, _ b: PageRoute, but once: [String]) -> Bool {
+        a.route == b.route && a.params.filter { !once.contains($0.key) } == b.params.filter { !once.contains($0.key) }
     }
 
     private static func named(_ name: String, in plugin: String) -> Named? {

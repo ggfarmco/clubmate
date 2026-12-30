@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const quietText = "[Clubmate night session] This is a night session of the Factory. Nobody reads a question here. Do not write files, use the network or ask for more access: that is refused and can end your turn before you answer. End with the tool that your prompt names."
@@ -19,7 +19,7 @@ var (
 	}
 )
 
-func quietAnswer(call discussCall, options []acp.PermissionOption) acp.PermissionOutcome {
+func quietAnswer(call discussCall, options []harness.PermissionOption) harness.PermissionOutcome {
 	name, ours := strings.CutPrefix(call.tool, discussTools)
 	if ours && slices.Contains(quietTools, name) {
 		if out, ok := allowOnce(options); ok {

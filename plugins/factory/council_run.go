@@ -200,7 +200,7 @@ func (a *app) moveSeat(ws string, b Board, c Card, k *council, s seat) bool {
 	open := a.store.openClaims(ws)
 	open.drop(s.Agent, c.Board)
 	d := a.pick(ws, b, decision{Step: step, Role: role}, a.seatFillers(ws, c, k, role, nil), "", Step{}, func() []RuntimeInfo { return infos }, open)
-	return d.Kind == decideClaim && d.Route.Runtime != cmp.Or(s.Runtime, defaultRuntime)
+	return d.Kind == decideClaim && d.Route.Runtime != cmp.Or(s.Runtime, legacyRuntime)
 }
 
 func seatStep(b Board, k *council, name string) (Step, Role, bool) {
@@ -331,7 +331,7 @@ func (a *app) takeSeat(ctx context.Context, ws string, b Board, c Card, k *counc
 				w.Run, w.Reuse, w.BoardTexts = past.Run, true, past.BoardTexts
 				return w, nil
 			}
-			return w, a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: w.Run, Step: k.Step, Agent: addr, Runtime: w.Runtime, Seat: s.Role})
+			return w, a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: w.Run, Step: k.Step, Agent: addr, Runtime: w.Runtime, Model: w.Model, Seat: s.Role})
 		})
 		if err != nil || !full {
 			return false, err
@@ -363,7 +363,7 @@ func (a *app) holdSeat(ctx context.Context, ws, card string, k *council, s seat,
 
 func (a *app) seatRun(ws string, c Card, step, role string, agent Address, runtime string) (pastRun, bool) {
 	for _, p := range slices.Backward(a.store.pastRuns(ws, c.ID)) {
-		if p.Seat != role || p.Step != step || p.Agent != agent || cmp.Or(p.Runtime, defaultRuntime) != cmp.Or(runtime, defaultRuntime) {
+		if p.Seat != role || p.Step != step || p.Agent != agent || cmp.Or(p.Runtime, legacyRuntime) != cmp.Or(runtime, legacyRuntime) {
 			continue
 		}
 		if s := c.council.seatOf(p.Run); s != nil && s.State == seatMissing {
@@ -418,7 +418,7 @@ func (a *app) startSeat(ctx context.Context, ref councils.Ref, s seat) error {
 	shown.Role, shown.Expert = s.Title, true
 	start := StepStart{
 		Workspace: ws, Card: c.ID, Ref: shown, Step: step.ID, Kind: kindReview, Size: sizeOther, Model: s.Model, Effort: s.Effort,
-		Prompt: prompt, Base: startBase(c, b), Repo: b.Repo, Worktree: place.Path, Under: a.under(ws, c), Knowledge: pages, Run: run, Runtime: cmp.Or(s.Runtime, defaultRuntime),
+		Prompt: prompt, Base: startBase(c, b), Repo: b.Repo, Worktree: place.Path, Under: a.under(ws, c), Knowledge: pages, Run: run, Runtime: cmp.Or(s.Runtime, legacyRuntime),
 	}
 	if step.Code {
 		start.onBranch(b, c)

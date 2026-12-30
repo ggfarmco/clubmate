@@ -33,7 +33,6 @@ const (
 )
 
 var (
-	macOwn   = []macGroup{macMine, macClosed}
 	macLists = []macGroup{macCards, macRuns, macLanding, macService, macOlder}
 )
 
@@ -363,18 +362,6 @@ func (f macFolds) unfolded(key string) bool {
 	return ok && !folded
 }
 
-func (x macIndex) sourceFolds(f macFolds) map[string]bool {
-	out := maps.Clone(f.collapsed)
-	for id, key := range x.sourceRows(f.lifted) {
-		row := expandPrefix + id
-		delete(out, row)
-		if folded, ok := f.collapsed[key]; ok {
-			out[row] = folded
-		}
-	}
-	return out
-}
-
 func (x macIndex) sourceRows(lifted map[string]bool) map[string]string {
 	out := map[string]string{}
 	for _, s := range x.sources {
@@ -513,45 +500,6 @@ func (f macFolds) past(s macSource) (shown []macEntry, left int) {
 		return nil, 0
 	}
 	return pageOf(s.Entries[1:], runsShown+f.more[key], f.pickedEntry)
-}
-
-func (s macSource) fresh() []macEntry {
-	at := slices.IndexFunc(s.Entries, func(e macEntry) bool { return !slices.ContainsFunc(e.Units, func(u *macUnit) bool { return !u.Quiet }) })
-	if at < 0 {
-		return s.Entries
-	}
-	return s.Entries[:at+1]
-}
-
-func macSide(x macIndex, f macFolds) map[string]bool {
-	show := map[*macUnit]bool{}
-	mark := func(units []*macUnit) {
-		for _, u := range units {
-			show[u] = true
-		}
-	}
-	for _, l := range x.macGroups(f) {
-		mark(l.Units)
-		for _, b := range l.Boards {
-			for _, c := range b.Cards {
-				if c.Open {
-					mark(c.Units)
-				}
-			}
-		}
-		for _, s := range l.Sources {
-			for _, e := range slices.Concat(s.fresh(), s.Past) {
-				mark(e.Units)
-			}
-		}
-	}
-	hide := make(map[string]bool, len(x.roots))
-	for id, root := range x.roots {
-		if u := x.byRoot[root]; u != nil && u.Root.closed() {
-			hide[id] = u.Quiet && !show[u]
-		}
-	}
-	return hide
 }
 
 func (x macIndex) stepsTo(u *macUnit, lifted map[string]bool) []foldStep {

@@ -10,7 +10,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -151,7 +151,7 @@ func (s *session) recordAskLocked(ask pluginAsk, params json.RawMessage) pluginA
 }
 
 func (s *session) cancelAskLocked(ask pluginAsk) {
-	s.recordLocked(actorClubmate, kindAnswer, answerPayload{Request: ask.Entry, Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}})
+	s.recordLocked(actorClubmate, kindAnswer, answerPayload{Request: ask.Entry, Outcome: harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}})
 }
 
 func (s *session) dropPluginAsk(plugin, request string) (closed []string, found bool) {
@@ -186,11 +186,11 @@ func (s *session) answerPluginAsk(ctx context.Context, entry, option string) (as
 		return ask, true, errUnknownRequest
 	}
 	options := s.entries[i].Options
-	if !slices.ContainsFunc(options, func(o acp.PermissionOption) bool { return o.OptionID == option }) {
+	if !slices.ContainsFunc(options, func(o harness.PermissionOption) bool { return o.OptionID == option }) {
 		return ask, true, errUnknownOption
 	}
 	ask.Answer = option
-	s.recordLocked(actorUser, kindAnswer, answerPayload{Request: entry, Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: option}})
+	s.recordLocked(actorUser, kindAnswer, answerPayload{Request: entry, Outcome: harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: option}})
 	s.rec.PluginAsks = withAsk(s.rec.PluginAsks, ask)
 	if rejects(options, option) && !slices.Contains(s.rec.AskDeclined, ask.sort()) {
 		s.rec.AskDeclined = append(slices.Clone(s.rec.AskDeclined), ask.sort())
@@ -230,7 +230,7 @@ func (s *session) yieldAsks() (moved []movedAsk, closed []string) {
 		m := movedAsk{ask: ask}
 		m.ask.Gone = ask.Gone || ask.open() && !ok
 		if m.ask.open() {
-			params, err := json.Marshal(acp.RequestPermissionRequest{ToolCall: s.entries[i].ToolCall, Options: s.entries[i].Options})
+			params, err := json.Marshal(harness.PermissionRequest{ToolCall: s.entries[i].ToolCall, Options: s.entries[i].Options})
 			logError("move a plugin ask", err)
 			m.params = params
 			s.cancelAskLocked(ask)

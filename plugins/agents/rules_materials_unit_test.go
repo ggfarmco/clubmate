@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/docrender"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -39,26 +39,26 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 		lines = append(lines, string(line))
 	}
 	say := func(turn int, id, text string) {
-		add(turn, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateAgentMessageChunk, "messageId": id, "content": map[string]any{"type": "text", "text": text}})
+		add(turn, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateAgentMessageChunk, "messageId": id, "content": map[string]any{"type": "text", "text": text}})
 	}
 	tool := func(turn int, id, title string, input map[string]any, agent ...string) {
-		add(turn, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": id, "title": title, "kind": "other", "status": "completed", "rawInput": input}, agent...)
+		add(turn, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateToolCall, "toolCallId": id, "title": title, "kind": "other", "status": "completed", "rawInput": input}, agent...)
 	}
 	prompt := func(turn int) {
 		add(turn, kindPrompt, map[string]any{"prompt": []map[string]any{{"type": "text", "text": "go"}}})
 	}
 	ask := func(id, question, action string, content map[string]any) {
-		params, err := json.Marshal(acp.CreateElicitationRequest{Mode: acp.ElicitationForm, Message: question, RequestedSchema: json.RawMessage(`{"type":"object","properties":{"a":{"type":"string","description":"` + question + `"}}}`)})
+		params, err := json.Marshal(harness.Question{Mode: harness.QuestionForm, Message: question, RequestedSchema: json.RawMessage(`{"type":"object","properties":{"a":{"type":"string","description":"` + question + `"}}}`)})
 		require.NoError(t, err)
 		add(1, kindElicitation, elicitationPayload{ID: id, Params: params})
 		if action != "" {
-			add(1, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: acp.ElicitationResponse{Action: action, Content: content}})
+			add(1, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: harness.Answer{Action: action, Content: content}})
 		}
 	}
 
 	prompt(1)
-	ask("q1", "Count alerts?", acp.ElicitationAccept, map[string]any{"a": "Per folder"})
-	ask("q2", "Skipped?", acp.ElicitationDecline, nil)
+	ask("q1", "Count alerts?", harness.AnswerAccept, map[string]any{"a": "Per folder"})
+	ask("q2", "Skipped?", harness.AnswerDecline, nil)
 	ask("q3", "Open?", "", nil)
 	add(1, kindOpenItems, openItemsPayload{Items: []openItem{{ID: "oi-1", Kind: itemOffer, Label: "Delete the old file", State: itemOpen}, {ID: "oi-2", Kind: itemOffer, Label: "Not now", State: itemOpen}}})
 	add(1, kindOpenChanged, openChange{Resolved: []openResolution{{Item: "oi-1", State: itemAnswered}, {Item: "oi-2", State: itemNo}}})
@@ -72,7 +72,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	say(1, "m1", "Read `named.md` first.")
 	say(1, "m2", "That is all.")
 	add(1, kindPresented, presentedDoc{Path: doc("named")})
-	add(1, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": "e1", "kind": "edit", "status": "completed", "locations": []map[string]any{{"path": doc("edited")}}})
+	add(1, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateToolCall, "toolCallId": "e1", "kind": "edit", "status": "completed", "locations": []map[string]any{{"path": doc("edited")}}})
 	add(1, kindTurnEnd, turnEndPayload{})
 	prompt(2)
 	for i := range 9 {
@@ -81,7 +81,7 @@ func TestMaterialsHoldEachSentAnswerAndShownDocOnce(t *testing.T) {
 	say(2, "m3", "Nine files.")
 	add(2, kindTurnEnd, turnEndPayload{})
 	prompt(3)
-	add(3, kindUpdate, map[string]any{"sessionUpdate": acp.UpdateSubagent, "sessionId": "sub", "title": "Helper"})
+	add(3, kindUpdate, map[string]any{"sessionUpdate": harness.UpdateSubagent, "sessionId": "sub", "title": "Helper"})
 	tool(3, "c1", "mcp__clubmate__docs_present", map[string]any{"path": "inner.md"}, "sub")
 	add(3, kindPresented, presentedDoc{Path: doc("inner")})
 	say(3, "m4", "The helper is done.")

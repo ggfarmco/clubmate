@@ -83,13 +83,6 @@ func (s *Server) requireScreen(ctx context.Context, u *uiState, t screenTarget) 
 	return def, nil
 }
 
-func screenLimit(ctx context.Context) int {
-	if CallerFrom(ctx).IsPlugin() {
-		return maxPluginScreens
-	}
-	return maxConnScreens
-}
-
 func tooManyScreens(limit int) error {
 	return invalidParams(fmt.Sprintf("a connection keeps at most %d open screens", limit))
 }

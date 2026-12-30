@@ -14,7 +14,6 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
@@ -32,7 +31,6 @@ const (
 var (
 	errUserTalk   = errors.New("only the user starts, decides or ends a discussion of a card")
 	errTalkGate   = errors.New("only a gate that waits for the user can be discussed")
-	errTalkAgent  = errors.New("invalid_params: only claude and codex can discuss a card")
 	errTalkAbout  = fmt.Errorf("invalid_params: about has at most %d characters", maxPost)
 	errTalkClosed = errors.New("this discussion is closed: decide on the gate page")
 	errTalkNoNote = errors.New("there is no note yet: ask the agent to write what you agreed")
@@ -89,17 +87,26 @@ func discussCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	switch {
 	case !isRelayedUser(cmd, args.Request):
 		return nil, errUserTalk
-	case args.Agent != "" && !agentpick.Talks(args.Agent):
-		return nil, errTalkAgent
 	case len([]rune(args.About)) > maxPost:
 		return nil, errTalkAbout
+	}
+	agents, err := a.exec.Agents(ctx, cmd.WorkspaceID)
+	if err != nil {
+		logUI("read the agents for a discussion", err)
+	}
+	if args.Agent == "" && len(agents.Agents) == 0 {
+		// A guest of the board may not read the agents, but the board knows its runtimes.
+		args.Agent = ownRuntime(a.exec.Runtimes(ctx, cmd.WorkspaceID, ""), agentsapi.ActionDiscuss)
+	}
+	if args.Agent, err = talkAgent(agents, args.Agent); err != nil {
+		return nil, err
 	}
 	return a.openTalk(ctx, cmd.WorkspaceID, args)
 }
 
 func (a *app) openTalk(ctx context.Context, ws string, args discussArgs) (discussReply, error) {
 	start := &talkStart{done: make(chan struct{})}
-	talk := Discussion{Run: id.New("fs"), Agent: cmp.Or(args.Agent, runtimeClaude), Model: args.Model, Effort: args.Effort, About: args.About, At: a.now()}
+	talk := Discussion{Run: id.New("fs"), Agent: args.Agent, Model: args.Model, Effort: args.Effort, About: args.About, At: a.now()}
 	a.talks.Store(talk.Run, start)
 	fresh := false
 	var r Request

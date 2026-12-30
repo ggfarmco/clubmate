@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/internal/agentsapi"
@@ -49,11 +49,12 @@ type session struct {
 	moved        func()
 	idled        func()
 	costed       func()
+	halting      func() bool
 	resolved     func(kind, request string)
 	requested    func(kind, request string)
 	bounced      func()
 	boardCard    func(el elicitation) bool
-	holdCall     func(ctx context.Context, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool)
+	holdCall     func(ctx context.Context, p *agentProc, request string, req harness.PermissionRequest) (harness.PermissionOutcome, bool)
 	withdrawCall func(request string) bool
 	began        func(session string)
 	setup        *setup
@@ -68,8 +69,6 @@ type session struct {
 	minor         int64
 	replayingDocs bool
 	replayAgain   bool
-	openingDocs   bool
-	openAgain     bool
 	droppingGone  atomic.Bool
 	replayTurns   map[string]int
 
@@ -110,11 +109,16 @@ func newSession(rec record, log *eventLog, loaded bool, changed func(kind string
 
 func (s *session) owe(t agentsapi.Turn) {
 	s.mu.Lock()
-	s.turnsOwed = append(s.turnsOwed, t)
-	if over := len(s.turnsOwed) - turnsOwedMax; over > 0 {
-		s.turnsOwed = slices.Clone(s.turnsOwed[over:])
-	}
+	s.turnsOwed = withOwed(s.turnsOwed, t)
 	s.mu.Unlock()
+}
+
+func withOwed(owed []agentsapi.Turn, t agentsapi.Turn) []agentsapi.Turn {
+	owed = append(owed, t)
+	if over := len(owed) - turnsOwedMax; over > 0 {
+		owed = slices.Clone(owed[over:])
+	}
+	return owed
 }
 
 func (s *session) paid(t agentsapi.Turn) {
@@ -217,7 +221,7 @@ func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {
 	}
 	s.askTasksLocked()
 	if err := s.log.LagFirst(); err != nil {
-		s.recordTurnLocked(turn, actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: logBehindTitle, Description: fmt.Sprintf(logBehindText, err)})
+		s.recordTurnLocked(turn, actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: harness.UpdateNotice, Title: logBehindTitle, Description: fmt.Sprintf(logBehindText, err)})
 	}
 }
 
@@ -283,7 +287,7 @@ func (s *session) restoreWaitingLocked() bool {
 }
 
 func restoredPrior(last turnInfo) string {
-	if last.failed && last.StopReason != acp.StopCancelled {
+	if last.failed && last.StopReason != harness.StopCancelled {
 		return statusError
 	}
 	return statusDone
@@ -330,7 +334,7 @@ func (s *session) picked() (string, string) {
 	if len(s.configs) == 0 {
 		return s.rec.StartModel, s.rec.StartEffort
 	}
-	return configCurrent(s.configs, acp.CategoryModel), configCurrent(s.configs, acp.CategoryThoughtLevel)
+	return configCurrent(s.configs, harness.CategoryModel), configCurrent(s.configs, harness.CategoryThoughtLevel)
 }
 
 func (s *session) askedInTurn() bool {

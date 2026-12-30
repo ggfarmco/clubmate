@@ -24,7 +24,8 @@ const (
 
 	AskCountToken = "{n}"
 
-	askLead = "Please answer the following questions."
+	// AskSeveral is the message of a card with several questions. The card leaves it out when each question has its own text.
+	AskSeveral = "Please answer the following questions."
 )
 
 type AskDocWords struct {
@@ -49,7 +50,7 @@ func AskDocButtonWords(questions int) AskDocWords {
 
 func AskLead(message string, fieldsHaveText bool) string {
 	message = strings.TrimSpace(message)
-	if fieldsHaveText && message == askLead {
+	if fieldsHaveText && message == AskSeveral {
 		return ""
 	}
 	return message

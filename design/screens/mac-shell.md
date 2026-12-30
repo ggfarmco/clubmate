@@ -121,10 +121,10 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | The status tree of the front plugin | middle |
 | "1 needs you" / "‹n› need you"; a click answers them one by one (⌥⌘J) | right |
 | Bell, only while no sidebar shows | right |
-| Usage of the agent account; tooltip "Updated ‹time› from the latest agent reply" | right |
+| Usage limits: a button with the nearest limit of the computer of the workspace, "Claude · 7d 100%", or the quiet "Usage limits"; a click opens the panel (`usage.md`). It is always there | right |
 | Keep Awake icon: menu with the choices of the plugin and "Keep Awake Settings…"; ⌥ click toggles it (⌥⌘A) | right |
 | Voice button: press to talk (⌥Space); name of the session in voice mode; × "Turn voice mode off (⌥⇧Space)" | right |
-| **Narrow window**: section name, then usage, then the name of the worktree go away | status bar |
+| **Narrow window**: the section name goes first; then the usage button loses its words and keeps the percentage; then the name of the worktree goes; then "Check connection" and "Queued" lose their words | status bar |
 
 ## Menus of the menu bar
 

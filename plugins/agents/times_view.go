@@ -5,19 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"clubmate/pkg/cmdid"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/agent/codex"
 	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
@@ -30,8 +26,6 @@ const (
 	timesIcon    = "stopwatch"
 	timesKey     = "opt+cmd+i"
 	timesBackKey = "cmd+["
-
-	timesSection = "agents.times"
 
 	timesRowsMac   = 12
 	timesRowsPhone = 8
@@ -73,7 +67,7 @@ const (
 	timesMuted       = "muted"
 
 	timesNoteEstimated = "≈ Estimated: can include unrecorded waits. Parallel calls can look shorter."
-	timesNoteCodex     = "Not measured: Codex sent the start and the result of some calls together."
+	timesNoteJoined    = "Not measured: %s sent the start and the result of some calls together."
 	timesNoteExtra     = "Subagents and Advisor are not in the first three rows."
 	timesNoteDeleted   = "The numbers stay for 90 days. With no log, the longest call is not a link."
 	timesHintFull      = "Parallel calls count in full here and once in the time above"
@@ -185,14 +179,6 @@ func timesPage(sc timesScreen) sdui.Node {
 		return sdui.VStack(append([]sdui.Node{top}, body...)...)
 	}
 	return sdui.VStack(top, sdui.Scroll(sdui.WithGap(sdui.WithInset(sdui.VStack(body...), sdui.InsetPage), timesGap)))
-}
-
-func timesSidebar(page, title string) sdui.Node {
-	items := []sdui.Item{{ID: timesPageID, Label: timesTitle, Icon: timesIcon}}
-	if page != timesPageID {
-		items = append(items, sdui.Item{ID: page, Label: title, Icon: timesIcon})
-	}
-	return sdui.List("pages", items, page)
 }
 
 func (sc timesScreen) node(name string) string {
@@ -505,8 +491,8 @@ func (sc timesScreen) timeFoot() string {
 	if !sc.workspace() && len(r.Agents) == 1 {
 		agent = r.Agents[0]
 	}
-	if agent == codex.ID && r.Parts.Unknown > 0 {
-		foot = append(foot, timesNoteCodex)
+	if agent != "" && r.Parts.Unknown > 0 && callTimes(agent).JoinsCalls {
+		foot = append(foot, fmt.Sprintf(timesNoteJoined, agentLabel(agent)))
 	}
 	if p := sc.prev(); p != nil {
 		var names []string
@@ -533,7 +519,7 @@ func (sc timesScreen) tokenBar() sdui.Node {
 		if agent == "" && len(r.Agents) == 1 {
 			agent = r.Agents[0]
 		}
-		if agent != "" && agent != agentClaude {
+		if agent != "" && !callTimes(agent).ClaudeSession {
 			note = timesNotMeasured + " for " + agentLabel(agent) + "."
 		}
 		return sdui.TimebarOf(id, sdui.TimebarProps{Title: "Tokens", Note: note, Style: sdui.TimebarValues})
@@ -1030,82 +1016,4 @@ func (p agentPages) times(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.
 		}
 	})
 	return sdui.Screen{Tree: tree, Meta: sdui.ScreenMeta{Title: timesTitle}, State: map[string]sdui.StateDef{timesHelp: {Type: "bool", Default: false}}}, nil
-}
-
-func (p agentPages) timesPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
-	var res sdui.Result
-	if !e.IsPerson() {
-		return res, errUserAction
-	}
-	sc, err := p.report(ctx, e.WorkspaceID, e.Params)
-	if err != nil {
-		return res, err
-	}
-	params := maps.Clone(e.Params)
-	if params == nil {
-		params = sdui.Params{}
-	}
-	_, name, _ := splitTimesNode(strings.TrimPrefix(e.NodeID, "touch/"))
-	row, _ := itemID(e)
-	switch e.Action {
-	case actTimesPick:
-		if _, err := timesPick(sc.Page, name, row); err != nil {
-			return res, err
-		}
-		if name == timesDaysNode {
-			name = "day"
-		}
-		params[name] = row
-	case actTimesAll:
-		delete(params, "agent")
-		delete(params, "model")
-	case actTimesStop:
-		if sc.Report.Stops != nil {
-			for _, stop := range sc.Report.Stops.List {
-				for _, m := range stop.Members {
-					if stopRowID(stop)+"/"+m.ID != row {
-						continue
-					}
-					if m.Card != "" {
-						return pushPage(cmdid.FactoryCard, sdui.Params{"card": m.Card}), nil
-					}
-					if sc.Linked(m.Session) {
-						return pushPage(routeSession, sdui.Params{"session": m.Session}), nil
-					}
-				}
-			}
-		}
-		return res, errStopGone
-	case actTimesLongest:
-		tools, key := sc.Report.Tools, strings.TrimPrefix(row, timesToolRow)
-		if inner, ok := strings.CutPrefix(row, timesInnerRow); ok {
-			tools, key = sc.Report.Inner, inner
-		}
-		for _, t := range tools {
-			if t.Name == key && t.Longest != nil && sc.Linked(t.Longest.Session) {
-				s, err := p.a.lookup(e.WorkspaceID, t.Longest.Session)
-				if err != nil {
-					return res, errCallGone
-				}
-				entry, err := s.shownCall(t.Longest.Call)
-				if err != nil {
-					return res, err
-				}
-				place := contract.Place{Workspace: e.WorkspaceID, Route: routeSession, Params: sdui.Params{paramSession: t.Longest.Session}, Node: entryNodeID(t.Longest.Session, entry)}
-				opened, err := p.a.host.OpenPlace(ctx, contract.ClientOpenParams{Place: place})
-				if err != nil {
-					return res, err
-				}
-				if !opened.Delivered && !opened.Offered {
-					return res, pluginsdk.ErrNoApp
-				}
-				return res, nil
-			}
-		}
-		return res, errCallGone
-	default:
-		return res, pluginsdk.ErrGone
-	}
-	res.Nav = &sdui.Nav{Replace: &sdui.NavTarget{Route: routeTimesPage, Params: params}}
-	return res, nil
 }

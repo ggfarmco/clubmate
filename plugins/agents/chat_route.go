@@ -80,8 +80,6 @@ type chatCore interface {
 	asideFormAction(context.Context, pluginsdk.UIEvent, *session) (sdui.Result, error)
 	writeOutput(s *session, tool string) (string, error)
 	refreshResult(ctx context.Context, s *session)
-	takeFocusNode(workspaceID string) asideFocus
-	takeFocusAfter(workspaceID string) (string, string)
 	kick(workspaceID string)
 }
 
@@ -539,8 +537,6 @@ func (c *chatRoutes) act(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result
 			ev.Value, _ = json.Marshal(ev.Params[paramSession])
 		}
 		reply, _, err := c.core.press(ctx, ev)
-		c.core.takeFocusNode(ev.WorkspaceID)
-		c.core.takeFocusAfter(ev.WorkspaceID)
 		c.core.kick(ev.WorkspaceID)
 		return sdui.Result{Value: reply}, err
 	})(ctx, ev)

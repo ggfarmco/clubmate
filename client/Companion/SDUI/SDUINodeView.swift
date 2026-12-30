@@ -9,6 +9,8 @@ struct SDUIContext {
     let open: (String) -> Void
     var openLink: ((String) -> Void)? = nil
     var draft: ((String, JSONValue) -> Void)? = nil
+    /// The layout of the screen that holds the node.
+    var layout: ScreenBehaviour.Layout? = nil
 
     var mainSlot: String? {
         guard slot.hasSuffix(".sidebar") else { return nil }

@@ -87,26 +87,6 @@ func (p awayPage) foldKey(id string) string {
 	return id
 }
 
-func (p awayPage) selects(items []sdui.TreeItem, id string) (awayMove, error) {
-	if id == awayQuietID {
-		return awayMove{}, nil
-	}
-	if strings.HasPrefix(id, awayActID) {
-		return p.acts(id)
-	}
-	if row, ok := strings.CutPrefix(id, awayOpenID); ok {
-		return p.opensRow(row)
-	}
-	item, ok := treeItem(items, id)
-	if !ok {
-		return awayMove{}, errAwayGone
-	}
-	if !p.hasBar() || item.HasChildren || p.picked(items) == id {
-		return p.goes(items, id)
-	}
-	return awayMove{pick: id}, nil
-}
-
 func (p awayPage) goes(items []sdui.TreeItem, id string) (awayMove, error) {
 	item, ok := treeItem(items, id)
 	if !ok {

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/gitrepo"
@@ -82,50 +82,50 @@ type policyTold struct {
 	people     string
 }
 
-func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool) ([]acp.ContentBlock, policyTold) {
+func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool) ([]harness.ContentBlock, policyTold) {
 	if rec.SystemPrompt != "" || rec.isAside() {
 		return nil, policyTold{}
 	}
 	if gf := rec.GateFor; gf != nil {
-		return []acp.ContentBlock{{Type: "text", Text: gf.policy()}}, policyTold{}
+		return []harness.ContentBlock{{Type: "text", Text: gf.policy()}}, policyTold{}
 	}
-	out := []acp.ContentBlock{{Type: "text", Text: a.modeText(ctx, rec)}}
+	out := []harness.ContentBlock{{Type: "text", Text: a.modeText(ctx, rec)}}
 	if rec.quiet() {
 		return out, policyTold{}
 	}
 	if len(a.children(rec.ID)) > 0 {
-		out = append(out, acp.ContentBlock{Type: "text", Text: orchestratorText})
+		out = append(out, harness.ContentBlock{Type: "text", Text: orchestratorText})
 	}
 	if rec.Task != nil {
-		out = append(out, acp.ContentBlock{Type: "text", Text: orchestratorTaskText})
+		out = append(out, harness.ContentBlock{Type: "text", Text: orchestratorTaskText})
 	}
 	if a.effectiveAFK(rec) && !rec.discusses() {
-		out = append(out, acp.ContentBlock{Type: "text", Text: afkTextFor(rec)})
+		out = append(out, harness.ContentBlock{Type: "text", Text: afkTextFor(rec)})
 	}
 	if !rec.TitleSet && rec.TitleAsks < titleAsksMax {
-		out = append(out, acp.ContentBlock{Type: "text", Text: titleText})
+		out = append(out, harness.ContentBlock{Type: "text", Text: titleText})
 	}
 	out = append(out, a.promptArmsBlock(ctx, rec.PromptArms)...)
 	var told policyTold
 	if text := a.memory.memoryBlock(ctx, rec, compacted); text != "" {
-		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		out = append(out, harness.ContentBlock{Type: "text", Text: text})
 		told.memory = true
 	}
 	if text, people := questionPart(a).peopleBlock(ctx, rec, compacted); text != "" {
-		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		out = append(out, harness.ContentBlock{Type: "text", Text: text})
 		told.people = people
 	}
 	if turn == 1 && rec.ParentSession != "" && rec.HandoffFrom == "" && rec.hubMember() {
-		out = append(out, acp.ContentBlock{Type: "text", Text: hubChildText})
+		out = append(out, harness.ContentBlock{Type: "text", Text: hubChildText})
 	}
 	text, neighbours := a.neighboursBlock(ctx, rec, turn)
 	told.neighbours = neighbours
 	if text != "" {
-		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		out = append(out, harness.ContentBlock{Type: "text", Text: text})
 	}
 	text, told.hub = hubBlock(ctx, a.hubLog, rec)
 	if text != "" {
-		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		out = append(out, harness.ContentBlock{Type: "text", Text: text})
 	}
 	return out, told
 }
@@ -356,10 +356,10 @@ func (a *app) closeUnlessBusy(ctx context.Context, s *session, evenAsking, idleO
 func (s *session) autoClose(evenAsking, idleOK bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || len(s.queue) > 0 || s.rec.Status != statusDone && !(idleOK && s.rec.Status == statusIdle) || s.rec.OpenCount > 0 || !evenAsking && s.asksLocked() {
+	if s.running || len(s.queue) > 0 || s.rec.Status != statusDone && !(idleOK && s.rec.Status == statusIdle) || s.rec.OpenCount > 0 || s.rec.asksOwner() || !evenAsking && s.asksLocked() {
 		return false
 	}
-	s.recordLocked(actorClubmate, kindClose, acp.SessionRequest{SessionID: s.rec.AgentSessionID})
+	s.recordLocked(actorClubmate, kindClose, harness.SessionRef{SessionID: s.rec.AgentSessionID})
 	s.cancelAskDocsLocked()
 	s.setStatusLocked(statusClosed, "")
 	s.rec.AutoClosed = true

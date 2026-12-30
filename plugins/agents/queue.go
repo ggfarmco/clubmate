@@ -18,7 +18,7 @@ import (
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -87,6 +87,11 @@ func (q *turnQueueSection) forget(request string) {
 	q.Applied = slices.DeleteFunc(slices.Clone(q.Applied), func(d pluginsdk.Applied) bool { return d.ID == request })
 }
 
+func (q *turnQueueSection) addUnsure(p queuedPrompt) {
+	p.Sending, p.AfterTool, p.Steering = false, false, false
+	q.Unsure = append(slices.Clone(q.Unsure), p)
+}
+
 func (q *turnQueueSection) takeUnsure(id string) (queuedPrompt, bool) {
 	i := slices.IndexFunc(q.Unsure, func(p queuedPrompt) bool { return p.ID == id })
 	if i < 0 {
@@ -129,13 +134,6 @@ func (q *turnQueueSection) took(id, device string, now time.Time) bool {
 	return true
 }
 
-func (s *session) setDraft(text string) {
-	s.mu.Lock()
-	s.rec.giveBack(sdui.Returned{Text: text})
-	s.mu.Unlock()
-	s.changed(changeUpdate, true)
-}
-
 // returnOldDraft names the item by the draft, so a stop before the record is written cannot make two of it.
 func (q *turnQueueSection) returnOldDraft(at time.Time) bool {
 	d := q.ComposerDraft
@@ -156,6 +154,44 @@ func (q turnQueueSection) oldDraft() *composerDraft {
 		}
 	}
 	return nil
+}
+
+// take adds the prompts that the next session does not have yet. A repeat after an error adds none a second time.
+func (q *turnQueueSection) take(queue []queuedPrompt, from passed, now time.Time) []queuedPrompt {
+	for _, p := range from.Queue {
+		if q.applied(p.ID) || hasPrompt(queue, p.ID) {
+			continue
+		}
+		queue = append(slices.Clone(queue), p)
+		q.Applied = pluginsdk.FinishApplied(pluginsdk.StartApplied(q.Applied, p.ID, now), p.ID)
+	}
+	for _, p := range from.Unsure {
+		if !hasPrompt(q.Unsure, p.ID) {
+			q.addUnsure(p)
+		}
+	}
+	return queue
+}
+
+// ended is what a session had when another one took its work: the write that ends it can fail, and then it has all of it again.
+type ended struct {
+	queue, unsure []queuedPrompt
+	wait          *limitWait
+	tail          *turnTail
+}
+
+// end takes the work out of a session that another one continues.
+func (q *turnQueueSection) end(queue []queuedPrompt) ended {
+	e := ended{queue: queue, unsure: q.Unsure, tail: q.Tail, wait: q.takeLimitWait()}
+	q.Unsure = nil
+	q.leaveTail()
+	return e
+}
+
+// reopen gives the work back. Nothing else changes the section between the two: the session starts no turn.
+func (q *turnQueueSection) reopen(e ended) []queuedPrompt {
+	q.Unsure, q.LimitWait, q.Tail = e.unsure, e.wait, e.tail
+	return e.queue
 }
 
 func (s *session) requeueLocked(args promptArgs) {
@@ -194,17 +230,43 @@ func liveQueue(queue []queuedPrompt, live map[string]bool) []queuedPrompt {
 	return slices.DeleteFunc(slices.Clone(queue), func(q queuedPrompt) bool { return q.QueueEntry != "" && !live[q.QueueEntry] })
 }
 
+// loadedQueue is what the start of the plugin learns of the queue of one session.
+type loadedQueue struct {
+	unsent  bool // the prompt whose sending the stop cut short did not go
+	waits   bool // a prompt waits
+	settled bool // the record changed
+}
+
+// loadQueue takes the stored queue back at the start of the plugin. A closed session has none, except while its handoff is not
+// finished: the prompts wait there for the next session.
+func (s *session) loadQueue(stateDir string, queue []queuedPrompt, spilled bool) loadedQueue {
+	rec := s.snapshot()
+	if rec.closed() && !rec.handingOff() {
+		return loadedQueue{}
+	}
+	if spilled {
+		var err error
+		if queue, err = readSpilledQueue(stateDir, rec.ID); err != nil {
+			fmt.Fprintln(os.Stderr, "agents: read spilled queue:", err)
+		}
+	}
+	stored := slices.Clone(queue)
+	queue, unsent := restoredQueue(stateDir, rec.ID, queue)
+	s.restoreQueue(queue)
+	queue = s.queued()
+	return loadedQueue{unsent: unsent, waits: len(queue) > 0, settled: s.settleDelivered(stored, queue)}
+}
+
 func (s *session) restoreQueue(queue []queuedPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.queue = nil
 	for _, q := range queue {
-		unknown := afterCut(q.Steering, false) == steerUnknown
-		q.AfterTool, q.Steering = false, false
-		if unknown {
-			s.rec.Unsure = append(slices.Clone(s.rec.Unsure), q)
+		if afterCut(q.Steering, false) == harness.SteerUnknown {
+			s.rec.addUnsure(q)
 			continue
 		}
+		q.AfterTool, q.Steering = false, false
 		s.queue = append(s.queue, q)
 	}
 }
@@ -260,7 +322,7 @@ func (q *turnQueueSection) holdUnkeyed(queue []queuedPrompt) (run []queuedPrompt
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
 	s.requeueSendingLocked()
-	if !s.rec.sends(s.queue) || s.steeringLocked() {
+	if s.rec.handingOff() || !s.rec.sends(s.queue) || s.steeringLocked() {
 		return promptArgs{}, false
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice
@@ -291,6 +353,9 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	args.Text = strings.Join(texts, "\n\n")
 	sending := s.queuedLocked(args)
 	sending.Sending, sending.Parts = true, ids
+	if n == 1 {
+		sending.ID = parts[0].ID // the id goes to the agent, so it stays the same for a prompt that comes back
+	}
 	sending.Land = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Land })
 	if !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return q.QueueEntry != parts[0].QueueEntry }) {
 		sending.QueueEntry = parts[0].QueueEntry
@@ -342,9 +407,9 @@ func (s *session) sendingEntry() *entry {
 	for i := range atts {
 		atts[i].Data = ""
 	}
-	blocks := promptBlocks(promptArgs{Text: q.Text, Attachments: atts}, root, acp.PromptCapabilities{Image: true})
+	blocks := promptBlocks(promptArgs{Text: q.Text, Attachments: atts}, root, harness.PromptCaps{Image: true})
 	en := &entry{Kind: entryUser, ID: promptEntryID(turn), Turn: turn}
-	fillPrompt(en, promptPayload{PromptRequest: acp.PromptRequest{Prompt: blocks}, From: q.From, Voice: q.Voice, Review: q.Review})
+	fillPrompt(en, promptPayload{SentPrompt: harness.SentPrompt{Prompt: blocks}, From: q.From, Voice: q.Voice, Review: q.Review})
 	return en
 }
 
@@ -361,7 +426,7 @@ func restoredQueue(stateDir, session string, queue []queuedPrompt) ([]queuedProm
 	}
 	sent := sentInLog(logPath(stateDir, session), queue)
 	first := queue[0]
-	queue = slices.DeleteFunc(queue, func(q queuedPrompt) bool { return afterCut(q.Steering, sent[q.ID]) == steerSent })
+	queue = slices.DeleteFunc(queue, func(q queuedPrompt) bool { return afterCut(q.Steering, sent[q.ID]) == harness.SteerSent })
 	unsent := first.Sending && !sent[first.ID]
 	if unsent {
 		queue[0].Sending = false
@@ -379,6 +444,13 @@ func sentInLog(path string, queue []queuedPrompt) map[string]bool {
 		return slices.ContainsFunc(ids, func(id []byte) bool { return bytes.Contains(line, id) })
 	}, func(e envelope) {
 		var p promptPayload
+		if e.Kind == kindUnsent {
+			var u unsentPayload
+			if json.Unmarshal(e.Payload, &u) == nil {
+				delete(sent, u.Prompt)
+			}
+			return
+		}
 		if e.Kind != kindPrompt || json.Unmarshal(e.Payload, &p) != nil {
 			return
 		}

@@ -19,6 +19,8 @@ type landCheckArgs struct {
 type landCheckResult struct {
 	Refuse string   `json:"refuse,omitempty"`
 	Busy   []string `json:"busy,omitempty"`
+	// Waits says that the session that lands works in the worktree and its agent starts a hook there before each call, so the folder must stay until the turn ends.
+	Waits bool `json:"waits,omitempty"`
 }
 
 func (a *app) landCheckCommand(_ context.Context, cmd pluginsdk.CommandRun, args landCheckArgs) (any, error) {
@@ -39,13 +41,15 @@ func (a *app) landCheckCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 		top, ok := gitrepo.RepoRoot(gitrepo.Canonical(rec.Worktree))
 		return ok && top == root
 	}
-	mine := false
+	mine, waits := false, false
 	if caller := a.session(args.Session); caller != nil {
+		rec := caller.snapshot()
+		waits = turnActive(rec) && checksCalls(rec) && in(rec)
 		for _, s := range a.subtree(caller) {
 			mine = mine || in(s.snapshot())
 		}
 	}
-	var res landCheckResult
+	res := landCheckResult{Waits: waits}
 	for _, s := range a.allSessions() {
 		rec := s.snapshot()
 		if rec.ID == args.Session || rec.Workspace != cmd.WorkspaceID || rec.GateFor != nil || rec.closed() || !in(rec) {

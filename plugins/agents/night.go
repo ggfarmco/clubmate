@@ -15,7 +15,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/memoryfiles"
 	"clubmate/plugins/agents/internal/selfrepo"
 	"clubmate/plugins/internal/claudecli"
@@ -354,8 +354,8 @@ func (ns *nightShift) awaitNight(ctx context.Context, s *session) error {
 		switch {
 		case r.Status == statusError, r.Status == statusClosed:
 			return fmt.Errorf("%w: %s", errNightFailed, r.Status+" "+r.Error)
-		case r.Status == statusDone && r.StopReason == acp.StopCancelled:
-			return fmt.Errorf("%w: %s", errNightFailed, acp.StopCancelled)
+		case r.Status == statusDone && r.StopReason == harness.StopCancelled:
+			return fmt.Errorf("%w: %s", errNightFailed, harness.StopCancelled)
 		case r.Status == statusDone:
 			return nil
 		}

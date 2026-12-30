@@ -135,6 +135,8 @@ type gateScreen struct {
 	Now      time.Time
 	Loc      *time.Location
 	Ungated  []string
+	// Runs is what a reviewer runs on, for each node whose model its agent does not have.
+	Runs map[string]string
 }
 
 type gateLook struct {
@@ -529,6 +531,9 @@ func graphFact(sc gateScreen) sdui.Node {
 	lines := []sdui.Node{sdui.HStack(head...)}
 	for i, n := range g.Nodes {
 		lines = append(lines, sdui.HStack(sdui.MutedText(strconv.Itoa(i+1)), sdui.Text(n.Title), sdui.MutedText(nodeDoes(n))))
+		if runs := sc.Runs[n.ID]; runs != "" {
+			lines = append(lines, sdui.MutedText("Runs on "+runs+", from Agent roles"))
+		}
 	}
 	lines = append(lines, sdui.MutedText(gateEnds))
 	return sdui.VStack(lines...)

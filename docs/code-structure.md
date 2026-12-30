@@ -10,7 +10,7 @@ A **module** is a package `plugins/<plugin>/internal/<module>`. It owns its data
 - **Actions** are in all other files. They gather facts, call a decision, store the result, unlock, then tell others.
 - **Ports** are small interfaces in `ports.go`, declared by the module that calls them. A port exists only for disk, network, processes, the clock, `pluginsdk.Host` or another module.
 
-A module never writes the data of another module. It asks through a port, by a named operation (`landing.MarkTold(id)`), never through a general `Edit(func)`. `plugins/<plugin>/MODULES.md` is the map: it names the owner of each file and of each section of stored state. `plugins/agents` has one ([map](../plugins/agents/MODULES.md)). Its session `record` is cut into one struct per owner (`landingSection`), and the JSON stays flat, because stored sessions and store-build phones read it. A package moves out of `package main` when its first code moves or when a feature first needs it. `plugins/factory` has no map yet; its first package on this form is `plugins/factory/internal/dossier`, which owns the storage keys `dossier/` and the folder of the document copies (`factoryapi.DossierFolder`). The components that `package main` holds today, structs with their own lock, are a temporary form: make no new ones.
+A module never writes the data of another module. It asks through a port, by a named operation (`landing.MarkTold(id)`), never through a general `Edit(func)`. `plugins/<plugin>/MODULES.md` is the map: it names the owner of each file and of each section of stored state. `plugins/agents` ([map](../plugins/agents/MODULES.md)) and `plugins/factory` ([map](../plugins/factory/MODULES.md)) have one. The session `record` of agents is cut into one struct per owner (`landingSection`), and the JSON stays flat, because stored sessions and store-build phones read it. A package moves out of `package main` when its first code moves or when a feature first needs it. The first package of Factory on this form is `plugins/factory/internal/dossier`, which owns the storage keys `dossier/` and the folder of the document copies (`factoryapi.DossierFolder`). The components that `package main` holds today, structs with their own lock, are a temporary form: make no new ones.
 
 An example, module `parcels`. `rules.go`:
 
@@ -99,6 +99,7 @@ This says at which level to write a test, not that it stays: tests are scaffoldi
 - `loose`: a field of `app` or `session`, or a field of `record` outside a section of the map. A rise fails.
 - `locks`: a `sync` or `atomic` field or variable in `package main`. A rise fails; a lock in a module package is free.
 - `outside`: a write to a section from a file of another module. A rise fails.
+- `imports`: only `plugins/agents/acp`, `plugins/agents/agent/*` and `plugins/agents/internal/fakeagent` import `plugins/agents/acp`, also in tests. It takes no allow line.
 - `bag`: a function that takes `*app` or `*session`. It fails when the number rises and is above `tools/archlint/ceiling.txt`. The ceiling only goes down: a structure landing lowers it to its own result plus 40, and archlint refuses a higher one.
 - `pure`: a context, port, lock, disk, process, network, clock or `pluginsdk` in `rules*.go`. Any fails.
 - `map`: a file of `package main` or a folder of `internal/` that is not on the map exactly once, or a row that names something gone. Any fails.
@@ -108,8 +109,29 @@ This says at which level to write a test, not that it stays: tests are scaffoldi
 - `askers`: two checks on every plugin, over the whole tree and not only the change. Any fails.
   - `context.Background()` or `context.TODO()` in a plugin. Such work names nobody, so the core refuses what it asks for. The way out is the context of the handler, `pluginsdk.After(ctx)` when the work outlives it, or `Own(reason)` for a loop, a timer or a start.
   - `pluginsdk.AsPlugin` in a function that is not in `asPluginPlaces` (`tools/archlint/askers.go`). A place is right in two cases only: the result is due by a role and not by the right of this person, or the plugin reads for its own decision and shows nothing of it to the one who asked. A function that passes the right on is marked as a wrapper, and each function that calls it needs a line of its own. A line whose function no longer uses it fails too.
+- `complexity`: a new or grown function that is hard to read. See [Complexity](#complexity).
 
 A failure names the place and the way out. For an urgent fix, a line in `tools/archlint/allow.txt` lets a counted number through, with the reason and who said yes. `pure`, `map` and `askers` take no such line: their way out is always open, and a new place for `AsPlugin` is a change to its table, where a reviewer sees it.
+
+### Complexity
+
+archlint scores each function of `plugins`, `pkg`, `internal` and `cmd` with gocognit (a library, its version is in `go.mod`), without the tests, and compares it with the function of the same folder and name in the base. A function that did not grow never fails.
+
+| Score of a new or grown function | What happens |
+|---|---|
+| up to 15 | Nothing. This is the goal. |
+| 16 to 25 | A note. |
+| 26 to 40 | Fails without a line in `tools/archlint/complexity.txt`. |
+| above 40 | The line also says who said yes. |
+
+A line is `<folder> <function> <number> <kind> # why; yes: <who, where>`, for example `plugins/factory (*app).room 30 dispatcher # one case for each button`. It lets the function through up to its number. The kinds:
+- `reason`: why the function is better whole. Do not cut a function into pieces only for the score.
+- `dispatcher`: a flat switch that only picks a handler. The limits are the same; the word keeps these apart from real decisions.
+- `debt`: the function stood before this check. The number may only go down, and a base that has the file takes no new `debt` line. In such a base `debt` is only a record: it lets no growth through, also not up to its number. Growth needs a `reason`.
+
+A line works for the change that adds or changes it; once it is in the base word for word it is a record, and more growth needs a changed line. A function that is renamed or goes to another folder is new, so it needs a line under its new name. When a function gets simpler, archlint prints a note: lower the number or remove the line in the same change.
+
+It does not see a function literal outside a function, and it reads calls by name, so it can miss a recursion between methods.
 
 ## Map changes
 

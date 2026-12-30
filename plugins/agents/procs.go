@@ -100,21 +100,23 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, err
 	}
 	id, workspace, root := rec.Agent, rec.Workspace, rec.Worktree
-	ag, ok := agent.Get(id)
-	if !ok {
+	if _, ok := agent.Get(id); !ok {
 		return nil, agent.Unknown(id)
 	}
+	ag := agentOf(rec)
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), rec.quiet(), a.setupChecks.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), rec.ownToolsOnly(), a.setupChecks.installingFor(ag.ID()))
 	a.setupChecks.launched(ag.ID(), err)
 	if err != nil {
 		return nil, err
 	}
-	p, err := startProc(l, id, root, a.procExited, a.usage.Observe)
+	quotas := quotasPart(a)
+	l.onQuota = quotas.observer(id)
+	p, err := startProc(l, id, root, a.procExited, quotas.meter(ag))
 	if err != nil {
 		return nil, err
 	}
-	p.sessionEnv = env
+	p.sessionEnv, p.route = env, rec.Route
 	p.onHosts = a.syncHosts
 	a.groups.Add(p.pgid)
 	go a.registerProc(ctx, p, workspace)
@@ -138,9 +140,9 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, err
 	}
 	a.uiMu.Lock()
-	a.resumable[id] = p.caps.SessionCapabilities.Resume != nil
-	a.forks[id] = p.caps.SessionCapabilities.Fork != nil
-	a.steers[id] = p.steering
+	a.resumable[id] = p.caps.Resume
+	a.forks[id] = p.caps.Fork
+	a.steers[id] = p.caps.Steer
 	a.uiMu.Unlock()
 	return p, nil
 }
@@ -205,9 +207,15 @@ func (a *app) procExited(p *agentProc, reason string) {
 			s.mu.Unlock()
 			continue
 		}
+		quiet := p.quiet.Load() || s.rec.closed()
 		sent := s.runsOnLocked(p)
 		running := s.running && sent
 		attaching := s.running && !sent
+		if running && !quiet {
+			// The turn waits for the answer of this process, so it ends itself: only it knows if the prompt went out.
+			s.rec.processGone(reason)
+			attaching = true
+		}
 		s.dropProcLocked()
 		asked := s.processPermsLocked()
 		if !s.busyLocked() && len(asked) == 0 {
@@ -231,7 +239,6 @@ func (a *app) procExited(p *agentProc, reason string) {
 			s.cancelPermissionLocked(id)
 		}
 		s.endCallsLocked(false)
-		quiet := p.quiet.Load() || s.rec.closed()
 		var ended agentsapi.Turn
 		if !quiet {
 			s.running = false
@@ -245,9 +252,6 @@ func (a *app) procExited(p *agentProc, reason string) {
 		if !quiet {
 			s.turned(ended)
 			s.changed(changeStatus, true)
-		}
-		if !quiet && running {
-			a.notifyEnd(s, ended)
 		}
 	}
 	p.settle()
@@ -328,6 +332,7 @@ func (a *app) stopAll() {
 		for _, p := range procs {
 			wg.Go(p.shutdown)
 		}
+		wg.Go(a.codexService.Stop)
 		wg.Wait()
 		for _, s := range sessions {
 			s.flushLog()
@@ -394,7 +399,7 @@ func (a *app) envTurn(s *session) bool {
 	s.mu.RUnlock()
 	ctx, cancel := context.WithTimeout(a.host.Own("compare the environment before a turn"), checkpointLimit)
 	defer cancel()
-	if p == nil || !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
+	if p == nil || !p.signedOver() && !envChanged(p.sessionEnv, a.processEnv(ctx, ag, rec)) {
 		return false
 	}
 	res, _ := a.detachForHook(s, true, sync.OnceValues(proc.List))
@@ -406,6 +411,9 @@ func orphanMarkers() []string {
 	for _, id := range agent.IDs() {
 		ag, _ := agent.Get(id)
 		out = append(out, ag.Bin(), os.Getenv(agent.CommandEnv(id)))
+		if m, ok := ag.(agent.Marked); ok {
+			out = append(out, m.Marker())
+		}
 	}
 	return out
 }

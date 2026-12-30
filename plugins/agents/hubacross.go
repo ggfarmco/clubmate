@@ -12,7 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/hub"
 )
 
@@ -102,9 +102,9 @@ func pickAsk(place hub.Place, recs []record, takes func(record) bool, text strin
 	if more > 0 {
 		input[acrossMoreKey] = strconv.Itoa(more)
 	}
-	options := make([]acp.PermissionOption, len(shown))
+	options := make([]harness.PermissionOption, len(shown))
 	for i, label := range hub.Labels(shown) {
-		options[i] = acp.PermissionOption{OptionID: shown[i].Session, Name: label, Kind: secretOnce}
+		options[i] = harness.PermissionOption{OptionID: shown[i].Session, Name: label, Kind: secretOnce}
 	}
 	return ask, optionParams(acrossCall(ask, input), options), nil
 }
@@ -165,7 +165,7 @@ func (a *app) awaitAcross(s *session, entryID string, perm *pendingPermission) {
 	request, asks := perm.secret.request, s.rec.HubAsks
 	s.mu.Unlock()
 	note := ""
-	if i := slices.IndexFunc(asks, func(o hub.Ask) bool { return o.ID == request }); i >= 0 && out.Outcome == acp.OutcomeSelected {
+	if i := slices.IndexFunc(asks, func(o hub.Ask) bool { return o.ID == request }); i >= 0 && out.Outcome == harness.OutcomeSelected {
 		note = a.answerAcross(ctx, s.snapshot(), asks[i], out.OptionID)
 	}
 	s.mu.Lock()
@@ -270,7 +270,7 @@ func pickCard(c *permissionContent, en *entry, f toolFields, agentName string) {
 }
 
 func isPick(en *entry) bool {
-	return hub.IsAsk(en.Secret) && slices.ContainsFunc(en.Options, func(o acp.PermissionOption) bool { return acrossLabels[o.OptionID] == "" })
+	return hub.IsAsk(en.Secret) && slices.ContainsFunc(en.Options, func(o harness.PermissionOption) bool { return acrossLabels[o.OptionID] == "" })
 }
 
 func foldPicks(c *permissionContent) {

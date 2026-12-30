@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -164,15 +165,12 @@ type convState struct {
 	rec      conversation
 	state    ConversationState
 	speeches []*speech
-	sum      cleaner
 	turns    chan agentsapi.Turn
 	pending  *pendingSpeech
 	listen   bool
 
 	progress  chan agentsapi.Progress
 	prog      progressState
-	psum      cleaner
-	asum      cleaner
 	ackAt     time.Time
 	barge     *bargeState
 	warm      string
@@ -195,25 +193,22 @@ func (v *voice) conversationInit(ctx context.Context) {
 	logError("load settings", err)
 	mics := v.loadMicrophones(ctx)
 	c := v.conv
-	var sum, psum, asum cleaner
-	if rec.Session != "" {
-		sum, psum, asum = v.summarizer(), v.progressor(), v.acker()
-	}
 	c.mu.Lock()
 	c.state = ConversationState{Phase: convOff, Rev: 1, Input: microphoneInput(mics, s.Microphone), Microphone: s.Microphone}
 	if rec.Session != "" {
 		c.rec = rec
 		c.state.Phase, c.state.Session, c.state.Workspace = convLoading, rec.Session, rec.Workspace
 		c.state.Owner, c.state.OwnerDevice, c.state.Muted, c.state.Quiet = rec.owner(), rec.ownerDevice(), rec.Muted, rec.Quiet
-		c.sum, c.psum, c.asum = sum, psum, asum
 	}
 	c.state.derive()
 	on := rec.Session != ""
 	c.mu.Unlock()
 	go v.turnWorker(ctx)
 	go v.progressWorker(ctx)
+	go pluginsdk.Every(ctx, keepReadyEvery, v.keepSpokenReady)
 	v.convPublish()
 	if on {
+		v.keepSpokenReady()
 		go v.resumeConversation(ctx)
 	}
 }
@@ -277,7 +272,6 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	c.mu.Unlock()
 	v.conversationOff()
 	sp := v.voiceSpeaker()
-	sum, psum, asum := v.summarizer(), v.progressor(), v.acker()
 	c.mu.Lock()
 	c.rec = conversation{Workspace: args.Workspace, Session: args.Session, Device: convDeviceMac, Owner: ownerOf(args.phone)}
 	if args.phone {
@@ -287,11 +281,11 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	c.state.FirstRun = v.firstRun(ctx)
 	c.state.derive()
 	c.pending, c.listen = nil, false
-	c.sum, c.psum, c.asum = sum, psum, asum
 	c.ackAt = time.Time{}
 	c.prog, c.barge, c.interrupt, c.confirmID, c.asked = progressState{}, nil, nil, "", false
 	rec := c.rec
 	c.mu.Unlock()
+	v.keepSpokenReady()
 	logf("mode on session=%s workspace=%s", rec.Session, rec.Workspace)
 	logError("store conversation", v.h.StorageSet(ctx, conversationKey, rec))
 	v.conversationTitle(ctx)
@@ -303,19 +297,6 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 	return v.conversation(), nil
 }
 
-func (v *voice) restock(slot func(*convState) *cleaner, start func() cleaner) {
-	next := start()
-	c := v.conv
-	c.mu.Lock()
-	if p := slot(c); *p == nil && c.rec.Session != "" {
-		*p, next = next, nil
-	}
-	c.mu.Unlock()
-	if next != nil {
-		next.Close()
-	}
-}
-
 func (v *voice) conversationOff() {
 	c := v.conv
 	c.mu.Lock()
@@ -323,8 +304,8 @@ func (v *voice) conversationOff() {
 		c.mu.Unlock()
 		return
 	}
-	sp, uid, ws, sum, psum, asum := c.current(), c.state.Utterance, c.rec.Workspace, c.sum, c.psum, c.asum
-	c.rec, c.sum, c.psum, c.asum, c.positions, c.ackAt = conversation{}, nil, nil, nil, nil, time.Time{}
+	sp, uid, ws := c.current(), c.state.Utterance, c.rec.Workspace
+	c.rec, c.positions, c.ackAt = conversation{}, nil, time.Time{}
 	c.state = ConversationState{Phase: convOff, Chime: c.state.Chime, Paused: c.macPaused, Rev: c.state.Rev, Route: c.state.Route, Echo: c.state.Echo, SpeakerBarge: c.state.SpeakerBarge, Input: c.state.Input, Microphone: c.state.Microphone}
 	c.state.derive()
 	c.pending, c.listen = nil, false
@@ -341,15 +322,6 @@ func (v *voice) conversationOff() {
 	}
 	if uid != "" {
 		logError("cancel the conversation utterance", ignoreUnknown(v.cancel(ws, uid)))
-	}
-	if sum != nil {
-		sum.Close()
-	}
-	if psum != nil {
-		psum.Close()
-	}
-	if asum != nil {
-		asum.Close()
 	}
 	v.voiceSpeaker().release()
 	v.turns().release()
@@ -443,7 +415,7 @@ func (v *voice) turnWorker(ctx context.Context) {
 func (v *voice) onTurn(ctx context.Context, t agentsapi.Turn) {
 	c := v.conv
 	c.mu.Lock()
-	rec, sum, silent := c.rec, c.sum, c.silent()
+	rec, silent := c.rec, c.silent()
 	c.mu.Unlock()
 	if rec.Session == "" || t.Session != rec.Session || t.Workspace != rec.Workspace || t.Turn < rec.LastTurn {
 		return
@@ -456,22 +428,16 @@ func (v *voice) onTurn(ctx context.Context, t agentsapi.Turn) {
 		mic = !t.Stopped && (t.Status == statusWaiting || t.Status == statusDone && t.Finished)
 		key = t.Status + "/" + t.Reply
 	} else {
-		text, mic = v.spokenText(ctx, t.Workspace, t, sum)
+		text, mic = v.spokenText(ctx, t.Workspace, t)
 		key = t.Status + "/" + text
 	}
 	if t.Turn == rec.LastTurn && rec.LastKey == key {
 		return
 	}
-	used := !silent && t.Status == statusDone && !t.Stopped && (t.Finished || text != "") && sum != nil
 	c.mu.Lock()
 	if c.rec.Session != rec.Session || c.rec.Workspace != rec.Workspace {
 		c.mu.Unlock()
 		return
-	}
-	if used && c.sum == sum {
-		c.sum = nil
-	} else {
-		used = false
 	}
 	c.rec.LastTurn, c.rec.LastStatus, c.rec.LastKey = t.Turn, t.Status, key
 	stored := c.rec
@@ -488,10 +454,6 @@ func (v *voice) onTurn(ctx context.Context, t agentsapi.Turn) {
 		c.pending, c.listen = nil, true
 	}
 	c.mu.Unlock()
-	if used {
-		sum.Close()
-		v.restock(func(c *convState) *cleaner { return &c.sum }, v.summarizer)
-	}
 	logError("store conversation", v.h.StorageSet(ctx, conversationKey, stored))
 	working := t.Status == statusDone && !t.Finished && !t.Stopped
 	v.convUpdate(func(st *ConversationState) bool {
@@ -808,7 +770,7 @@ func (v *voice) startConversation(ctx context.Context, workspace string, args st
 	if v.turns().Ready() || v.turns().Failed() != nil {
 		u.state.Phase = phaseListening
 	}
-	u.clean = v.cleaner(v.loadDictionary(ctx))
+	u.clean = v.draft(cleaning(v.loadDictionary(ctx)))
 	u.gate = v.newGate(ctx, lang, hintWords(where), card)
 	u.silence = v.after(turnSleepAfter, func() { v.sleep(u) })
 	v.mu.Lock()
@@ -843,6 +805,7 @@ func (v *voice) startConversation(ctx context.Context, workspace string, args st
 		_ = v.cancel(workspace, uid)
 		return startResult{}, errConvNotHere
 	}
+	v.keepSpokenReady()
 	v.publish(workspace, uid, 1)
 	return startResult{Utterance: uid, Format: u.format()}, nil
 }
@@ -927,12 +890,8 @@ func (v *voice) converse(u *utterance, heard string) {
 		return
 	}
 	ack := v.startAck(heard)
-	cctx, cancel := context.WithTimeout(ctx, cleanTimeout)
-	text, err := u.clean.Clean(cctx, heard)
-	cancel()
-	if err != nil || !plausible(heard, text) {
-		text = heard
-	}
+	text, err := u.clean.tidy(ctx, heard)
+	logError("clean a phrase of the voice mode", err)
 	if v.voiceCommand(ctx, u, text) {
 		return
 	}

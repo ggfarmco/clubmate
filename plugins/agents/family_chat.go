@@ -161,12 +161,12 @@ var chatFamily = family{
 				st.expanded[tool] = true
 				return nil
 			},
-			actStopSubagent: func(_ *app, _ context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
+			actStopSubagent: func(_ *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
 				tool, err := toolOf(ev, node)
 				if err != nil {
 					return err
 				}
-				return s.stopSubagent(tool, 0)
+				return s.stopSubagent(ctx, tool, 0)
 			},
 			actRetry: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, _ string) error {
 				return a.reopenAct(ctx, ev, s)
@@ -182,7 +182,7 @@ var chatFamily = family{
 				return a.restoreAct(ctx, ev, s)
 			},
 			actContinue: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, _ string) error {
-				return a.handoffAndSelect(ctx, ev, s)
+				return handoffForm{a}.goOn(ctx, ev, s)
 			},
 			actOpenHandoff: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, _ string) error {
 				next := a.continuedOf(s.snapshot())

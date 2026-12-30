@@ -68,7 +68,20 @@ type claim struct {
 	MoveModel   string `json:"moveModel,omitempty"`
 	MoveEffort  string `json:"moveEffort,omitempty"`
 
+	Handing *handingMark `json:"handing,omitempty"`
+	// Session is the one that the run was handed to. Empty is the session that the run started.
+	Session string `json:"session,omitempty"`
+
 	BoardTexts bool `json:"boardTexts,omitempty"`
+}
+
+// handingMark says that the session of the claim is being handed off to the agent that the user picked.
+type handingMark struct {
+	Request string    `json:"request"`
+	Runtime string    `json:"runtime,omitempty"`
+	Model   string    `json:"model,omitempty"`
+	Effort  string    `json:"effort,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 type pastRun struct {
@@ -77,6 +90,7 @@ type pastRun struct {
 	Agent   Address `json:"agent"`
 	Ended   bool    `json:"ended,omitempty"`
 	Runtime string  `json:"runtime,omitempty"`
+	Model   string  `json:"model,omitempty"`
 	Seat    string  `json:"seat,omitempty"`
 	Woken   bool    `json:"woken,omitempty"`
 	Turn    int     `json:"turn,omitempty"`
@@ -87,7 +101,7 @@ type pastRun struct {
 }
 
 func (cl claim) past() pastRun {
-	return pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime, BoardTexts: cl.BoardTexts}
+	return pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime, Model: cl.Model, BoardTexts: cl.BoardTexts}
 }
 
 type puller struct {
@@ -195,7 +209,7 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 		}
 	}
 	rts := a.runtimeReader(ctx, ws)
-	errs = append(errs, a.moveLimited(ctx, ws, rts))
+	errs = append(errs, a.handingPass(ctx, ws), a.moveLimited(ctx, ws, rts))
 	seen := map[string]bool{}
 	for _, line := range a.pullLines(ws) {
 		fairQueue(line, func(item pullItem, first bool) bool {
@@ -331,7 +345,7 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step string, r route
 		}
 		c.State, c.LimitBack, c.Limit = stateWaitsForLimit, r.Until, r.Limit
 		c.noWait()
-		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(r.Runtime, defaultRuntime), a.now())
+		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(r.Runtime, legacyRuntime), a.now())
 		return nil
 	})
 	if errors.Is(err, errNoChange) {
@@ -370,8 +384,8 @@ func (a *app) heldForLimit(ws string, cards []Card) []Card {
 	})
 }
 
-func (a *app) limitedFor(runtime string) (bool, *time.Time) {
-	c := a.exec.Capacity(runtime)
+func (a *app) limitedFor(runtime, model string) (bool, *time.Time) {
+	c := a.exec.Capacity(runtime, model)
 	return !c.Free, c.LimitUntil
 }
 
@@ -458,7 +472,7 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 		if needsCouncil(*c, step) || c.opinionsUnposted() {
 			return errNoChange
 		}
-		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, defaultRuntime) == r.Runtime {
+		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, legacyRuntime) == r.Runtime {
 			cl.Run, cl.Reuse, cl.BoardTexts = past.Run, true, past.BoardTexts
 		} else if err := a.store.forgetParkedLocked(ctx, ws, c.ID, step.ID); err != nil {
 			return err
@@ -857,6 +871,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 }
 
 func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
+	a.followHandoff(ctx, ev.Workspace, ev.Card)
 	if ev.Kind == execTalk {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
 			a.touch(ev.Workspace, c.ID, c.Board)
@@ -1098,11 +1113,11 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 		gate, waits := a.waitingGate(ev.Workspace, *c)
 		waits = waits && !held
 		switch {
-		case held && cl.Run != ev.Run, c.atWork() != nil, waits && ev.Kind == execLimit:
+		case held && !cl.holds(ev), c.atWork() != nil, waits && ev.Kind == execLimit:
 			return errNoChange
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
-			runtime := a.runtimeOfCard(ev.Workspace, *c)
-			limit := cmp.Or(ev.Limit, &agentsapi.Limit{Runtime: runtime})
+			limit := cmp.Or(ev.Limit, &agentsapi.Limit{Runtime: a.runtimeOfCard(ev.Workspace, *c)})
+			runtime := cmp.Or(limit.Runtime, a.runtimeOfCard(ev.Workspace, *c))
 			if c.State == stateWaitsForLimit && councils.SameTime(c.LimitBack, ev.Until) && councils.SameLimit(c.Limit, limit) {
 				return errNoChange
 			}
@@ -1189,7 +1204,7 @@ func (a *app) failed(ctx context.Context, ev ExecEvent) {
 	a.retroEnded(ctx, ev)
 	cl, ok := a.store.claim(ws, ev.Card)
 	switch {
-	case !ok || cl.Run != ev.Run:
+	case !ok || !cl.holds(ev):
 	case cl.Moving:
 		a.swapMoved(ctx, ws, ev.Card, ev.Run)
 	default:
@@ -1286,9 +1301,9 @@ func agentAddress(id string) Address {
 func (a *app) runtimeOfCard(ws string, c Card) string {
 	if cl, ok := a.store.claim(ws, c.ID); ok {
 		runtime, _ := a.runtimeOf(ws, cl.Agent)
-		return cmp.Or(cl.Runtime, runtime, defaultRuntime)
+		return cmp.Or(cl.Runtime, runtime, legacyRuntime)
 	}
-	return defaultRuntime
+	return legacyRuntime
 }
 
 func (s *store) workspaces() []string {

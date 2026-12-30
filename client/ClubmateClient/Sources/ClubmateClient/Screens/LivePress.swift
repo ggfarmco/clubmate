@@ -63,7 +63,7 @@ extension LiveScreen {
     func send(_ press: ScreenPress) {
         guard let tree = copy?.tree else { return }
         // A header's Back chip is a property of the header, not a child button.
-        if press.action == "back", ["agents.askdoc", "factory.doc"].contains(ref.route),
+        if press.action == "back", model.behaves.backLeaves,
            tree.nodes.values.contains(where: { $0.type == "header" && $0.props["back"]?["id"]?.stringValue == press.node }) {
             return effect(.pop)
         }

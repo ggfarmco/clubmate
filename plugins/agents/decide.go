@@ -121,18 +121,6 @@ func cardStepKey(steps []flowStep, request string) string {
 	return key
 }
 
-func (st flowStep) treeRow() string {
-	switch {
-	case st.Entry != nil:
-		return cardItemPrefix + st.Entry.ID
-	case st.Kind == flowRun:
-		return runPrefix + st.Need.Run
-	case st.Kind == flowTrust:
-		return gatePrefix + st.Request
-	}
-	return st.Session
-}
-
 func sessionSteps(info sessionInfo, current string) []flowStep {
 	step := func(kind, part, request string) flowStep {
 		return flowStep{Key: info.ID + "/" + part, Kind: kind, Session: info.ID, Request: request, Since: needSince(info), Row: info}

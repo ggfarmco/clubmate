@@ -22,6 +22,7 @@ const (
 	kindTurnEnd    = eventlog.KindTurnEnd
 	kindPresented  = eventlog.KindPresented
 	kindError      = eventlog.KindError
+	kindUnsent     = eventlog.KindUnsent
 
 	actorUser     = eventlog.ActorUser
 	actorClubmate = eventlog.ActorClubmate

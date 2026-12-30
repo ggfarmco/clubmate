@@ -76,7 +76,7 @@ func TestTwoRoomClients(t *testing.T) {
 		var ag struct{ ID, Runtime string }
 		require.NoError(t, f.user("factory.agent-write", map[string]any{"name": name, "roles": []string{"Developer"}}, &ag))
 		p := sdui.Params{"board": b.ID, "agent": ag.ID, "form": "edit"}
-		return p, draft(c, "factory.agent", p, "save", "rq_"+name, map[string]string{"name": name, "roles": "Developer", "runtime": ag.Runtime, "model": "", "effort": "", "instructions": "Draft of " + name, "steps": "", "knowledge": "", "cards": "1"})
+		return p, draft(c, "factory.agent", p, "save", "rq_"+name, map[string]string{"name": name, "roles": "Developer", "runtime": ag.Runtime, "model/claude": "", "effort/claude": "", "instructions": "Draft of " + name, "steps": "", "knowledge": "", "cards": "1"})
 	}
 	l, saveA := agent(mac, "Ada")
 	r, saveB := agent(pad, "Ben")

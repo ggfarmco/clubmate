@@ -12,7 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -24,15 +24,15 @@ var (
 type pendingPermission struct {
 	request  string
 	at       time.Time
-	reply    chan acp.PermissionOutcome
-	elicit   chan acp.ElicitationResponse
+	reply    chan harness.PermissionOutcome
+	elicit   chan harness.Answer
 	userOnly bool
 	told     bool
 	secret   *secretAsk
 }
 
-func (s *session) requestPermission(ctx context.Context, proc *agentProc, request string, params json.RawMessage) acp.PermissionOutcome {
-	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1)}
+func (s *session) requestPermission(ctx context.Context, proc *agentProc, request string, params json.RawMessage) harness.PermissionOutcome {
+	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan harness.PermissionOutcome, 1)}
 	s.mu.Lock()
 	s.loadLocked()
 	perm.userOnly = s.userOnly[request]
@@ -44,11 +44,11 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	if proc != nil && proc.takeWithdrawn(request) {
 		s.cancelRequest(request)
 	}
-	var out acp.PermissionOutcome
+	var out harness.PermissionOutcome
 	select {
 	case out = <-perm.reply:
 	case <-ctx.Done():
-		out = acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+		out = harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 	}
 	s.closePermission(id, out)
 	return out
@@ -79,7 +79,15 @@ func (s *session) permissionOpened(id string, waiting agentsapi.Turn) {
 	}
 }
 
-func (s *session) closePermission(id string, out acp.PermissionOutcome) {
+// leftOpen is true for a request that ends only because the plugin stops. The stored session keeps its wait, so the start knows of it.
+func leftOpen(halting func() bool, cancelled bool) bool {
+	return cancelled && halting != nil && halting()
+}
+
+func (s *session) closePermission(id string, out harness.PermissionOutcome) {
+	if leftOpen(s.halting, out.Outcome == harness.OutcomeCancelled) {
+		return
+	}
 	s.mu.Lock()
 	delete(s.perms, id)
 	s.recordLocked(actorUser, kindAnswer, answerPayload{Request: id, Outcome: out})
@@ -103,7 +111,7 @@ func (s *session) answer(ctx context.Context, id, option, device string) error {
 		return errUnknownRequest
 	}
 	en := s.entries[s.index[key(entryPermission, id)]]
-	if !slices.ContainsFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option }) {
+	if !slices.ContainsFunc(en.Options, func(o harness.PermissionOption) bool { return o.OptionID == option }) {
 		return errUnknownOption
 	}
 	if perm.secret != nil {
@@ -114,18 +122,18 @@ func (s *session) answer(ctx context.Context, id, option, device string) error {
 	}
 	delete(s.perms, id)
 	s.permAskedLocked()
-	perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: option}
+	perm.reply <- harness.PermissionOutcome{Outcome: harness.OutcomeSelected, OptionID: option}
 	return nil
 }
 
 func (s *session) followRefusalLocked(reason string) {
-	if s.refused != "" && len(s.queue) == 0 && reason == acp.StopCancelled {
+	if s.refused != "" && len(s.queue) == 0 && reason == harness.StopCancelled {
 		s.enqueueLocked(promptArgs{Text: s.rec.discussNote()})
 	}
 }
 
 func (s *session) stoppedLocked(reason string) bool {
-	return s.cancelRequested || reason == acp.StopCancelled && s.refused == "" && !s.rec.quiet()
+	return s.cancelRequested || reason == harness.StopCancelled && s.refused == "" && !s.rec.quiet()
 }
 
 func callSummary(en *entry) (kind, text string) {
@@ -218,7 +226,7 @@ func (s *session) parentCanAnswerLocked(permissions bool) bool {
 			continue
 		}
 		i, ok := s.index[key(entryElicitation, id)]
-		if !ok || s.entries[i].Elicitation == nil || s.entries[i].Elicitation.Mode != acp.ElicitationForm {
+		if !ok || s.entries[i].Elicitation == nil || s.entries[i].Elicitation.Mode != harness.QuestionForm {
 			return false
 		}
 	}
@@ -288,7 +296,7 @@ func (s *session) cancelRequest(request string) bool {
 		if perm.request == request {
 			delete(s.perms, id)
 			s.permAskedLocked()
-			perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+			perm.reply <- harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 			return true
 		}
 	}
@@ -304,7 +312,7 @@ func (s *session) cancelPermissionsLocked() {
 func (s *session) cancelPermissionLocked(id string) {
 	perm := s.perms[id]
 	delete(s.perms, id)
-	perm.reply <- acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
+	perm.reply <- harness.PermissionOutcome{Outcome: harness.OutcomeCancelled}
 }
 
 func (s *session) processPermsLocked() []string {

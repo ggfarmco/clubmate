@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 func BenchmarkRenderMainAndCode(b *testing.B) {
@@ -64,14 +64,14 @@ func benchSession(b *testing.B, turns int) *session {
 	}
 	for turn := 1; turn <= turns; turn++ {
 		n := strconv.Itoa(turn)
-		s.applyPrompt(envelope{Turn: turn, Payload: raw(promptPayload{PromptRequest: acp.PromptRequest{Prompt: []acp.ContentBlock{{Type: "text", Text: "Fix the failing test in pkg/x number " + n}}}})})
-		s.applyUpdate(turn, raw(map[string]any{"sessionUpdate": acp.UpdateAgentThoughtChunk, "content": map[string]string{"type": "text", "text": strings.Repeat("Thinking about the change. ", 20)}}))
-		s.applyUpdate(turn, raw(map[string]any{"sessionUpdate": acp.UpdatePlan, "entries": []map[string]string{{"content": "Read the code", "status": "completed"}, {"content": "Edit", "status": "in_progress"}}}))
+		s.applyPrompt(envelope{Turn: turn, Payload: raw(promptPayload{SentPrompt: harness.SentPrompt{Prompt: []harness.ContentBlock{{Type: "text", Text: "Fix the failing test in pkg/x number " + n}}}})})
+		s.applyUpdate(turn, raw(map[string]any{"sessionUpdate": harness.UpdateAgentThoughtChunk, "content": map[string]string{"type": "text", "text": strings.Repeat("Thinking about the change. ", 20)}}))
+		s.applyUpdate(turn, raw(map[string]any{"sessionUpdate": harness.UpdatePlan, "entries": []map[string]string{{"content": "Read the code", "status": "completed"}, {"content": "Edit", "status": "in_progress"}}}))
 		for c := range 6 {
 			id := "call-" + n + "-" + strconv.Itoa(c)
 			old := source(200+c*100, turn)
 			updated := strings.Replace(old, "value"+strconv.Itoa(c*7)+" ", "renamed ", 1) + "\treturn nil\n"
-			tool := map[string]any{"sessionUpdate": acp.UpdateToolCall, "toolCallId": id, "status": "completed"}
+			tool := map[string]any{"sessionUpdate": harness.UpdateToolCall, "toolCallId": id, "status": "completed"}
 			switch c % 3 {
 			case 0:
 				tool["title"], tool["kind"] = "Read /r/pkg/x.go", "read"
@@ -87,8 +87,8 @@ func benchSession(b *testing.B, turns int) *session {
 			}
 			s.applyTool(true, turn, raw(tool))
 		}
-		s.applyUpdate(turn, raw(map[string]any{"sessionUpdate": acp.UpdateAgentMessageChunk, "content": map[string]string{"type": "text", "text": strings.Repeat("Done: renamed the value and **tests pass**. ", 40)}}))
-		s.turnInfo(turn).StopReason = acp.StopEndTurn
+		s.applyUpdate(turn, raw(map[string]any{"sessionUpdate": harness.UpdateAgentMessageChunk, "content": map[string]string{"type": "text", "text": strings.Repeat("Done: renamed the value and **tests pass**. ", 40)}}))
+		s.turnInfo(turn).StopReason = harness.StopEndTurn
 		s.turnInfo(turn).CheckpointSha = "sha" + n
 	}
 	return s

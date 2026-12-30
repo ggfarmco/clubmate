@@ -383,6 +383,9 @@ func (r queueReader) read(ctx context.Context, key string) (*landQueue, map[stri
 
 func (a *app) openLander(session string) string {
 	s := a.session(session)
+	if s != nil && s.snapshot().handingOff() {
+		return session // its place waits for the next session
+	}
 	if s != nil && s.snapshot().closed() {
 		s = a.handedTo(s)
 	}

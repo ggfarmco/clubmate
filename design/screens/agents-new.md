@@ -8,6 +8,7 @@ Source: `plugins/agents/picker.go`, `firststart.go`, `firstrun.go`, `client/Comp
 |---|---|
 | New Session, agent and folder, home checkout or a worktree, missing or detached checkout | Title and picker |
 | Search branches, more branches, create a worktree, change agent and model, default agent | Picker |
+| Phone offer after the first turn: "Answer ‹Claude› from your iPhone when you step away." names the agent of the session | First start |
 | Tool call gate or unavailable agent, reason and alternative agent, install and sign in | Picker footer and first start |
 | Task text, dictation, captured text, photos, videos and files, send, failed start with draft intact | Composer |
 | Open an offline copy for the workspace or a folder and queue a first message | New Session |

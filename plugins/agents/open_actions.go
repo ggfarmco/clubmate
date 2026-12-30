@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -177,20 +176,4 @@ func (q questionRoutes) open(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 		}
 	}
 	return sdui.Screen{Tree: withEvents(openQueueView(page))}, nil
-}
-
-func (a *app) takeFocusAfter(workspaceID string) (string, string) {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	focus, sid := p.focusAfter, cmp.Or(p.focusFor, p.selected)
-	p.focusAfter, p.focusFor = "", ""
-	return focus, sid
-}
-
-func (a *app) focusNext(workspaceID, focus, sid string) {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	p.focusAfter, p.focusFor = focus, sid
-	a.uiMu.Unlock()
 }

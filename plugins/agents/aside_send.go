@@ -192,7 +192,6 @@ func (a *app) openSendBack(ctx context.Context, workspaceID string, s *session, 
 			return err
 		}
 	}
-	a.focusAfterNode(workspaceID, slot, sendBackID(rec.ID))
 	return nil
 }
 
@@ -236,20 +235,6 @@ func (a *app) fillSendBack(ctx context.Context, workspaceID string, s *session, 
 	return nil
 }
 
-func (a *app) sendBackScreen(workspaceID string, s *session, v transcriptView) *sendBackView {
-	rec := v.Session
-	if !rec.isAside() {
-		return nil
-	}
-	st := a.sessionState(workspaceID, rec.ID)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	d := st.sendBack
-	if d == nil {
-		return nil
-	}
-	return a.returnView(rec, v, d)
-}
 func (a *app) returnView(rec record, v transcriptView, d *sendBackDraft) *sendBackView {
 	n, answerable := a.answerQuestion(rec)
 	parent := ""
@@ -454,7 +439,6 @@ func (a *app) sendBack(ctx context.Context, ev pluginsdk.UIEvent, s *session, st
 	if draft.to == sendAnswer {
 		a.anchorAside(ev.WorkspaceID, rec)
 	}
-	a.focusNext(ev.WorkspaceID, focusComposer, parent)
 	return nil
 }
 

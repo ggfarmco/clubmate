@@ -333,15 +333,6 @@ func (a *app) finishCleanup(ctx context.Context, workspaceID string, sheet *clea
 	a.renderLogged(workspaceID)
 }
 
-func (u *uiState) cleanupSheetTree(p *workspaceUI) (sdui.Node, bool) {
-	u.uiMu.Lock()
-	defer u.uiMu.Unlock()
-	if p.cleanup == nil {
-		return sdui.Node{}, false
-	}
-	return sdui.VStack(p.cleanup.view()), true
-}
-
 func (s *cleanupSheet) view() sdui.Node {
 	if len(s.kept) > 0 {
 		return s.keptView()

@@ -362,11 +362,20 @@ func (rt *runtime) leaveView(ctx context.Context, req *jsonrpc2.Request) {
 	if last {
 		delete(l.open, v.ref)
 	}
-	screen := v.screen.req
+	sc := v.screen
 	l.mu.Unlock()
 	if last {
-		go rt.screens.closeLive(ctx, screen)
+		go rt.screens.closeOpen(ctx, sc)
 	}
+}
+
+// closeOpen waits for a draw that runs: its ScreenFunc may keep state for this opening, and the closer must see it to drop it.
+// A screen with no view is not drawn again.
+func (s *screens) closeOpen(ctx context.Context, sc *liveScreen) {
+	sc.work.Lock()
+	req := s.live.request(sc)
+	sc.work.Unlock()
+	s.closeLive(ctx, req)
 }
 
 func (s *screens) closeLive(ctx context.Context, req ScreenRequest) {

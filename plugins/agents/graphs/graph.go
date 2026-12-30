@@ -18,6 +18,7 @@ import (
 
 	"clubmate/plugins/agents/agent"
 	_ "clubmate/plugins/agents/agent/modules"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -657,8 +658,8 @@ func nodeAgent(id string, gate bool) error {
 	if !ok {
 		return fmt.Errorf("agent: %w", agent.Unknown(id))
 	}
-	if _, reviews := a.(agent.Reviewer); gate && !reviews {
-		return fmt.Errorf("%s can't review a landing yet", a.Label())
+	if no := agent.May(agent.FactsOf(a), agentsapi.ActionReview); gate && no.Code != "" {
+		return errors.New(no.Text)
 	}
 	return nil
 }

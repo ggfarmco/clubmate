@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"clubmate/pkg/contract"
-	"clubmate/pkg/pluginsdk"
 )
 
 const wakesAgent = "Starting an agent"
@@ -24,19 +23,28 @@ type decideFacts struct {
 	Final     bool
 }
 
+type decideRight int
+
+const (
+	decideAllowed decideRight = iota
+	decideNoAct
+	decideNoMerge
+	decideNotTheirs
+)
+
 // mayDecide is the one rule of who answers a gate. The command and the page that draws the buttons both ask it.
-func mayDecide(f decideFacts) error {
+func mayDecide(f decideFacts) decideRight {
 	switch {
 	case f.Who == userLocal:
-		return nil
+		return decideAllowed
 	case !f.Act:
-		return pluginsdk.ErrBoardRight
+		return decideNoAct
 	case f.Final && !f.Land:
-		return errNeedsMerge
+		return decideNoMerge
 	case f.Who != f.To:
-		return errNotYours
+		return decideNotTheirs
 	}
-	return nil
+	return decideAllowed
 }
 
 func personAddress(id string) Address {

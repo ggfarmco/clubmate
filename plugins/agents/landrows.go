@@ -514,7 +514,6 @@ func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from stri
 	if err := a.openSession(ctx, workspaceID, reviewer); err != nil {
 		return err
 	}
-	a.setSection(workspaceID, sectionID)
 	return a.focusChat(ctx, workspaceID, reviewer, composerNode)
 }
 

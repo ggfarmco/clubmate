@@ -266,7 +266,7 @@ func (a *app) cardsOf(ws string, ag Agent) []Card {
 }
 
 func (a *app) profileFacts(ws string, ag Agent, mac bool) []sdui.Node {
-	runtime := cmp.Or(ag.Runtime, defaultRuntime)
+	runtime := cmp.Or(ag.Runtime, legacyRuntime)
 	model := modelLabel(ag.Model)
 	if model == "" {
 		model = "default"
@@ -456,8 +456,8 @@ func (a *app) profileFormView(ws, id string, ag Agent, f pageForm, mac bool) (sd
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
 	switch f.Kind {
 	case formEdit:
-		runtime, model, effort := cmp.Or(f.Runtime, ag.Runtime), ag.Model, ag.Effort
-		if runtime != ag.Runtime {
+		runtime, model, effort := cmp.Or(f.Runtime, ag.Runtime, legacyRuntime), ag.Model, ag.Effort
+		if runtime != cmp.Or(ag.Runtime, legacyRuntime) {
 			model, effort = "", ""
 		}
 		fields := []sdui.Node{
@@ -631,8 +631,8 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 				fallbacks = append(fallbacks, kind+"="+to)
 			}
 		}
-		runtime := fieldOr(fields, id+"/form/runtime", ag.Runtime)
-		suffix := runtimeFieldSuffix(ag.Runtime, runtime)
+		runtime := cmp.Or(fieldOr(fields, id+"/form/runtime", ag.Runtime), legacyRuntime)
+		suffix := "/" + runtime
 		model := fieldOr(fields, id+"/form/model"+suffix, ag.Model)
 		effort := fieldOr(fields, id+"/form/effort"+suffix, ag.Effort)
 		instructions := fieldOr(fields, id+"/form/instructions", ag.Instructions)

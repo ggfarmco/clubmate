@@ -108,11 +108,11 @@ final class TaskCardsTests: XCTestCase {
     func testVoiceTargetsTheComposingSession() {
         var ref = ScreenRef(workspace: WorkspaceRef(computer: "mac", workspace: "ws"), route: "agents.aside",
                             params: ["session": "A", "aside": "B"])
-        XCTAssertEqual(ref.chatSession, "B")
+        XCTAssertEqual(ref.chatSession(ClientRoutes().behaviour(of: ref.route)), "B")
         ref.route = "agents.session"
-        XCTAssertEqual(ref.chatSession, "A")
+        XCTAssertEqual(ref.chatSession(ClientRoutes().behaviour(of: ref.route)), "A")
         ref.route = "agents.aside"
         ref.params["aside"] = ""
-        XCTAssertEqual(ref.chatSession, "A")
+        XCTAssertEqual(ref.chatSession(ClientRoutes().behaviour(of: ref.route)), "A")
     }
 }

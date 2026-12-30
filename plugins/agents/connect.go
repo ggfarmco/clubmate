@@ -20,7 +20,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/parallel"
 )
@@ -347,7 +347,7 @@ func (a *app) connectAway(ctx context.Context, w pluginsdk.Workspace, owner *ses
 	}
 	repo.State, repo.Folder = repoConnected, repo.Path
 	owner.noteAfkConnected(repo.Path)
-	owner.noticeUpdate(noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: title, Description: repo.Path, Repo: repo.Name, Path: repo.Path})
+	owner.noticeUpdate(noticeUpdate{SessionUpdate: harness.UpdateNotice, Title: title, Description: repo.Path, Repo: repo.Name, Path: repo.Path})
 	a.repoConnected(w.ID, *repo, repo.Path)
 	return next
 }
@@ -826,4 +826,15 @@ func folderIn(w pluginsdk.Workspace, path string) (string, bool) {
 
 func validLandsBy(rule string) bool {
 	return rule == landsByPR || rule == landsByMerge || rule == landsByBranch
+}
+
+// endTasks takes the task and the repo requests out of a session that another one continues. Its record has them.
+func (t *taskLinksSection) endTasks() taskLinksSection {
+	had := *t
+	t.ConnectRequests, t.Task = nil, nil
+	return had
+}
+
+func (t *taskLinksSection) reopenTasks(had taskLinksSection) {
+	t.ConnectRequests, t.Task = had.ConnectRequests, had.Task
 }

@@ -433,7 +433,6 @@ command agents.gates-open work.see
 command agents.graph-list work.see
 command agents.graph-show work.see
 command agents.image work.see
-command agents.jump work.see
 command agents.last work.see
 command agents.material-open work.see
 command agents.materials work.see
@@ -442,7 +441,6 @@ command agents.reveal work.see
 command agents.select work.see
 command agents.self-changes work.see
 command agents.sessions-older work.see
-command agents.step work.see
 command agents.times-open work.see
 command agents.tool-call work.see
 command agents.usage work.see

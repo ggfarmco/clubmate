@@ -226,6 +226,12 @@ final class SettingsNavigator {
         show(SettingsRequest(setting.page, anchor: setting.anchor))
     }
 
+    func show(group: String, on page: SettingsPage) {
+        let fold = Self.fold(page, group)
+        open.insert(fold)
+        show(SettingsRequest(page, anchor: "fold/" + fold))
+    }
+
     func land(_ entry: SettingsSearchEntry) {
         if let place = entry.workspace { return show(SettingsRequest(workspace: place)) }
         if entry.anchor == entry.page.pageAnchor { return show(entry.page) }

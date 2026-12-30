@@ -38,7 +38,7 @@ struct ChatPanel: View {
             .padding(.trailing, 4)
             Divider()
             if let screens, let page {
-                let start = ScreenRef(workspace: screens.ref, route: "agents.beside", params: ["owner": "wiki", "ref": page])
+                let start = ScreenRef(workspace: screens.ref, route: CompanionKit.ScreenRoute.beside, params: ["owner": WikiPluginInfo.id, "ref": page])
                 ScreenPage(screens.place?.current?.besides?[page] ?? start, in: screens, connection: connection)
                     .id(page)
             }

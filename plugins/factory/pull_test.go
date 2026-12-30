@@ -267,3 +267,16 @@ func TestALimitWithAFallbackModelIsNoWaitOnTheCard(t *testing.T) {
 	assert.NotContains(t, sums, partLimit)
 	assert.Equal(t, 11*time.Minute, sums[partWork])
 }
+
+func TestALimitOfAnotherModelKeepsTheAgentOnItsOwn(t *testing.T) {
+	e, clk := newClockEnv(t)
+	until := clk.now().Add(5 * time.Hour)
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Caps[runtimeClaude+"/fable"], f.Caps[runtimeClaude+"/opus"] = CapacityState{LimitUntil: &until}, CapacityState{Free: true}
+	})
+	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}, Runtime: new(runtimeClaude), Model: new("opus"), Fallbacks: &[]string{"limit=model:codex/gpt-5.5"}})
+	e.card(e.board(), "dev", "One card", clk.now())
+	e.a.poke(testWS)
+	got := e.starts(1)[0]
+	assert.Equal(t, []string{runtimeClaude, "opus"}, []string{got.Runtime, got.Model})
+}

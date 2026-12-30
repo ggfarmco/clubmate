@@ -15,7 +15,7 @@ func (a *app) availableDecider(ctx context.Context, ws, repo string, who partici
 	if len(infos) == 0 {
 		return who, "", nil
 	}
-	runtime := cmpOr(who.Runtime, defaultRuntime)
+	runtime := cmpOr(who.Runtime, legacyRuntime)
 	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
 	if i < 0 {
 		return who, "", nil

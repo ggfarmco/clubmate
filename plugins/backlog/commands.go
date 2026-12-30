@@ -196,14 +196,10 @@ type startOptions struct {
 
 func (o startOptions) check() error {
 	switch {
-	case o.Agent != "" && !slices.Contains(agentsapi.AgentIDs(), o.Agent):
-		return fmt.Errorf("%w: unknown agent %q", errStartOption, o.Agent)
 	case len(o.Model) > maxStartValue || len(o.Effort) > maxStartValue:
 		return fmt.Errorf("%w: model and effort are at most %d characters", errStartOption, maxStartValue)
 	case len(o.Mode) > maxStartValue:
 		return fmt.Errorf("%w: mode is at most %d characters", errStartOption, maxStartValue)
-	case o.Mode != "" && cmp.Or(o.Agent, agentClaude) == agentClaude && !slices.ContainsFunc(agentsapi.ClaudeModes, func(m agentsapi.Mode) bool { return m.ID == o.Mode }):
-		return fmt.Errorf("%w: unknown mode %q", errStartOption, o.Mode)
 	case o.Where != "" && o.Where != whereNew:
 		return fmt.Errorf("%w: where must be empty or %q", errStartOption, whereNew)
 	}
@@ -498,51 +494,15 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if err := t.checkTalkEdit(ctx, self, isAgent, args); err != nil {
 			return err
 		}
-		if args.Title != nil {
-			title, err := cleanTitle(*args.Title)
-			if err != nil {
-				return err
-			}
-			t.Title = title
-		}
-		if args.Description != nil {
-			if err := checkDescription(*args.Description); err != nil {
-				return err
-			}
-			t.Description = *args.Description
-		}
-		if args.Priority != nil {
-			if !validPriority(*args.Priority) {
-				return errBadPriority
-			}
-			t.Priority = *args.Priority
-		}
-		if err := applyLists(t, args); err != nil {
+		next, status, err := updated(*t, args, editor{self: self, agent: isAgent, held: boardHeld(ctx, t)})
+		if err != nil {
 			return err
 		}
-		if args.Note != nil {
-			t.Note = *args.Note
-		}
+		*t = next
 		if args.Agreed != nil {
 			return writeAgreed(t, *args.Agreed)
 		}
-		if args.Status == nil || *args.Status == t.Status || args.keepClaim && t.Status == statusInProgress {
-			return nil
-		}
-		status := *args.Status
-		switch {
-		case !validStatus(status):
-			return errBadStatus
-		case status == statusInProgress:
-			return errStartViaClaim
-		case status == statusWontDo:
-			return errCloseViaClose
-		case isAgent && t.Board != nil:
-			return boardHeld(ctx, t)
-		case isAgent && t.Status == statusInProgress && t.ClaimedBy != self:
-			return errForeignStatus
-		}
-		if t.Status == statusInProgress {
+		if status != t.Status && t.Status == statusInProgress {
 			releaseClaim(t, whyReleased)
 		}
 		t.Status = status
@@ -947,27 +907,36 @@ func (b *backlog) fetchCatalog(ctx context.Context, workspaceID string) (agentpi
 	}, b.root(ctx, workspaceID), "")
 }
 
-func (b *backlog) withAgent(ctx context.Context, workspaceID string, o startOptions) startOptions {
-	if o.Agent != "" {
-		return o
+// settled names the agent of a start and refuses what that agent can't do. A session that names no agent starts its own one.
+func (b *backlog) settled(ctx context.Context, ws, caller string, o startOptions, action string) (startOptions, agentpick.Catalog, error) {
+	if err := o.check(); err != nil {
+		return o, agentpick.Catalog{}, err
 	}
-	if first := b.catalog(ctx, workspaceID).Agent(""); first.Default {
-		o.Agent = first.Agent
+	cat, err := b.fetchCatalog(ctx, ws)
+	if err != nil && o.Mode != "" {
+		return o, cat, fmt.Errorf("%w: can't check mode %q: the agent catalog is unavailable: %w", errStartOption, o.Mode, err)
 	}
-	return o
+	logError("read the agent catalog", err)
+	if action == agentsapi.ActionDiscuss {
+		cat = cat.ForTalk()
+	}
+	if why := cat.Refusal(o.Agent, action); why != "" {
+		return o, cat, fmt.Errorf("%w: %s", errStartOption, why)
+	}
+	if o.Agent == "" && caller == "" {
+		o.Agent = cat.Agent("").Agent
+	}
+	return o, cat, o.checkMode(cat)
 }
 
-func (b *backlog) checkMode(ctx context.Context, workspaceID string, o startOptions) error {
-	if o.Mode == "" || cmp.Or(o.Agent, agentClaude) == agentClaude {
+func (o startOptions) checkMode(cat agentpick.Catalog) error {
+	if o.Mode == "" {
 		return nil
 	}
-	cat, err := b.fetchCatalog(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("%w: can't check mode %q: the agent catalog is unavailable: %w", errStartOption, o.Mode, err)
+	for _, a := range cat.Agents {
+		if (o.Agent == "" || a.Agent == o.Agent) && slices.ContainsFunc(a.Modes, func(m agentpick.Option) bool { return m.Value == o.Mode }) {
+			return nil
+		}
 	}
-	a := cat.Agent(o.Agent)
-	if slices.ContainsFunc(a.Modes, func(m agentpick.Option) bool { return m.Value == o.Mode }) {
-		return nil
-	}
-	return fmt.Errorf("%w: unknown mode %q for %s", errStartOption, o.Mode, a.Label)
+	return fmt.Errorf("%w: unknown mode %q for %s", errStartOption, o.Mode, cmp.Or(cat.Agent(o.Agent).Label, "the agent"))
 }

@@ -14,7 +14,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -66,7 +66,7 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 	}
 	s.mu.Lock()
 	s.loadLocked()
-	known := slices.ContainsFunc(s.modes, func(m acp.SessionMode) bool { return m.ID == args.Mode })
+	known := slices.ContainsFunc(s.modes, func(m harness.Mode) bool { return m.ID == args.Mode })
 	worktree, agentID := s.rec.Worktree, s.rec.Agent
 	s.mu.Unlock()
 	if !known {
@@ -83,12 +83,11 @@ func (a *app) sendMode(ctx context.Context, s *session, mode string) error {
 	if err != nil {
 		return err
 	}
-	req := acp.SetSessionModeRequest{SessionID: agentID, ModeID: mode}
-	if err := p.conn.Call(ctx, acp.MethodSessionSetMode, req, nil); err != nil {
-		return fmt.Errorf("session/set_mode: %w", err)
+	if _, err := p.conn.Set(ctx, agentID, harness.Option{Value: mode}); err != nil {
+		return err
 	}
 	s.mu.Lock()
-	s.recordLocked(actorUser, kindSetMode, req)
+	s.recordLocked(actorUser, kindSetMode, harness.ModeSet{SessionID: agentID, ModeID: mode})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return nil
@@ -117,8 +116,8 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 	}
 	s.mu.Lock()
 	s.loadLocked()
-	i := slices.IndexFunc(s.configs, func(o acp.SessionConfigOption) bool { return o.ID == args.ID && pickable(o) })
-	var option acp.SessionConfigOption
+	i := slices.IndexFunc(s.configs, func(o harness.ConfigOption) bool { return o.ID == args.ID && pickable(o) })
+	var option harness.ConfigOption
 	if i >= 0 {
 		option = s.configs[i]
 	}
@@ -133,24 +132,24 @@ func (a *app) setConfig(ctx context.Context, workspaceID string, args configArgs
 	return a.storeDefault(ctx, configStorageKey(agentID, args.ID, worktree), args.Value)
 }
 
-func (a *app) sendConfig(ctx context.Context, s *session, option acp.SessionConfigOption, value string) ([]acp.SessionConfigOption, error) {
+func (a *app) sendConfig(ctx context.Context, s *session, option harness.ConfigOption, value string) ([]harness.ConfigOption, error) {
 	p, agentID, err := a.liveProc(s)
 	if err != nil {
 		return nil, err
 	}
-	var res acp.SetSessionConfigOptionResponse
-	if err := p.conn.Call(ctx, acp.MethodSessionSetConfig, option.Request(agentID, value), &res); err != nil {
-		return nil, fmt.Errorf("session/set_config_option: %w", err)
+	options, err := p.conn.Set(ctx, agentID, harness.Option{Config: &option, Value: value})
+	if err != nil {
+		return nil, err
 	}
 	s.mu.Lock()
-	s.recordLocked(actorUser, kindSetConfig, configPayload{ConfigID: option.ID, Value: value, ConfigOptions: res.ConfigOptions})
+	s.recordLocked(actorUser, kindSetConfig, configPayload{ConfigID: option.ID, Value: value, ConfigOptions: options})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
-	return res.ConfigOptions, nil
+	return options, nil
 }
 
-func pickable(o acp.SessionConfigOption) bool {
-	return (o.Type == acp.ConfigSelect || o.Type == acp.ConfigBoolean) && o.Category != acp.CategoryMode
+func pickable(o harness.ConfigOption) bool {
+	return (o.Type == harness.ConfigSelect || o.Type == harness.ConfigBoolean) && o.Category != harness.CategoryMode
 }
 
 func (a *app) finishDefault(ctx context.Context) string {
@@ -177,19 +176,24 @@ func (a *app) refreshSettings(ctx context.Context) {
 }
 
 func (a *app) settingsMoved() <-chan struct{} {
-	return a.setupChecks.runs.Go("settings", func() { logError("render settings", a.renderSettings(a.host.Own("redraw the settings"))) })
+	return a.setupChecks.runs.Go("settings", func() {
+		ctx := a.host.Own("redraw the settings")
+		logError("render settings", a.renderSettings(ctx))
+		logError("tell the agent roles", rolesPart(a).tell(ctx))
+	})
 }
 
 func (a *app) renderSettings(ctx context.Context) error {
-	return a.host.Invalidate(ctx, "", routeSettings, nil)
+	return errors.Join(a.host.Invalidate(ctx, "", routeSettings, nil), a.host.Invalidate(ctx, "", routeRoles, nil))
 }
+
 func (a *app) settingsTree(ctx context.Context) sdui.Node {
 	options := make([]sdui.Option, 0, len(finishChoices))
 	for _, c := range finishChoices {
 		options = append(options, sdui.Option{Value: c.value, Label: c.label})
 	}
 	closeOptions, closeValue := a.closeAfterOptions()
-	limitOptions, limitValue := handoffLimitOptions(a.contextLimit())
+	limitOptions, limitValue := handoffLimitOptions(a.contextRule())
 	finish := a.finishDefault(ctx)
 	finishHint := finishAskHint
 	if finish == finishMerge {
@@ -197,7 +201,7 @@ func (a *app) settingsTree(ctx context.Context) sdui.Node {
 	}
 	ahead, self, hasSelf := a.aheadEnabled(ctx), a.selfEnabled(ctx), a.self.Prompt() != "" || len(a.self.Skills()) > 0
 	automatic := []sdui.Node{
-		sdui.SettingRow("Hand off over", handoffHint(a.contextLimit()), sdui.WithAction(sdui.Select(handoffLimitID, limitOptions, limitValue), handoffLimitID)),
+		sdui.SettingRow("Hand off over", handoffHint(a.contextRule()), sdui.WithAction(sdui.Select(handoffLimitID, limitOptions, limitValue), handoffLimitID)),
 		sdui.SettingRow("Review the next landing ahead", aheadHint, sdui.WithAction(sdui.Toggle(aheadID, ahead), aheadID)),
 		sdui.SettingRow("Self-improvement", selfHint, sdui.WithAction(sdui.Toggle(selfEnabledID, self), selfEnabledID)),
 	}
@@ -205,23 +209,25 @@ func (a *app) settingsTree(ctx context.Context) sdui.Node {
 		automatic = append(automatic, sdui.SettingRow("The agent's prompt and skills", "", sdui.WithVariant(sdui.WithConfirm(sdui.Button(selfResetID, "Reset", ""), selfResetConfirm), sdui.VariantDanger)))
 	}
 	slots := a.resources.Snapshot()
+	rows := rolesPart(a).list().Roles
 	page := []sdui.Node{
-		agentsSection(a.setupChecks.setupState(), a.agentRows()),
+		agentsSection(a.setupChecks.setupState(), a.agentRows(), rows),
+		rolePages{a}.group(rows),
 		sdui.SettingsMain(
 			sdui.SettingRow("When a task is done", finishHint, sdui.WithAction(sdui.WithSegmented(sdui.Select(finishID, options, finish)), finishID)),
 			sdui.SettingRow("Close finished sessions after", closeAfterHint, sdui.WithAction(sdui.Select(closeAfterID, closeOptions, closeValue), closeAfterID)),
 			sdui.SettingRow("Plain language", plainHint, sdui.WithAction(sdui.Toggle(plainID, a.plainEnabled(ctx)), plainID)),
 		),
-		sdui.SettingsGroup(automaticID, automaticTitle, automaticSummary(a.contextLimit(), ahead, self), automatic...),
+		sdui.SettingsGroup(automaticID, automaticTitle, automaticSummary(a.contextRule(), ahead, self), automatic...),
 		sdui.SettingsGroup(limitsID, limitsTitle, limitsSummary(slots), a.slotSettingsRows(slots)...),
 	}
 	return sdui.VStack(page...)
 }
 
-func automaticSummary(limit int, ahead, self bool) string {
+func automaticSummary(rule handoffRule, ahead, self bool) string {
 	var on []string
-	if limit >= 0 {
-		on = append(on, "Handoff at "+kTokens(limit)+" tokens")
+	if !rule.Never {
+		on = append(on, handoffSummary(rule))
 	}
 	if ahead {
 		on = append(on, "Review ahead")
@@ -252,7 +258,7 @@ func limitsSummary(v resources.View) string {
 
 func (a *app) settingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 	switch ev.Action {
-	case agentPickID, agentFixID, actSetupFix:
+	case agentFixID, actSetupFix:
 		return a.agentSettingsEvent(ctx, ev)
 	case finishID:
 		var value string
@@ -402,7 +408,11 @@ func (a *app) effectiveNotify(rec record) string {
 }
 
 func (p agentPages) settings(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	if key := r.Params["kind"]; key != "" {
+	key := r.Params[paramKind]
+	if strings.HasPrefix(key, roleKind) || strings.HasPrefix(key, mainKind) {
+		return rolePages{p.a}.sheet(ctx, key)
+	}
+	if key != "" {
 		return p.limitScreen(r, key)
 	}
 	tree := p.a.settingsTree(ctx)
@@ -435,6 +445,9 @@ func (p agentPages) settings(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 func (p agentPages) settingsPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Result, error) {
 	if !e.IsOwnerHere() {
 		return sdui.Result{}, errUserAction
+	}
+	if e.Action == agentPickID {
+		return rolePages{p.a}.pick(ctx, e)
 	}
 	if e.Action == actSlotSave || e.Action == actSlotRemove {
 		return p.saveLimit(ctx, e)

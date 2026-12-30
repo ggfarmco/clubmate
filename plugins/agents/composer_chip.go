@@ -9,8 +9,8 @@ import (
 	"sync"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -18,7 +18,7 @@ const (
 	offWord      = " off"
 	moreWord     = "⋯"
 	agentTitle   = "Agent"
-	agentHelp    = "Chosen when the session started. Another agent: right-click + › New session in… (⌃⌘N)"
+	agentHelp    = "Chosen when the session started. For another agent, use Hand off in the header."
 	modeTitle    = "Mode"
 	modeHelp     = "How much the agent may do without asking you"
 	modelTitle   = "Model and effort"
@@ -143,8 +143,8 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	return out
 }
 
-func menuOf(o acp.SessionConfigOption) string {
-	if o.Category == acp.CategoryModel || o.Category == acp.CategoryThoughtLevel {
+func menuOf(o harness.ConfigOption) string {
+	if o.Category == harness.CategoryModel || o.Category == harness.CategoryThoughtLevel {
 		return sdui.ChipMenuModel
 	}
 	return sdui.ChipMenuOptions
@@ -162,15 +162,15 @@ func optionsMenu(sc screen) string {
 	return sdui.ChipMenuFinish
 }
 
-func choiceWord(o acp.SessionConfigOption, value string) string {
+func choiceWord(o harness.ConfigOption, value string) string {
 	if c, ok := o.Choice(value); ok {
 		return cmp.Or(c.Name, c.Value)
 	}
 	return value
 }
 
-func setWord(o acp.SessionConfigOption, cur, stored string) string {
-	if o.Type == acp.ConfigBoolean {
+func setWord(o harness.ConfigOption, cur, stored string) string {
+	if o.Type == harness.ConfigBoolean {
 		switch {
 		case cur == "true":
 			return o.Name

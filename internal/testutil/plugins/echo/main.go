@@ -156,34 +156,6 @@ func wedgeAfterInit(ctx context.Context, h *pluginsdk.Host) error {
 	return nil
 }
 
-func mainSlot(h *pluginsdk.Host) string {
-	return h.PluginID() + ".main"
-}
-
-func ownsSection(h *pluginsdk.Host) bool {
-	raw, err := os.ReadFile("plugin.json")
-	if err != nil {
-		return false
-	}
-	var m struct {
-		Contributes struct {
-			Sections []struct {
-				ID    string `json:"id"`
-				Scope string `json:"scope"`
-			} `json:"sections"`
-		} `json:"contributes"`
-	}
-	if json.Unmarshal(raw, &m) != nil {
-		return false
-	}
-	for _, s := range m.Contributes.Sections {
-		if s.ID == h.PluginID() && s.Scope != "app" {
-			return true
-		}
-	}
-	return false
-}
-
 type cannedReplies struct {
 	EchoResults map[string]json.RawMessage `json:"echoResults"`
 	EchoErrors  map[string]string          `json:"echoErrors"`

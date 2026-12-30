@@ -12,7 +12,6 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/claudecli"
 )
 
 type fakeSpeaker struct {
@@ -98,13 +97,10 @@ func (f *convFixture) attach(t *testing.T, v *voice) *voice {
 	t.Helper()
 	v.h, v.rec, v.ctx, v.after = f.h, f.rec, t.Context(), f.h.clock.after
 	v.keys = fileKeyStore(filepath.Join(t.TempDir(), keyFileName))
-	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
+	v.texts = fakeWriter{texts: map[string]string{"reply": "Готово.", "message": "Понял, сейчас посмотрю.", "request": "."}}
 	v.spk = f.sp
 	v.trn = f.trn
 	v.turnLogDir = f.logDir
-	v.summarizer = func() cleaner { return &fakeCleaner{text: "Готово."} }
-	v.progressor = func() cleaner { return &fakeCleaner{text: "Понял, сейчас посмотрю."} }
-	v.acker = func() cleaner { return &fakeCleaner{text: "."} }
 	v.conversationInit(t.Context())
 	testutil.Eventually(t, func() bool { return v.conversation().Phase != convLoading }, 5*time.Second)
 	return v

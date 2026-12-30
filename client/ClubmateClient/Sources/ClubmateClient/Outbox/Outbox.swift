@@ -41,14 +41,14 @@ public final class Outbox: ActionQueue {
         }
     }
 
-    private var all: [QueuedAction] {
+    /// Every action in its order, with all that goes on with it. `apply` changes it, and nothing else does.
+    private var rows: [OutboxEntry] {
         didSet { announce() }
     }
 
-    /// The core answered these, but the disk still has them: they are not sent again and cannot be undone, and they stay in the list until the disk lets them go.
-    private var closing: [Closing] = []
+    private var live: [OutboxEntry] { rows.filter(\.isLive) }
 
-    public var actions: [QueuedAction] { (closing.map(\.action) + all).filter { !$0.isQuiet } }
+    public var actions: [QueuedAction] { rows.filter(\.isShown).map(\.action) }
 
     @ObservationIgnored public var onSettled: (@MainActor (QueuedAction, ScreenActed) -> Void)?
 
@@ -64,12 +64,7 @@ public final class Outbox: ActionQueue {
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var lines: [String: (line: Line, number: Int)] = [:]
     @ObservationIgnored private var lineNumber = 0
-    @ObservationIgnored private var inFlight: Set<String> = []
-    @ObservationIgnored private var undoing: Set<String> = []
-    /// The actions that are not on the disk. The write that saves one also takes its text out of the page, so the disk never holds both or none.
-    @ObservationIgnored private var unsaved: [String: Leaving] = [:]
-    /// Sent while the first write goes on, which says so itself.
-    @ObservationIgnored private var starting: Set<String> = []
+    @ObservationIgnored private var attempts = 0
     @ObservationIgnored private var lastWrite: Task<Void, any Error>?
     @ObservationIgnored private var alarm: Task<Void, Never>?
     @ObservationIgnored private var listeners: [UUID: (computer: String, stream: AsyncStream<QueueChange>.Continuation)] = [:]
@@ -77,24 +72,10 @@ public final class Outbox: ActionQueue {
     @ObservationIgnored private var done: [String: [String: ScreenActed]] = [:]
     @ObservationIgnored private var announcing = false
 
-    /// How these end, since their access was revoked or is in doubt. They are not sent any more, and they show it when the disk has it.
-    @ObservationIgnored private var ends: [String: QueuedAction] = [:]
+    /// How many times the line to a computer was cut: a join that started before a cut is over.
     @ObservationIgnored private var cuts: [String: Int] = [:]
-
-    /// The last write of these failed: the disk does not have them as they are.
-    @ObservationIgnored private var stale: Set<String> = []
     @ObservationIgnored private var repairing: Task<Void, Never>?
     @ObservationIgnored private let repairWait: Duration
-
-    private struct Leaving {
-        var draft: ActionDraft?
-        var mark = 0
-    }
-
-    private struct Closing {
-        var action: QueuedAction
-        var leaving: Leaving?
-    }
 
     public static func open(_ storage: Storage, repairWait: Duration = .seconds(5), now: @escaping @MainActor () -> Date = { Date.now }) async throws -> Outbox {
         let actions = try await storage.queued()
@@ -106,7 +87,7 @@ public final class Outbox: ActionQueue {
         self.storage = storage
         self.repairWait = repairWait
         retiredRequests = retired
-        all = actions.filter { !retired.contains($0.id) }
+        rows = actions.filter { !retired.contains($0.id) }.map { OutboxEntry(action: $0) }
         self.now = now
         age()
         ring()
@@ -205,7 +186,7 @@ public final class Outbox: ActionQueue {
         guard binding.insert(computer).inserted else { throw AdmissionProblem.pending }
         defer { binding.remove(computer) }
 
-        let waiting = all.filter { $0.computer == computer && !$0.state.isFinal }
+        let waiting = unended(of: computer)
         // Before the first signed remote join, a cached id alone cannot
         // establish which machine owned a message. Local upgrades keep their
         // queue. The original, independently pinned legacy key also suffices.
@@ -229,9 +210,7 @@ public final class Outbox: ActionQueue {
     private func install(_ computer: String, _ line: Line) {
         lineNumber += 1
         lines[computer] = (line, lineNumber)
-        for index in all.indices where all[index].computer == computer && all[index].state != .retrying {
-            all[index].nextTry = nil
-        }
+        apply(rows.filter { $0.action.computer == computer && $0.action.state != .retrying }.map { ($0.id, .tryNow) })
         pump()
     }
 
@@ -239,6 +218,7 @@ public final class Outbox: ActionQueue {
         joining.removeValue(forKey: computer)?.invalidateAdmission()
         lines.removeValue(forKey: computer)?.line.client?.invalidateAdmission()
         cuts[computer, default: 0] += 1
+        apply(rows.filter { $0.action.computer == computer }.map { ($0.id, .cut) })
         ring()
     }
 
@@ -255,18 +235,18 @@ public final class Outbox: ActionQueue {
         if let old = previous.active {
             freeze(old)
             _ = try? await lastWrite?.value
-            let held = all.filter { $0.computer == old && (unsaved[$0.id] != nil || stale.contains($0.id)) }
-            if !held.isEmpty { try await write(queued: held) }
+            let held = live.filter { $0.action.computer == old && $0.disk != .kept }
+            if !held.isEmpty { try await write(queued: held.map(\.id)).value }
         }
         let history = try await storage.switchLocal(from: previous, to: id, pending: pending)
         retiredRequests.formUnion(history.retiredRequests)
-        for action in all where retiredRequests.contains(action.id) { drop(action.id) }
+        apply(rows.filter { $0.step != .closing && retiredRequests.contains($0.id) }.map { ($0.id, .left) })
         frozen.remove(id)
         return history
     }
 
     public func retry(_ computer: String) {
-        for index in all.indices where all[index].computer == computer { all[index].nextTry = nil }
+        apply(rows.filter { $0.action.computer == computer }.map { ($0.id, .tryNow) })
         pump()
     }
 
@@ -284,15 +264,16 @@ public final class Outbox: ActionQueue {
 
     private func end(_ computer: String, _ rule: (QueuedAction) -> QueuedAction) -> Task<Void, any Error> {
         disconnect(computer)
-        return end(all.filter { $0.computer == computer && !$0.state.isFinal }, rule)
+        return end(unended(of: computer), rule)
     }
 
     private func end(_ actions: [QueuedAction], _ rule: (QueuedAction) -> QueuedAction) -> Task<Void, any Error> {
-        // A revoke wins over a doubt, never the other way round.
-        let quiet = actions.filter(\.isQuiet), shown = actions.filter { !$0.isQuiet }
-        for action in shown where ends[action.id]?.state.isFinal != true { ends[action.id] = rule(action) }
-        quiet.forEach(close)
-        return actions.isEmpty ? Task {} : write(queued: shown, unqueued: quiet.map(\.id))
+        apply(actions.map { ($0.id, .end(rule($0))) }) ?? Task {}
+    }
+
+    /// Also those that a newer action replaced: they can come back.
+    private func unended(of computer: String) -> [QueuedAction] {
+        rows.filter { $0.step != .closing && $0.action.computer == computer && !$0.action.state.isFinal }.map(\.action)
     }
 
     public func enqueue(_ action: QueuedAction) async throws {
@@ -317,32 +298,23 @@ public final class Outbox: ActionQueue {
         guard !retiredRequests.contains(action.id) else { throw OutboxError.sameRequest }
         guard !frozen.contains(action.computer), !binding.contains(action.computer) else { throw AdmissionProblem.pending }
         guard Self.valid(action) else { throw OutboxError.badRequest }
-        guard !inFlight.contains(action.id), !closing.contains(where: { $0.action.id == action.id }),
-              !all.contains(where: { $0.id == action.id }) else { throw OutboxError.sameRequest }
+        guard entry(action.id) == nil else { throw OutboxError.sameRequest }
         var action = action
         (action.state, action.tries, action.failures, action.unanswered, action.nextTry) = (.waiting, 0, 0, false, nil)
         let id = action.id
         let local = lines[action.computer]?.line.local == true && lines[action.computer]?.line.permits(action) == true
-        let replaced = all.filter { OutboxRules.replaces(action, $0, inFlight: inFlight) }.map(\.id)
-        replaced.forEach { drop($0) }
-        all.append(action)
-        unsaved[id] = Leaving(draft: leaving, mark: leaving.map(storage.mark) ?? 0)
+        let replaced = Set(live.filter { OutboxRules.replaces(action, $0) }.map(\.id))
+        rows.append(OutboxEntry(action: action, disk: .new(.init(draft: leaving, mark: leaving.map(storage.mark) ?? 0, waits: !local))))
+        apply(rows.filter { replaced.contains($0.id) || $0.isReplaced(by: replaced) }.map { ($0.id, .replace(by: id)) })
         if let leaving { storage.hold(leaving.ref, for: id) }
         if local {
             pump()
-            if inFlight.contains(id) {
-                starting.insert(id)
-                action = OutboxRules.sending(action)
-            }
-        } else {
-            inFlight.insert(id)
+            apply(id, .firstWriteSends)
         }
-        let written = write(queued: [action], unqueued: replaced) as Task<Void, any Error>
+        let written = write(queued: [id])
         defer {
-            if !local {
-                inFlight.remove(id)
-                pump()
-            }
+            apply(id, .firstWriteOver)
+            pump()
         }
         do {
             try await written.value
@@ -355,7 +327,7 @@ public final class Outbox: ActionQueue {
     /// An action that is not on the disk counts as sent only when the core answered it: the queue would lose it without a word.
     private func answer(to id: String) async {
         let deadline = now().addingTimeInterval(Self.unsavedWait)
-        while unsaved[id] != nil, let action = all.first(where: { $0.id == id }), lines[action.computer] != nil, inFlight.contains(id) || action.tries == 0, now() < deadline {
+        while let entry = entry(id), entry.isLive, entry.leaving != nil, lines[entry.action.computer] != nil, entry.isBusy || entry.action.tries == 0, now() < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -364,17 +336,20 @@ public final class Outbox: ActionQueue {
     private func save(_ id: String) async throws {
         let task = Task { [storage, lastWrite] in
             _ = try? await lastWrite?.value
-            guard unsaved[id] != nil, let action = all.first(where: { $0.id == id }) else { return }
+            guard let entry = entry(id), entry.isLive, entry.leaving != nil else { return }
             do {
-                return try await commit(queued: [action])
+                return try await commit(queued: [id])
             } catch {
                 guard let kept = try? await storage.queued() else { return }
-                guard !kept.contains(where: { $0.id == id }) else { return saved([id]) }
+                if let found = kept.first(where: { $0.id == id }) {
+                    apply(id, .saved(found))
+                    return
+                }
             }
-            guard let left = all.first(where: { $0.id == id }) else { return }
-            let mayHaveRun = left.unanswered || inFlight.contains(id) && left.tries > 0
-            drop(id)
-            if let answer = left.answer, !mayHaveRun { throw OutboxError.refused(answer) }
+            guard let left = self.entry(id), left.isLive else { return }
+            let mayHaveRun = left.action.unanswered || left.isBusy && left.action.tries > 0
+            apply(id, .left)
+            if let answer = left.action.answer, !mayHaveRun { throw OutboxError.refused(answer) }
             throw OutboxError.notKept(mayHaveRun: mayHaveRun)
         }
         lastWrite = task
@@ -382,55 +357,51 @@ public final class Outbox: ActionQueue {
     }
 
     public func cancel(_ id: String) async throws {
-        guard let action = all.first(where: { $0.id == id }) else { throw OutboxError.unknownAction }
-        guard !frozen.contains(action.computer), action.canUndo, undoing.insert(id).inserted else { throw OutboxError.alreadySent }
-        defer {
-            undoing.remove(id)
-            pump()
-        }
-        try await returnDraft(id)
+        guard let entry = entry(id), entry.isLive else { throw OutboxError.unknownAction }
+        guard !frozen.contains(entry.action.computer), let returned = apply(id, .undo) else { throw OutboxError.alreadySent }
+        defer { pump() }
+        try await returned.value
     }
 
-    private func returnDraft(_ id: String, answer: ScreenActed? = nil) async throws {
+    private func giveBack(_ id: String) -> Task<Void, any Error> {
         let task = Task { [storage, lastWrite] in
             _ = try? await lastWrite?.value
-            guard let action = all.first(where: { $0.id == id && (answer == nil || !$0.state.isFinal) }) else { return }
-            // Undone only on the disk: a row that the disk holds without a word would come back after a restart.
-            if unsaved[id] != nil { try await commit(queued: [action]) }
-            try await storage.undo(action)
-            if let answer { done[action.computer, default: [:]][id] = answer }
-            drop(id)
+            guard let entry = entry(id), entry.isLive, entry.step == .undoing || !entry.action.state.isFinal else { return }
+            do {
+                // Undone only on the disk: a row that the disk holds without a word would come back after a restart.
+                if entry.leaving != nil { try await commit(queued: [id]) }
+                try await storage.undo(entry.action)
+            } catch {
+                apply(id, .notReturned)
+                throw error
+            }
+            apply(id, .returned)
         }
         lastWrite = task
-        try await task.value
+        return task
     }
 
     public func dismiss(_ id: String) async throws {
-        guard let action = all.first(where: { $0.id == id }) else { return }
-        guard !frozen.contains(action.computer), action.canDismiss else { throw OutboxError.alreadySent }
-        let place = drop(id)
-        do {
-            try await write(unqueued: [id])
-        } catch {
-            all.insert(action, at: min(place, all.count))
-            throw error
-        }
+        guard let entry = entry(id), entry.isLive else { return }
+        guard !frozen.contains(entry.action.computer), let removed = apply(id, .dismiss) else { throw OutboxError.alreadySent }
+        try await removed.value
     }
 
     public func confirm(_ id: String) async throws {
-        guard var action = all.first(where: { $0.id == id }), action.state == .asks, ends[id] == nil,
-              lines[action.computer]?.line.permits(action) == true else { return }
-        action.state = .waiting
-        action.confirmed = now()
-        let cut = cuts[action.computer]
-        try await write(queued: [action])
-        guard cuts[action.computer] == cut, all.contains(where: { $0.id == id && $0.state == .asks }) else { return }
-        put(action)
+        guard let action = entry(id)?.action, lines[action.computer]?.line.permits(action) == true,
+              let written = apply(id, .confirm(now())) else { return }
+        do {
+            try await written.value
+        } catch {
+            apply(id, .notRecorded(now()))
+            throw error
+        }
+        apply(id, .recorded)
         pump()
     }
 
     public func answer(_ answer: OutboxAnswer, to action: QueuedAction) async throws {
-        guard all.contains(where: { $0.id == action.id && $0.key == action.key && $0.act == action.act }) else { return }
+        guard live.contains(where: { $0.id == action.id && $0.action.key == action.key && $0.action.act == action.act }) else { return }
         switch answer {
         case .undo: try await cancel(action.id)
         case .sendNow: try await confirm(action.id)
@@ -443,10 +414,7 @@ public final class Outbox: ActionQueue {
     public func forget(_ computer: String) async throws {
         freeze(computer)
         defer { frozen.remove(computer) }
-        for id in all.filter({ $0.computer == computer }).map(\.id) { drop(id) }
-        let gone = closing.filter { $0.action.computer == computer }.map(\.action.id)
-        closing.removeAll { gone.contains($0.action.id) }
-        storage.release(gone)
+        apply(rows.filter { $0.action.computer == computer }.map { ($0.id, .left) })
         ring()
         _ = try? await lastWrite?.value
         try await storage.forget(computer: computer)
@@ -481,48 +449,42 @@ public final class Outbox: ActionQueue {
     private func pump() {
         age()
         var seen: Set<QueuedAction.Key> = []
-        for action in all where seen.insert(action.key).inserted {
-            guard let line = lines[action.computer], all.count(where: { $0.computer == action.computer && inFlight.contains($0.id) }) < Self.atOnce else { continue }
-            let same = all.filter { $0.key == action.key }
-            guard !same.contains(where: { inFlight.contains($0.id) || undoing.contains($0.id) || ends[$0.id] != nil }), case .send(let id) = OutboxRules.head(same, now: now()),
-                  let head = same.first(where: { $0.id == id }), line.line.permits(head) else { continue }
-            inFlight.insert(id)
-            Task { await send(id, line.line, number: line.number) }
+        for key in live.map(\.action.key) where seen.insert(key).inserted {
+            guard let line = lines[key.computer]?.line, rows.count(where: { $0.action.computer == key.computer && $0.isBusy }) < Self.atOnce else { continue }
+            let same = live.filter { $0.action.key == key }
+            guard same.allSatisfy(\.rests), case .send(let id) = OutboxRules.head(same.map(\.action), now: now()),
+                  let head = same.first(where: { $0.id == id }), line.permits(head.action) else { continue }
+            attempts += 1
+            apply(id, .pick(attempt: attempts))
         }
         ring()
     }
 
-    private func send(_ id: String, _ line: Line, number: Int) async {
+    private func send(_ id: String, _ attempt: Int, _ line: Line, number: Int) async {
         defer {
-            starting.remove(id)
-            inFlight.remove(id)
+            apply(id, .callOver(attempt: attempt))
             pump()
         }
-        guard let action = all.first(where: { $0.id == id }), !undoing.contains(id), ends[id] == nil,
-              lines[action.computer]?.number == number, line.permits(action),
+        guard let action = entry(id)?.action, lines[action.computer]?.number == number, line.permits(action),
               OutboxRules.aged(action, now: now()) == action else { return }
-        let sending = OutboxRules.sending(action)
-        put(sending)
-        let isWritten = starting.remove(id) != nil
-        let written = isWritten ? nil : write(queued: [sending]) as Task<Void, any Error>
+        let written = apply(id, .begin(attempt: attempt))
+        /// The action can end or go away while a write or the call goes on.
+        func current() -> QueuedAction? {
+            guard let entry = entry(id), case .sending(attempt, .calling) = entry.step, entry.end == nil, entry.action.state == .sending,
+                  lines[action.computer]?.number == number, line.permits(action) else { return nil }
+            return entry.action
+        }
         if !line.local, let written {
             do {
                 try await written.value
             } catch {
-                if isSending(id), lines[action.computer]?.number == number {
-                    var back = action
-                    back.nextTry = now().addingTimeInterval(OutboxRules.firstWait)
-                    put(back)
-                }
+                apply(id, .notWritten(now()))
                 return
             }
         }
-        func current() -> Bool {
-            lines[action.computer]?.number == number && line.permits(action) && ends[id] == nil && isSending(id)
-        }
-        guard current(), OutboxRules.aged(action, now: now()) == action else { return }
+        guard let sending = current(), OutboxRules.aged(action, now: now()) == action else { return }
         let outcome = await Self.call(line, sending.act)
-        guard current() else { return }
+        guard current() != nil else { return }
         if case .revoked = outcome {
             try? await revoked(sending.computer).value
         } else {
@@ -530,78 +492,32 @@ public final class Outbox: ActionQueue {
         }
     }
 
-    /// The action can end or go away while a write goes on.
-    private func isSending(_ id: String) -> Bool {
-        all.contains { $0.id == id && $0.state == .sending }
-    }
-
     private func settle(_ id: String, _ outcome: OutboxRules.Outcome) async {
-        guard let action = all.first(where: { $0.id == id }) else { return }
-        if case .landed(let answer) = outcome {
-            if answer.existingSession(for: action.act) {
-                do {
-                    try await returnDraft(id, answer: answer)
-                } catch {
-                    // A newer draft or a failed write must leave the unsent text in the queue.
-                    await settle(id, .refused(.refusal("answered", "This report already has a session. Your message was not sent.")))
-                }
-                return
-            }
-            done[action.computer, default: [:]][id] = answer
-            close(action)
-            onSettled?(action, answer)
-            let later = OutboxRules.later(than: action, answer, in: all)
-            later.forEach(put)
-            try? await write(queued: later, unqueued: [id])
-            return
-        }
-        guard !action.state.isFinal, ends[id] == nil, let next = OutboxRules.after(outcome, action, now: now()) else { return }
-        guard next.state.isFinal else {
-            put(next)
-            try? await write(queued: [next])
-            return
-        }
-        guard !next.isQuiet else {
-            close(next)
-            try? await write(unqueued: [id])
-            return
+        guard let action = entry(id)?.action else { return }
+        var events: [(String, OutboxEvent)] = [(id, .answered(outcome, now()))]
+        if case .landed(let answer) = outcome, !answer.existingSession(for: action.act) {
+            events += OutboxRules.later(than: action, answer, in: live.map(\.action)).map { ($0.id, .rebase($0)) }
         }
         do {
-            try await write(queued: [next])
+            try await apply(events)?.value
+            apply(id, .recorded)
         } catch {
-            guard all.contains(where: { $0.id == id && !$0.state.isFinal }) else { return }
-            return put(OutboxRules.unended(action, next, now: now()))
+            guard case .sending(_, .returning) = entry(id)?.step else {
+                apply(id, .notRecorded(now()))
+                return
+            }
+            // A newer draft or a failed write must leave the unsent text in the queue.
+            await settle(id, .refused(.refusal("answered", "This report already has a session. Your message was not sent.")))
         }
-        finish(next)
-    }
-
-    /// Nobody waits for this action any more: it goes as soon as the disk lets it go. One that a page sent by itself ends this way too, since nobody is asked about it.
-    private func close(_ action: QueuedAction) {
-        closing.append(Closing(action: action, leaving: unsaved.removeValue(forKey: action.id)))
-        drop(action.id)
-    }
-
-    /// Only an end that is on the disk is shown as one: a restart would send the action again behind the person's back.
-    private func finish(_ action: QueuedAction) {
-        guard let present = all.first(where: { $0.id == action.id }), !present.state.isFinal else { return }
-        put(action)
-        action.answer.map { onSettled?(action, $0) }
     }
 
     private func age() {
-        let old = all.filter { !frozen.contains($0.computer) && !inFlight.contains($0.id) }
-        let aged = old.map { OutboxRules.aged($0, now: now()) }
-        let changed = zip(old, aged).filter { $0 != $1 }.map(\.1)
-        guard !changed.isEmpty else { return }
-        let quiet = changed.filter(\.isQuiet), shown = changed.filter { !$0.isQuiet }
-        shown.forEach(put)
-        quiet.forEach(close)
-        write(queued: shown, unqueued: quiet.map(\.id))
+        apply(rows.filter { !frozen.contains($0.action.computer) }.map { ($0.id, .age(now())) })
     }
 
     private func ring() {
         alarm?.cancel()
-        let resting = all.filter { !frozen.contains($0.computer) && !inFlight.contains($0.id) }
+        let resting = live.filter { !frozen.contains($0.action.computer) && $0.rests }.map(\.action)
         let tries = Dictionary(grouping: resting.filter { lines[$0.computer] != nil }, by: \.key).values.compactMap { same -> Date? in
             guard case .wait(let next) = OutboxRules.head(same, now: now()) else { return nil }
             return next
@@ -638,7 +554,7 @@ public final class Outbox: ActionQueue {
 
     /// What the screens wait for. An action that the core answered is over for them.
     private func open(of computer: String) -> [QueuedAction] {
-        all.filter { $0.computer == computer && !$0.isQuiet }
+        live.map(\.action).filter { $0.computer == computer && !$0.isQuiet }
     }
 
     private func tell() {
@@ -651,53 +567,83 @@ public final class Outbox: ActionQueue {
         done = [:]
     }
 
-    private func put(_ action: QueuedAction) {
-        guard let index = all.firstIndex(where: { $0.id == action.id }) else { return }
-        all[index] = action
+    private func entry(_ id: String) -> OutboxEntry? {
+        rows.first { $0.id == id }
     }
 
     @discardableResult
-    private func drop(_ id: String) -> Int {
-        let index = all.firstIndex { $0.id == id }
-        if let index { all.remove(at: index) }
-        if unsaved.removeValue(forKey: id) != nil { storage.release([id]) }
-        stale.remove(id)
-        ends[id] = nil
-        starting.remove(id)
-        return index ?? all.count
+    private func apply(_ id: String, _ event: OutboxEvent) -> Task<Void, any Error>? {
+        apply([(id, event)])
     }
 
-    private func write(queued: [QueuedAction] = [], unqueued: [String] = []) async throws {
-        let task: Task<Void, any Error> = write(queued: queued, unqueued: unqueued)
-        try await task.value
+    /// Changes the entries by the rules, then does what the rules ask for. What goes to the disk goes in one write. Nil: there was nothing to write.
+    @discardableResult
+    private func apply(_ events: [(String, OutboxEvent)]) -> Task<Void, any Error>? {
+        var after = rows, effects: [(entry: OutboxEntry, effect: OutboxEffect)] = []
+        func take(_ index: Int, _ event: OutboxEvent) {
+            let (entry, asked) = OutboxRules.next(after[index], event)
+            after[index] = entry
+            effects += asked.map { (entry, $0) }
+        }
+        for (id, event) in events {
+            if let index = after.firstIndex(where: { $0.id == id }) { take(index, event) }
+        }
+        after.removeAll { $0.step == .gone }
+        let ids = Set(after.map(\.id))
+        for index in after.indices {
+            if case .replaced(let id) = after[index].step, !ids.contains(id) { take(index, .restore) }
+        }
+        if after != rows { rows = after }
+
+        var queued: [String] = [], unqueued: [String] = [], released: [String] = []
+        var work: Task<Void, any Error>?
+        for (entry, effect) in effects {
+            switch effect {
+            case .send(let attempt):
+                if let (line, number) = lines[entry.action.computer] { Task { await send(entry.id, attempt, line, number: number) } }
+            case .write: queued.append(entry.id)
+            case .remove: unqueued.append(entry.id)
+            case .giveBack: work = giveBack(entry.id)
+            case .release: released.append(entry.id)
+            case .report(let answer): done[entry.action.computer, default: [:]][entry.id] = answer
+            case .settled(let answer): onSettled?(entry.action, answer)
+            }
+        }
+        if !released.isEmpty { storage.release(released) }
+        return queued.isEmpty && unqueued.isEmpty ? work : write(queued: queued, unqueued: unqueued)
     }
 
     @discardableResult
-    private func write(queued: [QueuedAction] = [], unqueued: [String] = []) -> Task<Void, any Error> {
-        // The writes go out in this order, so what is written last is what was meant last. An end is meant from now on, also when an earlier write brings it to the disk.
-        let meant = queued.map { ends[$0.id] ?? $0 }
+    private func write(queued: [String] = [], unqueued: [String] = []) -> Task<Void, any Error> {
         let task = Task { [lastWrite] in
             _ = try? await lastWrite?.value
-            try await commit(queued: meant, unqueued: unqueued)
+            try await commit(queued: queued, unqueued: unqueued)
         }
         lastWrite = task
         return task
     }
 
     /// The actions that take their text out of the same page are saved together: the disk holds the text of each one time.
-    private func commit(queued: [QueuedAction], unqueued: [String] = []) async throws {
-        var queued = queued.filter { action in all.contains { $0.id == action.id } }
-        var closed = closing.filter { unqueued.contains($0.action.id) }
-        let pages = Set((queued.map { unsaved[$0.id] } + closed.map(\.leaving)).compactMap { $0?.draft?.ref })
-        queued += all.filter { action in !queued.contains { $0.id == action.id } && unsaved[action.id]?.draft.map { pages.contains($0.ref) } == true }
-        closed += closing.filter { entry in !unqueued.contains(entry.action.id) && entry.leaving?.draft.map { pages.contains($0.ref) } == true }
-        queued = queued.map { ends[$0.id] ?? $0 }
-        let ids = queued.map(\.id), gone = closed.map(\.action.id)
-        let leaving = (ids.map { unsaved[$0] } + closed.map(\.leaving)).compactMap(\.self).sorted { $0.mark < $1.mark }
+    private func commit(queued: [String], unqueued: [String] = []) async throws {
+        var ids = Set(rows.filter { $0.isLive && queued.contains($0.id) }.map(\.id))
+        var gone = Set(rows.filter { !$0.isLive && unqueued.contains($0.id) }.map(\.id))
+        func page(_ row: OutboxEntry) -> ScreenRef? { row.leaving?.draft?.ref }
+        let pages = Set(rows.filter { ids.contains($0.id) || $0.step == .closing && gone.contains($0.id) }.compactMap(page))
+        for row in rows where page(row).map(pages.contains) == true {
+            if row.isLive { ids.insert(row.id) } else if row.step == .closing { gone.insert(row.id) }
+        }
+        // What a newer action replaced goes when the disk gets the newer one, not before.
+        gone.formUnion(rows.filter { $0.isReplaced(by: ids.union(gone)) }.map(\.id))
+        // The disk keeps the order in which it got them. One that it gets late goes in front of those that came after it, so a restart does not send them the other way round.
+        let first = rows.firstIndex { $0.leaving != nil && ids.contains($0.id) } ?? rows.endIndex
+        let after = rows[first...].filter { $0.leaving == nil && $0.step != .closing && $0.step != .dismissing && !gone.contains($0.id) }.map(\.id)
+        ids.formUnion(after)
+        let kept = rows.filter { ids.contains($0.id) }.map(\.meant)
+        let leaving = rows.filter { ids.contains($0.id) || $0.step == .closing && gone.contains($0.id) }.compactMap(\.leaving).sorted { $0.mark < $1.mark }
 
         var change = StorageChange()
-        change.queued = queued
-        change.unqueued = unqueued + gone
+        change.queued = kept
+        change.unqueued = unqueued.filter { entry($0) == nil } + gone + after
         var marks: [ScreenRef: Int] = [:]
         for left in leaving {
             guard let draft = left.draft else { continue }
@@ -705,24 +651,13 @@ public final class Outbox: ActionQueue {
             marks[draft.ref] = left.mark
         }
         do {
-            try await storage.apply(change, typedUpTo: marks, freeing: Set(ids + gone))
+            try await storage.apply(change, typedUpTo: marks, freeing: ids.union(gone))
         } catch {
-            stale.formUnion(ids)
+            apply(ids.map { ($0, .notSaved) } + gone.map { ($0, .notLeft) })
             repair()
             throw error
         }
-        saved(ids)
-        for action in queued where ends[action.id] == action {
-            ends[action.id] = nil
-            put(action)
-        }
-        closing.removeAll { gone.contains($0.action.id) }
-    }
-
-    private func saved(_ ids: [String]) {
-        for id in ids { unsaved[id] = nil }
-        stale.subtract(ids)
-        storage.release(ids)
+        apply(kept.map { ($0.id, .saved($0)) } + gone.map { ($0, .left) })
     }
 
     /// The disk did not take a change: it is written again until it does, with a line or without one.
@@ -732,9 +667,12 @@ public final class Outbox: ActionQueue {
             try? await Task.sleep(for: repairWait)
             guard let self else { return }
             repairing = nil
-            let left = all.filter { self.stale.contains($0.id) }, answered = closing.map(\.action.id)
-            guard !left.isEmpty || !answered.isEmpty else { return }
-            _ = write(queued: left, unqueued: answered) as Task<Void, any Error>
+            let left = live.filter { $0.disk != .kept }.map(\.id)
+            let kept = Set(live.filter { $0.disk == .kept }.map(\.id))
+            let leaving = rows.filter { $0.step == .closing || $0.isReplaced(by: kept) }.map(\.id)
+            guard !left.isEmpty || !leaving.isEmpty else { return }
+            try? await write(queued: left, unqueued: leaving).value
+            pump()
         }
     }
 }

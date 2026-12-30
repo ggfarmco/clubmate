@@ -16,9 +16,9 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/claudecli"
 )
 
 type memStore struct{}
@@ -89,7 +89,7 @@ func testApp(t *testing.T, core *fakeCore) *app {
 		require.NoError(t, err)
 		_, _ = core.run(ctx, automation.CommandRequest{ID: "fake.needs", WorkspaceID: workspace, Args: args})
 	}
-	a.summarize = func(context.Context, string, string) (string, error) { return "", claudecli.ErrMissing }
+	a.summarize = func(context.Context, string, string, string) (string, error) { return "", harness.ErrAbsent }
 	kv := map[string]json.RawMessage{}
 	a.kvGet = func(_ context.Context, key string, out any) (bool, error) {
 		raw, ok := kv[key]

@@ -17,18 +17,24 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Repos of a task across repos (pill) | header |
 | Reviewed (after a turn that waits for a look) | header button |
 | Open review (⌘R), while a review is open | header button |
-| Context ring: how full the context is; amber when near the limit | header |
-| Details: Card, Step, Board, Activity with the start, Branch and worktree, Landing (place in the queue), Context, Handoff, Limits | popover of the ring |
+| Context ring with "‹n›%": tokens used ÷ the whole window. Warning ink at 80% of the way to the nearest boundary (the handoff, or the end of the window). For Claude and for Codex, after the agent reports its first numbers; before that an ⓘ in its place. A narrow header drops the % | header |
+| Hand off: opens the sheet Hand off to a new session. Off, with the reason in its help, while the session can't be handed off. Absent once the session was handed off | header |
+| Details, a row only when it has a value: Card, Step, Board, Activity with the start, Branch and worktree, Landing (place in the queue) | popover of the ring |
+| Details, Context: "60% · 155k / 258k" with a bar; "155k tokens · Window unknown" until the agent tells the size | popover of the ring |
+| Details, Handoff (not in a child session, not in a discussion): "at 250k, when a turn ends", "at 80% (207k), when a turn ends", "Waiting for the window size", "at 250k, when this turn ends", "at 250k or after landing", "after landing", "the 200k window ends first", "off", "off (limit Never in Settings)", "after landing (limit Never in Settings)" | popover of the ring |
+| Details, Limits: this session's share, "5 h ≈6% · 7 d ≈3% · resets Mon". Only Claude: Codex reports none, so the row is absent | popover of the ring |
+| Buttons Context (⌘I, only Claude) and Time and tokens (⌥⌘I) | foot of the popover |
 | Materials groups waiting items, decisions and documents. A document offered without reply text has its own row in the transcript. | header button |
 | Landing line: branch and the state of its landing | under the header |
 | Installing the agent: a line with its size | under the header |
 | **Session menu** (header, and a row of the list) | |
 | Stop (⌘., only while it waits for you) | menu |
 | Ask a person… (header only; first, when the workspace lets you ask one): opens the form without a quote | menu |
-| Hand Off to New Session | menu |
+| Hand Off to New Session…: opens the sheet; closes nothing by itself. Also in ⌘K and in the menu of the row | menu |
+| **Not allowed**: the entry is grey with the reason under its name: "Hand off when this turn ends.", "Hand off when the background subagents finish.", "This reviewer must finish the review in this session.", "Keep this Aside first, then hand it off.", "Start the work or end the discussion first." and the others of `handoffWhys` | menu, help of the header button |
 | Open review (⌘R), Close reviews (asks first) | menu |
 | Folder of the session, with the actions of the folder | submenu |
-| Context or Transcript (⌘I), Time and tokens (⌥⌘I) | menu |
+| Context or Transcript (⌘I; only Claude, since Codex has no such page), Time and tokens (⌥⌘I) | menu |
 | Back to the card (⌘[), From ‹parent›, Forked from ‹session›, Handoff chain or Earlier session, Aside or Asides · ‹N› (⌘]) | menu |
 | Notifications: the policies that are not on now | menu |
 | Close Session (asks first when it stops work), Archive Task…, Restore, Delete Session (⌘⌫, asks first) | menu |
@@ -63,12 +69,18 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Held round, repos of the task | last rows. The window keeps the cursor and folds. Return targets the highlighted repository. A new landing state restores the default disclosure. |
 | To the latest, when the end is off screen | over the transcript |
 | **Under the transcript** | |
-| Failure: its line, and Retry, Sign in, Hand off to a new session, Stop waiting | under the header |
+| Failure: its line and one way out: Sign in, or Hand off to a new session (opens the sheet; only when the agent cannot resume the session), or Retry | under the header |
+| Usage limit reached: badge "Stopped · resumes ‹time›" or its word, the line "Stopped by the Claude 7d limit · resumes ‹time›", "Continue now", "Don't continue", "Hand off". The notice in the transcript: "Stopped by the usage limit; continuing at ‹time›" | under the header |
+| Many failure lines say "Claude" in a Codex session too ("Claude is temporarily rate limited.", "The connection to Claude was lost.") | under the header |
 | Permission, question, connect request, land request that waits for you | card above the composer |
 | Discussion card; ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
 | Queue: "Queued, sent when the turn ends", "Queued, not sent" with Send queued, "Queued after your answers"; each message with Remove; "After the tool call" with Send now. An uncertain delivery shows **May have been sent before the connection was lost**, **Send again** and **Remove** | above the composer |
 | Send back (aside) | above the composer |
-| Handed off: its line and Open new session (⌘↩) | in place of the composer |
+| Handed off: "Continued in a new session · ‹state›", "Continued in “‹title›” · ‹state›", "Continued after ‹n› handoffs · ‹state›" and "Open new session" (⌘↩; plain when that one is closed); "The new session was deleted." with no button | in place of the composer |
+| Handed off by itself: notices "Handed off to a new session" and "Continues a session handed off by itself" with "context 250k" or "landed into ‹branch›"; "Not handed off, this session goes on" with the reason and the next try, only for a card | rows of the transcript |
+| Handoff not finished: "Your messages are saved. Retry to finish the same handoff." and Retry | under the header |
+| An agent asks for another agent (only the owner sees it): "Hand off “‹title›” to Codex?", provider and account, folder and branch, what goes along, what closes, a limit or a reason; Hand off or Hand off anyway (⌥1), Don’t hand off (⌥2) | card above the composer |
+| Sheet Hand off to a new session: Agent, Model, Effort, provider and account, what goes along, "This session closes. Its transcript stays here.", a limit ("The Claude 7d limit is reached. The new session will wait until Thu.") or a refusal ("Sign in to Codex on the workspace’s computer before handing off."); Cancel (⎋), Hand off or Hand off anyway (⌘↩) | sheet |
 | Closed: "The session is closed; its transcript stays readable." or "Closed after it finished", Reopen; worktree gone: its line with no button | in place of the composer |
 | **Composer** | |
 | Placeholder by state: message, answer, queue, landing hint, aside; "/ commands, @ files" before the first message | field |
@@ -77,7 +89,8 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | `/` lists the commands of the agent, `@` files | list over the field |
 | Attach: File…, Editor Selection; paste or drop an image; a chip for each with ×. A path in returned text stays literal. File uploads finish before Send. The message carries the uploaded file reference. In a workspace of another computer: File… opens the system dialog with the files of this Mac, any file can be pasted or dropped, Editor Selection is left out; a cut line shows "‹file› waits for the connection." and the upload goes on for 30 s | under the field |
 | Chips of the open file, selection or page, with × | under the field |
-| Agent; Mode; Model and effort; options of the agent; Finish with Handoff and AFK. A value that is not the default stands out | chip row |
+| Agent: a locked word, "Chosen when the session started. For another agent, use Hand off in the header.". Then Mode; Model and effort; options of the agent. A value that is not the default stands out | chip row |
+| Finish: opens Finish (Ask, Merge to main), Handoff (Off, After landing, Over 250k or Over 80%, Either; "Over the limit (Never in Settings)") and AFK. Absent in a child session and a discussion | chip row |
 | Send (↩), Queue while a turn runs and the agent takes no steering, Stop (⌘.) | right end. Offline, Send queues the message and Stop is disabled with a connection hint |
 | Send to an ask document that waits; words of what is missing | right end |
 | **Kept** | |
