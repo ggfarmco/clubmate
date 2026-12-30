@@ -90,8 +90,8 @@ func (s *server) serveWitness(parent context.Context, v machineVerifier, code st
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		// An empty encrypted POST asks for the current challenge. The proof
-		// travels on a fresh socket and signs that socket's h2.
+		// An empty encrypted POST asks for the current challenge. The phone sends its proof
+		// and token on the same channel, so only the computer that proved the code gets them.
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, tunnel.MaxPayload))
 		if err != nil {
 			w.WriteHeader(http.StatusForbidden)

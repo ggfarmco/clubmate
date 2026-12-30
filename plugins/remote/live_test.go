@@ -585,7 +585,6 @@ func TestConfirmThroughTheRelay(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &proof))
 	require.Equal(t, p.ch.CodeProof(code, codeOfComputer), proof.Code)
 	send := func(code string) int {
-		open()
 		proof.Signature, proof.Code = p.ch.Sign(key, "phone"), p.ch.CodeProof(code, codeOfPhone)
 		head, _ := p.call(t, tunnel.WitnessPath, "secret", mustJSON(t, proof))
 		return head.Status

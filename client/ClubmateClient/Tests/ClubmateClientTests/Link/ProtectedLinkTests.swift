@@ -120,9 +120,11 @@ final class ProtectedLinkTests: XCTestCase {
         }
         let msg = challenge("CODE")
         XCTAssertNil(WitnessAddress.challengeRequest().httpBody)
-        XCTAssertThrowsError(try witness.answer(msg, asked: pair.device, on: pair.device, selected: "C", access: access))
-        XCTAssertThrowsError(try witness.answer(challenge("OTHER"), asked: pair.device, on: pair.device, selected: "B", access: access))
-        let reply = try witness.answer(msg, asked: pair.device, on: pair.device, selected: "B", access: access)
+        XCTAssertThrowsError(try witness.answer(msg, on: pair.device, selected: "C", access: access))
+        XCTAssertThrowsError(try witness.answer(challenge("OTHER"), on: pair.device, selected: "B", access: access))
+        // Another computer with the same key took the next connection: no token for it.
+        XCTAssertThrowsError(try witness.answer(msg, on: TunnelTestResponder.pair().device, selected: "B", access: access))
+        let reply = try witness.answer(msg, on: pair.device, selected: "B", access: access)
         XCTAssertEqual(reply.value(forHTTPHeaderField: "Authorization"), "Bearer token")
         let fields = try JSONDecoder().decode([String:String].self, from: XCTUnwrap(reply.httpBody))
         XCTAssertEqual(fields["check"], "nonce")

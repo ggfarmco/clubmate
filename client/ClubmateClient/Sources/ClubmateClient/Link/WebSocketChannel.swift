@@ -41,17 +41,64 @@ final class WebSocketChannel: LineCarrier {
         finish: @escaping @Sendable (URLSessionWebSocketTask, TunnelChannel, TunnelMessageReader, UInt32, HTTPURLResponse, Data) throws -> T
     ) async throws -> T {
         try await connected(url, key: key) { task, channel in
-            let request = try inner(channel)
-            let (plain, flags) = try TunnelPack.packRequest(TunnelTransport.head(request), body: request.httpBody ?? Data(), dict: channel.dict)
-            let (first, re) = try channel.sealRequest(flags: flags, plain: plain)
-            try await task.send(.data(first))
             var reader = TunnelMessageReader(channel: channel, strict: true)
-            let answer = try reader.one(await Self.frame(task))
-            guard answer.type == .reply, answer.answers(re, seq: 0), let url = request.url else { throw TunnelError.order }
-            let (head, body) = try TunnelTransport.reply(answer, channel: channel, url: url)
-            try Task.checkCancellation()
+            let (re, head, body) = try await ask(task, channel, &reader, inner)
             return try finish(task, channel, reader, re, head, body)
         }
+    }
+
+    private static func ask(_ task: URLSessionWebSocketTask, _ channel: TunnelChannel, _ reader: inout TunnelMessageReader,
+                            _ inner: Inner) async throws -> (UInt32, HTTPURLResponse, Data) {
+        let request = try inner(channel)
+        let (plain, flags) = try TunnelPack.packRequest(TunnelTransport.head(request), body: request.httpBody ?? Data(), dict: channel.dict)
+        let (first, re) = try channel.sealRequest(flags: flags, plain: plain)
+        try await task.send(.data(first))
+        let answer = try reader.one(await frame(task))
+        guard answer.type == .reply, answer.answers(re, seq: 0), let url = request.url else { throw TunnelError.order }
+        let (head, body) = try TunnelTransport.reply(answer, channel: channel, url: url)
+        try Task.checkCancellation()
+        return (re, head, body)
+    }
+
+    /// One handshake that takes some calls, one after another.
+    actor Talk {
+        private let task: URLSessionWebSocketTask
+        private let channel: TunnelChannel
+        private let port: Int
+        private var reader: TunnelMessageReader
+        private var last: UInt32?
+
+        fileprivate init(_ task: URLSessionWebSocketTask, _ channel: TunnelChannel, port: Int) {
+            self.task = task
+            self.channel = channel
+            self.port = port
+            reader = TunnelMessageReader(channel: channel, strict: true)
+        }
+
+        func call(_ inner: Inner) async throws -> Answer {
+            var reader = reader
+            do {
+                return try await withTaskCancellationHandler {
+                    if let last {
+                        let end = try reader.one(await WebSocketChannel.frame(task))
+                        guard end.type == .end, end.answers(last, seq: 1) else { throw TunnelError.order }
+                    }
+                    let (re, head, body) = try await WebSocketChannel.ask(task, channel, &reader, inner)
+                    (self.reader, last) = (reader, re)
+                    return (body, head)
+                } onCancel: { task.cancel() }
+            } catch {
+                let failure = WebSocketChannel.failure(task, error, port: port)
+                task.cancel()
+                throw failure
+            }
+        }
+
+        deinit { task.cancel() }
+    }
+
+    static func talk(_ url: URL, key: Data) async throws -> Talk {
+        try await connected(url, key: key) { Talk($0, $1, port: url.port ?? 443) }
     }
 
     static func outerRequest(_ url: URL) -> URLRequest {

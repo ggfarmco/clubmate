@@ -44,7 +44,7 @@ func witnessServer() *server {
 }
 
 // Double only the source address. Use edge's real WebSocket, tunnel
-// transport and shared budget for both challenge and proof.
+// transport and shared budget for both challenge and proof, which share one socket.
 func (p *witnessPhone) serve(ctx context.Context, h witnessDoors) error {
 	t := p.t
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,9 +86,11 @@ func (p *witnessPhone) serve(ctx context.Context, h witnessDoors) error {
 	}
 	require.NoError(t, json.Unmarshal(body, &p.proof))
 	require.Equal(t, ch.CodeProof(testCode, codeOfComputer), p.proof.Code)
-	line := dialEdge(t, ts.URL, ts.Client(), p.host, 1)
-	defer line.conn.CloseNow()
-	p.ch = line.ch
+	end, err := readMessage(ctx, conn, ch)
+	require.NoError(t, err)
+	require.Equal(t, tunnel.TypeEnd, end.Type)
+	line := &testLine{conn: conn, ch: ch}
+	p.ch = ch
 	p.proof.PublicKey = p.key.Public().(ed25519.PublicKey)
 	p.proof.Signature = p.ch.Sign(p.key, p.proof.Device)
 	p.proof.Code = p.ch.CodeProof(testCode, codeOfPhone)

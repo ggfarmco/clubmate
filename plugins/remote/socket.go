@@ -37,6 +37,17 @@ type socketRoute struct {
 	historical *tunnel.Static
 }
 
+// socketCall is what one request on an open socket needs.
+type socketCall struct {
+	conn   *websocket.Conn
+	ch     *tunnel.Channel
+	born   time.Time
+	route  socketRoute
+	ip     netip.Addr
+	from   string
+	proven func()
+}
+
 func (s *server) directHandler(p proxyConfig, inner http.Handler) http.Handler {
 	return s.socketHandler(socketRoute{proxy: p, inner: inner})
 }
@@ -128,13 +139,33 @@ func (s *server) socket(r *http.Request, conn *websocket.Conn, route socketRoute
 	if err := conn.Write(setup, websocket.MessageBinary, msg2); err != nil {
 		return err
 	}
-	m, err := readMessage(setup, conn, ch)
-	if err != nil {
+	call := socketCall{conn: conn, ch: ch, born: born, route: route, ip: ip, from: r.RemoteAddr, proven: proven}
+	if !route.witness {
+		_, err = s.socketCall(ctx, setup, call)
 		return err
 	}
-	req, err := innerRequest(ctx, ch, m, r.RemoteAddr)
-	if err != nil {
+	// The place among the waiting connections stays taken until the proof came too.
+	call.proven = func() {}
+	status, err := s.socketCall(ctx, setup, call)
+	if err != nil || status != http.StatusPreconditionRequired {
 		return err
+	}
+	proof, stop := context.WithTimeout(ctx, lineSetup)
+	defer stop()
+	_, err = s.socketCall(ctx, proof, call)
+	return err
+}
+
+// socketCall answers one request. It must come and be proven before setup ends.
+func (s *server) socketCall(ctx, setup context.Context, c socketCall) (int, error) {
+	conn, ch, route, ip := c.conn, c.ch, c.route, c.ip
+	m, err := readMessage(setup, conn, ch)
+	if err != nil {
+		return 0, err
+	}
+	req, err := innerRequest(ctx, ch, m, c.from)
+	if err != nil {
+		return 0, err
 	}
 	w := newStreamWriter(ctx, socketSink{ctx: ctx, conn: conn}, ch, m.Msg)
 	hooks := &afterReply{}
@@ -142,7 +173,7 @@ func (s *server) socket(r *http.Request, conn *websocket.Conn, route socketRoute
 	defer w.finish()
 	if !route.allows(req) || !s.canOpen(route, ip) || setup.Err() != nil {
 		writeError(w, http.StatusForbidden, codeNotAllowed, "not allowed on this socket")
-		return nil
+		return w.code(), nil
 	}
 	// Do not pass client-supplied forwarding information into a proof receiver.
 	req.Header.Del("X-Forwarded-For")
@@ -150,13 +181,13 @@ func (s *server) socket(r *http.Request, conn *websocket.Conn, route socketRoute
 	req.Header.Del("Forwarded")
 	if req.URL.Path == tunnel.StreamPath {
 		up := &socketUp{ctx: ctx, conn: conn, ch: ch, re: m.Msg}
-		ctx = withLink(ctx, &link{ch: ch, born: born, up: up})
+		ctx = withLink(ctx, &link{ch: ch, born: c.born, up: up})
 	} else {
-		ctx = withLink(setup, &link{ch: ch, born: born})
+		ctx = withLink(setup, &link{ch: ch, born: c.born})
 	}
 	ctx = context.WithValue(ctx, afterReplyKey{}, hooks)
-	s.serveProof(w, req.WithContext(ctx), ip, route.inner, proven)
-	return nil
+	s.serveProof(w, req.WithContext(ctx), ip, route.inner, c.proven)
+	return w.code(), nil
 }
 
 func (route socketRoute) allows(r *http.Request) bool {

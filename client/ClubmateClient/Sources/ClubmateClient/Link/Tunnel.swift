@@ -281,7 +281,13 @@ public actor TunnelTransport: HTTPTransport {
 
     // A one-shot proof must cover this exact handshake. Never replay a lost reply.
     func protectedCall(_ inner: WebSocketChannel.Inner) async throws -> WebSocketChannel.Answer {
-        let channel = try await handshake()
+        try await protectedCall(inner, on: handshake())
+    }
+
+    /// A handshake for some calls that must reach the same computer.
+    func protectedChannel() async throws -> TunnelChannel { try await handshake() }
+
+    func protectedCall(_ inner: WebSocketChannel.Inner, on channel: TunnelChannel) async throws -> WebSocketChannel.Answer {
         try Task.checkCancellation()
         return try await call(inner(channel), on: channel)
     }
