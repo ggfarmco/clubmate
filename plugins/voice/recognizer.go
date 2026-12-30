@@ -321,7 +321,7 @@ func asrCmd(m model) (*exec.Cmd, error) {
 	if engine := os.Getenv("CLUBMATE_VOICE_ENGINE"); engine != "" {
 		args = []string{"run", "--script", filepath.Join(dir, "server.py"), "--engine", engine, "--chunk-ms", chunkMS}
 	}
-	return exec.Command(uv, args...), nil
+	return uvCommand(uv, args...)
 }
 
 func asrDir() (string, error) {
