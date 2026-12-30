@@ -280,6 +280,11 @@ func (a *app) readerApp(ws string, by contract.Subject) *app {
 // noWork hides the code and the sessions of a card from a person who may not read them.
 type noWork struct{ Executor }
 
+func (w noWork) Talk(run string) (TalkNow, bool) {
+	now, ok := w.Executor.Talk(run)
+	now.Session = ""
+	return now, ok
+}
 func (noWork) CardSession(string) (CardSession, bool)                 { return CardSession{}, false }
 func (noWork) LiveLine(string) string                                 { return "" }
 func (noWork) Diff(context.Context, string, string) (DiffStat, error) { return DiffStat{}, errNoWork }

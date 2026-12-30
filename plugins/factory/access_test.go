@@ -255,3 +255,38 @@ func TestAGuestOpensTheDailyRetroFirst(t *testing.T) {
 		require.Len(t, said.alone["dev"].Points, 1, "the owner reads the talk after the guest")
 	}
 }
+
+func TestAPersonWhoReadsNoSessionsGetsNoLinkToTheDiscussionOfACard(t *testing.T) {
+	e := newPullEnv(t)
+	folks := fakePeople{}
+	e.a.folks = folks
+	c, r := e.a.waitAtGate(t, e.board())
+	const session = "agt_discussed"
+	require.NoError(t, e.a.store.changeRequest(t.Context(), testWS, r, func(r *Request) bool {
+		r.Discuss = &Discussion{Run: "fs_talk", Agent: "claude", At: time.Now()}
+		return true
+	}))
+	e.fx.mu.Lock()
+	e.fx.Talks = map[string]TalkNow{"fs_talk": {Session: session, State: agentsapi.TalkWorking, Since: time.Now(), Started: true}}
+	e.fx.mu.Unlock()
+	watch := contract.Boards{All: []string{contract.RightBoardWatch}}
+	answers := func(who contract.Member) string {
+		out, err := e.a.cardScreen(e.as(who), pluginsdk.ScreenRequest{WorkspaceID: testWS, Route: screenCard, Params: sdui.Params{paramCard: c.ID}, Person: who.ID})
+		require.NoError(t, err)
+		by, _ := pluginsdk.SubjectFrom(e.as(who))
+		raw, err := json.Marshal(map[string]any{"card": c.ID})
+		require.NoError(t, err)
+		read, err := e.a.command(e.as(who), nil, pluginsdk.CommandRun{By: by, ID: cmdid.FactoryCard, WorkspaceID: testWS, Args: raw})
+		require.NoError(t, err)
+		all, err := json.Marshal([]any{out, read})
+		require.NoError(t, err)
+		return string(all)
+	}
+	got := answers(folks.add("prs_watch", watch))
+	assert.NotContains(t, got, session)
+	assert.NotContains(t, got, screenBeside)
+	assert.Contains(t, got, "is working", "the state of the discussion stays")
+	got = answers(folks.add("prs_work", watch, contract.RightWorkSee))
+	assert.Contains(t, got, session)
+	assert.Contains(t, got, screenBeside)
+}

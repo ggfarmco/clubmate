@@ -235,6 +235,9 @@ func (a *app) cardScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 
 // sessionBeside names the session that the Mac shows in the column beside the card. The card itself draws nothing for it.
 func (s cardScene) sessionBeside(ref string) (sdui.Node, bool) {
+	if !s.seesWork() {
+		return sdui.Node{}, false
+	}
 	id, past := factoryapi.CardOf(kindCard + ":" + ref)
 	c, ok := s.store.card(s.ws, id)
 	if !ok {
