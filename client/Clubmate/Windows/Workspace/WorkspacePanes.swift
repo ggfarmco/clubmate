@@ -51,7 +51,7 @@ struct SlotPane: View {
     }
 
     private func change(_ screens: WorkspaceScreens) -> (SDUINode) -> SDUINode {
-        ChatColumn.section(ofSlot: slot) == RoutedSlots.wiki ? { screens.chat($0) } : { $0 }
+        ChatColumn.section(ofSlot: slot) == RoutedSlots.wiki ? { screens.chat($0) } : { [slot] in screens.withBack($0, on: slot) }
     }
 
     @ViewBuilder private var absent: some View {

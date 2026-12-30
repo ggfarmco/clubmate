@@ -123,7 +123,9 @@ struct ComposerNodeView: View {
             send(text)
         }
         .onChange(of: DraftText(id: node.id, text: model.text)) { old, new in
-            if old.id == new.id { keep(new) }
+            guard old.id == new.id else { return }
+            keep(new)
+            takeImages(old: old, new: new)
         }
         .onChange(of: node.props["draftFiles"], initial: true) { _, value in
             if screen != nil { model.files = value?.arrayValue ?? [] }
@@ -147,6 +149,21 @@ struct ComposerNodeView: View {
             guard let session = ComposerFocus.afterSend, session == ComposerFocus.session(of: node.id), !disabled else { return }
             ComposerFocus.afterSend = nil
             focused = true
+        }
+    }
+
+    /// A pasted or dropped path of an image, such as the thumbnail of a screenshot, leaves the text and attaches the image.
+    private func takeImages(old: DraftText, new: DraftText) {
+        guard attachKinds.contains("file") else { return }
+        let model = model
+        Task { @MainActor in
+            guard node.id == new.id, model.text == new.text else { return }
+            let paths = model.takePastedImages(after: old.text)
+            guard !paths.isEmpty else { return }
+            if let screen, let id = new.id { screen.model.set(id, .string(model.text)) }
+            undoManager?.removeAllActions()
+            if let caret = model.caret { selection = TextSelection(insertionPoint: model.text.index(model.text.startIndex, offsetBy: caret)) }
+            for path in paths { attach(path) }
         }
     }
 

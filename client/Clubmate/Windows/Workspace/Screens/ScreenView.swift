@@ -188,7 +188,7 @@ private struct MainPane: View {
         VStack(spacing: 0) {
             if let bar, let page, let scrolled {
                 // This copy of the header sits outside ScreenPane.
-                let header = routed.map { $0.routes.marked(scrolled, on: $0.status()).tree } ?? scrolled
+                let header = routed.map { $0.routes.marked($0.withBack(scrolled, on: store.mainFocus), on: $0.status()).tree } ?? scrolled
                 SDUIView(node: header, slot: store.mainFocus, workspaceID: store.workspaceID, rev: page.rev, drafts: store.drafts) { [store] in await store.send($0) }
                     .environment(\.pageBar, bar.of(.top))
                     .screenFields(routed, store.mainFocus)

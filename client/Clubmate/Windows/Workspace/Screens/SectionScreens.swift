@@ -25,7 +25,13 @@ struct SectionRoute: Equatable {
     static let columns: Set = ["agents.aside", "agents.beside", "agents.discuss"]
     /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
     /// The parameter is the object of the page, since a form or a view of it is the same page.
-    static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
+    private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
+
+    static func detail(_ ref: ScreenRef) -> String? {
+        // Time and cost shares the route of the History tab of a board.
+        ref.route == "factory.history" && ref.params["view"] == "spend" ? "board" : details[ref.route]
+    }
+
     static let lists = Set((all + settings).map(\.sidebar))
     static let pane = CodeSection.id + RoutedSlots.main
     static let terminal = TerminalsSection.id + RoutedSlots.main
@@ -92,6 +98,11 @@ extension SDUINode {
             if let ref = child.embedded(in: workspace, where: takes) { return ref }
         }
         return nil
+    }
+
+    /// The label of the list row that opens this address.
+    func rowLabel(_ address: String) -> String? {
+        items().first { $0.activity == address }?.label ?? children.lazy.compactMap { $0.rowLabel(address) }.first
     }
 
     func screenRef(in workspace: WorkspaceRef) -> ScreenRef? {
@@ -279,6 +290,30 @@ extension WorkspaceScreens: RoutedSections {
         return (model, under.capitalized)
     }
 
+    private static let backNode = "page.back"
+
+    /// The page in front with the way back in its header. Only the window knows what lies under a page, so the plugin does not send it.
+    func withBack(_ tree: SDUINode, on slot: String) -> SDUINode {
+        let main = RoutedSlots.seat(slot)
+        guard main.hasSuffix(RoutedSlots.main), let section = SectionRoute.of(String(main.dropLast(RoutedSlots.main.count))),
+              let ref = seat(section.main).drawn?.ref, SectionRoute.detail(ref) != nil,
+              let header = tree.barHeader ?? tree.leadingHeader, header.type == "header", header.headerBack == nil,
+              let label = under(ref, in: section) else { return tree }
+        return tree.replacingFirst("header") { header in
+            var header = header
+            header.props["back"] = .object(["id": .string(Self.backNode), "label": .string(label), "action": .string("back")])
+            return header
+        }
+    }
+
+    /// The name of the page that Back shows. With nothing under the page the section shows its first page.
+    private func under(_ ref: ScreenRef, in section: SectionRoute) -> String? {
+        let before = pages(section).prefix { $0 != ref }.last { $0.address != nil }
+        guard let page = before.map({ PageRoute($0.route, $0.params) }) ?? first(of: section.id).flatMap(PageAddress.route(of:)) else { return nil }
+        if let address = PageAddress.activity(of: page), let name = seat(section.sidebar).drawn?.tree?.rowLabel(address) { return name }
+        return page.route.split(separator: ".").last?.capitalized
+    }
+
     private func settle(_ section: SectionRoute, on page: PageRoute?, _ store: WindowShell) {
         let typed = section.id == RoutedSlots.wiki ? list(section).params["search"] ?? "" : ""
         let pages = pages(section), top = pages.last { $0.address != nil }
@@ -299,7 +334,7 @@ extension WorkspaceScreens: RoutedSections {
     /// A page with the page that it lies over. A question to a person lies over what they read before it, so Back returns there.
     private func over(_ ref: ScreenRef, in section: SectionRoute) -> [ScreenRef] {
         let read = pages(section)
-        if let param = SectionRoute.details[ref.route], !read.isEmpty {
+        if let param = SectionRoute.detail(ref), !read.isEmpty {
             // A page that is already in the history comes to the front again, and what lay over it goes.
             // The Timeline, the Description and the steps of a card are pages over the card.
             return read.prefix { $0.route != ref.route || $0.params[param] != ref.params[param] || $0.params["view"] != ref.params["view"] } + [ref]
@@ -409,6 +444,10 @@ extension WorkspaceScreens: RoutedSections {
     }
 
     func takes(_ event: UIEvent, from slot: String) -> Bool {
+        if event.nodeId == Self.backNode {
+            leaveFront()
+            return true
+        }
         if event.action == SDUIAskPerson.action, let ask = seat(slot).drawn?.tree?.node(event.nodeId)?.askPerson {
             askPerson(screen(SDUIAskPerson.route, ask.params(event.value)))
             return true
