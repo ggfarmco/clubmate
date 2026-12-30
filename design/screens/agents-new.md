@@ -27,6 +27,8 @@ On upgrade from Companion 1.3, Before the update opens once. Copy and Dismiss wo
 
 ## Mac
 
+⌃⌘N or the + menu opens New Session as a sheet with the title, the message field and one row of chips: the place, the agent, then Model, Mode and Effort when the agent has them. Each chip has the look of the chips in the chat composer (`ChipLabel`, `ComposerChipView.swift`) and shows the label of the choice, never its id. A long place name is cut at its end and has the full path as a tooltip; the row wraps when the chips do not fit. The place chip opens the picker of the app (`FuzzyPickerList`) with folders, worktrees, branches and "New branch ‹name›". A worktree whose folder is gone is faint, and a press says why it cannot be used. Source: `client/Clubmate/SDUI/NewSessionOptions.swift`, `ComposerView.swift`.
+
 On Mac, connect with the workspace open. Without visiting New, disconnect and press ⌘N. Repeat with a fresh workspace and choose **New session in** from ⌘K. Both paths use the forms from `agents.offline`. The folder, checkout, branch, agent and available model, mode and effort choices come from the cached form.
 
 When the selected session uses a linked worktree, the offline index also includes that checkout. After reconnect, the queued session starts in that checkout. The repository root and linked worktrees have separate drafts.

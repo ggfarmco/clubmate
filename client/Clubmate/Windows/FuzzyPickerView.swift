@@ -5,6 +5,8 @@ import ClubmateKit
 struct FuzzyPickerList: View {
     let model: FuzzyPickerModel
     let choose: (PickerItem) -> Void
+    /// ⌘↩ with the typed text.
+    var alternate: ((String) -> Void)?
     let dismiss: () -> Void
 
     @State private var submitting = false
@@ -19,9 +21,11 @@ struct FuzzyPickerList: View {
                 placeholder: model.placeholder,
                 move: model.move,
                 submit: submit,
-                cancel: dismiss
+                cancel: dismiss,
+                commandSubmit: alternate.map { alternate in { alternate(model.query) } }
             )
             .frame(height: 30)
+            .testNode("picker.field", role: "textField")
             .padding(.horizontal, theme.gutter)
             theme.border.frame(height: 1)
             results

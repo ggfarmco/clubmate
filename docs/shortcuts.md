@@ -128,7 +128,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ⌘↩ | Add on the Add secret sheet, Save on the Edit sheet, Save rules on the rules page (Settings › Secrets; ⎋ cancels a sheet) | secrets |
 | ⌘↩ | Trust and run on a gate page whose graph changed (the trust card; Mac only) | agents |
 | ⌘↩ | Save the resource limit kind's form (Settings › Agents › Resource limits, Edit… or Add kind…) | agents |
-| ⌃⌘N | Open New Session. The menu of the header’s + also opens it. Choose a folder, worktree and agent. In the worktree picker, type to filter branches or use ⌘↩ to select a new branch name. Send starts the session with the first message. Esc closes the picker. | agents |
+| ⌃⌘N | Open New Session. The menu of the header’s + also opens it. Choose a folder, worktree and agent. In the worktree picker, type to filter folders, worktrees and branches, ↑ ↓ move, ↩ selects, ⌘↩ makes a new branch with the typed name, Esc closes the picker. Send starts the session with the first message. | agents |
 | ⌘N | New gate: opens the New gate sheet (on How gates work in Agents; also New gate in the workspace's Settings and New gate… in ⌘K) | agents |
 | P | Pause or resume the gate open in Agents | agents |
 | E | Edit the gate open in Agents: which landings it holds (Into) or, for a Done gate, which sessions (Sessions) and what they wrote (Wrote), the graph that decides, its rounds and whether it is paused | agents |
@@ -439,7 +439,7 @@ Focus moving to the Agents main pane (switching to the section, Esc or ⌃L/⌃H
 | Esc, ⌃[ | Agents: step out to the transcript (to the tree when the session has no messages); the turn keeps running. The first 20 times on this Mac that Esc leaves the prompt of a running turn, the status bar says "⎋ left the prompt · ⌘. stops" for 4 s. With the command list open, Esc closes it first. Wiki chat panel: stop the running turn |
 | ⌘. | Agents: stop the running turn (see § App and windows) |
 | @ (at the start of a word) | Attach a file through the file picker. In a workspace of another computer @ stays text |
-| ⌘V | With an image on the clipboard (a screenshot copied with ⌃⇧⌘4, an image copied in a browser) or image files copied in Finder: attach them as images (`Pasted image.png`) instead of pasting; text on the clipboard pastes as usual. A pasted or dropped path to an image file is taken out of the text and attached too |
+| ⌘V | With an image on the clipboard (a screenshot copied with ⌃⇧⌘4, an image copied in a browser) or image files copied in Finder: attach them as images (`Pasted image.png`) instead of pasting; text on the clipboard pastes as usual. A pasted or dropped path to an image file is taken out of the text and attached too. The drop of another file puts its path in the text at the caret; for a workspace of another computer each dropped file is attached |
 | / (at the start of the prompt) | List the agent's commands, filtered by what follows |
 | ↑ ↓, ⌃J ⌃N / ⌃K ⌃P, ↩ / ⇥ | Move in the command list, insert the command |
 | ⌃K | Agents, no command list open: leave the prompt for the transcript, as ⌥⌘↑ (the prompt keeps the focus when the session has no messages; see § App and windows) |

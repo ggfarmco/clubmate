@@ -11,6 +11,12 @@ public enum SidebarSide: String, Sendable, CaseIterable {
 public enum CodeSection {
     public static let id = "editor-nvim"
     public static let reviewSlot = "editor-nvim.review"
+    static let narrowBelow: Double = 900
+
+    /// The two columns of a diff do not fit in a narrow window.
+    public static func reviewLayout(width: Double) -> String {
+        width > 0 && width < narrowBelow ? "inline" : "split"
+    }
 }
 
 public enum SectionSidebar {

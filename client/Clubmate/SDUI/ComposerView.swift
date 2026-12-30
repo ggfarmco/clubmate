@@ -77,6 +77,7 @@ struct ComposerNodeView: View {
     @State private var keeping: Task<Void, Never>?
     @Environment(\.chatScreen) private var screen
     @Environment(\.screenField) private var screenField
+    @Environment(\.formSheet) private var formSheet
 
     private var drafts: ComposerDrafts { shared ?? local }
     private var model: ComposerModel { drafts.model(for: node.id ?? "") }
@@ -93,14 +94,14 @@ struct ComposerNodeView: View {
     private var pane: FocusedPane { .composer(running: running, queues: queues, steps: stepsOut) }
 
     var body: some View {
-        ChatSheet(theme, full: focusSlot?.hasPrefix(AgentsSection.pageViewPrefix) == true) {
-            VStack(alignment: .leading, spacing: theme.spacing.l) {
-                if !model.suggestions.isEmpty { suggestions }
-                editor
-            }
+        sheet
+        // Here and not at the options: the row of options is made again when it wraps, and would read the old choices.
+        .onChange(of: startKey, initial: true) { _, key in
+            startOptions = key.flatMap { TestMode.defaults.dictionary(forKey: $0) as? [String: String] } ?? [:]
         }
-        .padding(.vertical, theme.gutter + theme.spacing.s)
-        .overlay(alignment: .top) { theme.border.frame(height: 1) }
+        .onChange(of: startOptions) { _, options in
+            if let startKey { TestMode.defaults.set(options, forKey: startKey) }
+        }
         .keyMonitor(active: focused && !disabled, claims: claim, handle: handle)
         .reportsFocus(pane, focused, slot: focusSlot)
         .onChange(of: node.composerCommands(), initial: true) { _, commands in model.commands = commands }
@@ -123,9 +124,7 @@ struct ComposerNodeView: View {
             send(text)
         }
         .onChange(of: DraftText(id: node.id, text: model.text)) { old, new in
-            guard old.id == new.id else { return }
-            keep(new)
-            takeImages(old: old, new: new)
+            if old.id == new.id { keep(new) }
         }
         .onChange(of: node.props["draftFiles"], initial: true) { _, value in
             if screen != nil { model.files = value?.arrayValue ?? [] }
@@ -152,15 +151,37 @@ struct ComposerNodeView: View {
         }
     }
 
+    @ViewBuilder private var sheet: some View {
+        let content = VStack(alignment: .leading, spacing: theme.spacing.l) {
+            if formSheet, let title = screen?.model.title {
+                Text(title)
+                    .font(theme.title)
+                    .foregroundStyle(theme.foreground)
+            }
+            if !model.suggestions.isEmpty { suggestions }
+            editor
+        }
+        if formSheet {
+            // The scroll of the sheet cuts the outer half of the border.
+            content.padding(.horizontal, 1)
+        } else {
+            ChatSheet(theme, full: focusSlot?.hasPrefix(AgentsSection.pageViewPrefix) == true) { content }
+                .padding(.vertical, theme.gutter + theme.spacing.s)
+                .overlay(alignment: .top) { theme.border.frame(height: 1) }
+        }
+    }
+
     /// A pasted or dropped path of an image, such as the thumbnail of a screenshot, leaves the text and attaches the image.
-    private func takeImages(old: DraftText, new: DraftText) {
+    /// Only an edit of the user in the field comes here: the text can also come from the other computer, which must not name files of this Mac.
+    private func takeImages(old: String, new: String) {
         guard attachKinds.contains("file") else { return }
         let model = model
+        let id = node.id
         Task { @MainActor in
-            guard node.id == new.id, model.text == new.text else { return }
-            let paths = model.takePastedImages(after: old.text)
+            guard node.id == id, model.text == new else { return }
+            let paths = model.takePastedImages(after: old)
             guard !paths.isEmpty else { return }
-            if let screen, let id = new.id { screen.model.set(id, .string(model.text)) }
+            if let screen, let id { screen.model.set(id, .string(model.text)) }
             undoManager?.removeAllActions()
             if let caret = model.caret { selection = TextSelection(insertionPoint: model.text.index(model.text.startIndex, offsetBy: caret)) }
             for path in paths { attach(path) }
@@ -217,15 +238,18 @@ struct ComposerNodeView: View {
                 .opacity(0)
                 .overlay {
                     TextEditor(text: Binding(get: { model.text }, set: { text in
+                        let old = model.text
                         model.text = text
                         if let screen, let id = node.id { screen.model.set(id, .string(text)) }
+                        if text != old { takeImages(old: old, new: text) }
                     }), selection: $selection)
                         .font(theme.ui)
                         .foregroundStyle(theme.foreground)
                         .tint(theme.accentInk)
                         .scrollContentBackground(.hidden)
                         .dropDestination(for: URL.self) { urls, _ in
-                            guard !disabled, attachKinds.contains("file"), ComposerPaste.attaches(urls, any: remote) else { return false }
+                            guard !disabled else { return false }
+                            guard attachKinds.contains("file"), ComposerPaste.attaches(urls, any: remote) else { return insert(urls) }
                             for url in urls { attach(url.path) }
                             return true
                         }
@@ -509,15 +533,15 @@ struct ComposerNodeView: View {
 
     @ViewBuilder private var settings: some View {
         let parts = chipParts
-        if let screen, screen.model.ref.route == ScreenRoute.newSession {
-            let ref = screen.model.ref
-            let key = "agents.new." + screen.key(ref.params["root"] ?? "") + screen.key(ref.params["from"] ?? "")
-            if let reason = startBlock ?? node.string("note") { Text(reason).font(theme.uiSmall) }
-            NewSessionOptions(node: node, choices: $startOptions)
-                .onChange(of: key, initial: true) { _, key in
-                    startOptions = TestMode.defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+        if startKey != nil {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                if let reason = startBlock ?? node.string("note") {
+                    Text(reason)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
                 }
-                .onChange(of: startOptions) { _, options in TestMode.defaults.set(options, forKey: key) }
+                NewSessionOptions(node: node, choices: $startOptions)
+            }
         } else if disabled || parts.isEmpty {
             Text(chipHelp)
                 .font(theme.uiSmall)
@@ -570,6 +594,13 @@ struct ComposerNodeView: View {
         }
     }
 
+    /// Where this Mac keeps the choices of the New Session form.
+    private var startKey: String? {
+        guard let screen, screen.model.ref.route == ScreenRoute.newSession else { return nil }
+        let params = screen.model.ref.params
+        return "agents.new." + screen.key(params["root"] ?? "") + screen.key(params["from"] ?? "")
+    }
+
     private var startBlock: String? {
         guard screen?.model.ref.route == ScreenRoute.newSession else { return nil }
         return node.string("blocked")
@@ -617,9 +648,26 @@ struct ComposerNodeView: View {
         }
     }
 
-    private var caret: String.Index? {
+    private var caret: String.Index? { selected?.lowerBound }
+
+    private var selected: Range<String.Index>? {
         guard case .selection(let range)? = selection?.indices else { return nil }
-        return range.lowerBound
+        return range
+    }
+
+    /// The drop of a file that is not attached puts its path in the text, and the drop of a link its address.
+    private func insert(_ urls: [URL]) -> Bool {
+        guard !urls.isEmpty else { return false }
+        let words = urls.map { $0.isFileURL ? $0.path : $0.absoluteString }.joined(separator: " ")
+        let text = model.text
+        let end = text.endIndex
+        let range = selected.map { min($0.lowerBound, end)..<min($0.upperBound, end) } ?? end..<end
+        let caret = text.distance(from: text.startIndex, to: range.lowerBound) + words.count
+        undoManager?.removeAllActions()
+        model.text = text.replacingCharacters(in: range, with: words)
+        selection = TextSelection(insertionPoint: model.text.index(model.text.startIndex, offsetBy: caret))
+        focused = true
+        return true
     }
 
     private func pickFile() {

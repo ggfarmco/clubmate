@@ -19,6 +19,8 @@ public final class WindowShell {
     public private(set) var hostedSections: [SectionInfo] = []
     private var plugins: Set<String> = []
     public var connected: Bool { online && (restored || isAppScope) }
+    /// Counts the starts of the plugin `editors`, which keeps the layout of a review only while it runs.
+    public private(set) var editorsStarts = 0
     public private(set) var failure: String?
     public private(set) var focusRequest: FocusRequest?
     private var launchSettled = false
@@ -230,6 +232,7 @@ public final class WindowShell {
                 case TerminalsSection.closedTopic: self?.terminalClosed(event.payload)
                 case Self.docShownTopic: self?.docShown(event.payload)
                 default:
+                    if event.payload["id"]?.stringValue == EditorState.plugin, event.payload["running"]?.boolValue == true { self?.editorsStarts += 1 }
                     await self?.refreshSections(generation)
                     await self?.loadTerminals()
                     await self?.loadNvims()
@@ -647,6 +650,11 @@ public final class WindowShell {
 
     public func run(_ invocation: CommandInvocation) async -> Result<JSONValue, ClubmateError> {
         await result { try await self.client.commandRun(id: invocation.id, workspaceID: self.wireID, args: invocation.args) }
+    }
+
+    public func fitReview(_ root: String, layout: String) async {
+        let args: JSONValue = .object(["root": .string(root), "layout": .string(layout)])
+        _ = await run(CommandInvocation(id: "\(EditorState.plugin).review-layout", args: args))
     }
 
     func names(_ kind: PaletteKind) async throws -> [PaletteThing] {

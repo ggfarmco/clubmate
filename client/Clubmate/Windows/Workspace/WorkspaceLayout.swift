@@ -4,6 +4,12 @@ import SwiftUI
 import ClubmateDocument
 import ClubmateKit
 
+private struct ReviewFit: Equatable {
+    let root: String
+    let layout: String
+    let start: Int
+}
+
 struct WorkspaceLayout: View {
     let store: WindowShell
     let section: String
@@ -95,6 +101,10 @@ struct WorkspaceLayout: View {
                     }
             }
         }
+        .onChange(of: reviewFit, initial: true) { _, fit in
+            guard let fit else { return }
+            Task { [store] in await store.fitReview(fit.root, layout: fit.layout) }
+        }
         .onChange(of: section) { mainFind?.hide() }
         .onChange(of: app.voiceSettings.isOn) { _, on in
             if !on { app.sessions.existing(store.workspaceID)?.voice.cancel() }
@@ -135,6 +145,11 @@ struct WorkspaceLayout: View {
         if corner { return LightsAlign(center: gap + theme.pageHeader / 2, lead: gap, hidden: !lightsShown) }
         if inDrawer { return LightsAlign(center: theme.pageHeader / 2, lead: 0) }
         return LightsAlign(center: gap + theme.pageHeader / 2, lead: gap)
+    }
+
+    private var reviewFit: ReviewFit? {
+        guard rowWidth > 0, store.connected, store.isLocal, let root = store.screens.nvimRoot else { return nil }
+        return ReviewFit(root: root, layout: CodeSection.reviewLayout(width: Double(rowWidth)), start: store.editorsStarts)
     }
 
     private var sidebarLeads: Bool {
