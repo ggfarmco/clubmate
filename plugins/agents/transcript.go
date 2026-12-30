@@ -364,7 +364,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	if since != nil && (since.seq > high || since.seq < s.rewoundAt) {
 		since = nil
 	}
-	marked := s.markedLocked()
+	marked := markedTexts(s.entries, s.opens)
 	numbers := openNumbers(s.opens)
 	opened := openThoughts(s.entries, s.runningTurnLocked())
 	handoffs := s.handoffsLocked()

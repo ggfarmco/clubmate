@@ -116,6 +116,7 @@ var (
 		"agents.self-changes":          (*app).selfChangesCommand,
 		"agents.self-undo":             withArgs((*app).selfUndoCommand),
 		"agents.open-items":            withArgs((*app).openItemsCommand),
+		"agents.needs-you":             withArgs((*app).needsYouCommand),
 		"agents.result":                withArgs((*app).resultCommand),
 		"agents.result-get":            withArgs((*app).resultGetCommand),
 		"agents.result-fold":           withArgs((*app).resultFoldCommand),

@@ -133,15 +133,23 @@ func (t *transcriptState) waitingPress() *askPress {
 func (r *record) awaitDoc(p *askPress) { r.AskPress = p }
 
 func (r record) askDocWaits() bool {
+	return r.turnEnded() && slices.ContainsFunc(r.AskDocs, func(request string) bool { return !slices.Contains(r.ParkedDocs, request) })
+}
+
+func (r record) askDocOpen() bool {
 	return r.turnEnded() && len(r.AskDocs) > 0
 }
+
+func (r *record) parkDocs() { r.ParkedDocs = slices.Clone(r.AskDocs) }
+
+func (r *record) raiseDocs() { r.ParkedDocs = nil }
 
 func (r record) askNoDoc() bool {
 	return r.Card != nil && r.AskPress != nil && !r.askDocWaits() && r.AskHoldUntil.IsZero() && (r.Status == statusDone || r.Status == statusIdle)
 }
 
 func (r record) askKeepsOpen(stepOver bool) bool {
-	return !r.AskHoldUntil.IsZero() || (r.askDocWaits() || r.askNoDoc()) && !(stepOver && r.Card != nil)
+	return !r.AskHoldUntil.IsZero() || (r.askDocOpen() || r.askNoDoc()) && !(stepOver && r.Card != nil)
 }
 
 func (r record) askMayWait() bool {

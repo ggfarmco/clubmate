@@ -518,7 +518,7 @@ func (n *notifier) shownCards(ctx context.Context) map[string]postedCard {
 	return shown
 }
 
-func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
+func (a *app) postEnd(s *session, t agentsapi.Turn) {
 	kind := notifyDone
 	switch {
 	case t.Status != statusError && t.Status != statusDone:

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -157,32 +158,34 @@ type gatingSection struct {
 }
 
 type askingSection struct {
-	Asks          bool        `json:"asks"`
-	Question      string      `json:"question,omitempty"`
-	QuestionID    string      `json:"questionId,omitempty"`
-	QuestionAt    time.Time   `json:"questionAt,omitzero"`
-	AsksParent    bool        `json:"asksParent,omitempty"`
-	PermAskedAt   *time.Time  `json:"permAskedAt,omitempty"`
-	MayAsk        bool        `json:"mayAsk,omitempty"`
-	Reminding     bool        `json:"reminding,omitempty"`
-	OpenCount     int         `json:"openCount,omitempty"`
-	OpenDecisions int         `json:"openDecisions,omitempty"`
-	OpenOffers    int         `json:"openOffers,omitempty"`
-	OpenSince     time.Time   `json:"openSince,omitzero"`
-	Offers        []offerRef  `json:"offerRefs,omitempty"`
-	BrowserUntil  time.Time   `json:"browserUntil,omitzero"`
-	BrowserSince  time.Time   `json:"browserSince,omitzero"`
-	Refused       int         `json:"refused,omitempty"`
-	AFK           bool        `json:"afk,omitempty"`
-	AFKBy         string      `json:"afkBy,omitempty"`
-	AfkConnected  []string    `json:"afkConnected,omitempty"`
-	PluginAsks    []pluginAsk `json:"pluginAsks,omitempty"`
-	AskDeclined   []string    `json:"askDeclined,omitempty"`
-	LastEnd       *turnMark   `json:"lastEnd,omitempty"`
+	Asks          bool            `json:"asks"`
+	Question      string          `json:"question,omitempty"`
+	QuestionID    string          `json:"questionId,omitempty"`
+	QuestionAt    time.Time       `json:"questionAt,omitzero"`
+	AsksParent    bool            `json:"asksParent,omitempty"`
+	PermAskedAt   *time.Time      `json:"permAskedAt,omitempty"`
+	MayAsk        bool            `json:"mayAsk,omitempty"`
+	AskVerdict    *asking.Verdict `json:"askVerdict,omitempty"`
+	Reminding     bool            `json:"reminding,omitempty"`
+	OpenCount     int             `json:"openCount,omitempty"`
+	OpenDecisions int             `json:"openDecisions,omitempty"`
+	OpenOffers    int             `json:"openOffers,omitempty"`
+	OpenSince     time.Time       `json:"openSince,omitzero"`
+	Offers        []offerRef      `json:"offerRefs,omitempty"`
+	BrowserUntil  time.Time       `json:"browserUntil,omitzero"`
+	BrowserSince  time.Time       `json:"browserSince,omitzero"`
+	Refused       int             `json:"refused,omitempty"`
+	AFK           bool            `json:"afk,omitempty"`
+	AFKBy         string          `json:"afkBy,omitempty"`
+	AfkConnected  []string        `json:"afkConnected,omitempty"`
+	PluginAsks    []pluginAsk     `json:"pluginAsks,omitempty"`
+	AskDeclined   []string        `json:"askDeclined,omitempty"`
+	LastEnd       *turnMark       `json:"lastEnd,omitempty"`
 }
 
 type askDocsSection struct {
 	AskDocs      []string   `json:"askDocs,omitempty"`
+	ParkedDocs   []string   `json:"parkedDocs,omitempty"`
 	HereCards    []string   `json:"hereCards,omitempty"`
 	AskDocLine   string     `json:"askDocLine,omitempty"`
 	AskHoldUntil time.Time  `json:"askHoldUntil,omitzero"`

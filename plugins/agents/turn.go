@@ -822,6 +822,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.cancelRequested = false
 	s.started = time.Now()
 	s.turn++
+	s.rec.AskVerdict = nil
 	s.stampRecLocked()
 	s.superseded = nil
 	s.steerer = nil
