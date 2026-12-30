@@ -19,7 +19,7 @@ const (
 
 const (
 	tellMeWords  = `напиши(?:те)?(?:\s+мне|\s*[—–-]|,?\s+когда)|дай(?:те)?\s+(?:мне\s+)?знать,?\s+когда|сообщи(?:те)?,?\s+когда|let me know (?:when|once)|tell me (?:when|once)|ping me (?:when|once)`
-	waitingWords = `жд[её]т\s+(?:тебя|вас)|жду\s+(?:тебя|вас|твоего|вашего)|waiting (?:for|on) you\b`
+	waitingWords = `жду\s+(?:тебя|вас|твоего|вашего)|I(?:['’]m| am) (?:still )?waiting (?:for|on) you\b|(?-i:Waiting) (?:for|on) you\b`
 
 	insightMark = "★ Insight ─"
 	insightRule = "─"
