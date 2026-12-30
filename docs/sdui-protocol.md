@@ -958,7 +958,7 @@ A composer's `draft` replaces its text whenever `rev` grows (an aside sent back 
 The client sends `ui.act` with `workspace`, `route`, `params`, `action`, `value`, `nodeId` and a request ID for replay. The handler checks the object again even if the screen is closed.
 
 The reply contains `{ok, nav?, offered?, code?, message?, current?}`. A refusal has `ok: false`. Keep the draft and show the message.
-A stale edit returns `stale` with the current version when available. Retain the version at the first edit until an explicit retry. A missing target returns `gone`. A successful action can request navigation with `nav.push`, `nav.replace` or `nav.pop`.
+A stale edit returns `stale` with the current version when available. Retain the version at the first edit until an explicit retry. A missing target returns `gone`. A press of an action that its node does not name also returns `gone`. A node names an action in `on`, in `action`, `open`, `act`, `cancel`, `now` or `sessionsNew`, or in a prop whose name ends in `Action` (`actionProps` in `pkg/sdui/livewire.go`). A press that a client sends under a fixed name, such as `openDoc` of a link in a text or `open` of a graph, needs an entry in `on`. A successful action can request navigation with `nav.push`, `nav.replace` or `nav.pop`.
 
 `current` of a successful action can hold a text for the device of the person who pressed: with `copy` the client puts the text in the clipboard, with `qr` it shows the text as a QR code over the screen and closes a form when the person closes the code. `note` is a line about it. A link that gives access goes only this way, from an action that is `secret`.
 

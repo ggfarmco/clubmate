@@ -225,9 +225,44 @@ func (a *app) cardScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		out.Tree = draw(true)
 	} else {
 		out.Tree = sdui.VStack(forInput(draw(true), "pointer"), forInput(sdui.VStack(draw(false)), "touch"))
+		if beside, ok := s.sessionBeside(ref); ok && kind == kindCard {
+			out.Tree.Children = append(out.Tree.Children, forInput(beside, "pointer"))
+		}
 	}
 	out.State = s.visit.state
 	return out, nil
+}
+
+// sessionBeside names the session that the Mac shows in the column beside the card. The card itself draws nothing for it.
+func (s cardScene) sessionBeside(ref string) (sdui.Node, bool) {
+	id, past := factoryapi.CardOf(kindCard + ":" + ref)
+	c, ok := s.store.card(s.ws, id)
+	if !ok {
+		return sdui.Node{}, false
+	}
+	b, _ := s.store.board(s.ws, c.Board)
+	session := s.besideSession(s.ws, b, c, past)
+	if session == "" {
+		return sdui.Node{}, false
+	}
+	return sdui.Embed(s.id+"/beside", screenBeside, sdui.Params{"owner": factoryHome, "ref": c.ID, "session": session}, sdui.Empty("")), true
+}
+
+// besideSession is the session that the user opened from the route, else the open discussion, else the session that works on the card.
+func (a *app) besideSession(ws string, b Board, c Card, past string) string {
+	if a.opens(ws, b, c, past) {
+		return past
+	}
+	if c.State == stateParts {
+		return ""
+	}
+	if r, ok := a.openGateOf(ws, c); ok && r.discussed() {
+		if now, _ := a.exec.Talk(r.Discuss.Run); now.Session != "" {
+			return now.Session
+		}
+	}
+	now, _ := a.exec.CardSession(c.ID)
+	return now.Session
 }
 
 func (a *app) cardStateDefault(name, kind string, value any) {

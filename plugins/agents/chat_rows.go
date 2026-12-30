@@ -617,7 +617,7 @@ func chatList(sid string) string { return sid + "/transcript" }
 
 // chatEvents are the presses that a node of the chat sends with no prop that names them.
 var chatEvents = map[string]map[string]string{
-	"composer":            {sdui.OnSubmit: actSend, sdui.OnTap: actStop, sdui.OnSelect: actMode, sdui.OnChange: actConfig, sdui.OnMenu: actAttachSelection},
+	"composer":            {sdui.OnSubmit: actSend, sdui.OnTap: actStop, sdui.OnSelect: actMode, sdui.OnChange: actConfig, sdui.OnMenu: actAttachSelection, sdui.OnExpand: actContext},
 	"message":             {sdui.OnSelect: actOpenDoc, sdui.OnTap: actOpenLocation},
 	"permissionCard":      {sdui.OnTap: actPermission},
 	"request.connectRepo": {sdui.OnTap: actConnectAnswer},

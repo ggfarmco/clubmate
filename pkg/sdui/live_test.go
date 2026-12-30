@@ -45,6 +45,18 @@ func TestAClientWithoutTheRightNeverGetsTheNode(t *testing.T) {
 	assert.False(t, found, "a node runs only its own actions")
 }
 
+func TestAPressThatOpensAPastSessionIsAnActionOfItsRoute(t *testing.T) {
+	route := sdui.WithStepOpen(sdui.WithStepTimes(sdui.Route("route", nil), "times"), "past")
+	raw, err := sdui.CompileScreen(sdui.Screen{Tree: route}, sdui.AnyRoute, sdui.NewParseCache(16))
+	require.NoError(t, err)
+	sc, err := sdui.ReadLive(raw)
+	require.NoError(t, err)
+	for _, action := range []string{"times", "past"} {
+		_, found := sc.Tree.Action("route", action)
+		assert.True(t, found, action)
+	}
+}
+
 func TestAFarDeviceGetsNoButtonForWhatOnlyTheComputerDoes(t *testing.T) {
 	event := func(action string) map[string]sdui.Action {
 		return map[string]sdui.Action{sdui.OnTap: sdui.Event(action)}

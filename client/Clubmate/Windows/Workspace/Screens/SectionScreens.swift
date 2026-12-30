@@ -354,6 +354,8 @@ extension WorkspaceScreens: RoutedSections {
             if store.front != section.id { store.pick(section.id) }
         } else if let activity = pages(section).last(where: { $0.address != nil })?.address {
             show(activity, store, stays: slot == section.sidebar)
+            // A past session of a card stands beside it, so the column opens with the page.
+            if CardVisit.shown(in: activity) { store.revealChat(store.front) }
         }
     }
 

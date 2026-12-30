@@ -428,6 +428,7 @@ func slotCard(n sdui.Node, en *entry, w *slotWaitView, workspace string, now tim
 		held := map[string]any{"title": h.Title, "rest": h.Rest}
 		if h.Session != "" {
 			held["session"] = h.Session
+			n = onEvent(n, sdui.OnSelect, sdui.Event(actOpenSlotHolder))
 		}
 		n.Props["slotHeld"] = held
 	}

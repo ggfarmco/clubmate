@@ -191,10 +191,13 @@ func (n *keyedNode) runs(action string) bool {
 	return false
 }
 
+// actionProps are the props that name an action with no "Action" at the end of their own name.
+var actionProps = []string{"action", "open", "act", "cancel", "now", "sessionsNew"}
+
 func namesAction(name string, v any, action string) bool {
 	switch v := v.(type) {
 	case string:
-		return v == action && (name == "action" || strings.HasSuffix(name, "Action"))
+		return v == action && (slices.Contains(actionProps, name) || strings.HasSuffix(name, "Action"))
 	case bool:
 		// A tree row with action: true has no page of its own. Its press is a select.
 		return v && name == "action" && action == "select"

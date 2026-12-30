@@ -29,7 +29,11 @@ func (a *app) numbersIn(ws string, c Card, text string) map[int]docrender.Target
 
 func (a *app) prose(ws string, c Card, text string) sdui.Node {
 	tasks, cards := docrender.Split(a.numbersIn(ws, c, text))
-	return sdui.WithNumberLinks(sdui.Markdown(text), tasks, cards)
+	n := sdui.WithNumberLinks(sdui.Markdown(text), tasks, cards)
+	if len(tasks)+len(cards) == 0 {
+		return n
+	}
+	return sdui.WithOn(n, sdui.OnSelect, sdui.Event(actionOpenDoc))
 }
 
 func (s *store) cardNumbered(ws string, number int) (Card, bool) {

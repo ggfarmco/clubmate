@@ -30,6 +30,7 @@ const (
 	screenDay      = "factory.day"
 	screenHowTo    = "factory.howto"
 	screenSession  = "agents.session"
+	screenBeside   = "agents.beside"
 )
 
 const (
