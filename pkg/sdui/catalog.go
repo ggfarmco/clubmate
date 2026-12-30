@@ -1309,7 +1309,9 @@ func askCheck(c *validator, n Node) error {
 	return nil
 }
 
+// hasV2Below allows a child its own fallback: the core resolves it for each client, also when it swaps the parent.
 func hasV2Below(n Node) bool {
+	n.Fallback = nil
 	return hasV2Fields(n) || slices.ContainsFunc(n.Children, hasV2Below)
 }
 

@@ -244,3 +244,35 @@ func TestCardRoutesMoveKeepsReason(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(entries), "Check question")
 }
+
+func TestAGateWhoseResultHasScreenshotsTakesTheAnswer(t *testing.T) {
+	e := newScreenEnv(t)
+	b, err := e.a.store.mutateBoard(t.Context(), testWS, e.board().ID, Editor{By: userLocal}, func(b *Board) error {
+		for _, s := range b.Steps {
+			if isFinal(s) {
+				s.Gate.Decider = userLocal
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	c := e.a.testCard(t, b, "security", stateWorking)
+	c, _, err = e.a.advance(t.Context(), testWS, c.ID, "merge", devAgent, "")
+	require.NoError(t, err)
+	_, err = e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.ResultRun = "fs_dev"; return nil })
+	require.NoError(t, err)
+	r, ok := e.a.openGateOf(testWS, c)
+	require.True(t, ok)
+	after := sdui.ImageRef{Path: "/r/after.png", Rel: "after.png"}
+	result := sdui.VStack(sdui.Text("Done"), sdui.Shots("agt_dev/result-1/shots", "agt_dev", []sdui.Shot{{After: after}, {Label: "List", Before: &after, After: after}}))
+	e.fx.ResultPage = &result
+	params := sdui.Params{paramCard: c.ID, "request": r.ID}
+	sc := readCardForm(t, e.a, screenGate, params)
+	require.Len(t, findNodes(sc.Tree.Children[1], func(n sdui.Node) bool { return n.Type == "shots" }), 1)
+	approve := findNodes(sc.Tree.Children[1], func(n sdui.Node) bool { return n.Props["action"] == actionApprove })
+	require.Len(t, approve, 1)
+	_, err = e.a.cardPress(t.Context(), pluginsdk.UIEvent{By: testutil.Owner, WorkspaceID: testWS, Route: screenGate, Params: params, NodeID: approve[0].ID, Action: actionApprove})
+	require.NoError(t, err)
+	_, open := e.a.openGateOf(testWS, e.get(c.ID))
+	require.False(t, open)
+}

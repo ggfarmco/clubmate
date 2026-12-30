@@ -29,6 +29,7 @@ type fakeExecutor struct {
 	Lands      []string
 	LandMore   []string
 	Needs      map[string][]Need
+	ResultPage *sdui.Node
 	NeedSets   int
 	StartErr   error
 	Stops      []string
@@ -478,7 +479,12 @@ func (f *fakeExecutor) SetStops(context.Context, string, []agentsapi.CardStop) e
 func (f *fakeExecutor) PutResult(context.Context, string, ResultWords) error { return nil }
 
 func (f *fakeExecutor) Result(context.Context, string) (sdui.Node, error) {
-	return sdui.Node{}, ErrNotReady
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ResultPage == nil {
+		return sdui.Node{}, ErrNotReady
+	}
+	return *f.ResultPage, nil
 }
 
 func (f *fakeExecutor) AskPR(_ context.Context, run, text string) error {
