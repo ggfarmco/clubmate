@@ -25,7 +25,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Queued first messages, cancel and retry | Shared queue in More |
 | New session in a folder, choose the agent and folder | New Session |
 | New Session from a closed report and link to the current continuation | Report |
-| Hold pill ("1 new") when rows wait to move | top |
+| Hold pill ("1 new") when rows wait to move; a press on a fold or on Show more takes them too | top |
 | Pull to refresh | list |
 | End rows: Land gates, Graphs, Time and tokens | end |
 | Offline row with Try Again; "Access Revoked" or "Pairing Lost" with Pair Again | under the title |

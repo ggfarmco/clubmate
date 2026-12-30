@@ -137,7 +137,8 @@ func TestAGateOfAPersonWaitsForThemAndNotForTheOwner(t *testing.T) {
 	peopleMu.Unlock()
 	assert.Empty(t, sent().To, "the gate of a person with no access is the owner's")
 	assert.Len(t, e.a.needList(testWS), 1)
-	assert.Equal(t, 1, dot())
+	// A pass of the board that began before the person left can write its count last. The next one puts it right.
+	require.Eventually(t, func() bool { e.a.sendNeeds(t.Context(), testWS); return dot() == 1 }, 5*time.Second, 10*time.Millisecond)
 }
 
 func TestACardThatWentToAHiddenBoardIsGone(t *testing.T) {

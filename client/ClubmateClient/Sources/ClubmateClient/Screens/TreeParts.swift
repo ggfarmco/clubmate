@@ -17,9 +17,6 @@ struct TreeReply {
 }
 
 struct TreePart {
-    static let step = 100
-    static let most = 1000
-    static let more = "more:"
     static let path = "at:"
     /// The screen can have other trees, such as that of the folders. Only this one comes in parts.
     static let tree = "sessions"
@@ -40,7 +37,7 @@ public struct PartWish: Equatable, Sendable {
     /// The parts that hold the rows above this one.
     public var above: [String]
 
-    public init(key: String, count: Int = 100, row: String, above: [String] = []) {
+    public init(key: String, count: Int = SDUITreeMore.step, row: String, above: [String] = []) {
         (self.key, self.count, self.row, self.above) = (key, count, row, above)
     }
 }
@@ -133,16 +130,16 @@ struct TreeAssembly {
     }
 
     private static func last(_ key: String, left: Int, _ part: TreePart?) -> JSONValue? {
-        var fields: [String: JSONValue] = ["id": .string(TreePart.more + key), "faint": .bool(true)]
+        var fields: [String: JSONValue] = ["id": .string(SDUITreeMore.id(key)), "faint": .bool(true)]
         switch part {
         case let part? where part.isLoading: fields["label"] = .string("Loading…")
         case let part? where part.reply == nil:
             fields["label"] = .string("Not loaded")
             fields["action"] = .bool(true)
         case _ where left <= 0: return nil
-        case let part? where part.count >= TreePart.most: fields["label"] = .string("\(left) more. Search to find them.")
+        case let part? where part.count >= SDUITreeMore.most: fields["label"] = .string(SDUITreeMore.searchLabel(left: left))
         default:
-            fields["label"] = .string(left > TreePart.step ? "Show \(TreePart.step) more · \(left) left" : "Show \(left) more")
+            fields["label"] = .string(SDUITreeMore.label(left: left))
             fields["action"] = .bool(true)
         }
         return .object(fields)
@@ -184,7 +181,7 @@ struct TreeAssembly {
                     // A row that has its first children here opens its part only for more.
                     let isAsked = (item["left"]?.numberValue ?? 0) == 0 || open.contains(key) || counts[key] != nil
                     if shown, isAsked {
-                        out.append(PartWish(key: key, count: counts[key] ?? TreePart.step, row: id, above: above))
+                        out.append(PartWish(key: key, count: counts[key] ?? SDUITreeMore.step, row: id, above: above))
                         shown = loaded.contains(key)
                     }
                     above.append(key)
@@ -416,9 +413,9 @@ extension LiveScreen {
             if part.screen.model.status == .missing { part.screen.retry() }
             return
         }
-        let shown = parts[key]?.open.count ?? TreePart.step
-        guard shown < TreePart.most, parts[key]?.open.before == nil else { return }
-        partCounts[key] = shown + TreePart.step
+        let shown = parts[key]?.open.count ?? SDUITreeMore.step
+        guard shown < SDUITreeMore.most, parts[key]?.open.before == nil else { return }
+        partCounts[key] = shown + SDUITreeMore.step
         for (owner, wanted) in wantedParts where wanted.wishes.contains(where: { $0.key == key }) { want(wanted.wishes, by: owner, dropped: wanted.dropped) }
         partsMoved()
     }
@@ -428,7 +425,7 @@ extension LiveScreen {
         wantedParts[owner] = wishes.isEmpty ? nil : (wishes, dropped)
         let grown = wishes.map { wish in
             var wish = wish
-            wish.count = min(TreePart.most, max(wish.count, partCounts[wish.key] ?? 0))
+            wish.count = min(SDUITreeMore.most, max(wish.count, partCounts[wish.key] ?? 0))
             return wish
         }
         workspace.parts.claim(grown, by: owner, for: self) { [weak self] rows in

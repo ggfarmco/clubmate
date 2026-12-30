@@ -87,7 +87,7 @@ extension LiveScreen {
         }
         let picked = node.rowProp == nil ? nil : press.item ?? press.value?.stringValue
         if node.id == TreePart.tree, node.type == "tree", let picked {
-            if picked.hasPrefix(TreePart.more), !picked.hasPrefix(TreePart.more + "group:") { return grow(String(picked.dropFirst(TreePart.more.count))) }
+            if let key = SDUITreeMore.key(picked), !key.hasPrefix("group:") { return grow(key) }
             // The core finds an action only on the screen that has the row.
             if !["select", "expand", "collapse"].contains(press.action), let part = supplier(of: picked) { return part.send(press) }
         }

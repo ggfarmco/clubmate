@@ -257,7 +257,7 @@ func (a *app) procExited(p *agentProc, reason string) {
 		}
 		s.endCallsLocked(false)
 		quiet := p.quiet.Load() || s.rec.closed()
-		if running && s.cancelRequested && !quiet {
+		if running && s.stoppingLocked() && !quiet {
 			epoch := s.epoch
 			s.mu.Unlock()
 			a.abandon(s, epoch)

@@ -289,6 +289,7 @@ A workspace keeps its sessions for 30 days, so the list can have thousands of ro
 
 - The client opens a part when the user unfolds the row and closes it when the user folds it. It lays the parts into the base (`TreeParts.swift`, one code for the Mac, iPhone and iPad), so a row stands once, and the folds stay with the base. The part that sent a row also gets the actions of its menu.
 - The last row says "Show 100 more · 1,469 left". At 1,000 it says "N more. Search to find them." While a part loads it says "Loading…", and "Not loaded" when there is no connection; a press on "Not loaded" tries again.
+- While the person reads the list, changes wait behind a pill ("1 new"). The rows that the person asked for do not wait: on the phone and the iPad a press on a fold or on Show more also takes the changes that wait, and on each client a part that comes ends the wait.
 - A computer has 12 open parts for all windows. One more folds the row that was opened first; the path to the selected session stays. After a restart the client opens the saved folds from the top down.
 - A part whose row is gone, or that the person may not see, is refused, and the row folds. An error of another kind keeps the row open, and the part loads when the plugin answers.
 - The list waits until the plugin has read its session records, so a restart does not send an empty list.

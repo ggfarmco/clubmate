@@ -38,7 +38,7 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1)}
 	s.mu.Lock()
 	s.loadLocked()
-	if proc != nil && s.running && s.cancelRequested {
+	if proc != nil && s.stoppingLocked() {
 		s.mu.Unlock()
 		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
 	}

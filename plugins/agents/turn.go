@@ -401,7 +401,7 @@ func (a *app) watchStop(s *session, p *agentProc, epoch int) {
 		case <-time.After(wait):
 		}
 		s.mu.Lock()
-		open, told := s.epoch == epoch && s.running && s.cancelRequested, s.rec.stop.unconfirmed
+		open, told := s.epoch == epoch && s.stoppingLocked(), s.rec.stop.unconfirmed
 		s.rec.stop.unconfirmed = open
 		s.mu.Unlock()
 		if !open {
@@ -995,6 +995,11 @@ func (a *app) checktime(rec record) {
 	if err := a.host.RunCommand(ctx, checktimeCmd, rec.Workspace, map[string]string{"root": rec.Worktree}, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: checktime:", err)
 	}
+}
+
+// stoppingLocked says that the user stopped this turn and the agent has not ended it.
+func (s *session) stoppingLocked() bool {
+	return s.running && s.cancelRequested
 }
 
 func (s *session) runsOnLocked(p *agentProc) bool {

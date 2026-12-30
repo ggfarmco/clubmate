@@ -394,7 +394,7 @@ public struct PhoneSessions {
     }
 
     public func roots(_ group: Group) -> [SDUITreeItem] {
-        if group.key == "cards" { return (items["wt:mac:cards"]?.children ?? []).filter { !$0.id.hasPrefix("more:") } }
+        if group.key == "cards" { return (items["wt:mac:cards"]?.children ?? []).filter { SDUITreeMore.key($0.id) == nil } }
         return (group.rows ?? []).compactMap { items[$0] }
     }
 
@@ -407,15 +407,23 @@ public struct PhoneSessions {
         }
     }
 
+    /// The groups, sources and rows whose next rows have not come yet.
+    public var loading: Set<String> {
+        let states = groups.map { ($0.key, $0.state) } + groups.flatMap { $0.sources ?? [] }.map { ($0.key, $0.state) }
+        let rows = items.values.filter { SDUITreeMore.key($0.id) != nil && !$0.action }
+        return Set(states.filter { $0.1 == "loading" }.map(\.0)).union(rows.map(\.id))
+    }
+
     /// How many rows of a group or a source the screen shows, and how many it adds.
     public static func page(_ key: String, _ limits: [String: Int]) -> (limit: Int, step: Int) {
-        let step = ["closed", "older", "service"].contains(key) || key.hasPrefix("src:") ? 10 : 100
+        let step = ["closed", "older", "service"].contains(key) || key.hasPrefix("src:") ? 10 : SDUITreeMore.step
         return (limits[key] ?? step, step)
     }
 
-    /// The core sends rows by hundreds.
-    public static func asked(_ limit: Int) -> Int { min(most, (max(limit, 1) + 99) / 100 * 100) }
-    public static let most = 1000
+    /// The length of the part that holds this many rows.
+    public static func asked(_ limit: Int) -> Int {
+        min(SDUITreeMore.most, (max(limit, 1) + SDUITreeMore.step - 1) / SDUITreeMore.step * SDUITreeMore.step)
+    }
 
     /// The parts that the unfolded groups and rows need. `open` has those of the last time: a row keeps its part when the part shows that it has more.
     public func wishes(expanded: Set<String>, limits: [String: Int], open: Set<String>) -> [PartWish] {
@@ -433,7 +441,7 @@ public struct PhoneSessions {
             var above: [String] = []
             let limit = Self.page(group.key, limits).limit
             // The first hundred open sessions are in the list itself.
-            if let part = group.part, group.key != "mine" || limit > 100 {
+            if let part = group.part, group.key != "mine" || limit > SDUITreeMore.step {
                 out.append(PartWish(key: part, count: Self.asked(limit), row: group.key))
                 above = [part]
             }

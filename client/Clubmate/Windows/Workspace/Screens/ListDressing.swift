@@ -3,9 +3,8 @@ import Foundation
 import ClubmateKit
 
 struct ListDressing: Equatable {
-    static let more = "more:group:"
-    static let page = 100
-    private static let paged = "group:"
+    static let page = SDUITreeMore.step
+    static let paged = "group:"
 
     var picked: String?
     var shown: [String: Int] = [:]
@@ -49,8 +48,7 @@ struct ListDressing: Equatable {
         if let picked, let row = rows[limit...].first(where: { $0["id"]?.stringValue == picked }) { kept.append(row) }
         let left = rows.count - kept.count
         guard left > 0 else { return kept }
-        let label = left > Self.page ? "Show \(Self.page) more · \(left) left" : "Show \(left) more"
-        kept.append(.object(["id": .string("more:" + id), "label": .string(label), "faint": .bool(true), "action": .bool(true)]))
+        kept.append(.object(["id": .string(SDUITreeMore.id(id)), "label": .string(SDUITreeMore.label(left: left)), "faint": .bool(true), "action": .bool(true)]))
         return kept
     }
 

@@ -259,7 +259,7 @@ func (a *app) besideSession(ws string, b Board, c Card, past string) string {
 	if c.State == stateParts {
 		return ""
 	}
-	if r, ok := a.openGateOf(ws, c); ok && r.discussed() {
+	if r, ok := a.openTalkOf(ws, c); ok {
 		if now, _ := a.exec.Talk(r.Discuss.Run); now.Session != "" {
 			return now.Session
 		}

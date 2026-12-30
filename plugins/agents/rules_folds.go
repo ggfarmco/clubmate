@@ -209,7 +209,7 @@ func (f foldFacts) step(rec *record) {
 
 func (row *sessionRow) pausedAs(info sessionInfo) {
 	if info.PausedUntil != nil {
-		row.Group, row.Until = info.Group, *info.PausedUntil
+		row.Group, row.Until, row.InCron = info.Group, *info.PausedUntil, info.pausedInCron
 	}
 }
 

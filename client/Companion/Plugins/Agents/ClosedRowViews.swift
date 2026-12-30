@@ -99,7 +99,7 @@ struct PhoneAgentList: View {
         .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
         .onChange(of: node, initial: true) { _, value in
             let latest = PhoneSessions(value)
-            if let current, visible, scrolling || pending != nil, !latest.continues(current) {
+            if let current, visible, scrolling || pending != nil, !latest.continues(current), current.loading.isSubset(of: latest.loading) {
                 let added = Set(latest.order).subtracting(current.order).count
                 held = added > 0 ? "\(added) new" : "List changed"
                 pending = latest
@@ -153,14 +153,20 @@ struct PhoneAgentList: View {
         .buttonStyle(.plain)
     }
 
+    /// Takes the changes that waited. A press on a fold or on Show more does it too: the rows that it asks for come with them.
     private func land() {
         if let pending { current = pending }
         pending = nil
         held = nil
     }
 
+    private func toggle(_ key: String) {
+        land()
+        expanded.formSymmetricDifference([key])
+    }
+
     private func fold(_ key: String, _ label: String, _ words: String) -> some View {
-        Button { expanded.formSymmetricDifference([key]) } label: {
+        Button { toggle(key) } label: {
             HStack {
                 Image(systemName: expanded.contains(key) ? "chevron.down" : "chevron.right")
                 Text(label)
@@ -181,11 +187,12 @@ struct PhoneAgentList: View {
         } else if let part, state == "missing" {
             Button("Not loaded. Try again") { grow(part) }
         } else if left > 0 {
-            if shown == loaded, PhoneSessions.asked(limit) == PhoneSessions.most {
-                Text("\(left) more. Search to find them.").foregroundStyle(Color.captionInk)
+            if shown == loaded, PhoneSessions.asked(limit) == SDUITreeMore.most {
+                Text(SDUITreeMore.searchLabel(left: left)).foregroundStyle(Color.captionInk)
             } else {
                 let next = min(step, left)
                 Button("Show \(next) more") {
+                    land()
                     // A long part can come with fewer rows than it was asked for.
                     limits[key] = (loaded >= shown + next ? shown : PhoneSessions.asked(limit)) + next
                 }
@@ -216,17 +223,20 @@ struct PhoneAgentList: View {
 
     /// The next rows below a row, or one more try for a part that did not load.
     private func grow(_ part: String) {
-        seat.drawn?.send(node: node.id ?? "sessions", action: "select", value: .string("more:" + part))
+        land()
+        seat.drawn?.send(node: node.id ?? "sessions", action: "select", value: .string(SDUITreeMore.id(part)))
         asked.insert(part)
     }
 
     @ViewBuilder private func row(_ item: SDUITreeItem, _ data: PhoneSessions, detail: String? = nil, failed: Bool = false, report: Bool = false) -> some View {
-        if !item.id.hasPrefix("more:") {
-            sessionRow(item, data, detail: detail, failed: failed, report: report)
-        } else if item.action {
-            Button(item.item.label) { grow(String(item.id.dropFirst("more:".count))) }
+        if let part = SDUITreeMore.key(item.id) {
+            if item.action {
+                Button(item.item.label) { grow(part) }
+            } else {
+                Text(item.item.label).foregroundStyle(Color.captionInk)
+            }
         } else {
-            Text(item.item.label).foregroundStyle(Color.captionInk)
+            sessionRow(item, data, detail: detail, failed: failed, report: report)
         }
     }
 
@@ -239,7 +249,7 @@ struct PhoneAgentList: View {
         return Group {
             HStack(spacing: 8) {
                 if child {
-                    Button { expanded.formSymmetricDifference([item.id]) } label: {
+                    Button { toggle(item.id) } label: {
                         Image(systemName: expanded.contains(item.id) ? "chevron.down" : "chevron.right")
                             .frame(width: 32, height: 44)
                     }
@@ -247,7 +257,7 @@ struct PhoneAgentList: View {
                 }
                 Button {
                     if PhoneSessions.destination(key) != nil { open(key) }
-                    else if child { expanded.formSymmetricDifference([item.id]) }
+                    else if child { toggle(item.id) }
                 } label: {
                     HStack(spacing: 12) {
                         if waiting, item.item.icon == nil {

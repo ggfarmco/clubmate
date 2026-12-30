@@ -128,6 +128,7 @@ type sessionRow struct {
 	Landing    *landingView
 	Group      string
 	Until      int64
+	InCron     bool
 	Owner      *queueOwned
 	AgentWords string
 }

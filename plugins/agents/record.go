@@ -356,6 +356,7 @@ type sessionInfo struct {
 	inbox           inboxEntry
 	askedBy         string
 	underCard       bool
+	pausedInCron    bool
 	entry           *needEntry
 	need            *runNeed
 	gatePoint       string

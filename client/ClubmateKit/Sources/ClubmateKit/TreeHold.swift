@@ -22,7 +22,7 @@ public enum TreeHoldMerge {
 
     /// The rows that stand for a part of the list which has not come yet.
     static func loading(_ node: SDUINode) -> Set<String> {
-        Set(node.treeItems().flatMap(rows).filter { $0.id.hasPrefix("more:") && !$0.action }.map(\.id))
+        Set(node.treeItems().flatMap(rows).filter { SDUITreeMore.key($0.id) != nil && !$0.action }.map(\.id))
     }
 
     private static func index(_ items: [JSONValue], into out: inout [String: [String: JSONValue]]) {

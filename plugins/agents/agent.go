@@ -320,7 +320,7 @@ func (p *agentProc) Request(ctx context.Context, id, method string, params json.
 		return acp.RequestPermissionResponse{Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}}, nil
 	}
 	s.mu.RLock()
-	stopping := s.running && s.cancelRequested
+	stopping := s.stoppingLocked()
 	s.mu.RUnlock()
 	if stopping {
 		return acp.RequestPermissionResponse{Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}}, nil

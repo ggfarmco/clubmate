@@ -167,13 +167,12 @@ func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
 	return item
 }
 
-// paused names the reset. A session that still waits after it is held by its paused job.
+// paused names the reset, or says that the paused job of the session holds it.
 func (d macDraw) paused(row sessionRow) string {
-	until := time.Unix(row.Until, 0)
-	if until.Before(d.now) {
+	if row.InCron {
 		return limitPausedWord
 	}
-	return fmt.Sprintf(pausedTitle, limitClock(until, d.now))
+	return fmt.Sprintf(pausedTitle, limitClock(time.Unix(row.Until, 0), d.now))
 }
 
 func (d macDraw) oneLine(row sessionRow, u *macUnit) sdui.TreeItem {
