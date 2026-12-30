@@ -540,7 +540,9 @@ final class ComputerScreens {
     let link: any PhoneLink
     @ObservationIgnored fileprivate var takesApprovals = false
     private(set) var line: ClientLine?
-    private(set) var routes = RouteBook()
+    private(set) var routes = RouteBook() {
+        didSet { for (workspace, space) in spaces { space.client.routes = routes[workspace] } }
+    }
     /// The line is down for longer than a short break.
     private(set) var isCut = false
     @ObservationIgnored fileprivate let storage: any ClientStorage
@@ -816,6 +818,7 @@ final class WorkspaceScreens {
         sparing = Sparing()
         let env = ScreenEnv(idiom: pad ? "pad" : "phone", width: pad ? "regular" : "compact", input: "touch")
         client = ClientWorkspace(ref: ref, env: env, caps: ClientWorkspace.caps(nodes: SDUIKind.versions), storage: computer.storage, queue: computer.outbox, parts: computer.parts) { [weak self] in self?.follow($0, $1) }
+        client.routes = computer.routes[ref.workspace]
         prefetch = Prefetch(client, storage: computer.storage)
         sparing.changed = { [weak self] in self?.prefetch.isAllowed = !$0 }
         if let place { Task { try? await place.show(ref) } }
@@ -839,7 +842,7 @@ final class WorkspaceScreens {
 
     private var sessionList: PhoneSessions? {
         let pages = seats.values.compactMap { $0.seat?.drawn }
-        return pages.first { $0.ref.route == CompanionKit.ScreenRoute.agentsList }?.tree?.node("sessions").map(PhoneSessions.init)
+        return pages.first { $0.behaves.layout == .sessions }?.tree?.node("sessions").map(PhoneSessions.init)
     }
 
     /// The list has only the first hundred open sessions: an open one below them can be absent.

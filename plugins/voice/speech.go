@@ -53,14 +53,14 @@ var (
 	english = wording{permission: "Permission request", options: "Options", choice: "%d — %s"}
 )
 
-func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Turn, sum cleaner) (string, bool) {
+func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Turn) (string, bool) {
 	switch {
 	case t.Stopped:
 		return "", false
 	case t.Status == statusWaiting:
 		return v.waitingText(ctx, workspace, t), true
 	case t.Status == statusDone && (t.Finished || v.spokenPrompt()):
-		return v.doneText(ctx, workspace, t, sum), true
+		return v.doneText(ctx, workspace, t), true
 	}
 	return "", false
 }
@@ -105,14 +105,11 @@ func (v *voice) waitingText(ctx context.Context, workspace string, t agentsapi.T
 	return fallbackText(t.Reply)
 }
 
-func (v *voice) doneText(ctx context.Context, workspace string, t agentsapi.Turn, sum cleaner) string {
+func (v *voice) doneText(ctx context.Context, workspace string, t agentsapi.Turn) string {
 	reply := t.Reply
 	if lead := leadText(reply); v.takeAsked() && lead != "" {
 		logf("speech text for %s turn %d from the reply", t.Session, t.Turn)
 		return lead
-	}
-	if sum == nil {
-		return fallbackText(reply)
 	}
 	if len([]rune(reply)) >= turnReplyLimit {
 		reply = v.lastReply(ctx, workspace, t.Session, reply)
@@ -120,7 +117,7 @@ func (v *voice) doneText(ctx context.Context, workspace string, t agentsapi.Turn
 	ctx, cancel := context.WithTimeout(ctx, summaryTimeout)
 	defer cancel()
 	began := v.now()
-	text, err := sum.Clean(ctx, reply)
+	text, err := v.write(ctx, replyWriting, reply)
 	if err == nil && strings.IndexFunc(text, isWordRune) < 0 {
 		err = errCleanRejected
 	}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"strings"
 
 	"clubmate/pkg/contract"
@@ -42,17 +41,6 @@ func keysSubject(ui contract.UIScreen) (string, bool) {
 	return "", false
 }
 
-func (a *app) treeSelection(workspaceID, selected string) string {
-	id, queue := keysSubject(a.shownScreen(workspaceID))
-	if sid, ok := strings.CutPrefix(cmp.Or(id, selected), timesPrefix); ok && a.session(sid) != nil {
-		return sid
-	}
-	if id == "" || queue || !pageID(id) && a.session(askOwner(id)) == nil {
-		return selected
-	}
-	return id
-}
-
 func keysTarget(ui contract.UIScreen) string {
 	id, queue := keysSubject(ui)
 	if queue {
@@ -64,7 +52,7 @@ func keysTarget(ui contract.UIScreen) string {
 func (a *app) rememberKeys(workspaceID, from string) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.previous, p.prevSet = from, true
+	p.previous = from
 	a.uiMu.Unlock()
 }
 

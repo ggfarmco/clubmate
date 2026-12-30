@@ -88,7 +88,7 @@ func (a *app) gateMainView(ctx context.Context, workspace string, rows []gateRow
 		sc.Ungated = liveAgentsWithout(a.workspaceSessions(workspace), func(c agentsapi.Can) bool { return c.CallGates })
 	}
 	if info, err := a.graphs.GateGraphInfo(ctx, r.Repo, r.Graph); err == nil {
-		sc.Graph = &info
+		sc.Graph, sc.Runs = &info, rolesPart(a).reviewRuns(info.Nodes)
 	} else {
 		sc.GraphErr = err.Error()
 	}

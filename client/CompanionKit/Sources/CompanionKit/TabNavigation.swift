@@ -112,6 +112,8 @@ public enum ScreenRoute {
     public static let process = "processes.process"
     /// The page People of a workspace. No section of the rail has it, so the clients name it.
     public static let people = "remote.people"
+    /// Which agent does each kind of work. The menu of a session opens it.
+    public static let agentRoles = "agents.roles"
 
     public static let backlogList = "backlog.list"
     public static let backlogTask = "backlog.task"

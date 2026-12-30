@@ -26,8 +26,7 @@ const (
 )
 
 var (
-	errAwayGone  = errors.New("this row is no longer on the page")
-	errAwayWaits = errors.New("nothing waits for you now")
+	errAwayGone = errors.New("this row is no longer on the page")
 )
 
 type awayEntry struct {
@@ -99,7 +98,7 @@ func (p agentPages) registerReports(h *pluginsdk.Host) {
 
 func (p agentPages) away(_ context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
 	ws := r.WorkspaceID
-	page := p.awayData(ws, true, "", p.a.infos(ws))
+	page := p.awayData(ws, true, "", p.a.infos(ws, false))
 	phone := page.phoneView()
 	phone.When = &sdui.When{Input: "touch"}
 	prefixTouchIDs(&phone)

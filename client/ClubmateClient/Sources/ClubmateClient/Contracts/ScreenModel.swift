@@ -63,6 +63,7 @@ public final class ScreenModel {
     public internal(set) var acting: String?
     public internal(set) var title: String?
     public internal(set) var defaultParam: String?
+    public internal(set) var behaves: ScreenBehaviour
 
     /// Grows when the user throws the draft away. An upload that started before then writes nothing in the next draft.
     @ObservationIgnored public internal(set) var draftGeneration = 0
@@ -75,8 +76,9 @@ public final class ScreenModel {
     @ObservationIgnored let onSet: (String, JSONValue) -> Void
     @ObservationIgnored let onSend: (ScreenPress) -> Void
 
-    init(ref: ScreenRef, onSet: @escaping (String, JSONValue) -> Void, onSend: @escaping (ScreenPress) -> Void) {
+    init(ref: ScreenRef, behaves: ScreenBehaviour, onSet: @escaping (String, JSONValue) -> Void, onSend: @escaping (ScreenPress) -> Void) {
         self.ref = ref
+        self.behaves = behaves
         self.onSet = onSet
         self.onSend = onSend
     }
@@ -96,7 +98,7 @@ public final class ScreenModel {
     /// A press that carries what was typed in a field outside a form: a text field is empty again after it.
     public func enter(node: String, action: String, value: JSONValue?) {
         // The queue button sits outside the individual session forms.
-        if ref.route == "agents.open", node == "openQueue/send", let tree {
+        if let answers = behaves.answers, node == answers + "/send", let tree {
             send(node: node, action: "openSendAll", value: OpenAnswers(tree).batch)
             return
         }

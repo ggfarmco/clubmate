@@ -17,7 +17,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/internal/agentsapi"
@@ -43,7 +43,7 @@ const (
 )
 
 var (
-	chunkKinds       = map[string]string{acp.UpdateUserMessageChunk: entryUser, acp.UpdateAgentMessageChunk: entryAgent, acp.UpdateAgentThoughtChunk: entryThought}
+	chunkKinds       = map[string]string{harness.UpdateUserMessageChunk: entryUser, harness.UpdateAgentMessageChunk: entryAgent, harness.UpdateAgentThoughtChunk: entryThought}
 	editKinds        = []string{"edit", "delete", "move"}
 	openToolStatuses = []string{"", "pending", "in_progress"}
 	unkeptToolFields = []string{"sessionUpdate", "rawOutput", "_meta"}
@@ -54,10 +54,10 @@ type transcriptState struct {
 	entries    []*entry
 	index      map[string]int
 	openTools  map[string]int
-	commands   []acp.AvailableCommand
-	modes      []acp.SessionMode
-	configs    []acp.SessionConfigOption
-	usage      *acp.UsageUpdate
+	commands   []harness.AvailableCommand
+	modes      []harness.Mode
+	configs    []harness.ConfigOption
+	usage      *harness.UsageUpdate
 	turns      []turnInfo
 	turn       int
 	nextID     int
@@ -88,19 +88,19 @@ type transcriptState struct {
 }
 
 type transcriptView struct {
-	Session   record                    `json:"session"`
-	Modes     []acp.SessionMode         `json:"modes"`
-	Configs   []acp.SessionConfigOption `json:"configOptions"`
-	Usage     *acp.UsageUpdate          `json:"usage,omitempty"`
-	Commands  []acp.AvailableCommand    `json:"commands"`
-	Turns     []turnInfo                `json:"turns"`
-	Entries   []*entry                  `json:"entries"`
-	Cursor    string                    `json:"cursor,omitempty"`
-	Delta     bool                      `json:"delta,omitempty"`
-	HeaderRev string                    `json:"headerRev,omitempty"`
-	Request   *sdui.Node                `json:"request,omitempty"`
-	Repos     *sdui.Node                `json:"repos,omitempty"`
-	Result    *transcriptResult         `json:"result,omitempty"`
+	Session   record                     `json:"session"`
+	Modes     []harness.Mode             `json:"modes"`
+	Configs   []harness.ConfigOption     `json:"configOptions"`
+	Usage     *harness.UsageUpdate       `json:"usage,omitempty"`
+	Commands  []harness.AvailableCommand `json:"commands"`
+	Turns     []turnInfo                 `json:"turns"`
+	Entries   []*entry                   `json:"entries"`
+	Cursor    string                     `json:"cursor,omitempty"`
+	Delta     bool                       `json:"delta,omitempty"`
+	HeaderRev string                     `json:"headerRev,omitempty"`
+	Request   *sdui.Node                 `json:"request,omitempty"`
+	Repos     *sdui.Node                 `json:"repos,omitempty"`
+	Result    *transcriptResult          `json:"result,omitempty"`
 
 	Prefills     []prefillView           `json:"prefills,omitempty"`
 	OptionAsides []optionAsideView       `json:"optionAsides,omitempty"`
@@ -121,19 +121,19 @@ type transcriptView struct {
 
 type keptHeaderView struct {
 	transcriptView
-	Modes    []acp.SessionMode         `json:"modes,omitempty"`
-	Configs  []acp.SessionConfigOption `json:"configOptions,omitempty"`
-	Commands []acp.AvailableCommand    `json:"commands,omitempty"`
-	Turns    []turnInfo                `json:"turns,omitempty"`
-	Kept     []string                  `json:"kept"`
+	Modes    []harness.Mode             `json:"modes,omitempty"`
+	Configs  []harness.ConfigOption     `json:"configOptions,omitempty"`
+	Commands []harness.AvailableCommand `json:"commands,omitempty"`
+	Turns    []turnInfo                 `json:"turns,omitempty"`
+	Kept     []string                   `json:"kept"`
 }
 
 func (v transcriptView) headerRev() string {
 	raw, err := json.Marshal(struct {
-		Modes    []acp.SessionMode         `json:"modes"`
-		Configs  []acp.SessionConfigOption `json:"configOptions"`
-		Commands []acp.AvailableCommand    `json:"commands"`
-		Turns    []turnInfo                `json:"turns"`
+		Modes    []harness.Mode             `json:"modes"`
+		Configs  []harness.ConfigOption     `json:"configOptions"`
+		Commands []harness.AvailableCommand `json:"commands"`
+		Turns    []turnInfo                 `json:"turns"`
 	}{v.Modes, v.Configs, v.Commands, v.Turns})
 	if err != nil {
 		return ""
@@ -159,8 +159,8 @@ type entry struct {
 	Tool      map[string]json.RawMessage `json:"tool,omitempty"`
 	Plan      json.RawMessage            `json:"plan,omitempty"`
 	ToolCall  json.RawMessage            `json:"toolCall,omitempty"`
-	Options   []acp.PermissionOption     `json:"options,omitempty"`
-	Outcome   *acp.PermissionOutcome     `json:"outcome,omitempty"`
+	Options   []harness.PermissionOption `json:"options,omitempty"`
+	Outcome   *harness.PermissionOutcome `json:"outcome,omitempty"`
 	Notice    json.RawMessage            `json:"notice,omitempty"`
 	From      string                     `json:"from,omitempty"`
 	Subagent  string                     `json:"subagent,omitempty"`
@@ -173,13 +173,15 @@ type entry struct {
 	Ask         string       `json:"-"`
 	Ran         bool         `json:"-"`
 	answeredBy  string
-	replied     bool
-	Response    *acp.ElicitationResponse `json:"response,omitempty"`
-	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
-	Completed   bool                     `json:"completed,omitempty"`
-	At          time.Time                `json:"at,omitzero"`
-	Since       time.Time                `json:"since,omitzero"`
-	AnsweredAt  time.Time                `json:"answeredAt,omitzero"`
+	// answers says that the prompt has the answers of the user, in the words of Clubmate.
+	answers    bool
+	replied    bool
+	Response   *harness.Answer `json:"response,omitempty"`
+	AskedDoc   *askedDocMark   `json:"askedDoc,omitempty"`
+	Completed  bool            `json:"completed,omitempty"`
+	At         time.Time       `json:"at,omitzero"`
+	Since      time.Time       `json:"since,omitzero"`
+	AnsweredAt time.Time       `json:"answeredAt,omitzero"`
 
 	Compaction *compaction         `json:"compaction,omitempty"`
 	Doc        string              `json:"doc,omitempty"`
@@ -297,12 +299,12 @@ func uiStop(ev pluginsdk.UIEvent) stopper {
 }
 
 type cancelPayload struct {
-	acp.SessionRequest
+	harness.SessionRef
 	stopper
 }
 
 type promptPayload struct {
-	acp.PromptRequest
+	harness.SentPrompt
 	From      string       `json:"from,omitempty"`
 	FromTitle string       `json:"fromTitle,omitempty"`
 	Steered   bool         `json:"steered,omitempty"`
@@ -325,14 +327,14 @@ type permissionPayload struct {
 }
 
 type answerPayload struct {
-	Request string                `json:"request"`
-	Outcome acp.PermissionOutcome `json:"outcome"`
+	Request string                    `json:"request"`
+	Outcome harness.PermissionOutcome `json:"outcome"`
 }
 
 type configPayload struct {
-	ConfigID      string                    `json:"configId"`
-	Value         string                    `json:"value"`
-	ConfigOptions []acp.SessionConfigOption `json:"configOptions,omitempty"`
+	ConfigID      string                 `json:"configId"`
+	Value         string                 `json:"value"`
+	ConfigOptions []harness.ConfigOption `json:"configOptions,omitempty"`
 }
 
 type checkpointPayload struct {
@@ -556,7 +558,7 @@ func dropImageData(entries []*entry) {
 	for _, en := range entries {
 		content := make([]json.RawMessage, 0, len(en.Content))
 		for _, raw := range en.Content {
-			var b acp.ContentBlock
+			var b harness.ContentBlock
 			if json.Unmarshal(raw, &b) == nil && b.Type == "image" {
 				b.Data = ""
 				if stripped, err := json.Marshal(b); err == nil {
@@ -581,7 +583,7 @@ func compactTools(entries []*entry) {
 		kept := make([]json.RawMessage, 0, len(items))
 		for _, raw := range items {
 			var item struct {
-				Content acp.ContentBlock `json:"content"`
+				Content harness.ContentBlock `json:"content"`
 			}
 			if json.Unmarshal(raw, &item) == nil && item.Content.Type == "image" {
 				continue
@@ -596,20 +598,20 @@ func compactTools(entries []*entry) {
 }
 
 func (s *session) update(params json.RawMessage) {
-	var n acp.SessionNotification
+	var n harness.UpdateRecord
 	if json.Unmarshal(params, &n) != nil || len(n.Update) == 0 {
 		return
 	}
-	var head acp.UpdateHeader
+	var head harness.UpdateHeader
 	if json.Unmarshal(n.Update, &head) != nil {
 		return
 	}
-	var chunk acp.ContentChunk
-	var summary acp.CompactionSummaryChunk
+	var chunk harness.ContentChunk
+	var summary harness.CompactionSummaryChunk
 	id, text, streamed := "", "", false
 	if _, chunked := chunkKinds[head.SessionUpdate]; chunked && json.Unmarshal(n.Update, &chunk) == nil && chunk.Content.Type == "text" {
 		id, text, streamed = chunk.MessageID, chunk.Content.Text, true
-	} else if head.SessionUpdate == acp.UpdateCompactionChunk && json.Unmarshal(n.Update, &summary) == nil && summary.Content.Type == "text" {
+	} else if head.SessionUpdate == harness.UpdateCompactionChunk && json.Unmarshal(n.Update, &summary) == nil && summary.Content.Type == "text" {
 		id, text, streamed = summary.CompactionID, summary.Content.Text, true
 	}
 	var leaked []string
@@ -628,10 +630,10 @@ func (s *session) update(params json.RawMessage) {
 	}
 	switch {
 	case streamed:
-		if (head.SessionUpdate == acp.UpdateAgentMessageChunk || head.SessionUpdate == acp.UpdateAgentThoughtChunk) && text != "" {
+		if (head.SessionUpdate == harness.UpdateAgentMessageChunk || head.SessionUpdate == harness.UpdateAgentThoughtChunk) && text != "" {
 			s.refused = ""
 		}
-	case head.SessionUpdate == acp.UpdateUsage && !hasCost(n.Update):
+	case head.SessionUpdate == harness.UpdateUsage && !hasCost(n.Update):
 		s.log.Latest(e)
 		e.Seq = s.log.High()
 	default:
@@ -644,9 +646,9 @@ func (s *session) update(params json.RawMessage) {
 	} else {
 		s.apply(e)
 	}
-	lateCost := head.SessionUpdate == acp.UpdateUsage && s.rec.closed()
-	idleCost := head.SessionUpdate == acp.UpdateUsage && (lateCost || !s.running) && hasCost(n.Update)
-	if head.SessionUpdate == acp.UpdateToolCallUpdate {
+	lateCost := head.SessionUpdate == harness.UpdateUsage && s.rec.closed()
+	idleCost := head.SessionUpdate == harness.UpdateUsage && (lateCost || !s.running) && hasCost(n.Update)
+	if head.SessionUpdate == harness.UpdateToolCallUpdate {
 		s.gateFailedLocked(e.AgentSession, n.Update)
 	}
 	ran := s.endedCallLocked(e.AgentSession, head.SessionUpdate, was, n.Update)
@@ -662,7 +664,7 @@ func (s *session) update(params json.RawMessage) {
 	}
 	meta := title != s.rec.Title || mode != s.rec.Mode
 	var prog *agentsapi.Progress
-	if e.AgentSession == "" && head.SessionUpdate == acp.UpdateToolCall {
+	if e.AgentSession == "" && head.SessionUpdate == harness.UpdateToolCall {
 		prog = s.progressLocked()
 	}
 	s.mu.Unlock()
@@ -726,7 +728,7 @@ func (s *session) progressLocked() *agentsapi.Progress {
 }
 
 func (s *session) notice(title, description string) {
-	s.noticeUpdate(noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: title, Description: description})
+	s.noticeUpdate(noticeUpdate{SessionUpdate: harness.UpdateNotice, Title: title, Description: description})
 }
 
 func (s *session) noticeOnce(title, description string) {
@@ -739,7 +741,7 @@ func (s *session) noticeOnce(title, description string) {
 			return
 		}
 	}
-	s.recordLocked(actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: title, Description: description})
+	s.recordLocked(actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: harness.UpdateNotice, Title: title, Description: description})
 	s.mu.Unlock()
 	s.changed(changeUpdate, false)
 }
@@ -778,7 +780,7 @@ func (s *session) apply(e envelope) {
 		s.applyUpdate(e.Turn, e.Payload)
 	case kindNew, kindResume:
 		s.loseSubagents()
-		var res acp.NewSessionResponse
+		var res harness.Opened
 		if json.Unmarshal(e.Payload, &res) != nil {
 			return
 		}
@@ -791,7 +793,7 @@ func (s *session) apply(e envelope) {
 			s.noteModelLocked()
 		}
 	case kindSetMode:
-		var req acp.SetSessionModeRequest
+		var req harness.ModeSet
 		if json.Unmarshal(e.Payload, &req) == nil {
 			s.rec.Mode = req.ModeID
 		}
@@ -831,7 +833,7 @@ func (s *session) apply(e envelope) {
 		var p turnEndPayload
 		if json.Unmarshal(e.Payload, &p) == nil {
 			s.turnInfo(e.Turn).StopReason = cmp.Or(p.StopReason, s.turnInfo(e.Turn).StopReason)
-			s.turnInfo(e.Turn).failed = p.Error != "" || p.StopReason == acp.StopCancelled
+			s.turnInfo(e.Turn).failed = p.Error != "" || p.StopReason == harness.StopCancelled
 			s.failedTurn = strings.TrimPrefix(acpErrorRe.ReplaceAllString(texts.FirstLine(p.Error), ""), internalErrorPrefix)
 		}
 	case kindPresented:
@@ -840,6 +842,8 @@ func (s *session) apply(e envelope) {
 			p.At = e.TS
 			s.present(e.Turn, p)
 		}
+	case kindUnsent:
+		s.applyUnsent(e.Turn, e.Payload)
 	case kindError:
 		if t := s.turnInfo(e.Turn); !t.Ended {
 			t.failed = true
@@ -854,7 +858,7 @@ func (s *session) apply(e envelope) {
 	case kindPermission:
 		s.nextID++
 		var p permissionPayload
-		var req acp.RequestPermissionRequest
+		var req harness.PermissionRequest
 		if json.Unmarshal(e.Payload, &p) == nil && json.Unmarshal(p.Params, &req) == nil {
 			en := s.upsert(entryPermission, p.ID, e.Turn)
 			en.ToolCall, en.Options, en.Secret, en.Ask = req.ToolCall, req.Options, p.Secret, p.Ask
@@ -940,9 +944,9 @@ func (s *session) noteModelLocked() {
 			name = cmp.Or(c.Name, c.Value)
 		}
 		switch o.Category {
-		case acp.CategoryModel:
+		case harness.CategoryModel:
 			s.rec.ModelID, s.rec.ModelName = o.Current(), name
-		case acp.CategoryThoughtLevel:
+		case harness.CategoryThoughtLevel:
 			s.rec.EffortName = name
 		}
 	}
@@ -1023,7 +1027,7 @@ func (t *turnInfo) hear(p promptPayload, e envelope) {
 }
 
 func (p promptPayload) text() string {
-	i := slices.IndexFunc(p.Prompt, func(b acp.ContentBlock) bool { return b.Type == "text" })
+	i := slices.IndexFunc(p.Prompt, func(b harness.ContentBlock) bool { return b.Type == "text" })
 	if i < 0 {
 		return ""
 	}
@@ -1036,7 +1040,7 @@ func promptEntryID(turn int) string {
 
 func fillPrompt(en *entry, req promptPayload) {
 	en.Content = nil
-	en.From = req.From
+	en.From, en.answers = req.From, req.Answers
 	for _, b := range req.Prompt {
 		raw, err := json.Marshal(b)
 		if err == nil {
@@ -1060,73 +1064,73 @@ func voiceHeard(voice bool, text string) (voicePrompt, bool) {
 }
 
 func (s *session) applyUpdate(turn int, payload json.RawMessage) {
-	var head acp.UpdateHeader
+	var head harness.UpdateHeader
 	if json.Unmarshal(payload, &head) != nil {
 		return
 	}
 	switch head.SessionUpdate {
-	case acp.UpdateUserMessageChunk, acp.UpdateAgentMessageChunk, acp.UpdateAgentThoughtChunk:
-		var c acp.ContentChunk
+	case harness.UpdateUserMessageChunk, harness.UpdateAgentMessageChunk, harness.UpdateAgentThoughtChunk:
+		var c harness.ContentChunk
 		if json.Unmarshal(payload, &c) != nil {
 			return
 		}
 		s.messageEntry(chunkKinds[head.SessionUpdate], c.MessageID, turn).Text += c.Content.Text
 		s.stepAt = s.at
-	case acp.UpdateToolCall, acp.UpdateToolCallUpdate:
-		s.applyTool(head.SessionUpdate == acp.UpdateToolCall, turn, payload)
+	case harness.UpdateToolCall, harness.UpdateToolCallUpdate:
+		s.applyTool(head.SessionUpdate == harness.UpdateToolCall, turn, payload)
 		s.stepAt = s.at
-	case acp.UpdatePlan:
+	case harness.UpdatePlan:
 		s.upsert(entryPlan, "plan-"+strconv.Itoa(turn), turn).Plan = payload
-	case acp.UpdateAvailableCommands:
-		var u acp.AvailableCommandsUpdate
+	case harness.UpdateAvailableCommands:
+		var u harness.AvailableCommandsUpdate
 		if json.Unmarshal(payload, &u) == nil {
 			s.commands = u.AvailableCommands
 		}
-	case acp.UpdateCurrentMode:
-		var u acp.CurrentModeUpdate
+	case harness.UpdateCurrentMode:
+		var u harness.CurrentModeUpdate
 		if json.Unmarshal(payload, &u) == nil {
 			s.rec.Mode = u.CurrentModeID
 		}
-	case acp.UpdateConfigOption:
-		var u acp.ConfigOptionUpdate
+	case harness.UpdateConfigOption:
+		var u harness.ConfigOptionUpdate
 		if json.Unmarshal(payload, &u) == nil && u.ConfigOptions != nil {
 			s.configs = u.ConfigOptions
 			s.noteModelLocked()
 		}
-	case acp.UpdateSessionInfo:
-		var u acp.SessionInfoUpdate
+	case harness.UpdateSessionInfo:
+		var u harness.SessionInfoUpdate
 		if json.Unmarshal(payload, &u) == nil && !s.rec.TitleSet && u.Title != nil && *u.Title != "" && !slices.Contains(s.senders, titleOf(*u.Title)) {
 			s.rec.Title = titleOf(*u.Title)
 		}
-	case acp.UpdateSubagent:
+	case harness.UpdateSubagent:
 		s.announceSubagent(nil, turn, payload)
 		s.stepAt = s.at
-	case acp.UpdateSessionMessage:
+	case harness.UpdateSessionMessage:
 		s.sessionMessage(payload)
 		s.stepAt = s.at
 	case updateGateMsg:
 		s.applyGateMessage(turn, payload)
-	case acp.UpdateNotice:
+	case harness.UpdateNotice:
 		s.nextID++
 		s.upsert(entryNotice, "notice-"+strconv.Itoa(s.nextID), turn).Notice = payload
-	case acp.UpdateUsage:
+	case harness.UpdateUsage:
 		s.applyUsage(payload)
 		if hasCost(payload) {
 			s.stepAt = time.Time{}
 		}
-	case acp.UpdateCompaction, acp.UpdateCompactionChunk:
+	case harness.UpdateCompaction, harness.UpdateCompactionChunk:
 		s.applyCompaction(head.SessionUpdate, turn, payload)
 		s.stepAt = s.at
-	case acp.UpdateCursor:
+	case harness.UpdateCursor:
 		s.applyCursor(turn, payload)
-	case acp.UpdateSessionRewound:
+	case harness.UpdateSessionRewound:
 		s.applyRewound(payload)
 	}
 }
 
 func (s *session) applyTool(create bool, turn int, payload json.RawMessage) {
 	var fields map[string]json.RawMessage
-	var head acp.ToolCallHeader
+	var head harness.ToolCallHeader
 	if json.Unmarshal(payload, &fields) != nil || json.Unmarshal(payload, &head) != nil || head.ToolCallID == "" {
 		return
 	}

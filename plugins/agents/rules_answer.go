@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -25,7 +25,7 @@ type answerFacts struct {
 
 type cardFacts struct {
 	Asked     elicitation
-	Response  *acp.ElicitationResponse
+	Response  *harness.Answer
 	At        time.Time
 	By        string
 	Pending   bool
@@ -64,7 +64,7 @@ func (c cardFacts) read() agentsapi.Asked {
 	switch {
 	case c.InDoc:
 		return agentsapi.Asked{State: agentsapi.AskedMoved}
-	case c.Response != nil && c.Response.Action == acp.ElicitationAccept:
+	case c.Response != nil && c.Response.Action == harness.AnswerAccept:
 		return agentsapi.Asked{State: agentsapi.AskedAnswered, By: c.By, At: c.At, Fields: cardAnswers(c.Asked, c.Response.Content)}
 	case c.Response != nil:
 		return agentsapi.Asked{State: agentsapi.AskedClosed}

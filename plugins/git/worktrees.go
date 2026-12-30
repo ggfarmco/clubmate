@@ -69,7 +69,6 @@ var (
 	errDefaultBranch       = errors.New("it is the default branch")
 	errRelativePath        = errors.New("path must be absolute")
 	errSymlinkedFolder     = errors.New("worktrees folder must not be a symlink")
-	errNoMissingFolder     = errors.New("no git folder holds the missing worktree")
 )
 
 func (a *app) listWorktrees(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]worktreeInfo, error) {
@@ -334,7 +333,7 @@ func removePrompt(ctx context.Context, h *pluginsdk.Host, workspaceID string, ar
 	return out, nil
 }
 
-func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs, by hookCaller) (opFunc, error) {
+func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs, except string, by hookCaller) (opFunc, error) {
 	f, t, err := removable(ctx, h, workspaceID, args)
 	if err != nil {
 		return nil, err
@@ -368,7 +367,7 @@ func prepareRemove(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 		if err := users.removing(ctx, t.Path, root, args.Force); err != nil {
 			return "", forceable(ctx, f, t, args, err)
 		}
-		logError("vacate "+t.Path, users.vacating(ctx, t.Path, root, ""))
+		logError("vacate "+t.Path, users.vacating(ctx, t.Path, root, except))
 		if err := args.keeps(ctx, f, t); err != nil {
 			return "", err
 		}

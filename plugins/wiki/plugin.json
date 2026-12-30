@@ -7,11 +7,11 @@
   "contributes": {
     "sections": [{"id": "wiki", "title": "Wiki", "icon": "book.closed", "order": 28, "home": "page/{pages}"}],
     "screens": [
-      {"id": "wiki.list", "params": ["search"], "presentation": "root", "perPerson": true, "right": "work.see", "offlineIndex": "wiki.offline",
+      {"id": "wiki.list", "behaves": {"layout": "rows", "typed": ["search"]}, "params": ["search"], "presentation": "root", "perPerson": true, "right": "work.see", "offlineIndex": "wiki.offline",
        "actions": {"newPage": {"right": "agent.prompt", "needs": ["local"],
         "repeat": "keyed"}, "copyPath": {"right": "work.see", "repeat": "safe"}, "reveal": {"right": "work.see", "needs": ["local"],
         "repeat": "safe"}, "delete": {"right": "agent.prompt"}}},
-      {"id": "wiki.page", "params": ["page", "find"], "parent": "wiki.list", "detailOf": "wiki.list", "perPerson": true, "right": "work.see", "offlineIndex": "wiki.offline",
+      {"id": "wiki.page", "behaves": {"chat": "page", "typed": ["find"], "once": ["find"], "gone": {"title": "Page Not Found", "icon": "book", "text": "It was deleted or moved on the Mac."}}, "params": ["page", "find"], "parent": "wiki.list", "detailOf": "wiki.list", "perPerson": true, "right": "work.see", "offlineIndex": "wiki.offline",
        "actions": {"newPage": {"right": "agent.prompt", "needs": ["local"],
         "repeat": "keyed"}, "opened": {"right": "work.see", "repeat": "safe", "offline": "queue"}, "openDoc": {"right": "work.see", "repeat": "safe"}, "openFile": {"right": "work.see", "needs": ["local"],
         "repeat": "safe"}, "edit": {"right": "agent.prompt", "needs": ["local"],

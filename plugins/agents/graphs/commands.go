@@ -236,7 +236,7 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 	r.Builtin, r.User = from == fromBuiltin, from == fromUser
 	r.Dir = graphDir(dirs, args.Graph)
 	r.Starts = a.startCommits(ctx, cmd.WorkspaceID, append(dirs, r.Dir))
-	x := &runner{call: a.runCommand, run: r, started: a.nodeStarted(r.ID), live: a.running(r), stopped: a.stoppedLaunching(r.ID)}
+	x := &runner{call: a.runCommand, run: r, started: a.nodeStarted(r.ID), live: a.running(r), stopped: a.stoppedLaunching(r.ID), stepAgent: a.stepAgent}
 	a.launch(r)
 	defer a.launched(r.ID)
 	if err := x.start(ctx, g); err != nil {

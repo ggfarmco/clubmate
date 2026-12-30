@@ -88,14 +88,9 @@ type resultPart struct {
 	last []sdui.Node
 }
 
-func (sc screen) folded() bool {
-	return sc.Fold && sc.Code == nil && sc.Sending == nil && sc.Result.Folded
-}
-
 func resultPage(sc screen) sdui.Node {
 	rec := sc.View.Session
 	v, _ := sc.Result.view(rec.ID)
-	v.More = sc.Expanded[resultMore]
 	body := v.nodes()
 	if sc.Live != nil {
 		body = liveNodes(v)
@@ -129,11 +124,7 @@ func resultPage(sc screen) sdui.Node {
 		list.Props["foldShortcut"] = foldShortcut
 		return list
 	}
-	page := sdui.WithFold(list, actResultFold, foldShortcut)
-	if sc.Anchor == openKeysID(rec.ID) || sc.Anchor == reposKeysID(rec.ID) {
-		return sdui.WithAnchorRev(sdui.WithAnchor(page, sc.Anchor), sc.AnchorRev)
-	}
-	return sdui.WithAnchorRev(sdui.WithAnchor(page, show.ID), sc.FoldRev)
+	return sdui.WithAnchorRev(sdui.WithAnchor(sdui.WithFold(list, actResultFold, foldShortcut), show.ID), 0)
 }
 
 func resultParts(sc screen) map[int]resultPart {
@@ -146,18 +137,14 @@ func resultParts(sc screen) map[int]resultPart {
 			parts[r.Turn] = resultPart{body: []sdui.Node{liveResult(sc, v, current)}}
 			continue
 		}
-		key := resultPrefix + strconv.Itoa(r.Turn)
 		var part resultPart
 		switch {
 		case current:
-			v.More = sc.Expanded[resultMore]
 			part.body = append([]sdui.Node{resultHead(v, sc.Fold && sc.Code == nil && sc.Result.Foldable)}, v.nodes()...)
-		case sc.Expanded[key]:
-			part.body = append([]sdui.Node{v.line(true)}, v.opened()...)
 		default:
 			part.body = []sdui.Node{v.line(false)}
 		}
-		if n, ok := v.shots(); ok && (current || sc.Expanded[key]) {
+		if n, ok := v.shots(); ok && current {
 			part.last = []sdui.Node{n}
 		}
 		parts[r.Turn] = part

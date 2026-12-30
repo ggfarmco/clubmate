@@ -105,11 +105,6 @@ type dayScene struct {
 	at    string
 }
 
-func dayOpen(a *app, p oldPage) bool {
-	d, ok := a.dayOf(p.ws, p.base())
-	return ok && d.Open()
-}
-
 func (a *app) dayChanged(ws string, _ dayretro.Day) {
 	a.touch(ws, "", "")
 }

@@ -260,15 +260,6 @@ func (s *deviceStore) setMacs(ctx context.Context, d device, macs []macInfo) (bo
 	})
 }
 
-func (s *deviceStore) setApp(ctx context.Context, d device, app *phoneApp) error {
-	_, err := s.edit(ctx, d, func(d *device) bool {
-		same := sameApp(d.App, app)
-		d.App = app
-		return !same
-	})
-	return err
-}
-
 func (s *deviceStore) setCaps(ctx context.Context, d device, caps []string) error {
 	_, err := s.edit(ctx, d, func(d *device) bool {
 		same := slices.Equal(d.Caps, caps)
@@ -312,13 +303,6 @@ func (p *phoneApp) has(feature string) bool {
 
 func (d device) opensPages() bool {
 	return d.App.has(featureOpensPages) || slices.Contains(d.Caps, contract.CapNav)
-}
-
-func sameApp(a, b *phoneApp) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Version == b.Version && a.Build == b.Build && slices.Equal(a.Features, b.Features)
 }
 
 func (s *deviceStore) setPush(ctx context.Context, of device, token, env string) error {

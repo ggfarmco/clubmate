@@ -16,7 +16,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -233,11 +233,11 @@ func (a *app) askInDoc(s *session, id string, content map[string]any) error {
 		return errNotAnElicitation
 	}
 	el := s.entries[i].Elicitation
-	if el.Mode != acp.ElicitationForm || el.AskDoc == nil {
+	if el.Mode != harness.QuestionForm || el.AskDoc == nil {
 		s.mu.Unlock()
 		return errAskDocForm
 	}
-	if err := s.respondLocked(id, acp.ElicitationResponse{Action: acp.ElicitationDecline}); err != nil {
+	if err := s.respondLocked(id, harness.Answer{Action: harness.AnswerDecline}); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -345,7 +345,7 @@ func (a *app) answerHere(s *session, id string) error {
 }
 
 func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elicitation) {
-	out := acp.ElicitationResponse{Action: acp.ElicitationCancel}
+	out := harness.Answer{Action: harness.AnswerCancel}
 	select {
 	case out = <-perm.elicit:
 	case <-perm.reply:
@@ -354,7 +354,7 @@ func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elici
 	s.rec.HereCards = slices.DeleteFunc(slices.Clone(s.rec.HereCards), func(open string) bool { return open == id })
 	s.mu.Unlock()
 	s.closeElicitation(id, out)
-	if out.Action == acp.ElicitationAccept {
+	if out.Action == harness.AnswerAccept {
 		if err := a.submit(s, &promptArgs{Text: hereAnswerPrompt(el, out.Content), Queued: true, User: true}); err != nil {
 			logError("send the card answers", err)
 			s.notice(askHereNotSent, err.Error())
@@ -363,7 +363,7 @@ func (a *app) awaitHere(s *session, id string, perm *pendingPermission, el elici
 }
 
 func (s *session) openHereLocked(id string, el elicitation, picks []cardPick) *pendingPermission {
-	perm := &pendingPermission{at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
+	perm := &pendingPermission{at: time.Now().UTC(), reply: make(chan harness.PermissionOutcome, 1), elicit: make(chan harness.Answer, 1)}
 	s.perms[id] = perm
 	if s.prefills == nil {
 		s.prefills = map[string]map[int]elicitPrefill{}

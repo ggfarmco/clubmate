@@ -115,20 +115,6 @@ type opResult struct {
 	Note   string `json:"note"`
 }
 
-type outcomeEntry struct {
-	Workspace string       `json:"workspace"`
-	ID        string       `json:"id"`
-	Message   string       `json:"message"`
-	Confirm   *promptEntry `json:"confirm"`
-}
-
-type promptEntry struct {
-	Title   string          `json:"title"`
-	Detail  string          `json:"detail"`
-	Command string          `json:"command"`
-	Args    json.RawMessage `json:"args"`
-}
-
 func committedRepo(t *testing.T) string {
 	t.Helper()
 	repo := newRepo(t, "a.go")
@@ -158,26 +144,6 @@ func waitOp(t *testing.T, h *testutil.PluginHarness, id, op string) opResult {
 		return res.Done
 	}, 150*time.Second), "operation %s did not finish", op)
 	return res
-}
-
-func outcomesUntil(t *testing.T, h *testutil.PluginHarness, done func([]outcomeEntry) bool) []outcomeEntry {
-	t.Helper()
-	var out []outcomeEntry
-	testutil.WaitEvents(t, h.Bus, "git.outcome", func(events []bus.Event) bool {
-		out = make([]outcomeEntry, 0, len(events))
-		for _, ev := range events {
-			var o outcomeEntry
-			require.NoError(t, json.Unmarshal(ev.Payload, &o))
-			out = append(out, o)
-		}
-		return done(out)
-	})
-	return out
-}
-
-func outcomes(t *testing.T, h *testutil.PluginHarness, n int) []outcomeEntry {
-	t.Helper()
-	return outcomesUntil(t, h, func(o []outcomeEntry) bool { return len(o) >= n })
 }
 
 func agentsRemove(t *testing.T, h *testutil.PluginHarness, id string, args map[string]any) opResult {

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"clubmate/pkg/texts"
 )
@@ -23,6 +24,19 @@ type Limit struct {
 	Runtime string    `json:"runtime"`
 	Name    string    `json:"name,omitempty"`
 	Reset   time.Time `json:"reset,omitzero"`
+	LimitOf
+}
+
+// LimitOf names the quota that refused a turn. All fields are empty in a record from before them, and Name alone decides then.
+type LimitOf struct {
+	// Quota is the id of a Quota.
+	Quota string `json:"quota,omitempty"`
+	// Account is the hash of the provider and the account.
+	Account string `json:"account,omitempty"`
+	// Models are the models that the quota holds, each by its id and by its name. None means each model of the agent.
+	Models []string `json:"models,omitempty"`
+	// Refused is the model whose turn the quota refused, in the words of Served.Model.
+	Refused string `json:"refused,omitempty"`
 }
 
 type CardStop struct {
@@ -52,13 +66,32 @@ func (l Limit) Label() string {
 	return strings.TrimSpace(runtime + " " + name)
 }
 
+// Stops reports whether the limit holds the model, given by its id or its name.
 func (l Limit) Stops(model string) bool {
-	switch l.Name {
-	case "", LimitWeekly, LimitSession:
+	if len(l.Models) == 0 && (l.Quota != "" || !l.NamesModel()) {
 		return true
 	}
-	family, _, _ := strings.Cut(model, " ")
-	return slices.ContainsFunc(strings.Fields(l.Name), func(w string) bool { return strings.EqualFold(w, family) })
+	if slices.ContainsFunc(l.Models, func(m string) bool { return strings.EqualFold(m, model) }) {
+		return true
+	}
+	parts := strings.FieldsFunc(model, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return slices.ContainsFunc(strings.Fields(l.Name), func(w string) bool {
+		return strings.ContainsFunc(w, unicode.IsLetter) && slices.ContainsFunc(parts, func(p string) bool { return strings.EqualFold(p, w) })
+	})
+}
+
+// NamesModel reports whether the name of the limit is of one model and not of a time.
+func (l Limit) NamesModel() bool {
+	switch l.Name {
+	case "", LimitWeekly, LimitSession:
+		return false
+	}
+	return true
+}
+
+// Shown is the limit without the account, for a record that a guest can read.
+func (l Limit) Shown() Limit {
+	return Limit{Runtime: l.Runtime, Name: l.Name, Reset: l.Reset}
 }
 
 func (l Limit) Split(from, to time.Time) (before, after time.Duration, known bool) {

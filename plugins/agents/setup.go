@@ -75,6 +75,7 @@ type setupChecksCore interface {
 	choiceOpen() bool
 	userWord(cmd pluginsdk.CommandRun) bool
 	signInWaits(agentID string) bool
+	claudeUse(ctx context.Context) runtime.ClaudeUse
 	loginWorks(agentID string)
 }
 
@@ -141,7 +142,7 @@ type setupCheck struct {
 	probe   *setupProbe
 }
 
-func (p setupProbe) run(ctx context.Context) setupState {
+func (p setupProbe) run(ctx context.Context, claudeToo bool) setupState {
 	st := setupState{checked: true}
 	node, version := p.node(ctx)
 	st.nodePath, st.found.Node = node, version
@@ -150,7 +151,7 @@ func (p setupProbe) run(ctx context.Context) setupState {
 		st.node = runtime.SetupNodeMissing
 	case npm.Major(version) < claude.MinNode:
 		st.node = runtime.SetupNodeOld
-	default:
+	case claudeToo:
 		st.cli, st.login = p.claude(ctx, node)
 	}
 	if st.node != "" {
@@ -328,7 +329,19 @@ func (sc *setupChecks) runSetupProbe(ctx context.Context) setupState {
 		}
 		return st
 	}
-	return p.run(ctx)
+	use := runtime.ClaudeUsed
+	if !sc.work.Asked(claude.ID) {
+		use = sc.core.claudeUse(ctx)
+	}
+	last := sc.setupState()
+	st := p.run(ctx, use == runtime.ClaudeUsed)
+	switch use {
+	case runtime.ClaudeOther:
+		st.cli, st.login = last.cli, last.login
+	case runtime.ClaudeUnasked:
+		st.login = runtime.Login{Known: true}
+	}
+	return st
 }
 
 func lookupNode(ctx context.Context) (string, string) {

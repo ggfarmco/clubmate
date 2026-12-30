@@ -258,15 +258,6 @@ func (a *app) talkAct(ctx context.Context, ev pluginsdk.UIEvent, c agentsapi.Car
 	a.uiMu.Lock()
 	st.talk = dock
 	a.uiMu.Unlock()
-	if ev.Route != "" {
-		return nil
-	}
-	switch {
-	case verb == actTalkSteps && dock.Open:
-		a.focusAfterNode(ev.WorkspaceID, ev.Slot, talkNode(sid)+talkKeysNode)
-	case verb == actTalkSteps, verb == actTalkKey:
-		a.focusAfterNode(ev.WorkspaceID, ev.Slot, sid+"/composer")
-	}
 	return nil
 }
 

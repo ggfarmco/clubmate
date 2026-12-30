@@ -97,7 +97,7 @@ func (l chatLog) at(i int) (nodes []sdui.Node, cost int) {
 			add(sdui.WithID(sdui.MutedText(note), sid+noteNode+strconv.Itoa(en.Turn)))
 		}
 		if sc.OfferTurn > 0 && en.Turn == sc.OfferTurn {
-			add(offerRow(sid))
+			add(offerRow(sid, sc.View.Session.Agent))
 		}
 	}
 	return nodes, cost

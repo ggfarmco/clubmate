@@ -19,7 +19,8 @@ Source: `plugins/editors/settings_view.go`, `plugins/voice/settings.go`, `plugin
 
 | Today | Place |
 |---|---|
-| "Voice input", with a note when the Claude command is missing | first card |
+| "Voice input", "Hold ⌥Space or click the mic in the status bar to talk." | first card |
+| "Dictation cleanup": "‹Codex› edits the text. If it takes over 3 s, Clubmate inserts the original words.", or why it can't now and "Your original words will be inserted."; the button "Agent roles" opens Settings › Agents with that group open | first card |
 | "Microphone", "Agent's voice" (Local voice, ElevenLabs voices, "paid plan"), "Speech speed" | first card |
 | "When to send": "Send dictation at once", "End of phrase" (Automatic, ⌥Space only), "Send after" with an example line | group that folds |
 | "While the agent works": "Spoken updates", "Interrupt by voice on speakers", "Voice mode sounds" | group that folds |

@@ -417,10 +417,10 @@ func (a *app) sessionsIn(workspaceID string, dirs []string) []*session {
 	return slices.DeleteFunc(a.workspaceSessions(workspaceID), func(s *session) bool { return !s.worksIn(dirs) })
 }
 
-func (a *app) allSessions() []*session {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return slices.Collect(maps.Values(a.sessions))
+func (r *registry) allSessions() []*session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Collect(maps.Values(r.sessions))
 }
 
 func holdDirs(dirs []string, ticked []folderWorktree) []string {

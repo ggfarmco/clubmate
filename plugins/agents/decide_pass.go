@@ -140,7 +140,7 @@ func (q questionRoutes) add(h *pluginsdk.Host) {
 
 func (q questionRoutes) steps(ctx context.Context, ws string, params sdui.Params) (flowLists, flowStep, error) {
 	sid, item := params[paramSession], params[paramItem]
-	infos := q.a.infos(ws)
+	infos := q.a.infos(ws, pluginsdk.AskedBy(ctx) == "")
 	l := flowLists{infos: infos, steps: flowSteps(infos, item), items: openSteps(infos)}
 	if pluginsdk.AskedBy(ctx) != "" {
 		l = l.ofSessions()

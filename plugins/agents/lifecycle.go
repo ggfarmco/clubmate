@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
@@ -167,11 +167,15 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	s.dropBackgroundLocked()
 	unread := s.unreadLocked()
 	s.queue, s.sending = nil, nil
+	if s.rec.handingOff() {
+		s.queue, unread = unread, nil // the queue waits for the next session
+	}
 	s.cancelPermissionsLocked()
 	dropped, spares := s.endCallsLocked(true)
 	if !s.rec.closed() {
-		s.recordLocked(actor, kindClose, acp.SessionRequest{SessionID: agentID})
+		s.recordLocked(actor, kindClose, harness.SessionRef{SessionID: agentID})
 		s.cancelAskDocsLocked()
+		s.rec.dropHandoffAsk()
 		s.setStatusLocked(statusClosed, "")
 	}
 	ended := s.turnLocked()
@@ -202,11 +206,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	a.wakeOpenAging()
 	a.gateTurnEnded(s, false)
 	a.landerClosed(ctx, s)
-	reason := droppedClosed
-	if rec.handingOff() {
-		reason = droppedHanded
-	}
-	a.tellDropped(rec, fromAgents(unread), reason)
+	a.tellDropped(rec, fromAgents(unread), droppedClosed)
 	a.questions.Lost(promptIDs(unread))
 	a.cancelSignIn(ctx, rec.Workspace, rec.ID)
 	if p == nil {
@@ -214,16 +214,10 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	req := acp.SessionRequest{SessionID: agentID}
 	if running {
-		_ = p.conn.Notify(acp.MethodSessionCancel, req)
+		_ = p.conn.Cancel(ctx, agentID)
 	}
-	if p.caps.SessionCapabilities.Close != nil {
-		_ = p.conn.Call(ctx, acp.MethodSessionClose, req, nil)
-	}
-	if remove && p.caps.SessionCapabilities.Delete != nil {
-		_ = p.conn.Call(ctx, acp.MethodSessionDelete, req, nil)
-	}
+	_ = p.conn.Close(ctx, agentID, remove)
 	p.unregister(agentID)
 	a.release(p)
 	return p
@@ -258,6 +252,10 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	recordsRev.Add(1)
 	a.forgetJournaled(rec.ID)
 	a.baseCache.forget(rec.ID)
+	if rec.handingOff() {
+		h := &handover{app: a, old: s}
+		err = errors.Join(err, h.dropHeir(ctx, record{ID: rec.Handing, Workspace: rec.Workspace}))
+	}
 	a.notes.superseded(rec.ID)
 	a.notes.mark(s, changeDeleted, true)
 	a.forgetSession(ctx, rec.Workspace, rec.ID)

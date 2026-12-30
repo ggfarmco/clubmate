@@ -687,7 +687,7 @@ struct ComposerNode: View {
     private var files: [JSONValue] { node.props["draftFiles"]?.arrayValue ?? [] }
 
     private func live(_ model: ScreenModel, _ id: String) -> some View {
-        let session = model.ref.chatSession
+        let session = model.chatSession
         let draft = Binding<String>(
             get: { model.tree?.node(id)?.string("text") ?? "" },
             set: { model.set(id, .string($0)) }
@@ -787,7 +787,7 @@ struct ComposerNode: View {
     }
 
     private var wikiPage: String? {
-        guard let seat, let ref = seat.drawn?.ref, ref.route == "agents.beside", ref.params["owner"] == "wiki",
+        guard let seat, let drawn = seat.drawn, drawn.behaves.beside, case let ref = drawn.ref, ref.params["owner"] == WikiPluginInfo.id,
               let page = seat.screens.place?.current?.chatPage, ref.params["ref"] == page else { return nil }
         return page
     }

@@ -87,7 +87,7 @@ struct ActionRow: View {
     private func each(_ buttons: [SDUINode]) -> some View {
         ForEach(Array(buttons.enumerated()), id: \.offset) { _, node in
             SDUINodeView(node: node, context: context)
-                .environment(\.compactActions, !spread && context.slot == "factory.main")
+                .environment(\.compactActions, !spread && context.layout == .card)
                 .comboShortcut(takesKeys ? node.string("shortcut") : nil)
         }
     }

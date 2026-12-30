@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"clubmate/pkg/files"
 )
 
 const (
@@ -85,6 +87,42 @@ func (a *app) uploadedImage(session, path string) string {
 		return ""
 	}
 	return base64.StdEncoding.EncodeToString(data)
+}
+
+// passUploads copies the files of waiting prompts to the folder of the next session, and names the copies. The old files stay with
+// the old session.
+func passUploads(stateDir, from, to string, queue []queuedPrompt) ([]queuedPrompt, error) {
+	base, next := filepath.Join(stateDir, uploadsDir, from), filepath.Join(stateDir, uploadsDir, to)
+	out := slices.Clone(queue)
+	for i := range out {
+		out[i].Attachments = slices.Clone(out[i].Attachments)
+		for j := range out[i].Attachments {
+			att := &out[i].Attachments[j]
+			path, err := passUpload(base, next, att.Path)
+			if err != nil {
+				return nil, err
+			}
+			att.Path = path
+		}
+	}
+	return out, nil
+}
+
+// passUpload gives the path back as it is when the file is no upload, and when it is not there any more, as the queue does.
+func passUpload(base, next, path string) (string, error) {
+	rel, err := filepath.Rel(base, path)
+	if path == "" || err != nil || !filepath.IsLocal(rel) {
+		return path, nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	copied := filepath.Join(next, rel)
+	return copied, files.Save(copied, data)
 }
 
 func (a *app) dropUploads(session string) error {

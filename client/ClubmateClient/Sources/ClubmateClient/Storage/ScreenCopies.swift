@@ -83,7 +83,7 @@ final class ScreenCopies {
     // Existing keys are JSON arrays of computer, workspace, route, then sorted
     // name/value pairs. Restrict the search to that route before decoding keys.
     func documentCopy(_ ref: ScreenRef, now: Date) throws -> (screen: StoredScreen, exact: Bool)? {
-        guard ref.route == "docs.doc", ref.params["path"] != nil else { return nil }
+        guard ref.params["path"] != nil else { return nil }
         let prefix = ScreenRef(workspace: ref.workspace, route: ref.route).key.dropLast()
         let exact = ref.key
         var base = ref

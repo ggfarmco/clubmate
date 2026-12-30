@@ -107,9 +107,6 @@ func (a *app) askPageDead(workspace, id string) bool {
 	return err != nil
 }
 
-func (a *app) askPage(ctx context.Context, workspace, id string, infos []sessionInfo) sdui.Node {
-	return a.askPageAt(ctx, workspace, id, infos, a.askFocusOf(workspace, id))
-}
 func (a *app) askPageAt(ctx context.Context, workspace, id string, infos []sessionInfo, focus askFocusAt) sdui.Node {
 	doc, d, err := a.askDocument(ctx, workspace, id, infos, true)
 	if err == nil && focus.block != "" {
@@ -212,16 +209,6 @@ func (a *app) openAskPage(ctx context.Context, workspace, sid, request, focus st
 	return a.open(ctx, workspace, askNodeID(sid, request))
 }
 
-func (a *app) askFocusOf(workspace, id string) askFocusAt {
-	p := a.workspaceState(workspace)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if p.askFocus.page != id || p.askFocus.block == "" {
-		return askFocusAt{}
-	}
-	return p.askFocus
-}
-
 type askFocusAt struct {
 	page  string
 	block string
@@ -255,7 +242,7 @@ func (a *app) askOpAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	}
 	if op == askNextOp {
 		rec := s.snapshot()
-		next := askNextOf(rec, a.infos(rec.Workspace))
+		next := askNextOf(rec, a.infos(rec.Workspace, false))
 		if next == nil {
 			return errAskNoNext
 		}
@@ -499,15 +486,6 @@ func askComposerProps(p *sdui.ComposerProps, c *askComposerView) {
 	if c.Chip != "" {
 		p.Lead = &sdui.ComposerLead{Text: c.Chip, Action: actAskReopen, Help: askReopenWord}
 	}
-}
-
-func (a *app) askWaits(workspace, id string) bool {
-	sid, request, ok := parseAskNode(id)
-	if !ok || a.askPageDead(workspace, id) {
-		return false
-	}
-	d, err := a.session(sid).askSnapshot(request)
-	return err == nil && d.Waits()
 }
 
 type documentRoutes struct{ a *app }

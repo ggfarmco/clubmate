@@ -61,7 +61,7 @@ func (a *app) limitStood(ws string) []LimitStood {
 
 func limitLine(l LimitStood) string {
 	what := "the limit"
-	if l.Runtime != "" && l.Runtime != defaultRuntime {
+	if l.Runtime != "" {
 		what = "the " + agentsapi.Limit{Runtime: l.Runtime}.Label() + " limit"
 	}
 	cards, waits, goes := "1 card", "waits", "goes on by itself"

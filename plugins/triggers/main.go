@@ -88,6 +88,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.store = st
 	a.mu.Lock()
 	for _, t := range triggers {
+		if t.Run == "" {
+			t.Args = agentpick.OldRecord(t.Command, t.Owner, t.Args)
+		}
 		a.triggers[t.ID] = t
 	}
 	a.mu.Unlock()
@@ -139,9 +142,13 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 }
 
 func (a *app) catalog(ctx context.Context, workspace, owner string) agentpick.Catalog {
-	cat, err := agentpick.Load(ctx, workspace, owner, a.workspaces, a.sessions, a.runCommand)
+	cat, err := a.loadCatalog(ctx, workspace, owner)
 	logError(err)
 	return cat
+}
+
+func (a *app) loadCatalog(ctx context.Context, workspace, owner string) (agentpick.Catalog, error) {
+	return agentpick.Load(ctx, workspace, owner, a.workspaces, a.sessions, a.runCommand)
 }
 
 func (a *app) runNow(ctx context.Context, workspace, id string) error {

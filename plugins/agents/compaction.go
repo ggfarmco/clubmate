@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 const (
@@ -28,7 +28,7 @@ type compaction struct {
 }
 
 func (s *session) applyUsage(payload json.RawMessage) {
-	var u acp.UsageUpdate
+	var u harness.UsageUpdate
 	if json.Unmarshal(payload, &u) != nil {
 		return
 	}
@@ -45,14 +45,14 @@ func (s *session) applyUsage(payload json.RawMessage) {
 }
 
 func (s *session) applyCompaction(kind string, turn int, payload json.RawMessage) {
-	if kind == acp.UpdateCompactionChunk {
-		var c acp.CompactionSummaryChunk
+	if kind == harness.UpdateCompactionChunk {
+		var c harness.CompactionSummaryChunk
 		if json.Unmarshal(payload, &c) == nil && c.CompactionID != "" && c.Content.Type == "text" {
 			s.compactionEntry(c.CompactionID, turn).Text += c.Content.Text
 		}
 		return
 	}
-	var u acp.CompactionUpdate
+	var u harness.CompactionUpdate
 	if json.Unmarshal(payload, &u) != nil || u.CompactionID == "" {
 		return
 	}

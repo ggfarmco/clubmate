@@ -28,6 +28,12 @@ type MayHandoffArgs struct {
 	Card    string `json:"card"`
 	Session string `json:"session"`
 	Prompt  bool   `json:"prompt,omitempty"`
+	// Request names the handoff that the user picked an agent for. Done takes the mark of it away. Empty asks as before.
+	Request string `json:"request,omitempty"`
+	Runtime string `json:"runtime,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+	Done    bool   `json:"done,omitempty"`
 }
 
 type MayHandoffReply struct {

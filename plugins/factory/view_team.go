@@ -84,7 +84,7 @@ func agentPage(agent, board string) string {
 }
 
 func runtimeSuffix(runtime string) string {
-	if runtime == "" || runtime == defaultRuntime {
+	if runtime == "" {
 		return ""
 	}
 	return " · " + titleCase(runtime)
@@ -98,7 +98,7 @@ func modelLabel(model string) string {
 }
 
 func runtimeModel(ag Agent) string {
-	return strings.TrimSpace(titleCase(cmp.Or(ag.Runtime, defaultRuntime)) + " " + modelLabel(ag.Model))
+	return strings.TrimSpace(titleCase(cmp.Or(ag.Runtime, legacyRuntime)) + " " + modelLabel(ag.Model))
 }
 
 func (a *app) agentLine(ag Agent) string {
@@ -352,16 +352,9 @@ func pickerModels(r RuntimeInfo) []string {
 	return slices.Compact(short)
 }
 
-func runtimeFieldSuffix(initial, selected string) string {
-	if selected == "" || selected == cmp.Or(initial, defaultRuntime) {
-		return ""
-	}
-	return "/" + selected
-}
-
 func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node {
 	infos := a.cachedRuntimes(ws)
-	runtime = cmp.Or(runtime, defaultRuntime)
+	runtime = cmp.Or(runtime, ownRuntime(infos, ""), legacyRuntime)
 	var runtimes []sdui.Option
 	for _, r := range infos {
 		label := titleCase(r.Name)
@@ -371,8 +364,13 @@ func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node
 		runtimes = append(runtimes, sdui.Option{Value: r.Name, Label: label})
 	}
 	if !slices.ContainsFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime }) {
-		runtimes = append(runtimes, sdui.Option{Value: runtime, Label: titleCase(runtime) + " · not on this Mac"})
-		infos = append(infos, RuntimeInfo{Name: runtime, Why: whyNoRuntime})
+		info := RuntimeInfo{Name: runtime, Usable: true}
+		label := titleCase(runtime)
+		if len(infos) > 0 {
+			label += " · not on this Mac"
+			info.Usable, info.Why = false, whyNoRuntime
+		}
+		runtimes, infos = append(runtimes, sdui.Option{Value: runtime, Label: label}), append(infos, info)
 	}
 	nodes := []sdui.Node{labeled("Runtime", sdui.Select(base+"/runtime", runtimes, runtime))}
 	for _, info := range infos {
@@ -380,7 +378,7 @@ func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node
 		if info.Name != runtime {
 			selectedModel, selectedEffort = "", ""
 		}
-		suffix := runtimeFieldSuffix(runtime, info.Name)
+		suffix := "/" + info.Name
 		models := append([]sdui.Option{{Value: "", Label: defaultLabel(info.Default)}}, valueOptions(info.Models, selectedModel)...)
 		efforts := append([]sdui.Option{{Value: "", Label: "Default"}}, valueOptions(info.Efforts, selectedEffort)...)
 		group := sdui.VStack(labeled("Model", sdui.Select(base+"/model"+suffix, models, selectedModel)), labeled("Effort", sdui.Select(base+"/effort"+suffix, efforts, selectedEffort)))
@@ -771,8 +769,8 @@ func (a *app) focusNode(ctx context.Context, ws, id, node string) error {
 func (a *app) makeAgent(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	f, fields := a.form(ws, id), fieldsValue(ev.Value)
-	runtime := cmp.Or(fields[id+"/form/runtime"], f.Runtime, defaultRuntime)
-	suffix := runtimeFieldSuffix(f.Runtime, runtime)
+	runtime := cmp.Or(fields[id+"/form/runtime"], f.Runtime)
+	suffix := "/" + runtime
 	model, effort := fields[id+"/form/model"+suffix], fields[id+"/form/effort"+suffix]
 	instructions := fields[id+"/form/instructions"]
 	steps, knowledge := splitNames(fields[id+"/form/steps"]), splitNames(fields[id+"/form/knowledge"])

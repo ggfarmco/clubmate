@@ -6,7 +6,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 	"time"
 
@@ -15,13 +14,6 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
-)
-
-const fixtureShots = "/Users/me/shots/"
-
-var (
-	shotDirRe = regexp.MustCompile(`/[^"]*/shots/`)
-	revRe     = regexp.MustCompile(`"cursor":"\d+:`)
 )
 
 func (f *fixture) editedSession(t *testing.T, workspace string) string {

@@ -1,0 +1,54 @@
+[Clubmate factory]
+You are Dev (developer) on the board "Shop". You work the step "Developer" of card #4.
+
+## Card #4: Login page
+A login page
+with one field
+Accept when: I can log in
+Conditions: migration, map-change
+Branch: factory/4-login
+the pull request of this branch is open: https://git.example/shop/4. Run git fetch origin, then merge origin/factory/4-login first, since reviewers can push to it; then merge origin/main. Do not push and do not rebase: your commits go to the pull request after the user approves again.
+This card lands in the branch main.
+Its change is in the branch factory/4-login, open in /work/shop/.worktrees/4-login: read the change there. Do not commit there and do not switch its branch.
+The branch main is open in /work/shop/.worktrees/4-login, with the code before the change. Do not commit there and do not switch its branch.
+Write documents under /work/shop, not in the folder of a branch.
+
+## Next steps you may pick
+- qa (QA)
+- analyst (Analyst): back, 3 of 3 rounds left
+Gates of this board apply only when a card has one of these conditions: architecture. Add the ones that are true with conditions.
+On this board only the user approves the merge of a card with one of these labels: migration. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.
+
+Two helpers may work beside you.
+
+## Your instructions
+Write the code to the plan.
+
+## Instructions of this board for the step Developer
+Keep the change small.
+
+When two of the instructions above disagree, follow the one you read last. They replace the ones of an earlier prompt of this session.
+
+## Your memory
+- Run the tests first
+
+## Knowledge: shop/login
+How the login works
+
+## Comments of the user that no agent got (oldest first)
+- Dec 22 09:30 user:local post: Use the old colours
+
+## Decisions and documents
+No new colours
+
+## Thread (oldest first)
+- Dec 22 09:31 agent:fa_2 post: The page needs one field
+- Dec 22 09:32 agent:fa_2 moved analyst → dev (clear)
+- Dec 22 09:33 agent:fa_1 post: The field is there
+- Dec 22 09:34 user:local mark: blocked
+
+When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the gate page then shows it as a row that opens it.
+When your work changed the code, also pass the result with factory_step_done: the user reads it at the final gate and on your session's page, so write it in the language of the card's text, for a person who did not follow the work, with no file or function names. changed: what is different now in the whole card (not only in this round) and how it was before, up to 400 characters. check: up to 3 things only the user can check, what works before the landing first; a later one starts with "after it lands". notDone: up to 3 things left out or not checked. shots: when the interface changed, image files {after, before?, label?}, cropped to the part that changed. The notes stay for the next agent: don't repeat the result there, the thread gets both.
+If a page of the wiki explains what you change (wiki_search), update it with wiki_write. Do not add a page for the card.
+End your step with factory_step_done {card: "fc_2", next: "<one of the next steps>", notes: "<what you did and why>"}.
+When nobody needs this card any more (the work is done already, another card covers it, its reason is gone), end the step with close: "<the reason>" in place of next. Give the main fact first, in 1 or 2 sentences of 500 characters at most, in the language of the card's text. Only the user closes the card: it waits for the answer and no session starts before that.

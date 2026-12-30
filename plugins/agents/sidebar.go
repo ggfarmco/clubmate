@@ -134,7 +134,6 @@ type sessionRow struct {
 }
 
 type sidebarPlus struct {
-	picker sdui.Node
 	runs   []agentsapi.RunRow
 	dock   []agentsapi.DockRow
 	gates  []sdui.TreeItem
@@ -288,80 +287,6 @@ func foldKey(id string) string {
 func runOf(id string) string {
 	run, _, _ := strings.Cut(strings.TrimPrefix(id, runPrefix), "@")
 	return run
-}
-
-func stepSession(sidebar []byte, by int, from string) string {
-	sent, ok := sentTree(sidebar)
-	if by == 0 || !ok {
-		return ""
-	}
-	selected := cmp.Or(from, sent.selected)
-	ids := shownSessions(onScreen(sent.items))
-	if len(ids) == 0 {
-		return ""
-	}
-	at := slices.Index(ids, selected)
-	switch {
-	case at >= 0:
-	case selected == sent.selected && sent.selectedIn != "":
-		at = hiddenPlace(sent, ids, by)
-	case by < 0:
-		at = 0
-	}
-	return ids[((at+by)%len(ids)+len(ids))%len(ids)]
-}
-
-func hiddenPlace(sent listSent, ids []string, by int) int {
-	at := slices.Index(ids, sent.selectedIn) + 1
-	if at == 0 {
-		at = len(shownSessions(rowsBefore(onScreen(sent.items), sent.selectedIn)))
-	}
-	if by > 0 {
-		at--
-	}
-	return at
-}
-
-func rowsBefore(items []sdui.TreeItem, id string) []sdui.TreeItem {
-	before, _ := cutTree(items, id)
-	return before
-}
-
-func cutTree(items []sdui.TreeItem, id string) ([]sdui.TreeItem, bool) {
-	for i, item := range items {
-		if item.ID == id {
-			return items[:i], true
-		}
-		if children, found := cutTree(item.Children, id); found {
-			out := slices.Clone(items[:i+1])
-			out[i].Children = children
-			return out, true
-		}
-	}
-	return items, false
-}
-
-func findTree(n sdui.Node) (sdui.Node, bool) {
-	if n.Type == "tree" && (n.ID == "sessions" || n.ID == searchTree) {
-		return n, true
-	}
-	for _, c := range n.Children {
-		if tree, ok := findTree(c); ok {
-			return tree, true
-		}
-	}
-	return sdui.Node{}, false
-}
-
-func shownSessions(items []sdui.TreeItem) []string {
-	var ids []string
-	for _, item := range items {
-		if agentsapi.Valid(item.ID) {
-			ids = append(ids, item.ID)
-		}
-		ids = append(ids, shownSessions(item.Children)...)
-	}
-	return ids
 }
 
 func hitSession(id string) (string, bool) {
@@ -811,7 +736,7 @@ func needsYouItself(rec record) bool {
 	if rec.isAside() {
 		return asideState(rec) == asideAsks
 	}
-	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askWaits() || rec.askDocWaits() || rec.askNoDoc() || rec.gateWaits() || rec.browserWaits()
+	return rec.ownerAsked || rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askWaits() || rec.askDocWaits() || rec.askNoDoc() || rec.gateWaits() || rec.browserWaits()
 }
 
 func activity(row sessionRow, now time.Time) string {
@@ -920,9 +845,10 @@ func (a listRoutes) sessionsScreen(ctx context.Context, r pluginsdk.ScreenReques
 	all := a.refs(ws)
 	runs := a.graphs.Runs(ws)
 	index := a.indexes.of(ws, home, all, runs, a.closedIndex)
-	// The index is the same for each person. What a guest may see is decided after it.
+	// The index is the same for each person. What a reader may see is decided after it.
 	skip := index.closed.skipQuiet()
-	skip.guest = pluginsdk.AskedBy(ctx) != ""
+	skip.guest, skip.owner = pluginsdk.AskedBy(ctx) != "", r.Person == contract.PersonOwner
+	all = copiesFor(skip.owner, all)
 	l := a.infosOf(ws, all, skip)
 	inbox := inboxOf(l.infos)
 	asks := asksOf(inbox)

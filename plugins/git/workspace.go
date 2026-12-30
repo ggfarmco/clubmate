@@ -32,7 +32,6 @@ type state struct {
 	gitDirs []string
 	busy    bool
 	watch   string
-	missing []string
 
 	selected     map[string]string
 	index        map[string]*folderIndex

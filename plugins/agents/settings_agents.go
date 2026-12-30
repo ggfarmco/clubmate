@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/roles"
 	"clubmate/plugins/agents/internal/runtime"
 )
 
@@ -16,7 +17,7 @@ const (
 	agentPickID    = "agentPick"
 	agentFixID     = "agentFix"
 	agentsHead     = "New sessions start with"
-	agentsHeadHint = "⌘N, + and your phone. Voice mode, gate reviews and new jobs use Claude."
+	agentsHeadHint = "⌘N, + and your phone."
 	nodeRowTitle   = "Node 22 or later"
 	nodeRowHint    = "No agent can start without it."
 )
@@ -38,14 +39,19 @@ func (a *app) agentRows() []agentRow {
 	return out
 }
 
-func agentsSection(st setupState, rows []agentRow) sdui.Node {
+func agentsSection(st setupState, rows []agentRow, jobs []roleRow) sdui.Node {
 	var out []sdui.Node
 	if st.node != "" {
 		out = append(out, nodeRow(st))
 	}
 	out = append(out, sdui.SettingRow(agentsHead, agentsHeadHint, sdui.Spacer()))
 	for _, r := range rows {
-		out = append(out, r.node())
+		out = append(out, r.node(jobs))
+	}
+	for _, r := range jobs {
+		if r.Role == roles.Main {
+			out = append(out, sdui.SettingRow(mainModel, "", roleSheetButton(actMainModel, r.mainValue(), roleKind+string(r.Role))))
+		}
 	}
 	return sdui.SettingsMain(out...)
 }
@@ -58,7 +64,7 @@ func nodeRow(st setupState) sdui.Node {
 	return sdui.SettingRowUnder(nodeRowTitle, setupButton(st.nodeFix, sdui.VariantSecondary), sdui.WithTone(sdui.Text(found), runtime.ToneWarning), sdui.MutedText(nodeRowHint))
 }
 
-func (r agentRow) node() sdui.Node {
+func (r agentRow) node(jobs []roleRow) sdui.Node {
 	var caption []sdui.Node
 	if r.Line.Lead != "" {
 		lead := sdui.MutedText(r.Line.Lead)
@@ -69,6 +75,9 @@ func (r agentRow) node() sdui.Node {
 	}
 	if r.Line.Text != "" {
 		caption = append(caption, sdui.MutedText(r.Line.Text))
+	}
+	if slices.ContainsFunc(jobs, func(j roleRow) bool { return j.Role == roles.Dictation && j.Now.Agent == r.ID && j.Now.Unready != "" }) {
+		caption = append(caption, sdui.MutedText("Dictation cleanup is unavailable. "+wordsInserted))
 	}
 	radio := sdui.WithAction(sdui.Radio(agentPickID+"/"+r.ID, r.ID, r.Label, r.Picked, caption...), agentPickID)
 	if r.Line.Button == "" {
@@ -83,12 +92,6 @@ func (a *app) agentSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) erro
 	switch ev.Action {
 	case actSetupFix:
 		return a.setupChecks.runShownFix(ctx, ev.WorkspaceID)
-	case agentPickID:
-		var id string
-		if err := json.Unmarshal(ev.Value, &id); err != nil {
-			return fmt.Errorf("%s: %w", agentPickID, err)
-		}
-		return a.setPick(ctx, id)
 	}
 	parts := strings.Split(ev.NodeID, "/")
 	if len(parts) != 3 {

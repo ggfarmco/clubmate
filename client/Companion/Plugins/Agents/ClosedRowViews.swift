@@ -9,6 +9,7 @@ struct PhoneAgentList: View {
     let seat: ScreenSeat
     let context: SDUIContext
     let connection: ComputerConnection
+    let usage: PluginContext?
     let refresh: @Sendable () async -> Void
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.objectQueue) private var queue
@@ -20,12 +21,13 @@ struct PhoneAgentList: View {
         var limits: [String: Int]
     }
 
-    init(node: SDUINode, seat: ScreenSeat, context: SDUIContext, connection: ComputerConnection, workspace: String,
+    init(node: SDUINode, seat: ScreenSeat, context: SDUIContext, connection: ComputerConnection, workspace: String, usage: PluginContext?,
          refresh: @escaping @Sendable () async -> Void) {
         self.node = node
         self.seat = seat
         self.context = context
         self.connection = connection
+        self.usage = usage
         self.refresh = refresh
         _saved = AppStorage("agents.folds.\(connection.computer.id).\(workspace)")
     }
@@ -43,6 +45,7 @@ struct PhoneAgentList: View {
         let data = current ?? PhoneSessions(node)
         List {
             TabListRows {
+                if let usage { ListHeader(context: usage) }
                 OfflineRow(connection: connection)
                 if !queue.isEmpty {
                     Section(OutboxWords.title) {

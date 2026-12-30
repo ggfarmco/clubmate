@@ -1,0 +1,37 @@
+{"method": "turn/started", "params": {"threadId": "THREAD", "turn": {"id": "TURN", "items": [], "itemsView": "notLoaded", "status": "inProgress", "error": null}}}
+{"method": "item/started", "params": {"item": {"type": "userMessage", "id": "id-1", "clientId": null, "content": [{"type": "text", "text": "Call the ping tool of the clubmate MCP server once."}]}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "item/completed", "params": {"item": {"type": "userMessage", "id": "id-1", "clientId": null, "content": [{"type": "text", "text": "Call the ping tool of the clubmate MCP server once."}]}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "item/started", "params": {"item": {"type": "agentMessage", "id": "id-2", "text": "", "phase": "commentary"}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": "I"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": "’ll"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " locate"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " the"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " Club"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": "mate"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " MCP"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " ping"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " tool"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " and"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " call"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " it"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": " once"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-2", "delta": "."}}
+{"method": "item/completed", "params": {"item": {"type": "agentMessage", "id": "id-2", "text": "I’ll locate the Clubmate MCP ping tool and call it once.", "phase": "commentary"}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "thread/tokenUsage/updated", "params": {"threadId": "THREAD", "turnId": "TURN", "tokenUsage": {"total": {"totalTokens": 12407, "inputTokens": 12347, "cachedInputTokens": 9984, "cacheWriteInputTokens": 0, "outputTokens": 60, "reasoningOutputTokens": 0}, "last": {"totalTokens": 12407, "inputTokens": 12347, "cachedInputTokens": 9984, "cacheWriteInputTokens": 0, "outputTokens": 60, "reasoningOutputTokens": 0}, "modelContextWindow": 258400}}}
+{"method": "item/started", "params": {"item": {"type": "mcpToolCall", "id": "id-3", "server": "clubmate", "tool": "ping", "status": "inProgress", "arguments": {}, "readOnlyHint": null, "result": null, "error": null}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "item/autoApprovalReview/started", "params": {"threadId": "THREAD", "turnId": "TURN", "reviewId": "id-4", "targetItemId": "id-3", "review": {"status": "inProgress", "riskLevel": null, "userAuthorization": null, "rationale": null}, "action": {"type": "mcpToolCall", "server": "clubmate", "toolName": "ping", "connectorId": null, "connectorName": null, "toolTitle": null}}}
+{"method": "item/autoApprovalReview/completed", "params": {"threadId": "THREAD", "turnId": "TURN", "reviewId": "id-4", "targetItemId": "id-3", "decisionSource": "agent", "review": {"status": "approved", "riskLevel": "low", "userAuthorization": "high", "rationale": "The user explicitly requested one call to the Clubmate MCP ping tool, with no payload or consequential side effect."}, "action": {"type": "mcpToolCall", "server": "clubmate", "toolName": "ping", "connectorId": null, "connectorName": null, "toolTitle": null}}}
+{"method": "item/completed", "params": {"item": {"type": "mcpToolCall", "id": "id-3", "server": "clubmate", "tool": "ping", "status": "completed", "arguments": {}, "readOnlyHint": null, "result": {"content": [{"type": "text", "text": "pong"}], "structuredContent": null, "_meta": null}, "error": null}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "thread/tokenUsage/updated", "params": {"threadId": "THREAD", "turnId": "TURN", "tokenUsage": {"total": {"totalTokens": 24924, "inputTokens": 24838, "cachedInputTokens": 22328, "cacheWriteInputTokens": 0, "outputTokens": 86, "reasoningOutputTokens": 0}, "last": {"totalTokens": 12517, "inputTokens": 12491, "cachedInputTokens": 12344, "cacheWriteInputTokens": 0, "outputTokens": 26, "reasoningOutputTokens": 0}, "modelContextWindow": 258400}}}
+{"method": "item/started", "params": {"item": {"type": "agentMessage", "id": "id-5", "text": "", "phase": "final_answer"}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": "Club"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": "mate"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": " ping"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": " succeeded"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": ":"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": " `"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": "pong"}}
+{"method": "item/agentMessage/delta", "params": {"threadId": "THREAD", "turnId": "TURN", "itemId": "id-5", "delta": "`."}}
+{"method": "item/completed", "params": {"item": {"type": "agentMessage", "id": "id-5", "text": "Clubmate ping succeeded: `pong`.", "phase": "final_answer"}, "threadId": "THREAD", "turnId": "TURN"}}
+{"method": "thread/tokenUsage/updated", "params": {"threadId": "THREAD", "turnId": "TURN", "tokenUsage": {"total": {"totalTokens": 37489, "inputTokens": 37391, "cachedInputTokens": 34816, "cacheWriteInputTokens": 0, "outputTokens": 98, "reasoningOutputTokens": 0}, "last": {"totalTokens": 12565, "inputTokens": 12553, "cachedInputTokens": 12488, "cacheWriteInputTokens": 0, "outputTokens": 12, "reasoningOutputTokens": 0}, "modelContextWindow": 258400}}}
+{"method": "turn/completed", "params": {"threadId": "THREAD", "turn": {"id": "TURN", "items": [{"type": "agentMessage", "id": "id-5", "text": "Clubmate ping succeeded: `pong`.", "phase": "final_answer"}], "itemsView": "summary", "status": "completed", "error": null}}}

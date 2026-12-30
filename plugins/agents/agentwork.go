@@ -11,6 +11,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/claudecli"
 )
@@ -85,14 +86,45 @@ func (sc *setupChecks) install(ctx context.Context, agentID string) error {
 	return nil
 }
 
+// claudeNeeded checks Claude when an earlier check left it out and a role has it now.
+func (sc *setupChecks) claudeNeeded() {
+	if st := sc.setupState(); st.checked && st.node == "" && len(st.cli) == 0 {
+		sc.recheckSetup()
+	}
+}
+
 func (sc *setupChecks) signInClaude() error {
 	cli := sc.signInCLI()
 	if len(cli.Argv) == 0 {
-		return errNoLogin
+		return sc.installThenSignIn()
 	}
 	if ctx, cancel, ok := sc.openSignIn(claude.ID); ok {
 		go sc.runSignIn(ctx, cancel, cli)
 	}
+	return nil
+}
+
+// installThenSignIn is the first press of Sign in on a Mac where Clubmate left Claude alone until now.
+func (sc *setupChecks) installThenSignIn() error {
+	facts := sc.work.Facts(claude.ID)
+	if facts.Installing {
+		return nil
+	}
+	if st := sc.setupState(); sc.work.Asked(claude.ID) && facts.InstallFailed == "" || !st.checked || st.node != "" || claudecli.Offline() || forcedState() != "" {
+		return errNoLogin
+	}
+	sc.work.Ask(claude.ID)
+	sc.backoff(claude.ID).clear()
+	choosing := sc.core.choiceOpen()
+	go func() {
+		<-sc.recheckSetup()
+		st := sc.setupState()
+		dropped := choosing && !sc.core.picked(claude.ID)
+		if len(st.cli) == 0 || !st.signedOut() || dropped {
+			return
+		}
+		logError("sign in to Claude after its install", sc.signInClaude())
+	}()
 	return nil
 }
 
@@ -212,7 +244,7 @@ func (a *app) agentFacts(agentID string, installed, ran bool) runtime.AgentFacts
 }
 
 func (a *app) pick() string {
-	return runtime.Start{Pick: a.storedDefault(a.host.Own("read the default agent"), defaultAgentKey), ByUser: true}.ID(agentClaude, agent.IDs())
+	return runtime.Start{Pick: a.storedDefault(a.host.Own("read the default agent"), defaultAgentKey), ByUser: true}.ID(agent.Default(), agent.IDs())
 }
 
 func (a *app) picked(agentID string) bool {
@@ -226,10 +258,93 @@ func (a *app) setPick(ctx context.Context, agentID string) error {
 	if err := a.storeDefault(ctx, defaultAgentKey, agentID); err != nil {
 		return err
 	}
+	a.setupChecks.claudeNeeded()
 	a.setupChecks.changed()
 	return nil
 }
 
+func (a *app) claudeUse(ctx context.Context) runtime.ClaudeUse {
+	return rolesPart(a).claudeUse(ctx, runtime.ClaudeFacts{
+		ChoiceOpen: a.choiceOpen(), Named: a.storedDefault(ctx, defaultAgentKey) == claude.ID, Installed: a.agentInstalled(claude.ID), HasAccount: claude.HasAccount(),
+	})
+}
+
 func (a *app) choiceOpen() bool {
 	return a.firstSteps.firstRun.get().ChoiceOpen
+}
+
+// asksSignIn asks the agent itself if somebody is signed in. A process that already runs can remember an account that is gone, so
+// a new one answers. An agent that nobody can ask here counts as signed in.
+func (a *app) asksSignIn(ctx context.Context, ag agent.Agent) (bool, error) {
+	if ag.ID() == claude.ID {
+		return a.setupChecks.claudeSignedIn(ctx, a.envDrop.droppedFor(ag))
+	}
+	if _, asks := ag.(agent.LimitReader); !asks {
+		return true, nil
+	}
+	if os.Getenv(agent.CommandEnv(ag.ID())) == "" {
+		var here bool
+		if ag, here = anyRoute(a.stateDir, ag); !here {
+			return false, fmt.Errorf("%s has to be installed again", ag.Label())
+		}
+	}
+	conn, done, err := a.sideConn(ctx, ag, a.stateDir, func(bool) {})
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	asker, ok := conn.(harness.AccountAsker)
+	if !ok {
+		return true, nil
+	}
+	in, err := asker.HasAccount(ctx)
+	switch {
+	case err != nil:
+		return false, err
+	case in:
+		a.usage.SignedIn(ag.ID())
+	default:
+		a.usage.FoundSignedOut(ag.ID())
+	}
+	return in, nil
+}
+
+// claudeSignedIn asks the Claude that Clubmate installed, in the environment that its sessions get, so the answer is about the
+// account of the next session. It never looks in PATH, so it works on a Linux server too. An answer that differs from the one of the
+// last setup check takes its place: nothing else follows the account when Claude is not the main agent, or on Linux.
+func (sc *setupChecks) claudeSignedIn(ctx context.Context, drop []string) (bool, error) {
+	cli := runtime.CLI{}
+	switch own := os.Getenv(loginCLIEnv); {
+	case own != "":
+		cli = loginCLI([]string{own})
+	case os.Getenv(commandEnv) != "" || forcedState() != "":
+		return true, nil // a stand-in, with no account
+	case !claude.New().Installed(sc.stateDir):
+		return false, errors.New("Claude has to be installed again")
+	default:
+		l, err := claude.New().Install(ctx, agent.InstallInput{StateDir: sc.stateDir, Env: agentEnv("", drop...), Installing: func(bool) {}})
+		if err != nil {
+			return false, err
+		}
+		cli = runtime.CLI{Argv: append(l.Argv, "--cli"), Env: l.Env}
+	}
+	login := cli.Status(ctx)
+	if !login.Known {
+		return false, errors.New("Claude did not tell its sign-in")
+	}
+	sc.setup.mu.Lock()
+	moved := sc.setup.state.signedOut() == login.In
+	if moved {
+		sc.setup.state.login = login
+	}
+	sc.setup.mu.Unlock()
+	if moved {
+		sc.changed()
+	}
+	return login.In, nil
+}
+
+// knownOut says that the agent had nobody signed in when it was last asked.
+func (a *app) knownOut(agentID string) bool {
+	return a.usage.SignedOut(agentID) || agentID == claude.ID && a.setupChecks.setupState().signedOut()
 }

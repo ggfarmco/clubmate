@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/editorapi"
 )
@@ -117,11 +117,11 @@ type toolFields struct {
 }
 
 type toolContent struct {
-	Type    string           `json:"type"`
-	Content acp.ContentBlock `json:"content"`
-	Path    string           `json:"path"`
-	OldText *string          `json:"oldText"`
-	NewText string           `json:"newText"`
+	Type    string               `json:"type"`
+	Content harness.ContentBlock `json:"content"`
+	Path    string               `json:"path"`
+	OldText *string              `json:"oldText"`
+	NewText string               `json:"newText"`
 }
 
 type toolLocation struct {
@@ -141,7 +141,7 @@ func transcriptNode(sc screen) sdui.Node {
 	v, rows := sc.View, l.rows
 	sid := v.Session.ID
 	from := 0
-	if start := windowStart(rows, sc.WindowFirst); start < len(rows) {
+	if start := windowStart(rows); start < len(rows) {
 		from = rows[start].at
 	}
 	var parts [][]sdui.Node
@@ -179,12 +179,6 @@ func transcriptNode(sc screen) sdui.Node {
 		nodes = slices.Insert(nodes, 0, forkedBlock(v.Session))
 	}
 	n := sdui.Transcript(sid+"/transcript", nodes...)
-	if sc.Anchor != "" {
-		n = sdui.WithAnchorRev(sdui.WithAnchor(n, sc.Anchor), sc.AnchorRev)
-		if sc.AnchorPinned {
-			n = sdui.WithAnchorPinned(n)
-		}
-	}
 	if sc.Fold && sc.Code == nil && sc.Result.Foldable {
 		n = sdui.WithFold(n, actResultFold, foldShortcut)
 	}
@@ -200,69 +194,15 @@ type windowRow struct {
 }
 
 type transcriptWindow struct {
-	first  string
 	more   int
 	reveal string
-	end    int
 }
 
 func (w *transcriptWindow) showEarlier() {
 	w.more += transcriptPage
 }
 
-func (w *transcriptWindow) resolve(rows []windowRow, anchored bool) (string, int) {
-	if len(rows) == 0 {
-		w.first, w.end = "", 0
-		return "", -1
-	}
-	at := func(key string) int { return slices.IndexFunc(rows, func(r windowRow) bool { return r.key == key }) }
-	start := at(w.first)
-	if start < 0 || !anchored && len(rows)-w.end >= transcriptPage {
-		start, w.end = max(0, len(rows)-transcriptRows), len(rows)
-	}
-	landed := -1
-	if w.more > 0 {
-		start, w.more, w.end = max(0, start-w.more), 0, len(rows)
-		landed = start
-	}
-	if w.reveal != "" {
-		if r := at(w.reveal); r >= 0 && r < start {
-			start, w.end = r, len(rows)
-		}
-		w.reveal = ""
-	}
-	w.first = rows[start].key
-	return w.first, landed
-}
-
-func shownRow(rows []windowRow, shown []*entry, key string) string {
-	at := slices.IndexFunc(shown, func(en *entry) bool { return key != "" && entryKey(en) == key })
-	for i := len(rows) - 1; at >= 0 && i >= 0; i-- {
-		if rows[i].at <= at {
-			return rows[i].key
-		}
-	}
-	return key
-}
-
-func rowNodeID(sc screen, shown []*entry, rows []windowRow, from int) string {
-	shas := map[int]string{}
-	for _, t := range sc.View.Turns {
-		shas[t.Turn] = t.CheckpointSha
-	}
-	for _, r := range rows[from:] {
-		en := shown[r.at]
-		if b := entryNode(sc, en, shas[en.Turn]); b.node.ID != "" {
-			return b.node.ID
-		}
-	}
-	return ""
-}
-
-func windowStart(rows []windowRow, first string) int {
-	if i := slices.IndexFunc(rows, func(r windowRow) bool { return r.key == first }); first != "" && i >= 0 {
-		return i
-	}
+func windowStart(rows []windowRow) int {
 	return max(0, len(rows)-transcriptRows)
 }
 
@@ -495,9 +435,9 @@ func turnNote(t turnInfo, files int) string {
 
 func stopNote(reason string, by *stopper) string {
 	switch reason {
-	case "", acp.StopEndTurn:
+	case "", harness.StopEndTurn:
 		return ""
-	case acp.StopCancelled:
+	case harness.StopCancelled:
 		return by.note()
 	}
 	return "Stopped: " + strings.ReplaceAll(reason, "_", " ")
@@ -549,7 +489,7 @@ func entryNode(sc screen, en *entry, sha string) builtNode {
 		}
 		return builtNode{node: n, shown: true, cost: nodeCost(n)}
 	}
-	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
+	if en.node == nil || en.Kind == entryTool && gateDecorated(en) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
 		return build()
 	}
 	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: editorWords(sc.Editors), pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now), onCard: sc.OnCard == en.ID, noDoc: en.AskedDoc != nil && sc.NoDocOnCard}
@@ -667,7 +607,7 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if b != nil {
 			word = b.Word
 		}
-		return slotCard(toolCard(id, root, en, sc.Expanded[en.ID], sha != "", sc.Editors, word), en, sc.Slot, sc.View.Session.Workspace, sc.Now), !en.Hidden
+		return slotCard(toolCard(id, root, en, false, sha != "", sc.Editors, word), en, sc.Slot, sc.View.Session.Workspace, sc.Now), !en.Hidden
 	case entryPermission:
 		return permissionCard(sc, en), true
 	case entryElicitation:
@@ -897,10 +837,10 @@ func permissionCard(sc screen, en *entry) sdui.Node {
 	c := permissionContentOf(rec, en, sc.Workspace)
 	p := sdui.PermissionCardProps{Text: c.Text, Title: c.Title, Command: c.Command, Caption: c.Caption, Options: c.Options, Note: permissionNote(sc.NeedsYou, rec.ID, en)}
 	switch {
-	case en.Outcome != nil && en.Outcome.Outcome == acp.OutcomeSelected:
+	case en.Outcome != nil && en.Outcome.Outcome == harness.OutcomeSelected:
 		p.Outcome = en.Outcome.OptionID
 	case en.Outcome != nil || !sc.Pending[en.ID]:
-		p.Outcome = acp.OutcomeCancelled
+		p.Outcome = harness.OutcomeCancelled
 	}
 	return sdui.PermissionCard(rec.ID+"/permission/"+en.ID, en.ID, p)
 }
@@ -1031,7 +971,7 @@ func promptAttachments(content []json.RawMessage, root string) []sdui.Attachment
 	var out []sdui.Attachment
 	textSeen := false
 	for _, raw := range content {
-		var b acp.ContentBlock
+		var b harness.ContentBlock
 		if json.Unmarshal(raw, &b) != nil {
 			continue
 		}

@@ -333,7 +333,7 @@
     {
       "text": "Claude",
       "title": "Agent",
-      "help": "Chosen when the session started. Another agent: right-click + › New session in… (⌃⌘N)"
+      "help": "Chosen when the session started. For another agent, use Hand off in the header."
     },
     {
       "text": "Ask before edits",

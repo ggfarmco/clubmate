@@ -1,0 +1,3 @@
+THREAD {"_meta":{"terminal_info":{"cwd":"/work/project","terminal_id":"id-2"}},"content":[{"terminalId":"id-2","type":"terminal"}],"kind":"execute","name":"exec_command","rawInput":{"command":"/bin/zsh -lc 'sleep 30'","cwd":"/work/project"},"sessionUpdate":"tool_call","status":"in_progress","title":"sleep 30","toolCallId":"id-2"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":17070}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":17070}

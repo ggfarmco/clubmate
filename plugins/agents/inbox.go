@@ -364,7 +364,7 @@ func (b inboxRoutes) screen(ctx context.Context, r pluginsdk.ScreenRequest) (sdu
 	list.Props["notices"] = rows
 	activity := map[string]workspaceActivity{}
 	if owner {
-		activity = b.app.workspaceActivities(func(rec record) string { return b.app.branchOf(ctx, rec) })
+		activity = b.app.workspaceActivities(true, func(rec record) string { return b.app.branchOf(ctx, rec) })
 	}
 	b.people.addTo(activity, r.Person, maps.Keys(names))
 	for id := range activity {

@@ -75,7 +75,7 @@ extension TranscriptNode {
     }
 
     func key(_ key: DecisionKey, proxy: ScrollViewProxy) -> Bool {
-        guard active, let keyboard, let panes, navigation.menu.live.keys?.scope.hasPrefix((seat?.drawn?.ref.chatSession ?? "") + "|") == true else { return false }
+        guard active, let keyboard, let panes, navigation.menu.live.keys?.scope.hasPrefix((seat?.drawn?.chatSession ?? "") + "|") == true else { return false }
         if key.modifiers == .command, key.text == "c" {
             if let cursor, let markdown = markdown(cursor), !markdown.isEmpty { UIPasteboard.general.string = markdown }
             return true

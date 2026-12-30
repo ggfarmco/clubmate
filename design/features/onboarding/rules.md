@@ -81,7 +81,7 @@ firstRun   nvimImport unasked | imported | declined
 | Composer, first session | suggestion | Try "Find one small bug, fix it and run the tests" · ⇥ to use |
 | Permission, first | note | The agent waits until you answer. Anything waiting also shows under Needs you and in notifications. |
 | Transcript | turn end | Turn 1 · checkpoint saved · 1 file changed |
-| Phone offer | row · actions | Answer Claude from your iPhone when you step away. · Pair iPhone… · Not now |
+| Phone offer | row · actions | Answer ‹agent› from your iPhone when you step away. · Pair iPhone… · Not now |
 | Status bar | dismissed | Pair iPhone |
 | Palette, Clubmate menu | command | Pair iPhone or iPad… |
 | Pairing sheet | title · text | Pair an iPhone or iPad · Open Clubmate on your iPhone or iPad, tap Scan code and point it at this code. |

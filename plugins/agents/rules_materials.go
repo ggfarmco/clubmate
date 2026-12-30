@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -95,7 +95,7 @@ func keptDocs(rec record) []gatedDoc {
 func (f materialFacts) decisions() []material {
 	var out []material
 	for _, en := range f.asked {
-		if en.Elicitation == nil || en.Elicitation.Mode == acp.ElicitationURL || en.Response == nil || en.Response.Action != acp.ElicitationAccept || en.answeredBy != "" {
+		if en.Elicitation == nil || en.Elicitation.Mode == harness.QuestionURL || en.Response == nil || en.Response.Action != harness.AnswerAccept || en.answeredBy != "" {
 			continue
 		}
 		question, _ := en.Elicitation.firstQuestion()

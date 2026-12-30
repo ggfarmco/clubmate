@@ -79,7 +79,7 @@ final class LiveScreen {
         self.ref = ref
         self.workspace = workspace
         self.presence = presence
-        model = ScreenModel(ref: ref, onSet: { [weak self] in self?.set($0, $1) }, onSend: { [weak self] in self?.send($0) })
+        model = ScreenModel(ref: ref, behaves: workspace.routes.behaviour(of: ref.route), onSet: { [weak self] in self?.set($0, $1) }, onSend: { [weak self] in self?.send($0) })
     }
 
     func start() {

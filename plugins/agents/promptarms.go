@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/repairs"
 )
 
@@ -136,7 +136,7 @@ func pickPromptVariant(sessionID string, e promptExperiment) string {
 	return pickArm(sessionID+"\x00"+e.ID, names)
 }
 
-func (a *app) promptArmsBlock(ctx context.Context, arms promptArms) []acp.ContentBlock {
+func (a *app) promptArmsBlock(ctx context.Context, arms promptArms) []harness.ContentBlock {
 	if len(arms) == 0 {
 		return nil
 	}
@@ -154,7 +154,7 @@ func (a *app) promptArmsBlock(ctx context.Context, arms promptArms) []acp.Conten
 	if len(texts) == 0 {
 		return nil
 	}
-	return []acp.ContentBlock{{Type: "text", Text: strings.Join(texts, "\n\n")}}
+	return []harness.ContentBlock{{Type: "text", Text: strings.Join(texts, "\n\n")}}
 }
 
 func (a *app) promptArmsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args promptArmsArgs) (any, error) {

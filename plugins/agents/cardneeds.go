@@ -67,17 +67,6 @@ func (n *cardNeeds) setNoChat(workspace, home string, cards []string) {
 	n.noChat[workspace][home] = slices.Clone(cards)
 }
 
-func (n *cardNeeds) hidesChat(workspace, card string) bool {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	for _, cards := range n.noChat[workspace] {
-		if slices.Contains(cards, card) {
-			return true
-		}
-	}
-	return false
-}
-
 func homeKey(workspace, home string) string {
 	return workspace + "/" + home
 }
@@ -523,15 +512,6 @@ func cardOnScreen(screen contract.UIScreen) (card, session string) {
 			if card, session = factoryapi.CardOf(page); card != "" {
 				return card, session
 			}
-		}
-	}
-	return "", ""
-}
-
-func docOnScreen(screen contract.UIScreen) (card, request string) {
-	for _, local := range screen.ViewLocals(factorySection) {
-		if card, _, request, ok := agentsapi.CutAskDocPage(strings.TrimPrefix(local, pageLocal)); ok {
-			return card, request
 		}
 	}
 	return "", ""

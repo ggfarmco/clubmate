@@ -13,8 +13,8 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -38,6 +38,7 @@ type catalogEntry struct {
 	First   bool               `json:"isDefault,omitempty"`
 	Blocked string             `json:"blocked,omitempty"`
 	Note    string             `json:"note,omitempty"`
+	Can     agentsapi.Can      `json:"can"`
 }
 
 type catalogArgs struct {
@@ -76,18 +77,18 @@ func (c *catalog) loadLocked() {
 	logError("read the model catalog", err)
 }
 
-func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.SessionConfigOption) {
+func (c *catalog) note(agentID string, modes *harness.ModeState, opts []harness.ConfigOption) {
 	e := catalogEntry{Agent: agentID, Models: []agentsapi.Option{}, Efforts: []agentsapi.Option{}, Modes: []agentsapi.Option{}}
 	for _, o := range opts {
 		switch o.Category {
-		case acp.CategoryModel:
+		case harness.CategoryModel:
 			e.Models, e.Default = choiceOptions(o), o.Current()
 			for i, m := range e.Models {
 				e.Models[i].Short = modelShort(agentID, m.Value, m.Label)
 			}
-		case acp.CategoryThoughtLevel:
+		case harness.CategoryThoughtLevel:
 			e.Efforts = choiceOptions(o)
-		case acp.CategoryMode:
+		case harness.CategoryMode:
 			if modes == nil {
 				e.Modes = choiceOptions(o)
 			}
@@ -101,6 +102,10 @@ func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.S
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.loadLocked()
+	if old := c.entries[agentID]; modes != nil && len(e.Modes) == 1 && len(old.Modes) > 1 {
+		// A session with a fixed mode offers only that one.
+		e.Modes = old.Modes
+	}
 	c.entries[agentID] = e
 	data, err := json.Marshal(c.entries)
 	if err == nil {
@@ -109,7 +114,7 @@ func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.S
 	logError("save the model catalog", err)
 }
 
-func choiceOptions(o acp.SessionConfigOption) []agentsapi.Option {
+func choiceOptions(o harness.ConfigOption) []agentsapi.Option {
 	out := []agentsapi.Option{}
 	for _, c := range o.Choices() {
 		out = append(out, agentsapi.Option{Value: c.Value, Label: cmp.Or(c.Name, c.Value)})
@@ -204,7 +209,7 @@ func (a *app) agentList(ctx context.Context, args catalogArgs) (catalogResult, e
 	}
 	first := a.pick()
 	if args.For == agentsapi.ModelsForJob {
-		first = agentClaude
+		first = rolesPart(a).jobs()
 	}
 	out := catalogResult{Agents: make([]catalogEntry, 0, len(bases))}
 	for _, b := range bases {
@@ -221,7 +226,10 @@ func (a *app) agentBases(ctx context.Context, ids []string, root string) []agent
 			e = catalogEntry{Agent: id, Models: []agentsapi.Option{}, Efforts: []agentsapi.Option{}, Modes: []agentsapi.Option{}}
 		}
 		ag := agentByID(id)
-		e.Label = ag.Label()
+		e.Label, e.Can = ag.Label(), agent.Can(ag)
+		if l, ok := ag.(agent.ModeLister); ok && len(e.Modes) == 0 {
+			e.Modes = l.ModeList()
+		}
 		var transient bool
 		if root != "" {
 			var gated toolGatedError

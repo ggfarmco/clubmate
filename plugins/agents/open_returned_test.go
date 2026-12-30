@@ -10,7 +10,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 )
 
 func TestPrefillSurvivesRecordRoundTripUntilTaken(t *testing.T) {
@@ -24,7 +24,7 @@ func TestPrefillSurvivesRecordRoundTripUntilTaken(t *testing.T) {
 		{Key: "cache", Type: fieldChoice, Options: []elicitOption{{Label: "No", Value: "no"}}},
 	}}}}
 	s.index = map[string]int{key(entryElicitation, "e"): 0}
-	s.perms = map[string]*pendingPermission{"e": {elicit: make(chan acp.ElicitationResponse, 1)}}
+	s.perms = map[string]*pendingPermission{"e": {elicit: make(chan harness.Answer, 1)}}
 	require.NoError(t, s.prefillElicitation("e", 0, "Redis", "Local only", "phone"))
 	raw, err := json.Marshal(s.rec)
 	require.NoError(t, err)

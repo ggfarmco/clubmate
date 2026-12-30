@@ -311,20 +311,28 @@ func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 		return boardTalkReply{Run: rec.Run}, nil
 	}
-	rec = writerRecord{Run: id.New("fs"), Board: b.ID, At: a.now()}
+	return a.startWriter(ctx, ws, key, b, args.Text)
+}
+
+func (a *app) startWriter(ctx context.Context, ws, key string, b Board, text string) (any, error) {
+	runtime := ownRuntime(a.exec.Runtimes(ctx, ws, b.Repo), "")
+	if runtime == "" {
+		return nil, errRuntimesUnknown
+	}
+	rec := writerRecord{Run: id.New("fs"), Board: b.ID, At: a.now()}
 	if err := a.store.h.StorageSet(ctx, writerKey(ws, key), rec); err != nil {
 		return nil, err
 	}
-	_, err = a.exec.StartStep(ctx, StepStart{
+	_, err := a.exec.StartStep(ctx, StepStart{
 		Workspace: ws,
 		Title:     writerTitle + cmp.Or(b.Title, newBoardTitle),
 		Kind:      kindOther,
 		Size:      sizeOther,
-		Prompt:    writerPrompt(b, args.Text),
+		Prompt:    writerPrompt(b, text),
 		Repo:      b.Repo,
 		Base:      b.Base,
 		Run:       rec.Run,
-		Runtime:   defaultRuntime,
+		Runtime:   runtime,
 		Handoff:   handoffOff,
 	})
 	if err != nil {

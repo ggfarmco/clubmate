@@ -29,6 +29,40 @@ type SetupFacts struct {
 	ChoiceOpen bool
 }
 
+// ClaudeUse says what the setup check may do with Claude.
+type ClaudeUse int
+
+const (
+	// ClaudeUsed installs Claude and checks its login.
+	ClaudeUsed ClaudeUse = iota
+	// ClaudeOther keeps what an earlier check found: the user works with other agents.
+	ClaudeOther
+	// ClaudeUnasked installs and starts nothing of Claude: the user has not picked an agent on this Mac yet.
+	ClaudeUnasked
+)
+
+// ClaudeFacts tell if somebody uses Claude on this Mac.
+type ClaudeFacts struct {
+	// Needed says that a role has Claude, or that Claude worked here.
+	Needed     bool
+	ChoiceOpen bool
+	// Named says that the user picked Claude as the main agent or for a role.
+	Named      bool
+	Worked     bool
+	Installed  bool
+	HasAccount bool
+}
+
+func (f ClaudeFacts) Use() ClaudeUse {
+	switch {
+	case f.ChoiceOpen && !f.Named && !f.Worked && !f.Installed && !f.HasAccount:
+		return ClaudeUnasked
+	case f.Needed:
+		return ClaudeUsed
+	}
+	return ClaudeOther
+}
+
 type FirstFacts struct {
 	Setup     SetupFacts
 	SigningIn bool

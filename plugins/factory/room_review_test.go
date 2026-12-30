@@ -69,7 +69,7 @@ func TestRoomNestedAssignment(t *testing.T) {
 		require.Equal(t, first["seen"], nested["seen"])
 		if makeNew {
 			id := teamPage(b.ID) + "/form/"
-			fields := map[string]any{id + "name": "Cam", id + "roles": "Developer", id + "runtime": defaultRuntime, id + "model": "", id + "effort": "", id + "instructions": "typed", id + "steps": "", id + "knowledge": ""}
+			fields := map[string]any{id + "name": "Cam", id + "roles": "Developer", id + "runtime": defaultRuntime, id + "model/claude": "", id + "effort/claude": "", id + "instructions": "typed", id + "steps": "", id + "knowledge": ""}
 			made, err := e.a.roomPress(t.Context(), roomAction(t, e.a, screenTeam, nested, actionMake, "", fields))
 			require.NoError(t, err)
 			back := made.Nav.Replace.Params
@@ -176,7 +176,7 @@ func TestRoomLocalFormEdits(t *testing.T) {
 				require.Empty(t, fields[0].On)
 			}
 		}
-		fields := map[string]any{id + "name": "Ada", id + "roles": "Developer", id + "runtime": runtimeCodex, id + "model/codex": "", id + "effort/codex": "", id + "model": "old", id + "instructions": "typed first", id + "steps": "", id + "cards": "3", id + "knowledge": ""}
+		fields := map[string]any{id + "name": "Ada", id + "roles": "Developer", id + "runtime": runtimeCodex, id + "model/codex": "", id + "effort/codex": "", id + "model/claude": "old", id + "instructions": "typed first", id + "steps": "", id + "cards": "3", id + "knowledge": ""}
 		save = roomAction(t, e.a, screenAgent, p, actionSave, prefix, fields)
 		_, err = e.a.roomPress(t.Context(), save)
 		require.NoError(t, err)

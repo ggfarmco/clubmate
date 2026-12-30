@@ -130,7 +130,7 @@ struct PageFrame: View {
             let index = scrollAt
             let above = index.map { Array(parts.content[..<$0]) } ?? parts.content
             let body = index.map { parts.content[$0].node }
-            let columns = pad && width >= 1116 && !typeSize.isAccessibilitySize && parts.number != nil && context.slot == "factory.main"
+            let columns = pad && width >= 1116 && !typeSize.isAccessibilitySize && parts.number != nil && context.layout == .card
                 ? body.flatMap(FactoryColumns.init) : nil
             HStack(alignment: .top, spacing: 0) {
                 mainScroll(above, body: columns?.main ?? body)
@@ -272,7 +272,7 @@ struct PageFrameBar: ViewModifier {
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
     private var visibleButtons: [SDUIChild] {
-        guard context.slot == "factory.main", navigation?.listTab == .factory, navigation?.listShown == true else { return header.headerButtons }
+        guard context.layout == .card, navigation?.listTab == .factory, navigation?.listShown == true else { return header.headerButtons }
         return header.headerButtons.filter { $0.node.id?.hasSuffix("/new") != true }
     }
 

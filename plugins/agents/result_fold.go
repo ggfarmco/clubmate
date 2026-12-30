@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	"clubmate/plugins/agents/internal/transcript"
 )
@@ -21,7 +20,6 @@ type resultState struct {
 	Running  bool
 	Last     bool
 	Foldable bool
-	Folded   bool
 	Quote    string
 	Rest     bool
 	Turns    int
@@ -96,34 +94,4 @@ func (u *uiState) toggleResult(st *sessionUI, key string) {
 	u.uiMu.Lock()
 	defer u.uiMu.Unlock()
 	st.expanded[key] = !st.expanded[key]
-}
-
-func (st *sessionUI) anchorResult(sc *screen, current int) {
-	sc.FoldRev = st.foldRev
-	if !sc.folded() {
-		st.anchorNewest(sc, current)
-	}
-	sc.Anchor, sc.AnchorRev, sc.AnchorPinned = st.anchor, st.anchorRev, st.anchorBy == anchoredToResult
-}
-
-func (st *sessionUI) anchorNewest(sc *screen, current int) {
-	r, ok := sc.Result.newest()
-	if !ok || sc.Result.Running || !sc.Result.Last || st.resultTurn == r.Turn {
-		return
-	}
-	by := anchoredToResult
-	if st.resultJump {
-		by = anchoredByShow
-	}
-	st.resultTurn, st.resultJump = r.Turn, false
-	if by == anchoredToResult && st.anchor != "" && st.anchorBy == anchoredByJump {
-		return
-	}
-	for _, en := range slices.Backward(sc.View.Entries) {
-		if en.Kind == entryAgent && en.Turn == r.Turn && strings.TrimSpace(en.Text) != "" {
-			st.anchor, st.anchorTurn, st.anchorBy = sc.View.Session.ID+"/msg/"+en.Kind+"/"+en.ID, current, by
-			st.anchorRev++
-			return
-		}
-	}
 }

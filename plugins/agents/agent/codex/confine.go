@@ -30,10 +30,12 @@ const (
 	killDelay   = 2 * time.Second
 
 	wrapperName = "codex-confined.sh"
+
+	hooksFeature = "hooks"
 )
 
 var (
-	offFeatures = []string{"apps", "plugins", "hooks", "multi_agent", "multi_agent_v2", "image_generation", "goals"}
+	offFeatures = []string{"apps", "plugins", hooksFeature, "multi_agent", "multi_agent_v2", "image_generation", "goals"}
 	offKeys     = map[string]string{"stdio": "command", "streamable_http": "url"}
 )
 
@@ -44,16 +46,23 @@ type userServer struct {
 	} `json:"transport"`
 }
 
-func confine(ctx context.Context, in agent.LaunchInput, env []string) ([]string, error) {
-	codex := filepath.Join(in.StateDir, Dir, "node_modules", ".bin", ID)
+// serversToClose lists the MCP servers of Codex's own config that a confined session must not have.
+func serversToClose(ctx context.Context, codex string, in agent.LaunchInput, env []string) ([]userServer, error) {
 	servers, err := userServers(ctx, codex, in.Root, environ.Drop(slices.Clone(env), append(keys(in.SessionEnv), ConfigEnv)...))
 	if err != nil {
-		return nil, fmt.Errorf("a night session starts without the MCP servers of Codex's own config, and Codex did not list them: %w", err)
+		return nil, fmt.Errorf("this session starts without the MCP servers of Codex's own config, and Codex did not list them: %w", err)
 	}
 	if i := slices.IndexFunc(servers, func(s userServer) bool { return offKeys[s.Transport.Type] == "" }); i >= 0 {
-		return nil, fmt.Errorf("a night session cannot switch off the MCP server %s of Codex's own config: transport %q", servers[i].Name, servers[i].Transport.Type)
+		return nil, fmt.Errorf("this session cannot switch off the MCP server %s of Codex's own config: transport %q", servers[i].Name, servers[i].Transport.Type)
 	}
-	servers = slices.DeleteFunc(servers, func(s userServer) bool { return s.Name == clubmateServer })
+	return slices.DeleteFunc(servers, func(s userServer) bool { return s.Name == clubmateServer }), nil
+}
+
+func confine(ctx context.Context, codex string, in agent.LaunchInput, env []string) ([]string, error) {
+	servers, err := serversToClose(ctx, codex, in, env)
+	if err != nil {
+		return nil, err
+	}
 	wrapper, err := writeWrapper(in.StateDir)
 	if err != nil {
 		return nil, err
@@ -90,6 +99,19 @@ exec "$` + codexEnv + `" "$@" -c "mcp_servers=$` + serversOffEnv + `" -c 'web_se
 		script += " -c features." + name + "=false"
 	}
 	return script + "\n"
+}
+
+// confinedArgs are the limits of the wrapper for a process that Clubmate starts itself.
+func confinedArgs(servers []userServer, hooked bool) []string {
+	args := []string{"-c", "mcp_servers=" + serversOff(servers), "-c", `web_search="disabled"`, "-c", "agents.enabled=false"}
+	for _, name := range offFeatures {
+		if hooked && name == hooksFeature {
+			// The hook of Clubmate runs, and trustHook closes the others.
+			continue
+		}
+		args = append(args, "-c", "features."+name+"=false")
+	}
+	return args
 }
 
 func writeWrapper(dir string) (string, error) {

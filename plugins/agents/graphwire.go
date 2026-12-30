@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,11 +14,9 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/graphs"
-	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
-
-	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/editorapi"
 )
 
@@ -35,8 +32,19 @@ const (
 
 func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 	return graphs.New(graphs.Deps{
-		Host:       h,
-		Ask:        a.askClaude,
+		Host: h,
+		Ask: func(ctx context.Context, session, system, input string) (string, error) {
+			by := ""
+			if session != "" {
+				s := a.session(session)
+				if s == nil {
+					return "", harness.ErrAbsent
+				}
+				by = agentOf(s.snapshot()).ID()
+			}
+			return rolesPart(a).summarize(ctx, by, system, input)
+		},
+		StepAgent:  rolesPart(a).graphStep,
 		StateDir:   filepath.Join(a.stateDir, "graphs"),
 		Sessions:   a.graphSessions,
 		Needs:      a.setRunNeeds,
@@ -51,10 +59,6 @@ func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 			return a.resources.AcquireStep(ctx, resources.KindTest, "", label, note)
 		},
 	})
-}
-
-func (a *app) askClaude(ctx context.Context, system, input string) (string, error) {
-	return a.setupChecks.claude.Ask(ctx, claudecli.Haiku, system, input)
 }
 
 func (a *app) startGraphs(ctx context.Context, after int64) {
@@ -78,7 +82,7 @@ func (a *app) graphSessions(_ context.Context, workspace string) ([]agentsapi.Se
 }
 
 func graphSession(rec *record) agentsapi.Session {
-	return agentsapi.Session{ID: rec.ID, Workspace: rec.Workspace, Worktree: rec.Worktree, Title: rec.Title, ParentSession: rec.ParentSession, HandoffFrom: rec.HandoffFrom, Status: rec.Status, Reminding: rec.Reminding, Mode: rec.Mode, CronJob: rec.CronJob, Trigger: rec.Trigger}
+	return agentsapi.Session{ID: rec.ID, Agent: rec.Agent, Workspace: rec.Workspace, Worktree: rec.Worktree, Title: rec.Title, ParentSession: rec.ParentSession, HandoffFrom: rec.HandoffFrom, Status: rec.Status, Reminding: rec.Reminding, Mode: rec.Mode, CronJob: rec.CronJob, Trigger: rec.Trigger}
 }
 
 func graphCommand(id string) bool {
@@ -244,35 +248,11 @@ func (a *app) showRun(ctx context.Context, workspace, run string) error {
 	return pluginsdk.ErrGone
 }
 
-func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo, crumbRow func(...sdui.Node) sdui.Node) sdui.Node {
-	if strings.HasPrefix(id, askPrefix) {
-		return a.askPage(ctx, workspace, id, infos)
-	}
-	if id == startPage {
-		return a.startPageView(ctx, workspace)
-	}
-	return sdui.Node{}
-}
-
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {
 	if strings.HasPrefix(selected, askPrefix) {
 		return a.askPageEvent(ctx, ev)
 	}
 	return nil, pluginsdk.ErrGone
-}
-
-func (a *app) runBranch(ctx context.Context, workspace string, r graphs.RunSnapshot) string {
-	worktree := r.Dir
-	for _, n := range r.Nodes {
-		if s := a.session(n.Session); n.Session != "" && s != nil && !s.snapshot().closed() {
-			worktree = s.snapshot().Worktree
-			break
-		}
-	}
-	if worktree == "" {
-		return ""
-	}
-	return cmp.Or(repocache.Label(a.branches.Name(ctx, workspace, worktree)), filepath.Base(worktree))
 }
 
 func (a *app) graphsChanged(workspace string) {

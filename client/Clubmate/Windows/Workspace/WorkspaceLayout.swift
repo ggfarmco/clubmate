@@ -195,7 +195,7 @@ private struct BottomBand: View {
     private var status: some View {
         let listHidden = showSidebar != nil && store.sidebarSlot == nil
         return StatusBar(
-            store: store, voice: voice, connection: connection, usage: app.usage.usage, awake: app.awake,
+            store: store, voice: voice, connection: connection, limits: app.limits(first: store.workspaceID), limitsShown: limitsShown, awake: app.awake,
             whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
             label: store.sections.first { $0.id == store.front }?.title ?? "",
             plus: listHidden && !PageBar.sections.contains(store.front),
@@ -207,6 +207,8 @@ private struct BottomBand: View {
             queued: app.hosts.queue(store.workspaceID), online: host?.online ?? false, problem: problem
         ) { [app, windowID] kind in
             app.showLinkPanel(kind, in: windowID)
+        } limitsPanel: { [app, store] in
+            UsagePanel(workspace: store.workspaceID)
         } retry: { [app, store] in
             app.retry(store.workspaceID)
         } showFolders: { [app, store] in
@@ -247,6 +249,13 @@ private struct BottomBand: View {
     }
 
     private var host: ClientHost? { app.hosts.host(store.workspaceID) }
+
+    private var limitsShown: Binding<Bool> {
+        Binding { [app, windowID] in windowID.map { app.linkPanel.kind(in: $0) == .limits } ?? false } set: { [app, windowID] shown in
+            guard let windowID else { return }
+            if shown { app.linkPanel.show(.limits, in: windowID) } else if app.linkPanel.kind(in: windowID) == .limits { app.linkPanel.close() }
+        }
+    }
 
     /// What the bar says about the line: the loss of another computer is not a trouble of the core of this Mac.
     private var problem: String? {

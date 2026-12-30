@@ -997,7 +997,3 @@ func logID(id string) string {
 	}
 	return id
 }
-
-func logMillis(d time.Duration) string {
-	return strconv.FormatInt(d.Milliseconds(), 10)
-}

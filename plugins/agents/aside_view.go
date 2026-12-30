@@ -66,12 +66,6 @@ func pinStrip(p *sdui.ChoiceProps, parent, option string, rec record) {
 	}
 }
 
-type asideFocus struct {
-	section string
-	slot    string
-	node    string
-}
-
 func (a *app) besideOf(workspaceID, selected string) string {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
@@ -104,36 +98,6 @@ func (a *app) setBeside(workspaceID, parent, aside string) {
 	p.beside[parent] = aside
 }
 
-func (a *app) focusAfterNode(workspaceID, slot, node string) {
-	section := sectionID
-	if slot == factoryChatSlot {
-		section = factorySection
-	}
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	p.focusNode = asideFocus{section: section, slot: slot, node: node}
-	a.uiMu.Unlock()
-}
-
-func (a *app) takeFocusNode(workspaceID string) asideFocus {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	f := p.focusNode
-	p.focusNode = asideFocus{}
-	return f
-}
-
-func (a *app) asideScreen(ctx context.Context, workspaceID string, id string, children string) (screen, bool) {
-	s := a.session(id)
-	if s == nil {
-		return screen{}, false
-	}
-	sc := a.screen(ctx, workspaceID, s, children)
-	sc.Beside, sc.Pinned = true, nil
-	return sc, true
-}
-
 func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string) error {
 	if goesTo(ctx, routeAside, sdui.Params{paramSession: parent, "aside": aside}) {
 		return nil
@@ -148,7 +112,6 @@ func (a *app) showBeside(ctx context.Context, workspaceID, parent, aside string)
 			return err
 		}
 	}
-	a.focusAfterNode(workspaceID, asideSlot, aside+"/composer")
 	return nil
 }
 
@@ -243,7 +206,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusNext(ev.WorkspaceID, focusComposer, rec.ID)
 	case actAsideBeside:
 		return a.showBeside(ctx, ev.WorkspaceID, parent, rec.ID)
 	case actAsideParent:
@@ -252,7 +214,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 			return err
 		}
 		a.anchorAside(ev.WorkspaceID, rec)
-		a.focusNext(ev.WorkspaceID, focusComposer, parent)
 	case actAsideKeep:
 		if err := a.keepAside(ctx, s); err != nil {
 			return err
@@ -261,7 +222,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
-		a.focusNext(ev.WorkspaceID, focusComposer, rec.ID)
 	case actAsideHide:
 		a.setBeside(ev.WorkspaceID, parent, "")
 	case actAsideClose:
@@ -273,7 +233,6 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if err := a.selectSession(ctx, ev.WorkspaceID, parent); err != nil {
 			return err
 		}
-		a.focusNext(ev.WorkspaceID, focusComposer, parent)
 	}
 	return nil
 }
@@ -361,7 +320,7 @@ func asideHeader(sc screen) sdui.Node {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideFullNode, asideBesideLabel, asideBesideIcon), actAsideBeside), sdui.VariantGhost), asideFullKey))
 	}
 	buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideKeepNode, asideKeepLabel, asideKeepIcon), actAsideKeep), sdui.VariantGhost), asideKeepKey))
-	if sc.Parent != "" && !sc.BesideDoc {
+	if sc.Parent != "" {
 		buttons = append(buttons, sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/parent", "from "+sc.Parent, asideParentIcon), actAsideParent), sdui.VariantGhost), asideParentKey))
 	}
 	closeButton := sdui.WithCorner(sdui.WithHint(sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+asideCloseNode, asideCloseLabel, asideCloseIcon), actAsideClose), sdui.VariantGhost)), asideCloseHint))

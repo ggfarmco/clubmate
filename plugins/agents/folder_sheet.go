@@ -294,30 +294,6 @@ func (a *app) folderHoldsOf(workspaceID string, sheet *folderSheet) folderHolds 
 	return holds
 }
 
-func (a *app) sheetTree(workspaceID string, p *workspaceUI) sdui.Node {
-	if node, ok := a.reposSheetTree(p); ok {
-		return node
-	}
-	if node, ok := a.cleanupSheetTree(p); ok {
-		return node
-	}
-	if node, ok := a.archiveSheetTree(workspaceID, p); ok {
-		return node
-	}
-	return a.folderSheetTree(workspaceID, p)
-}
-
-func (a *app) folderSheetTree(workspaceID string, p *workspaceUI) sdui.Node {
-	sheet := a.openSheet(p)
-	if sheet == nil {
-		return sdui.Empty(folderSheetID)
-	}
-	holds := a.folderHoldsOf(workspaceID, sheet)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return sdui.VStack(sheet.view(holds))
-}
-
 func (s *folderSheet) refused(h folderHolds) bool {
 	return s.impact.Last || len(s.kept) > 0 || len(h.blockers) > 0 || len(h.tasks) > 0
 }
@@ -719,126 +695,142 @@ type impactRoutes struct {
 	cleanupOps
 }
 
+// impacts builds the page of each route: what an act would remove or add, and the act on the rows that the user picked.
+var impacts = map[string]func(a impactRoutes, ctx context.Context, ws string, p sdui.Params) (impactPage, error){
+	routeFolders: impactRoutes.removeFolder,
+	routeArchive: impactRoutes.archiveSession,
+	routeCleanup: impactRoutes.cleanUp,
+	routeRepos:   impactRoutes.addRepos,
+}
+
 func (a impactRoutes) impact(ctx context.Context, ws, route string, p sdui.Params) (impactPage, error) {
-	var zero impactPage
-	root := p["root"]
-	switch route {
-	case routeFolders:
-		w, err := a.host.GetWorkspace(ctx, ws)
-		if err != nil {
-			return zero, err
-		}
-		plan, err := a.folderImpact(ctx, ws, root)
-		if err != nil {
-			return zero, err
-		}
-		for batch := range slices.Chunk(plan.Worktrees, cleanupBatch) {
-			a.proveWorktrees(ctx, ws, batch)
-		}
-		bySession := func(x, y folderSession) int { return strings.Compare(x.Session, y.Session) }
-		slices.SortFunc(plan.Sessions, bySession)
-		slices.SortFunc(plan.Blockers, bySession)
-		slices.Sort(plan.Tasks)
-		sheet := folderSheet{impact: plan}
-		h := folderHolds{sessions: plan.Sessions, blockers: plan.Blockers, tasks: plan.Tasks}
-		return impactPage{sheet.view(h), plan, func(v impactForm) (any, error) {
-			sheet.ticked = checked(v.Paths)
-			trees := sheet.tickedWorktrees()
-			if len(trees) != len(v.Paths) || sheet.refused(h) {
-				return nil, errCostChanged
-			}
-			result, err := a.dropFolder(ctx, w, plan.Path, folderDrop{jobs: plan.CronJobs, ticked: trees})
-			if err == nil && !result.Removed {
-				return nil, pluginsdk.Stale(errCostChanged, nil)
-			}
-			return result, err
-		}}, nil
-	case routeArchive:
-		s, err := a.lookup(ws, p[paramSession])
-		if err != nil {
-			return zero, pluginsdk.ErrGone
-		}
-		plan, err := a.archivePlan(ctx, ws, s)
-		if err != nil {
-			return zero, err
-		}
-		sheet := archiveSheet{plan: plan, session: s}
-		return impactPage{sheet.view(plan.Blockers, plan.Holds, false), plan, func(v impactForm) (any, error) {
-			sheet.ticked, sheet.folders = checked(v.Paths), checked(v.Folders)
-			var choices []archiveChoice
-			if !v.CloseOnly {
-				for _, choice := range sheet.choices() {
-					if choice.Folder || sheet.ticked[choice.Path] {
-						choices = append(choices, choice)
-					}
-				}
-				if len(choices) != len(v.Paths)+len(v.Folders) {
-					return nil, errCostChanged
-				}
-			}
-			by, _ := pluginsdk.SubjectFrom(ctx)
-			if !by.Local && slices.ContainsFunc(choices, func(c archiveChoice) bool { return c.Anyway || c.Folder }) {
-				return nil, errArchiveMac
-			}
-			return a.archive(ctx, ws, s, choices, plan.Seen, nil)
-		}}, nil
-	case routeCleanup:
-		plan, err := a.cleanupPlan(ctx, ws, root)
-		if err != nil {
-			return zero, err
-		}
-		var paths []string
-		for _, row := range plan.Rows {
-			paths = append(paths, row.Path)
-		}
-		a.proveRows(ctx, ws, &plan, paths)
-		plan.regroup()
-		sheet := cleanupSheet{plan: plan, shown: map[string]int{}, ticked: map[string]bool{}}
-		for _, row := range plan.Rows {
-			if row.preTick() {
-				sheet.ticked[row.Path] = true
-			}
-		}
-		for _, g := range plan.Groups {
-			sheet.shown[g.ID] = len(g.Rows)
-		}
-		return impactPage{sheet.view(), plan, func(v impactForm) (any, error) {
-			sheet.ticked = checked(v.Paths)
-			rows := sheet.chosenRows()
-			if len(rows) == 0 || len(rows) != len(v.Paths) {
-				return nil, errCostChanged
-			}
-			return a.cleanRows(ctx, ws, rows, nil)
-		}}, nil
-	case routeRepos:
-		w, err := a.host.GetWorkspace(ctx, ws)
-		if err != nil {
-			return zero, err
-		}
-		folder, ok := folderIn(w, p["request"])
-		if !ok {
-			return zero, errNotFolder
-		}
-		found, err := a.reposIn(ctx, ws, folder, true)
-		if err != nil {
-			return zero, err
-		}
-		sheet := reposSheet{folder: folder, workspace: w.Name, found: found, added: addedPaths(w), loaded: true, all: true}
-		return impactPage{sheet.view(), map[string]any{"repos": found, "added": sheet.added}, func(v impactForm) (any, error) {
-			sheet.ticked = checked(v.Paths)
-			rows := sheet.chosen()
-			if len(rows) == 0 || len(rows) != len(v.Paths) {
-				return nil, errCostChanged
-			}
-			for _, r := range rows {
-				if _, err := a.host.AddFolder(ctx, ws, r.Path, pluginsdk.FolderMeta{}); err != nil {
-					return nil, fmt.Errorf("%s: %w", r.Name, err)
-				}
-			}
-			return v.Paths, nil
-		}}, nil
+	build := impacts[route]
+	if build == nil {
+		return impactPage{}, pluginsdk.ErrGone
 	}
-	return zero, pluginsdk.ErrGone
+	return build(a, ctx, ws, p)
+}
+
+func (a impactRoutes) removeFolder(ctx context.Context, ws string, p sdui.Params) (impactPage, error) {
+	w, err := a.host.GetWorkspace(ctx, ws)
+	if err != nil {
+		return impactPage{}, err
+	}
+	plan, err := a.folderImpact(ctx, ws, p["root"])
+	if err != nil {
+		return impactPage{}, err
+	}
+	for batch := range slices.Chunk(plan.Worktrees, cleanupBatch) {
+		a.proveWorktrees(ctx, ws, batch)
+	}
+	bySession := func(x, y folderSession) int { return strings.Compare(x.Session, y.Session) }
+	slices.SortFunc(plan.Sessions, bySession)
+	slices.SortFunc(plan.Blockers, bySession)
+	slices.Sort(plan.Tasks)
+	sheet := folderSheet{impact: plan}
+	h := folderHolds{sessions: plan.Sessions, blockers: plan.Blockers, tasks: plan.Tasks}
+	return impactPage{sheet.view(h), plan, func(v impactForm) (any, error) {
+		sheet.ticked = checked(v.Paths)
+		trees := sheet.tickedWorktrees()
+		if len(trees) != len(v.Paths) || sheet.refused(h) {
+			return nil, errCostChanged
+		}
+		result, err := a.dropFolder(ctx, w, plan.Path, folderDrop{jobs: plan.CronJobs, ticked: trees})
+		if err == nil && !result.Removed {
+			return nil, pluginsdk.Stale(errCostChanged, nil)
+		}
+		return result, err
+	}}, nil
+}
+
+func (a impactRoutes) archiveSession(ctx context.Context, ws string, p sdui.Params) (impactPage, error) {
+	s, err := a.lookup(ws, p[paramSession])
+	if err != nil {
+		return impactPage{}, pluginsdk.ErrGone
+	}
+	plan, err := a.archivePlan(ctx, ws, s)
+	if err != nil {
+		return impactPage{}, err
+	}
+	sheet := archiveSheet{plan: plan, session: s}
+	return impactPage{sheet.view(plan.Blockers, plan.Holds, false), plan, func(v impactForm) (any, error) {
+		sheet.ticked, sheet.folders = checked(v.Paths), checked(v.Folders)
+		var choices []archiveChoice
+		if !v.CloseOnly {
+			for _, choice := range sheet.choices() {
+				if choice.Folder || sheet.ticked[choice.Path] {
+					choices = append(choices, choice)
+				}
+			}
+			if len(choices) != len(v.Paths)+len(v.Folders) {
+				return nil, errCostChanged
+			}
+		}
+		by, _ := pluginsdk.SubjectFrom(ctx)
+		if !by.Local && slices.ContainsFunc(choices, func(c archiveChoice) bool { return c.Anyway || c.Folder }) {
+			return nil, errArchiveMac
+		}
+		return a.archive(ctx, ws, s, choices, plan.Seen, nil)
+	}}, nil
+}
+
+func (a impactRoutes) cleanUp(ctx context.Context, ws string, p sdui.Params) (impactPage, error) {
+	plan, err := a.cleanupPlan(ctx, ws, p["root"])
+	if err != nil {
+		return impactPage{}, err
+	}
+	var paths []string
+	for _, row := range plan.Rows {
+		paths = append(paths, row.Path)
+	}
+	a.proveRows(ctx, ws, &plan, paths)
+	plan.regroup()
+	sheet := cleanupSheet{plan: plan, shown: map[string]int{}, ticked: map[string]bool{}}
+	for _, row := range plan.Rows {
+		if row.preTick() {
+			sheet.ticked[row.Path] = true
+		}
+	}
+	for _, g := range plan.Groups {
+		sheet.shown[g.ID] = len(g.Rows)
+	}
+	return impactPage{sheet.view(), plan, func(v impactForm) (any, error) {
+		sheet.ticked = checked(v.Paths)
+		rows := sheet.chosenRows()
+		if len(rows) == 0 || len(rows) != len(v.Paths) {
+			return nil, errCostChanged
+		}
+		return a.cleanRows(ctx, ws, rows, nil)
+	}}, nil
+}
+
+func (a impactRoutes) addRepos(ctx context.Context, ws string, p sdui.Params) (impactPage, error) {
+	w, err := a.host.GetWorkspace(ctx, ws)
+	if err != nil {
+		return impactPage{}, err
+	}
+	folder, ok := folderIn(w, p["request"])
+	if !ok {
+		return impactPage{}, errNotFolder
+	}
+	found, err := a.reposIn(ctx, ws, folder, true)
+	if err != nil {
+		return impactPage{}, err
+	}
+	sheet := reposSheet{folder: folder, workspace: w.Name, found: found, added: addedPaths(w), loaded: true, all: true}
+	return impactPage{sheet.view(), map[string]any{"repos": found, "added": sheet.added}, func(v impactForm) (any, error) {
+		sheet.ticked = checked(v.Paths)
+		rows := sheet.chosen()
+		if len(rows) == 0 || len(rows) != len(v.Paths) {
+			return nil, errCostChanged
+		}
+		for _, r := range rows {
+			if _, err := a.host.AddFolder(ctx, ws, r.Path, pluginsdk.FolderMeta{}); err != nil {
+				return nil, fmt.Errorf("%s: %w", r.Name, err)
+			}
+		}
+		return v.Paths, nil
+	}}, nil
 }
 
 func (a impactRoutes) impactScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {

@@ -132,6 +132,8 @@ type MenuEntry struct {
 	Offline      string      `json:"offline,omitempty"`
 	Swipe        *Swipe      `json:"swipe,omitempty"`
 	When         *When       `json:"when,omitempty"`
+	// Detail is a second line, for example why the entry is off.
+	Detail string `json:"detail,omitempty"`
 }
 
 type Swipe struct {

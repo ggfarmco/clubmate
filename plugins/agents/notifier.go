@@ -111,6 +111,8 @@ type ending struct {
 	open      int
 	quiet     bool
 	due       time.Time
+	of        *session
+	turn      int
 }
 
 type endQueue struct {
@@ -135,6 +137,8 @@ type notifyPost struct {
 	To          string `json:"to,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
+
+	ends []ending
 }
 
 type change struct {
@@ -231,8 +235,8 @@ func (n *notifier) withdrawn(c agentsapi.Changed) {
 }
 
 func (n *notifier) turn(s *session, p agentsapi.Turn) {
-	s.owe(p)
 	s.mu.Lock()
+	s.turnsOwed = withOwed(s.turnsOwed, p)
 	s.rec.LastEnd = turnMarkOf(p, time.Now())
 	s.mu.Unlock()
 	n.mu.Lock()
@@ -342,7 +346,7 @@ func (n *notifier) batch() {
 			n.endq.add(e, now)
 			continue
 		}
-		n.endq.drop(e.session)
+		n.endq.drop(e.session).noticeOut(0)
 		if ws, ok := n.postedEnds(ctx)[e.session]; ok {
 			delete(n.posted, e.session)
 			save = true
@@ -362,7 +366,7 @@ func (n *notifier) batch() {
 	n.postCards(ctx, cards, pubs, lists)
 	posts, wait := n.endq.take(now)
 	for _, p := range posts {
-		n.post(ctx, p)
+		n.postEnds(ctx, p)
 		if p.Session != "" {
 			n.postedEnds(ctx)[p.Session] = p.WorkspaceID
 			save = true
@@ -550,7 +554,42 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	if kind == notifyDone && rec.OpenCount == 0 && woken && a.reminders.repeating(rec.Workspace, rec.ID) {
 		return
 	}
-	a.notes.ended(ending{workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})
+	s.mu.Lock()
+	s.rec.noticeWaits()
+	s.mu.Unlock()
+	a.notes.ended(ending{of: s, turn: t.Turn, workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})
+}
+
+// postEnds posts the notification about some ends and stores for which turns it is out.
+func (n *notifier) postEnds(ctx context.Context, p notifyPost) {
+	posted := p.Message != "" && n.post(ctx, p)
+	for _, e := range p.ends {
+		if posted {
+			e.of.noticeOut(e.turn)
+		} else {
+			e.of.noticeOut(0)
+		}
+	}
+}
+
+// noticeOut says that no notification about the end of a turn waits any more: it is out, or nobody needs it.
+func (s *session) noticeOut(turn int) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if turn > 0 {
+		s.rec.NotifiedTurn = turn
+	}
+	gone := s.rec.noticeOver()
+	s.mu.Unlock()
+	if turn > 0 || gone {
+		s.changed(changeUpdate, true)
+	}
+}
+
+func (q *askingSection) notNotified() {
+	q.NotifiedTurn = 0
 }
 
 func (r record) silentDone(kind string) bool {
@@ -585,8 +624,11 @@ func (q *endQueue) add(e ending, now time.Time) {
 	q.held[e.workspace] = append(held, e)
 }
 
-func (q *endQueue) drop(session string) {
+func (q *endQueue) drop(session string) (gone *session) {
 	for ws, held := range q.held {
+		if i := slices.IndexFunc(held, func(h ending) bool { return h.session == session }); i >= 0 {
+			gone = held[i].of
+		}
 		held = slices.DeleteFunc(held, func(h ending) bool { return h.session == session })
 		if len(held) == 0 {
 			delete(q.held, ws)
@@ -594,6 +636,7 @@ func (q *endQueue) drop(session string) {
 			q.held[ws] = held
 		}
 	}
+	return gone
 }
 
 func (q *endQueue) take(now time.Time) ([]notifyPost, time.Duration) {
@@ -628,10 +671,12 @@ func (q *endQueue) take(now time.Time) ([]notifyPost, time.Duration) {
 		} else {
 			q.held[ws] = waiting
 		}
-		if post, ok := endPost(ripe); ok {
-			posts = append(posts, post)
+		post, ok := endPost(slices.Clone(ripe))
+		if ok {
 			q.sent[ws] = append(sent, now)
 		}
+		post.ends = ripe
+		posts = append(posts, post)
 	}
 	return posts, wait
 }

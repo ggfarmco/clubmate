@@ -264,19 +264,6 @@ func chainWords(g graphs.GateGraphInfo) string {
 	return strings.Join(append(parts, "approved / changes"), " → ")
 }
 
-func gateSentenceOf(d gateDraft) string {
-	chosen, _ := d.choice()
-	switch d.Point {
-	case gatePointTurn:
-		return doneSentenceOf(d, cmp.Or(chosen.Title, chosen.Name), filepath.Base(d.primary()))
-	case gatePointTool:
-		g, _ := d.toolConfig()
-		return toolSentence(g, filepath.Base(d.primary()), cmp.Or(chosen.Title, chosen.Name))
-	}
-	what := "l" + strings.TrimPrefix(gateNameOf(d.Into, d.branch()), "L")
-	return fmt.Sprintf(gateSentence, what, filepath.Base(d.primary()), cmp.Or(chosen.Title, chosen.Name))
-}
-
 func (d gateDraft) call() string {
 	return cmp.Or(d.Call, gateCallPresets[0])
 }
@@ -327,20 +314,6 @@ func gateCallOf(g gateConfig) string {
 		return g.Text
 	}
 	return gateCallCustom
-}
-
-func toolSentence(g gateConfig, repo, graph string) string {
-	switch {
-	case g.Tool == toolgate.Bash:
-		return fmt.Sprintf(gateSentence, toolMatchName(g), repo, graph)
-	case g.Text == "":
-		return fmt.Sprintf(gateToolAnySentence, g.Tool, repo, graph)
-	}
-	how := "contains"
-	if g.How == toolgate.HowRegex {
-		how = "matches"
-	}
-	return fmt.Sprintf(gateToolSentence, g.Tool, repo, how, g.Text, graph)
 }
 
 func gateToolFields(d gateDraft) []sdui.Node {

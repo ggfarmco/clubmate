@@ -419,7 +419,7 @@ func (a *app) participantOf(ws string, to Address) (participant, error) {
 		}
 		return participant{
 			Name:         ag.Name,
-			Runtime:      cmp.Or(ag.Runtime, defaultRuntime),
+			Runtime:      cmp.Or(ag.Runtime, legacyRuntime),
 			Model:        ag.Model,
 			Effort:       ag.Effort,
 			Instructions: ag.Instructions,
@@ -434,8 +434,8 @@ func (a *app) runtimeOf(ws string, to Address) (string, bool) {
 }
 
 func (a *app) limited(ws string, to Address) bool {
-	runtime, ok := a.runtimeOf(ws, to)
-	return ok && !a.exec.Capacity(runtime).Free
+	who, err := a.participantOf(ws, to)
+	return err == nil && !a.exec.Capacity(who.Runtime, who.Model).Free
 }
 
 func (a *app) limitedTargets(ws string) func(Address) bool {
@@ -534,46 +534,6 @@ type deciderInput struct {
 	Patch   string
 	ForUser bool
 	Place   Place
-}
-
-type promptLine func(format string, args ...any)
-
-func writeCard(line promptLine, c Card, lands string) {
-	line("## Card #%s: %s", cardNo(c), c.Title)
-	if c.Text != "" {
-		line("%s", c.Text)
-	}
-	if c.AcceptWhen != "" {
-		line("Accept when: %s", c.AcceptWhen)
-	}
-	if len(c.Conditions) > 0 {
-		line("Conditions: %s", strings.Join(c.Conditions, ", "))
-	}
-	if lands != "" {
-		line(promptLands, lands)
-	}
-}
-
-func writeChanges(line promptLine, stat DiffStat, patch string) {
-	line("## Changes")
-	if patch == noDiffYet || patch == noBranchYet {
-		line("%s", patch)
-		return
-	}
-	line("%d files, +%d -%d", stat.Files, stat.Added, stat.Removed)
-	line("%s", patch)
-}
-
-func writeThread(line promptLine, entries []Entry) {
-	tail := threadTail(entries)
-	if len(tail) == 0 {
-		return
-	}
-	line("")
-	line("## Thread (oldest first)")
-	for _, e := range tail {
-		line("- %s", entryLine(e))
-	}
 }
 
 func deciderPrompt(in deciderInput) string {

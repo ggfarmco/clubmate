@@ -38,6 +38,10 @@ type ScreenDef struct {
 	Right        string   `json:"right,omitempty"`
 	Needs        []string `json:"needs,omitempty"`
 	OfflineIndex string   `json:"offlineIndex,omitempty"`
+	Doing        string   `json:"doing,omitempty"`
+
+	// Behaves is what a client does with the screen beyond drawing its tree.
+	Behaves *sdui.ScreenBehaviour `json:"behaves,omitempty"`
 
 	On *contract.On `json:"on,omitempty"`
 

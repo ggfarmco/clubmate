@@ -8,7 +8,7 @@ import (
 
 	"clubmate/internal/secretmask"
 	"clubmate/pkg/cmdid"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/agents/internal/masking"
 	"clubmate/plugins/internal/secretsapi"
@@ -252,7 +252,7 @@ func (s *session) breakTextLocked(agentSession, kind, update string) {
 		s.endTextsLocked()
 	case st == nil:
 	case kind == kindUpdate && masking.Inner(update):
-	case st.id == "", kind == kindPrompt, kind == kindTurnEnd, kind == kindError, update == acp.UpdateToolCall:
+	case st.id == "", kind == kindPrompt, kind == kindTurnEnd, kind == kindError, update == harness.UpdateToolCall:
 		s.endTextLocked(agentSession)
 	}
 }

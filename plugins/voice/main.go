@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/coalesce"
 	"clubmate/plugins/internal/keychain"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -34,11 +35,12 @@ type host interface {
 type voice struct {
 	h          host
 	asr        func(model) func() (*exec.Cmd, error)
-	cleaner    func(dictionary) cleaner
+	texts      writer
 	recMu      sync.Mutex
 	rec        recognizer
 	applied    *appliedSettings
-	claude     claudeState
+	roleReads  coalesce.Keyed
+	cleaner    atomic.Pointer[roleNow]
 	keys       keychain.Store
 	scribeURL  string
 	elevenURL  string
@@ -56,9 +58,6 @@ type voice struct {
 	conv       *convState
 	spkOnce    sync.Once
 	spk        speaker
-	summarizer func() cleaner
-	progressor func() cleaner
-	acker      func() cleaner
 	trnOnce    sync.Once
 	trn        turnEngine
 	convLife   sync.Mutex
@@ -85,10 +84,7 @@ func scribeEndpoint() string {
 
 func newVoice() *voice {
 	v := &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{state: ConversationState{Phase: convOff}, turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}}
-	v.cleaner = func(d dictionary) cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, cleanPrompt(d), "") }
-	v.summarizer = func() cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, speechPrompt, "reply") }
-	v.progressor = func() cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, progressPrompt, "message") }
-	v.acker = func() cleaner { return startStreamCleaner(v.ctx, &v.claude.finder, ackPrompt, "request") }
+	v.texts = agentWriter{v}
 	return v
 }
 
@@ -115,10 +111,10 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err = h.Subscribe(ctx, secretsapi.TopicChanged, ready.Seq); err != nil {
 		return err
 	}
-	if _, err = h.Subscribe(ctx, agentsapi.TopicSetup+","+agentsapi.TopicReady, ready.Seq); err != nil {
+	if _, err = h.Subscribe(ctx, agentsapi.TopicRoles+","+agentsapi.TopicReady, ready.Seq); err != nil {
 		return err
 	}
-	v.claudeMoved()
+	v.rolesMoved()
 	return nil
 }
 
@@ -128,8 +124,8 @@ func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plug
 		v.conversationEvent(ev.Payload)
 	case agentsapi.TopicProgress:
 		v.progressEvent(ev.Payload)
-	case agentsapi.TopicSetup, agentsapi.TopicReady:
-		v.claudeMoved()
+	case agentsapi.TopicRoles, agentsapi.TopicReady:
+		v.rolesMoved()
 	case secretsapi.TopicChanged:
 		if !secretsapi.ForHooks(ev.Payload) {
 			go v.secretsChanged()

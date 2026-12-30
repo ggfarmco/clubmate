@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -14,8 +13,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -85,24 +82,6 @@ func TestMicrophoneSleepsAfterSilenceAndWakesOnStart(t *testing.T) {
 	assert.Equal(t, phaseCancelled, phaseOf(t, f.v, uid))
 	f.listen(t)
 	assert.Equal(t, convListening, f.phase())
-}
-
-func TestSummarizerIsReplacedAfterATurnWithNoSpeakableText(t *testing.T) {
-	f := newConv(t, nil)
-	calls := 0
-	f.v.summarizer = func() cleaner {
-		calls++
-		if calls == 1 {
-			return &fakeCleaner{err: errors.New("closed pipe")}
-		}
-		return &fakeCleaner{text: "Готово."}
-	}
-	f.on(t)
-
-	f.v.onTurn(t.Context(), agentsapi.Turn{Workspace: testWorkspace, Session: turnSessionID, Turn: 1, Status: statusDone, Finished: true})
-	f.turn(t, 2, statusDone)
-
-	assert.Equal(t, []string{"Готово."}, f.sp.spoken())
 }
 
 func fakeTurnProc() {

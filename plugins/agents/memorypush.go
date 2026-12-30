@@ -10,7 +10,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/files"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/toolgate"
 )
 
@@ -98,7 +98,7 @@ func (s *session) releaseMemoryCall(id string) {
 	s.memMu.Unlock()
 }
 
-func (s *session) takeMemoryPending() []acp.ContentBlock {
+func (s *session) takeMemoryPending() []harness.ContentBlock {
 	waitMemoryPushes(&s.memBusy, memoryCallTimeout)
 	s.memMu.Lock()
 	defer s.memMu.Unlock()
@@ -109,9 +109,9 @@ func (s *session) takeMemoryPending() []acp.ContentBlock {
 			texts = append(texts, string(raw))
 		}
 	}
-	out := make([]acp.ContentBlock, 0, len(texts))
+	out := make([]harness.ContentBlock, 0, len(texts))
 	for _, text := range texts {
-		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		out = append(out, harness.ContentBlock{Type: "text", Text: text})
 	}
 	s.memPending, s.memFiles = nil, nil
 	return out

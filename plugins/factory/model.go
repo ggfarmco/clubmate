@@ -30,7 +30,8 @@ const (
 
 	userLocal Address = "user:local"
 
-	defaultRuntime = "claude"
+	// legacyRuntime runs an old record that names no runtime. A new record names its own.
+	legacyRuntime = agentsapi.LegacyAgent
 )
 
 func ParseAddress(s string) (kind, ref string, err error) {
@@ -58,7 +59,7 @@ func modelOf(a Address) (runtime, model string) {
 	if runtime, model, long := strings.Cut(ref, "/"); long {
 		return runtime, model
 	}
-	return defaultRuntime, ref
+	return legacyRuntime, ref
 }
 
 func fillerKind(a Address) bool {

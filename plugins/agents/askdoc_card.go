@@ -229,7 +229,7 @@ func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui a
 	var next *askNextDoc
 	nextOf := func() *askNextDoc {
 		if next == nil {
-			next = askNextOf(rec, a.infos(rec.Workspace))
+			next = askNextOf(rec, a.infos(rec.Workspace, false))
 		}
 		return next
 	}

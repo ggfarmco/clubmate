@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -97,7 +98,7 @@ func TestTheCoreHoldsAPhoneToTheManifests(t *testing.T) {
 		reached := open(mac, right)
 		assert.NotContains(t, reached, says, r.ID)
 		assert.Contains(t, open(mac, wrong), says, r.ID)
-		if len(r.Needs) > 0 {
+		if slices.Contains(r.Needs, contract.NeedsLocal) {
 			assert.Contains(t, open(phone, right), "works only on ", r.ID)
 		} else {
 			assert.Equal(t, reached, open(phone, right), r.ID)

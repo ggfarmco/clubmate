@@ -51,6 +51,7 @@ enum RowMenu {
                 item.submenu = Self.menu(entry.children, danger: danger, slot: slot, choose: choose)
             }
             item.isEnabled = !entry.disabled
+            item.subtitle = entry.detail
             entry.combos(slot: slot).first.map(item.show)
             if entry.red { item.attributedTitle = NSAttributedString(string: entry.label, attributes: [.foregroundColor: danger]) }
             menu.addItem(item)
@@ -69,8 +70,11 @@ struct RowMenuItems: View {
             if index > 0, entry.ruled { Divider() }
             Group {
                 if entry.children.isEmpty {
-                    Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
-                        .keyboardShortcut(entry.combos(slot: slot).first?.shortcut)
+                    Button(role: entry.red ? .destructive : nil) { choose(entry) } label: {
+                        Text(entry.label)
+                        if let detail = entry.detail { Text(detail) }
+                    }
+                    .keyboardShortcut(entry.combos(slot: slot).first?.shortcut)
                 } else {
                     Menu(entry.label) { RowMenuItems(entries: entry.children, slot: slot, choose: choose) }
                 }
@@ -87,7 +91,7 @@ extension SDUIMenuEntry {
     }
 
     var layout: LayoutMenuItem {
-        LayoutMenuItem(title: label, enabled: !disabled, destructive: red, children: children.isEmpty ? nil : children.map(\.layout), key: key.flatMap(KeyCombo.init)?.label)
+        LayoutMenuItem(title: [label, detail].compactMap(\.self).joined(separator: " · "), enabled: !disabled, destructive: red, children: children.isEmpty ? nil : children.map(\.layout), key: key.flatMap(KeyCombo.init)?.label)
     }
 }
 

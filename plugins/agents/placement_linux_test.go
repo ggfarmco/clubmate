@@ -14,6 +14,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/internal/workspace"
 	"clubmate/pkg/contract"
+	"clubmate/plugins/agents/agent/acpconn"
 )
 
 // Run directly at the launch boundary. No app, plugin connection or
@@ -24,7 +25,7 @@ func TestRemoteBaseLinuxLaunch(t *testing.T) {
 	require.NoError(t, err)
 	previous := ""
 	for _, mode := range []string{"fresh", "resume"} {
-		p, err := startProc(launch{argv: []string{"/bin/sh", "-c", `cat /proc/$$/cgroup > "$1"; /bin/sh -c 'cat /proc/$$/cgroup' >> "$1"`, "agent", mode}}, "test", dir, nil, nil)
+		p, err := startProc(launch{connect: acpconn.New, argv: []string{"/bin/sh", "-c", `cat /proc/$$/cgroup > "$1"; /bin/sh -c 'cat /proc/$$/cgroup' >> "$1"`, "agent", mode}}, "test", dir, nil, nil)
 		path := filepath.Join(dir, mode)
 		if os.Getenv("TEST_DELEGATED") != "1" && err != nil {
 			require.Nil(t, p)
@@ -60,7 +61,7 @@ func TestLinuxPeerDuringRegistration(t *testing.T) {
 	svc := core.NewService(store, nil, proc.NewTracker(proc.ReadEnv, os.Getpid()), proc.Snapshot)
 	ws, err := svc.CreateWorkspace(t.Context(), "test", nil)
 	require.NoError(t, err)
-	p, err := startProc(launch{argv: []string{"/bin/sh", "-c", "sleep 60 & echo $! > child; wait"}}, "test", dir, nil, nil)
+	p, err := startProc(launch{connect: acpconn.New, argv: []string{"/bin/sh", "-c", "sleep 60 & echo $! > child; wait"}}, "test", dir, nil, nil)
 	require.NoError(t, err)
 	defer p.shutdown()
 	var child int

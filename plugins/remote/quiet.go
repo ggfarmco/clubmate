@@ -101,14 +101,6 @@ func (l *quietLog) decide(ctx context.Context, id string, here func() bool) bool
 	return d.Here
 }
 
-func (l *quietLog) quieted(ctx context.Context, id string) bool {
-	l.load(ctx)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	d, ok := l.decided[id]
-	return ok && d.Here && l.now().Sub(d.At) <= pushMaxAge
-}
-
 func (l *quietLog) load(ctx context.Context) {
 	l.mu.Lock()
 	loaded := l.loaded
@@ -242,25 +234,6 @@ func resolvedChange(ev pluginsdk.Event) (agentsapi.Changed, bool) {
 		return agentsapi.Changed{}, false
 	}
 	return c, true
-}
-
-func markPayload(ev pluginsdk.Event, keys ...string) pluginsdk.Event {
-	if len(keys) == 0 {
-		return ev
-	}
-	var payload map[string]json.RawMessage
-	if err := json.Unmarshal(ev.Payload, &payload); err != nil {
-		return ev
-	}
-	for _, k := range keys {
-		payload[k] = json.RawMessage("true")
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return ev
-	}
-	ev.Payload = raw
-	return ev
 }
 
 func (s *server) escalate(ctx context.Context, enabled bool) {

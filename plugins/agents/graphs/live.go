@@ -37,8 +37,6 @@ func (r *Run) runningStep() string {
 	return ""
 }
 
-const agentsSection = "agents"
-
 func (a *app) followLive(ctx context.Context) {
 	tick := time.NewTicker(liveEvery)
 	defer tick.Stop()

@@ -58,8 +58,13 @@ struct ScreenForm: View {
     var sent: () -> Void = {}
     @State private var state = SDUIFormState()
     @State private var sending = false
+    @State private var narrow = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.objectQueue) private var queue
     @Environment(\.formSends) private var sends
+
+    /// A narrow bar with large text folds a long name into its menu, so the button stands under the form.
+    private var below: Bool { narrow && typeSize >= .xxLarge }
 
     var body: some View {
         ScrollView {
@@ -79,16 +84,18 @@ struct ScreenForm: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.ground)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 375 } action: { narrow = $0 }
+        .safeAreaInset(edge: .bottom) {
+            if below {
+                send.controlSize(.large).frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 8).background(Color.ground)
+            }
+        }
         .toolbar {
             if let cancel {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
             }
-            ToolbarItem(placement: .confirmationAction) {
-                if sending || sends {
-                    ProgressView()
-                } else {
-                    submit
-                }
+            if !below {
+                ToolbarItem(placement: .confirmationAction) { send }
             }
         }
         .task(id: sending) {
@@ -97,6 +104,14 @@ struct ScreenForm: View {
             sending = false
         }
         .onChange(of: parts.form) { sending = false }
+    }
+
+    @ViewBuilder private var send: some View {
+        if sending || sends {
+            ProgressView()
+        } else {
+            submit
+        }
     }
 
     private var submit: some View {

@@ -86,5 +86,5 @@ func (h *Host) Invalidate(ctx context.Context, workspaceID, route string, params
 }
 
 type screenRef struct {
-	workspace, viewer, route, params, person string
+	workspace, route, params, person string
 }

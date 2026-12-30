@@ -17,7 +17,7 @@ const (
 )
 
 func (a *app) cardsChoiceOf(ws string, ag Agent) cardsChoice {
-	c := cardsChoice{Name: ag.Name, Runtime: cmp.Or(ag.Runtime, defaultRuntime), Cards: ag.slots(), Per: ag.CardsPer}
+	c := cardsChoice{Name: ag.Name, Runtime: cmp.Or(ag.Runtime, legacyRuntime), Cards: ag.slots(), Per: ag.CardsPer}
 	for _, b := range a.store.boards(ws) {
 		if b.Live && slices.ContainsFunc(b.Roles, func(r Role) bool { return fills(ag, r) }) {
 			c.Boards = append(c.Boards, b.Title)

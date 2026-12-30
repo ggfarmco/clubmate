@@ -234,26 +234,6 @@ func (h *Host) Subscribe(ctx context.Context, pattern string, after int64) (stri
 	return out.Subscription, err
 }
 
-func (h *Host) WatchedSections(ctx context.Context, until int64) (map[string][]string, error) {
-	events, err := h.ReadBus(ctx, contract.TopicRemoteWatching, 0, until)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string][]string{}
-	for _, ev := range events {
-		var w contract.RemoteWatching
-		if json.Unmarshal(ev.Payload, &w) != nil || w.Workspace == "" {
-			continue
-		}
-		if len(w.Sections) == 0 {
-			delete(out, w.Workspace)
-		} else {
-			out[w.Workspace] = w.Sections
-		}
-	}
-	return out, nil
-}
-
 func (h *Host) ReadBus(ctx context.Context, pattern string, after, until int64) ([]Event, error) {
 	var out []Event
 	for {

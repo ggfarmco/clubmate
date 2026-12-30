@@ -1,0 +1,10 @@
+THREAD {"content":{"type":"text","text":"I’ll request approval for the `touch asked.txt` command now. If approval is denied, I’ll stop without creating the file."},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"_meta":{"terminal_info":{"cwd":"/repo","terminal_id":"id-3"}},"content":[{"terminalId":"id-3","type":"terminal"}],"kind":"execute","rawInput":{"command":"/bin/zsh -lc 'touch asked.txt'","cwd":"/repo"},"sessionUpdate":"tool_call","status":"in_progress","title":"touch asked.txt","toolCallId":"id-3"}
+ASKS {"sessionId":"THREAD","toolCall":{"content":[{"content":{"type":"text","text":"Do you approve creating asked.txt in the workspace with touch?"},"type":"content"}],"kind":"execute","rawInput":{"command":"/bin/zsh -lc 'touch asked.txt'","cwd":"/repo","description":"Do you approve creating asked.txt in the workspace with touch?"},"status":"pending","title":"touch asked.txt","toolCallId":"id-3"},"options":[{"optionId":"accept","name":"Yes, proceed","kind":"allow_once"},{"optionId":"acceptWithExecpolicyAmendment","name":"Yes, and don't ask again for commands that start with `touch asked.txt`","kind":"allow_always"},{"optionId":"decline","name":"No, continue without running it","kind":"reject_once"},{"optionId":"cancel","name":"No, and tell Codex what to do differently","kind":"reject_once"}]}
+   -> {"decision":"cancel"}
+  accept -> {"decision":"accept"}
+  acceptWithExecpolicyAmendment -> {"decision":{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["touch","asked.txt"]}}}
+  decline -> {"decision":"decline"}
+  cancel -> {"decision":"cancel"}
+THREAD {"_meta":{"terminal_exit":{"exit_code":null,"signal":null,"terminal_id":"id-3"}},"sessionUpdate":"tool_call_update","status":"failed","toolCallId":"id-3"}
+THREAD {"content":{"type":"text","text":"Approval was refused, so I stopped without creating `asked.txt`."},"messageId":"id-4","sessionUpdate":"agent_message_chunk"}

@@ -92,7 +92,7 @@ public struct Command: Codable, Sendable, Equatable {
 
     /// A window does these itself, so they work also where the core refuses the command.
     private static let doneByWindow: Set<String> = [
-        "agents.new", "agents.step", "agents.jump", "agents.last", "agents.needs", "agents.decide", "agents.open-toggle",
+        "agents.new", "agents.last", "agents.needs", "agents.decide", "agents.open-toggle",
         "agents.away-open", "agents.times-open", "agents.gates-open", "agents.graph-start", "agents.cleanup-sheet", "backlog.new",
         "factory.idea",
     ]

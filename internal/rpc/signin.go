@@ -65,7 +65,7 @@ var (
 		contract.TopicWorkspaceDeleted: contract.RightMember,
 		notify.Topic:                   contract.RightMember,
 		contract.TopicUINeeds:          contract.RightMember,
-		"agents.usage":                 contract.RightWorkSee,
+		"agents.usage":                 contract.RightOwner,
 		"awake.changed":                contract.RightOwner,
 		"remote.identity":              contract.RightNone,
 		"voice.changed":                contract.RightOwner,

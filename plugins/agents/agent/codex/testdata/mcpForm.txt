@@ -1,0 +1,12 @@
+THREAD {"content":{"type":"text","text":"I’ll locate the probe server’s form tool and call it once."},"messageId":"id-2","sessionUpdate":"agent_message_chunk"}
+THREAD {"_meta":{"is_mcp_tool_call":true},"kind":"execute","rawInput":{"arguments":{},"server":"probe","tool":"form"},"sessionUpdate":"tool_call","status":"in_progress","title":"mcp.probe.form","toolCallId":"id-3"}
+ASKS {"sessionId":"THREAD","toolCall":{"_meta":{"is_mcp_tool_call":true},"kind":"execute","rawInput":{"arguments":{},"server":"probe","tool":"form"},"status":"pending","title":"mcp.probe.form","toolCallId":"id-3"},"options":[{"optionId":"allow_once","name":"Allow","kind":"allow_once"},{"optionId":"session","name":"Allow for this session","kind":"allow_always"},{"optionId":"always","name":"Always allow","kind":"allow_always"},{"optionId":"cancel","name":"Cancel","kind":"reject_once"}]}
+   -> {"action":"cancel","content":null,"_meta":null}
+  allow_once -> {"action":"accept","content":null,"_meta":null}
+  session -> {"action":"accept","content":null,"_meta":{"persist":"session"}}
+  always -> {"action":"accept","content":null,"_meta":{"persist":"always"}}
+  cancel -> {"action":"cancel","content":null,"_meta":null}
+ASKS {"sessionId":"THREAD","toolCallId":"id-3","mode":"form","message":"Which size?","requestedSchema":{"properties":{"note":{"type":"string"},"size":{"oneOf":[{"const":"S","title":"Small"},{"const":"L","title":"Large"}],"type":"string"}},"required":["size"],"type":"object"}}
+   -> {"action":"accept","content":{"color_custom":"Green","question_0":"Blue","size":"L"},"_meta":null}
+THREAD {"rawOutput":{"error":null,"result":{"content":[{"type":"text","text":"{\"action\": \"accept\", \"content\": {\"size\": \"L\"}}"}],"structuredContent":null,"_meta":null}},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"id-3"}
+THREAD {"content":{"type":"text","text":"The form tool returned: `{\"action\":\"accept\",\"content\":{\"size\":\"L\"}}`"},"messageId":"id-4","sessionUpdate":"agent_message_chunk"}

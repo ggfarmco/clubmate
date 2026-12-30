@@ -463,7 +463,7 @@ func graphNode(r *Run, n RunNode, sessions map[string]agentsapi.Session, end int
 	state, glyph := nodeState(status, turnsLabel(r, turns), !moved && (len(r.Moves) > 0 || status == "idle"), outcome)
 	var kindLabel string
 	if spec := r.Spec.node(n.ID); spec != nil {
-		kindLabel = agentLabelOf(spec.Agent)
+		kindLabel = agentLabelOf(cmp.Or(s.Agent, spec.Agent))
 	}
 	return sdui.GraphNode{
 		ID:        n.ID,

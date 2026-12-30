@@ -211,7 +211,7 @@ func (m Manifest) validateScreens() error {
 		} else if !slotPattern.MatchString(name) || slices.Contains(fixedSlots, name) {
 			return invalid(m.Dir, "screen id %q must be <section>.<name> with a section of this plugin and a name that is not a slot", sc.ID)
 		}
-		if err := m.validateAccess(fmt.Sprintf("screen %q", sc.ID), accessOf{right: sc.Right, needs: sc.Needs, on: sc.On, params: sc.Params}); err != nil {
+		if err := m.validateAccess(fmt.Sprintf("screen %q", sc.ID), accessOf{right: sc.Right, needs: sc.Needs, doing: sc.Doing, on: sc.On, params: sc.Params}); err != nil {
 			return err
 		}
 		if sc.On != nil && sc.On.Kind == contract.OnFilter && !sc.PerPerson {
@@ -238,6 +238,9 @@ func (m Manifest) validateScreens() error {
 				return invalid(m.Dir, "screen %q has invalid param %q", sc.ID, p)
 			}
 		}
+		if err := m.validateBehaviour(sc); err != nil {
+			return err
+		}
 	}
 	scopes := map[string]string{}
 	for _, def := range ScreenDefs([]Manifest{m}) {
@@ -256,6 +259,22 @@ func (m Manifest) validateScreens() error {
 			if steps >= len(parents) {
 				return invalid(m.Dir, "the parents of screen %q form a loop", sc.ID)
 			}
+		}
+	}
+	return nil
+}
+
+func (m Manifest) validateBehaviour(sc sdui.ScreenDef) error {
+	b := sc.Behaves
+	if b == nil {
+		return nil
+	}
+	if word := b.Unknown(); word != "" {
+		return invalid(m.Dir, "screen %q behaves as %q, which no client knows", sc.ID, word)
+	}
+	for _, p := range b.Params() {
+		if !slices.Contains(sc.Params, p) {
+			return invalid(m.Dir, "screen %q behaves with the param %q, which it does not declare", sc.ID, p)
 		}
 	}
 	return nil

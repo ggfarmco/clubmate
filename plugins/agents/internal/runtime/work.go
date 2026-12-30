@@ -17,6 +17,7 @@ type agentWork struct {
 	phase         SignInPhase
 	cancel        context.CancelFunc
 	signInFailed  string
+	asked         bool
 }
 
 func EndSignIn(stopped, err error) SignInEnd {
@@ -43,9 +44,20 @@ func (w *Work) InstallOpened(agentID string) bool {
 	opened := false
 	w.change(agentID, func(a *agentWork) {
 		opened = !a.installing
-		a.installing, a.installFailed = true, ""
+		a.installing, a.installFailed, a.asked = true, "", true
 	})
 	return opened
+}
+
+// Asked says if the user asked for the install of an agent.
+func (w *Work) Asked(agentID string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.agents[agentID].asked
+}
+
+func (w *Work) Ask(agentID string) {
+	w.change(agentID, func(a *agentWork) { a.asked = true })
 }
 
 func (w *Work) InstallEnded(agentID, failure string) {

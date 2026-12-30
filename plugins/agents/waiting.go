@@ -98,6 +98,7 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 	if info.PendingSummary == nil && info.Asks && rec.Question != "" {
 		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: cmp.Or(rec.QuestionAt, rec.UpdatedAt)}
 	}
+	info.PendingSummary = cmp.Or(info.PendingSummary, rec.handoffPending())
 	if info.NeedsYou {
 		since := info.UpdatedAt
 		switch {

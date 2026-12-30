@@ -17,7 +17,7 @@ func TestAnAgentChangesFallbacksOnlyAfterTheUsersYes(t *testing.T) {
 		Fallbacks map[string]string `json:"fallbacks"`
 	}
 	var dev member
-	require.NoError(t, e.call("", e.ws, "factory.agent-write", "", false, map[string]any{"name": "Dev", "roles": []string{"developer"}}, &dev))
+	require.NoError(t, e.call("", e.ws, "factory.agent-write", "", false, map[string]any{"name": "Dev", "roles": []string{"developer"}, "runtime": "claude"}, &dev))
 	for _, role := range []string{"analyst", "architect", "qa", "security"} {
 		require.NoError(t, e.call("", e.ws, "factory.fill", "", false, map[string]any{"board": board, "role": role, "filler": "user:local"}, nil))
 	}

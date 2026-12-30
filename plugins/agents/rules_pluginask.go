@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -157,14 +157,14 @@ func askParams(args agentsapi.PluginAskArgs) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	options := make([]acp.PermissionOption, 0, len(args.Options))
+	options := make([]harness.PermissionOption, 0, len(args.Options))
 	for _, o := range args.Options {
-		options = append(options, acp.PermissionOption{OptionID: o.ID, Name: o.Label, Kind: o.Kind})
+		options = append(options, harness.PermissionOption{OptionID: o.ID, Name: o.Label, Kind: o.Kind})
 	}
-	return json.Marshal(acp.RequestPermissionRequest{ToolCall: call, Options: options})
+	return json.Marshal(harness.PermissionRequest{ToolCall: call, Options: options})
 }
 
-func rejects(options []acp.PermissionOption, id string) bool {
-	i := slices.IndexFunc(options, func(o acp.PermissionOption) bool { return o.OptionID == id })
+func rejects(options []harness.PermissionOption, id string) bool {
+	i := slices.IndexFunc(options, func(o harness.PermissionOption) bool { return o.OptionID == id })
 	return i >= 0 && strings.HasPrefix(options[i].Kind, rejectPrefix)
 }

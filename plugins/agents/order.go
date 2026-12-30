@@ -185,52 +185,6 @@ func (a *app) workspaceHome(ctx context.Context, workspaceID string) (pluginsdk.
 	return workspace, home, err
 }
 
-func sidebarWindow(recs []*record, exempt map[string]bool) []*record {
-	drop := -maxSidebarRows
-	for i := range recs {
-		if _, ok := exempt[recs[i].ID]; !ok {
-			drop++
-		}
-	}
-	if drop <= 0 {
-		return recs
-	}
-	out := make([]*record, 0, len(recs)-drop)
-	for i := range recs {
-		if _, ok := exempt[recs[i].ID]; !ok && drop > 0 {
-			drop--
-			continue
-		}
-		out = append(out, recs[i])
-	}
-	return out
-}
-
-func shownRecords(recs []*record, hide map[string]bool) []*record {
-	n := 0
-	for i := range recs {
-		if !hide[recs[i].ID] {
-			n++
-		}
-	}
-	out := make([]*record, 0, n)
-	for i := range recs {
-		if !hide[recs[i].ID] {
-			out = append(out, recs[i])
-		}
-	}
-	return out
-}
-
-func newestPick(recs []*record) string {
-	for _, rec := range slices.Backward(recs) {
-		if !rec.restricted() && rec.GateFor == nil {
-			return rec.ID
-		}
-	}
-	return ""
-}
-
 func (row *sessionRow) attachNeeds(needs map[string]runNeed, nest map[string]reviewerNest) {
 	if n, ok := needs[runID(*row.Rec)]; ok {
 		need := n

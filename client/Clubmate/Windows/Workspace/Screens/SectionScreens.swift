@@ -21,8 +21,6 @@ struct SectionRoute: Equatable {
     ]
     /// Pages that a surface of this Mac draws: they come to the front also when the user did not ask here.
     static let panes: Set = ["terminals.terminal", "editor-nvim.pane"]
-    /// Screens that lie beside a page and not over it.
-    static let columns: Set = ["agents.aside", "agents.beside", "agents.discuss"]
     /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
     /// The parameter is the object of the page, since a form or a view of it is the same page.
     private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
@@ -184,7 +182,7 @@ extension WorkspaceScreens: RoutedSections {
         guard let store = store(), let activity = store.activity else { return nil }
         let chosen = place.current?.besides?[activity]
         if let root = ActivityID.nvimRoot(of: activity) {
-            guard routes.contains("agents.beside") else { return nil }
+            guard routes.contains(ScreenRoute.beside) else { return nil }
             return nvimChat(root, session: chosen?.params["session"])
         }
         if let chosen { return chosen }
@@ -192,12 +190,8 @@ extension WorkspaceScreens: RoutedSections {
         let main = seat(section.main)
         if let embedded = main.column { return embedded }
         guard let page = main.ref, page.address == activity else { return nil }
-        switch page.route {
-        case "wiki.page":
-            guard let id = page.params["page"], !id.isEmpty else { return nil }
-            return screen("agents.beside", ["owner": "wiki", "ref": id])
-        default: return nil
-        }
+        guard let id = behaviour(page).chat.flatMap({ page.params[$0] }), !id.isEmpty else { return nil }
+        return screen(ScreenRoute.beside, ["owner": section.id, "ref": id])
     }
 
     func offers(_ slot: String) -> Bool {
@@ -217,7 +211,7 @@ extension WorkspaceScreens: RoutedSections {
         let file = pane?.ref.params["root"] == root ? pane?.tree?.children.first?.string("file") : nil
         var params = ["owner": CodeSection.id, "root": root, "ref": file ?? root]
         params["session"] = session
-        return screen("agents.beside", params)
+        return screen(ScreenRoute.beside, params)
     }
 
     func beside(_ session: String, of activity: String) {
@@ -265,7 +259,7 @@ extension WorkspaceScreens: RoutedSections {
             let page = shown.flatMap(PageAddress.route(of:))
             if page != nil || list.drawn?.tree != nil { settle(section, on: page, store) }
             let picked = page.flatMap(section.row(of:))
-            if page?.route != "agents.open", list.picked != picked { list.picked = picked }
+            if page.flatMap({ routes.behaviour(of: $0.route).answers }) == nil, list.picked != picked { list.picked = picked }
             guard store.screens.front == section.id else { continue }
             wanted[ScreenSlot.sheet] = sheet(over: section.id).flatMap { $0 == foldersSheet ? nil : $0 }
             wanted[section.main] = pages(section).last ?? (section.drawsNone && list.drawn?.tree != nil ? screen(section.page) : nil)
@@ -322,7 +316,7 @@ extension WorkspaceScreens: RoutedSections {
             if top != nil { rebuild(section, sheets) }
             return
         }
-        if let top, PageAddress.same(PageRoute(top.route, top.params), page) {
+        if let top, PageAddress.same(PageRoute(top.route, top.params), page, but: behaviour(top).once) {
             guard typed.isEmpty, top.params["find"] != nil else { return }
             return rebuild(section, pages.map { $0 == top ? screen(page.route, page.params.filter { $0.key != "find" }) : $0 } + sheets)
         }
@@ -353,7 +347,7 @@ extension WorkspaceScreens: RoutedSections {
     func open(_ ref: ScreenRef, in section: SectionRoute, from slot: String?) {
         guard let store = store() else { return }
         if slot == section.sidebar, section.id == CodeSection.id { return }
-        if SectionRoute.columns.contains(ref.route) { return openColumn(ref, store) }
+        if behaviour(ref).beside { return openColumn(ref, store) }
         edit { [self] place in
             let pages = pages(section)
             if ref.route == section.list {
@@ -384,9 +378,9 @@ extension WorkspaceScreens: RoutedSections {
         if store.front == AgentsSection.id { store.revealAside() } else { store.revealChat(store.front) }
         sync()
         // The old composer can still be mounted while the picker loads. Only the list may take this request.
-        if ref.route == "agents.beside", ref.params["session"] == nil, let slot = store.chatSlot {
+        if ref.params["owner"] != nil, ref.params["session"] == nil, let slot = store.chatSlot {
             store.focus(slot: slot, node: "chat/sessions")
-        } else if ref.route == AgentsSection.asideSlot, let id = ref.params["aside"], ref.params["form"] == nil {
+        } else if let id = ref.params["aside"], ref.params["form"] == nil {
             store.focus(slot: AgentsSection.asideSlot, node: id + "/composer")
         }
     }

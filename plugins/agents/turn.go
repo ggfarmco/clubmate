@@ -17,8 +17,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/files"
-	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
@@ -137,7 +136,7 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	unlock()
 	s.loadLocked()
 	switch {
-	case s.rec.closed():
+	case s.rec.closed() && !s.rec.handingOff():
 		s.mu.Unlock()
 		return errClosed
 	case s.rec.applied(args.ID):
@@ -231,6 +230,8 @@ func (a *app) answerAsked(s *session, args promptArgs) error {
 func (s *session) takesAnswerLocked(question string) error {
 	_, held := s.askDocs.Held()
 	switch {
+	case s.rec.handingOff():
+		return errQuestionBusy
 	case s.rec.closed():
 		return errClosed
 	case !s.takesQuestionLocked(question):
@@ -264,7 +265,7 @@ func (s *session) takesQuestionLocked(question string) bool {
 }
 
 func (s *session) steersLocked() bool {
-	return s.running && !s.cancelRequested && !s.rec.closed() && s.proc != nil && s.proc.steering
+	return s.running && !s.cancelRequested && !s.rec.closed() && s.proc != nil && s.proc.caps.Steer
 }
 
 // steerQueued gives a queued prompt to the running turn. It reports false when the prompt is back in the queue.
@@ -278,25 +279,24 @@ func (a *app) steerQueued(s *session, id string) bool {
 	}
 	q, p, rec, ok := s.queue[i], s.proc, s.rec, s.steersLocked() && s.queue[i].mayRun()
 	s.mu.Unlock()
-	end := steerRefused
+	end := harness.SteerRefused
 	if ok {
 		end = a.steer(s, p, rec, q.args())
 	}
 	s.mu.Lock()
 	if i = slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.ID == id }); i >= 0 {
 		s.queue[i].AfterTool, s.queue[i].Steering = false, false
-		if end != steerRefused {
+		if end != harness.SteerRefused {
 			s.queue = slices.Delete(slices.Clone(s.queue), i, i+1)
 		}
-		if end == steerUnknown {
-			q.AfterTool, q.Steering = false, false
-			s.rec.Unsure = append(slices.Clone(s.rec.Unsure), q)
+		if end == harness.SteerUnknown {
+			s.rec.addUnsure(q)
 		}
 	}
 	s.steerAnsweredLocked()
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
-	return end != steerRefused
+	return end != harness.SteerRefused
 }
 
 func (a *app) lockAsideParent(s *session) (func(), error) {
@@ -351,7 +351,7 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 		} else if p != nil && s.rec.stop.watched != epoch {
 			s.rec.stop.watched, watch = epoch, true
 		}
-		s.recordLocked(actorUser, kindCancel, cancelPayload{SessionRequest: acp.SessionRequest{SessionID: agentID}, stopper: by})
+		s.recordLocked(actorUser, kindCancel, cancelPayload{SessionRef: harness.SessionRef{SessionID: agentID}, stopper: by})
 	}
 	if idle || !running && s.ending != nil {
 		s.ending = &turnOutcome{cancelled: true}
@@ -371,9 +371,9 @@ func (a *app) cancelIf(s *session, user bool, by stopper, live func() bool) bool
 		a.logHeld(s, *held, gateStopped, landgate.ByUser)
 	}
 	if p != nil && (running || cycle) {
-		if err := p.conn.Notify(acp.MethodSessionCancel, acp.SessionRequest{SessionID: agentID}); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: cancel:", err)
-		}
+		ctx, cancel := context.WithTimeout(a.host.Own("stop a turn"), callTimeout)
+		logError("cancel", p.conn.Cancel(ctx, agentID))
+		cancel()
 	}
 	s.mu.Lock()
 	s.cancelPermissionsLocked()
@@ -470,54 +470,49 @@ func (a *app) sendSteerText(s *session, text string) {
 	s.mu.Lock()
 	s.leakLocked(secretsapi.SurfaceTranscript, names)
 	p, agentID := s.proc, s.rec.AgentSessionID
-	ok := s.running && !s.cancelRequested && !s.rec.closed() && p != nil && p.steering
+	ok := s.running && !s.cancelRequested && !s.rec.closed() && p != nil && p.caps.Steer
 	s.mu.Unlock()
 	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(a.host.Own("send a prompt into a turn"), callTimeout)
 	defer cancel()
-	var res acp.SteerResponse
-	if err := p.conn.Call(ctx, acp.MethodSessionSteering, acp.NewSteerRequest(agentID, []acp.ContentBlock{{Type: "text", Text: text}}), &res); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: steer:", err)
-		return
-	}
-	if res.Outcome == acp.SteerInjected {
+	end, err := p.conn.Steer(ctx, agentID, harness.Prompt{Blocks: []harness.ContentBlock{{Type: "text", Text: text}}})
+	logError("steer", err)
+	if end == harness.SteerSent {
 		s.mu.Lock()
 		s.supersedeLocked()
 		s.mu.Unlock()
 	}
 }
 
-func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) steerEnd {
-	blocks := promptBlocks(a.withImages(rec.ID, args), rec.Worktree, p.caps.PromptCapabilities)
-	req := acp.NewSteerRequest(rec.AgentSessionID, slices.Clone(blocks))
-	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
+func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) harness.SteerEnd {
+	blocks := promptBlocks(a.withImages(rec.ID, args), rec.Worktree, p.caps.Prompt)
+	prompt := harness.Prompt{ID: args.ID, Blocks: slices.Clone(blocks)}
+	prompt.Blocks[0].Text = args.Lead + prompt.Blocks[0].Text
 	fromTitle := a.senderTitle(args.From)
 	if args.From != "" {
-		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
+		prompt.Blocks[0].Text = fromPrefix(args.From, fromTitle) + prompt.Blocks[0].Text
 	}
 	if note := s.openNote(args); note != "" {
-		req.Prompt = slices.Insert(req.Prompt, 0, acp.ContentBlock{Type: "text", Text: note})
+		prompt.Blocks = slices.Insert(prompt.Blocks, 0, harness.ContentBlock{Type: "text", Text: note})
 	}
-	req.Prompt = sendable(append(req.Prompt, voiceBlocks(args)...))
+	prompt.Blocks = sendable(append(prompt.Blocks, voiceBlocks(args)...))
 	var w *steerWatch
 	if args.From != "" || !args.User {
 		w = s.watchSteer(steerSender{from: args.From, title: fromTitle})
 	}
 	ctx, cancel := context.WithTimeout(a.host.Own("send a prompt into a turn"), callTimeout)
 	defer cancel()
-	var res acp.SteerResponse
-	err := p.conn.Call(ctx, acp.MethodSessionSteering, req, &res)
-	end := steerEndOf(res.Outcome, err)
-	s.steerAnswered(w, end == steerSent)
-	if end != steerSent {
+	end, err := p.conn.Steer(ctx, rec.AgentSessionID, prompt)
+	s.steerAnswered(w, end == harness.SteerSent)
+	if end != harness.SteerSent {
 		logError("steer", err)
 		return end
 	}
 	s.mu.Lock()
 	s.supersedeLocked()
-	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Sent: args.ID, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers})
+	s.recordLocked(promptActor(args.From), kindPrompt, promptPayload{SentPrompt: harness.SentPrompt{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Steered: true, Sent: args.ID, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers})
 	s.injected++
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
@@ -525,10 +520,60 @@ func (a *app) steer(s *session, p *agentProc, rec record, args promptArgs) steer
 	return end
 }
 
+// turnRun is one turn on its way from the queue to its end.
+type turnRun struct {
+	s     *session
+	turn  int
+	epoch int
+	args  promptArgs
+
+	// A prompt that did not reach the agent goes once more, with the parts that the first try took out of the session.
+	resent  bool
+	pending []harness.ContentBlock
+	front   []harness.ContentBlock
+
+	p       *agentProc
+	rec     record
+	sha     string
+	account string
+	blocks  []harness.ContentBlock
+	prompt  harness.Prompt
+	from    string // the title of the session that sent the prompt
+	told    policyTold
+	asks    bool // the prompt asks for a title
+	sent    queuedPrompt
+
+	res        harness.Ended
+	err        error
+	retried    bool
+	superseded bool
+	status     string
+	commits    []string
+	plan       *donePlan
+}
+
 func (a *app) runTurn(s *session, turn, epoch int, args promptArgs) {
-	for turn > 0 {
-		turn, epoch, args = a.playTurn(s, turn, epoch, args)
+	for r := (&turnRun{s: s, turn: turn, epoch: epoch, args: args}); r != nil; {
+		r = a.playTurn(r)
 	}
+}
+
+// playTurn plays one turn and gives the turn that follows at once, or nil.
+func (a *app) playTurn(r *turnRun) *turnRun {
+	if !a.prepareTurn(r) || !a.runPrompt(r) {
+		return nil
+	}
+	if r.res.Cut() {
+		return a.cutTurn(r)
+	}
+	if !r.s.current(r.epoch) {
+		return nil
+	}
+	c, ok := a.settleTurn(r)
+	if !ok {
+		return nil
+	}
+	return a.leaveTurn(r, c)
 }
 
 type attachedTurn struct {
@@ -582,291 +627,456 @@ func (a *app) attachTurn(ctx context.Context, s *session, epoch int) (*agentProc
 	return nil, fmt.Errorf("%w before the prompt was sent", errAgentExited)
 }
 
-func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, promptArgs) {
-	p, err, over := a.attachStoppable(s, epoch)
+// prepareTurn gets the process and the prompt ready. It reports false when the turn is over before the prompt went out.
+func (a *app) prepareTurn(r *turnRun) bool {
+	s := r.s
+	p, err, over := a.attachStoppable(s, r.epoch)
 	if over {
-		return 0, 0, promptArgs{}
+		return false
 	}
 	if errors.Is(err, errWorktreeRemoved) {
-		a.dropGoneTurn(s, epoch)
-		return 0, 0, promptArgs{}
+		a.dropGoneTurn(s, r.epoch)
+		return false
 	}
 	if err != nil {
 		s.mu.Lock()
-		stale := s.attachFailedLocked(epoch)
+		stale := s.attachFailedLocked(r.epoch)
 		s.mu.Unlock()
 		if !stale {
 			a.fail(s, err.Error())
 		}
-		return 0, 0, promptArgs{}
+		return false
 	}
-	rec := s.snapshot()
+	r.p, r.rec = p, s.snapshot()
+	if !a.checkpointTurn(r) || a.abandon(s, r.epoch) {
+		return false
+	}
+	a.composePrompt(r)
+	r.account = a.usage.Account(agentOf(r.rec).ID())
+	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), callTimeout)
+	a.saveNow(ctx, s)
+	cancel()
+	return true
+}
+
+func (a *app) checkpointTurn(r *turnRun) bool {
+	if r.resent {
+		return true
+	}
+	s := r.s
 	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), checkpointLimit)
-	sha, err := turnCheckpoint(ctx, rec, turn)
+	sha, err := turnCheckpoint(ctx, r.rec, r.turn)
 	cancel()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: checkpoint:", err)
 	}
+	r.sha = sha
 	s.mu.Lock()
 	deleted := s.deleted
-	if !deleted && s.epoch == epoch {
-		s.recordLocked(actorClubmate, kindCheckpoint, checkpointPayload{Turn: turn, Sha: sha})
+	if !deleted && s.epoch == r.epoch {
+		s.recordLocked(actorClubmate, kindCheckpoint, checkpointPayload{Turn: r.turn, Sha: sha})
 		s.rec.GateSince = cmp.Or(s.rec.GateSince, sha)
 	}
 	s.mu.Unlock()
-	if deleted {
-		ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), refsTimeout)
-		defer cancel()
-		if err := dropCheckpoints(ctx, rec); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: delete checkpoints:", err)
-		}
-		return 0, 0, promptArgs{}
+	if !deleted {
+		return true
 	}
-	if a.abandon(s, epoch) {
-		return 0, 0, promptArgs{}
+	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), refsTimeout)
+	defer cancel()
+	if err := dropCheckpoints(ctx, r.rec); err != nil {
+		fmt.Fprintln(os.Stderr, "agents: delete checkpoints:", err)
 	}
-	blocks := promptBlocks(a.withImages(rec.ID, args), rec.Worktree, p.caps.PromptCapabilities)
-	req := acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: slices.Clone(blocks)}
-	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
-	fromTitle := a.senderTitle(args.From)
+	return false
+}
+
+func (a *app) composePrompt(r *turnRun) {
+	s, args, rec := r.s, r.args, r.rec
+	r.blocks = promptBlocks(a.withImages(rec.ID, args), rec.Worktree, r.p.caps.Prompt)
+	blocks := slices.Clone(r.blocks)
+	blocks[0].Text = args.Lead + blocks[0].Text
 	s.mu.Lock()
 	compacted := compactedSince(s.entries, rec.MemoryBlockTurn)
 	s.mu.Unlock()
-	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
-	policies, told := a.policies(ctx, rec, turn, compacted)
-	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
-	req.Prompt = append(slices.Clip(req.Prompt), policies...)
-	req.Prompt = append(req.Prompt, s.takeMemoryPending()...)
-	req.Prompt = append(req.Prompt, askWaitsBlocks(s)...)
+	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), callTimeout)
+	defer cancel()
+	policies, told := a.policies(ctx, rec, r.turn, compacted)
+	r.told, r.asks = told, slices.ContainsFunc(policies, func(b harness.ContentBlock) bool { return b.Text == titleText })
+	r.pending = append(r.pending, s.takeMemoryPending()...)
+	blocks = slices.Concat(blocks, policies, r.pending, askWaitsBlocks(s))
 	if note := s.openNote(args); note != "" {
-		req.Prompt = append(req.Prompt, acp.ContentBlock{Type: "text", Text: note})
+		blocks = append(blocks, harness.ContentBlock{Type: "text", Text: note})
 	}
-	req.Prompt = append(req.Prompt, voiceBlocks(args)...)
-	cancel()
-	if args.Lead == "" && s.isCommand(args.Text) {
-		req.Prompt = append(slices.Clip(req.Prompt[1:]), req.Prompt[0])
-		if args.From != "" {
-			req.Prompt = slices.Insert(req.Prompt, 0, acp.ContentBlock{Type: "text", Text: fromPrefix(args.From, fromTitle)})
+	blocks = append(blocks, voiceBlocks(args)...)
+	r.from = a.senderTitle(args.From)
+	from := ""
+	if args.From != "" {
+		from = fromPrefix(args.From, r.from)
+	}
+	switch {
+	case args.Lead == "" && s.isCommand(args.Text):
+		blocks = append(slices.Clip(blocks[1:]), blocks[0])
+		if from != "" {
+			blocks = slices.Insert(blocks, 0, harness.ContentBlock{Type: "text", Text: from})
 		}
-	} else if args.From != "" {
-		req.Prompt[0].Text = fromPrefix(args.From, fromTitle) + req.Prompt[0].Text
+	case from != "":
+		blocks[0].Text = from + blocks[0].Text
 	}
-	ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
-	a.saveNow(ctx, s)
-	cancel()
-	parentTitle := a.frameParentTitle(rec)
+	r.prompt.Blocks = blocks
+}
+
+// runPrompt sends the prompt and waits until the agent ends the turn. It reports false when the prompt did not go because the turn was over.
+func (a *app) runPrompt(r *turnRun) bool {
+	s := r.s
+	parentTitle := a.frameParentTitle(r.rec)
 	time.Sleep(a.sendHold)
-	s.mu.Lock()
-	if a.stopping() {
-		s.mu.Unlock()
-		return 0, 0, promptArgs{}
+	if !a.recordSent(r, parentTitle) {
+		return false
 	}
-	if s.epoch != epoch || s.deleted || s.rec.closed() || s.cancelRequested {
-		s.mu.Unlock()
-		a.abandon(s, epoch)
-		return 0, 0, promptArgs{}
-	}
-	if asksTitle {
-		s.rec.TitleAsks++
-	}
-	if none := s.takeNoneLocked(); none != "" {
-		req.Prompt = slices.Insert(slices.Clip(req.Prompt), 0, acp.ContentBlock{Type: "text", Text: none})
-	}
-	if frame := s.takeFrameLocked(parentTitle); frame != "" {
-		req.Prompt = slices.Insert(slices.Clip(req.Prompt), 0, acp.ContentBlock{Type: "text", Text: frame})
-	}
-	s.recordSentLocked(promptPayload{PromptRequest: acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: blocks}, From: args.From, FromTitle: fromTitle, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers, Gate: cmp.Or(args.Message, doneMessage(args, args.Gate || s.sending != nil && s.sending.Gate))})
-	s.mu.Unlock()
 	s.changed(changeUpdate, true)
-	req.Prompt = sendable(req.Prompt)
-	var res acp.PromptResponse
-	answered := acp.WithAnswered(a.host.Own("run a turn"), func() {
+	r.prompt.Blocks = sendable(r.prompt.Blocks)
+	r.prompt.Answered = func() {
 		s.mu.Lock()
-		if s.epoch == epoch {
+		if s.epoch == r.epoch {
 			s.answered = true
 		}
 		s.mu.Unlock()
-	})
-	err = p.conn.Call(answered, acp.MethodSessionPrompt, req, &res)
-	superseded := s.supersededOnly(err)
-	if superseded {
-		err, res = nil, acp.PromptResponse{StopReason: acp.StopEndTurn}
 	}
-	if retry, ok := a.retryTurn(s, rec, epoch, err); ok {
-		res = acp.PromptResponse{}
-		err = p.conn.Call(answered, acp.MethodSessionPrompt, retry, &res)
+	r.res, r.err = r.p.conn.Prompt(a.host.Own("run a turn"), r.rec.AgentSessionID, r.prompt)
+	s.mu.RLock()
+	r.superseded = supersededBy(r.err, stuckToolsRe, s.superseded)
+	s.mu.RUnlock()
+	if r.superseded {
+		r.res, r.err = harness.Ended{StopReason: harness.StopEndTurn}, nil
 	}
-	if err == nil {
-		ctx, cancel = context.WithTimeout(a.host.Own("run a turn"), callTimeout)
-		a.markTold(ctx, s, told.neighbours)
-		a.markHubSeen(ctx, s, told.hub)
-		if told.memory {
-			a.memory.markMemoryBlock(ctx, s, turn)
-		}
-		questionPart(a).markPeople(rec.ID, told.people)
-		cancel()
+	if retry, ok := a.retryTurn(s, r.rec, r.epoch, r.err); ok {
+		r.retried, r.prompt.ID, r.prompt.Blocks = true, "", retry.Prompt
+		r.res, r.err = r.p.conn.Prompt(a.host.Own("run a turn"), r.rec.AgentSessionID, r.prompt)
+	}
+	if r.err == nil {
+		a.markPoliciesTold(r)
 	}
 	s.mu.Lock()
 	s.answered = true
 	s.mu.Unlock()
-	if errors.Is(err, acp.ErrClosed) {
-		go p.stop()
-		return 0, 0, promptArgs{}
+	return true
+}
+
+func (a *app) recordSent(r *turnRun, parentTitle string) bool {
+	s, args := r.s, r.args
+	s.mu.Lock()
+	if a.stopping() {
+		s.mu.Unlock()
+		return false
 	}
-	if !s.current(epoch) {
-		return 0, 0, promptArgs{}
+	if s.epoch != r.epoch || s.deleted || s.rec.closed() || s.cancelRequested {
+		s.mu.Unlock()
+		a.abandon(s, r.epoch)
+		return false
 	}
+	defer s.mu.Unlock()
+	if r.asks && !r.resent {
+		s.rec.TitleAsks++
+	}
+	for _, text := range []string{s.takeNoneLocked(), s.takeFrameLocked(parentTitle)} {
+		if text != "" {
+			r.front = slices.Insert(r.front, 0, harness.ContentBlock{Type: "text", Text: text})
+		}
+	}
+	r.prompt.Blocks = slices.Concat(r.front, r.prompt.Blocks)
+	gate := args.Gate
+	if s.sending != nil {
+		r.sent, gate = *s.sending, gate || s.sending.Gate
+	} else {
+		r.sent = s.queuedLocked(args)
+	}
+	r.sent.Sending, r.prompt.ID = true, r.sent.ID
+	s.recordSentLocked(promptPayload{SentPrompt: harness.SentPrompt{SessionID: r.rec.AgentSessionID, Prompt: r.blocks}, From: args.From, FromTitle: r.from, Voice: args.Voice, Review: args.Review, Relayed: !args.User, At: args.At, Answers: args.Answers, Gate: cmp.Or(args.Message, doneMessage(args, gate))})
+	return true
+}
+
+func (a *app) markPoliciesTold(r *turnRun) {
+	ctx, cancel := context.WithTimeout(a.host.Own("run a turn"), callTimeout)
+	defer cancel()
+	a.markTold(ctx, r.s, r.told.neighbours)
+	a.markHubSeen(ctx, r.s, r.told.hub)
+	if r.told.memory {
+		a.memory.markMemoryBlock(ctx, r.s, r.turn)
+	}
+	questionPart(a).markPeople(r.rec.ID, r.told.people)
+}
+
+// cutTurn ends a turn whose process went away. A prompt that surely did not go is the head of the queue again and goes once more
+// on a new process. A turn that broke is an error, and the usual rule for a retry applies.
+func (a *app) cutTurn(r *turnRun) *turnRun {
+	s := r.s
+	go r.p.stop()
+	select {
+	case <-r.p.settled:
+	case <-a.quit:
+	}
+	f := endFacts{Failed: true, Broke: true, NotSent: r.res.End == harness.TurnNotSent && !r.retried, Resent: r.resent}
+	s.mu.Lock()
+	if s.deleted || s.rec.closed() {
+		s.mu.Unlock()
+		return nil
+	}
+	if f.NotSent {
+		r.takeBackLocked()
+	}
+	over := s.epoch != r.epoch || a.stopping()
+	f.Cancelled = s.cancelRequested
+	v := settle(f)
+	s.mu.Unlock()
+	switch {
+	case over:
+		s.changed(changeUpdate, true)
+		return nil
+	case a.abandon(s, r.epoch):
+		return nil // a Stop that the agent did not confirm ends its process, and this is not an error
+	case v.End == endNext:
+		s.changed(changeUpdate, true)
+		return &turnRun{s: s, turn: r.turn, epoch: r.epoch, args: r.args, resent: true, pending: r.pending, front: r.front, sha: r.sha}
+	}
+	a.breakTurn(r, v)
+	return nil
+}
+
+// takeBackLocked puts a prompt that did not go at the head of the queue again, with its id.
+func (r *turnRun) takeBackLocked() {
+	s := r.s
+	s.recordTurnLocked(r.turn, actorClubmate, kindUnsent, unsentPayload{Prompt: r.sent.ID})
+	if s.epoch == r.epoch {
+		s.sending, s.answered, s.late = &r.sent, false, false
+		return
+	}
+	q := r.sent
+	q.Sending = false
+	s.queue = slices.Insert(s.queue, 0, q)
+}
+
+func (a *app) breakTurn(r *turnRun, v turnVerdict) {
+	s := r.s
+	s.mu.Lock()
+	if s.epoch != r.epoch || s.rec.closed() {
+		s.mu.Unlock()
+		return
+	}
+	reason := cmp.Or(s.rec.after.broke, r.err.Error())
+	s.requeueSendingLocked()
+	s.running = false
+	s.endTextsLocked()
+	s.log.Flush()
+	s.refuseCallsLocked()
+	s.recordLocked(actorClubmate, kindError, turnEndPayload{Error: reason})
+	s.setStatusLocked(statusError, reason)
+	ended := s.turnLocked()
+	t := s.rec.keepTail(v, r.turn, nil)
+	s.mu.Unlock()
+	a.logRefusals(s)
+	v.Notify = !a.retryNetwork(s, r.err) && v.Notify
+	a.doneTail(s, v, t, ended)
+}
+
+// turnClose is what the lock that ended a turn leaves for the work after it.
+type turnClose struct {
+	v         turnVerdict
+	tail      turnTail
+	ended     agentsapi.Turn
+	at        time.Time
+	closed    bool
+	cancelled bool
+	edited    bool
+	prior     *heldTurn
+	next      *turnRun
+}
+
+// settleTurn looks at what the turn did and ends it. It reports false when another turn took the place of this one.
+func (a *app) settleTurn(r *turnRun) (turnClose, bool) {
+	s, rec := r.s, r.rec
 	s.awaitSteer(callTimeout)
 	s.mu.Lock()
 	s.endTextsLocked()
 	s.mu.Unlock()
-	status := ""
-	if err != nil {
-		status = failureStatus(err)
-		if authErr := a.authRequired(rec.ID, p, err); authErr != nil {
-			status = authErr.Error()
+	if r.err != nil {
+		r.status = failureStatus(r.err)
+		if authErr := a.authRequired(rec.ID, r.p, r.err); authErr != nil {
+			r.status = authErr.Error()
 		}
 	}
-	a.endSnapshot(s, rec, turn, sha)
-	commits := attributeTurn(a.host.Own("run a turn"), rec, turn, sha, args.Text)
-	a.logUngatedMain(rec, commits)
+	a.endSnapshot(s, rec, r.turn, r.sha)
+	r.commits = attributeTurn(a.host.Own("run a turn"), rec, r.turn, r.sha, r.args.Text)
+	a.logUngatedMain(rec, r.commits)
 	a.pruneBackground(s)
+	a.planTurn(r)
+	if a.usage.Account(agentOf(rec).ID()) != r.account {
+		r.account = ""
+	}
+	a.lockDropped(s)
+	defer s.mu.Unlock()
+	if s.epoch != r.epoch {
+		return turnClose{}, false
+	}
+	return r.endLocked(), true
+}
+
+// planTurn asks the Done gates about a turn that looks over.
+func (a *app) planTurn(r *turnRun) {
+	s := r.s
 	s.mu.Lock()
-	cancelled := s.stoppedLocked(res.StopReason)
+	cancelled := s.stoppedLocked(r.res.StopReason)
 	s.mu.Unlock()
 	a.tellFindings(s, cancelled)
 	s.mu.Lock()
-	if err == nil && !cancelled && s.epoch == epoch && !s.rec.closed() {
-		s.followRefusalLocked(res.StopReason)
+	if r.err == nil && !cancelled && s.epoch == r.epoch && !s.rec.closed() {
+		s.followRefusalLocked(r.res.StopReason)
 	}
-	ends := err == nil && !s.rec.closed() && (cancelled || len(s.queue) == 0) && s.rec.Status != statusWaiting && len(s.background) == 0 && !s.late
+	ends := r.err == nil && !s.rec.closed() && (cancelled || len(s.queue) == 0) && s.rec.Status != statusWaiting && len(s.background) == 0 && !s.late
 	s.mu.Unlock()
-	var plan *donePlan
 	if ends {
 		p := a.planDone(s, cancelled)
-		plan = &p
+		r.plan = &p
 	}
-	a.lockDropped(s)
-	if s.epoch != epoch {
-		s.mu.Unlock()
-		return 0, 0, promptArgs{}
-	}
+}
+
+func (r *turnRun) proves(cancelled bool) bool {
+	return r.err == nil && !cancelled && !r.superseded && runtime.TurnProves(r.args.Text)
+}
+
+func (r *turnRun) endLocked() turnClose {
+	s := r.s
 	s.endTextsLocked()
 	s.log.Flush()
-	if len(commits) > 0 {
-		s.recordLocked(actorClubmate, kindCommits, commitsPayload{Turn: turn, Commits: commits})
+	if len(r.commits) > 0 {
+		s.recordLocked(actorClubmate, kindCommits, commitsPayload{Turn: r.turn, Commits: r.commits})
 	}
 	s.running = false
 	s.followedUpLocked()
-	edited := s.edited
-	var next promptArgs
-	nextTurn, nextEpoch, finished, held, settle, stale := 0, 0, false, false, false, false
-	cancelled = s.stoppedLocked(res.StopReason)
-	if cancelled && plan != nil {
-		plan = &donePlan{stop: true}
+	c := turnClose{closed: s.rec.closed(), cancelled: s.stoppedLocked(r.res.StopReason), edited: s.edited, prior: s.rec.Held}
+	if c.cancelled && r.plan != nil {
+		r.plan = &donePlan{stop: true}
 	}
-	if err == nil && !cancelled && !superseded && runtime.TurnProves(args.Text) {
-		s.rec.Served = &agentsapi.Served{Runtime: agentOf(s.rec).ID(), Model: cmp.Or(s.rec.ModelName, s.rec.ModelID), Since: s.started.UTC()}
+	if r.proves(c.cancelled) {
+		s.rec.Served = &agentsapi.Served{Runtime: agentOf(s.rec).ID(), Model: cmp.Or(s.rec.ModelName, s.rec.ModelID), Since: s.started.UTC(), Account: r.account}
 	}
-	late := !s.rec.closed() && !cancelled && s.late
+	if r.res.End == harness.TurnUnknown && !r.retried {
+		s.recordLocked(actorClubmate, kindUnsent, unsentPayload{Prompt: r.sent.ID})
+		s.rec.addUnsure(r.sent)
+	}
+	late := !c.closed && !c.cancelled && s.late
 	s.queue, _ = s.rec.holdUnkeyed(s.queue)
-	handover := late && (err != nil || len(s.queue) == 0)
 	if !late {
 		s.refuseCallsLocked()
 	}
-	prior := s.rec.Held
-	if !s.rec.closed() {
-		s.rec.AuthWait = needsSignIn(err) && s.rec.Night == ""
+	if !c.closed {
+		s.rec.AuthWait = needsSignIn(r.err) && s.rec.Night == ""
 	}
-	switch {
-	case s.rec.closed():
-		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
-	case err != nil:
-		s.recordLocked(actorClubmate, kindTurnEnd, turnEndPayload{Error: err.Error()})
-		s.setStatusLocked(statusError, status)
-		if handover {
-			s.cycle, s.started = true, time.Now()
-		}
-	case s.rec.sends(s.queue) && (!cancelled || s.queue[0].Now) && !s.steeringLocked():
-		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
-		next, _ = s.dequeueLocked()
-		nextTurn, nextEpoch = s.beginTurnLocked()
-	default:
-		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: res.StopReason})
-		if handover {
-			s.cycle, s.started = true, time.Now()
-		}
-		switch {
-		case s.rec.Status == statusWaiting:
-			s.ending = &turnOutcome{cancelled: cancelled}
-		case s.busyLocked():
+	cycle := late && (r.err != nil || len(s.queue) == 0)
+	c.v = settle(r.factsLocked(c, cycle))
+	r.applyLocked(&c, cycle)
+	c.ended, c.at = s.turnLocked(), s.rec.UpdatedAt
+	c.ended.Stopped = c.cancelled
+	release := ""
+	if r.plan != nil {
+		release = r.plan.release
+	}
+	c.tail = s.rec.keepTail(c.v, r.turn, freed(c.prior, release))
+	return c
+}
+
+func (r *turnRun) factsLocked(c turnClose, cycle bool) endFacts {
+	s := r.s
+	f := endFacts{
+		Closed: c.closed, Failed: r.err != nil, Cancelled: c.cancelled,
+		Runs:    s.rec.sends(s.queue) && !s.steeringLocked(),
+		Now:     len(s.queue) > 0 && s.queue[0].Now,
+		Works:   cycle || s.rec.Status == statusWaiting || s.busyLocked(),
+		Planned: r.plan != nil,
+	}
+	if r.plan != nil {
+		f.Held, f.Stale = s.holdsLocked(*r.plan)
+	}
+	return f
+}
+
+func (r *turnRun) applyLocked(c *turnClose, cycle bool) {
+	s := r.s
+	if c.v.End == endFailed {
+		s.recordLocked(actorClubmate, kindTurnEnd, turnEndPayload{Error: r.err.Error()})
+		s.setStatusLocked(statusError, r.status)
+	} else {
+		s.recordLocked(s.actor(), kindTurnEnd, turnEndPayload{StopReason: r.res.StopReason})
+	}
+	if cycle {
+		s.cycle, s.started = true, time.Now()
+	}
+	switch c.v.End {
+	case endNext:
+		args, _ := s.dequeueLocked()
+		turn, epoch := s.beginTurnLocked()
+		c.next = &turnRun{s: s, turn: turn, epoch: epoch, args: args}
+	case endBackground, endCancelled:
+		if s.rec.Status != statusWaiting {
 			s.setStatusLocked(statusRunning, "")
-			s.ending = &turnOutcome{cancelled: cancelled}
-		case plan == nil:
-			s.ending = &turnOutcome{cancelled: cancelled}
-			settle = true
-		default:
-			held, stale = s.finishLocked(*plan)
-			finished = !held
 		}
+		s.ending = &turnOutcome{cancelled: c.cancelled}
+	case endStale:
+		s.ending = nil
+		if r.plan == nil {
+			s.ending = &turnOutcome{cancelled: c.cancelled}
+		}
+	case endHeld, endFinished:
+		s.ending = nil
+		s.applyPlanLocked(*r.plan, c.v.End == endHeld)
 	}
-	closed, ended, endedAt := s.rec.closed(), s.turnLocked(), s.rec.UpdatedAt
-	ended.Stopped = cancelled
-	s.mu.Unlock()
-	limit := a.limitWait.planLimitWait(s, err, closed || cancelled, turn, endedAt)
-	ended.Continues = a.continuesAfter(s, err, closed || cancelled, limit)
+}
+
+// goesOnAfter sets the network retry of a failed turn, and says if the person gets a notification.
+func (a *app) goesOnAfter(r *turnRun, c turnClose) bool {
+	if r.err != nil {
+		return !c.cancelled && !a.retryNetwork(r.s, r.err) && c.v.Notify
+	}
+	a.watchdog.resetNetRetry(r.rec.ID)
+	if !c.closed && r.proves(c.cancelled) {
+		a.loginWorks(agentOf(r.rec).ID())
+	}
+	return c.v.Notify
+}
+
+// leaveTurn does what follows the end of a turn and gives the turn that starts now, or nil.
+func (a *app) leaveTurn(r *turnRun, c turnClose) *turnRun {
+	s, finished := r.s, c.v.End == endFinished
+	limit := a.limitWait.planLimitWait(s, r.err, c.closed || c.cancelled, r.turn, c.at)
+	c.ended.Continues = a.continuesAfter(s, r.err, c.closed || c.cancelled, limit)
 	a.logRefusals(s)
 	if finished {
-		a.closeHeldRound(s.doneHold(), prior)
+		a.closeHeldRound(s.doneHold(), c.prior)
 	}
-	if !closed && !held && !settle {
-		s.turned(ended)
-	}
-	if err != nil {
-		if !cancelled && !a.retryNetwork(s, err) && !closed {
-			a.notifyEnd(s, ended)
-		}
-	} else {
-		a.watchdog.resetNetRetry(rec.ID)
-		if !closed && !cancelled && !superseded && runtime.TurnProves(args.Text) {
-			a.loginWorks(agentOf(rec).ID())
-		}
+	a.tellEnd(s, c.v, c.ended)
+	notify := a.goesOnAfter(r, c)
+	if notify && !finished {
+		a.notifyEnd(s, c.ended)
 	}
 	a.limitWait.settleLimitWait(s, limit)
-	if finished && !cancelled {
-		a.notifyEnd(s, ended)
+	if notify && finished {
+		a.notifyEnd(s, c.ended)
 	}
 	s.changed(changeStatus, true)
-	if err == nil && !cancelled && !closed {
-		a.firstSteps.firstTurnDone(s, turn)
+	if r.err == nil && !c.cancelled && !c.closed {
+		a.firstSteps.firstTurnDone(s, r.turn)
 	}
-	if edited && rec.Night == "" {
-		a.checktime(rec)
+	if c.edited && r.rec.Night == "" {
+		a.checktime(r.rec)
 	}
-	if !finished && !settle && (err != nil || cancelled) {
-		a.gateTurnEnded(s, false)
+	a.runTail(s, c.tail, false)
+	if c.v.End == endHeld {
+		a.holdOn(s, *r.plan, c.prior)
 	}
-	if finished {
-		a.markReview(s)
-		a.recordFacts(s, true)
-		a.gateTurnEnded(s, !cancelled)
-		a.cleanupChild(s)
-		a.closeVanishedChildren(s)
-		a.handoffAfter(s, cancelled)
-		if plan.release != "" && prior != nil {
-			a.logReleased(s, *prior, plan.release)
-		}
-	}
-	if held && !stale {
-		a.planned(s, *plan, prior, true, ended, cancelled)
-	}
-	if settle || stale {
+	if c.v.End == endStale {
 		a.finishTurn(s)
-	}
-	if nextTurn == 0 && !settle && !stale {
+	} else if c.next == nil {
 		go a.rehookSession(s)
 	}
-	return nextTurn, nextEpoch, next
+	return c.next
 }
 
 func (a *app) lockDropped(s *session) {
@@ -879,23 +1089,19 @@ func (a *app) lockDropped(s *session) {
 	s.mu.Lock()
 }
 
-func (a *app) retryTurn(s *session, rec record, epoch int, err error) (acp.PromptRequest, bool) {
-	rpcErr, ok := errors.AsType[*acp.Error](err)
-	if !ok || rpcErr.Code != acp.CodeInternal || rec.Night != "" {
-		return acp.PromptRequest{}, false
+func (a *app) retryTurn(s *session, rec record, epoch int, err error) (harness.SentPrompt, bool) {
+	reason, ok := retryReason(err, rec.Night != "")
+	if !ok {
+		return harness.SentPrompt{}, false
 	}
-	if f, typed := classifyFailure(err); typed && f.retry != retryInTurn {
-		return acp.PromptRequest{}, false
-	}
-	reason := texts.FirstLine(rpcErr.Message)
 	s.notice(retryNotice, reason)
 	time.Sleep(retryDelay)
-	req := acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: []acp.ContentBlock{{Type: "text", Text: fmt.Sprintf(retryFormat, reason)}}}
+	req := harness.SentPrompt{SessionID: rec.AgentSessionID, Prompt: []harness.ContentBlock{{Type: "text", Text: fmt.Sprintf(retryFormat, reason)}}}
 	s.mu.Lock()
 	ok = s.epoch == epoch && !s.cancelRequested && !s.rec.closed() && !s.deleted
 	if ok {
 		s.answered, s.late = false, false
-		s.recordLocked(actorClubmate, kindPrompt, promptPayload{PromptRequest: req, Steered: true})
+		s.recordLocked(actorClubmate, kindPrompt, promptPayload{SentPrompt: req, Steered: true})
 	}
 	s.mu.Unlock()
 	if ok {
@@ -961,7 +1167,7 @@ func (a *app) abandon(s *session, epoch int) bool {
 		if w := s.rec.LimitWait; w != nil && w.Fired {
 			s.rec.LimitWait = nil
 		}
-		s.recordLocked(actorUser, kindTurnEnd, turnEndPayload{StopReason: acp.StopCancelled})
+		s.recordLocked(actorUser, kindTurnEnd, turnEndPayload{StopReason: harness.StopCancelled})
 		prior := s.rec.Held
 		stopped := false
 		if s.rec.Status == statusWaiting {
@@ -1015,7 +1221,7 @@ func (s *session) bindTurn(epoch int, p *agentProc) bool {
 	if !p.alive() {
 		return false
 	}
-	s.bound = boundTurn{proc: p, epoch: epoch}
+	s.bound, s.rec.after.broke = boundTurn{proc: p, epoch: epoch}, ""
 	return true
 }
 
@@ -1090,25 +1296,6 @@ func (s *session) supersedeLocked() {
 	}
 }
 
-func (s *session) supersededOnly(err error) bool {
-	rpcErr, ok := errors.AsType[*acp.Error](err)
-	if !ok || rpcErr.Code != acp.CodeInternal {
-		return false
-	}
-	m := stuckToolsRe.FindStringSubmatch(texts.FirstLine(rpcErr.Message))
-	if m == nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id := range strings.SplitSeq(m[1], ", ") {
-		if !s.superseded[id] {
-			return false
-		}
-	}
-	return true
-}
-
 func (a *app) senderTitle(id string) string {
 	if id == "" || id == unknownCaller {
 		return ""
@@ -1133,15 +1320,15 @@ func promptActor(from string) string {
 	return "agent:" + from
 }
 
-func voiceBlocks(args promptArgs) []acp.ContentBlock {
+func voiceBlocks(args promptArgs) []harness.ContentBlock {
 	if _, assistant := voiceHeard(args.Voice, args.Text); !args.Voice || assistant {
 		return nil
 	}
-	return []acp.ContentBlock{{Type: "text", Text: voiceText}}
+	return []harness.ContentBlock{{Type: "text", Text: voiceText}}
 }
 
-func promptBlocks(args promptArgs, root string, caps acp.PromptCapabilities) []acp.ContentBlock {
-	blocks := []acp.ContentBlock{{Type: "text", Text: args.Text}}
+func promptBlocks(args promptArgs, root string, caps harness.PromptCaps) []harness.ContentBlock {
+	blocks := []harness.ContentBlock{{Type: "text", Text: args.Text}}
 	for _, att := range args.Attachments {
 		path := att.Path
 		if path != "" && !filepath.IsAbs(path) {
@@ -1152,33 +1339,33 @@ func promptBlocks(args promptArgs, root string, caps acp.PromptCapabilities) []a
 		case "image":
 			source := att.Source != "" && files.IsFile(att.Source)
 			if caps.Image {
-				blocks = append(blocks, acp.ContentBlock{Type: "image", Data: att.Data, MimeType: att.MimeType})
+				blocks = append(blocks, harness.ContentBlock{Type: "image", Data: att.Data, MimeType: att.MimeType})
 			}
 			if source {
-				blocks = append(blocks, acp.ContentBlock{Type: "resource_link", URI: (&url.URL{Scheme: "file", Path: att.Source}).String(), Name: filepath.Base(att.Source)})
+				blocks = append(blocks, harness.ContentBlock{Type: "resource_link", URI: (&url.URL{Scheme: "file", Path: att.Source}).String(), Name: filepath.Base(att.Source)})
 			}
 			if !caps.Image && !source {
-				blocks = append(blocks, acp.ContentBlock{Type: "text", Text: imageOmitted})
+				blocks = append(blocks, harness.ContentBlock{Type: "text", Text: imageOmitted})
 			}
 		case "file":
 			if caps.EmbeddedContext {
 				if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() <= embedLimit {
 					if data, err := os.ReadFile(path); err == nil && utf8.Valid(data) {
-						blocks = append(blocks, acp.ContentBlock{Type: "resource", Resource: &acp.TextResourceContents{URI: uri, Text: string(data)}})
+						blocks = append(blocks, harness.ContentBlock{Type: "resource", Resource: &harness.TextResourceContents{URI: uri, Text: string(data)}})
 						continue
 					}
 				}
 			}
-			blocks = append(blocks, acp.ContentBlock{Type: "resource_link", URI: uri, Name: filepath.Base(path)})
+			blocks = append(blocks, harness.ContentBlock{Type: "resource_link", URI: uri, Name: filepath.Base(path)})
 		case "selection":
 			lines := strconv.Itoa(att.StartLine) + "-" + strconv.Itoa(att.EndLine)
 			if caps.EmbeddedContext {
-				blocks = append(blocks, acp.ContentBlock{Type: "resource", Resource: &acp.TextResourceContents{URI: uri + "#L" + lines, Text: att.Text}})
+				blocks = append(blocks, harness.ContentBlock{Type: "resource", Resource: &harness.TextResourceContents{URI: uri + "#L" + lines, Text: att.Text}})
 				continue
 			}
-			blocks = append(blocks, acp.ContentBlock{Type: "text", Text: path + ":" + lines + "\n```\n" + att.Text + "\n```"})
+			blocks = append(blocks, harness.ContentBlock{Type: "text", Text: path + ":" + lines + "\n```\n" + att.Text + "\n```"})
 		case "review", "page":
-			blocks = append(blocks, acp.ContentBlock{Type: "text", Text: att.Text})
+			blocks = append(blocks, harness.ContentBlock{Type: "text", Text: att.Text})
 		}
 	}
 	return blocks
@@ -1196,9 +1383,9 @@ func (s *session) isCommand(text string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	return name != "" && slices.ContainsFunc(s.commands, func(c acp.AvailableCommand) bool { return c.Name == name })
+	return name != "" && slices.ContainsFunc(s.commands, func(c harness.AvailableCommand) bool { return c.Name == name })
 }
 
-func sendable(blocks []acp.ContentBlock) []acp.ContentBlock {
-	return slices.DeleteFunc(slices.Clone(blocks), func(b acp.ContentBlock) bool { return b.Type == "text" && b.Text == "" })
+func sendable(blocks []harness.ContentBlock) []harness.ContentBlock {
+	return slices.DeleteFunc(slices.Clone(blocks), func(b harness.ContentBlock) bool { return b.Type == "text" && b.Text == "" })
 }

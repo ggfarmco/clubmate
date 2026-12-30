@@ -331,8 +331,8 @@ struct SectionSheet: View {
         }
         .task(id: model?.ref) {
             slow = nil
-            guard let ref = model?.ref, !ImpactSelection.routes.contains(ref.route), (try? await Task.sleep(for: Self.patience)) != nil else { return }
-            slow = ref
+            guard let model, !model.behaves.picks, (try? await Task.sleep(for: Self.patience)) != nil else { return }
+            slow = model.ref
         }
         .onChange(of: model.flatMap(failed), initial: true) { _, failed in
             guard let failed else { return }

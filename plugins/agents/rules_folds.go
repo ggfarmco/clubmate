@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"clubmate/pkg/sdui"
@@ -213,17 +212,6 @@ func (row *sessionRow) pausedAs(info sessionInfo) {
 	}
 }
 
-func (row sessionRow) listGroup() (key, fold string) {
-	switch {
-	case row.Group == groupPaused:
-		return pausedKey + strconv.FormatInt(row.Until, 10), pausedKey
-	case row.RunRow != nil && row.RunRow.ListGroupKey == runsListGroup:
-		return runsGroupKey, runsGroupKey
-	}
-	group := groupOf(row.Rec)
-	return group, group
-}
-
 func (f foldFacts) over(id string) []foldStep {
 	steps, sources := f.path(id), f.index.sourceRows(f.asks)
 	for i, step := range steps {
@@ -314,15 +302,6 @@ func closedLists(collapsed map[string]bool, but string) map[string]bool {
 	return out
 }
 
-func foldedOver(items []sdui.TreeItem, steps []foldStep) string {
-	for _, step := range steps {
-		if item, ok := treeItem(items, step.Row); ok && item.HasChildren && !item.Expanded {
-			return item.ID
-		}
-	}
-	return ""
-}
-
 func treeItem(items []sdui.TreeItem, id string) (sdui.TreeItem, bool) {
 	for _, item := range items {
 		if item.ID == id {
@@ -333,10 +312,4 @@ func treeItem(items []sdui.TreeItem, id string) (sdui.TreeItem, bool) {
 		}
 	}
 	return sdui.TreeItem{}, false
-}
-
-func showsRow(items []sdui.TreeItem, id string) bool {
-	return slices.ContainsFunc(items, func(item sdui.TreeItem) bool {
-		return item.ID == id || item.MirrorOf == id || showsRow(item.Children, id)
-	})
 }

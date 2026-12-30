@@ -7,7 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/internal/claudecli"
+	"clubmate/plugins/agents/harness"
+	"clubmate/plugins/agents/internal/roles"
 )
 
 const (
@@ -26,19 +27,20 @@ func kindFromReply(reply string) string {
 	return ""
 }
 
-func (sc *setupChecks) classify(ctx context.Context, prompt string) (string, error) {
+func (r roleDesk) classify(ctx context.Context, by roles.Choice, prompt string) (string, error) {
 	if runes := []rune(prompt); len(runes) > routeRunes {
 		prompt = string(runes[:routeRunes])
 	}
-	reply, err := sc.claude.Ask(ctx, claudecli.Haiku, routeSystem, "<prompt>"+prompt+"</prompt>")
+	reply, err := r.text(ctx, roles.Classify, by, routeSystem, "<prompt>"+prompt+"</prompt>")
 	if err != nil {
 		return "", err
 	}
 	return kindFromReply(reply), nil
 }
 
-func routable(rec record, text string) bool {
-	return text != "" && rec.Agent == agentClaude && (rec.Exp == nil || rec.Exp.Kind == "") &&
+// routable keeps the prompt with the provider of the session, unless the user picked another one to classify. by comes from nowFor.
+func routable(rec record, text string, by roles.Choice) bool {
+	return text != "" && (rec.Agent == by.Agent || !by.Kept) && (rec.Exp == nil || rec.Exp.Kind == "") &&
 		rec.ParentSession == "" && rec.HandoffFrom == "" &&
 		rec.CronJob == "" && rec.Trigger == "" && rec.Run == nil && rec.GateFor == nil && rec.Aside == nil && !rec.restricted()
 }
@@ -47,18 +49,19 @@ func (a *app) routeFirst(s *session, text string) {
 	if a.classify == nil {
 		return
 	}
+	by := rolesPart(a).nowFor(roles.Classify, s.snapshot().Agent)
 	s.mu.Lock()
-	ok := !s.rec.Routed && s.rec.Turns == 0 && routable(s.rec, text)
+	ok := !s.rec.Routed && s.rec.Turns == 0 && routable(s.rec, text, by)
 	if ok {
 		s.rec.Routed = true
 	}
 	s.mu.Unlock()
 	if ok {
-		go a.routeKind(s, text)
+		go a.routeKind(s, by, text)
 	}
 }
 
-func (a *app) routeKind(s *session, text string) {
+func (a *app) routeKind(s *session, by roles.Choice, text string) {
 	ctx, cancel := context.WithTimeout(a.host.Own("find the kind of a task"), routeLimit)
 	defer cancel()
 	go func() {
@@ -68,9 +71,9 @@ func (a *app) routeKind(s *session, text string) {
 		case <-ctx.Done():
 		}
 	}()
-	kind, err := a.classify(ctx, text)
+	kind, err := a.classify(ctx, by, text)
 	if err != nil {
-		if !errors.Is(err, claudecli.ErrMissing) {
+		if !errors.Is(err, harness.ErrAbsent) {
 			logError("route kind", err)
 		}
 		return

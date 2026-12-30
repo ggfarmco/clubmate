@@ -9,7 +9,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentcall"
@@ -52,7 +52,7 @@ type flowPlan struct {
 	Reply   any
 	Choose  *flowChoice
 	Open    string
-	Respond *acp.ElicitationResponse
+	Respond *harness.Answer
 	Connect *connectAnswerArgs
 	Land    *landAnswerArgs
 	Prompt  *promptArgs
@@ -165,22 +165,22 @@ func planForm(ev flowEvent, s flowSession) (flowPlan, error) {
 		return flowPlan{}, errNotAnElicitation
 	}
 	el, to := *s.Entry.Elicitation, flowName(ev.step)
-	if el.Mode == acp.ElicitationURL {
+	if el.Mode == harness.QuestionURL {
 		switch {
-		case ev.option() == acp.ElicitationDecline:
-			return flowPlan{Out: flowOutcome{Done: "You declined: " + to}, Respond: &acp.ElicitationResponse{Action: acp.ElicitationDecline}}, nil
+		case ev.option() == harness.AnswerDecline:
+			return flowPlan{Out: flowOutcome{Done: "You declined: " + to}, Respond: &harness.Answer{Action: harness.AnswerDecline}}, nil
 		case ev.away() != nil:
 			return flowPlan{}, ev.away()
 		case !s.Pending:
 			return flowPlan{}, errNotAnElicitation
 		}
-		return flowPlan{Out: flowOutcome{Done: "You opened the browser for " + to}, Open: el.URL, Respond: &acp.ElicitationResponse{Action: acp.ElicitationAccept}}, nil
+		return flowPlan{Out: flowOutcome{Done: "You opened the browser for " + to}, Open: el.URL, Respond: &harness.Answer{Action: harness.AnswerAccept}}, nil
 	}
 	values, err := ev.values()
 	if err != nil {
 		return flowPlan{}, err
 	}
-	resp := acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(ev.lead(), el, values)}
+	resp := harness.Answer{Action: harness.AnswerAccept, Content: formContent(ev.lead(), el, values)}
 	answered := 0
 	for _, f := range el.Fields {
 		if !isCustom(el.Fields, f) && (answerText(f, resp.Content[f.Key]) != "" || answerText(f, resp.Content[f.Key+customSuffix]) != "") {

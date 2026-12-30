@@ -12,7 +12,6 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -37,7 +36,6 @@ var (
 	errAgreedBoth   = errors.New("pass agreed or description, not both")
 	errUseAgreed    = errors.New("in a discussion pass agreed: Clubmate puts your text above the user's and keeps theirs")
 	errDiscussMode  = errors.New("invalid_params: a discussion has no mode: the agent asks before each change and Clubmate refuses edits")
-	errDiscussAgent = errors.New("invalid_params: only claude and codex can discuss a task")
 )
 
 type Discussion struct {
@@ -54,15 +52,8 @@ func (b *backlog) discussCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err := b.notUser(ctx, cmd); err != nil {
 		return nil, err
 	}
-	opts := args.startOptions
-	switch {
-	case opts.Mode != "":
+	if args.Mode != "" {
 		return nil, errDiscussMode
-	case opts.Agent != "" && !agentpick.Talks(opts.Agent):
-		return nil, errDiscussAgent
-	}
-	if err := opts.check(); err != nil {
-		return nil, err
 	}
 	return b.discuss(ctx, cmd.WorkspaceID, cmd.Caller, args)
 }

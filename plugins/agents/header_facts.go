@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/limits"
 )
 
@@ -50,9 +50,9 @@ func headerDetails(sc screen) []sdui.HeaderDetail {
 	add(detailActivity, activityFact(relativeActivity(row, sc.Now), rec.CreatedAt, sc.Now))
 	add(detailBranch, branchFact(sc.Branch, rec.Worktree, sc.Linked))
 	add(detailLanding, sc.QueueLine)
-	add(detailContext, contextFact(sc.View.Usage, sc.handoffEnd()))
+	add(detailContext, contextFact(sc.View.Usage))
 	if finishes(rec) {
-		add(detailHandoff, handoffRow(rec, sc.View.Usage, sc.HandoffLimit))
+		add(detailHandoff, handoffRow(rec, sc.View.Usage, sc.HandoffRule))
 	}
 	add(detailLimits, limitsFact(sc.Share, sc.WeekResets, sc.Now))
 	return out
@@ -110,12 +110,16 @@ func linkedWorktree(dir string) bool {
 	return err == nil && !fi.IsDir()
 }
 
-func contextFact(u *acp.UsageUpdate, end int) string {
-	fill, ok := contextFill(u, end)
-	if !ok {
-		return ""
+// contextFact says what a session uses of its window. An agent can tell the first number before the second one.
+func contextFact(u *harness.UsageUpdate) string {
+	fill, ok := contextFill(u)
+	switch {
+	case ok:
+		return strconv.Itoa(fill) + "% · " + kilo(u.Used) + " / " + kilo(u.Size)
+	case u != nil && u.Used > 0:
+		return kilo(u.Used) + " tokens · Window unknown"
 	}
-	return strconv.Itoa(fill) + "% · " + kilo(u.Used) + " / " + kilo(contextDenominator(u, end))
+	return ""
 }
 
 func kilo(n int) string {

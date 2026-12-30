@@ -17,7 +17,6 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/tunnel"
-	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -45,8 +44,6 @@ const (
 	codeTooLarge      = "too_large"
 )
 
-var errStreamClosed = errors.New("stream closed")
-
 type server struct {
 	access   func() bool
 	attempts attemptBudget
@@ -69,7 +66,6 @@ type server struct {
 	watching  func(contract.RemoteWatching)
 	ping      time.Duration
 	now       func() time.Time
-	pushed    pushLog
 	presence  presence
 	quiet     *quietLog
 	returns   *returnTracker
@@ -82,15 +78,6 @@ type server struct {
 	pairMu sync.Mutex
 	// unsettled holds the devices whose last change has no known outcome yet; true means revoke it after that. pairMu guards it.
 	unsettled map[string]bool
-	uiMu      sync.Mutex
-	sections  map[string][]string
-
-	boards boardCounts
-
-	cacheMu sync.Mutex
-	gen     int64
-	cmds    []string
-	version string
 }
 
 type computer struct {
@@ -109,24 +96,9 @@ type errorBody struct {
 	Error apiError `json:"error"`
 }
 
-type resultBody struct {
-	Result any `json:"result"`
-}
-
 type rpcRequest struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params"`
-}
-
-type commandRequest struct {
-	ID        string          `json:"id"`
-	Workspace string          `json:"workspace"`
-	Args      json.RawMessage `json:"args"`
-	RequestID string          `json:"requestId"`
-}
-
-type helloRequest struct {
-	App *phoneApp `json:"app"`
 }
 
 type macsRequest struct {
@@ -143,28 +115,6 @@ type nameRequest struct {
 
 type identityResult struct {
 	Computer computer `json:"computer"`
-}
-
-type helloResult struct {
-	Computer computer    `json:"computer"`
-	Version  string      `json:"version"`
-	Commands []string    `json:"commands"`
-	Topics   []string    `json:"topics"`
-	UI       bool        `json:"ui"`
-	Requests bool        `json:"requests"`
-	Reports  bool        `json:"reports"`
-	Rename   bool        `json:"rename"`
-	Tunnel   *tunnelInfo `json:"tunnel,omitempty"`
-}
-
-type workspaceInfo struct {
-	ID       string               `json:"id"`
-	Name     string               `json:"name"`
-	Folders  []pluginsdk.Folder   `json:"folders"`
-	Roots    []string             `json:"roots"`
-	Home     bool                 `json:"home,omitempty"`
-	Activity json.RawMessage      `json:"activity,omitempty"`
-	Factory  *factoryapi.Presence `json:"factory,omitempty"`
 }
 
 type deviceCtxKey struct{}
@@ -303,30 +253,8 @@ func (s *server) setIdentityName(ctx context.Context, name string) (identityResu
 	return identityResult{Computer: c}, nil
 }
 
-func (s *server) coreVersion(ctx context.Context) (string, error) {
-	s.cacheMu.Lock()
-	version := s.version
-	s.cacheMu.Unlock()
-	if version != "" {
-		return version, nil
-	}
-	version, err := s.backend.Version(ctx)
-	if err != nil {
-		return "", err
-	}
-	s.cacheMu.Lock()
-	s.version = version
-	s.cacheMu.Unlock()
-	return version, nil
-}
-
 func withDevice(ctx context.Context, d device) context.Context {
 	return context.WithValue(ctx, deviceCtxKey{}, d.ID)
-}
-
-func logDevice(ctx context.Context) string {
-	id, _ := ctx.Value(deviceCtxKey{}).(string)
-	return logID(id)
 }
 
 func (e *apiError) Error() string {
@@ -347,16 +275,6 @@ func validMacs(macs []macInfo) bool {
 	return len(macs) <= maxMacs && !slices.ContainsFunc(macs, func(m macInfo) bool {
 		return len(m.Name) > maxDeviceField || len(m.Colour) > maxDeviceField
 	})
-}
-
-func decodeParams(raw json.RawMessage, v any) error {
-	if len(raw) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(raw, v); err != nil {
-		return &apiError{Code: codeInvalidParams, Message: err.Error()}
-	}
-	return nil
 }
 
 func toAPIError(err error) apiError {

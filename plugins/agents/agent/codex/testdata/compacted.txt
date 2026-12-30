@@ -1,0 +1,3 @@
+THREAD {"sessionUpdate":"compaction_update","compactionId":"id-1","status":"in_progress"}
+THREAD {"sessionUpdate":"usage_update","size":258400,"used":17790}
+THREAD {"sessionUpdate":"compaction_update","compactionId":"id-1","status":"completed"}

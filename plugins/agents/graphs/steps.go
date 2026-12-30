@@ -766,7 +766,7 @@ func (a *app) stepDone(ctx context.Context, runID, node string, move int, res st
 		a.spawn(func() { a.gateCheck(context.WithoutCancel(ctx), c) })
 	}
 	if failed {
-		a.queueSummary(runID, move, stepSummaryPrompt, summary)
+		a.queueSummary(runID, move, "", stepSummaryPrompt, summary)
 	}
 	logError(a.publish(ctx, topic, ev))
 	if stopped != nil {

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/automation"
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 
 var failLine = regexp.MustCompile(`(?m)^.*(--- FAIL|^FAIL|panic:|Error:|error:).*$`)
 
-func (a *app) queueSummary(runID string, move int, system string, input func(ctx context.Context) (string, error)) {
+func (a *app) queueSummary(runID string, move int, session, system string, input func(ctx context.Context) (string, error)) {
 	key := runID + "/" + strconv.Itoa(move)
 	a.mu.Lock()
 	if a.summarizing[key] {
@@ -42,9 +42,9 @@ func (a *app) queueSummary(runID string, move int, system string, input func(ctx
 		defer cancel()
 		text, err := input(ctx)
 		if err == nil && strings.TrimSpace(text) != "" {
-			text, err = a.summarize(ctx, system, text)
+			text, err = a.summarize(ctx, session, system, text)
 		}
-		if err != nil && !errors.Is(err, claudecli.ErrMissing) {
+		if err != nil && !errors.Is(err, harness.ErrAbsent) {
 			logError(fmt.Errorf("summary %s: %w", key, err))
 		}
 		a.mu.Lock()

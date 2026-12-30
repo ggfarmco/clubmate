@@ -11,6 +11,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -106,7 +107,11 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	command, targetArgs, err := a.validateTarget(ctx, args.Command, cmp.Or(args.Args, "{}"))
+	var owner string
+	if cmd.Agent && args.Owner != automation.OwnerNone {
+		owner = cmd.Caller
+	}
+	command, targetArgs, err := a.validateTarget(ctx, cmd.WorkspaceID, owner, args.Command, cmp.Or(args.Args, "{}"))
 	if err != nil {
 		return nil, err
 	}
@@ -123,9 +128,7 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 		Schedule: s,
 		NextRun:  next,
 	}
-	if cmd.Agent && args.Owner != automation.OwnerNone {
-		j.Owner = cmd.Caller
-	}
+	j.Owner = owner
 	j.Missed = cmp.Or(args.Missed, defaultMissed(j))
 	if err := a.registry.Sign(cmd, automation.Work{}, j); err != nil {
 		return nil, err
@@ -182,7 +185,7 @@ func (a *app) apply(ctx context.Context, j *Job, args jobArgs) error {
 		j.Missed = args.Missed
 	}
 	if args.Command != "" || args.Args != "" {
-		command, raw, err := a.validateTarget(ctx, cmp.Or(args.Command, j.Command), cmp.Or(args.Args, string(j.Args), "{}"))
+		command, raw, err := a.validateTarget(ctx, j.Workspace, j.Owner, cmp.Or(args.Command, j.Command), cmp.Or(args.Args, string(j.Args), "{}"))
 		if err != nil {
 			return err
 		}
@@ -350,11 +353,16 @@ func (args jobsInArgs) find(path string) (string, bool) {
 	return "", false
 }
 
-func (a *app) validateTarget(ctx context.Context, command, args string) (string, json.RawMessage, error) {
+func (a *app) validateTarget(ctx context.Context, workspace, owner, command, args string) (string, json.RawMessage, error) {
 	if strings.HasPrefix(command, "cron.") || strings.HasPrefix(command, "triggers.") && command != emitCommand {
 		return "", nil, fmt.Errorf("command %q cannot be scheduled", command)
 	}
-	return agentcall.ValidateTarget(ctx, a.host, command, args)
+	command, raw, err := agentcall.ValidateTarget(ctx, a.host, command, args)
+	if err != nil {
+		return "", nil, err
+	}
+	raw, err = agentpick.NewRecord(command, owner, raw, func() (agentpick.Catalog, error) { return a.loadCatalog(ctx, workspace, owner) })
+	return command, raw, err
 }
 
 func schedule(args jobArgs, now time.Time) (Schedule, time.Time, error) {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -40,19 +39,6 @@ func finalReportError(message string) bool {
 	}
 	m := relayClientError.FindStringSubmatch(message)
 	return m != nil && m[1] != strconv.Itoa(http.StatusRequestTimeout) && m[1] != strconv.Itoa(http.StatusTooManyRequests)
-}
-
-func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (json.RawMessage, error) {
-	if !validRequestID(p.RequestID) {
-		return nil, &apiError{Code: codeInvalidParams, Message: "requestId is required: at most 64 letters, digits, '-' or '_'"}
-	}
-	return s.requests.do(ctx, p.RequestID, func(ctx context.Context) (json.RawMessage, error) {
-		id, err := s.submitReport(ctx, d, p)
-		if err != nil {
-			return nil, err
-		}
-		return json.Marshal(phoneReportResult{ID: id})
-	})
 }
 
 func (s *server) submitReport(ctx context.Context, d device, p phoneReportRequest) (string, error) {

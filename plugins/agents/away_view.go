@@ -153,13 +153,6 @@ func awayParent(items []sdui.TreeItem, id string) string {
 	return ""
 }
 
-func (p awayPage) view() sdui.Node {
-	if p.Phone {
-		return p.phoneView()
-	}
-	return p.macView()
-}
-
 func (p awayPage) header(actions ...sdui.Node) sdui.Node {
 	return sdui.Header(awayTitle, sdui.HeaderProps{Icon: awayIcon, Large: true, Meta: awaySpanWords(p.View.Absences, p.Now)}, actions...)
 }

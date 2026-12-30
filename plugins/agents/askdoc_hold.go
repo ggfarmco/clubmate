@@ -187,7 +187,7 @@ func (a *app) askRelease(s *session, request, key string, timer chan struct{}) e
 		s.mu.Unlock()
 		return errAskNotHeld
 	}
-	if s.rec.closed() {
+	if s.rec.closed() && !s.rec.handingOff() {
 		s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Cancelled})
 		s.mu.Unlock()
 		s.changed(changeStatus, true)

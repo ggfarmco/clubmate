@@ -92,14 +92,18 @@ public struct ClientRoutes: Sendable, Equatable {
         var offlineIndex: String?
         var needs: [String]?
         var actions: [String: Action]?
+        var behaves: ScreenBehaviour?
     }
 
     private static let fields: Set<String> = ["textField", "select", "toggle", "choice", "header"]
 
     private var byID: [String: Route]
+    /// No screen of an older computer says how it behaves.
+    private let isOld: Bool
 
     public init(_ routes: [Route] = []) {
         byID = Dictionary(routes.map { ($0.id, $0) }) { $1 }
+        isOld = routes.allSatisfy { $0.behaves == nil }
     }
 
     public func contains(_ route: String) -> Bool { byID[route] != nil }
@@ -107,6 +111,10 @@ public struct ClientRoutes: Sendable, Equatable {
     public func isApp(_ route: String) -> Bool { byID[route]?.scope == "app" }
 
     public func isSheet(_ route: String) -> Bool { byID[route]?.presentation == "sheet" }
+
+    public func behaviour(of route: String) -> ScreenBehaviour {
+        isOld ? LegacyScreens.behaviour(of: route) : byID[route]?.behaves ?? ScreenBehaviour()
+    }
 
     public var isEmpty: Bool { byID.isEmpty }
 

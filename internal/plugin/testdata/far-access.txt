@@ -258,6 +258,10 @@ action agents.graphs.page output
 action agents.graphs.page resume
 action agents.graphs.page stepOutput
 action agents.graphs.page stop
+action agents.handoff-form retry
+action agents.handoff-form submit
+action agents.inbox handoffAllow
+action agents.inbox handoffDeny
 action agents.inbox opened
 action agents.list archive
 action agents.list asideNext
@@ -265,6 +269,8 @@ action agents.list backToCard
 action agents.list close
 action agents.list context
 action agents.list handoff
+action agents.list handoffAllow
+action agents.list handoffDeny
 action agents.list notifyAll
 action agents.list notifyMuted
 action agents.list notifyNeedsInput
@@ -277,6 +283,8 @@ action agents.list times
 action agents.materials material
 action agents.new continue
 action agents.new start
+action agents.open handoffAllow
+action agents.open handoffDeny
 action agents.open openBacklog
 action agents.open openConvert
 action agents.open openKey
@@ -328,6 +336,8 @@ action agents.session elicitationOpen
 action agents.session elicitationPick
 action agents.session folderRemove
 action agents.session handoff
+action agents.session handoffAllow
+action agents.session handoffDeny
 action agents.session landAnswer
 action agents.session limitCancel
 action agents.session mode
@@ -915,10 +925,16 @@ action wiki.page delete
 action wiki.page openDoc
 action wiki.page opened
 command agents.answer-status
+command agents.handoff-answer
 command agents.image
 command agents.land-commits
 command agents.question-doc
+command agents.quotas-refresh
+command agents.role-set
+command agents.roles
 command agents.sessions
+command agents.text
+command agents.text-warm
 command agents.usage
 command awake.set
 command awake.settings-set
@@ -965,6 +981,7 @@ screen agents.gates.list
 screen agents.gates.page
 screen agents.graphs.list
 screen agents.graphs.page
+screen agents.handoff-form
 screen agents.inbox
 screen agents.list
 screen agents.materials
@@ -972,6 +989,7 @@ screen agents.new
 screen agents.offline
 screen agents.open
 screen agents.question
+screen agents.roles
 screen agents.session
 screen agents.times.page
 screen backlog.ask

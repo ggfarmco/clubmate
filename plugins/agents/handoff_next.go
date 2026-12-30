@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -39,6 +40,12 @@ func (a *app) handoffInfo(info *sessionInfo, rec record) {
 		info.HandoffFrom = ""
 	}
 	info.HandoffChain = a.handoffChain(*info.record)
+	if why := handoffRefusal(rec); why.Code != "" && info.Can.Actions[agentsapi.ActionHandoff].Code == "" {
+		if info.Can.Actions == nil {
+			info.Can.Actions = map[string]agentsapi.Refusal{}
+		}
+		info.Can.Actions[agentsapi.ActionHandoff] = why
+	}
 }
 
 func (r *registry) chainOf(rec record) string {

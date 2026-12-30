@@ -70,7 +70,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Voice button, when voice can work | top right |
 | +: "New Session", "New Task" or "New Card" (⌘N); Wiki and More have none | top right |
 | When the Mac can do it, + in Agents and in Backlog opens the Capture sheet, with the matching row picked; else the form of the tab | top right |
-| Usage line of the agent account; a tap opens the usage sheet | above the list |
+| Usage line, the nearest limit of the Mac or "Usage limits"; a tap opens the sheet (`usage.md`). In Agents and in Backlog, for the owner | above the list |
 | Offline line (OfflineRow): "Retry" reconnects, "Check connection" opens ConnectionView, "Pair again" opens AddComputerView | first row of the list |
 
 ## Workspace menu (tap on the capsule)
@@ -133,7 +133,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | "Before the update", ‹n›: what the older app did not send ("Saved drafts and actions" when an older draft is among it); opens its sheet. The sheet also opens by itself one time | under "Queued" and the Offline row |
 | "People": the people of the workspace (`settings-pages.md`); only for a person who may manage them | list, above the sections |
 | A row for each section that has no tab (see the next table) | list |
-| "This Mac": presence and usage; opens the details of the Mac | list |
+| "This Mac": "Online · usage Codex · 7d 84%"; opens the details of the Mac | list |
 | **Loading**: a spinner; **failed**: "Can't Load Sections" | list |
 | **No other section**: "Nothing Else Here", "Plugins with their own screens on the Mac show here." | list |
 | **No workspace**: "No Workspaces", "Open a workspace in Clubmate on ‹Mac›." | list |

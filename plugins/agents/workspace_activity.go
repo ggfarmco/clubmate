@@ -20,11 +20,12 @@ func (w workspaceActivity) empty() bool {
 	return w.NeedsYou == 0 && w.Running == 0 && w.Failed == 0 && w.LastActiveAt.IsZero() && w.Away == nil
 }
 
-func (a *app) activityCommand(ctx context.Context, _ pluginsdk.CommandRun) (any, error) {
-	return a.workspaceActivities(func(rec record) string { return a.branchOf(ctx, rec) }), nil
+func (a *app) activityCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	return a.workspaceActivities(composerOwner(cmd.By, cmd.IsOwner()), func(rec record) string { return a.branchOf(ctx, rec) }), nil
 }
 
-func (a *app) workspaceActivities(branch func(record) string) map[string]workspaceActivity {
+// workspaceActivities counts for one reader: a handoff that the owner must allow waits for nobody else.
+func (a *app) workspaceActivities(owner bool, branch func(record) string) map[string]workspaceActivity {
 	byWS := a.listByWorkspace()
 	for _, id := range append(a.runNeeds.workspaces(), a.cardNeeds.workspaces()...) {
 		if _, ok := byWS[id]; !ok {
@@ -46,7 +47,7 @@ func (a *app) workspaceActivities(branch func(record) string) map[string]workspa
 	}
 	out := map[string]workspaceActivity{}
 	for id, recs := range byWS {
-		infos := a.activityInfos(id, recs)
+		infos := a.activityInfos(id, copiesFor(owner, recs))
 		act := activityOf(infos)
 		act.Away = entries[id]
 		if !act.empty() {

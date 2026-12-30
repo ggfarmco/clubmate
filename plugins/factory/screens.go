@@ -79,13 +79,10 @@ type screenUI struct {
 	mu    sync.Mutex
 	ws    map[string]*pagesUI
 	wake  chan struct{}
-	asks  int64
 	warms coalesce.Keyed
 }
 
 type pagesUI struct {
-	views  []string
-	behind []string
 	sent   map[string][sha256.Size]byte
 	home   [sha256.Size]byte
 	dirty  scope
@@ -103,7 +100,6 @@ type pagesUI struct {
 }
 
 type pageDraw struct {
-	next chan struct{}
 }
 
 type originKey struct{}
@@ -272,16 +268,6 @@ func viewSlot(id string) string {
 	return viewPrefix + pageLocal + id
 }
 
-func pageIDs(activities []string) []string {
-	var out []string
-	for _, local := range contract.LocalIDs(activities, factorySection) {
-		if id, ok := strings.CutPrefix(local, pageLocal); ok && id != "" {
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
 func openPage(id string) map[string]any {
 	return map[string]any{"open": map[string]string{"page": id}}
 }
@@ -300,17 +286,10 @@ type oldPage struct {
 	mac         bool
 }
 
-func (p oldPage) base() string {
-	base, _ := pageQuery(p.ref)
-	return base
-}
-
 // family is one kind of old page. Its entry stands in the file that draws it and goes when the kind gets its route.
 type family struct {
-	view   func(a *app, ctx context.Context, p oldPage) sdui.Node
-	act    func(a *app, ctx context.Context, ev pluginsdk.UIEvent, p oldPage) (any, error)
-	covers func(s scope, p oldPage) bool
-	clock  func(a *app, p oldPage) bool
+	view func(a *app, ctx context.Context, p oldPage) sdui.Node
+	act  func(a *app, ctx context.Context, ev pluginsdk.UIEvent, p oldPage) (any, error)
 }
 
 var families = map[string]family{}
@@ -522,38 +501,7 @@ func (a *app) flush(ctx context.Context, ws string) {
 	a.publishPages(ctx, ws)
 }
 
-func (a *app) showsClock(ws, id string) bool {
-	f, p := familyOf(ws, id, false)
-	return f.clock != nil && f.clock(a, p)
-}
-
-func runs(c Card) bool { return !c.Draft && !closed(c.State) }
-
-func cardRuns(a *app, p oldPage) bool {
-	c, ok := a.store.card(p.ws, p.base())
-	return ok && runs(c)
-}
-
-func (s scope) covers(id string) bool {
-	if s.all {
-		return true
-	}
-	f, p := familyOf("", id, false)
-	return f.covers != nil && f.covers(s, p)
-}
-
-func (s scope) ofBoard(p oldPage) bool { return s.boards[p.base()] }
-
-func (s scope) ofCard(p oldPage) bool { return s.cards[p.base()] || s.lines[p.base()] != "" }
-
 func (s scope) ofAny(oldPage) bool { return len(s.cards) > 0 || len(s.boards) > 0 }
-
-func (a *app) readPage(ctx context.Context, ws, id string) sdui.Node {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-	a.prepare(ctx, ws, id)
-	return a.pageTreeFor(ctx, ws, id, true)
-}
 
 func (a *app) renderHome(ctx context.Context, ws string) {
 	raw, err := json.Marshal(a.homeTree(ws))
@@ -621,14 +569,6 @@ func (a *app) homeScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	}
 	a = a.seenBy(ctx, r.WorkspaceID, r.Person)
 	return sdui.Screen{Tree: a.forReader(r.Route, "", a.homeTree(r.WorkspaceID)), Meta: sdui.ScreenMeta{Title: "Factory", DefaultParam: pageNeeds}}, nil
-}
-
-func gateOfNode(node string) string {
-	page, _, _ := strings.Cut(node, "/")
-	if kind, _ := pageOf(page); kind == kindGate {
-		return page
-	}
-	return ""
 }
 
 func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
@@ -774,31 +714,6 @@ func (a *app) display(ctx context.Context, ws, target string) error {
 		return err
 	}
 	return pluginsdk.ErrGone
-}
-
-func (a *app) answerFocus(ws, target string) string {
-	if kind, _ := pageOf(target); kind == kindGate {
-		switch a.form(ws, target).Kind {
-		case formAsk, formBack:
-			return target + notesNode
-		case formDiscuss:
-			return target + aboutNode
-		}
-		return ""
-	}
-	card, _ := factoryapi.CardOf(target)
-	if card == "" {
-		return ""
-	}
-	if a.form(ws, target).Kind == formDiscuss {
-		return target + aboutNode
-	}
-	c, _ := a.store.card(ws, card)
-	q, asks := a.cardQuestion(ws, c.ID)
-	if !asks || q.ExecRequest != "" && !q.onCard() {
-		return ""
-	}
-	return questionView{id: answerForm(factoryapi.WithSession(target, ""), q.asked()), form: q.Form}.typesFirst()
 }
 
 func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) (any, error) {

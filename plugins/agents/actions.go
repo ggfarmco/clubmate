@@ -94,7 +94,7 @@ var (
 	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
-var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actPhoneNotNow, actSetupFix, actFirst, actRefused, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes, actCloseReviews, actShowSession}
+var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actPhoneNotNow, actSetupFix, actFirst, actRefused, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes, actCloseReviews, actShowSession}
 
 type sendValue struct {
 	Text string    `json:"text"`
@@ -159,8 +159,23 @@ func (a *app) sessionEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return fn(a, ctx, ev, s, rest)
 }
 
+// filePress finds the file that a press opens in the editor.
+type filePress struct{ app *app }
+
+// fileFinders name a file for an action, or say that this press opens none.
+var fileFinders = map[string]func(p filePress, ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error){
+	actOpenLocation: filePress.location,
+	actOpenOutput:   filePress.output,
+	actAsk:          filePress.excerpt,
+	actAskOpenFile:  filePress.docLink,
+}
+
 func (a *app) fileAct(ctx context.Context, ev pluginsdk.UIEvent) (reply any, opens bool, err error) {
-	file, opens, err := a.pressedFile(ev)
+	find := fileFinders[ev.Action]
+	if find == nil {
+		return nil, false, nil
+	}
+	file, opens, err := find(filePress{a}, ev)
 	if !opens || err != nil {
 		return nil, opens, err
 	}
@@ -169,59 +184,61 @@ func (a *app) fileAct(ctx context.Context, ev pluginsdk.UIEvent) (reply any, ope
 	return reply, true, err
 }
 
-func (a *app) pressedFile(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
-	switch ev.Action {
-	case actOpenLocation:
-		if err = decode(ev.Value, &file); err != nil || filepath.IsAbs(file.Path) {
-			return file, true, err
-		}
-		sid, _, _ := strings.Cut(ev.NodeID, "/")
-		s, err := a.lookup(ev.WorkspaceID, sid)
-		if err != nil {
-			return file, true, err
-		}
-		file.Path = filepath.Join(s.snapshot().Worktree, file.Path)
-		return file, true, nil
-	case actOpenOutput:
-		sid, node, _ := strings.Cut(ev.NodeID, "/")
-		tool, ok := strings.CutPrefix(node, "tool/")
-		if !ok {
-			return file, true, fmt.Errorf("%w: openOutput on %q", errUnknownAction, ev.NodeID)
-		}
-		s, err := a.lookup(ev.WorkspaceID, sid)
-		if err != nil {
-			return file, true, err
-		}
-		file.Path, err = a.writeOutput(s, tool)
-		return file, true, err
-	case actAsk:
-		var ae askEventText
-		if json.Unmarshal(ev.Value, &ae) != nil || ae.Op != askdoc.OpOpenFile {
-			return file, false, nil
-		}
-		session, request, ok := parseAskNode(ev.NodeID)
-		if !ok {
-			return file, true, errAskNoDoc
-		}
-		s, err := a.lookup(ev.WorkspaceID, session)
-		if err != nil {
-			return file, true, err
-		}
-		d, err := s.askSnapshot(request)
-		if err != nil {
-			return file, true, err
-		}
-		file, err = excerptFile(d, ae.X)
-		return file, true, err
-	case actAskOpenFile:
-		s, path, err := a.askLink(ev)
-		if err != nil {
-			return file, true, err
-		}
-		file.Path, err = fileInside(s.snapshot().Worktree, path)
+func (p filePress) location(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
+	if err = decode(ev.Value, &file); err != nil || filepath.IsAbs(file.Path) {
 		return file, true, err
 	}
-	return file, false, nil
+	sid, _, _ := strings.Cut(ev.NodeID, "/")
+	s, err := p.app.lookup(ev.WorkspaceID, sid)
+	if err != nil {
+		return file, true, err
+	}
+	file.Path = filepath.Join(s.snapshot().Worktree, file.Path)
+	return file, true, nil
+}
+
+func (p filePress) output(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
+	sid, node, _ := strings.Cut(ev.NodeID, "/")
+	tool, ok := strings.CutPrefix(node, "tool/")
+	if !ok {
+		return file, true, fmt.Errorf("%w: openOutput on %q", errUnknownAction, ev.NodeID)
+	}
+	s, err := p.app.lookup(ev.WorkspaceID, sid)
+	if err != nil {
+		return file, true, err
+	}
+	file.Path, err = p.app.writeOutput(s, tool)
+	return file, true, err
+}
+
+func (p filePress) excerpt(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
+	var ae askEventText
+	if json.Unmarshal(ev.Value, &ae) != nil || ae.Op != askdoc.OpOpenFile {
+		return file, false, nil
+	}
+	session, request, ok := parseAskNode(ev.NodeID)
+	if !ok {
+		return file, true, errAskNoDoc
+	}
+	s, err := p.app.lookup(ev.WorkspaceID, session)
+	if err != nil {
+		return file, true, err
+	}
+	d, err := s.askSnapshot(request)
+	if err != nil {
+		return file, true, err
+	}
+	file, err = excerptFile(d, ae.X)
+	return file, true, err
+}
+
+func (p filePress) docLink(ev pluginsdk.UIEvent) (file editorapi.OpenArgs, opens bool, err error) {
+	s, path, err := p.app.askLink(ev)
+	if err != nil {
+		return file, true, err
+	}
+	file.Path, err = fileInside(s.snapshot().Worktree, path)
+	return file, true, err
 }
 
 func startAction(action string) bool {
@@ -298,19 +315,7 @@ func (a *app) showSession(ctx context.Context, workspaceID, sid string) error {
 	if err := a.openSession(ctx, workspaceID, sid); err != nil {
 		return err
 	}
-	a.focusNext(workspaceID, focusSession, sid)
 	return nil
-}
-
-func (a *app) handoffAndSelect(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
-	next, err := a.handoff(ctx, s, handoffArgs{}, "")
-	if err != nil {
-		return err
-	}
-	if chatSlot(ev.Slot) {
-		return a.bindChat(ctx, ev.WorkspaceID, ev.Slot, next.snapshot().ID)
-	}
-	return a.selectSession(ctx, ev.WorkspaceID, next.snapshot().ID)
 }
 
 func (u *uiState) addAttachment(st *sessionUI, att attachment) {

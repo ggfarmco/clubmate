@@ -33,7 +33,6 @@ const (
 )
 
 var (
-	macOwn   = []macGroup{macMine, macClosed}
 	macLists = []macGroup{macCards, macRuns, macLanding, macService, macOlder}
 )
 

@@ -142,8 +142,8 @@ private struct ThisMacSection: View {
         let computer = context.connection.computer.id
         let word = context.connection.link.presence
         let presence = Text(word.prefix(1).uppercased() + word.dropFirst())
-        guard let line = context.model.claudeAccounts.line(for: computer, now: .now) else { return presence }
-        return presence + Text(" · usage ") + line.styled
+        guard let line = context.model.limits(first: computer).line(now: .now) else { return presence }
+        return presence + Text(" · usage ") + Text(line.text).foregroundStyle(line.level?.ink ?? .captionInk)
     }
 
     var body: some View {

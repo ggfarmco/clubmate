@@ -121,13 +121,6 @@ func treeRoots(rows []sessionRow, order map[string]string, label func(worktree, 
 	return out
 }
 
-func onScreen(items []sdui.TreeItem) []sdui.TreeItem {
-	if i := slices.IndexFunc(items, func(item sdui.TreeItem) bool { return item.OpensList && item.Expanded }); i >= 0 {
-		return items[i : i+1]
-	}
-	return items
-}
-
 func (d macDraw) nested(row sessionRow) sdui.TreeItem {
 	return nestedItem(row, d.kids, d.collapsed, d.now, map[string]bool{})
 }

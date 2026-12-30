@@ -160,7 +160,7 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step St
 		Under:     a.under(ws, c),
 		Knowledge: work.pages,
 		Run:       cl.Run,
-		Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
+		Runtime:   cmp.Or(ag.Runtime, legacyRuntime),
 	}
 	if cl.Runtime != "" {
 		s.Runtime, s.Model, s.Effort = cl.Runtime, cl.Model, cl.Effort
@@ -452,16 +452,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 	line("%s", promptBlock)
 	line("You are %s (%s) on the board %q. You work the step %q of card #%s.", ag.Name, strings.Join(ag.Roles, ", "), b.Title, cmp.Or(step.Title, step.ID), cardNo(c))
 	line("")
-	line("## Card #%s: %s", cardNo(c), c.Title)
-	if c.Text != "" {
-		line("%s", c.Text)
-	}
-	if c.AcceptWhen != "" {
-		line("Accept when: %s", c.AcceptWhen)
-	}
-	if len(c.Conditions) > 0 {
-		line("Conditions: %s", strings.Join(c.Conditions, ", "))
-	}
+	writeCard(line, c, "")
 	if c.Branch != "" && step.Code {
 		line("Branch: %s", c.Branch)
 		if prIsOpen(c.PR) {
@@ -547,13 +538,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 		line("")
 		p.WriteString(known)
 	}
-	if tail := threadTail(unread.without(entries)); len(tail) > 0 {
-		line("")
-		line("## Thread (oldest first)")
-		for _, e := range tail {
-			line("- %s", entryLine(e))
-		}
-	}
+	writeThread(line, unread.without(entries))
 	line("")
 	if step.Gate != nil && step.Gate.Committee != nil {
 		line("The experts vote on your result at the gate after this step and read your notes there; the user reads them when the vote does not decide: write the notes of factory_step_done in the language of the card's text.")

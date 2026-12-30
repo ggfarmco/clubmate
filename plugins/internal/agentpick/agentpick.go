@@ -20,6 +20,7 @@ import (
 
 const (
 	Command      = cmdid.AgentsModels
+	agentsNew    = cmdid.AgentsNew
 	Action       = "agentPick"
 	DraftAction  = "agentDraft"
 	controlPart  = "/agent"
@@ -28,7 +29,7 @@ const (
 	defaultWord  = "Default"
 	defaultValue = "default"
 	ownerAgent   = "The owner's agent"
-	fallbackID   = "claude"
+	unnamedAgent = "Default agent"
 	blockedWord  = "can't run here"
 )
 
@@ -39,17 +40,18 @@ type Option struct {
 }
 
 type Agent struct {
-	Agent        string   `json:"agent"`
-	Label        string   `json:"label"`
-	State        string   `json:"state"`
-	Word         string   `json:"word,omitempty"`
-	Failure      string   `json:"failure,omitempty"`
-	Default      bool     `json:"isDefault,omitempty"`
-	Blocked      string   `json:"blocked,omitempty"`
-	Models       []Option `json:"models"`
-	Efforts      []Option `json:"efforts"`
-	Modes        []Option `json:"modes"`
-	DefaultModel string   `json:"default"`
+	Agent        string        `json:"agent"`
+	Label        string        `json:"label"`
+	State        string        `json:"state"`
+	Word         string        `json:"word,omitempty"`
+	Failure      string        `json:"failure,omitempty"`
+	Default      bool          `json:"isDefault,omitempty"`
+	Blocked      string        `json:"blocked,omitempty"`
+	Models       []Option      `json:"models"`
+	Efforts      []Option      `json:"efforts"`
+	Modes        []Option      `json:"modes"`
+	DefaultModel string        `json:"default"`
+	Can          agentsapi.Can `json:"can"`
 }
 
 type Catalog struct {
@@ -126,8 +128,21 @@ func (c Catalog) Agent(id string) Agent {
 	if id == "" && len(c.Agents) > 0 {
 		return c.Agents[0]
 	}
-	id = cmp.Or(id, fallbackID)
-	return Agent{Agent: id, Label: automation.Capitalize(id)}
+	return Agent{Agent: id, Label: cmp.Or(automation.Capitalize(id), unnamedAgent)}
+}
+
+// Refusal says why the agent may not do an action. An empty action asks only if the agent exists.
+// A catalog that could not be read refuses nothing: agents.new checks again.
+func (c Catalog) Refusal(agent, action string) string {
+	if agent == "" || len(c.Agents) == 0 {
+		return ""
+	}
+	for _, a := range c.Agents {
+		if a.Agent == agent {
+			return a.Can.Actions[action].Text
+		}
+	}
+	return fmt.Sprintf("unknown agent %q", agent)
 }
 
 func (c Catalog) StartedBy(owner string, sessions []agentsapi.Session) Catalog {

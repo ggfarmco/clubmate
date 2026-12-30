@@ -11,11 +11,11 @@ import (
 	"strings"
 
 	"clubmate/internal/secretmask"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/eventlog"
 )
 
-var messageChunks = []string{acp.UpdateUserMessageChunk, acp.UpdateAgentMessageChunk, acp.UpdateAgentThoughtChunk}
+var messageChunks = []string{harness.UpdateUserMessageChunk, harness.UpdateAgentMessageChunk, harness.UpdateAgentThoughtChunk}
 
 type storedLine struct {
 	raw    []byte
@@ -80,12 +80,12 @@ func readStoredLine(raw []byte) *storedLine {
 	}
 	l.update = eventlog.UpdateOf(e.Payload)
 	var u struct {
-		MessageID    string           `json:"messageId"`
-		CompactionID string           `json:"compactionId"`
-		Content      acp.ContentBlock `json:"content"`
+		MessageID    string               `json:"messageId"`
+		CompactionID string               `json:"compactionId"`
+		Content      harness.ContentBlock `json:"content"`
 	}
 	message := slices.Contains(messageChunks, l.update)
-	if (message || l.update == acp.UpdateCompactionChunk) && json.Unmarshal(e.Payload, &u) == nil && u.Content.Type == "text" {
+	if (message || l.update == harness.UpdateCompactionChunk) && json.Unmarshal(e.Payload, &u) == nil && u.Content.Type == "text" {
 		l.id, l.text, l.chunk = u.MessageID+u.CompactionID, u.Content.Text, true
 	}
 	return l

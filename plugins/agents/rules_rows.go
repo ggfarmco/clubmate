@@ -16,6 +16,8 @@ type rowSkip struct {
 	out   map[string]bool
 	// guest leaves out what waits for the owner: the rows of cards, graph runs and new gates.
 	guest bool
+	// owner adds what the owner alone sees. An agent and a plugin read as neither.
+	owner bool
 }
 
 func skipQuiet(recs []*record, roots map[string]string) rowSkip {

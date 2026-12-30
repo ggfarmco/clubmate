@@ -48,30 +48,6 @@ func (d councilDraft) start(kind string) string {
 	return ""
 }
 
-func (a *app) councilFormOf(ws string, b Board, q url.Values, f pageForm) pageForm {
-	if f.Kind == "" && isCouncilForm(q.Get(queryForm)) {
-		f = pageForm{Kind: q.Get(queryForm), Step: q.Get(queryRole), At: q.Get(queryStep)}
-		s, _ := stepOf(b, f.At)
-		f.Council = newCouncilDraft(s)
-		f.Cursor = f.Council.start(f.Kind)
-	}
-	if !isCouncilForm(f.Kind) {
-		return f
-	}
-	s, ok := stepOf(b, f.At)
-	switch {
-	case !ok || s.Role != f.Step || councilBlocked(s, f.Kind) != "":
-		if r, ok := roleOf(b, f.Step); ok {
-			return a.roleForm(ws, r)
-		}
-		return pageForm{}
-	case !f.Council.Base.equal(councilOf(s)):
-		f.Council = newCouncilDraft(s)
-		f.Council.Changed = true
-	}
-	return f
-}
-
 func (a *app) openCouncilForm(ws, id string, b Board, f pageForm, step, kind string, mac bool) any {
 	s, ok := stepOf(b, step)
 	if !ok || councilBlocked(s, kind) != "" {
@@ -230,7 +206,7 @@ func (a *app) seatRuntime(ws string, r Role) string {
 	for _, addr := range a.workers(ws, r) {
 		name, _ := modelOf(addr)
 		if ag, ok := a.agentAt(ws, addr); ok {
-			name = cmp.Or(ag.Runtime, defaultRuntime)
+			name = cmp.Or(ag.Runtime, legacyRuntime)
 		}
 		if name = titleCase(name); name != "" && !slices.Contains(out, name) {
 			out = append(out, name)

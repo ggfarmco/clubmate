@@ -77,6 +77,9 @@ final class ClientHost {
     /// The id of the pairing. Nil for this Mac.
     let remote: String?
 
+    /// The limits of its accounts, for the owner of the computer only.
+    @ObservationIgnored private(set) lazy var usage = SubscriptionUsageModel { [weak self] in await self?.run?($0) ?? .failure(.notRunning) }
+    @ObservationIgnored var run: SubscriptionUsageModel.Run?
     @ObservationIgnored var inbox: ((WorkspaceScreens, Outbox) -> Void)?
     @ObservationIgnored var showInbox: ((String) -> Void)?
     @ObservationIgnored var onNav: ((ScreenRef, String?) -> Void)?
@@ -221,6 +224,7 @@ final class ClientHost {
         let commands = RemoteTransport.places(kept["command.list"]).mapValues { ((try? $0.decode([Command].self)) ?? []).filter(\.worksRemotely) }
         if commands != self.commands { self.commands = commands }
         guest = kept[Self.guestKey]?.boolValue
+        if guest != true, let known = kept[SubscriptionUsageModel.topic] { usage.recall(known) }
         if kept["ui.sections"] != sections {
             sections = kept["ui.sections"]
             onCatalog?()
@@ -324,7 +328,9 @@ final class ClientHost {
         switch change {
         case .joined(let channel, let signedIn): join(remote == nil && TestMode.current ? SlowChannel(inner: channel) : channel, signedIn)
         case .left: leave()
-        case .revoked: remote.map { _ = shelf.outbox?.revoked($0) }
+        case .revoked:
+            dropUsage()
+            remote.map { _ = shelf.outbox?.revoked($0) }
         case .unsure: remote.map { _ = shelf.outbox?.unsure($0) }
         }
     }
@@ -356,7 +362,12 @@ final class ClientHost {
         let line = ClientLine(channel: channel, signedIn: signedIn)
         line.onNav = { [weak self] in self?.onNav?($0, $1) }
         line.onEvent = { [weak self] in self?.heard($0) }
-        if remote != nil { line.onPluginChange = { [weak self] in self?.learning.ask() } }
+        if remote != nil {
+            line.onPluginChange = { [weak self] in
+                self?.learning.ask()
+                self?.loadUsage()
+            }
+        }
         transport?.use(channel, name: name)
         subscribeInbox()
         self.line = line
@@ -365,9 +376,31 @@ final class ClientHost {
         learning.ask()
         guard remote != nil else { return }
         Task { [lastNotice] in await line.listen(to: Topic.notifyPosted, after: lastNotice) }
+        guard signedIn.subject.isOwner else { return dropUsage() }
+        usage.onAnswer = { [weak self] in self?.keepCatalog([SubscriptionUsageModel.topic: $0]) }
+        Task {
+            await line.listen(to: SubscriptionUsageModel.topic)
+            loadUsage()
+        }
+    }
+
+    private func loadUsage() {
+        guard isGuest == false, online else { return }
+        Task { await usage.load() }
+    }
+
+    /// The accounts are not of this person, so the copy goes too.
+    private func dropUsage() {
+        usage.onAnswer = nil
+        usage.clear()
+        keepCatalog([SubscriptionUsageModel.topic: .null])
     }
 
     private func heard(_ event: BusEvent) {
+        if event.topic == SubscriptionUsageModel.topic {
+            if isGuest == false { usage.receive(event.payload) }
+            return
+        }
         guard event.topic == Topic.notifyPosted else { return admitting.ask() }
         lastNotice = event.seq
         onNotice?(event)
@@ -476,10 +509,9 @@ enum ScreenRoute {
     static let process = "processes.process"
     static let docs = "docs.recent"
     static let doc = "docs.doc"
-    /// The document of a question to a person lies in the same panel.
-    static let askedDoc = "docs.asked"
     static let trigger = "triggers.trigger"
     static let newSession = "agents.new"
+    static let beside = "agents.beside"
     static let folders = AgentsSection.foldersSlot
     static let review = "editors.review"
     static let people = "remote.people"
@@ -574,6 +606,7 @@ final class WorkspaceScreens {
     func learn(_ routes: ClientRoutes) {
         guard routes != self.routes else { return prefetched() }
         self.routes = routes
+        client.routes = routes
         store()?.liftForms()
         sync()
         prefetched()
@@ -609,12 +642,14 @@ final class WorkspaceScreens {
 
     func isSheet(_ route: String) -> Bool { routes.isSheet(route) }
 
+    func behaviour(_ ref: ScreenRef) -> ScreenBehaviour { routes.behaviour(of: ref.route) }
+
     func steps(_ section: String) -> [ScreenRef] {
         place.current?.stacks[section]?.map(\.ref) ?? []
     }
 
     var doc: ScreenRef? {
-        steps("docs").last.flatMap { [ScreenRoute.doc, ScreenRoute.askedDoc].contains($0.route) ? $0 : nil }
+        steps("docs").last.flatMap { behaviour($0).panel ? $0 : nil }
     }
 
     var hasPlace: Bool { place.current != nil }
@@ -751,7 +786,7 @@ final class WorkspaceScreens {
         if ref.route == ScreenRoute.folders, ref.params["root"] == nil { return showFolders() }
         // Settings and the sidebar can share the same agents.list subscription.
         let fromFolders = slot == ScreenSlot.folders || (showsFolders && ref.route == ScreenRoute.folders)
-        if fromFolders, isSheet(ref.route), ref.route != ScreenRoute.newSession {
+        if fromFolders, isSheet(ref.route), behaviour(ref).after != .tab {
             foldersSheet = ref
             return edit { $0.push(ref, in: section) }
         }
@@ -778,16 +813,18 @@ final class WorkspaceScreens {
                 if self.people.last.map(self.isForm) == true { place.pop(in: section) }
                 place.push(ref, in: section)
             }
-        case ScreenRoute.doc where slot == ScreenSlot.doc: edit { $0.push(ref, in: section) }
-        case ScreenRoute.doc, ScreenRoute.askedDoc: openDoc(ref)
-        case "agents.graphs.page" where slot == SectionRoute.of(AgentsSection.id)?.main:
-            if let agents = SectionRoute.of(AgentsSection.id) {
-                open(ref, in: agents, from: slot)
+        case _ where behaviour(ref).panel:
+            if slot == ScreenSlot.doc, behaviour(ref).copies { edit { $0.push(ref, in: section) } } else { openDoc(ref) }
+        case _ where slot != nil && slot == behaviour(ref).within.flatMap(SectionRoute.of)?.main:
+            if let within = behaviour(ref).within.flatMap(SectionRoute.of) {
+                open(ref, in: within, from: slot)
                 if let run = ref.params["run"], let store = store() {
                     store.focus(slot: store.mainFocus, node: run + "/graph")
                 }
             }
         case _ where SectionRoute.settings(section) != nil: push(ref, in: SectionRoute.settings(section)!, from: slot)
+        case SettingsPage.slot(plugin: "agents") where ref.params.isEmpty && navigator != nil:
+            navigator?.show(group: "Agent roles", on: .agents)
         case _ where plugins.contains(section):
             let home = screen(SettingsPage.slot(plugin: section))
             edit { place in
@@ -874,7 +911,7 @@ final class WorkspaceScreens {
         store()?.markUser()
         guard !takes(event, from: slot), let model = seat(slot).drawn else { return }
         let page = seat(slot)
-        if model.ref.route == "agents.list" {
+        if model.behaves.searchHere {
             if event.nodeId == "search" {
                 let query = event.value["query"]?.stringValue ?? event.value.stringValue ?? ""
                 page.search = AgentSearch()
@@ -888,7 +925,7 @@ final class WorkspaceScreens {
                 return
             }
         }
-        if ImpactSelection.routes.contains(model.ref.route), let tree = model.tree, let node = tree.node(event.nodeId) {
+        if model.behaves.picks, let tree = model.tree, let node = tree.node(event.nodeId) {
             if page.impact?.matches(tree) != true { page.impact = ImpactSelection(tree) }
             guard let selection = page.impact else { return }
             if node.type == "button" {
@@ -899,11 +936,11 @@ final class WorkspaceScreens {
             }
             return
         }
-        if event.nodeId == "openQueue", event.action == "highlightSession", model.ref.route == "agents.open" {
+        if event.nodeId == model.behaves.answers, event.action == "highlightSession" {
             seat(AgentsSection.sidebarSlot).picked = event.value.stringValue
             return
         }
-        if event.nodeId == "openQueue", event.action == "openSession", let id = event.value.stringValue {
+        if event.nodeId == model.behaves.answers, event.action == "openSession", let id = event.value.stringValue {
             store()?.showSession(id)
             return
         }
@@ -925,7 +962,7 @@ final class WorkspaceScreens {
     private func follow(_ model: ScreenModel, _ effect: ScreenEffect) {
         let slot = seats.first { $0.value.holds(model) }?.key
         switch effect {
-        case .push(let to, _) where to.route == "agents.session" && to.params["row"] != nil:
+        case .push(let to, _) where behaviour(to).once.contains("row") && to.params["row"] != nil:
             // A jump is consumed once. Keep the existing chat subscription and its draft.
             var target = to
             if let row = target.params.removeValue(forKey: "row"), let session = target.params["session"] {
@@ -933,7 +970,7 @@ final class WorkspaceScreens {
             }
             push(target, from: slot)
         case .push(let to, _), .present(let to, _): push(to, from: slot)
-        case .replace(let to, _) where to.route == ScreenRoute.doc && doc == model.ref: edit { $0.replace(to, in: "docs") }
+        case .replace(let to, _) where behaviour(to).copies && doc == model.ref: edit { $0.replace(to, in: "docs") }
         case .replace(let to, _) where slot == CodeSection.reviewSlot || plugins.contains(ScreenRoute.section(to.route)):
             let key = slot == CodeSection.reviewSlot ? CodeSection.reviewSlot : ScreenRoute.section(to.route)
             guard steps(key).last.map({ $0 == model.ref }) ?? (slot == model.ref.route) else { return }
@@ -958,7 +995,7 @@ final class WorkspaceScreens {
             let shown = seats.values.first { $0.drawn === model }?.banner ?? banner()
             shown?.show(refusal.text(model.tree?.node(press.node)?.string("label"), on: status()))
         case .acted(let press, let answer):
-            if press.node == "search", model.ref.route == "agents.list", let slot {
+            if press.node == "search", model.behaves.searchHere, let slot {
                 let page = seat(slot)
                 if page.drawn === model, page.search.query == press.value?["query"]?.stringValue {
                     page.search.results = answer.current?.arrayValue ?? []
@@ -967,7 +1004,7 @@ final class WorkspaceScreens {
             }
             if press.action == "openDoc", answer.nav == nil, doc == model.ref { closeDoc() }
             // The page of the question that was sent opens in Agents: the panel of the document closes, and the form leaves the section that it lay over.
-            if model.ref.route == SDUIAskPerson.route, answer.nav?.replace != nil {
+            if model.behaves.after == .front, answer.nav?.replace != nil {
                 closeDoc()
                 dismissForm(model.ref)
             }
@@ -993,10 +1030,6 @@ final class WorkspaceScreens {
 @MainActor
 @Observable
 final class ScreenSeat {
-    private static let typed = [ScreenRoute.processes: [ScreenRoute.filter], "backlog.list": ["search", "tag"], "wiki.list": ["search"], "wiki.page": ["find"]]
-
-    private static let cards: Set = ["factory.card", "factory.gate", "factory.needs", "factory.doc"]
-
     let slot: String
     // A cached page stays visible until its replacement is ready. Keep its
     // draft identity too, including when a second pick interrupts the first.
@@ -1046,26 +1079,28 @@ final class ScreenSeat {
 
     var refusal: String? { model?.refusal }
 
-    var filterWord: String { model?.ref.route == ScreenRoute.processes ? "Filter" : "Search" }
+    var filterWord: String { model?.behaves.typed.contains(ScreenRoute.filter) == true ? "Filter" : "Search" }
 
     var unfiltered: ScreenRef? {
         filtering != nil && model?.status == .missing ? model?.ref : nil
     }
 
     private var filtering: String? {
-        guard let model, model.tree == nil, let last, last.tree != nil, let param = Self.typed[model.ref.route]?.first, Self.bare(last.ref) == Self.bare(model.ref) else { return nil }
+        guard let model, model.tree == nil, let last, last.tree != nil, let param = model.behaves.typed.first, bare(last.ref) == bare(model.ref) else { return nil }
         return model.ref.params[param] ?? ""
     }
 
-    static func bare(_ ref: ScreenRef) -> ScreenRef {
-        guard let typed = typed[ref.route] else { return ref }
-        return ScreenRef(workspace: ref.workspace, route: ref.route, params: ref.params.filter { !typed.contains($0.key) })
+    private func bare(_ ref: ScreenRef) -> ScreenRef {
+        Self.without(client.routes.behaviour(of: ref.route).typed, ref)
     }
 
-    /// The page that a view keeps. Factory puts the row under the cursor and the open forms in `form`: a new one is the same page, so it keeps the keys.
-    static func page(_ ref: ScreenRef) -> ScreenRef {
-        guard cards.contains(ref.route) else { return bare(ref) }
-        return ScreenRef(workspace: ref.workspace, route: ref.route, params: ref.params.filter { $0.key != "form" })
+    private static func without(_ names: [String], _ ref: ScreenRef) -> ScreenRef {
+        names.isEmpty ? ref : ScreenRef(workspace: ref.workspace, route: ref.route, params: ref.params.filter { !names.contains($0.key) })
+    }
+
+    /// The page that a view keeps. A param of `keeps`, such as the open form of a card, changes inside the page, so the page keeps the keys.
+    static func page(_ model: ScreenModel) -> ScreenRef {
+        without(model.behaves.typed + model.behaves.keeps, model.ref)
     }
 
     var isGone: Bool { model?.status == .gone }
@@ -1088,9 +1123,9 @@ final class ScreenSeat {
         let drawn = drawn.flatMap { $0.tree == nil ? nil : $0 }
         var kept = drawn.flatMap { $0.ref.route == ref?.route ? $0 : nil }
         isBorrowed = isBorrowed && kept != nil && kept === last
-        if kept == nil, let ref, let resting, Self.bare(resting.ref) == Self.bare(ref) { (kept, isBorrowed) = (resting, true) }
+        if kept == nil, let ref, let resting, bare(resting.ref) == bare(ref) { (kept, isBorrowed) = (resting, true) }
         previousDrafts = kept == nil ? nil : drafts
-        if ref.map(Self.bare) != (kept?.ref).map(Self.bare) {
+        if ref.map(bare) != (kept?.ref).map(bare) {
             currentDrafts = ComposerDrafts()
             limits = [:]
         } else if let previousDrafts {
@@ -1098,7 +1133,7 @@ final class ScreenSeat {
         }
         if ref == nil, let drawn { resting = drawn }
         model = ref.map(client.open)
-        last = kept ?? ref.flatMap { Self.bare($0) == $0 ? nil : client.open(Self.bare($0)) }
+        last = kept ?? ref.flatMap { bare($0) == $0 ? nil : client.open(bare($0)) }
         serial += 1
         pick()
         for model in old where model !== kept { client.close(model.ref) }
@@ -1136,7 +1171,7 @@ final class ScreenSeat {
     private var read: (model: ObjectIdentifier, revision: Int64, facts: SlotFacts, column: ScreenRef?)? {
         guard let drawn, let tree = drawn.tree else { return nil }
         if let known, known.model == ObjectIdentifier(drawn), known.revision == drawn.revision { return known }
-        let read = (ObjectIdentifier(drawn), drawn.revision, SlotFacts(tree), tree.embedded(in: drawn.ref.workspace) { SectionRoute.columns.contains($0.route) })
+        let read = (ObjectIdentifier(drawn), drawn.revision, SlotFacts(tree), tree.embedded(in: drawn.ref.workspace) { [client] in client.routes.behaviour(of: $0.route).beside })
         known = read
         return read
     }
@@ -1156,7 +1191,7 @@ final class ScreenSeat {
 
     func dressed(_ tree: SDUINode) -> SDUINode {
         guard let drawn else { return tree }
-        if ImpactSelection.routes.contains(drawn.ref.route) {
+        if drawn.behaves.picks {
             return (impact?.matches(tree) == true ? impact : ImpactSelection(tree))?.draw(tree) ?? tree
         }
         let key = Dressed(model: ObjectIdentifier(drawn), revision: drawn.revision, filtering: filtering, pictures: pictures.count, search: search, list: ListDressing(picked: picked, shown: limits))

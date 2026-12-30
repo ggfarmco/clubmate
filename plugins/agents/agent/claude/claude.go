@@ -13,10 +13,11 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/agent/acpconn"
 	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/agents/internal/procgroups"
+	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/environ"
@@ -40,6 +41,8 @@ const (
 	mcpName       = "clubmate"
 	probeTimeout  = 15 * time.Second
 	askTool       = "AskUserQuestion"
+	// voiceMode asks about each call that no rule allows. Clubmate refuses those for a session that nobody can answer.
+	voiceMode = "default"
 )
 
 var (
@@ -47,10 +50,16 @@ var (
 	arms        = []string{"opus", "sonnet"}
 	settled     = map[string]string{"fix": "sonnet", "ui-check": "sonnet"}
 	shortModels = map[string]string{"opus": "opus", "sonnet": "son", "haiku": "hai"}
-	modeLabels  = func() map[string]string {
-		labels := make(map[string]string, len(agentsapi.ClaudeModes))
-		for _, m := range agentsapi.ClaudeModes {
-			labels[m.ID] = m.Label
+	modeList    = []agentsapi.Option{
+		{Value: "default", Label: "Ask before edits"},
+		{Value: "acceptEdits", Label: "Accept edits"},
+		{Value: "plan", Label: "Plan"},
+		{Value: "bypassPermissions", Label: "Bypass permissions"},
+	}
+	modeLabels = func() map[string]string {
+		labels := make(map[string]string, len(modeList))
+		for _, m := range modeList {
+			labels[m.Value] = m.Label
 		}
 		return labels
 	}()
@@ -66,26 +75,35 @@ func (Agent) Bin() string                   { return Bin }
 func (Agent) Scope() agent.Scope            { return agent.PerWorktree }
 func (Agent) Auth() agent.Auth              { return agent.Auth{Terminal: true, Unset: []string{APIKeyEnv}} }
 func (Agent) ModeLabels() map[string]string { return modeLabels }
-func (Agent) Arms() []string                { return slices.Clone(arms) }
-func (Agent) Settled(kind string) string    { return settled[kind] }
-func (Agent) ToolNames() agent.ToolNames    { return agent.ToolNames{Ask: askTool} }
-func (Agent) CallGates()                    {}
-func (Agent) Slots()                        {}
-func (Agent) EnvFile()                      {}
+func (Agent) ModeList() []agentsapi.Option  { return slices.Clone(modeList) }
+func (Agent) Brand() string                 { return ID }
+func (Agent) CallTimes() turntimes.Traits {
+	return turntimes.Traits{ClaudeSession: true, LosesCalls: true}
+}
+func (Agent) InstallSize() string        { return "about 400 MB" }
+func (Agent) Arms() []string             { return slices.Clone(arms) }
+func (Agent) Settled(kind string) string { return settled[kind] }
+func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} }
+func (Agent) CallGates()                 {}
+func (Agent) Slots()                     {}
+func (Agent) EnvFile()                   {}
 func (Agent) KeepEnv() []string {
 	return []string{"AWS_*", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
 }
-func (Agent) ContextReader()   {}
-func (Agent) Usage()           {}
-func (Agent) BackgroundTasks() {}
-func (Agent) SteerHold()       {}
-func (Agent) Asides()          {}
-func (Agent) Service()         {}
-func (Agent) Reviewer()        {}
+func (Agent) ContextReader()    {}
+func (Agent) Usage()            {}
+func (Agent) BackgroundTasks()  {}
+func (Agent) SteerHold()        {}
+func (Agent) Asides()           {}
+func (Agent) Service()          {}
+func (Agent) VoiceMode() string { return voiceMode }
+func (Agent) Reviewer()         {}
 
 func (Agent) DiscussMode() string { return "default" }
 
 func (Agent) Account() string { return "your Claude account" }
+
+func (Agent) Provider() string { return "Anthropic" }
 
 func (Agent) Installed(stateDir string) bool {
 	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
@@ -93,6 +111,10 @@ func (Agent) Installed(stateDir string) bool {
 
 func (Agent) ModelShort(value, _ string) string {
 	return shortModels[strings.TrimSuffix(value, "[1m]")]
+}
+
+func (Agent) ModelName(value string) string {
+	return map[string]string{claudecli.Haiku: "Haiku", voiceModel: "Sonnet", reviewModel: "Opus"}[value]
 }
 
 func Env(env []string) []string {
@@ -106,7 +128,7 @@ func Install(ctx context.Context, stateDir string, env []string, installing func
 func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
 	env := Env(in.Env)
 	if in.Command != "" {
-		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
+		return agent.Launch{Connect: acpconn.New, Argv: []string{in.Command}, Env: env}, nil
 	}
 	l, err := install(ctx, agent.InstallInput{StateDir: in.StateDir, Env: env, Installing: in.Installing})
 	if err != nil {
@@ -123,7 +145,7 @@ func (Agent) Install(ctx context.Context, in agent.InstallInput) (agent.Launch, 
 
 func install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
 	argv, env, err := npm.Setup(ctx, MinNode, filepath.Join(in.StateDir, Dir), npmPackage, in.Env, in.Installing)
-	return agent.Launch{Argv: argv, Env: env}, err
+	return agent.Launch{Connect: acpconn.New, Argv: argv, Env: env}, err
 }
 
 func registered(ctx context.Context, root string, env []string) bool {
@@ -147,7 +169,7 @@ func registered(ctx context.Context, root string, env []string) bool {
 func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	env := map[string]string{}
 	maps.Copy(env, in.Env)
-	opts := acp.ClaudeCodeOptions{Env: env, DisallowedTools: in.DisallowedTools}
+	opts := Options{Env: env, DisallowedTools: in.DisallowedTools}
 	if in.Delegated {
 		opts.AskWhenAutoModeCannotCheck = new(bool)
 	}
@@ -164,40 +186,72 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 		opts.SettingSources = []string{}
 		opts.StrictMcpConfig = true
 	}
+	allow := allowed(in)
+	switch {
+	case in.Night != nil:
+		opts.Tools, opts.MaxTurns = in.Night.Tools, in.Night.MaxTurns
+	case in.Purpose == agent.PurposeVoice:
+		// No other tool of Claude: Workflow, Skill or CronCreate would start work outside the tools of Clubmate.
+		opts.Tools = []string{"ToolSearch"}
+	}
+	if in.Night != nil || len(allow) > 0 {
+		if opts.Settings == nil {
+			opts.Settings = &Settings{}
+		}
+		opts.Settings.Permissions = &Permissions{Allow: allow}
+	}
+	if in.Self.PluginDir != "" {
+		opts.Plugins = []Plugin{{Type: pluginType, Path: in.Self.PluginDir}}
+	}
+	if in.Lean {
+		LeanOptions(&opts, UserPlugins())
+	}
+	opts.addHooks(in.Hooks)
+	meta := SessionMeta{ClaudeCode: CodeMeta{Options: opts}}
+	if in.SystemText != "" {
+		meta.SystemPrompt = &SystemPromptMeta{Append: in.SystemText}
+	}
+	return agent.SessionParams{Start: acpconn.Start{Meta: meta}}
+}
+
+func allowed(in agent.SessionInput) []string {
 	var allow []string
 	for _, dir := range in.Reads {
 		allow = append(allow, ReadRule(dir))
 	}
 	if in.Night != nil {
-		opts.Tools, opts.MaxTurns = in.Night.Tools, in.Night.MaxTurns
 		allow = append(allow, in.Night.Allow...)
 	}
-	if in.Night != nil || len(allow) > 0 {
-		if opts.Settings == nil {
-			opts.Settings = &acp.ClaudeCodeSettings{}
-		}
-		opts.Settings.Permissions = &acp.ClaudeCodePermissions{Allow: allow}
+	if in.Purpose == agent.PurposeVoice {
+		allow = append(allow, "mcp__"+mcpName)
 	}
-	if in.Self.PluginDir != "" {
-		opts.Plugins = []acp.ClaudeCodePlugin{{Type: pluginType, Path: in.Self.PluginDir}}
+	return allow
+}
+
+func (o *Options) addHooks(hooks []agent.HookPlugin) {
+	if len(hooks) == 0 {
+		return
 	}
-	if in.Lean {
-		LeanOptions(&opts, UserPlugins())
+	if o.Settings == nil {
+		o.Settings = &Settings{}
 	}
-	meta := &acp.SessionMeta{ClaudeCode: acp.ClaudeCodeMeta{Options: opts}}
-	if in.SystemText != "" {
-		meta.SystemPrompt = &acp.SystemPromptMeta{Append: in.SystemText}
+	o.Settings.DisableAllHooks = new(bool)
+	if o.Settings.EnabledPlugins == nil {
+		o.Settings.EnabledPlugins = map[string]bool{}
 	}
-	return agent.SessionParams{Meta: meta}
+	for _, h := range hooks {
+		o.Plugins = append(o.Plugins, Plugin{Type: pluginType, Path: h.Dir})
+		o.Settings.EnabledPlugins[h.ID] = true
+	}
 }
 
 func ReadRule(dir string) string {
 	return "Read(/" + dir + "/**)"
 }
 
-func LeanOptions(opts *acp.ClaudeCodeOptions, plugins []string) {
+func LeanOptions(opts *Options, plugins []string) {
 	if opts.Settings == nil {
-		opts.Settings = &acp.ClaudeCodeSettings{}
+		opts.Settings = &Settings{}
 	}
 	opts.Settings.DisableClaudeAiConnectors = true
 	if len(plugins) > 0 {
@@ -220,20 +274,30 @@ func configDir(home func(string) string) string {
 	return home(h)
 }
 
-func chromeByDefault() bool {
+type userConfig struct {
+	Chrome  bool `json:"claudeInChromeDefaultEnabled"`
+	Account struct {
+		ID string `json:"accountUuid"`
+	} `json:"oauthAccount"`
+}
+
+func readUserConfig() userConfig {
+	var cfg userConfig
 	dir := configDir(func(h string) string { return h })
 	if dir == "" {
-		return false
+		return cfg
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".claude.json"))
-	if err != nil {
-		return false
+	if err != nil || json.Unmarshal(data, &cfg) != nil {
+		return userConfig{}
 	}
-	var cfg struct {
-		On bool `json:"claudeInChromeDefaultEnabled"`
-	}
-	return json.Unmarshal(data, &cfg) == nil && cfg.On
+	return cfg
 }
+
+func chromeByDefault() bool { return readUserConfig().Chrome }
+
+// HasAccount says if somebody signed in to Claude Code on this Mac. It only reads a file.
+func HasAccount() bool { return readUserConfig().Account.ID != "" }
 
 func UserPlugins() []string {
 	dir := configDir(func(h string) string { return filepath.Join(h, ".claude") })

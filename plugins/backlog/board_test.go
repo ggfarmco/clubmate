@@ -29,14 +29,6 @@ func boardCard(task int) backlogapi.Card {
 	return backlogapi.Card{Task: task, Board: "fb_1", Title: "Борда", Card: "fc_1", Number: 3, State: "Developer · working", Working: true}
 }
 
-func (e env) sync(seq int64, asOf time.Time, cards ...backlogapi.Card) backlogapi.SyncReply {
-	e.t.Helper()
-	var out backlogapi.SyncReply
-	args := backlogapi.SyncArgs{Epoch: testEpoch, Seq: seq, AsOf: asOf, Boards: []backlogapi.Board{{ID: "fb_1", Title: "Борда", FirstStep: "Analyst"}}, Cards: append([]backlogapi.Card{}, cards...)}
-	require.NoError(e.t, e.h.PluginCallResult(e.t, "factory", "command.run", map[string]any{"id": "backlog.board-sync", "workspaceId": e.p, "args": args}, &out))
-	return out
-}
-
 func TestGuestSeesNothingOfABoardThatIsClosedToThem(t *testing.T) {
 	e := newFactoryEnv(t, testutil.EchoPluginDirAs(t, talkManifest), testutil.EchoPluginDirAs(t, boardFactoryManifest))
 	for _, title := range []string{"held", "free", "landed"} {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -49,10 +49,10 @@ type waitResult struct {
 }
 
 type waitPermission struct {
-	Request string                 `json:"request"`
-	Title   string                 `json:"title"`
-	Kind    string                 `json:"kind"`
-	Options []acp.PermissionOption `json:"options"`
+	Request string                     `json:"request"`
+	Title   string                     `json:"title"`
+	Kind    string                     `json:"kind"`
+	Options []harness.PermissionOption `json:"options"`
 }
 
 type waiters struct {
@@ -173,8 +173,8 @@ func (s *session) takeUserPrompts() *waitMessage {
 	}
 	msg := waitMessage{Text: strings.Join(told, "\n\n"), Attachments: attachments}
 	if taken {
-		blocks := promptBlocks(promptArgs{Text: strings.Join(texts, "\n\n"), Attachments: attachments}, s.rec.Worktree, acp.PromptCapabilities{})
-		s.recordLocked(actorUser, kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids, Relayed: !user, At: at})
+		blocks := promptBlocks(promptArgs{Text: strings.Join(texts, "\n\n"), Attachments: attachments}, s.rec.Worktree, harness.PromptCaps{})
+		s.recordLocked(actorUser, kindPrompt, promptPayload{SentPrompt: harness.SentPrompt{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids, Relayed: !user, At: at})
 	}
 	s.mu.Unlock()
 	if !taken {

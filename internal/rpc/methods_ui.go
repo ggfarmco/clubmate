@@ -18,10 +18,6 @@ import (
 	"clubmate/pkg/lists"
 )
 
-const (
-	notifyUIFocus = "ui.focus"
-)
-
 var (
 	errNoUI           = errors.New("ui not configured")
 	errUnknownCommand = errors.New("unknown command")
@@ -80,16 +76,6 @@ type uiState struct {
 	routes   *sdui.Routes
 	live     *sdui.LiveStore
 	router   Router
-}
-
-type uiFocusParams struct {
-	Subscription string `json:"subscription"`
-	Section      string `json:"section"`
-	Slot         string `json:"slot"`
-	Field        bool   `json:"field,omitempty"`
-	Node         string `json:"node,omitempty"`
-	Root         string `json:"root,omitempty"`
-	Direct       bool   `json:"direct,omitempty"`
 }
 
 type deliveredResult struct {

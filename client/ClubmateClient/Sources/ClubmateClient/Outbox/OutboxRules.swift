@@ -144,14 +144,15 @@ enum OutboxRules {
     }
 
     /// Only the newest has to arrive of what a page sends by itself, and of the edits made over the same version of a text.
-    static func replaces(_ new: QueuedAction, _ old: QueuedAction, inFlight: Set<String>) -> Bool {
-        guard old.key == new.key, old.act.source == new.act.source, old.isQuiet == new.isQuiet else { return false }
+    static func replaces(_ new: QueuedAction, _ entry: OutboxEntry) -> Bool {
+        let old = entry.action
+        guard entry.isLive, old.key == new.key, old.act.source == new.act.source, old.isQuiet == new.isQuiet else { return false }
         if new.isQuiet {
             // Different sets of notification IDs acknowledge different rows, even on one page.
             guard new.act.value?["ids"] == old.act.value?["ids"] else { return false }
-            return old.tries == 0 || !inFlight.contains(old.id)
+            return old.tries == 0 || !entry.isBusy
         }
-        return new.act.seen != nil && old.act.seen == new.act.seen && old.canUndo && !inFlight.contains(old.id)
+        return new.act.seen != nil && old.act.seen == new.act.seen && old.canUndo && !entry.isBusy
     }
 
     /// The next text of the same field was typed over this one: what landed is what the person saw.
@@ -176,9 +177,175 @@ enum OutboxRules {
     }
 }
 
+extension OutboxRules {
+    /// The only place where an entry changes. An event that does not fit the step changes nothing and has no effect.
+    static func next(_ entry: OutboxEntry, _ event: OutboxEvent) -> (entry: OutboxEntry, effects: [OutboxEffect]) {
+        var next = entry
+        let effects = switch event {
+        case .pick, .firstWriteSends, .begin, .notWritten, .answered, .callOver: next.send(event)
+        case .undo, .returned, .notReturned, .confirm, .dismiss, .recorded, .notRecorded: next.decide(event)
+        case .cut, .end, .age, .tryNow, .rebase, .replace, .restore: next.turn(event)
+        case .firstWriteOver, .saved, .notSaved, .left, .notLeft: next.store(event)
+        }
+        return (next, effects)
+    }
+}
+
+private extension OutboxEntry {
+    mutating func send(_ event: OutboxEvent) -> [OutboxEffect] {
+        switch (event, step) {
+        case (.pick(let attempt), _) where rests:
+            step = .sending(attempt: attempt, .picked(isWritten: false))
+            return [.send(attempt: attempt)]
+        case (.firstWriteSends, .sending(let attempt, .picked)):
+            step = .sending(attempt: attempt, .picked(isWritten: true))
+        case (.begin(let attempt), .sending(let current, .picked(let isWritten))) where current == attempt && end == nil:
+            step = .sending(attempt: attempt, .calling(before: action))
+            action = OutboxRules.sending(action)
+            return isWritten ? [] : [.write]
+        case (.notWritten(let now), .sending(_, .calling(let before))):
+            step = .resting
+            guard end == nil, !action.state.isFinal else { return [] }
+            action = before
+            action.nextTry = now.addingTimeInterval(OutboxRules.firstWait)
+        case (.answered(let outcome, let now), .sending(let attempt, .calling)), (.answered(let outcome, let now), .sending(let attempt, .returning)):
+            return answered(outcome, attempt, now)
+        case (.callOver(let attempt), .sending(let current, let stage)) where current == attempt:
+            step = .resting
+            // The disk says that it was sent, and it was not.
+            return stage == .picked(isWritten: true) ? [.write] : []
+        default: break
+        }
+        return []
+    }
+
+    mutating func answered(_ outcome: OutboxRules.Outcome, _ attempt: Int, _ now: Date) -> [OutboxEffect] {
+        guard end == nil, !action.state.isFinal else { return [] }
+        if case .landed(let answer) = outcome {
+            guard !answer.existingSession(for: action.act) else {
+                step = .sending(attempt: attempt, .returning(answer))
+                return [.giveBack]
+            }
+            step = .closing
+            return [.report(answer), .settled(answer), .remove]
+        }
+        guard let after = OutboxRules.after(outcome, action, now: now) else { return [] }
+        if after.state.isFinal, !after.isQuiet {
+            step = .sending(attempt: attempt, .recording(after))
+            return [.write]
+        }
+        action = after
+        guard after.state.isFinal else { return [.write] }
+        step = .closing
+        return [.remove]
+    }
+
+    mutating func decide(_ event: OutboxEvent) -> [OutboxEffect] {
+        switch (event, step) {
+        case (.undo, _) where isLive && step != .undoing && action.canUndo:
+            step = .undoing
+            return [.giveBack]
+        case (.returned, .undoing), (.returned, .replaced):
+            step = .gone
+            return [.release]
+        case (.returned, .sending(_, .returning(let answer))):
+            step = .gone
+            return [.report(answer), .release]
+        case (.notReturned, .undoing):
+            step = .resting
+        case (.confirm(let now), _) where rests && action.state == .asks:
+            var sure = action
+            (sure.state, sure.confirmed) = (.waiting, now)
+            step = .confirming(sure)
+            return [.write]
+        case (.recorded, .confirming(let sure)):
+            step = .resting
+            guard end == nil, action.state == .asks else { return [] }
+            let act = action.act
+            action = sure
+            action.act = act
+        case (.notRecorded, .confirming):
+            step = .resting
+        case (.recorded, .sending(_, .recording(let ended))):
+            step = .resting
+            guard !action.state.isFinal else { return [] }
+            action = ended
+            return ended.answer.map { [.settled($0)] } ?? []
+        case (.notRecorded(let now), .sending(_, .recording(let ended))):
+            step = .resting
+            if !action.state.isFinal { action = OutboxRules.unended(action, ended, now: now) }
+        case (.dismiss, _) where isLive && step != .undoing && action.canDismiss:
+            step = .dismissing
+            return [.remove]
+        default: break
+        }
+        return []
+    }
+
+    mutating func turn(_ event: OutboxEvent) -> [OutboxEffect] {
+        switch (event, step) {
+        case (.cut, .confirming):
+            // The person is asked again, also after a restart.
+            step = .resting
+            return [.write]
+        case (_, .closing), (_, .dismissing), (_, .gone): break
+        case (.end(let ended), _) where !action.state.isFinal:
+            guard !action.isQuiet else {
+                step = .closing
+                return [.remove]
+            }
+            // A revoke wins over a doubt, never the other way round.
+            if end?.state.isFinal != true { end = ended }
+            return isLive ? [.write] : []
+        case (.age(let now), _) where rests:
+            let aged = OutboxRules.aged(action, now: now)
+            guard aged != action else { return [] }
+            action = aged
+            guard aged.isQuiet else { return [.write] }
+            step = .closing
+            return [.remove]
+        case (.tryNow, _):
+            action.nextTry = nil
+        case (.rebase(let moved), _):
+            action = moved
+            end?.act = moved.act
+            return [.write]
+        case (.replace(let id), _):
+            step = .replaced(by: id)
+        case (.restore, .replaced):
+            step = .resting
+            return end == nil && disk == .kept ? [] : [.write]
+        default: break
+        }
+        return []
+    }
+
+    mutating func store(_ event: OutboxEvent) -> [OutboxEffect] {
+        switch (event, step) {
+        case (.firstWriteOver, _):
+            guard var leaving else { break }
+            leaving.waits = false
+            disk = .new(leaving)
+        case (.saved(let wrote), _):
+            if end == wrote { (action, end) = (wrote, nil) }
+            disk = wrote == meant ? .kept : .behind
+            return [.release]
+        case (.notSaved, _):
+            if disk == .kept { disk = .behind }
+        case (.left, _):
+            step = .gone
+            return [.release]
+        case (.notLeft, .dismissing):
+            step = .resting
+        default: break
+        }
+        return []
+    }
+}
+
 extension QueuedAction.State {
     var isFinal: Bool {
-        [.refused, .mayHaveRun].contains(self)
+        [.refused, .mayHaveRun, .unknown].contains(self)
     }
 }
 
@@ -207,7 +374,7 @@ extension QueuedAction {
 extension ScreenActed {
     // Another device started this report. The server consumed none of our draft.
     func existingSession(for act: ScreenAct) -> Bool {
-        ok && act.route == "agents.new" && act.action == "continue" && current?["existing"]?.boolValue == true
+        ok && act.action == "continue" && current?["existing"]?.boolValue == true
     }
 
 

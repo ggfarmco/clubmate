@@ -26,7 +26,6 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
@@ -145,11 +144,15 @@ type runRecord struct {
 	Session   string `json:"session"`
 	Card      string `json:"card"`
 	Runtime   string `json:"runtime,omitempty"`
-	Started   bool   `json:"started,omitempty"`
-	Gone      bool   `json:"gone,omitempty"`
-	Ended     bool   `json:"ended,omitempty"`
-	Landing   bool   `json:"landing,omitempty"`
-	Busy      bool   `json:"busy,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Effort    string `json:"effort,omitempty"`
+	// Handed says that Runtime, Model and Effort are those of the session that the run was handed to.
+	Handed  bool `json:"handed,omitempty"`
+	Started bool `json:"started,omitempty"`
+	Gone    bool `json:"gone,omitempty"`
+	Ended   bool `json:"ended,omitempty"`
+	Landing bool `json:"landing,omitempty"`
+	Busy    bool `json:"busy,omitempty"`
 
 	Talk      bool      `json:"talk,omitempty"`
 	TalkState string    `json:"talkState,omitempty"`
@@ -225,8 +228,11 @@ type localExecutor struct {
 	reading    map[string]bool
 	again      map[string]bool
 	models     map[string]modelsEntry
-	limits     map[string]runtimeLimit
-	locks      sync.Map
+	// limits is by runtimeLimit.key, accounts by runtime.
+	limits       map[string]runtimeLimit
+	accounts     map[string]string
+	accountsSeen int
+	locks        sync.Map
 
 	modelsMu sync.Mutex
 
@@ -324,15 +330,16 @@ func (e *localExecutor) loadLimits(ctx context.Context) error {
 			}
 			continue
 		}
-		runtime := strings.TrimPrefix(key, execLimitPrefix)
+		name := strings.TrimPrefix(key, execLimitPrefix)
 		var known runtimeLimit
-		if ok, err := e.h.StorageGet(ctx, execLimitOf+runtime, &known); err != nil {
+		if ok, err := e.h.StorageGet(ctx, execLimitOf+name, &known); err != nil {
 			return err
 		} else if !ok || !known.Until.Equal(until) {
-			known = runtimeLimit{Until: until, Limit: agentsapi.Limit{Runtime: runtime}}
+			runtime, quota, _ := strings.Cut(name, "/")
+			known = runtimeLimit{Until: until, Limit: agentsapi.Limit{Runtime: runtime, LimitOf: agentsapi.LimitOf{Quota: quota}}}
 		}
 		e.mu.Lock()
-		e.limits[runtime] = known
+		e.limits[name] = known
 		e.mu.Unlock()
 	}
 	return nil
@@ -352,7 +359,7 @@ func (e *localExecutor) StartStep(ctx context.Context, s StepStart) (Run, error)
 	if s.Run == "" || s.Workspace == "" || s.Card == "" && s.Title == "" {
 		return Run{}, errors.New("invalid_params: a step needs a run, a workspace and a card or a title")
 	}
-	runtime := cmp.Or(s.Runtime, runtimeClaude)
+	runtime := cmp.Or(s.Runtime, legacyRuntime)
 	worktree, err := e.worktreeFor(ctx, s)
 	if err != nil {
 		return Run{}, err
@@ -571,24 +578,36 @@ func (e *localExecutor) current(ctx context.Context, run string) (agentsapi.Sess
 		case rec.Ended:
 			return row, followStay, nil
 		}
-		if err := e.goesTo(ctx, run, row.HandoffTo); err != nil {
+		if err := e.goesTo(ctx, run, row); err != nil {
 			return agentsapi.Session{}, followWait, err
 		}
 	}
 	return agentsapi.Session{}, followWait, errHandingOff
 }
 
-func (e *localExecutor) goesTo(ctx context.Context, run, next string) error {
+func (e *localExecutor) goesTo(ctx context.Context, run string, from agentsapi.Session) error {
 	rec, _ := e.recordOf(run)
-	old := rec.Session
-	rec.Session = next
+	old, next := rec.Session, from.HandoffTo
+	row, found, err := e.row(ctx, rec.Workspace, next)
+	if err != nil {
+		return fmt.Errorf("read the next session: %w", err)
+	}
+	if !found && from.Handing != "" {
+		// The old session names it a moment before it is in the list.
+		return errHandingOff
+	}
+	if rec.Session, rec.Handed = next, found; found {
+		rec.Runtime, rec.Model, rec.Effort = cmp.Or(row.Agent, legacyRuntime), row.StartModel, row.StartEffort
+	}
 	if err := e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec); err != nil {
 		return fmt.Errorf("save run: %w", err)
 	}
 	e.moveLine(run, func(liveLine) liveLine { return liveLine{} })
 	e.mu.Lock()
 	st := e.runs[run]
-	st.Session = next
+	st.Session, st.Handed, st.Runtime, st.Model, st.Effort = rec.Session, rec.Handed, rec.Runtime, rec.Model, rec.Effort
+	// The limit stays in limits: it holds the model of the old session, which nobody waits for any more.
+	st.limit = nil
 	st.turn, st.quiet, st.read, st.queued, st.ended, st.retrying = 0, false, false, "", time.Time{}, false
 	st.idle, st.told = time.Time{}, false
 	if e.bySession[old] == run {
@@ -596,8 +615,28 @@ func (e *localExecutor) goesTo(ctx context.Context, run, next string) error {
 	}
 	e.bySession[next] = run
 	e.mu.Unlock()
+	e.emit(ExecEvent{Kind: execHanded, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	e.sessionLater(rec.Workspace, rec.Card)
 	return nil
+}
+
+func (e *localExecutor) RunsOn(run string) (runsOn, bool) {
+	rec, ok := e.recordOf(run)
+	return runsOn{Session: rec.Session, Runtime: rec.Runtime, Model: rec.Model, Effort: rec.Effort, Handed: rec.Handed}, ok
+}
+
+func (e *localExecutor) HandsOver(ctx context.Context, run string) (bool, error) {
+	lock := e.lock("run:" + run)
+	lock.Lock()
+	defer lock.Unlock()
+	if _, ok := e.recordOf(run); !ok {
+		return false, nil
+	}
+	_, at, err := e.current(ctx, run)
+	if errors.Is(err, errHandingOff) {
+		err = nil
+	}
+	return at == followWait, err
 }
 
 func (e *localExecutor) readAgain(run string) {
@@ -867,32 +906,58 @@ func (e *localExecutor) Worktree(card string) (string, bool) {
 	return rec.Worktree, ok && rec.Worktree != ""
 }
 
-func (e *localExecutor) Capacity(runtime string) CapacityState {
+func (e *localExecutor) Capacity(runtime, model string) CapacityState {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	last := e.limitLocked(runtime)
+	last := e.limitLocked(runtime, model)
 	if last == nil {
 		return CapacityState{Free: true}
 	}
-	return CapacityState{LimitUntil: &last.Until, Limit: &last.Limit}
+	shown := last.Limit.Shown()
+	return CapacityState{LimitUntil: &last.Until, Limit: &shown}
 }
 
-func (e *localExecutor) limitLocked(runtime string) *runtimeLimit {
-	now := e.now()
+// limitLocked is the limit that holds the model longest.
+func (e *localExecutor) limitLocked(runtime, model string) *runtimeLimit {
+	model = runModel(model, e.defaultModelLocked(runtime))
+	account := e.accounts[runtime]
 	var last *runtimeLimit
-	stored := e.limits[runtime]
-	if stored.Until.After(now) && !stored.over() {
-		last = &stored
-	}
-	for _, st := range e.runs {
-		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.Until.After(now) || st.limit.endedBy(stored.Served) {
-			continue
-		}
-		if last == nil || st.limit.Until.After(last.Until) {
-			last = councils.CloneOf(st.limit)
+	for _, l := range e.limitsLocked(runtime) {
+		if l.holds(model, account) && (last == nil || l.Until.After(last.Until)) {
+			last = &l
 		}
 	}
 	return last
+}
+
+// limitsLocked are the limits of the runtime that are not over: the stored ones and those of the sessions that wait.
+func (e *localExecutor) limitsLocked(runtime string) []runtimeLimit {
+	now := e.now()
+	var out []runtimeLimit
+	for _, l := range e.limits {
+		if l.Limit.Runtime == runtime && l.Until.After(now) && !l.over() {
+			out = append(out, l)
+		}
+	}
+	for _, st := range e.runs {
+		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.Until.After(now) || st.limit.endedBy(e.limits[st.limit.key()].Served) {
+			continue
+		}
+		out = append(out, *st.limit)
+	}
+	return out
+}
+
+// defaultModelLocked is the model that a run with no model of its own starts on, empty when nobody has said it yet.
+func (e *localExecutor) defaultModelLocked(runtime string) string {
+	var last modelsEntry
+	model := ""
+	for _, m := range e.models {
+		if i := slices.IndexFunc(m.runtimes, func(r RuntimeInfo) bool { return r.Name == runtime && r.Default != "" }); i >= 0 && m.at.After(last.at) {
+			last, model = m, m.runtimes[i].Default
+		}
+	}
+	return model
 }
 
 func (e *localExecutor) Branches(ctx context.Context, ws, repo string) (BranchList, error) {
@@ -1085,11 +1150,13 @@ func (e *localExecutor) SetNews(ctx context.Context, ws string, news News) ([]ag
 }
 
 type modelsAgent struct {
-	Agent   string `json:"agent"`
-	State   string `json:"state"`
-	Word    string `json:"word"`
-	Blocked string `json:"blocked"`
-	Default string `json:"default"`
+	Agent   string        `json:"agent"`
+	First   bool          `json:"isDefault"`
+	Can     agentsapi.Can `json:"can"`
+	State   string        `json:"state"`
+	Word    string        `json:"word"`
+	Blocked string        `json:"blocked"`
+	Default string        `json:"default"`
 	Models  []struct {
 		Value string `json:"value"`
 	} `json:"models"`
@@ -1118,13 +1185,14 @@ func (e *localExecutor) Runtimes(ctx context.Context, ws, repo string) []Runtime
 		return infos
 	}
 	args := map[string]string{}
+	args["for"] = agentsapi.ModelsForJob
 	if repo != "" {
 		args["root"] = repo
 	}
 	var reply modelsReply
 	if err := e.call(byRole(ctx, readsModels), cmdid.AgentsModels, ws, args, &reply); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: agent models: %v\n", err)
-		return runtimesOf(modelsReply{})
+		return nil
 	}
 	infos := runtimesOf(reply)
 	e.mu.Lock()
@@ -1161,7 +1229,7 @@ type subscriber interface {
 }
 
 func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64) error {
-	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicProgress, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer, agentsapi.TopicPersonQuestion} {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicProgress, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicUsage, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer, agentsapi.TopicPersonQuestion} {
 		if _, err := s.Subscribe(ctx, topic, after); err != nil {
 			return err
 		}
@@ -1169,6 +1237,7 @@ func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
+		e.readAccounts(e.ctx)
 		e.replayLandings(e.ctx, s, after)
 		e.resync(e.ctx)
 	}()
@@ -1204,6 +1273,8 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 			e.refresh(ctx, t.Session)
 			e.failed(ctx, t)
 		}
+	case agentsapi.TopicUsage:
+		e.accountsMoved(ev.Payload)
 	case agentsapi.TopicProgress:
 		var p agentsapi.Progress
 		if json.Unmarshal(ev.Payload, &p) == nil {
@@ -1230,6 +1301,7 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 		}
 	case agentsapi.TopicReady:
 		e.emit(ExecEvent{Kind: execReady})
+		e.readAccounts(ctx)
 		e.resync(ctx)
 	}
 }
@@ -1433,7 +1505,7 @@ func (e *localExecutor) Adopt(ctx context.Context, ws, session, runtime string) 
 		}
 	}
 	run = id.New("fs")
-	rec := runRecord{Workspace: ws, Session: session, Runtime: cmp.Or(runtime, runtimeClaude), Started: true}
+	rec := runRecord{Workspace: ws, Session: session, Runtime: cmp.Or(runtime, legacyRuntime), Started: true}
 	if err := e.h.StorageSet(ctx, execRunKey(ws, run), rec); err != nil {
 		return "", fmt.Errorf("save run: %w", err)
 	}
@@ -1615,7 +1687,7 @@ func (e *localExecutor) failed(ctx context.Context, t agentsapi.Turn) {
 	if row, _, err := e.row(ctx, rec.Workspace, t.Session); err == nil && row.Failure != nil && row.Failure.Line != "" {
 		text = row.Failure.Line
 	}
-	e.emit(ExecEvent{Kind: execFailed, Workspace: rec.Workspace, Card: rec.Card, Run: run, Text: text})
+	e.emit(ExecEvent{Kind: execFailed, Workspace: rec.Workspace, Card: rec.Card, Run: run, Session: t.Session, Text: text})
 }
 
 func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
@@ -1787,72 +1859,121 @@ func (e *localExecutor) landEvents(ctx context.Context, run string, row agentsap
 
 func (e *localExecutor) limitEvents(ctx context.Context, run string, row agentsapi.Session) {
 	rec, _ := e.recordOf(run)
-	runtime := cmp.Or(rec.Runtime, runtimeClaude)
+	runtime := cmp.Or(rec.Runtime, legacyRuntime)
 	var next, prev *runtimeLimit
 	if w := row.LimitWait; w != nil && w.At.After(e.now()) {
-		next = &runtimeLimit{Until: w.At, Limit: agentsapi.Limit{Runtime: runtime, Name: w.Name, Reset: w.Reset}, Since: w.Since}
+		next = &runtimeLimit{Until: w.At, Limit: agentsapi.Limit{Runtime: runtime, Name: w.Name, Reset: w.Reset, LimitOf: w.LimitOf}, Since: w.Since}
 	}
 	e.update(run, func(st *runState) { prev, st.limit = st.limit, next })
 	switch {
 	case next != nil && (prev == nil || !prev.same(*next)):
-		e.storeLimit(ctx, runtime, next)
-		e.emit(ExecEvent{Kind: execLimit, Workspace: rec.Workspace, Card: rec.Card, Run: run, Until: &next.Until, Limit: &next.Limit})
+		if prev != nil && next.replaces(*prev) {
+			e.dropLimit(ctx, *prev)
+		}
+		e.storeLimit(ctx, *next)
+		shown := next.Limit.Shown()
+		e.emit(ExecEvent{Kind: execLimit, Workspace: rec.Workspace, Card: rec.Card, Run: run, Session: row.ID, Until: &next.Until, Limit: &shown})
 	case next == nil && prev != nil:
-		e.storeLimit(ctx, runtime, nil)
-		e.emit(ExecEvent{Kind: execLimitOver, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+		e.dropLimit(ctx, *prev)
+		e.emit(ExecEvent{Kind: execLimitOver, Workspace: rec.Workspace, Card: rec.Card, Run: run, Session: row.ID})
 	}
 }
 
-func (e *localExecutor) storeLimit(ctx context.Context, runtime string, next *runtimeLimit) {
-	lock := e.lock("limit:" + runtime)
+func (e *localExecutor) limitLock(runtime string) *sync.Mutex { return e.lock("limit:" + runtime) }
+
+func (e *localExecutor) storeLimit(ctx context.Context, next runtimeLimit) {
+	lock := e.limitLock(next.Limit.Runtime)
 	lock.Lock()
 	defer lock.Unlock()
+	key := next.key()
 	e.mu.Lock()
-	old, had := e.limits[runtime]
-	switch {
-	case next == nil && (!had || old.over()), next != nil && had && old.keeps(*next):
+	old, had := e.limits[key]
+	if had && old.keeps(next) {
 		e.mu.Unlock()
 		return
-	case next == nil:
-		delete(e.limits, runtime)
-	default:
-		next = councils.CloneOf(next)
-		next.Served = old.Served
-		e.limits[runtime] = *next
 	}
+	next.Served = old.Served
+	e.limits[key] = next
 	e.mu.Unlock()
-	e.saveLimit(ctx, runtime, next)
+	e.saveLimit(ctx, key, &next)
+}
+
+func (e *localExecutor) dropLimit(ctx context.Context, gone runtimeLimit) {
+	lock := e.limitLock(gone.Limit.Runtime)
+	lock.Lock()
+	defer lock.Unlock()
+	key := gone.key()
+	e.mu.Lock()
+	old, had := e.limits[key]
+	if !had || old.over() {
+		e.mu.Unlock()
+		return
+	}
+	delete(e.limits, key)
+	e.mu.Unlock()
+	e.saveLimit(ctx, key, nil)
 }
 
 func (e *localExecutor) served(ctx context.Context, by *agentsapi.Served) {
 	if by == nil {
 		return
 	}
-	lock := e.lock("limit:" + by.Runtime)
+	lock := e.limitLock(by.Runtime)
 	lock.Lock()
 	defer lock.Unlock()
+	ended := map[string]runtimeLimit{}
 	e.mu.Lock()
-	last := e.limitLocked(by.Runtime)
-	if last == nil || !last.endedBy(by) {
-		e.mu.Unlock()
-		return
+	for _, l := range e.limitsLocked(by.Runtime) {
+		if known, ok := ended[l.key()]; l.endedBy(by) && (!ok || l.Until.After(known.Until)) {
+			l.Served = by
+			ended[l.key()] = l
+		}
 	}
-	last.Served = by
-	e.limits[by.Runtime] = *last
+	maps.Copy(e.limits, ended)
 	e.mu.Unlock()
-	e.saveLimit(ctx, by.Runtime, last)
+	for key, l := range ended {
+		e.saveLimit(ctx, key, &l)
+	}
 }
 
-func (e *localExecutor) saveLimit(ctx context.Context, runtime string, next *runtimeLimit) {
+func (e *localExecutor) saveLimit(ctx context.Context, key string, next *runtimeLimit) {
 	var err error
 	if next == nil {
-		err = errors.Join(e.h.StorageDelete(ctx, execLimitPrefix+runtime), e.h.StorageDelete(ctx, execLimitOf+runtime))
+		err = errors.Join(e.h.StorageDelete(ctx, execLimitPrefix+key), e.h.StorageDelete(ctx, execLimitOf+key))
 	} else {
-		err = errors.Join(e.h.StorageSet(ctx, execLimitOf+runtime, *next), e.h.StorageSet(ctx, execLimitPrefix+runtime, next.Until))
+		err = errors.Join(e.h.StorageSet(ctx, execLimitOf+key, *next), e.h.StorageSet(ctx, execLimitPrefix+key, next.Until))
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: save the limit of %s: %v\n", runtime, err)
+		fmt.Fprintf(os.Stderr, "factory: save the limit of %s: %v\n", key, err)
 	}
+}
+
+// readAccounts asks which account each runtime is signed in to. An event that came meanwhile is newer than the answer.
+func (e *localExecutor) readAccounts(ctx context.Context) {
+	e.mu.Lock()
+	seen := e.accountsSeen
+	e.mu.Unlock()
+	var usage agentsapi.Usage
+	if err := e.call(ctx, agentsapi.TopicUsage, "", nil, &usage); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: read the accounts of the agents: %v\n", err)
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.accountsSeen == seen {
+		e.accounts = usage.Accounts
+	}
+}
+
+func (e *localExecutor) accountsMoved(raw json.RawMessage) {
+	var usage agentsapi.Usage
+	if json.Unmarshal(raw, &usage) != nil || usage.Accounts == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.accountsSeen++
+	e.accounts = usage.Accounts
 }
 
 type worktreeRow struct {
@@ -2551,31 +2672,20 @@ func (e *localExecutor) next() (ExecEvent, bool) {
 }
 
 func runtimesOf(reply modelsReply) []RuntimeInfo {
-	names := agentsapi.AgentIDs()
+	infos := make([]RuntimeInfo, 0, len(reply.Agents))
 	for _, a := range reply.Agents {
-		if !slices.Contains(names, a.Agent) {
-			names = append(names, a.Agent)
+		info := RuntimeInfo{Name: a.Agent, Usable: true, State: runtimeReady, Default: a.Default, First: a.First, Refused: a.Can.Actions}
+		for _, m := range a.Models {
+			info.Models = append(info.Models, m.Value)
 		}
-	}
-	infos := make([]RuntimeInfo, 0, len(names))
-	for _, name := range names {
-		info := RuntimeInfo{Name: name, Usable: true, State: runtimeReady}
-		i := slices.IndexFunc(reply.Agents, func(a modelsAgent) bool { return a.Agent == name })
-		if i >= 0 {
-			a := reply.Agents[i]
-			info.Default = a.Default
-			for _, m := range a.Models {
-				info.Models = append(info.Models, m.Value)
-			}
-			for _, ef := range a.Efforts {
-				info.Efforts = append(info.Efforts, ef.Value)
-			}
-			switch {
-			case a.Blocked != "":
-				info.Usable, info.State, info.Why = false, runtimeHard, a.Blocked
-			case a.State != "" && a.State != agentReady:
-				info.Usable, info.State, info.Why = false, cmp.Or(agentStates[a.State], runtimeReady), cmp.Or(a.Word, a.State)
-			}
+		for _, ef := range a.Efforts {
+			info.Efforts = append(info.Efforts, ef.Value)
+		}
+		switch {
+		case a.Blocked != "":
+			info.Usable, info.State, info.Why = false, runtimeHard, a.Blocked
+		case a.State != "" && a.State != agentReady:
+			info.Usable, info.State, info.Why = false, cmp.Or(agentStates[a.State], runtimeReady), cmp.Or(a.Word, a.State)
 		}
 		infos = append(infos, info)
 	}

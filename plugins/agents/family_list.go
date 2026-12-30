@@ -1,9 +1,7 @@
 package main
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,7 +16,7 @@ var listFamily = family{
 		case ev.Slot == startSlot:
 			reply, err := a.phoneStartEvent(ctx, ev)
 			return reply, true, err
-		case ev.Action == actJump, ev.Action == actLast, ev.Action == actNeeds:
+		case ev.Action == actLast, ev.Action == actNeeds:
 			reply, err := a.jumpEvent(ctx, ev)
 			return reply, true, err
 		case ev.Action == actSelect:
@@ -72,17 +70,7 @@ var listFamily = family{
 				}
 				return a.showSession(ctx, ev.WorkspaceID, s.snapshot().ID)
 			},
-			actSearch: func(a *app, _ context.Context, ev pluginsdk.UIEvent) error {
-				var query string
-				if err := json.Unmarshal(ev.Value, &query); err != nil {
-					return fmt.Errorf("%s value: %w", ev.Action, err)
-				}
-				p := a.workspaceState(ev.WorkspaceID)
-				a.uiMu.Lock()
-				p.query = strings.TrimSpace(query)
-				a.uiMu.Unlock()
-				return nil
-			},
+			actSearch:     func(*app, context.Context, pluginsdk.UIEvent) error { return nil },
 			actBackToCard: (*app).backToCard,
 			actBack:       (*app).backAct,
 			actClose: func(a *app, ctx context.Context, ev pluginsdk.UIEvent) error {
@@ -105,7 +93,7 @@ var listFamily = family{
 				if err != nil {
 					return err
 				}
-				return a.handoffAndSelect(ctx, ev, s)
+				return handoffForm{a}.open(ctx, ev, s.snapshot().ID)
 			},
 			actRestore: func(a *app, ctx context.Context, ev pluginsdk.UIEvent) error {
 				if _, rest, ok := strings.Cut(ev.NodeID, "/"); ok && rest != "" {
@@ -166,11 +154,7 @@ func (a *app) foldAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if err != nil {
 		return err
 	}
-	p := a.workspaceState(ev.WorkspaceID)
-	a.uiMu.Lock()
-	key := cmp.Or(p.sourceRows[id], foldKey(id))
-	a.uiMu.Unlock()
-	return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{key: ev.Action == actCollapse})
+	return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{foldKey(id): ev.Action == actCollapse})
 }
 
 func (a *app) selectAct(ctx context.Context, ev pluginsdk.UIEvent) error {
@@ -232,10 +216,10 @@ func (a *app) backAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if back == "" {
 		return nil
 	}
-	a.uiMu.Lock()
 	if view {
-		p.selected, p.focusAfter = selected, focusSession
+		a.uiMu.Lock()
+		p.selected = selected
+		a.uiMu.Unlock()
 	}
-	a.uiMu.Unlock()
 	return a.selectSession(ctx, ev.WorkspaceID, back)
 }

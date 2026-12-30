@@ -48,7 +48,7 @@ func (s *Server) liveRoute(ctx context.Context, u *uiState, by contract.Subject,
 		return def, by, err
 	}
 	where := site{workspace: at.Workspace, app: def.Scope == sdui.ScopeApp, ids: inParams(at.Params)}
-	by, err = s.mayRun(ctx, by, "", where, demand{what: "screen " + at.Route, right: def.Right, needs: def.Needs, on: def.On})
+	by, err = s.mayRun(ctx, by, "", where, demand{what: "screen " + at.Route, right: def.Right, needs: def.Needs, doing: def.Doing, on: def.On})
 	if err != nil {
 		return def, by, err
 	}

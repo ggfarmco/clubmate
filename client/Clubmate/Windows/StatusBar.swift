@@ -3,6 +3,7 @@ import SwiftUI
 
 import ClubmateClient
 import ClubmateKit
+import ClubmateShared
 
 enum ConnectionStatus {
     case connected
@@ -20,7 +21,8 @@ struct StatusBar<Slot: View>: View {
     let store: WindowShell
     var voice: VoiceController?
     let connection: ConnectionStatus
-    let usage: SubscriptionUsage?
+    let limits: UsageBoard
+    let limitsShown: Binding<Bool>
     let awake: KeepAwakeModel?
     var whichKey: String?
     var note: String?
@@ -37,6 +39,7 @@ struct StatusBar<Slot: View>: View {
     /// The words for a trouble with the line. Nil: the trouble is the core of this Mac.
     var problem: String?
     let panel: (LinkPanelModel.Kind) -> Void
+    let limitsPanel: () -> UsagePanel
     let retry: () -> Void
     let showFolders: () -> Void
     let seenFolders: () -> Void
@@ -57,7 +60,7 @@ struct StatusBar<Slot: View>: View {
     var body: some View {
         TimelineView(.everyMinute) { time in
             GeometryReader { geo in
-                bar(geo.size.width, usage?.shown(now: time.date) ?? [], now: time.date)
+                bar(geo.size.width, now: time.date)
             }
         }
         .font(theme.uiSmall)
@@ -85,15 +88,15 @@ struct StatusBar<Slot: View>: View {
         }
     }
 
-    private func bar(_ width: CGFloat, _ windows: [UsageWindow], now: Date) -> some View {
-        let message = message
+    private func bar(_ width: CGFloat, now: Date) -> some View {
+        let message = message, line = limits.line(now: now)
         let fit = FooterFit(FooterFit.Widths(
             space: Double(width - 2 * Self.margin),
             fixed: Double(taken(plus ? SidebarButton.size : 0) + taken(askWidth) + taken(toolWidth)),
             label: Double(textWidth(label)),
             message: Double(message.map(messageWidth) ?? 0),
             name: name.map { Double(textWidth($0.text) + theme.spacing.s + theme.uiSize) } ?? 0,
-            usage: windows.isEmpty ? 0 : Double(textWidth(UsageStatus.text(windows))),
+            usage: Double(usageWidth(line, short: false)), shortUsage: Double(usageWidth(line, short: true)),
             tail: Double(tailWidth(short: false)), shortTail: Double(tailWidth(short: true))
         ))
         return HStack(spacing: Self.spacing) {
@@ -113,7 +116,10 @@ struct StatusBar<Slot: View>: View {
             if let queueLabel { queueButton(queueLabel, short: fit.short) }
             Spacer(minLength: 0)
             asks
-            if fit.usage { UsageStatus(windows: windows, updatedAt: usage?.updatedAt, now: now) }
+            UsageButton(board: limits, short: !fit.usage, now: now) { limitsShown.wrappedValue ? limitsShown.wrappedValue = false : panel(.limits) }
+                .popover(isPresented: limitsShown, arrowEdge: .top) {
+                    limitsPanel().glassPopover(theme.surface3)
+                }
             tools
         }
         .padding(.horizontal, Self.margin)
@@ -123,6 +129,11 @@ struct StatusBar<Slot: View>: View {
 
     private func taken(_ width: CGFloat) -> CGFloat {
         width > 0 ? width + Self.spacing : 0
+    }
+
+    private func usageWidth(_ line: UsageLine?, short: Bool) -> CGFloat {
+        let text = UsageButton.text(line, short: short)
+        return theme.uiSize + (text.isEmpty ? 0 : theme.spacing.s + textWidth(text) + 1)
     }
 
     private enum Message {
@@ -369,32 +380,5 @@ struct StatusAction: View {
         .fixedSize()
         .help(short ? title : "")
         .accessibilityLabel(title)
-    }
-}
-
-private struct UsageStatus: View {
-    let windows: [UsageWindow]
-    let updatedAt: Date?
-    let now: Date
-
-    @Environment(\.theme) private var theme
-
-    static func text(_ windows: [UsageWindow]) -> String {
-        "Claude · " + windows.map(\.label).joined(separator: " · ")
-    }
-
-    var body: some View {
-        Text(Self.text(windows))
-            .foregroundStyle(windows.contains { $0.status == .rejected } ? theme.dangerInk : theme.warningInk)
-            .fixedSize()
-            .help(help)
-            .accessibilityLabel(windows.map { $0.detail(now: now) }.joined(separator: ". "))
-            .testNode("statusbar.usage", role: "text", label: Self.text(windows))
-    }
-
-    private var help: String {
-        var lines = windows.map { $0.detail(now: now) }
-        if let updatedAt { lines.append("Updated \(updatedAt.formatted(date: .omitted, time: .shortened)) from the latest agent reply") }
-        return lines.joined(separator: "\n")
     }
 }

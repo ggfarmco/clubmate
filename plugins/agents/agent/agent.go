@@ -3,11 +3,16 @@ package agent
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"strings"
 	"unicode"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
+	"clubmate/plugins/agents/internal/roles"
+	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/claudecli"
+	"clubmate/plugins/internal/toolgate"
 )
 
 const commandEnv = "CLUBMATE_AGENTS_COMMAND"
@@ -38,10 +43,14 @@ type LaunchInput struct {
 	Env        []string
 	SessionEnv map[string]string
 	Confined   bool
+	// CallHook is the command of CallHook.CallHook for a session, or empty with no session.
+	CallHook   string
 	Installing func(bool)
 }
 
 type Launch struct {
+	// Connect speaks the protocol of the program that Argv starts.
+	Connect    harness.Connect
 	Argv       []string
 	Env        []string
 	Registered bool
@@ -50,8 +59,10 @@ type Launch struct {
 type Auth struct {
 	Terminal bool
 	MethodID string
-	Label    string
-	Unset    []string
+	// NoBrowser is the method for a computer with no screen: the browser of the user cannot come back to it. Empty: MethodID.
+	NoBrowser string
+	Label     string
+	Unset     []string
 }
 
 type SelfParts struct {
@@ -82,13 +93,32 @@ type SessionInput struct {
 	Reads           []string
 	Night           *Night
 	Delegated       bool
+	Hooks           []HookPlugin
+	Purpose         Purpose
+}
+
+// Purpose is what a session is for. An adapter with permission modes of its own picks the mode by it.
+type Purpose string
+
+const (
+	PurposeWork   Purpose = ""
+	PurposeReview Purpose = "review"
+	PurposeVoice  Purpose = "voice"
+)
+
+// HookPlugin is a folder with hooks of Clubmate that the session loads.
+type HookPlugin struct {
+	Dir string
+	ID  string
 }
 
 type SessionParams struct {
-	Meta         *acp.SessionMeta
-	SystemPrompt *acp.SystemPrompt
-	ExtraDirs    []string
-	McpEnv       map[string]string
+	// Start goes to the Conn as it is: the adapter made it for its own protocol.
+	Start     any
+	ExtraDirs []string
+	// GitDirs are the git folder of the worktree and the one that all worktrees share.
+	GitDirs []string
+	McpEnv  map[string]string
 }
 
 type ToolNames struct {
@@ -97,11 +127,28 @@ type ToolNames struct {
 
 type CallGates interface{ CallGates() }
 
+// CallHook is an agent that runs one command of Clubmate before each tool call. The command decides alone, so a session needs no restart when its limits change.
+type CallHook interface {
+	// CallHook is the command: callpolicy.Command with the id of the agent, by which the hook program finds this adapter.
+	// Bin is the hook program, and root has a policy folder for each session.
+	CallHook(bin, root string) string
+	// Uses names what a call does in the words of the rules. Cwd stands for a folder that the input does not name.
+	Uses(tool string, input json.RawMessage, cwd string) []toolgate.Use
+	// HeldCall is the row of a call that waits, for the journal. Its rawInput is good for Uses.
+	HeldCall(id, tool string, input json.RawMessage, cwd string) json.RawMessage
+}
+
 type Slots interface{ Slots() }
+
+// Marked is an agent with processes that do not have its Bin in the command line. The marker finds those that a crash left.
+type Marked interface{ Marker() string }
 
 type ContextReader interface{ ContextReader() }
 
 type Usage interface{ Usage() }
+
+// LimitReader is an agent whose Conn is a harness.QuotaReader, also in a process with no session.
+type LimitReader interface{ LimitReader() }
 
 type BackgroundTasks interface{ BackgroundTasks() }
 
@@ -111,13 +158,36 @@ type Asides interface{ Asides() }
 
 type Service interface{ Service() }
 
+// VoiceModer names the mode of a session that carries out voice commands: nobody can answer it, so Clubmate refuses what is not allowed beforehand.
+type VoiceModer interface{ VoiceMode() string }
+
+// TextReady is a TextMaker that writes short texts with another program than its sessions.
+type TextReady interface{ TextsReady(in TextParts) bool }
+
 type Reviewer interface{ Reviewer() }
 
 type Discusser interface{ DiscussMode() string }
 
+// DayOnly is an agent that can ask before each change and still may not run at night.
+type DayOnly interface {
+	// NotAtNight says why, after the name of the agent.
+	NotAtNight() string
+}
+
 type ModeLabeler interface {
 	ModeLabels() map[string]string
 }
+
+// ModeLister names the modes of an agent that has not run here yet.
+type ModeLister interface {
+	ModeList() []agentsapi.Option
+}
+
+// Branded names the maker of the models, for the glyph of a session.
+type Branded interface{ Brand() string }
+
+// Timed tells how to read the times of the tool calls in the journal of an agent.
+type Timed interface{ CallTimes() turntimes.Traits }
 
 type Armed interface {
 	Arms() []string
@@ -152,10 +222,34 @@ type InstallInput struct {
 
 type Accounter interface {
 	Account() string
+	// Provider is the company that gets the text of a session.
+	Provider() string
+}
+
+// ModelNamer names a model that the catalog of the agent may not have.
+type ModelNamer interface {
+	ModelName(value string) string
 }
 
 type Sized interface {
 	InstallSize() string
+}
+
+// TextMaker is an agent that writes short texts with no session.
+type TextMaker interface {
+	Texts(in TextParts) harness.TextRunner
+}
+
+// TextParts is what a TextMaker works with.
+type TextParts struct {
+	CLI *claudecli.Finder
+	// Serve lends a process of the agent that belongs to no session. It never installs the agent.
+	Serve func(ctx context.Context, do func(ctx context.Context, c harness.Conn) error) error
+}
+
+// RoleModeler names the model and the effort for a role whose model nobody picked. Empty is what a new session of the agent takes.
+type RoleModeler interface {
+	RoleModel(role roles.Role) (model, effort string)
 }
 
 type ShortNamer interface {
@@ -196,13 +290,10 @@ func shortName(label string) string {
 }
 
 func Can(a Agent) agentsapi.Can {
-	_, gates := a.(CallGates)
-	_, slots := a.(Slots)
 	_, context := a.(ContextReader)
 	_, usage := a.(Usage)
-	_, aside := a.(Asides)
-	_, discuss := a.(Discusser)
-	return agentsapi.Can{CallGates: gates, Slots: slots, Context: context, Usage: usage, Aside: aside, Discuss: discuss, Finish: true}
+	f := FactsOf(a)
+	return agentsapi.Can{CallGates: f.CallGates, Slots: f.Slots, Context: context, Usage: usage, Aside: f.Asides, Discuss: f.Discusses, Finish: true, Actions: refusals(f)}
 }
 
 func CommandEnv(id string) string {

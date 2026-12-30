@@ -415,6 +415,7 @@ struct HeaderNode: View {
     @Environment(\.showIn) private var showIn
     @Environment(\.sduiPage) private var page
     @Environment(\.sectionLine) private var sectionLine
+    @Environment(\.chatSeat) private var seat
 
     var body: some View {
         if hideChatHeader && node.isPageHeader {
@@ -424,6 +425,11 @@ struct HeaderNode: View {
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
         } else if WaysHeader.fits(node) {
             WaysHeader(node: node, context: context)
+        } else if seat != nil, ChatContextLine.fits(node) {
+            VStack(spacing: 8) {
+                standard
+                ChatContextLine(header: node, context: context)
+            }
         } else {
             standard
         }
@@ -486,7 +492,7 @@ struct HeaderNode: View {
             if let field = node.headerField {
                 SDUINodeView(node: field.node, context: context)
             }
-            let bar = split.shown + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
+            let bar = split.shown.filter { seat == nil || $0.id != ChatContextLine.handoff(node)?.id } + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
             if !bar.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(bar) { child in

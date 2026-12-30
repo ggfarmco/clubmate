@@ -1,11 +1,18 @@
 import Foundation
 
-import ClubmateProtocol
 import ClubmateClient
+import ClubmateProtocol
+import ClubmateShared
+
+@MainActor
+extension ScreenModel {
+    public var chatSession: String? { ref.chatSession(behaves) }
+}
 
 extension ScreenRef {
-    public var chatSession: String? {
-        if route == "agents.aside", let aside = params["aside"], !aside.isEmpty { return aside }
+    /// The session that the composer of this screen writes to: an aside beside a session has its own.
+    public func chatSession(_ behaves: ScreenBehaviour) -> String? {
+        if behaves.beside, let aside = params["aside"], !aside.isEmpty { return aside }
         return params["session"]
     }
 }
@@ -39,7 +46,7 @@ public struct SessionSection: Sendable, Equatable, Identifiable {
 
     public func title(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
         guard let until else { return group.title }
-        return "Paused until \(LimitWindow.clock(until, now: now, calendar: calendar))"
+        return "Paused until \(UsageWords.clock(until, now: now, calendar: calendar))"
     }
 }
 
@@ -55,7 +62,7 @@ extension AgentSession {
     }
 
     public var agentName: String {
-        agent == "claude" ? "Claude" : agent.capitalized
+        agent.capitalized
     }
 
     public var displayStatus: AgentSessionStatus {

@@ -15,7 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentpick"
@@ -524,7 +524,7 @@ func answeredWords(rec record, en entry) string {
 		}
 		return elicitationOutcome(&en)
 	}
-	if en.Outcome == nil || en.Outcome.Outcome != acp.OutcomeSelected {
+	if en.Outcome == nil || en.Outcome.Outcome != harness.OutcomeSelected {
 		return ""
 	}
 	for _, o := range permissionContentOf(rec, &en, "").Options {
@@ -665,12 +665,12 @@ func (v *flowView) question() {
 	}
 	el := *v.Session.Entry.Elicitation
 	v.head.Icon = flowIconAsk
-	if el.Mode == acp.ElicitationURL {
+	if el.Mode == harness.QuestionURL {
 		v.head.Heading = shortOr(el.Message, "Sign in in the browser?")
 		v.body = nonEmptyText(longOnly(el.Message), el.URL)
 		v.actions = []sdui.Node{
-			v.button(flowOptionNode+acp.ElicitationAccept, "Open in browser", actFlowOption, "opt+1", sdui.VariantPrimary),
-			v.button(flowOptionNode+acp.ElicitationDecline, "Decline", actFlowOption, "opt+2", sdui.VariantSecondary),
+			v.button(flowOptionNode+harness.AnswerAccept, "Open in browser", actFlowOption, "opt+1", sdui.VariantPrimary),
+			v.button(flowOptionNode+harness.AnswerDecline, "Decline", actFlowOption, "opt+2", sdui.VariantSecondary),
 		}
 		if v.id.Client == flowPhone {
 			v.body, v.actions = append(v.body, sdui.Text(flowOnlyMac)), v.actions[1:]

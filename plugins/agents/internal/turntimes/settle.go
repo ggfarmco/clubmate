@@ -32,7 +32,7 @@ type measured struct {
 	behind bool
 }
 
-func (t *turn) settle(agent string, to int64) {
+func (t *turn) settle(traits Traits, to int64) {
 	from := t.row.From.UnixMilli()
 	to = max(to, from)
 	t.row.To = time.UnixMilli(to).UTC()
@@ -40,12 +40,12 @@ func (t *turn) settle(agent string, to int64) {
 	if t.stored {
 		return
 	}
-	calls := t.measure(agent, span{from: from, to: to})
+	calls := t.measure(traits, span{from: from, to: to})
 	t.row.Parts, t.row.Idle = t.divide(calls, span{from: from, to: to})
 	t.row.Tools, t.row.Inner = t.tally(calls)
 }
 
-func (t *turn) measure(agent string, whole span) []*measured {
+func (t *turn) measure(traits Traits, whole span) []*measured {
 	calls := make([]*measured, 0, len(t.calls))
 	for _, c := range t.calls {
 		m := &measured{call: c, open: span{from: c.from, to: c.to}, waiter: c.label() == waitTool}
@@ -72,11 +72,11 @@ func (t *turn) measure(agent string, whole span) []*measured {
 			m.exact()
 		case c.fate != 0:
 			m.shape = c.fate
-		case agent == agentClaude && !c.done && c.from < t.passed:
+		case traits.LosesCalls && !c.done && c.from < t.passed:
 			m.shape = shapeLost
 		case t.exact && c.failed && c.name != advisorTool:
 			m.shape = shapeNever
-		case agent != agentClaude && c.done && m.open.to-m.open.from < togetherMs:
+		case traits.JoinsCalls && c.done && m.open.to-m.open.from < togetherMs:
 			m.shape = shapeUnknown
 		default:
 			m.shape = shapeEstimate

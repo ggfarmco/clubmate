@@ -159,6 +159,8 @@ struct FixtureBook: Sendable {
     private let transcript: JSONValue
     private let board: JSONValue?
     private let docs: [String: JSONValue]
+    /// The recorded page. The sample of the store shows a shorter one.
+    private let agents: JSONValue
 
     private let demo: Bool
 
@@ -166,6 +168,7 @@ struct FixtureBook: Sendable {
         self.demo = demo
         sections = (Self.load(directory.appending(path: "sdui.json"))["sections"]?.arrayValue ?? []) + [FactoryFixture.section, WikiFixture.section]
         transcript = Self.load(directory.appending(path: "agents-transcript.json"))
+        agents = demo ? .null : Self.load(directory.appending(path: "agents.list.json"))
         // The recording wraps the board in native slot controls without screen node IDs.
         let recording = Self.load(directory.appending(path: "factory-simple.json"))[FactoryFixture.board]
         board = recording?["children"]?.arrayValue?.first?["children"]?.arrayValue?.first { $0["type"]?.stringValue == "board" }
@@ -200,6 +203,7 @@ struct FixtureBook: Sendable {
         if route == "factory.home" || route == "factory.board" || (demo && (route == "agents.list" || route == "agents.session")) {
             return sample(route, params)
         }
+        if route == ScreenRoute.agentsList, agents != .null { return .object(["tree": agents, "meta": .object(["title": .string("Agents")])]) }
         if workspace == FixtureMac.homeWorkspace, route == ScreenRoute.backlogList { return BacklogFixture.home }
         if WikiFixture.gone(params?["page"]?.stringValue) { return nil }
         if route == "docs.doc", let path = params?["path"]?.stringValue, let doc = docs[path] { return Self.document(path, doc) }

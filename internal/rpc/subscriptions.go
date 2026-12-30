@@ -163,12 +163,6 @@ func (r *subscriptions) remove(sid string) {
 	delete(r.entries, sid)
 }
 
-func (r *subscriptions) full(kind string, limit int) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.fullLocked(kind, limit)
-}
-
 func (r *subscriptions) fullLocked(kind string, limit int) bool {
 	if limit <= 0 {
 		return false

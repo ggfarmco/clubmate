@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+import ClubmateShared
+
 public enum ConnectionSignal: Sendable, Equatable {
     case online
     case event(BusEvent)
@@ -79,6 +81,7 @@ public final class ComputerConnection: CommandRunner {
     public static let awakeTopic = "awake.changed"
     public static let usageCommand = "agents.usage"
     public static let usageTopic = "agents.usage"
+    static let refreshUsageCommand = "agents.quotas-refresh"
     public static let backoff: [Duration] = [1, 2, 5, 10, 30].map { .seconds($0) }
     public static let pingInterval: Duration = .seconds(15)
     private static let reportTimeout: Duration = .seconds(180)
@@ -96,7 +99,7 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var lastSeen: Date?
     public private(set) var voiceEnabled: Bool?
     public private(set) var awake: AwakeState?
-    public private(set) var usage: ClaudeUsage?
+    public private(set) var usage: UsageReport?
     public private(set) var answers = WaitingAnswers()
     public private(set) var listedAt: ContinuousClock.Instant?
     public private(set) var listedDate: Date?
@@ -145,6 +148,7 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored private var awakeSeq = 0
     @ObservationIgnored private var voiceSeq = 0
     @ObservationIgnored private var usageSeq = 0
+    @ObservationIgnored private var usageReset: Task<Void, Never>?
     @ObservationIgnored private var settingsTask: Task<Void, Never>?
 
     public init(computer: Computer, lastEventID: Int? = nil, cache: ListCache = ListCache(dir: nil), device: DeviceIdentity? = nil, appVersion: String = ProblemReport.appVersion, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }, bannerGrace: Duration = ComputerConnection.bannerGrace, recalls: Bool = true, keys: (@MainActor () -> PairingKeys)? = nil) {
@@ -191,12 +195,14 @@ public final class ComputerConnection: CommandRunner {
         hello = saved.hello
         workspaces = saved.workspaces
         awake = saved.awake
+        usage = saved.usage
     }
 
     private struct Saved: Codable, Sendable {
         let hello: Hello
         let workspaces: [Workspace]
         var awake: AwakeState?
+        var usage: UsageReport?
     }
 
     private var savedKey: ListCache.Key {
@@ -250,7 +256,7 @@ public final class ComputerConnection: CommandRunner {
 
     private func save() {
         guard let hello else { return }
-        cache.save(Saved(hello: hello, workspaces: workspaces, awake: awake), savedKey)
+        cache.save(Saved(hello: hello, workspaces: workspaces, awake: awake, usage: usage), savedKey)
     }
 
     public func start(background: Bool = false) {
@@ -763,9 +769,8 @@ public final class ComputerConnection: CommandRunner {
         case Self.awakeTopic:
             if supports(Self.awakeState), let state = try? event.payload.decode(AwakeState.self) { show(awake: state) }
         case Self.usageTopic:
-            guard supports(Self.usageCommand), let state = try? event.payload.decode(ClaudeUsage.self) else { break }
-            usageSeq += 1
-            usage = state
+            guard supports(Self.usageCommand), let state = try? event.payload.decode(UsageReport.self) else { break }
+            show(usage: state)
         case Self.identityTopic:
             if let info = try? event.payload["computer"]?.decode(ComputerInfo.self) { identify(info) }
         default: break
@@ -820,12 +825,39 @@ public final class ComputerConnection: CommandRunner {
 
     private func loadUsage() async {
         guard supports(Self.usageCommand) else {
-            usage = nil
+            if usage != nil { show(usage: nil) }
             return
         }
+        await askUsage(Self.usageCommand)
+    }
+
+    /// Asks each provider that can tell. It runs no turn. A Mac from before this command has only what its turns told.
+    public func refreshUsage() async -> Bool {
+        if supports(Self.refreshUsageCommand) { return await askUsage(Self.refreshUsageCommand) }
+        return await askUsage(Self.usageCommand)
+    }
+
+    @discardableResult
+    private func askUsage(_ id: String) async -> Bool {
         let seq = usageSeq
-        guard let state = try? await command(Self.usageCommand, workspace: nil, args: nil, as: ClaudeUsage.self), !Task.isCancelled, seq == usageSeq else { return }
+        guard let state = try? await command(id, workspace: nil, args: nil, as: UsageReport.self) else { return false }
+        if !Task.isCancelled, seq == usageSeq { show(usage: state) }
+        return true
+    }
+
+    private func show(usage state: UsageReport?) {
+        usageSeq += 1
+        usageReset?.cancel()
+        if let next = state?.nextReset(after: .now) {
+            // The Mac tells which window counts after the reset. It publishes nothing by itself then.
+            usageReset = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(next.timeIntervalSinceNow + 1), clock: .continuous)
+                if !Task.isCancelled, self?.state == .online { await self?.loadUsage() }
+            }
+        }
+        guard state != usage else { return }
         usage = state
+        save()
     }
 
     public func setAwake(mode: String, hours: Int? = nil) async throws {
@@ -850,10 +882,11 @@ public final class ComputerConnection: CommandRunner {
         revokedBy = reason
         move(to: .unauthorized)
         saveEvents()
+        // The accounts of the Mac leave this device with the access.
+        if usage != nil { show(usage: nil) }
         hello = nil
         voiceEnabled = nil
         awake = nil
-        usage = nil
         workspaces = []
         answers.clear()
         accepted.removeAll()

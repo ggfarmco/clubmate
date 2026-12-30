@@ -8,10 +8,10 @@
     "sections": [{"id": "docs", "title": "Docs", "icon": "doc.richtext", "order": 90, "rail": false}],
     "screens": [
       {"id": "docs.recent", "presentation": "root", "right": "work.see"},
-      {"id": "docs.doc", "params": ["path", "anchor"], "parent": "docs.recent", "detailOf": "docs.recent", "perPerson": true, "right": "work.see",
+      {"id": "docs.doc", "behaves": {"panel": true, "copies": true}, "params": ["path", "anchor"], "parent": "docs.recent", "detailOf": "docs.recent", "perPerson": true, "right": "work.see",
        "actions": {"openFile": {"right": "work.see", "needs": ["local"],
         "repeat": "safe"}, "openDoc": {"right": "work.see", "repeat": "safe"}}},
-      {"id": "docs.asked", "params": ["question"], "perPerson": true, "right": "member"}
+      {"id": "docs.asked", "behaves": {"panel": true}, "params": ["question"], "perPerson": true, "right": "member"}
     ],
     "commands": [
       {

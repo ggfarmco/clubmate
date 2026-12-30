@@ -10,7 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/harness"
 )
 
 var (
@@ -41,6 +42,13 @@ func (a *app) attachInBackground(s *session) {
 		return
 	}
 	a.rehookSession(s)
+	s.mu.Lock()
+	// The start before failed, so the first prompt never went out.
+	unsent := !s.running && !s.prompted && len(s.queue) > 0
+	s.mu.Unlock()
+	if unsent {
+		logError("start the first turn again", a.submitQueued(s))
+	}
 }
 
 func (a *app) fail(s *session, text string) {
@@ -100,8 +108,14 @@ func (a *app) attach(ctx context.Context, s *session) (*agentProc, error) {
 	if err != nil {
 		return nil, err
 	}
-	if rec := s.snapshot(); rec.Night != "" && rec.Mode != nightMode {
+	rec := s.snapshot()
+	if rec.Night != "" && rec.Mode != nightMode {
 		return nil, fmt.Errorf("%w: %q", errNightMode, rec.Mode)
+	}
+	if err := policyPart(a).admit(a.host.Own("write what a session may do"), s, p.conn); err != nil {
+		// The next try starts a new process, so it sees what the user changed.
+		a.detach(s, p, rec.AgentSessionID)
+		return nil, err
 	}
 	return p, nil
 }
@@ -125,6 +139,7 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 	if rec.closed() {
 		return nil, errClosed
 	}
+	rec.Route = a.routeOf(a.host.Own("read the route to Codex"), rec)
 	p, err := a.ensureProc(turn, rec)
 	if turn.Err() == nil {
 		a.setNodeProblem(err)
@@ -133,12 +148,13 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 		return nil, err
 	}
 	defer a.attachEnded(p)
+	rec.Route = p.route
 	ctx, cancel := context.WithTimeout(a.host.Own("start the agent of a session"), attachTimeout)
 	defer cancel()
 	dial, hangUp := context.WithTimeout(turn, attachTimeout)
 	defer hangUp()
 	extra := rec.Reads
-	if rec.Night == "" && rec.RepoPath == "" && p.caps.SessionCapabilities.AdditionalDirectories != nil {
+	if rec.Night == "" && rec.RepoPath == "" && p.caps.ExtraDirs {
 		if workspace, err := a.host.GetWorkspace(ctx, rec.Workspace); err == nil {
 			_, extra, _ = workRoot(workspace)
 		}
@@ -151,29 +167,23 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 		return p, err
 	}
 	sp, hookDir := a.sessionParams(ctx, rec)
-	extra = slices.Concat(extra, sp.ExtraDirs)
 	slots := a.resources.Enabled()
-	method, params := acp.MethodSessionNew, any(acp.NewSessionRequest{Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt})
+	in := p.openInput(rec, sp, extra)
 	if rec.isAside() {
 		from := a.forkSource(rec)
-		if from == "" || p.caps.SessionCapabilities.Fork == nil {
+		if from == "" || !p.caps.Fork {
 			a.release(p)
 			return nil, errForkUnsupported
 		}
-		method, params = acp.MethodSessionFork, acp.ForkSessionRequest{SessionID: from, Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}
+		in.Fork = from
 	}
-	var raw json.RawMessage
-	if err := p.conn.Call(dial, method, params, &raw); err != nil {
+	res, err := p.conn.Open(dial, in)
+	if err != nil {
 		a.release(p)
 		if authErr := a.authRequired(rec.ID, p, err); authErr != nil {
 			return nil, authErr
 		}
-		return nil, fmt.Errorf("%s: %w", method, err)
-	}
-	var res acp.NewSessionResponse
-	if err := json.Unmarshal(raw, &res); err != nil || res.SessionID == "" {
-		a.release(p)
-		return nil, fmt.Errorf("%s: bad response %s", method, raw)
+		return nil, err
 	}
 	a.catalog.note(rec.Agent, res.Modes, res.ConfigOptions)
 	a.setupChecks.signedIn(rec.Agent)
@@ -188,7 +198,7 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 		s.setStatusLocked(statusIdle, "")
 	}
 	s.hookLocked(hookDir, slots)
-	s.recordLocked(s.actor(), kindNew, raw)
+	s.recordLocked(s.actor(), kindNew, res.Record)
 	s.mu.Unlock()
 	a.notes.persist(ctx, s)
 	s.changed(changeStatus, true)
@@ -202,8 +212,8 @@ func (a *app) attachAgent(turn context.Context, s *session) (*agentProc, error) 
 		if err := a.enterDiscussMode(ctx, s, p, rec, res.SessionID, hookDir, res.Modes); err != nil {
 			return nil, err
 		}
-	} else if rec.quiet() {
-		if err := a.enterMode(ctx, s, p, res.SessionID, res.Modes, rec.pinnedMode(), errQuietAgent); err != nil {
+	} else if only, missing := rec.onlyMode(res.Modes); only != "" {
+		if err := a.enterMode(ctx, s, p, res.SessionID, res.Modes, only, missing); err != nil {
 			return nil, err
 		}
 	} else {
@@ -245,16 +255,18 @@ func (a *app) worktreeReady(s *session) *setup {
 }
 
 func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec record, extra []string) error {
-	if p.caps.SessionCapabilities.Resume == nil {
+	if !p.caps.Resume {
 		a.release(p)
 		a.setNoResume(rec.ID, true)
 		return errNoResume
 	}
 	mode, values := s.settings()
-	var raw json.RawMessage
 	sp, hookDir := a.sessionParams(ctx, rec)
 	slots := a.resources.Enabled()
-	if err := p.conn.Call(dial, acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: rec.AgentSessionID, Cwd: rec.Worktree, AdditionalDirectories: slices.Concat(extra, sp.ExtraDirs), McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}, &raw); err != nil {
+	in := p.openInput(rec, sp, extra)
+	in.Resume = rec.AgentSessionID
+	opened, err := p.conn.Open(dial, in)
+	if err != nil {
 		a.release(p)
 		if errors.Is(dial.Err(), context.Canceled) {
 			return err
@@ -263,7 +275,7 @@ func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec 
 			return authErr
 		}
 		a.setNoResume(rec.ID, true)
-		return fmt.Errorf("session/resume: %w", err)
+		return err
 	}
 	a.setNoResume(rec.ID, false)
 	if !p.register(rec.AgentSessionID, s) {
@@ -272,7 +284,7 @@ func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec 
 	}
 	s.mu.Lock()
 	s.hookLocked(hookDir, slots)
-	s.recordLocked(s.actor(), kindResume, raw)
+	s.recordLocked(s.actor(), kindResume, opened.Record)
 	if s.rec.Status == statusError {
 		s.setStatusLocked(statusIdle, "")
 	}
@@ -284,8 +296,8 @@ func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec 
 			return err
 		}
 	}
-	var res acp.ResumeSessionResponse
-	if json.Unmarshal(raw, &res) == nil {
+	var res harness.Opened
+	if json.Unmarshal(opened.Record, &res) == nil {
 		if rec.isAside() {
 			if err := a.enterAsideMode(ctx, s, p, rec.AgentSessionID, res.Modes); err != nil {
 				return err
@@ -301,17 +313,17 @@ func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec 
 		} else if rec.Night == "" {
 			a.applyMode(ctx, s, res.Modes, cmp.Or(rec.StartMode, mode))
 		}
-		a.applyConfigs(ctx, s, res.ConfigOptions, withStart([]startConfig{{category: acp.CategoryModel, value: rec.pinnedModel()}}, func(id string) string { return values[id] }))
+		a.applyConfigs(ctx, s, res.ConfigOptions, withStart([]startConfig{{category: harness.CategoryModel, value: rec.pinnedModel()}}, func(id string) string { return values[id] }))
 	}
 	return nil
 }
 
+func (p *agentProc) openInput(rec record, sp agent.SessionParams, dirs []string) harness.OpenInput {
+	return harness.OpenInput{Cwd: rec.Worktree, Dirs: slices.Concat(dirs, sp.ExtraDirs), GitDirs: sp.GitDirs, MCP: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Start: sp.Start}
+}
+
 func (a *app) dropAttached(p *agentProc, agentID string) {
-	if p.caps.SessionCapabilities.Close != nil {
-		ctx, cancel := context.WithTimeout(a.host.Own("close an agent session"), callTimeout)
-		_ = p.conn.Call(ctx, acp.MethodSessionClose, acp.SessionRequest{SessionID: agentID}, nil)
-		cancel()
-	}
+	a.closeThread(p, agentID)
 	a.release(p)
 }
 
@@ -324,6 +336,13 @@ func (a *app) detach(s *session, p *agentProc, agentID string) {
 }
 
 func (a *app) startSettings(ctx context.Context, rec record) (string, func(id string) string) {
+	if old := a.session(rec.HandoffFrom); old != nil {
+		// The next session goes on as the one before, and not as its parent or the folder are now.
+		if was := old.snapshot(); was.HandoffTo == rec.ID && was.Agent == rec.Agent {
+			mode, values := old.settings()
+			return mode, func(id string) string { return values[id] }
+		}
+	}
 	if rec.ParentSession == "" {
 		return a.stored(ctx, modeStorageKey(rec.Agent, rec.Worktree)), func(id string) string { return a.stored(ctx, configStorageKey(rec.Agent, id, rec.Worktree)) }
 	}
@@ -346,11 +365,11 @@ func (a *app) stored(ctx context.Context, key string) string {
 	return value
 }
 
-func (a *app) applyMode(ctx context.Context, s *session, modes *acp.SessionModeState, mode string) {
+func (a *app) applyMode(ctx context.Context, s *session, modes *harness.ModeState, mode string) {
 	if modes == nil || mode == "" || mode == modes.CurrentModeID {
 		return
 	}
-	if !slices.ContainsFunc(modes.AvailableModes, func(m acp.SessionMode) bool { return m.ID == mode }) {
+	if !slices.ContainsFunc(modes.AvailableModes, func(m harness.Mode) bool { return m.ID == mode }) {
 		return
 	}
 	if err := a.sendMode(ctx, s, mode); err != nil {
@@ -358,7 +377,7 @@ func (a *app) applyMode(ctx context.Context, s *session, modes *acp.SessionModeS
 	}
 }
 
-func (a *app) applyConfigs(ctx context.Context, s *session, configs []acp.SessionConfigOption, valueOf func(o acp.SessionConfigOption) string) ([]acp.SessionConfigOption, []string) {
+func (a *app) applyConfigs(ctx context.Context, s *session, configs []harness.ConfigOption, valueOf func(o harness.ConfigOption) string) ([]harness.ConfigOption, []string) {
 	var failed []string
 	for i := 0; i < len(configs); i++ {
 		o := configs[i]
@@ -388,16 +407,19 @@ func (a *app) applyConfigs(ctx context.Context, s *session, configs []acp.Sessio
 
 func startConfigs(rec record) []startConfig {
 	return []startConfig{
-		{category: acp.CategoryModel, name: "Model", noun: "model", offered: "Models", value: rec.StartModel},
-		{category: acp.CategoryThoughtLevel, name: "Effort", noun: "effort", offered: "Effort levels", value: rec.StartEffort},
+		{category: harness.CategoryModel, name: "Model", noun: "model", offered: "Models", value: rec.StartModel},
+		{category: harness.CategoryThoughtLevel, name: "Effort", noun: "effort", offered: "Effort levels", value: rec.StartEffort},
 	}
 }
 
-func (c startConfig) of(o acp.SessionConfigOption) bool {
+func (c startConfig) of(o harness.ConfigOption) bool {
 	return o.Category == c.category
 }
 
-func reportStart(s *session, configs []acp.SessionConfigOption, starts []startConfig, failed []string) {
+func reportStart(s *session, configs []harness.ConfigOption, starts []startConfig, failed []string) {
+	if title, why := stepModelNotice(s.snapshot()); title != "" {
+		s.notice(title, why)
+	}
 	var notes []string
 	for _, c := range starts {
 		if c.value == "" {
@@ -425,8 +447,8 @@ func reportStart(s *session, configs []acp.SessionConfigOption, starts []startCo
 	}
 }
 
-func withStart(starts []startConfig, valueOf func(id string) string) func(o acp.SessionConfigOption) string {
-	return func(o acp.SessionConfigOption) string {
+func withStart(starts []startConfig, valueOf func(id string) string) func(o harness.ConfigOption) string {
+	return func(o harness.ConfigOption) string {
 		for _, c := range starts {
 			if c.value != "" && c.of(o) {
 				return c.value

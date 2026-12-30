@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -148,25 +147,6 @@ func (f *fixture) pairDevice(t *testing.T, d deviceInfo) pairResponse {
 
 // phoneKey signs for every phone of a fixture that needs no key of its own.
 var phoneKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-
-func (f *fixture) post(t *testing.T, path, token string, body any) *http.Response {
-	t.Helper()
-	return post(t, f.ts.URL, path, token, body)
-}
-
-func post(t *testing.T, base, path, token string, body any) *http.Response {
-	t.Helper()
-	raw, err := json.Marshal(body)
-	require.NoError(t, err)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+path, bytes.NewReader(raw))
-	require.NoError(t, err)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	res, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	return res
-}
 
 func (b *fakeBackend) Commands(context.Context) ([]commandInfo, error) {
 	b.mu.Lock()

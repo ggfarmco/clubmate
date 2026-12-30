@@ -84,7 +84,7 @@ func TestRoomClients(t *testing.T) {
 	edit := func(ag Agent, prefix, text string) pluginsdk.UIEvent {
 		id := prefix + agentPage(ag.ID, b.ID) + "/form/"
 		fields := map[string]any{}
-		for k, v := range map[string]string{"name": ag.Name, "roles": "Developer", "runtime": ag.Runtime, "model": "", "effort": "", "instructions": text, "steps": "", "cards": "1", "knowledge": ""} {
+		for k, v := range map[string]string{"name": ag.Name, "roles": "Developer", "runtime": ag.Runtime, "model/claude": "", "effort/claude": "", "instructions": text, "steps": "", "cards": "1", "knowledge": ""} {
 			fields[id+k] = v
 		}
 		return roomAction(t, e.a, screenAgent, sdui.Params{paramBoard: b.ID, paramAgent: ag.ID, paramForm: formEdit}, actionSave, prefix, fields)

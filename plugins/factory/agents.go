@@ -113,7 +113,7 @@ func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errPluginTeam
 	}
 	ws := cmd.WorkspaceID
-	ag := Agent{CardsAtOnce: 1, Runtime: defaultRuntime}
+	ag := Agent{CardsAtOnce: 1}
 	var old Agent
 	if args.Agent != "" {
 		var ok bool
@@ -125,7 +125,7 @@ func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if err := args.apply(&ag); err != nil {
 		return nil, err
 	}
-	if err := a.checkRuntime(ctx, ws, ag.Runtime, ag.Model); err != nil {
+	if err := a.nameRuntime(ctx, ws, &ag, args); err != nil {
 		return nil, err
 	}
 	if args.Fallbacks != nil {
@@ -302,7 +302,7 @@ func (args agentWriteArgs) apply(ag *Agent) error {
 	}
 	ag.Name, ag.Roles = name, roles
 	if args.Runtime != nil {
-		ag.Runtime = cmp.Or(strings.TrimSpace(*args.Runtime), defaultRuntime)
+		ag.Runtime = strings.TrimSpace(*args.Runtime)
 	}
 	if args.Model != nil {
 		if len(*args.Model) > maxModelName {
@@ -394,7 +394,7 @@ func limitFallbackOK(ag Agent) bool {
 		return true
 	}
 	runtime, model := modelOf(to)
-	return model != "" && runtime != cmp.Or(ag.Runtime, defaultRuntime)
+	return model != "" && runtime != cmp.Or(ag.Runtime, legacyRuntime)
 }
 
 func (a *app) onLiveBoard(ws string, ag Agent) bool {
@@ -406,8 +406,27 @@ func (a *app) onLiveBoard(ws string, ag Agent) bool {
 	return false
 }
 
+// nameRuntime writes the runtime into an agent that names none. An agent from an older version ran on the legacy one.
+func (a *app) nameRuntime(ctx context.Context, ws string, ag *Agent, args agentWriteArgs) error {
+	switch {
+	case ag.Runtime != "":
+	case args.Agent != "" && args.Runtime == nil:
+		ag.Runtime = legacyRuntime
+	default:
+		ag.Runtime = ownRuntime(a.exec.Runtimes(ctx, ws, ""), "")
+	}
+	return a.checkRuntime(ctx, ws, ag.Runtime, ag.Model)
+}
+
 func (a *app) checkRuntime(ctx context.Context, ws, runtime, model string) error {
 	infos := a.exec.Runtimes(ctx, ws, "")
+	switch {
+	case runtime == "":
+		return errRuntimesUnknown
+	case len(infos) == 0:
+		// A failed read refuses nothing: the start checks again.
+		return nil
+	}
 	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
 	if i < 0 {
 		names := make([]string, 0, len(infos))
@@ -571,6 +590,8 @@ func (a *app) fillerOf(ws string, b Board, step Step, addr Address) (Agent, bool
 func usable(infos []RuntimeInfo, runtime string) (string, bool) {
 	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
 	switch {
+	case len(infos) == 0:
+		return "", true
 	case i < 0:
 		return whyNoRuntime, false
 	case !infos[i].Usable:

@@ -62,7 +62,13 @@ var askFamily = family{
 		},
 	),
 	dock: map[dockPlace]func(screen) []sdui.Node{
-		dockQuestion: func(sc screen) []sdui.Node { return oneNode(dockedPermission(sc)) },
+		dockQuestion: func(sc screen) []sdui.Node {
+			docked := oneNode(dockedPermission(sc))
+			if sc.HandoffAsk != nil {
+				docked = append(docked, *sc.HandoffAsk)
+			}
+			return docked
+		},
 	},
 }
 

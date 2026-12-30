@@ -19,6 +19,11 @@ func Gone(id string) Agent {
 	return gone{id: id}
 }
 
+// GoneText is what a session of an agent that Clubmate no longer has says.
+func GoneText(label string) string {
+	return label + " is no longer in Clubmate. This session stays read-only."
+}
+
 func Unknown(id string) error {
 	return fmt.Errorf("%w %q, use one of %s", ErrUnknown, id, strings.Join(IDs(), ", "))
 }

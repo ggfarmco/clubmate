@@ -328,7 +328,6 @@ extension OpenAnswers {
 
 /// A selection belongs to the reviewed plan. Never carry it to a new snapshot.
 public struct ImpactSelection {
-    public static let routes = ["agents.folders", "agents.cleanup", "agents.repos", "agents.archive"]
     private let seen: String
     private var values: [String: JSONValue] = [:]
     private let cleanup: [String: JSONValue]

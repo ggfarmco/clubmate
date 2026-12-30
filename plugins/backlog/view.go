@@ -11,7 +11,6 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentpick"
-	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/plural"
 )
@@ -54,7 +53,6 @@ const (
 	reasonHint       = "Why it won't be done"
 	releaseKey       = "x"
 	whereNew         = "worktree"
-	agentClaude      = "claude"
 	runRef           = "run:"
 	personIcon       = "person"
 	ownerMark        = "|"
@@ -405,14 +403,8 @@ func sessionOwnsLine(t *Task) string {
 
 func modeOptions(cat agentpick.Catalog, agentID string) []sdui.Option {
 	opts := []sdui.Option{{Value: "", Label: "Last used"}}
-	a := cat.Agent(agentID)
-	for _, m := range a.Modes {
+	for _, m := range cat.Agent(agentID).Modes {
 		opts = append(opts, sdui.Option{Value: m.Value, Label: m.Label})
-	}
-	if len(a.Modes) == 0 && a.Agent == agentClaude {
-		for _, m := range agentsapi.ClaudeModes {
-			opts = append(opts, sdui.Option{Value: m.ID, Label: m.Label})
-		}
 	}
 	return opts
 }

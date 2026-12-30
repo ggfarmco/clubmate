@@ -12,12 +12,14 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Voice | top, trailing |
 | New Session (+) | top, trailing |
 | Search all sessions of the workspace, with no connection only the loaded ones, and show matches or no results | under the title |
-| Needs you, oldest requests first | First group. Keep the question visible with its glyph. After an answer the row moves to its current group with the new status glyph. |
+| Usage line (`usage.md`), for the owner; a tap opens the limits of each Mac | under the search, trailing, above the groups |
+| Needs you, oldest requests first; for the owner also "Hand off to Codex?" of a session whose agent asks for another agent | First group. Keep the question visible with its glyph. After an answer the row moves to its current group with the new status glyph. |
 | Open items with the live count, Answer all | After Needs you and before My sessions. First if Needs you is empty. Hidden at zero. |
 | Waiting messages and session starts, including starts from reports | Above the groups, even with My sessions collapsed. Undo here or in More restores the same draft. |
 | My sessions with children, paused time, waits and links back to source reports | Second group |
 | Active runs, including live graphs | Runs |
 | Recently closed sessions | Closed |
+| Menu of a row: the menu of the session (`agents-session-mac.md` § Session menu); Hand Off to New Session… opens the sheet | long press |
 | Scheduled jobs, time of each run, failed runs, ten runs and Show more | Scheduled |
 | Boards, cards and their sessions | Board cards |
 | Graphs and triggers by source with their previous runs | Other runs |

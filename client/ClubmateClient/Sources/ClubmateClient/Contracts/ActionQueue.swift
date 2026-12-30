@@ -17,6 +17,12 @@ public struct ActionDraft: Codable, Sendable, Equatable {
 public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
     public enum State: String, Codable, Sendable {
         case waiting, sending, retrying, refused, mayHaveRun, tooOld, asks
+        /// A newer app saved it. It stays with its text and is never sent, and the disk keeps the state that it had.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
     }
 
     public var act: ScreenAct

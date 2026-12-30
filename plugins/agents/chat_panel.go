@@ -150,13 +150,6 @@ func (cc chatContext) wiki() bool {
 	return cc.Slot == wikiChatSlot
 }
 
-func (cc chatContext) section() string {
-	if cc.wiki() {
-		return wikiSection
-	}
-	return editorSection
-}
-
 func chatContextOf(slot string, workspace pluginsdk.Workspace, shown contract.UIScreen) (chatContext, error) {
 	home, _, err := workRoot(workspace)
 	if slot == wikiChatSlot {
@@ -195,30 +188,6 @@ func (cc chatContext) sessions(recs []record) []record {
 	out := slices.DeleteFunc(slices.Clone(recs), func(r record) bool { return r.closed() || r.isAside() || !cc.holds(r) })
 	slices.SortStableFunc(out, func(x, y record) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
 	return out
-}
-
-func successorOf(recs []record, sid string) string {
-	for range continuedHops {
-		i := slices.IndexFunc(recs, func(r record) bool { return r.ID == sid })
-		if i < 0 || !recs[i].closed() || recs[i].HandoffTo == "" {
-			break
-		}
-		sid = recs[i].HandoffTo
-	}
-	return sid
-}
-
-func columnPick(recs []record, cc chatContext, st chatEntry) (record, bool) {
-	if st.Picking {
-		return record{}, false
-	}
-	if st.Session != "" {
-		if rec, ok := openRecord(recs, successorOf(recs, st.Session)); !ok || cc.holds(rec) {
-			return rec, ok
-		}
-	}
-	sid, _ := suggestChat(cc.sessions(recs), cc, chatEntry{}, nil)
-	return openRecord(recs, sid)
 }
 
 func columnMenu(recs []record, cc chatContext, shown string, children map[string]string) []sdui.HeaderSession {
@@ -368,13 +337,6 @@ func newSessionNote(branch, file string, rev *reviewRef) string {
 	return starts
 }
 
-func (a *app) chatState(ctx context.Context, workspaceID, key string) (chatEntry, error) {
-	p := a.workspaceState(workspaceID)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return p.chat[key], nil
-}
-
 func (a *app) setChatState(ctx context.Context, workspaceID, key string, change func(*chatEntry)) error {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
@@ -487,26 +449,6 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		fmt.Fprintln(os.Stderr, "agents: open the review for the new session:", err)
 	}
 	return nil
-}
-
-func (a *app) chatFocus(ctx context.Context, ev pluginsdk.UIEvent) error {
-	cc, err := a.chatEventContext(ctx, ev)
-	if err != nil {
-		return err
-	}
-	st, err := a.chatState(ctx, ev.WorkspaceID, cc.Key)
-	if err != nil {
-		return err
-	}
-	sid := st.Session
-	if cc.Scratch {
-		rec, _ := columnPick(a.list(ev.WorkspaceID), cc, st)
-		sid = rec.ID
-	}
-	if st.Picking || a.session(sid) == nil {
-		return a.host.Focus(ctx, ev.WorkspaceID, cc.section(), cc.Slot)
-	}
-	return a.host.FocusNode(ctx, ev.WorkspaceID, cc.section(), cc.Slot, sid+"/composer")
 }
 
 func isChatAction(ev pluginsdk.UIEvent) bool {
@@ -660,35 +602,8 @@ func (a *app) branchOf(ctx context.Context, rec record) string {
 	return repocache.Label(a.branches.Name(ctx, rec.Workspace, rec.Worktree))
 }
 
-func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc chatContext, recs []record, s *session, children map[string]string) sdui.Node {
-	rec := s.snapshot()
-	sc := a.screen(ctx, workspace.ID, s, children[rec.ID])
-	sc.Workspace, sc.Folders = workspace.Name, workspace
-	branch := a.branchOf(ctx, rec)
-	panel := codePanel{
-		Wiki:     cc.wiki(),
-		Back:     backButton(),
-		Worktree: chatPicker{Root: cc.Root}.worktreeOf(rec),
-		Chips:    a.shownChips(workspace.ID, cc, rec, branch),
-	}
-	if !cc.wiki() {
-		panel.Sessions = columnMenu(recs, cc, rec.ID, children)
-	}
-	if sameTree(rec.Worktree, cc.Root) {
-		panel.File = a.panelFile(workspace.ID, cc)
-	}
-	return codeView(recordRefs(recs), sc, panel)
-}
-
 func backButton() sdui.Node {
 	return sdui.WithKeyCap(sdui.WithIconOnly(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(chatBackNode, backLabel, "chevron.left"), actChatBack), sdui.VariantGhost), backKey)))
-}
-
-func (u *uiState) panelFile(workspaceID string, cc chatContext) string {
-	if cc.wiki() {
-		return ""
-	}
-	return u.editorFile(workspaceID, cc.Root)
 }
 
 // Columns share the live transcript, row paging, attachments and rights with

@@ -20,6 +20,8 @@ const (
 	permHold     = 3 * time.Minute
 	permHoldEnv  = "CLUBMATE_AGENTS_PERMISSION_HOLD"
 	cutOffText   = "[Clubmate] Your turn was cut off by a restart; continue from where you stopped."
+	// askAgainText goes after cutOffText to a session that waited for the user: some models only say that they wait.
+	askAgainText = " Before the restart you waited for the user. That question or permission card is gone and the user can't answer it, also when its tool said that it was sent. Call the same tool again now with the same request. Don't write that it is still open."
 	childFormat  = "[Clubmate] Child %q (%s) is %s."
 	askFormat    = "[Clubmate] Child %q (%s) asks you, not the user: %q (agents_elicitation request %s). Answer it yourself; ask the user only when the decision is theirs."
 )
@@ -50,12 +52,7 @@ func newWatchdog() watchdog {
 
 func (a *app) continueCutOff(cut map[*session]string) {
 	for s, text := range cut {
-		go func() {
-			a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
-			if from := a.session(s.snapshot().HandoffFrom); from != nil && from.snapshot().Handing == s.snapshot().ID {
-				a.endHandoff(a.host.Own("go on after a start"), from, s)
-			}
-		}()
+		go a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
 	}
 }
 

@@ -14,7 +14,6 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -236,11 +235,8 @@ func (t *Task) giveTo(mv OwnerMove) {
 }
 
 func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, args commandArgs) (startResult, error) {
-	opts := args.startOptions
-	if caller == "" {
-		opts = b.withAgent(ctx, workspaceID, opts)
-	}
-	if err := cmp.Or(opts.check(), b.checkMode(ctx, workspaceID, opts)); err != nil {
+	opts, _, err := b.settled(ctx, workspaceID, caller, args.startOptions, "")
+	if err != nil {
 		return startResult{}, err
 	}
 	return b.startRun(ctx, workspaceID, startRun{args: args, caller: caller, kind: kindStart,
@@ -259,14 +255,12 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, ar
 }
 
 func (b *backlog) discuss(ctx context.Context, ws, caller string, args commandArgs) (startResult, error) {
-	opts := args.startOptions
-	if caller == "" {
-		if named := b.withAgent(ctx, ws, opts); agentpick.Talks(named.Agent) {
-			opts = named
-		}
+	opts, cat, err := b.settled(ctx, ws, caller, args.startOptions, agentsapi.ActionDiscuss)
+	if err != nil {
+		return startResult{}, err
 	}
 	return b.startRun(ctx, ws, startRun{args: args, caller: caller, kind: kindDiscuss,
-		agent: b.catalog(ctx, ws).Agent(cmp.Or(opts.Agent, agentClaude)).Label,
+		agent: cat.Agent(opts.Agent).Label,
 		possible: func(func(string) bool) func(*Task) error {
 			return func(t *Task) error { return discussable(ctx, t) }
 		},

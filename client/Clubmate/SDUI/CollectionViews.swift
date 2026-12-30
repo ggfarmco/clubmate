@@ -665,7 +665,7 @@ struct TreeNodeView: View {
     @Environment(\.agentsFocus) private var agentsFocus
     @Environment(\.chatScreen) private var screen
 
-    private var grouped: Bool { screen?.model.ref.route == "agents.list" }
+    private var grouped: Bool { screen?.model.behaves.layout == .sessions }
 
     private struct Columns {
         let chevron: Bool
@@ -694,7 +694,7 @@ struct TreeNodeView: View {
 
     private var current: String? {
         // Open items keeps the queue on screen while the sidebar follows its cursor.
-        if node.id == "sessions", rowPicked?.page.flatMap(PageAddress.route(of:))?.route == "agents.open" { return node.string("selected") }
+        if node.id == "sessions", let screen, let page = rowPicked?.page.flatMap(PageAddress.route(of:)), screen.client.routes.behaviour(of: page.route).answers != nil { return node.string("selected") }
         return node.pickLocal ? rowPicked?.shown(in: items.flatMap(\.visibleItems)) : node.string("selected")
     }
 

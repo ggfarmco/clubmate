@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -84,9 +84,9 @@ type elicitationPayload struct {
 }
 
 type elicitationAnswerPayload struct {
-	Request  string                  `json:"request"`
-	Response acp.ElicitationResponse `json:"response"`
-	By       string                  `json:"by,omitempty"`
+	Request  string         `json:"request"`
+	Response harness.Answer `json:"response"`
+	By       string         `json:"by,omitempty"`
 }
 
 type elicitationCompletePayload struct {
@@ -119,37 +119,30 @@ type enumOption struct {
 	Description string `json:"description"`
 }
 
-func (p *agentProc) elicit(ctx context.Context, request string, params json.RawMessage) acp.ElicitationResponse {
-	var req acp.CreateElicitationRequest
-	if json.Unmarshal(params, &req) != nil || req.SessionID == "" {
-		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
-	}
+func (p *agentProc) Ask(ctx context.Context, thread string, q harness.Question) harness.Answer {
+	params := q.Params()
 	if _, err := parseElicitation(params); err != nil {
-		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
+		return harness.Answer{Action: harness.AnswerCancel}
 	}
 	p.mu.Lock()
-	s := p.ownerLocked(req.SessionID)
-	done := p.elicited[req.ElicitationID]
-	delete(p.elicited, req.ElicitationID)
+	s := p.ownerLocked(thread)
+	done := p.elicited[q.ElicitationID]
+	delete(p.elicited, q.ElicitationID)
 	p.mu.Unlock()
 	switch {
 	case s == nil:
-		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
+		return harness.Answer{Action: harness.AnswerCancel}
 	case s.snapshot().unlisted():
-		return acp.ElicitationResponse{Action: acp.ElicitationDecline}
-	case done && req.Mode == acp.ElicitationURL:
-		return acp.ElicitationResponse{Action: acp.ElicitationAccept}
+		return harness.Answer{Action: harness.AnswerDecline}
+	case done && q.Mode == harness.QuestionURL:
+		return harness.Answer{Action: harness.AnswerAccept}
 	}
-	return s.requestElicitation(ctx, request, s.maskRequest(params))
+	return s.requestElicitation(ctx, q.ID, s.maskRequest(params))
 }
 
-func (p *agentProc) completeElicitation(params json.RawMessage) {
-	var n acp.CompleteElicitationNotification
-	if json.Unmarshal(params, &n) != nil {
-		return
-	}
+func (p *agentProc) Answered(question string) {
 	for _, s := range p.attached() {
-		if s.completeElicitation(n.ElicitationID) {
+		if s.completeElicitation(question) {
 			return
 		}
 	}
@@ -158,7 +151,7 @@ func (p *agentProc) completeElicitation(params json.RawMessage) {
 	if p.elicited == nil || len(p.elicited) >= maxEarlyCompletions {
 		p.elicited = map[string]bool{}
 	}
-	p.elicited[n.ElicitationID] = true
+	p.elicited[question] = true
 }
 
 func (a *app) elicitationCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.ElicitationArgs) (any, error) {
@@ -186,34 +179,34 @@ func (a *app) elicitationCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 		}
 		return nil, a.askInDoc(s, args.Request, answersContent(el, args.Answers))
 	}
-	if mayAnswerAsk(cmd.Via, cmd.Agent, cmd.Caller) && args.Action == acp.ElicitationAccept {
+	if mayAnswerAsk(cmd.Via, cmd.Agent, cmd.Caller) && args.Action == harness.AnswerAccept {
 		s.userSpoke()
 	}
 	by := ""
 	if a.bySession(cmd) {
 		by = origin(cmd)
 	}
-	return nil, s.respond(args.Request, acp.ElicitationResponse{Action: args.Action, Content: answersContent(el, args.Answers)}, by)
+	return nil, s.respond(args.Request, harness.Answer{Action: args.Action, Content: answersContent(el, args.Answers)}, by)
 }
 
-func (s *session) requestElicitation(ctx context.Context, request string, params json.RawMessage) acp.ElicitationResponse {
-	if el, err := parseElicitation(params); err == nil && el.Mode == acp.ElicitationForm {
+func (s *session) requestElicitation(ctx context.Context, request string, params json.RawMessage) harness.Answer {
+	if el, err := parseElicitation(params); err == nil && el.Mode == harness.QuestionForm {
 		if s.bounceCard() {
 			if s.bounced != nil {
 				s.bounced()
 			}
-			return acp.ElicitationResponse{Action: acp.ElicitationDecline}
+			return harness.Answer{Action: harness.AnswerDecline}
 		}
 		if s.boardCard != nil && s.boardCard(*el) {
-			return acp.ElicitationResponse{Action: acp.ElicitationDecline}
+			return harness.Answer{Action: harness.AnswerDecline}
 		}
 	}
-	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), elicit: make(chan acp.ElicitationResponse, 1)}
+	perm := &pendingPermission{request: request, at: time.Now().UTC(), reply: make(chan harness.PermissionOutcome, 1), elicit: make(chan harness.Answer, 1)}
 	s.mu.Lock()
 	s.loadLocked()
 	if s.stoppingLocked() {
 		s.mu.Unlock()
-		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
+		return harness.Answer{Action: harness.AnswerCancel}
 	}
 	id := entryElicitation + "-" + strconv.Itoa(s.nextID+1)
 	s.perms[id] = perm
@@ -227,7 +220,7 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 	if s.requested != nil {
 		s.requested(entryElicitation, id)
 	}
-	out := acp.ElicitationResponse{Action: acp.ElicitationCancel}
+	out := harness.Answer{Action: harness.AnswerCancel}
 	select {
 	case out = <-perm.elicit:
 	case <-perm.reply:
@@ -241,7 +234,10 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 	return out
 }
 
-func (s *session) closeElicitation(id string, out acp.ElicitationResponse) {
+func (s *session) closeElicitation(id string, out harness.Answer) {
+	if leftOpen(s.halting, out.Action == harness.AnswerCancel) {
+		return
+	}
 	s.mu.Lock()
 	delete(s.perms, id)
 	by := ""
@@ -260,7 +256,7 @@ func (s *session) closeElicitation(id string, out acp.ElicitationResponse) {
 	}
 }
 
-func (s *session) respond(id string, resp acp.ElicitationResponse, by string) error {
+func (s *session) respond(id string, resp harness.Answer, by string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.respondLocked(id, resp); err != nil {
@@ -272,7 +268,7 @@ func (s *session) respond(id string, resp acp.ElicitationResponse, by string) er
 	return nil
 }
 
-func (s *session) respondLocked(id string, resp acp.ElicitationResponse) error {
+func (s *session) respondLocked(id string, resp harness.Answer) error {
 	perm, ok := s.perms[id]
 	i, found := s.index[key(entryElicitation, id)]
 	if !ok || perm.elicit == nil || !found {
@@ -302,7 +298,7 @@ func (s *session) completeElicitation(elicitationID string) bool {
 		if perm := s.perms[en.ID]; perm != nil {
 			delete(s.perms, en.ID)
 			en.replied = true
-			perm.elicit <- acp.ElicitationResponse{Action: acp.ElicitationAccept}
+			perm.elicit <- harness.Answer{Action: harness.AnswerAccept}
 		}
 		if !en.Completed {
 			s.recordLocked(actorClubmate, kindElicitationComplete, elicitationCompletePayload{Request: en.ID})
@@ -370,14 +366,14 @@ func (s *session) applyElicitation(e envelope) {
 }
 
 func replayedElicitation(params json.RawMessage) (*elicitation, error) {
-	var req acp.CreateElicitationRequest
+	var req harness.Question
 	if err := json.Unmarshal(params, &req); err != nil {
 		return nil, err
 	}
 	if req.Mode != removedQuizMode {
 		return parseElicitation(params)
 	}
-	return &elicitation{Mode: acp.ElicitationForm, Message: req.Message, Labels: sentLabels()}, nil
+	return &elicitation{Mode: harness.QuestionForm, Message: req.Message, Labels: sentLabels()}, nil
 }
 
 func (s *session) applyElicitationAnswer(e envelope) {
@@ -404,13 +400,13 @@ func (s *session) applyElicitationComplete(e envelope) {
 }
 
 func parseElicitation(params json.RawMessage) (*elicitation, error) {
-	var req acp.CreateElicitationRequest
+	var req harness.Question
 	if err := json.Unmarshal(params, &req); err != nil {
 		return nil, err
 	}
 	el := &elicitation{Mode: req.Mode, Message: req.Message, ToolCallID: req.ToolCallID}
 	switch req.Mode {
-	case acp.ElicitationURL:
+	case harness.QuestionURL:
 		if runtime.GOOS == "linux" {
 			return nil, errUnsupportedForm
 		}
@@ -420,7 +416,7 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 		}
 		el.URL, el.ElicitationID = req.URL, req.ElicitationID
 		return el, nil
-	case acp.ElicitationForm:
+	case harness.QuestionForm:
 		fields, err := schemaFields(req.RequestedSchema)
 		if err != nil {
 			return nil, err
@@ -453,32 +449,32 @@ func answersContent(el elicitation, answers []agentsapi.Answer) map[string]any {
 	return content
 }
 
-func checkResponse(el *elicitation, resp acp.ElicitationResponse) (acp.ElicitationResponse, error) {
+func checkResponse(el *elicitation, resp harness.Answer) (harness.Answer, error) {
 	switch resp.Action {
-	case acp.ElicitationDecline, acp.ElicitationCancel:
-		return acp.ElicitationResponse{Action: resp.Action}, nil
-	case acp.ElicitationAccept:
+	case harness.AnswerDecline, harness.AnswerCancel:
+		return harness.Answer{Action: resp.Action}, nil
+	case harness.AnswerAccept:
 	default:
-		return acp.ElicitationResponse{}, errElicitAction
+		return harness.Answer{}, errElicitAction
 	}
-	if el == nil || el.Mode != acp.ElicitationForm {
-		return acp.ElicitationResponse{Action: acp.ElicitationAccept}, nil
+	if el == nil || el.Mode != harness.QuestionForm {
+		return harness.Answer{Action: harness.AnswerAccept}, nil
 	}
 	content := map[string]any{}
 	for _, f := range el.Fields {
 		v, ok, err := fieldValue(f, resp.Content[f.Key])
 		if err != nil {
-			return acp.ElicitationResponse{}, fmt.Errorf("%s: %w", f.label(), err)
+			return harness.Answer{}, fmt.Errorf("%s: %w", f.label(), err)
 		}
 		if !ok {
 			if f.Required {
-				return acp.ElicitationResponse{}, fmt.Errorf("%s: %w", f.label(), errMissingAnswer)
+				return harness.Answer{}, fmt.Errorf("%s: %w", f.label(), errMissingAnswer)
 			}
 			continue
 		}
 		content[f.Key] = v
 	}
-	return acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: content}, nil
+	return harness.Answer{Action: harness.AnswerAccept, Content: content}, nil
 }
 
 func fieldValue(f elicitField, v any) (any, bool, error) {

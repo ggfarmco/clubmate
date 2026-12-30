@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +15,6 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -76,10 +76,6 @@ func TestMain(m *testing.M) {
 		fakeTurnProc()
 		return
 	}
-	if reply, ok := os.LookupEnv(fakeClaudeEnv); ok {
-		fakeClaude(reply)
-		return
-	}
 	os.Exit(m.Run())
 }
 
@@ -93,8 +89,11 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	stubAgents(h, nil)
 	h.commands["agents.sessions"] = func(json.RawMessage) (any, error) { return sessions, nil }
 	h.commands["agents.new"] = func(json.RawMessage) (any, error) {
-		sessions = append(sessions, map[string]any{"id": voiceSession, "title": "Voice", "status": "idle", "startModel": voiceModel})
+		sessions = append(sessions, map[string]any{"id": voiceSession, "title": "Voice", "status": "idle", "agent": "claude"})
 		return map[string]string{"session": voiceSession}, nil
+	}
+	h.commands["agents.roles"] = func(json.RawMessage) (any, error) {
+		return map[string]any{"roles": []map[string]any{{"role": roleVoice, "now": roleNow{Agent: "claude", Label: "Claude"}}}}, nil
 	}
 	h.commands["agents.prompt"] = func(json.RawMessage) (any, error) { return nil, nil }
 	h.methods["command.list"] = func(any) (any, error) { return testCommands, nil }
@@ -103,7 +102,7 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	v := newVoice()
 	v.h, v.rec, v.ctx, v.after = h, rec, t.Context(), h.clock.after
 	v.keys = fileKeyStore(filepath.Join(t.TempDir(), keyFileName))
-	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
+	v.texts = fakeWriter{err: errors.New("no agent")}
 	v.elevenURL = "http://127.0.0.1:1"
 	return v, h, rec
 }

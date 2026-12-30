@@ -36,9 +36,7 @@ const (
 	execTalk        = "talk"
 	execPerson      = "person"
 	execPeople      = "people"
-
-	runtimeClaude = "claude"
-	runtimeCodex  = "codex"
+	execHanded      = "handed"
 
 	whereLocal = "local"
 
@@ -83,7 +81,8 @@ type Executor interface {
 	ReviewBases(ctx context.Context, card, base string, commits []string) (ReviewBases, error)
 	PutResult(ctx context.Context, run string, words ResultWords) error
 	Result(ctx context.Context, run string) (sdui.Node, error)
-	Capacity(runtime string) CapacityState
+	// Capacity tells whether a run of the model can start on the runtime. An empty model is the default one of the runtime.
+	Capacity(runtime, model string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
 	RuntimesNow(ws, repo string) ([]RuntimeInfo, bool)
 	Land(ctx context.Context, run, into, more string) error
@@ -109,6 +108,10 @@ type Executor interface {
 	RunOf(session string) (string, bool)
 	RunFor(ctx context.Context, ws, session string) (string, bool, error)
 	Works(session, card string) bool
+	// RunsOn tells in which session the run goes on now.
+	RunsOn(run string) (runsOn, bool)
+	// HandsOver tells whether the session of the run gives its work to the next one now.
+	HandsOver(ctx context.Context, run string) (bool, error)
 	Talk(run string) (TalkNow, bool)
 	SetTalk(ctx context.Context, run string, d agentsapi.CardDiscussion) error
 	LiveLine(run string) string
@@ -206,6 +209,8 @@ type ExecEvent struct {
 	Workspace string
 	Card      string
 	Run       string
+	// Session is the session that a limit or a failure is about. A run that was handed off goes on in another one.
+	Session   string
 	Request   string
 	Text      string
 	Commit    string
@@ -284,6 +289,10 @@ type RuntimeInfo struct {
 	Usable  bool     `json:"usable"`
 	State   string   `json:"state,omitempty"`
 	Why     string   `json:"why,omitempty"`
+	// First is the agent of a job that names none.
+	First bool `json:"-"`
+	// Refused says why the agent can't do an action (Can.Actions of the catalog).
+	Refused map[string]agentsapi.Refusal `json:"-"`
 }
 
 type Need struct {

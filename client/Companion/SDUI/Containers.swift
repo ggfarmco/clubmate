@@ -112,7 +112,7 @@ struct StackNode: View {
     }
 
     var body: some View {
-        if context.slot == "secrets.main", node.children.first?.id == "decisions" {
+        if node.children.first?.id == "decisions" {
             ScrollNode(node: node, context: context).readingScroll()
         } else if panelRows != nil, Self.chromeBar(node) {
             EmptyView()
@@ -243,7 +243,7 @@ struct ScrollNode: View {
         let column = VStack(alignment: .leading, spacing: 12) { SDUIChildren(node: node, context: context) }
             .frame(maxWidth: width, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-        if context.slot == "factory.sidebar", let home = node.children.first,
+        if context.layout == .home, let home = node.children.first,
            home.children.contains(where: { $0.id == "boards/touch" }) {
             FactoryHome(node: home, context: context)
         } else if inScroll {
@@ -270,7 +270,7 @@ struct CardNode: View {
     }
 
     private var question: Bool {
-        context.slot == "factory.main" && (node.firstNode(type: "ask") != nil || node.firstNode(type: "button")?.id?.hasSuffix("/toGate") == true)
+        context.layout == .card && (node.firstNode(type: "ask") != nil || node.firstNode(type: "button")?.id?.hasSuffix("/toGate") == true)
     }
 
     private func barred(_ tone: Color) -> some View {
