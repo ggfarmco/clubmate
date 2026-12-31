@@ -122,9 +122,6 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, act stri
 	if !ok {
 		return nil, errCardNotFound
 	}
-	if parent, part := a.parentOf(ws, card); part {
-		return nil, partFollows(parent)
-	}
 	if err := a.tl.load(ctx, ws, args.Card); err != nil {
 		return nil, err
 	}

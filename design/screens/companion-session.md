@@ -31,6 +31,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Read blocks with a keyboard | Control-K starts on the newest block. Check the marker with j/k, arrows, gg and G. Use h/l or Return to fold, Command-C to copy, Space or Shift-Space to page. On iPad a collapsed group shows up to three actions. |
 | Jump across history pages | In a 90-turn chat, one gg loads earlier pages until the first prompt and its marker are visible. A new reply leaves the marker there. G during loading cancels the jump and stays on the newest block. |
 | Use transcript shortcuts | ? or Command-/ opens Transcript Keys. After Done, i, a or gi returns to the draft. g shows the session shortcuts. 1–3, y and n apply only to the pending permission. |
+| A review of this session is open on the Mac: the badge "Review ‹n›/‹m› · ‹k› comments", and the Review card with its comments. No "Open review", in the header or on the card | header, transcript |
 | Stop | Session menu or Stop at the composer when the session offers it. |
 | Voice on (while a call runs, iPhone) | header |
 | Asides pill (two or more asides); opens the list of asides | header |

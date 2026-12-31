@@ -128,7 +128,7 @@ func (a *app) changesPress(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Resu
 		return a.origin().cardPress(ctx, ev)
 	}
 	// The review tool of the Mac also opens a landed part in the worktree of its parent; this page needs the card's own.
-	if !a.hasWorktree(c.ID) {
+	if touch := strings.HasPrefix(ev.NodeID, touchPrefix); !a.hasWorktree(c.ID) || touch && !a.hasFolder(c.ID) {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	return sdui.Result{Nav: navTo(place{screenChanges, sdui.Params{paramCard: c.ID}})}, nil

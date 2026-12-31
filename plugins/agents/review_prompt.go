@@ -134,9 +134,9 @@ func reviewCard(sc screen, en *entry) sdui.Node {
 		sdui.MutedText(meta),
 	}
 	if sc.ReviewsOpen[r.ID] {
-		open := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+reviewCardPrefix+en.ID, "Open review", "checklist"), actOpenReview), sdui.VariantGhost)
+		open := openReviewAt(sid + "/" + reviewCardPrefix + en.ID)
 		if sc.Review != nil && sc.Review.ID == r.ID {
-			open = sdui.WithShortcut(open, "cmd+r")
+			open = sdui.WithShortcut(open, openReviewKey)
 		}
 		head = append(head, sdui.Spacer(), open)
 	}

@@ -226,7 +226,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ↩ | On a card page at a gate, or with a gate given back to you: open the gate page to approve, until J or K picks a row | factory |
 | D | Move the card to the step of the done column (card page, only while it can move there) | factory |
 | E | Edit the card's title and text, and the branch it merges into while its code has not started | factory |
-| S | Move the card to a step, also past a gate: j k or ↑ ↓ pick the step, ⌘↩ moves, Esc cancels | factory |
+| S | Move the card to a step, also past a gate: j k or ↑ ↓ pick the step, ⌘↩ moves, Esc cancels. On the page of a part only while its step waits for you | factory |
 | P | Set the card's priority (j k or ↑ ↓ pick, ↩ sets, Esc cancels) | factory |
 | W | Mark the card won't do (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field. On the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
 | B | On a card page: Keep and restart when an agent suggests closing the card (with the note), Bring back on a closed card | factory |

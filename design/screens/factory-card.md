@@ -5,14 +5,15 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Today | Place |
 |---|---|
 | Number, state, title, board | header and scrolling title. The tab bar stays hidden on the card and gate |
-| Review changes: opens the page Review changes (`factory.changes`) on the device, while the card has its own worktree. Never "Open ‹editor›" for such a card | ••• |
-| **A landed part with no worktree of its own**: no "Review changes" on iPhone and iPad; on the Mac the button opens the editor, as R does | ••• |
+| Review changes: opens the page Review changes (`factory.changes`) on the device, while the folder of the card's own worktree is on the disk. Never "Open ‹editor›" for such a card | ••• |
+| **A landed part or card whose folder is gone**: no "Review changes" on iPhone and iPad; on the Mac the button opens the editor, as R does | ••• |
 | Open in Agents, Timeline | ••• |
 | Move, Edit, Priority, Wait for a card | ••• |
 | Move → Why (optional) | The focused field and caret stay above the keyboard when the connection notice appears, changes height or disappears. Offline, Move is disabled. Reconnecting keeps the draft until the user presses Move. |
 | Save refuses an old edit or wait list and leaves the draft on the device | Edit and Change |
 | Attach (search wiki pages, cards and tasks), Copy link (not on a part) | ••• |
-| Revert, Won't do; Leave out on a part (a part has no Move, Priority or Won't do); Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
+| Revert, Won't do; Leave out on a part (a part has no Priority or Won't do, and no Move here); Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
+| Move on a part: only while its step waits for you ("The ‹step› step is yours…") and no agent asks. The form has the steps of the part without Done; the landing is there only when an agent can land the part | question block; key S |
 | Question: options, Other, Next, Send, Ask in a doc | body. Typing in Other enables Send. The answer goes to the question shown when typing started. |
 | Open card or Cancel in Send back | The gate handles both links. Cancel returns to the same gate. |
 | Gate: Open to approve, Discuss / Open discussion, Send back | body and gate page |

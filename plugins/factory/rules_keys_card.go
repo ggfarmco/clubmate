@@ -122,6 +122,7 @@ type cardKeyFacts struct {
 
 	State     string
 	Part      bool
+	PartMoves bool
 	Closing   bool
 	BringBack bool
 	BacksPR   bool
@@ -254,7 +255,7 @@ func cardStateActions(f cardKeyFacts) []pageAction {
 
 func cardOwnActions(f cardKeyFacts) []pageAction {
 	var out []pageAction
-	if !f.Part {
+	if !f.Part || f.PartMoves {
 		out = append(out, press("move to a step", "s").on("/moveOpen", "/stuck/move", "/answer/move"))
 	}
 	out = append(out, press("edit", "e").on("/editOpen"))

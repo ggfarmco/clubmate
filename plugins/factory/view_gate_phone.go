@@ -94,7 +94,7 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if result, ok := a.resultNodes(ctx, b, s, c); ok {
 		summary = []sdui.Node{section(result...)}
 	}
-	body = append(body, gateBody(id, c.ID, s.ID, d, a.hasWorktree(c.ID), r.merges(s), summary)...)
+	body = append(body, gateBody(id, c.ID, s.ID, d, a.hasFolder(c.ID), r.merges(s), summary)...)
 	body = append(body, opinions...)
 	if n, ok := a.gateWaits(ws, id, b, c, false); ok {
 		body = append(body, n)

@@ -11,7 +11,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Expand parts, route steps and visits, or select a point in history | The Mac window keeps its own choices. |
 | "#‹n›", state word (Needs you, Stuck, Waits for a card, At usage limit, Queued, In progress, Draft, Done, Won't do and its reason), title; "Part of #‹n›" on a part | header |
 | Review changes (R) with "Hide the reviews" while its list is open; Open in Agents (O), Timeline (F) | header, ••• |
-| Move (S), Edit (E), Priority (P), Wait for a card; a part has only Edit | header, ••• |
+| Move (S), Edit (E), Priority (P), Wait for a card; a part has only Edit there. While the step of a part waits for you and no agent asks, its question block has Move (S), with the steps of the part without Done | header, ••• |
 | Attach (L), Copy link (⇧L); not on a part | header, ••• |
 | Revert on a card that landed; Leave out on a part (W); Won't do (W) | header, ••• |
 | Title, whole, at most three lines; the first lines of the description while the agent works | body |

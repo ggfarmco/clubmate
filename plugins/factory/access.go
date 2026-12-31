@@ -122,8 +122,11 @@ func mayEnter(ctx context.Context, b Board, step string) error {
 	return mayWake(ctx, "Starting this step")
 }
 
-// mayMove asks both questions of a move by hand: may an agent start there, and are the gates on the way theirs.
+// mayMove asks the questions of a move by hand: may a part move there, may an agent start there, and are the gates on the way theirs.
 func (a *app) mayMove(ctx context.Context, ws string, c Card, history []Entry, to string) error {
+	if err := a.mayMovePart(ws, c, to); err != nil {
+		return err
+	}
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return errBoardNotFound

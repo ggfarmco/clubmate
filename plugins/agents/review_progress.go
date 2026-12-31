@@ -286,7 +286,13 @@ func reviewBadge(p *reviewProgress) sdui.HeaderBadge {
 }
 
 func openReviewButton(sid string) sdui.Node {
-	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openReviewNode, openReviewLabel, "checklist"), actOpenReview), sdui.VariantGhost), openReviewKey)
+	return sdui.WithShortcut(openReviewAt(sid+"/"+openReviewNode), openReviewKey)
+}
+
+// openReviewAt has the action twice: the core takes a button that this device may not press away only by its `on`, and the header of the Mac finds the button by the prop.
+func openReviewAt(id string) sdui.Node {
+	n := sdui.WithVariant(sdui.WithAction(sdui.Button(id, openReviewLabel, "checklist"), actOpenReview), sdui.VariantGhost)
+	return onEvent(n, sdui.OnTap, sdui.Event(actOpenReview))
 }
 
 func closeReviewsLabel(p *reviewProgress) string {

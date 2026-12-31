@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,10 +176,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	a.dropTalkForm(ws, id, c)
 	a.dropReview(ws, id, c)
 	_, shown := factoryapi.CardOf(cardPage(ref))
-	f := a.waitForm(ws, id, c, q)
-	if !mac && f.Kind == formReview {
-		f = pageForm{}
-	}
+	f := a.shownForm(ws, id, c, q, mac)
 	if !mac && isWaitForm(f.Kind) && a.mayWait(c) {
 		return a.waitFormView(ws, id, b, c, f)
 	}
@@ -362,15 +361,30 @@ func (a *app) openForm(ctx context.Context, ws, id, kind string, mac bool) error
 	return a.focusKeys(ctx, ws, id)
 }
 
-func pickItems(b Board, c Card, kind string) []sdui.Item {
-	if kind == formPriority {
-		return []sdui.Item{{ID: "0", Label: "No priority"}, {ID: "1", Label: "Low"}, {ID: "2", Label: "Normal"}, {ID: "3", Label: "High"}}
+// shownForm is the open form, without one that has nothing to show here now.
+func (a *app) shownForm(ws, id string, c Card, q url.Values, mac bool) pageForm {
+	f := a.waitForm(ws, id, c, q)
+	if !mac && f.Kind == formReview || f.Kind == formMove && c.Part != nil && len(a.partMovesOf(ws, c)) == 0 {
+		return pageForm{}
 	}
-	var items []sdui.Item
-	for _, stepID := range routeOrder(b) {
-		if stepID == c.Step {
-			continue
-		}
+	return f
+}
+
+// openMove refuses a part that does not wait for the user: its page has no Move then, but an old page or the key S can still ask.
+func (a *app) openMove(ctx context.Context, ws, id string, c Card, mac bool) error {
+	if parent, part := a.parentOf(ws, c); part && len(a.partMovesOf(ws, c)) == 0 {
+		return partFollows(parent)
+	}
+	return a.openForm(ctx, ws, id, formMove, mac)
+}
+
+func priorityItems() []sdui.Item {
+	return []sdui.Item{{ID: "0", Label: "No priority"}, {ID: "1", Label: "Low"}, {ID: "2", Label: "Normal"}, {ID: "3", Label: "High"}}
+}
+
+func stepItems(b Board, steps []string) []sdui.Item {
+	items := make([]sdui.Item, 0, len(steps))
+	for _, stepID := range steps {
 		s, _ := stepOf(b, stepID)
 		items = append(items, sdui.Item{ID: stepID, Label: roleTitle(b, s)})
 	}
@@ -391,7 +405,7 @@ func (a *app) pickKey(ctx context.Context, ev pluginsdk.UIEvent, id string, b Bo
 	if f.Kind != formPriority {
 		return false, nil
 	}
-	items := pickItems(b, c, f.Kind)
+	items := priorityItems()
 	at := cmp.Or(f.Step, strconv.Itoa(c.Priority))
 	switch {
 	case slices.Contains(stepCombos, combo) && len(items) > 0:
@@ -505,7 +519,7 @@ func (a *app) cardKeyed(ws, id string, b Board, c Card, f pageForm, mac bool) ca
 	skipped := a.offersGate(ws, b, c)
 	_, finishes := doneStep(b)
 	out := cardKeyFacts{
-		Mac: mac, Form: f.Kind, Placed: f.At != "", State: c.State, Part: isPart, Closing: closing,
+		Mac: mac, Form: f.Kind, Placed: f.At != "", State: c.State, Part: isPart, PartMoves: isPart && len(a.partMovesOf(ws, c)) > 0, Closing: closing,
 		BringBack: mayBringBack(c), BacksPR: backsPR(c), ShutsPR: c.State == statePRClosed, TakeBack: takeBack, Skipped: skipped,
 		ToGate: opens && (gate && c.State == stateWaitsForApproval || back && !inDoc), MayWait: a.mayWait(c), MayAttach: a.mayAttach(c), Copies: c.Part == nil,
 		StuckPart: isPart && stuckPart(parent, c), LeaveOut: isPart && a.mayLeaveOut(ws, c) == nil,
@@ -641,6 +655,19 @@ func (a *app) hasWorktree(card string) bool {
 	return ok
 }
 
+// hasFolder says that the worktree of the card itself is on the disk. The record of it stays after a landing, so hasWorktree is not enough for a page that reads the folder.
+func (a *app) hasFolder(card string) bool {
+	if a.reviewTree == nil {
+		return false
+	}
+	tree, ok := a.reviewTree(card)
+	if !ok {
+		return false
+	}
+	_, err := os.Stat(tree)
+	return err == nil
+}
+
 func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.Node {
 	q, ok := a.cardQuestion(ws, c.ID)
 	if a.watches() {
@@ -648,7 +675,11 @@ func (a *app) questionNode(ws, id string, b Board, c Card, mac, free bool) sdui.
 	}
 	if !ok {
 		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
-		return sdui.WithGap(sdui.VStack(sdui.Markdown(cmp.Or(c.Ask, a.voice("This step waits for you", "This step waits for %s"))), sdui.HStack(move)), answerGap)
+		ask := sdui.Markdown(cmp.Or(c.Ask, a.voice("This step waits for you", "This step waits for %s")))
+		if c.Part != nil && len(a.partMovesOf(ws, c)) == 0 {
+			return ask
+		}
+		return sdui.WithGap(sdui.VStack(ask, sdui.HStack(move)), answerGap)
 	}
 	_, linked := a.exec.TranscriptLink(q.Run)
 	n, _ := a.needOf(ws, b, c)
@@ -836,7 +867,7 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm, mac bool) sdu
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
 	switch f.Kind {
 	case formMove:
-		items := pickItems(b, c, f.Kind)
+		items := stepItems(b, a.movesOf(ws, b, c))
 		pick := cmp.Or(f.Step, firstID(items))
 		a.cardStateDefault(moveStep, "string", pick)
 		list := sdui.List(id+"/form/steps", items, pick)
@@ -875,7 +906,7 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm, mac bool) sdu
 		return a.withoutForm(id, b, c, f.Step)
 	case formPriority:
 		pick := cmp.Or(f.Step, strconv.Itoa(c.Priority))
-		list := pickList(id+"/form/priority", actionPriority, pick, pickItems(b, c, f.Kind), mac)
+		list := pickList(id+"/form/priority", actionPriority, pick, priorityItems(), mac)
 		return sdui.Form(id+"/form", sdui.StrongText("Priority"), list, cancel)
 	}
 	return sdui.Empty("")
@@ -1037,7 +1068,7 @@ func (a *app) onCard(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, 
 	case actionNoteOnly:
 		return nil, nil
 	case actionMoveOpen:
-		return nil, a.openForm(ctx, ws, id, formMove, mac)
+		return nil, a.openMove(ctx, ws, id, c, mac)
 	case actionPriorityOpen:
 		return nil, a.openForm(ctx, ws, id, formPriority, mac)
 	case actionTimelineOpen:
@@ -1174,7 +1205,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		}
 		return nil, nil
 	case "s":
-		return nil, a.openForm(ctx, ws, id, formMove, mac)
+		return nil, a.openMove(ctx, ws, id, c, mac)
 	case "e":
 		return nil, a.openEdit(ctx, ws, id, c, false, mac)
 	case "p":
