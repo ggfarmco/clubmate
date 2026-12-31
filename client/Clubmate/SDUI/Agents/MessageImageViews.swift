@@ -9,22 +9,24 @@ import ClubmateShared
 struct MessageImages: View {
     let message: String
     let images: [ImageRef]
+    var named = true
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        FlowLayout(spacing: theme.spacing.m) {
+        FlowLayout(spacing: theme.spacing.m, hugs: !named) {
             ForEach(images) { image in
-                ImageThumbnail(image: image, message: message) { ImageViewer.shared.open(message: message, path: image.path) }
+                ImageThumbnail(image: image, message: message, named: named) { ImageViewer.shared.open(message: message, path: image.path) }
             }
         }
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: named ? .infinity : nil, alignment: .leading)
     }
 }
 
 private struct ImageThumbnail: View {
     let image: ImageRef
     let message: String
+    let named: Bool
     let open: () -> Void
 
     @Environment(\.theme) private var theme
@@ -36,16 +38,18 @@ private struct ImageThumbnail: View {
             ImageButton(image: image, message: message, open: open) { picture, hovering in
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     picture.frame(width: width, height: height)
-                    Text(image.name)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(hovering ? theme.text2 : theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(width: width, alignment: .leading)
+                    if named {
+                        Text(image.name)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(hovering ? theme.text2 : theme.muted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(width: width, alignment: .leading)
+                    }
                 }
             }
-            .help(image.rel)
-            .accessibilityLabel(image.name)
+            .help(named ? image.rel : "Open the image")
+            .accessibilityLabel(named ? image.name : "Image")
         }
     }
 
@@ -176,6 +180,14 @@ struct ImageButton<Label: View>: View {
         }
         .onHover { hovering = $0 }
         .accessibilityHint("Opens the image")
+    }
+}
+
+extension View {
+    func imageViewer(message: String, images: [ImageRef]) -> some View {
+        sheet(item: ImageViewer.shared.binding(message: message)) { shown in
+            ImageViewerSheet(message: message, path: shown.path, rel: images.first { $0.path == shown.path }?.rel, size: NSApp.keyWindow?.contentLayoutRect.size)
+        }
     }
 }
 

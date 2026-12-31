@@ -233,7 +233,7 @@ func resultRefused(rec record, board bool) error {
 }
 
 func shotsPath(stateDir, session string) string {
-	return filepath.Join(stateDir, uploadsDir, session, shotsDir)
+	return filepath.Join(uploads(stateDir, session), shotsDir)
 }
 
 func ownsShot(dir, path string) bool {

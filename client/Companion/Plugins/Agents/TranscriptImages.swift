@@ -80,23 +80,80 @@ struct ImageTiles: View {
     let entry: String
     let session: String
     let store: SessionMedia
+    var named = true
     let open: (ImageRef) -> Void
     @State private var width = 0.0
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        FlowLayout(spacing: 8) {
+        FlowLayout(spacing: 8, hugs: !named) {
             ForEach(images) { ref in
-                ImageTile(image: LoadedImage(ref: ref, entry: entry, session: session, store: store, side: ImageTile.side(displayScale)), maxWidth: width) { open(ref) }
+                ImageTile(image: LoadedImage(ref: ref, entry: entry, session: session, store: store, side: ImageTile.side(displayScale)), maxWidth: width, named: named) { open(ref) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: named ? .leading : .trailing)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     }
 }
 
-private struct ImageTile: View {
+struct SentImageTiles: View {
+    let images: [UIImage]
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        FlowLayout(spacing: 8, hugs: true) {
+            ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                Color.clear
+                    .overlay(alignment: .top) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .frame(width: ImageTile.width(image.size.width / max(image.size.height, 1)), height: ImageTile.height)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.border, lineWidth: 1 / displayScale) }
+                    .accessibilityElement()
+                    .accessibilityLabel("Image")
+                    .accessibilityAddTraits(.isImage)
+            }
+        }
+    }
+}
+
+struct ImageOpening<Content: View>: View {
+    let images: [ImageRef]
+    let entry: String
+    @ViewBuilder let content: (SessionMedia?, @escaping (ImageRef) -> Void) -> Content
+    @Environment(\.imageStore) private var imageStore
+    @Environment(\.imageSession) private var imageSession
+    @Environment(\.openViewer) private var openViewer
+    @State private var shown: ImageRef?
+
+    var body: some View {
+        let store = imageSession.isEmpty || images.isEmpty ? nil : imageStore
+        content(store, show)
+            .fullScreenCover(item: $shown) { ref in
+                if let store {
+                    ModalZoom { ImageScreen(ref: ref, entry: entry, session: imageSession, store: store) }
+                }
+            }
+    }
+
+    private func show(_ ref: ImageRef) {
+        if let openViewer {
+            openViewer(.image(ref, entry: entry, session: imageSession))
+        } else {
+            shown = ref
+        }
+    }
+}
+
+struct ImageTile: View {
     static let height = 112.0
+
+    static func width(_ aspect: Double) -> Double {
+        height * min(max(aspect, 1), 2)
+    }
 
     static func side(_ scale: Double) -> Int {
         Int((height * scale).rounded(.up))
@@ -104,13 +161,14 @@ private struct ImageTile: View {
 
     let image: LoadedImage
     let maxWidth: Double
+    let named: Bool
     let open: () -> Void
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let decoded = image.decoded
         let aspect = image.ref.aspect ?? decoded.map { Double($0.size.width / max($0.size.height, 1)) } ?? 4.0 / 3.0
-        let width = min(Self.height * min(max(aspect, 1), 2), maxWidth > 0 ? maxWidth : .infinity)
+        let width = min(Self.width(aspect), maxWidth > 0 ? maxWidth : .infinity)
         Button(action: open) {
             VStack(alignment: .leading, spacing: 6) {
                 Color.surface2
@@ -118,17 +176,19 @@ private struct ImageTile: View {
                     .frame(width: width, height: Self.height)
                     .clipShape(.rect(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.border, lineWidth: 1 / displayScale) }
-                Text(image.ref.name)
-                    .font(.footnote)
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(width: width, alignment: .leading)
+                if named {
+                    Text(image.ref.name)
+                        .font(.footnote)
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(width: width, alignment: .leading)
+                }
             }
             .contentShape(.rect)
         }
         .buttonStyle(ImageTilePressStyle())
-        .accessibilityLabel(image.ref.name)
+        .accessibilityLabel(named ? image.ref.name : "Image")
         .accessibilityHint("Opens the image")
         .onScrollVisibilityChange(threshold: 0.01) { image.show($0) }
     }

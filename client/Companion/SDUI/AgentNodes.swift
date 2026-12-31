@@ -192,7 +192,7 @@ struct MessageNode: View {
 
     private var attachments: [String] {
         (node.props["attachments"]?.arrayValue ?? []).compactMap { value in
-            guard let path = value["path"]?.stringValue else { return nil }
+            guard let path = value["path"]?.stringValue, value["kind"]?.stringValue != "image" || node.images.isEmpty else { return nil }
             guard value["kind"]?.stringValue == "selection", let start = value["startLine"]?.numberValue, let end = value["endLine"]?.numberValue else { return path }
             return "\(path) · lines \(Int(start))–\(Int(end))"
         }
@@ -229,7 +229,8 @@ struct MessageNode: View {
                     GateMessageBubble(message: gate)
                 } else {
                     SentTimeStamp(at: node.sentAt, key: node.id, edge: .trailing) {
-                        UserBubble(text: text, fromAgent: node.string("from")?.isEmpty == false, spoken: node.bool("spoken") == true, images: [], files: attachments, key: node.id)
+                        UserBubble(text: text, fromAgent: node.string("from")?.isEmpty == false, spoken: node.bool("spoken") == true, images: [], refs: node.images, entry: entry, files: attachments, key: node.id)
+                            .environment(\.imageSession, session)
                     }
                 }
             case .thought: ThoughtView(key: node.id, text: text, title: thought, open: node.bool("open") == true)

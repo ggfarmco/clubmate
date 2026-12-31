@@ -92,13 +92,12 @@ struct MessageNodeView: View, Equatable {
         }
         .environment(\.askAside, asideQuote.map { quote in { [node] passage in quote.ask(node, passage ?? text) } })
         .environment(\.askPerson, personQuote.map { transcript in { [dispatch] passage in dispatch.askPerson(transcript, quote: passage ?? text) } })
-        .sheet(item: ImageViewer.shared.binding(message: message)) { shown in
-            ImageViewerSheet(message: message, path: shown.path, rel: images.first { $0.path == shown.path }?.rel, size: NSApp.keyWindow?.contentLayoutRect.size)
-        }
+        .imageViewer(message: message, images: images)
     }
 
     private func userMessage(_ text: String) -> some View {
-        HStack(spacing: 0) {
+        let images = node.images
+        return HStack(spacing: 0) {
             Spacer(minLength: MessageNodeView.lead(theme))
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 if let from = node.string("from") {
@@ -113,14 +112,20 @@ struct MessageNodeView: View, Equatable {
                         .foregroundStyle(theme.muted)
                         .help("You said this in voice mode")
                 }
-                UserMessageText(id: node.id, text: text)
-                AttachmentLabels(attachments: node.attachments())
+                if !text.isEmpty {
+                    UserMessageText(id: node.id, text: text)
+                }
+                if !images.isEmpty {
+                    MessageImages(message: node.id ?? "", images: images, named: false)
+                }
+                AttachmentLabels(attachments: node.attachments().filter { images.isEmpty || $0.kind != "image" })
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, theme.gutter + theme.spacing.s)
             .padding(.vertical, theme.gutter)
             .background(UnevenRoundedRectangle(topLeadingRadius: theme.radius.l, bottomLeadingRadius: theme.radius.l, bottomTrailingRadius: theme.radius.s, topTrailingRadius: theme.radius.l).fill(theme.surface1))
         }
+        .imageViewer(message: node.id ?? "", images: images)
     }
 
     private var sending: Bool {

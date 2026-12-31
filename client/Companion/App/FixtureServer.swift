@@ -204,6 +204,13 @@ actor FixtureServer {
                 Self.entry("agent", "icon", text: "The icon", images: [Self.imageRef("/Users/me/src/shop/build/icon.png", width: 60, height: 40)]),
             ])]
         }
+        if FixtureFlags.bool(forKey: "promptImages") {
+            transcripts["agt_0000000000000004"] = ["entries": .array([
+                Self.entry("user", "prompt-1", text: "The badge is cut off on the cart screen.", images: [Self.imageRef("/Users/me/src/shop/docs/checkout-funnel.png", width: 1200, height: 750)]),
+                Self.entry("agent", "agent-1", text: "I see it. The row is one point too short."),
+                Self.entry("user", "prompt-2", text: "", images: (1...3).map { Self.imageRef("/Users/me/src/shop/build/shots/shot-\($0).png", width: 400, height: 300) }),
+            ])]
+        }
         if FixtureFlags.bool(forKey: "openFixture"), let template = sessions.first {
             for (id, title, ago, report, items) in Self.openSessions {
                 var record = Self.session(template, id: id, title: title, status: "done", ago: ago)
