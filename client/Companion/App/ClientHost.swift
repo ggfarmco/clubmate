@@ -61,6 +61,8 @@ final class ClientHost {
     /// Why no computer has its line yet: what this device keeps cannot be read.
     private(set) var unread: String?
     var trouble: Trouble?
+    /// Sessions whose start is in the queue and that the computer did not make yet.
+    private(set) var starting: Set<String> = []
     @ObservationIgnored var onNav: ((ScreenRef) -> Void)?
     /// Speech goes over the line, and a new line would lose it.
     @ObservationIgnored var isTalking: @MainActor () -> Bool = { false }
@@ -118,6 +120,19 @@ final class ClientHost {
             return LaunchRule.hasInput(try await storage.draft(ref))
         } catch {
             return true
+        }
+    }
+
+    /// The page of a new session opens when the queue has its first message. A refused start takes it back and says why; the message stays in the queue.
+    func start(_ session: String, by action: ClubmateClient.QueuedAction, refused: @escaping @MainActor () -> Void) {
+        guard let outbox else { return }
+        starting.insert(session)
+        Task {
+            let made = await outbox.delivered(action)
+            if !made { refused() }
+            starting.remove(session)
+            guard !made, let answer = outbox.entries(of: action.computer).first(where: { $0.id == action.id })?.answer else { return }
+            trouble = Trouble(title: "The session did not start", text: answer.message ?? "")
         }
     }
 

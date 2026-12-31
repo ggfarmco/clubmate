@@ -67,7 +67,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 
 | Today | Place |
 |---|---|
-| Sheet New (+ in Backlog): `docs/capture.md` § On the phone; "Options" opens New Task with the text | sheet |
+| Sheet New (+ in Backlog) with Card, Task and Session, open on Task: `docs/capture.md` § On the phone | sheet |
 | New Task (from Options, from "New Task" of the empty list, ⌘N): "Title" with the cursor in it, "Description (Markdown)", Priority, Status (Todo, Idea, Not now), "Agents pick up Todo tasks; Idea and Not now wait for you.", "Add". After Add it shows the new task. The same open form follows a slow reply while the connection stays up. Leaving, reopening, starting another draft or replaying after reconnect does not move the page. The text stays after Back and after a restart of the app, the plugin or the core | page of the tab |
 | New Task and Edit at accessibility text sizes | The description hint wraps. Priority and Status show their values below their labels. Scroll with the keyboard open to reach Status and read Not now in full. |
 | Edit: the same fields; Status also has Done; "Cancel", "Save". The text stays after a restart | sheet |

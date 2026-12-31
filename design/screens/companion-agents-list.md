@@ -1,6 +1,6 @@
 # Agents list, iPhone and iPad
 
-Use the shared accent for group counts. Needs you uses the shared warning colour for its count, glyph and question text. A completed session has a quiet checkmark. Use danger ink for a failed row.
+Counts are grey. Needs you uses the shared warning colour for its count, glyph and question text. A completed session has a quiet checkmark. Use danger ink for a failed row and for the "1 failed" of its group.
 
 Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/App/WorkspaceCapsule.swift`, `client/Companion/App/InboxTray.swift`, `client/CompanionKit/Sources/CompanionKit/AgentsTree.swift`, `client/Companion/Plugins/Agents/ClosedRowViews.swift`, `plugins/agents/rules_phonelist.go`.
 
@@ -20,6 +20,8 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Waiting messages and session starts, including starts from reports | Above the groups, even with My sessions collapsed. Undo here or in More restores the same draft. |
 | My sessions with children, paused time, waits and links back to source reports | Second group |
 | Active runs, including live graphs | Runs |
+| Fold a group with a header (Needs you, My sessions, Runs): `‹name› · ‹count›`, the arrow at the end | header, the whole line |
+| Open Closed, Scheduled, Board cards, Other runs, Service or Older in place: icon, name, one grey text (the count, or the words of the Mac: "2 working", "1 failed" in danger ink), arrow | rows of one card after Runs, the whole row |
 | Recently closed sessions | Closed |
 | Menu of a row: the menu of the session (`agents-session-mac.md` § Session menu); Hand Off to New Session opens the sheet | long press |
 | Scheduled jobs, time of each run, failed runs, ten runs and Show more | Scheduled |
@@ -37,6 +39,13 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | iPad, select a session after leaving a graph node with Back or ×, or while the node is open | The first tap opens the selected chat, including a session with no local copy |
 | iPad, nothing selected: "No Session Selected", Open the oldest waiting, New session | detail |
 
+| iPhone: `›` at the end of a row that opens a page. The iPad has none | row |
+| Fold or open the children of a session, a card or a job: the arrow at the end, 44 × 44 pt. A tap on the rest of a session row opens the session | row |
+| "Report · ‹title›", "Continued in a new session", "Report draft", "New Session from Report" (off with no right to write) | own lines under the session |
+
+## Alignment
+
+One card holds the six folded groups, so they have no space between them. When My sessions or Runs is folded, its header stands directly on the card. Every row has a 28 pt place for its icon, also when the Mac sends none, so the titles of one level start on one line. Children stand 24 pt further in for each level. "Show 10 more", "Not loaded. Try again", the spinner and the lines under a session start on the title line of their level. The arrow is one symbol that turns by 90° in 0.2 s; with Reduce Motion it does not move. At accessibility text sizes the count of a group stands under its name.
 
 The sessions tree supplies the groups and their counts. Each device saves folds and page sizes for this computer and workspace on each change, including before the app goes to the background. The first list contains the sessions with work, and the counts of all groups. A group, a card or a source loads its rows when it is opened. While they load it shows a spinner. With no saved rows, a failed load shows "Not loaded. Try again". Previously loaded rows open from the device copy while offline. Search asks the computer and covers all sessions. Each press of Show 10 more reveals up to ten more rows. After 1,000 rows the last line says how many are left and names search. At most 12 groups, cards and sources are open at once: one more folds the one that was opened first. A run opens its own page. Its session rows open the corresponding conversations.
 

@@ -326,10 +326,23 @@ public struct PhoneSessions {
         public let rows: [String]?
         public let sources: [Source]?
         public var id: String { key }
+
+        /// Only a group that is a row of the shared card has one. A group that this app does not know gets a header.
+        public var icon: String? {
+            switch key {
+            case "closed", "older": "archivebox"
+            case "scheduled": "clock"
+            case "cards": "square.grid.3x2"
+            case "otherRuns": "point.3.connected.trianglepath.dotted"
+            case "service": "gearshape.2"
+            default: nil
+            }
+        }
     }
 
     public struct Source: Decodable, Identifiable {
         public let key, label, words, time: String
+        public let tone: String?
         public let count: Int?
         public let part, state: String?
         public let runs: [Run]?
@@ -473,6 +486,14 @@ public struct PhoneSessions {
     }
 }
 
+/// Where a new session starts, as New Session names it. A folder that is gone has a reason.
+public struct SessionStartPlace: Equatable, Sendable {
+    public let label: String
+    /// The key of the agents that can work here.
+    public let repo: String
+    public let reason: String?
+}
+
 /// The checkout and agent options are part of the same draft as the first prompt.
 public struct SessionStartChoice: Equatable, Sendable {
     private var values: [String: JSONValue]
@@ -507,6 +528,20 @@ public struct SessionStartChoice: Equatable, Sendable {
         fields["text"] = .string(text)
         fields["attachments"] = .array(attachments)
         return .object(fields)
+    }
+
+    public func place(in places: SessionPlaces?, folders: [String]) -> SessionStartPlace {
+        let root = self["root"]
+        let tree = places?.worktrees.first { $0.path == root }
+        // A worktree that git removed is in no list.
+        let gone = tree?.missing ?? (places != nil && !root.isEmpty && !folders.contains(root))
+        let home = tree?.repo ?? places?.repos.first { root.hasPrefix($0.repo + "/") }?.repo
+        let name = home.flatMap { root.hasPrefix($0 + "/") ? String(root.dropFirst($0.count + 1)) : nil } ?? (root as NSString).lastPathComponent
+        return SessionStartPlace(
+            label: self["branch"].nilIfEmpty ?? tree?.label ?? (root as NSString).lastPathComponent,
+            repo: home ?? (gone ? folders.first ?? root : root),
+            reason: gone ? "The folder \(name) is gone." : nil
+        )
     }
 
     public func selected(in agents: [JSONValue]) -> JSONValue? {

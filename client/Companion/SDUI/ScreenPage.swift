@@ -15,6 +15,7 @@ final class ScreenSeat {
         case replace(Destination)
         case follow(Destination, WorkspaceKey, SlotOpen)
         case pop
+        case start(String, ClubmateClient.QueuedAction)
     }
 
     private(set) var model: ScreenModel?
@@ -234,7 +235,11 @@ final class ScreenSeat {
             if let text = answer.current?.stringValue { material = text }
             acted(answer)
         case .focus(let id): liveFocus.target = id
-        case .native, .scrollTo, .starting: break
+        case .starting(let action):
+            // A report can already have a session, and then the form must stay to say so.
+            guard let form = model?.ref, form.params["from"] == nil, let session = action.act.value?["session"]?.stringValue else { return }
+            move?(.start(session, action))
+        case .native, .scrollTo: break
         }
     }
 
@@ -327,6 +332,7 @@ struct ScreenPage: View {
             .onChange(of: isShown) { _, shown in
                 if shown { show() } else { hide() }
             }
+            .onChange(of: isStarting) { _, waits in if !waits, isShown { show() } }
             .onChange(of: seat.model?.ref) { _, now in
                 guard isList, let now, now != turned ?? ref, let entry, let ownerTab else { return }
                 navigation.turn(entry, to: ScreenPlace(route: now.route, params: now.params), tab: ownerTab)
@@ -354,8 +360,12 @@ struct ScreenPage: View {
             .accessibilityIdentifier("screen." + ref.route)
     }
 
+    /// The Mac does not have this session yet: its page opens when the queue has delivered the start.
+    private var isStarting: Bool { ref.params["session"].map(host.starting.contains) == true }
+
     private func show() {
         seat.isVisible = true
+        guard !isStarting else { return }
         seat.open(seat.model?.ref ?? turned ?? ref)
         if !isSheet, seat.sheet == nil { seat.sheet = navigation.idea(over: ref) }
     }
@@ -641,6 +651,15 @@ struct ScreenPage: View {
             }
             guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination, in: workspace) }
             navigation.pop()
+        case .start(let session, let action):
+            let destination = Destination.session(session), key = screens.key
+            // The answer can come before this form is gone. The page is open then.
+            seat.move = nil
+            dismiss()
+            host.start(session, by: action) { [navigation] in
+                if navigation.workspaceKey == key, navigation.isTop(destination) { navigation.pop() }
+            }
+            navigation.follow(destination, in: key)
         case .follow(let destination, let key, _):
             if isSheet { dismiss() }
             navigation.follow(destination, in: key)

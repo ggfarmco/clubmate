@@ -632,7 +632,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 
 | Keys | Action |
 |---|---|
-| ⌥⌘N | Capture (File menu): opens the sheet New with no row picked (`docs/capture.md` § On the phone). Off while another sheet is open and with a Mac that has no `capture.look`. ⌘N keeps New Session and New Task |
+| ⌥⌘N | Capture (File menu): opens the sheet New on Session (`docs/capture.md` § On the phone). Off while another sheet is open and without the right to write. ⌘N keeps New Session and New Task |
 | ↩, ⇧↩ | In the sheet New: send to the picked row, new line (Return of the keyboard on the screen makes a new line) |
 | ⇥, ⇧⇥ | In the sheet New: next, previous row |
 | ⌥B | In the sheet New: the next board, when more than one is live |
