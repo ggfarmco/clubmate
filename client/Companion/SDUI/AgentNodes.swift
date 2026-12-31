@@ -111,6 +111,8 @@ struct TranscriptNode: View {
                 }
                 .onDisappear { jump = nil; FoldStore.shared.prune(scope: scope, keep: []) }
                 .defaultScrollAnchor(node.bool("top") == true ? .top : .bottom)
+                // The field gets its height after the first layout, and that must not take the chat from its row to the end.
+                .defaultScrollAnchor(node.bool("top") == true || anchor != nil ? .top : .bottom, for: .initialOffset)
                 .scrollPosition(id: $position, anchor: .top)
                 .onChange(of: position) { _, row in
                     if let id = node.id { seat?.drawn?.readingRows[id] = row }

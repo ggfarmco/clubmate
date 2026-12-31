@@ -429,16 +429,7 @@ struct HeaderNode: View {
         } else if WaysHeader.fits(node) {
             WaysHeader(node: node, context: context)
         } else if seat != nil, node.headerMaterials != nil {
-            VStack(spacing: 0) {
-                let used = ChatContextLine.fits(node)
-                SessionRows(header: node, context: context, border: !used)
-                if used { ChatContextLine(header: node, context: context) }
-            }
-        } else if seat != nil, ChatContextLine.fits(node) {
-            VStack(spacing: 8) {
-                standard
-                ChatContextLine(header: node, context: context)
-            }
+            VStack(spacing: 0) { SessionRows(header: node, context: context) }
         } else {
             standard
         }
@@ -501,7 +492,7 @@ struct HeaderNode: View {
             if let field = node.headerField, field.node.string("search") == nil {
                 SDUINodeView(node: field.node, context: context)
             }
-            let bar = split.shown.filter { seat == nil || $0.id != ChatContextLine.handoff(node)?.id } + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
+            let bar = split.shown + (node.headerStop.map { [$0] } ?? []) + (node.headerCorner.map { [$0] } ?? [])
             let beforeStop = bar.first { ["asideFull", "asideBeside"].contains($0.node.string("action")) }?.id
             if !bar.isEmpty {
                 FlowLayout(spacing: 8) {

@@ -110,7 +110,9 @@ extension TranscriptNode {
             if let scroll = page.scroll {
                 let top = -scroll.adjustedContentInset.top
                 let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
-                let y = scroll.contentOffset.y + CGFloat(direction) * scroll.bounds.height * 0.9
+                // The chat goes on under the bar and the field, so a page is only what stands between them.
+                let page = scroll.bounds.inset(by: scroll.adjustedContentInset).height
+                let y = scroll.contentOffset.y + CGFloat(direction) * page * 0.9
                 scroll.setContentOffset(CGPoint(x: 0, y: max(top, min(bottom, y))), animated: false)
             }
         }

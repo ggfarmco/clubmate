@@ -230,7 +230,7 @@ struct ChatBody: View {
                 SDUINodeView(node: children[index].node, context: context)
                     .id(children[index].id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .scrollEdgeEffectStyle(.soft, for: .vertical)
                     .overlay(alignment: .top) {
                         if headHeight > 0 {
                             LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom)
@@ -245,35 +245,8 @@ struct ChatBody: View {
                             PaneBar(label: "Transcript has keyboard focus", id: "transcript.focus")
                         }
                     }
-                if end > index + 1 || !queue.isEmpty {
-                    // Keep the same field mounted when validation or the keyboard changes the available height.
-                    ScrollView {
-                        dock(children[(index + 1)..<end])
-                            .environment(\.chatDockLimit, dockLimit)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
-                    .frame(maxHeight: min(dockHeight ?? .infinity, dockMost ?? .infinity))
-                    .layoutPriority(1)
-                }
-                if keyboard.leader {
-                    CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
-                } else if keyboard.newer > 0 {
-                    CursorNote(text: TranscriptNote.newer(keyboard.newer), id: "transcript.new")
-                }
-                if seat.answeredElsewhere { AnsweredElsewhereBanner() }
-                if end < children.count {
-                    SDUINodeView(node: children[end].node, context: context)
-                        .environment(\.chatEditorFocus, $editorFocused)
-                        .environment(\.chatPanes, panes)
-                        .voiceDock()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
-                        .layoutPriority(2)
-                } else if seat.drawn?.ref.route == CompanionKit.ScreenRoute.session {
-                    ComposerMic().frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.horizontal, PadLayout.on(size) ? PadLayout.margin : 16).chatColumn().voiceDock()
-                }
+                    // The chat goes on under the field to the end of the screen.
+                    .safeAreaBar(edge: .bottom, spacing: 0) { foot(children, after: index, end: end, panes: panes) }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }
             .environment(\.chatKeyboard, keyboard)
@@ -301,6 +274,48 @@ struct ChatBody: View {
             .environment(\.sduiFramed, true)
         } else {
             SDUINodeView(node: tree, context: context)
+        }
+    }
+
+    /// All that stands over the end of the chat: the cards and rows that wait, the notes and the field.
+    private func foot(_ children: [SDUIChild], after index: Int, end: Int, panes: PaneKeys?) -> some View {
+        VStack(spacing: 0) {
+            if end > index + 1 || !queue.isEmpty {
+                // Keep the same field mounted when validation or the keyboard changes the available height.
+                ScrollView {
+                    dock(children[(index + 1)..<end])
+                        .environment(\.chatDockLimit, dockLimit)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(queue.isEmpty ? .automatic : .immediately)
+                .frame(maxHeight: min(dockHeight ?? .infinity, dockMost ?? .infinity))
+                .layoutPriority(1)
+            }
+            if keyboard.leader {
+                CursorNote(text: TranscriptLeader.whichKey, id: "transcript.leader")
+            } else if keyboard.newer > 0 {
+                CursorNote(text: TranscriptNote.newer(keyboard.newer), id: "transcript.new")
+            }
+            if seat.answeredElsewhere { AnsweredElsewhereBanner() }
+            if end < children.count {
+                SDUINodeView(node: children[end].node, context: context)
+                    .environment(\.chatEditorFocus, $editorFocused)
+                    .environment(\.chatPanes, panes)
+                    .voiceDock()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
+                    .layoutPriority(2)
+            } else if seat.drawn?.ref.route == CompanionKit.ScreenRoute.session {
+                ComposerMic().frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, PadLayout.on(size) ? PadLayout.margin : 16).chatColumn().voiceDock()
+            }
+        }
+        .background {
+            // The words under the field stand on the text of the chat.
+            LinearGradient(stops: [.init(color: .ground.opacity(0), location: 0), .init(color: .ground.opacity(0.8), location: 0.5)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
         }
     }
 

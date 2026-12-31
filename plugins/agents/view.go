@@ -637,10 +637,7 @@ func problemRow(sc screen) []sdui.Node {
 		problem = append(problem, failureButton(sid, act))
 	}
 	if limited && !sc.NeedsAuth && !sc.Continue && handoffRefused(rec) == nil {
-		// The header of a phone has the same button right above.
-		hand := failureButton(sid, failureAction{ID: recoverContinue, Label: handoffAct, Icon: handoffIcon, action: actContinue})
-		hand.When = &sdui.When{Input: "pointer"}
-		problem = append(problem, hand)
+		problem = append(problem, failureButton(sid, failureAction{ID: recoverContinue, Label: handoffAct, Icon: handoffIcon, action: actContinue}))
 	}
 	return []sdui.Node{sdui.HStack(problem...)}
 }

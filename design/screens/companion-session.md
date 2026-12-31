@@ -9,12 +9,12 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Action or state | Place |
 |---|---|
 | Title in one line and under it the status glyph in its tone, the state, the place and the time of the turn ("Running · shop · 2 min"). A part that does not fit the line is left out whole, from the end; Session details has all of them | System bar, between Back and Voice on, •••, Materials. In the centre on the iPhone, at the left on the iPad. It never hides on scroll. |
-| Session details, with the whole title first | A tap on the title, always. Also a tap on "Context ‹n›%". |
+| Session details, with the whole title first | A tap on the title, always. How full the context is stands only here (the bar in warning ink near the handoff or the end of the window). |
 | Badges: Needs you or what it asks, error, landing, review, "‹n› open", "Ungated", countdown of held answers | First row under the bar, only when there is one. |
 | Card and step, AFK, notifications, access and, after a jump from another section, that section. Two lines at most | Next row under the bar, only when there is one. An older Mac sends no such field: then the whole `meta` line stands here. |
 | Buttons of the header: Reviewed, Open review, the repos pill, and Stop only in a session with no ••• | Next row, only when there is one. |
-| Context and Hand off, then the reason why Hand off failed | Last row under the bar, only when the Mac sends the number of the context. |
 | Space between the rows and the chat: a line under the last row, then the text of the chat fades in over 14 pt. With no row the chat goes under the bar | Top of the transcript. |
+| The chat goes on under the field, the cards and the rows over the field, to the end of the screen. It fades there, so the words under the field stay readable. At its end the last message stands over them | Bottom of the transcript. |
 | The rows hide while the user types on a landscape iPhone, or on any device when a message waits in the outbox | Under the bar. |
 | Read an earlier message | Show earlier messages in the transcript. The client asks for another page with ui.rows. |
 | Rewind | Long press on a message with a rewind point, then confirm. The returned words appear below the draft. |
@@ -50,13 +50,12 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Banner for a request that waits in another place | under the header |
 | Ask a person (first, when the workspace lets you ask one): opens the form as a sheet, without a quote | ••• |
 | Back to the card (a card's session) | ••• |
-| Hand Off to New Session: opens the sheet Hand off to a new session, the same as on the Mac (`agents-session-mac.md`); grey with the reason under its name when the session can't be handed off now. An app from before the sheet hands off at once, to the same agent | ••• |
+| Hand Off to New Session: opens the sheet Hand off to a new session, the same as on the Mac (`agents-session-mac.md`); grey with the reason under its name when the session can't be handed off now. In a window under 375 pt with large text the button of the sheet stands under the form, so "Hand off anyway" is not cut. An app from before the sheet hands off at once, to the same agent | ••• |
 | Handoff chain, or Earlier session | ••• |
 | All other entries of the Mac session menu (`agents-session-mac.md` § Session menu): the phone draws the `titleMenu` of the same header. Each entry has its icon. Archive Task or Restore stands under Session Settings, and Close Session is last under its own line, not red. With an older Mac there are no icons and Session Settings is last | ••• |
 | Materials | Button at the right of •••, amber dot while something waits. It opens `materials.md`. Not there while the session has no materials; it comes with the first one. |
 | Time and Tokens of this session | ••• |
 | Session Settings, under a line, before the entries that end the session: Mode, then each picker of the composer: Model, Effort, options of the agent, and in a session with no parent Finish, Handoff (Off, After landing, Over ‹250k›, Either) and AFK. For the owner then Agent roles: a sheet "Agent roles" with "Change these roles in Settings › Agents on ‹computer›." and a row for new sessions and each role; it only reads. Disabled when the computer is not connected | ••• |
-| "Context ‹n›%" (warning ink near the handoff or the end of the window): a tap opens the sheet Session details with the rows of the Mac's ring; "Hand off" opens the sheet of the handoff. Two lines when the text is large. In a window under 375 pt with large text the button of the sheet stands under the form, so "Hand off anyway" is not cut. iPhone and iPad. Without the number the line is not there: the title opens the details, and Hand Off is in ••• | line under the header |
 | Ask aside, Ask a person, Copy, Share on a message; Ask aside or Open aside on an option | long press |
 | One row, in this order: mic (dictates into this field), wave button (starts voice mode), Attach (photos, videos, files), the field, Queue or Send | composer |
 | Wave button "Start voice mode": only for a session that exists, while no call runs and the Mac allows it (Voice input on, Dictation only off). New Session has none | composer |
@@ -83,7 +82,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Loading; Couldn't Load the Transcript with Try Again; No Messages Yet | centre |
 | Aside: Forked from; Full Screen, Beside, Close Aside; Send back and Keep; full screen also the strip "The parent asks" with its options | sheet, column or full screen |
 | Failed session: the reason and one way out: Sign in, or Hand off to a new session (opens the sheet; only when the agent cannot resume the session), or Retry. "Handoff not finished" with Retry | under the header, part of the same node as on the Mac |
-| Stopped by a usage limit: "Stopped by the Claude 7d limit · resumes ‹time›", Continue now, Don't continue. Hand off stands in the context line above | the same place |
+| Stopped by a usage limit: "Stopped by the Claude 7d limit · resumes ‹time›", Continue now, Don't continue. Hand off | the same place |
 | An agent asks for another agent: the card of the Mac, only for the owner | above the composer |
 | Offline answers and permissions | The control is disabled with the reason. Messages can wait in the outbox. Uploading new files requires a connection. |
 | Attachment uploading | The field keeps its text, the keyboard and the caret, and takes more text and more attachments. Only Send and the row of attachments wait. When the upload fails, the reason stands under the field and the attachment stays. |
