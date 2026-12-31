@@ -31,7 +31,7 @@ func processView(text, action string) sdui.Node {
 }
 
 func StartingView(name string) sdui.Node {
-	return processView("Starting "+name+"…", "")
+	return processView("Starting "+name, "")
 }
 
 func IdleView(name string) sdui.Node {

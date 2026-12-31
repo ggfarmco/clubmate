@@ -42,7 +42,7 @@
         },
         {
           "id": "end-discussion",
-          "label": "End discussion…",
+          "label": "End discussion",
           "icon": "xmark",
           "key": "x",
           "confirm": {
@@ -169,7 +169,7 @@
         },
         {
           "id": "return",
-          "label": "Return to backlog…",
+          "label": "Return to backlog",
           "icon": "rectangle.portrait.and.arrow.right",
           "key": "x",
           "confirm": {

@@ -464,7 +464,7 @@ func (pg page) rulesNode() sdui.Node {
 	cancel := sdui.WithVariant(sdui.WithAction(sdui.Button(f.id+"/cancel", "Cancel", ""), actCloseRules), sdui.VariantSecondary)
 	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button(f.id+"/save", "Save rules", ""), sdui.VariantPrimary), saveKey)
 	if f.saving {
-		save = sdui.WithLoading(save, "Saving…")
+		save = sdui.WithLoading(save, "Saving")
 	}
 	form := sdui.WithAction(sdui.Form(f.id, append(rows, sdui.WithGap(sdui.HStack(sdui.Spacer(), cancel, save), rowGap))...), actSaveRules)
 	return sdui.WithGap(sdui.VStack(crumb, form), 12)

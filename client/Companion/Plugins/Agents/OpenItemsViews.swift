@@ -82,7 +82,7 @@ struct OpenChoices: View {
                 draft.toggleOther(item)
                 focused.wrappedValue = open ? nil : item.id
             } label: {
-                ChoiceRow(title: "Other…", symbol: ChoiceRow.symbol(multi: item.multiSelect, selected: open), selected: open, muted: true)
+                ChoiceRow(title: "Other", symbol: ChoiceRow.symbol(multi: item.multiSelect, selected: open), selected: open, muted: true)
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(open ? .isSelected : [])

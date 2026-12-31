@@ -1513,7 +1513,7 @@ actor FixtureServer {
         let state = status == "running" ? "thinking" : status == "waiting" ? "asks" : aside["sent"] == .bool(true) ? "sent" : "open"
         aside["state"] = .string(state)
         aside["label"] = record["title"]
-        aside["detail"] = .string(["open": "open", "thinking": "thinking…", "asks": "asks you", "sent": "sent"][state] ?? state)
+        aside["detail"] = .string(["open": "open", "thinking": "thinking", "asks": "asks you", "sent": "sent"][state] ?? state)
         record["aside"] = .object(aside)
         return record
     }

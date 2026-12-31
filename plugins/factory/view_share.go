@@ -44,7 +44,7 @@ const (
 	textSleeps       = "While it sleeps, people can read the board. No card moves until it wakes."
 	textOldCopy      = "The server has a copy of this board from before. Moving the board again replaces that copy, and the people of the old one have to be invited again."
 	textNobodySees   = "Nobody else can see it yet."
-	textCountingDocs = "Clubmate counts the documents…"
+	textCountingDocs = "Clubmate counts the documents"
 )
 
 func serverPage(board string) string { return kindServer + ":" + board }
@@ -111,7 +111,7 @@ func (a *app) moveFormView(ws, id string, b Board) sdui.Node {
 		header := sdui.Header("Move "+b.Title+" to a server", sdui.HeaderProps{Icon: iconServer, Large: true})
 		body := pageBody(sdui.Text("First put "+b.Title+" on your team’s server. "+textServerIs), sdui.Markdown("[How to install it]("+urlServerDoc+")"),
 			sdui.Text("The server prints a link when it starts for the first time. Open that link here."),
-			sdui.HStack(primary(sdui.WithAction(sdui.Button(id+"/link", nameLink+"…", "link"), actionConnect)), cancel))
+			sdui.HStack(primary(sdui.WithAction(sdui.Button(id+"/link", nameLink, "link"), actionConnect)), cancel))
 		return pageKeys(id, moveBoardActions(false), sdui.VStack(header, body))
 	}
 	header := sdui.Header("Move "+b.Title+" to "+hosts[0].title(), sdui.HeaderProps{Icon: iconServer, Large: true})
@@ -186,7 +186,7 @@ func (a *app) movingView(ws, id string, b Board, sh boardShare) sdui.Node {
 	switch {
 	case st.Code == boardwire.CodeNoAccess && sh.Engine == 0:
 		body = append(body, sdui.Card(toneWarning, iconAlert, sdui.Text(textOldCopy)))
-		replace := sdui.WithAction(sdui.Button(id+"/replace", "Replace the copy on the server…", ""), actionReplace)
+		replace := sdui.WithAction(sdui.Button(id+"/replace", "Replace the copy on the server", ""), actionReplace)
 		acts = append([]sdui.Node{f.asks(sdui.WithConfirmMessage(replace, "Replace the copy on "+host+"?", "The old copy and the access of its people are deleted."))}, acts...)
 	case st.NoAnswer:
 		body = append(body, sdui.Card(toneWarning, iconOffline, sdui.Text("Stopped at "+a.clock(st.Since)+": "+host+" does not answer. It goes on by itself when the server is back."), sdui.MutedText(textAsBefore)))
@@ -225,7 +225,7 @@ func (a *app) movedView(ws, id string, b Board, sh boardShare) sdui.Node {
 		body = append(body, sdui.Text(textNobodySees))
 	}
 	body = append(body, sdui.HStack(
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/invite", "Invite a person…", "plus"), actionInvite), sdui.VariantPrimary),
+		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/invite", "Invite a person", "plus"), actionInvite), sdui.VariantPrimary),
 		sdui.WithAction(sdui.Button(id+"/later", "Later", ""), actionOpenBoard),
 	))
 	return pageKeys(id, movedBoardActions(), sdui.VStack(header, pageBody(body...)))
@@ -311,7 +311,7 @@ func (a *app) serverDocs(ws, id string, b Board, sh boardShare) []sdui.Node {
 }
 
 func shareFolderButton(id, board string, folder paperFolder) sdui.Node {
-	button := sdui.WithAction(sdui.Button(id+folderShare+board+"/"+folder.Label, "Share "+folder.Label+" with the board…", ""), actionFolder)
+	button := sdui.WithAction(sdui.Button(id+folderShare+board+"/"+folder.Label, "Share "+folder.Label+" with the board", ""), actionFolder)
 	there, them := countNoun(folder.Docs, "document")+" there are only on this Mac.", "them"
 	if folder.Docs == 1 {
 		there, them = "1 document there is only on this Mac.", "it"
@@ -329,14 +329,14 @@ func (a *app) takeBackNodes(id string, b Board, sh boardShare, st feedStatus, f 
 	if sh.Phase == phaseReturning {
 		nodes = append(nodes, sdui.Text(b.Title+" goes back to this Mac: the server deletes its copy."))
 	} else {
-		back := sdui.WithAction(sdui.Button(id+"/return", "Take it back…", ""), actionTakeBack)
+		back := sdui.WithAction(sdui.Button(id+"/return", "Take it back", ""), actionTakeBack)
 		nodes = append(nodes, sdui.Text(b.Title+" will be only on this Mac again. Other people cannot open it, and the server deletes its copy."),
 			sdui.HStack(f.asks(sdui.WithConfirmMessage(back, "Take "+b.Title+" back to this Mac?", lose))))
 	}
 	if st.Error == "" {
 		return nodes
 	}
-	alone := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/alone", "Take it back without the server…", ""), actionTakeAlone), sdui.VariantDanger)
+	alone := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/alone", "Take it back without the server", ""), actionTakeAlone), sdui.VariantDanger)
 	return append(nodes, sdui.WithTone(sdui.Text(a.sinceWords(st, host)), toneWarning),
 		sdui.Text("You can go on without it. The copy on the server is not deleted, and people can read it there when the server is back."),
 		sdui.HStack(f.asks(sdui.WithConfirmMessage(alone, "Take "+b.Title+" back without the server?", "The copy on "+host+" stays there: this Mac cannot delete it."))))
@@ -571,7 +571,7 @@ func (a *app) boardRows(ws string) []sdui.Item {
 	free := len(a.boardsHere(ws)) > 0
 	for _, t := range a.hostTeams() {
 		if len(groups[t.URL]) == 0 && free {
-			groups[t.URL] = append(groups[t.URL], sdui.Item{ID: movePage(boardNew), Label: "Move a board here…", Icon: "plus", Activity: pageActivity(movePage(boardNew))})
+			groups[t.URL] = append(groups[t.URL], sdui.Item{ID: movePage(boardNew), Label: "Move a board here", Icon: "plus", Activity: pageActivity(movePage(boardNew))})
 			free = false
 		}
 	}

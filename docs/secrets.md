@@ -38,15 +38,15 @@ A secret has a name (upper case letters, digits and `_`, 2 to 64 characters), a 
 
 Settings › Secrets is where the user adds, changes and deletes secrets (`secrets.settings`, drawn by the plugin). An event from an agent session, another plugin or the phone is refused.
 
-- **Secrets:** each secret with its kind, programs, workspaces, policy and last use. ↩ or a click opens Edit; the row menu has Edit…, Show in Audit and Delete….
+- **Secrets:** each secret with its kind, programs, workspaces, policy and last use. ↩ or a click opens Edit; the row menu has Edit, Show in Audit and Delete.
 - **Needs you** and **Jobs with a grant** are about [jobs that run by themselves](#jobs-that-run-by-themselves).
-- **Add and Edit** save like `secrets.set`: ⌘↩ saves, ⎋ cancels. The value field only writes. After a save the page shows "set" and the date, and Replace…; no page holds a value or its length. A failed save keeps the sheet open with the reason; the value must be pasted again.
+- **Add and Edit** save like `secrets.set`: ⌘↩ saves, ⎋ cancels. The value field only writes. After a save the page shows "set" and the date, and Replace; no page holds a value or its length. A failed save keeps the sheet open with the reason; the value must be pasted again.
 - **SSH key and File** come from a file: drop it or type its path. The plugin copies the content; the file stays where it is. A key with a passphrase is refused.
 - **Name only** (kind `reference`) offers the code-signing identities and the `notarytool` profiles of this Mac. The plugin reads their names with `security find-identity` and `security dump-keychain` without `-d`, which gives no value and asks nothing.
-- **Signing key:** Make a new key, or Import a private key in hex, a PEM file or a recovery phrase. After Add the page shows the address and the public key, each with Copy, and Export key….
-- **Found in the environment** lists the well-known names (`GH_TOKEN`, `GITHUB_TOKEN`, `ASC_KEY_ID`, `ASC_KEY_PATH`, `CLOUDFLARE_API_TOKEN`, `LINEAR_API_KEY`) that Clubmate was started with and that are not stored. Import… opens the Add sheet; the plugin reads the value at the save, and the page never holds it. An imported name is dropped from the agents' environment, see below.
-- **Import .env…** makes secrets and a profile from a `.env` file, and **.env profiles** lists them; a click shows the variables, the command to copy and Delete profile…. The secrets of a deleted profile stay. See [.env profiles](#env-profiles).
-- **Audit:** the records with filters for the secret, the session and the decision, 50 at a time (at most 1,000; Export has all). A click shows one record. Export… writes what the filters show. Keep sets how many days the log stays: 30, 90 or 365; older files go at the next daily clean-up.
+- **Signing key:** Make a new key, or Import a private key in hex, a PEM file or a recovery phrase. After Add the page shows the address and the public key, each with Copy, and Export key.
+- **Found in the environment** lists the well-known names (`GH_TOKEN`, `GITHUB_TOKEN`, `ASC_KEY_ID`, `ASC_KEY_PATH`, `CLOUDFLARE_API_TOKEN`, `LINEAR_API_KEY`) that Clubmate was started with and that are not stored. Import opens the Add sheet; the plugin reads the value at the save, and the page never holds it. An imported name is dropped from the agents' environment, see below.
+- **Import .env** makes secrets and a profile from a `.env` file, and **.env profiles** lists them; a click shows the variables, the command to copy and Delete profile. The secrets of a deleted profile stay. See [.env profiles](#env-profiles).
+- **Audit:** the records with filters for the secret, the session and the decision, 50 at a time (at most 1,000; Export has all). A click shows one record. Export writes what the filters show. Keep sets how many days the log stays: 30, 90 or 365; older files go at the next daily clean-up.
 
 ## Commands
 
@@ -57,7 +57,7 @@ Settings › Secrets is where the user adds, changes and deletes secrets (`secre
 - `secrets.set {name, kind, value, allWorkspaces | scope, …}` (user only) adds a secret or changes the fields that are given.
 - `secrets.delete {name}` (user only) deletes the secret and its value.
 
-- `secrets.import-env {path, lines, profile?, file?, noMask?, policy?, keepFile?, gitignore?}` (user only) → `{profile, repo, file, vars, stays?, deleted?, note?}` makes a profile from a `.env` file; the sheet **Import .env…** calls the same code. See [.env profiles](#env-profiles).
+- `secrets.import-env {path, lines, profile?, file?, noMask?, policy?, keepFile?, gitignore?}` (user only) → `{profile, repo, file, vars, stays?, deleted?, note?}` makes a profile from a `.env` file; the sheet **Import .env** calls the same code. See [.env profiles](#env-profiles).
 - `secrets.export-key {name, path}` (user only) writes the private key of a signing key to a new file, after a confirmation on the Mac.
 
 User only means: a call from an agent session, from another plugin or from the phone is refused.
@@ -111,7 +111,7 @@ A cron job or a trigger can also run `git_test` with no session. Its script is u
 
 - **A refusal** makes one row in Settings › Secrets under Needs you ("Nightly release could not use GH_TOKEN") and one entry in the Needs you list of the workspace, which opens that page (`agents.needs-set`, see `docs/agents.md` § Needs you). A second refusal of the same job and secret adds nothing. A job without a name (a night run, a test run) shows with its workspace: "A test run of a job in shop". Allow for this job makes the grant. Dismiss takes the row and the entry away until the next refusal.
 - **A standing grant** is for one job and one secret. It covers each use, also with the policy `each`, and stays until the user removes it under Jobs with a grant or deletes the secret. It follows the job: a job that is edited later keeps it.
-- **Allow a job…** makes a grant before the first refusal. It lists the cron jobs and triggers that start an agent session (`agents.new`) and the graphs. A graph, a night run and a test run of a job count only in their workspace, since two workspaces can have a graph with the same name.
+- **Allow a job** makes a grant before the first refusal. It lists the cron jobs and triggers that start an agent session (`agents.new`) and the graphs. A graph, a night run and a test run of a job count only in their workspace, since two workspaces can have a graph with the same name.
 - Grants (`standing/<job>/<secret>`) and refusals (`refused/<job>/<secret>`) are stored. The plugin sends the list again at its start and on `agents.ready`. Each grant change is in the audit log.
 
 ## Names dropped from agent sessions
@@ -185,7 +185,7 @@ curl "$CLUBMATE_SECRETS_URL/c/$CLUBMATE_SECRETS_CALLER/GH_TOKEN/repos/o/r/pulls?
 
 A profile is a set of stored secrets for one repo, for example `dev` or `test`: the name of each variable, the secret behind it, and the name of the file it came from. All worktrees of the repo share it, so a new worktree needs no copy of the `.env`.
 
-**Import.** Settings › Secrets › **Import .env…** offers the `.env` files of your workspaces, or takes a path. It shows the name of each line and what happens to it, never a value.
+**Import.** Settings › Secrets › **Import .env** offers the `.env` files of your workspaces, or takes a path. It shows the name of each line and what happens to it, never a value.
 
 - Each ticked line becomes one secret with the policy **per session** that works in all workspaces. Plain settings (a number of up to 5 digits, `true`, a word such as `development`, a URL with no password) come with the mask off; you can change it for each line.
 - A name that a stored secret has already, with another value, is saved as `NAME_DEV` (the name of the profile). With the same value, policy and mask, the stored secret is used, so an import that stopped in the middle can go on. An import never changes a stored secret.
@@ -227,7 +227,7 @@ A `signer` is a private key that never leaves the plugin: no program, request, p
 - **A build with no signing identity** (ad hoc) refuses to add a key, since the next build could not read it: "signing keys need a signed build". A dev build is bound to the name in its Apple Development certificate, so a new certificate can lose its dev keys.
 - **Another program can write** to the item. So each load compares the key with the public key in the metadata, and a key that differs is refused.
 - **A key is not replaced.** Add a new secret instead. Delete removes the key: without a copy you lose what its address holds.
-- **Export key…** writes a new file that only the user can read: secp256k1 as hex, the others as PEM. The Mac asks first, and the audit log has a record with the path. No page and no reply shows the key.
+- **Export key** writes a new file that only the user can read: secp256k1 as hex, the others as PEM. The Mac asks first, and the audit log has a record with the path. No page and no reply shows the key.
 
 ## Signing
 
@@ -306,7 +306,7 @@ await chain.broadcastTransaction(signed)
 
 ## Signer rules
 
-Settings › Secrets › the key › Rules… opens a page for the user. No agent and no command can change it. A new key has no rules, so each signature asks.
+Settings › Secrets › the key › Rules opens a page for the user. No agent and no command can change it. A new key has no rules, so each signature asks.
 
 | Row | What it limits |
 |---|---|
@@ -325,7 +325,7 @@ Settings › Secrets › the key › Rules… opens a page for the user. No agen
 - **Assets:** one limit holds for the same symbol on all chains and on Hyperliquid. A token that Clubmate does not know is written with its contract address and counted in its smallest units.
 - **Coins are numbers.** When you save, Clubmate asks `api.hyperliquid.xyz` (public data, `meta` and `spotMeta`) for the number of a new coin and keeps the name of that moment. Signing itself needs no network. A spot pair signs at once only when its quote is USDC; a builder perp always asks.
 - **Limit:** an order counts price × size. A buy cannot cost more, but a sell fills at its price or higher, so a sell with a low price counts less than it is worth. The limits do not bound the value of a sell. An order with the price 0 or the size 0, and one on the whole position (`positionTpsl`), always asks.
-- A job that was refused shows under Needs you with the button Rules….
+- A job that was refused shows under Needs you with the button Rules.
 
 ## Hooks
 

@@ -227,7 +227,7 @@ private struct GridRole: View {
                 Image(systemName: "pencil")
                     .foregroundStyle(theme.muted)
                     .opacity(open ? 0 : 1)
-                Text(change + "…")
+                Text(change)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.text2)
                     .lineLimit(1)

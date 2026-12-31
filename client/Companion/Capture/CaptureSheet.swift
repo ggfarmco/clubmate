@@ -173,7 +173,7 @@ struct CaptureSheet: View {
         let text = model.text
         let at = text.index(text.startIndex, offsetBy: min(sender.caret ?? text.count, text.count))
         let gap = at > text.startIndex && !text[text.index(before: at)].isWhitespace ? " " : ""
-        let words = said.isEmpty && text.isEmpty ? "Speak…" : said
+        let words = said.isEmpty && text.isEmpty ? "Speak" : said
         return ScrollView {
             Text("\(Text(text[..<at]))\(Text(gap + words).foregroundStyle(Color.captionInk))\(Text("▏").foregroundStyle(.tint))\(Text(text[at...]))")
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -538,7 +538,7 @@ private struct CaptureLineRow: View {
             Spacer(minLength: 8)
             switch line {
             case .held(let held): button("Put back") { putBack(held.id) }
-            case .sending: Text(queued ? "Queued" : "Sending…").foregroundStyle(Color.captionInk)
+            case .sending: Text(queued ? "Queued" : "Sending").foregroundStyle(Color.captionInk)
             case .sent(let sent): if let place = sent.open { button(place.label) { open(place) } }
             }
         }

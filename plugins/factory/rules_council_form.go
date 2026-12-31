@@ -18,7 +18,7 @@ const (
 	textNoExperts   = "Not on a step that writes code. A review step can have them."
 	textNoFinalVote = "Not at the final gate."
 	textNoGate      = "This step has no gate: the card goes on by itself."
-	textNotYours    = "decides here. To change that, use Change… on Workflow."
+	textNotYours    = "decides here. To change that, use Change on Workflow."
 	textSameSeats   = "The experts vote in the sessions they have. A lost session is opened again."
 )
 

@@ -188,7 +188,7 @@ public struct LandCard: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public var reviewLabel: String {
-        "Review and merge \(name)…"
+        "Review and merge \(name)"
     }
 
     public var choice: Bool {

@@ -95,7 +95,7 @@
                   },
                   {
                     "id": "leave",
-                    "label": "Leave out…",
+                    "label": "Leave out",
                     "confirm": "Leave out 3.7?",
                     "message": "Its work is kept."
                   }

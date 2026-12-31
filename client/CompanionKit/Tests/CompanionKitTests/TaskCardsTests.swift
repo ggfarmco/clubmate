@@ -10,7 +10,7 @@ private let connectNode = """
 
 private let landNode = """
 {"type": "request.land", "id": "s/land/lr_1", "props": {"request": "lr_1", "title": "Land auth?", "name": "auth",
- "options": [{"id": "review", "label": "Review…"}, {"id": "merge", "label": "Merge"}, {"id": "leave", "label": "Leave it unlanded…"}]}}
+ "options": [{"id": "review", "label": "Review"}, {"id": "merge", "label": "Merge"}, {"id": "leave", "label": "Leave it unlanded"}]}}
 """
 
 private let reposNode = """
@@ -23,8 +23,8 @@ private let reposNode = """
    {"type": "button", "id": "session", "props": {"label": "Open its session", "action": "repoSession"}},
    {"type": "button", "id": "code", "props": {"label": "Open in Code", "action": "repoCode"}},
    {"type": "spacer"},
-   {"type": "button", "id": "leave", "props": {"label": "Leave it unlanded…", "action": "repoLeave", "confirm": "Leave auth unlanded?"}}]},
-  {"type": "stack", "id": "s/repos/footer", "children": [{"type": "button", "id": "archive", "props": {"label": "Archive task…", "action": "archive"}}]}]}
+   {"type": "button", "id": "leave", "props": {"label": "Leave it unlanded", "action": "repoLeave", "confirm": "Leave auth unlanded?"}}]},
+  {"type": "stack", "id": "s/repos/footer", "children": [{"type": "button", "id": "archive", "props": {"label": "Archive task", "action": "archive"}}]}]}
 """
 
 private let planJSON = """

@@ -170,27 +170,27 @@ private struct WorkspaceCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Clubmate") { showAbout() }
-            Button("Check for Updates…") { app.updates.check() }
+            Button("Check for Updates") { app.updates.check() }
                 .disabled(!app.updates.canCheck)
-            Button("Install “\(CommandLineTool.name(flavor: CommandLineTool.bundleFlavor()))” Command…") { CLIInstaller.install() }
+            Button("Install “\(CommandLineTool.name(flavor: CommandLineTool.bundleFlavor()))” Command") { CLIInstaller.install() }
         }
         CommandGroup(after: .appSettings) {
             Button(app.awake.state?.mode == nil ? "Keep Mac Awake Until Turned Off" : "Turn Off Keep Awake") { Task { await app.awake.toggle() } }
                 .keyboardShortcut(AppShortcuts.keepAwake)
                 .disabled(app.awake.state == nil)
-            Button("Pair iPhone or iPad…") { pairDevice() }
+            Button("Pair iPhone or iPad") { pairDevice() }
                 .disabled(windowID == nil || !app.commands.contains { $0.id == PaletteAction.pairCommand })
         }
         CommandGroup(replacing: .newItem) {
             Button("New") { newItem() }
                 .keyboardShortcut(AppShortcuts.new)
                 .disabled(store == nil && !welcome)
-            Button("Quick Session…") { shortcut(.capture) }
+            Button("Quick Session") { shortcut(.capture) }
                 .keyboardShortcut(AppShortcuts.capture)
                 .disabled(session == nil)
             Button("New Home Terminal") { actions.newHomeTerminal(in: windowID) }
                 .keyboardShortcut(AppShortcuts.newHomeTerminal)
-            Button("Open Folder…") { actions.openFolder(in: windowID) }
+            Button("Open Folder") { actions.openFolder(in: windowID) }
                 .keyboardShortcut(AppShortcuts.openFolder)
             Menu("Open Recent") {
                 Button { actions.openHome(in: windowID) } label: {
@@ -205,20 +205,20 @@ private struct WorkspaceCommands: Commands {
                 Button("Clear Menu") { app.settings.recentsClearedAt = Date() }
                     .disabled(recents.isEmpty)
             }
-            Button("Open Doc…") { session?.chooseDoc() }
+            Button("Open Doc") { session?.chooseDoc() }
                 .keyboardShortcut(AppShortcuts.openDoc)
                 .disabled(session == nil || !app.commands.contains { $0.id == DocsPicker.listCommand })
             Button("Switch Popup Focus") { session?.switchPopupFocus() }
                 .keyboardShortcut(AppShortcuts.switchPopupFocus)
                 .disabled(store?.popup == nil)
             Divider()
-            Button("Add Folder to Workspace…") { active.map(actions.addFolder) }
+            Button("Add Folder to Workspace") { active.map(actions.addFolder) }
                 .disabled(active == nil)
-            Button("Rename Workspace…") { active.map(actions.rename) }
+            Button("Rename Workspace") { active.map(actions.rename) }
                 .disabled(active == nil)
             Button("Close Workspace") { closeWorkspace() }
                 .disabled(active == nil)
-            Button("Remove Workspace…") { active.map(actions.remove) }
+            Button("Remove Workspace") { active.map(actions.remove) }
                 .disabled(active == nil || activeIsHome)
             Divider()
             Button(ending?.title ?? "Close Session") { [session, ending] in ending.map { session?.end($0) } }
@@ -310,7 +310,7 @@ private struct WorkspaceCommands: Commands {
                 .disabled(windowID == nil)
         }
         CommandGroup(after: .help) {
-            Button("\(Diagnostics.title)…") { app.collectDiagnostics() }
+            Button(Diagnostics.title) { app.collectDiagnostics() }
             if app.startFailure != nil {
                 Button("Retry Core") { app.retry() }
                     .keyboardShortcut(AppShortcuts.retry)

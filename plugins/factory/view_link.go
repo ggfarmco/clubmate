@@ -239,7 +239,7 @@ func (a *app) linkedView(ws, id string, st linkStatus) sdui.Node {
 		if st.Offline {
 			body = append(body, sdui.WithTone(sdui.Text(host+" does not answer. The request stays there."), toneWarning))
 		}
-		body = append(body, sdui.WithConfirmMessage(leave("Cancel my request…"), "Cancel your request?", "The link is used now. To ask again you need a new link."))
+		body = append(body, sdui.WithConfirmMessage(leave("Cancel my request"), "Cancel your request?", "The link is used now. To ask again you need a new link."))
 	}
 	if f.Kind == formLeave && f.Error != "" {
 		body = append(body, sdui.WithTone(sdui.Text(f.Error), toneDanger))

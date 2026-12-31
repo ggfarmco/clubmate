@@ -73,7 +73,7 @@ enum LandReviewFixture {
         let reviewer = { (lander: String) in JSONValue.object(["lander": .string(lander), "into": .string("main")]) }
         let rows = [
             record(asking, "Gate graph instead of a fixed guard", status: "idle", group: "needsYou", ago: 120, [
-                "childStatus": .string("waiting"), "landing": landing("reviewing", round: 1, words: "review…", tone: "accent", badge: "reviewing", reviewer: askingReviewer),
+                "childStatus": .string("waiting"), "landing": landing("reviewing", round: 1, words: "review", tone: "accent", badge: "reviewing", reviewer: askingReviewer),
             ]),
             record(askingReviewer, "Review: Gate graph instead of a fixed guard", status: "waiting", group: "needsYou", ago: 120, [
                 "needsYou": .bool(true), "needsYouSince": stamp(120), "pending": .array([.string(permission)]), "notify": .string("needs-input"), "notifyEffective": .string("needs-input"),
@@ -87,7 +87,7 @@ enum LandReviewFixture {
                 "hidden": .bool(true), "gateFor": reviewer(changes), "gateRound": round(1, "changes"),
             ]),
             record(reviewing, "Side threads: dig into limits", status: "idle", group: "running", ago: 180, [
-                "childStatus": .string("running"), "landing": landing("reviewing", round: 2, words: "review 2/2…", tone: "accent", badge: "reviewing", reviewer: reviewingReviewer),
+                "childStatus": .string("running"), "landing": landing("reviewing", round: 2, words: "review 2/2", tone: "accent", badge: "reviewing", reviewer: reviewingReviewer),
             ]),
             record(reviewingReviewer, "Review: Side threads", status: "running", group: "running", ago: 5, [
                 "hidden": .bool(true), "turnStartedAt": stamp(180), "gateFor": reviewer(reviewing), "gateRound": round(2, "reviewing"),
@@ -99,7 +99,7 @@ enum LandReviewFixture {
                 "landing": landing("approved", round: 2, words: "approved", tone: "success", badge: "approved", reviewer: ""),
             ]),
             record(checking, "Tax on the cart total", status: "idle", group: "running", ago: 30, [
-                "childStatus": .string("running"), "landing": landing("reviewing", round: 1, words: "review… · tests by check", tone: "accent", badge: "reviewing", reviewer: ""),
+                "childStatus": .string("running"), "landing": landing("reviewing", round: 1, words: "review · tests by check", tone: "accent", badge: "reviewing", reviewer: ""),
             ]),
             record(checkChanges, "Round the cart tax per line", status: "idle", group: "done", ago: 600, [
                 "landing": landing("changes", round: 1, words: "1 change · tests by check", tone: "plain", badge: "1 change", reviewer: "", findings: 1),
@@ -109,16 +109,16 @@ enum LandReviewFixture {
             ]),
             record(held, "Write the inbox plan", status: "running", group: "running", ago: 40, [
                 "turnStartedAt": stamp(400), "turnHeld": .bool(true), "heldRound": .object(["text": .string("Plan pipeline · round 1 changes · round 2 reviewing"), "run": .string("gr_00000000000000b9")]),
-                "landing": .object(["round": .number(1), "of": .number(1), "verdict": .string("reviewing"), "words": .string("held"), "tone": .string("accent"), "badge": .string("held · plans and specs"), "badgeTone": .string("accent"), "into": .string(""), "held": .string("plans and specs"), "line": .string("Held · plans and specs · Plan pipeline…"), "glyph": .string("shield"), "glyphTone": .string("accent")]),
+                "landing": .object(["round": .number(1), "of": .number(1), "verdict": .string("reviewing"), "words": .string("held"), "tone": .string("accent"), "badge": .string("held · plans and specs"), "badgeTone": .string("accent"), "into": .string(""), "held": .string("plans and specs"), "line": .string("Held · plans and specs · Plan pipeline"), "glyph": .string("shield"), "glyphTone": .string("accent")]),
             ]),
             record(heldCall, "Ship the cart fix", status: "running", group: "running", ago: 40, [
-                "turnStartedAt": stamp(300), "callHeld": .bool(true), "landing": callLanding(line: "Held · git push · Fable review…", badge: "held · git push", header: "Held by a gate"),
+                "turnStartedAt": stamp(300), "callHeld": .bool(true), "landing": callLanding(line: "Held · git push · Fable review", badge: "held · git push", header: "Held by a gate"),
             ]),
             record(twoGates, "Open the cart PR", status: "running", group: "running", ago: 50, [
                 "turnStartedAt": stamp(320), "callHeld": .bool(true), "landing": callLanding(line: "Held · git push +1 · 2 graphs reviewing", badge: "held · git push +1", header: "Held by 2 gates"),
             ]),
             record(callCard, "Push the cart total", status: "running", group: "needsYou", ago: 70, [
-                "turnStartedAt": stamp(600), "callHeld": .bool(true), "landing": callLanding(line: "Held · git push · Fable review…", badge: "held · git push", header: "Held by a gate", glyph: false),
+                "turnStartedAt": stamp(600), "callHeld": .bool(true), "landing": callLanding(line: "Held · git push · Fable review", badge: "held · git push", header: "Held by a gate", glyph: false),
                 "needsYou": .bool(true), "needsYouSince": stamp(70), "pending": .array([.string(callRequest)]), "requests": .array([.string(callRequest)]),
                 "pendingSummary": .object(["kind": .string("land"), "text": .string("Fable review still asks for changes after 2 rounds"), "onMac": .bool(true), "at": stamp(70)]),
             ]),

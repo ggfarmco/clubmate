@@ -65,5 +65,5 @@ func (c cardsChoice) offer(list []busyAgent) (busyAgent, bool) {
 
 func (c cardsChoice) offerText() (line, button string) {
 	return fmt.Sprintf("%s takes %s at a time on all its boards together.", c.Name, countNoun(c.Cards, "card")),
-		fmt.Sprintf("Let %s take %d on each board…", strings.TrimSpace(c.Name), c.Cards)
+		fmt.Sprintf("Let %s take %d on each board", strings.TrimSpace(c.Name), c.Cards)
 }

@@ -131,7 +131,7 @@ func (s *sheet) storedKeyRows() []sdui.Node {
 	}
 	rules := propertyRow("Rules", sdui.Text(onlyJWT))
 	if len(rulesFormats(k.Algorithm)) > 0 {
-		rules = propertyRow("Rules", sdui.Text(k.Rules.words()), sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/rules", "Rules…", ""), actRules), sdui.VariantSecondary))
+		rules = propertyRow("Rules", sdui.Text(k.Rules.words()), sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/rules", "Rules", ""), actRules), sdui.VariantSecondary))
 	}
 	return append(rows, copyRow(s.id, "Public key", "public", k.Public), rules,
 		propertyRow("Key file", s.exportButton()),
@@ -150,7 +150,7 @@ func (s *sheet) exportButton() sdui.Node {
 	}
 	write := sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button(id+"/write", "Write the file", ""), "Write the private key of "+name+" to a file?", "Anyone who reads the file can sign."), sdui.VariantDanger)
 	form := sdui.WithAction(sdui.Form(id+"/form", propertyRow("Path", path), sdui.HStack(write)), actKeyWrite)
-	button := sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Export key…", ""), actKeyOpen), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Export key", ""), actKeyOpen), sdui.VariantSecondary)
 	return sdui.WithPopover(sdui.WithOpen(button, s.export), form)
 }
 

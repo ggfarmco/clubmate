@@ -107,7 +107,7 @@ func approvalCard(r *Run, n *runNeed, p *pendingInfo, home string) sdui.Node {
 	role := roleOf(r, n.Node)
 	options := []sdui.PermissionOption{{ID: optOnce, Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1"}}
 	if p != nil && p.Rule != "" {
-		options = append(options, sdui.PermissionOption{ID: optAlways, Label: "Always allow…", Kind: "allow_always", Shortcut: "opt+2", Rule: p.Rule, Scope: mainScope(p.Main)})
+		options = append(options, sdui.PermissionOption{ID: optAlways, Label: "Always allow", Kind: "allow_always", Shortcut: "opt+2", Rule: p.Rule, Scope: mainScope(p.Main)})
 	}
 	options = append(options, sdui.PermissionOption{ID: reasonRejectDecision, Label: "Reject", Kind: "reject_once", Shortcut: "opt+3"})
 	card := sdui.WithAction(sdui.PermissionCard(r.ID+"/"+actApprove, n.Node, sdui.PermissionCardProps{
@@ -203,7 +203,7 @@ func agentPanel(r *Run, node string, move int, summarizing bool) sdui.Node {
 	case m.Summary != "":
 		text, notes = sdui.Text(m.Summary), []sdui.Node{sdui.MutedText("summary by Haiku")}
 	case summarizing:
-		text = sdui.MutedText("Summarizing…")
+		text = sdui.MutedText("Summarizing")
 	case m.Reply != "":
 		text, notes = sdui.WithLines(sdui.Text(m.Reply), 3), []sdui.Node{sdui.MutedText("the end of its reply")}
 	default:
@@ -290,7 +290,7 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 	case r.Moves[move].Summary != "":
 		top = append(top, sdui.Text(r.Moves[move].Summary))
 	case summarizing && st.Status == stepFinished:
-		top = append(top, sdui.MutedText("Summarizing…"))
+		top = append(top, sdui.MutedText("Summarizing"))
 	}
 	if len(st.CheckFiles) > 0 {
 		top = append(top, sdui.WithTone(sdui.Text(fmt.Sprintf(checkFilesNote, strings.Join(st.CheckFiles, ", "))), "warning"))

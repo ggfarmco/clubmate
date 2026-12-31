@@ -43,7 +43,7 @@
       "items": [
         {
           "id": "idea",
-          "label": "New card or idea…",
+          "label": "New card or idea",
           "icon": "plus",
           "activity": "factory:page/idea"
         },
@@ -110,13 +110,13 @@
         },
         {
           "id": "howto:new",
-          "label": "New board… (talk it through)",
+          "label": "New board (talk it through)",
           "icon": "plus.bubble",
           "activity": "factory:page/howto:new"
         },
         {
           "id": "link",
-          "label": "Open a team link…",
+          "label": "Open a team link",
           "icon": "link",
           "activity": "factory:page/link"
         }
@@ -170,7 +170,7 @@
         },
         {
           "id": "howto:new",
-          "label": "New board… (talk it through)",
+          "label": "New board (talk it through)",
           "icon": "plus"
         }
       ],
@@ -247,7 +247,7 @@
                     "props": {
                       "action": "moveOpen",
                       "icon": "arrow.right",
-                      "label": "Move…"
+                      "label": "Move"
                     }
                   },
                   {
@@ -297,7 +297,7 @@
                                 "props": {
                                   "action": "moveOpen",
                                   "icon": "arrow.right",
-                                  "label": "Move…",
+                                  "label": "Move",
                                   "variant": "primary"
                                 }
                               }
@@ -728,7 +728,7 @@
                     "props": {
                       "action": "approve",
                       "label": "Approve #2",
-                      "sending": "Approving…",
+                      "sending": "Approving",
                       "shortcut": "a",
                       "variant": "primary"
                     }
@@ -1190,7 +1190,7 @@
                         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
                         "props": {
                           "action": "review",
-                          "detail": "reading the diff… · on your Mac",
+                          "detail": "reading the diff · on your Mac",
                           "fill": true,
                           "icon": "arrow.triangle.branch",
                           "label": "Review changes"
@@ -1259,7 +1259,7 @@
                     "props": {
                       "action": "approve",
                       "label": "Approve #3",
-                      "sending": "Approving…",
+                      "sending": "Approving",
                       "shortcut": "a",
                       "variant": "primary"
                     }
@@ -1678,7 +1678,7 @@
                     "props": {
                       "action": "moveOpen",
                       "icon": "arrow.right",
-                      "label": "Move…"
+                      "label": "Move"
                     }
                   },
                   {
@@ -1728,7 +1728,7 @@
                                 "props": {
                                   "action": "moveOpen",
                                   "icon": "arrow.right",
-                                  "label": "Move…",
+                                  "label": "Move",
                                   "variant": "primary"
                                 }
                               }
@@ -2265,7 +2265,7 @@
                     "props": {
                       "action": "ask",
                       "label": "Ask",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -2709,7 +2709,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps/0",
                     "props": {
                       "action": "backStep",
-                      "foldTyping": "Change step…",
+                      "foldTyping": "Change step",
                       "options": [
                         {
                           "value": "architect",
@@ -2742,7 +2742,7 @@
                     "props": {
                       "action": "sendBack",
                       "label": "Send back to Architect",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -2953,7 +2953,7 @@
                             "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps/0",
                             "props": {
                               "action": "backStep",
-                              "foldTyping": "Change step…",
+                              "foldTyping": "Change step",
                               "options": [
                                 {
                                   "value": "architect",
@@ -3366,7 +3366,7 @@
                         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
                         "props": {
                           "action": "review",
-                          "detail": "reading the diff… · on your Mac",
+                          "detail": "reading the diff · on your Mac",
                           "fill": true,
                           "icon": "arrow.triangle.branch",
                           "label": "Review changes"
@@ -3457,7 +3457,7 @@
                     "props": {
                       "action": "ask",
                       "label": "Ask",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -3936,7 +3936,7 @@
                         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
                         "props": {
                           "action": "review",
-                          "detail": "reading the diff… · on your Mac",
+                          "detail": "reading the diff · on your Mac",
                           "fill": true,
                           "icon": "arrow.triangle.branch",
                           "label": "Review changes"
@@ -4011,7 +4011,7 @@
                     "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/steps/0",
                     "props": {
                       "action": "backStep",
-                      "foldTyping": "Change step…",
+                      "foldTyping": "Change step",
                       "options": [
                         {
                           "value": "architect",
@@ -4044,7 +4044,7 @@
                     "props": {
                       "action": "sendBack",
                       "label": "Send back to Architect",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -4313,7 +4313,7 @@
                             "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/steps/0",
                             "props": {
                               "action": "backStep",
-                              "foldTyping": "Change step…",
+                              "foldTyping": "Change step",
                               "options": [
                                 {
                                   "value": "architect",

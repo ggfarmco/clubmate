@@ -231,7 +231,7 @@ func (pg page) exportButton() sdui.Node {
 		captionRow(plural(pg.log.total, "record")+", no values"),
 		sdui.HStack(sdui.WithVariant(sdui.Button("export/write", "Export", ""), sdui.VariantPrimary)),
 	), actExport)
-	button := sdui.WithVariant(sdui.WithAction(sdui.Button("export", "Export…", ""), "openExport"), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.WithAction(sdui.Button("export", "Export", ""), "openExport"), sdui.VariantSecondary)
 	if pg.log.total == 0 {
 		return sdui.WithDisabled(button)
 	}

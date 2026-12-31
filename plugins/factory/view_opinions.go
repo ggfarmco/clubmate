@@ -167,7 +167,7 @@ func (a *app) seatActs(ws string, b Board, c Card, k *council, s seat, keys, ope
 	}
 	if c.live(k) && s.Open() {
 		title, message := withoutWords(b, k, s)
-		label := "Continue without " + s.Name() + "…"
+		label := "Continue without " + s.Name()
 		acts = append(acts, sdui.PartAct{ID: seatActWithout, Label: label, Key: key("X"), Confirm: title, Message: message})
 	}
 	if opened && s.State == seatIn {
@@ -204,7 +204,7 @@ func (v opinionsView) lineActs(id string, c Card, keys bool) []sdui.Node {
 		}
 		return []sdui.Node{again}
 	case v.k != nil && v.k.Kind == councilVotes && c.live(v.k):
-		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decide", "Decide it yourself…", ""), actionVoteDecide), sdui.VariantSecondary)}
+		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decide", "Decide it yourself", ""), actionVoteDecide), sdui.VariantSecondary)}
 	}
 	return nil
 }

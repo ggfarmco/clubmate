@@ -590,7 +590,7 @@ func checkAgentSet(r Role) error {
 	ids := slices.Sorted(slices.Values(r.agents()))
 	switch {
 	case slices.Contains(ids, ""):
-		return errors.New("invalid_params: agents must be agent ids, as in fa_…")
+		return errors.New("invalid_params: agents must be agent ids, as in fa_")
 	case len(slices.Compact(ids)) < len(r.agents()):
 		return errors.New("invalid_params: agents names an agent twice")
 	}

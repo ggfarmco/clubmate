@@ -560,7 +560,7 @@ func answeredWords(rec record, en entry) string {
 	}
 	for _, o := range permissionContentOf(rec, &en, "").Options {
 		if o.ID == en.Outcome.OptionID {
-			return strings.TrimSuffix(o.Label, "…")
+			return o.Label
 		}
 	}
 	return ""
@@ -1056,7 +1056,7 @@ func (v *flowView) gate() {
 	if d.Review {
 		diff := d.Diff
 		if d.DiffPending {
-			diff = "reading the diff…"
+			diff = "reading the diff"
 			if v.GaveUp {
 				diff = "Diff isn't ready"
 			}

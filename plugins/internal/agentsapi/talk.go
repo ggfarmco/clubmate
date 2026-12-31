@@ -44,11 +44,11 @@ func (look AskLook) Buttons(again string) []sdui.Node {
 		return sdui.WithVariant(sdui.WithAction(sdui.Button(b.ID, label, ""), b.Action), variant)
 	}
 	if again == "" {
-		return []sdui.Node{look.Key(button(look.Other, askWord+"…", sdui.VariantSecondary), AskKey)}
+		return []sdui.Node{look.Key(button(look.Other, askWord, sdui.VariantSecondary), AskKey)}
 	}
 	return []sdui.Node{
 		look.Key(button(look.Again, "Ask again", sdui.VariantSecondary), AskKey),
-		button(look.Other, elseWord+"…", sdui.VariantGhost),
+		button(look.Other, elseWord, sdui.VariantGhost),
 	}
 }
 

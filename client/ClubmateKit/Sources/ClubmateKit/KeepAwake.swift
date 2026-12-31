@@ -132,7 +132,7 @@ public struct KeepAwake: Sendable, Equatable {
 }
 
 public struct KeepAwakeMenu: Equatable, Sendable {
-    public static let settingsTitle = "Keep Awake Settings…"
+    public static let settingsTitle = "Keep Awake Settings"
 
     public enum Action: Equatable, Sendable {
         case set(KeepAwake.Mode, hours: Int?)

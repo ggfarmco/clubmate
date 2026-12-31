@@ -107,5 +107,5 @@ A `claude` that you run in your own terminal can call `cm notify` from its hooks
 - `Notification` fires when Claude asks for permission or waits for your input; its hook gets JSON on stdin and `jq` pulls out the message (nothing when there is none).
 - `--quiet` keeps the hooks best-effort: Claude never sees an error when Clubmate is closed or busy.
 - `Stop` fires when Claude finishes a turn.
-- The hooks need the `cm` command on `PATH` (**Clubmate → Install “cm” Command…**) and `jq`.
+- The hooks need the `cm` command on `PATH` (**Clubmate → Install “cm” Command**) and `jq`.
 - Claude running in a Clubmate terminal inherits `CLUBMATE_WORKSPACE_ID` and `CLUBMATE_SESSION_ID`, so the notification is skipped while you look at that terminal and clicking it brings you back to it. Claude in the Agents section gets `CLUBMATE_AGENT_SESSION` (passed per session through the adapter's `_meta.claudeCode.options.env`); both hooks do nothing there, because the agents plugin already posts its permission requests, questions and turn ends ([above](#in-the-app)). Hooks copied before this guard post a second notification for agent sessions; copy them again. Claude running elsewhere needs exactly one open workspace, or add `--workspace <id>` to the commands; otherwise `--quiet` drops the notification.

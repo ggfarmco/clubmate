@@ -292,7 +292,7 @@ func repoBar(rec record, t taskRecord, i int, kid *record, cursor bool) (sdui.No
 		if held := t.holds(i); len(held) > 0 {
 			text += " " + fmt.Sprintf(repoHoldsFormat, strings.Join(held, ", "))
 		}
-		row = append(row, sdui.Spacer(), sdui.WithConfirm(button("leave", "Leave it unlanded…", actRepoLeave, sdui.VariantGhost), text))
+		row = append(row, sdui.Spacer(), sdui.WithConfirm(button("leave", "Leave it unlanded", actRepoLeave, sdui.VariantGhost), text))
 	}
 	if len(row) == 0 {
 		return sdui.Node{}, false

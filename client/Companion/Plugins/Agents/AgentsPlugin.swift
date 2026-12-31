@@ -928,7 +928,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label("Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text("\(connection.computer.name) no longer accepts this phone. Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
+                Text("\(connection.computer.name) no longer accepts this phone. Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)
@@ -943,7 +943,7 @@ struct ConnectionUnavailableView: View {
                     .buttonStyle(.glass)
             }
         case .connecting, .online:
-            ProgressView("Connecting to \(connection.computer.name)…")
+            ProgressView("Connecting to \(connection.computer.name)")
         }
     }
 }

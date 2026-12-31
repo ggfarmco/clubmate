@@ -49,7 +49,7 @@ const (
 
 	showNvimWord  = "Show nvim"
 	startNvimWord = "Start nvim"
-	removeWord    = "Remove from %s…"
+	removeWord    = "Remove from %s"
 	addFolderWord = "Add folder"
 	manageWord    = "Manage folders"
 )
@@ -140,21 +140,21 @@ func (r rowTools) menu(root string) []sdui.MenuEntry {
 	}
 	out := []sdui.MenuEntry{{Action: folderNvim, Label: nvim}, {Action: folderTerminal, Label: "Open terminal"}}
 	if len(r.liveTerminals(root)) > 0 {
-		out = append(out, sdui.MenuEntry{Action: folderTerminals, Label: "Terminals…"})
+		out = append(out, sdui.MenuEntry{Action: folderTerminals, Label: "Terminals"})
 	}
-	out = append(out, sdui.MenuEntry{Action: folderNewSession, Label: "New session in…"})
+	out = append(out, sdui.MenuEntry{Action: folderNewSession, Label: "New session in worktree"})
 	own := slices.Contains(r.folders, root)
 	_, repo := gitrepo.RepoRoot(root)
 	group := []sdui.MenuEntry{}
 	if repo && own {
 		group = append(group,
-			sdui.MenuEntry{Action: folderSwitchBranch, Label: "Switch branch…", ClientAction: clientSwitchBranch},
-			sdui.MenuEntry{Action: folderNewWorktree, Label: "New worktree…", ClientAction: clientNewWorktree})
+			sdui.MenuEntry{Action: folderSwitchBranch, Label: "Switch branch", ClientAction: clientSwitchBranch},
+			sdui.MenuEntry{Action: folderNewWorktree, Label: "New worktree", ClientAction: clientNewWorktree})
 	}
 	if repo {
-		group = append(group, sdui.MenuEntry{Action: folderCleanUp, Label: "Clean up worktrees…"})
+		group = append(group, sdui.MenuEntry{Action: folderCleanUp, Label: "Clean up worktrees"})
 	} else if own {
-		group = append(group, sdui.MenuEntry{Action: folderAddRepos, Label: "Add repos…"})
+		group = append(group, sdui.MenuEntry{Action: folderAddRepos, Label: "Add repos"})
 	}
 	if own {
 		group = append(group, r.removeEntry())

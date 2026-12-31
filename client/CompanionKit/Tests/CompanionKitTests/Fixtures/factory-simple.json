@@ -1027,7 +1027,7 @@
                  ],
                  "other": {
                   "id": "card:fc_00000000000000c1/answer/q1/o/0",
-                  "label": "Other…",
+                  "label": "Other",
                   "placeholder": "Your answer",
                   "shortcut": "opt+3"
                  }
@@ -1205,7 +1205,7 @@
           "type": "textField",
           "id": "card:fc_00000000000000c1/post/text",
           "props": {
-           "placeholder": "Write to thread…",
+           "placeholder": "Write to thread",
            "lines": 2
           }
          },
@@ -1543,7 +1543,7 @@
           "type": "textField",
           "id": "card:fc_00000000000000c1/post/text",
           "props": {
-           "placeholder": "Write to thread…",
+           "placeholder": "Write to thread",
            "lines": 2
           }
          },
@@ -1881,7 +1881,7 @@
           "type": "textField",
           "id": "card:fc_00000000000000c1/post/text",
           "props": {
-           "placeholder": "Write to thread…",
+           "placeholder": "Write to thread",
            "lines": 2
           }
          },
@@ -2046,7 +2046,7 @@
         "props": {
          "action": "approve.1e40d400cd7b",
          "label": "Approve and open PR",
-         "sending": "Approving…",
+         "sending": "Approving",
          "shortcut": "a",
          "variant": "primary"
         }

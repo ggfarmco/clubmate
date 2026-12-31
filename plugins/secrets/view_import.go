@@ -451,7 +451,7 @@ func (pg page) profileNode() sdui.Node {
 		}
 		rows = append(rows, propertyRow(label, value))
 	}
-	drop := sdui.WithVariant(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(s.id+"/delete", "Delete profile…", ""), actDeleteProfile), "Delete "+pf.label()+"?", "The secrets stay."), sdui.VariantDanger)
+	drop := sdui.WithVariant(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(s.id+"/delete", "Delete profile", ""), actDeleteProfile), "Delete "+pf.label()+"?", "The secrets stay."), sdui.VariantDanger)
 	rows = append(rows, propertyRow("", drop), captionRow("The secrets stay."),
 		sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/cancel", "Close", ""), actCancel), sdui.VariantSecondary)))
 	form := sdui.WithAction(sdui.Form(s.id, rows...), actCancel)
@@ -461,9 +461,9 @@ func (pg page) profileNode() sdui.Node {
 
 func (pg page) importNode() sdui.Node {
 	s := pg.sheet
-	rows, action, label, verb := s.pickRows(), actReadEnv, "Read file", "Reading…"
+	rows, action, label, verb := s.pickRows(), actReadEnv, "Read file", "Reading"
 	if s.imp.file != nil {
-		rows, action, label, verb = pg.lineRows(), actSaveEnv, "Import", "Importing…"
+		rows, action, label, verb = pg.lineRows(), actSaveEnv, "Import", "Importing"
 	}
 	if text := s.errs[fieldForm]; text != "" {
 		rows = append(rows, sdui.WithTone(sdui.Text(text), "danger"))
@@ -482,15 +482,15 @@ func (s *sheet) pickRows() []sdui.Node {
 	f := s.imp
 	rows := []sdui.Node{sheetTitle("Import a .env file")}
 	if !f.looked {
-		return append(rows, propertyRow("File", sdui.MutedText("Looking in your workspaces…")))
+		return append(rows, propertyRow("File", sdui.MutedText("Looking in your workspaces")))
 	}
 	if len(f.found) > 0 {
-		options := append(slices.Clone(f.found), sdui.Option{Value: otherFile, Label: "Another file…"})
+		options := append(slices.Clone(f.found), sdui.Option{Value: otherFile, Label: "Another file"})
 		pick := sdui.WithAction(sdui.Select(fieldEnvFile, options, f.pick), actPickEnv)
 		if text := s.errs[fieldEnvPath]; text != "" && f.pick != otherFile {
 			pick = sdui.WithError(pick, text)
 		}
-		rows = append(rows, propertyRow("File", pick), captionRow("Found in your workspaces: "+count(len(f.found), "file")+". For another one, pick “Another file…”."))
+		rows = append(rows, propertyRow("File", pick), captionRow("Found in your workspaces: "+count(len(f.found), "file")+". For another one, pick “Another file”."))
 	}
 	if len(f.found) == 0 || f.pick == otherFile {
 		rows = append(rows, s.field("Path", sdui.WithDrop(sdui.TextField(fieldEnvPath, f.path, "Drop the file, or type its path")))...)

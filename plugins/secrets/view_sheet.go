@@ -65,7 +65,7 @@ var (
 		kindSigner:    "It signs inside Clubmate and never leaves it.",
 		kindReference: "It stays where macOS keeps it. Clubmate records each use.",
 	}
-	sentOptions   = []sdui.Option{{Value: sentBearer, Label: "Authorization: Bearer"}, {Value: sentHeader, Label: "Another header…"}, {Value: sentQuery, Label: "Query parameter…"}}
+	sentOptions   = []sdui.Option{{Value: sentBearer, Label: "Authorization: Bearer"}, {Value: sentHeader, Label: "Another header"}, {Value: sentQuery, Label: "Query parameter"}}
 	policyOptions = []sdui.Option{{Value: policySession, Label: "Once per session"}, {Value: policyEach, Label: "On every use"}, {Value: policyAuto, Label: "Never, only record it"}}
 )
 
@@ -537,7 +537,7 @@ func (pg page) sheetNode() sdui.Node {
 	rows = append(rows, pg.worksRows()...)
 	rows = append(rows, propertyRow("Note", sdui.TextField(fieldNote, d.note, "What it is for (optional)")))
 	if s.edit != nil {
-		rows = append(rows, pg.usedRow(*s.edit), propertyRow("", sdui.WithVariant(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(s.id+"/delete", "Delete secret…", ""), actDelete), "Delete "+s.edit.Name+"?", s.edit.deleteWords()), sdui.VariantDanger)))
+		rows = append(rows, pg.usedRow(*s.edit), propertyRow("", sdui.WithVariant(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(s.id+"/delete", "Delete secret", ""), actDelete), "Delete "+s.edit.Name+"?", s.edit.deleteWords()), sdui.VariantDanger)))
 	}
 	if text := s.errs[fieldForm]; text != "" {
 		rows = append(rows, sdui.WithTone(sdui.Text(text), "danger"))
@@ -558,7 +558,7 @@ func (s *sheet) actions() sdui.Node {
 	}
 	save := sdui.WithShortcut(sdui.WithVariant(sdui.Button(s.id+"/save", label, ""), sdui.VariantPrimary), saveKey)
 	if s.saving {
-		save = sdui.WithLoading(save, "Saving…")
+		save = sdui.WithLoading(save, "Saving")
 	}
 	return sdui.HStack(append(buttons, save)...)
 }
@@ -585,7 +585,7 @@ func (s *sheet) targetRows() []sdui.Node {
 	case s.looked:
 		return []sdui.Node{propertyRow("Stands for", sdui.MutedText("No signing identity on this Mac."))}
 	}
-	return []sdui.Node{propertyRow("Stands for", sdui.MutedText("Looking on this Mac…"))}
+	return []sdui.Node{propertyRow("Stands for", sdui.MutedText("Looking on this Mac"))}
 }
 
 func (pg page) valueRows() []sdui.Node {
@@ -657,7 +657,7 @@ func (s *sheet) fileRows() []sdui.Node {
 }
 
 func (s *sheet) storedRow(label string) sdui.Node {
-	return propertyRow(label, sdui.Text("set · "+s.edit.valueDate()), sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/replace", "Replace…", ""), actReplace), sdui.VariantSecondary))
+	return propertyRow(label, sdui.Text("set · "+s.edit.valueDate()), sdui.WithVariant(sdui.WithAction(sdui.Button(s.id+"/replace", "Replace", ""), actReplace), sdui.VariantSecondary))
 }
 
 func (s *sheet) keepButton() sdui.Node {

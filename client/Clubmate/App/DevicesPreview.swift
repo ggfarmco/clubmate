@@ -44,7 +44,7 @@ enum DevicesPreview {
         let url = "https://clubmate-push.exe.xyz"
         switch shown {
         case "relay-signing-up":
-            return #","relay":{"mode":"auto","url":"\#(url)","state":"signing-up","detail":"Signing up to the Clubmate relay…"},"tunnel":{"on":true,"url":"\#(url)","connected":false,"error":"","channels":0,"state":"connecting","detail":"Connecting…"},"pairReady":true,"pairHint":"""#
+            return #","relay":{"mode":"auto","url":"\#(url)","state":"signing-up","detail":"Signing up to the Clubmate relay"},"tunnel":{"on":true,"url":"\#(url)","connected":false,"error":"","channels":0,"state":"connecting","detail":"Connecting"},"pairReady":true,"pairHint":"""#
         case "relay-connected":
             return #","relay":{"mode":"manual","url":"https://relay.example.com","state":"ready","detail":"Ready"},"tunnel":{"on":true,"url":"https://relay.example.com","connected":true,"error":"","channels":1,"state":"connected","detail":"Connected through relay.example.com"},"pairReady":true,"pairHint":"""#
         case "relay-error":

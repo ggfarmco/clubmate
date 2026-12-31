@@ -130,7 +130,7 @@ struct RunDetailView: View {
                         .disabled(context.connection.blocked != nil)
                     }
                     if run?.running == true {
-                        Button("Stop Run…", systemImage: "stop.circle", role: .destructive) { confirmingStop = true }
+                        Button("Stop Run", systemImage: "stop.circle", role: .destructive) { confirmingStop = true }
                             .disabled(context.connection.blocked != nil)
                     } else if run != nil, context.connection.supports(GraphCommand.rerun) {
                         Button("Run again with this input", systemImage: "arrow.clockwise.circle") {
@@ -143,7 +143,7 @@ struct RunDetailView: View {
                             }
                         }
                         .disabled(context.connection.blocked != nil)
-                        Text("Remove run… is on the Mac")
+                        Text("Remove run is on the Mac")
                     }
                 }
             }
@@ -342,7 +342,7 @@ struct RunRequestCard: View {
                         PrimaryCapsule(title: "Allow once") { pick("once") { try await approve("once") } }
                         HStack(spacing: 10) {
                             if rule != nil {
-                                PlainCapsule(title: "Always allow…", tint: .primary) { confirmingAlways = true }
+                                PlainCapsule(title: "Always allow", tint: .primary) { confirmingAlways = true }
                             }
                             PlainCapsule(title: "Reject", tint: Color.danger) { pick("reject") { try await approve("reject") } }
                         }
@@ -400,7 +400,7 @@ struct RunRequestCard: View {
         switch request {
         case .step(_, _, _, _, let rule):
             var answers = [1: KeyedAction(label: "Allow once") { pick("once") { try await approve("once") } }, 3: KeyedAction(label: "Reject") { pick("reject") { try await approve("reject") } }]
-            if rule != nil { answers[2] = KeyedAction(label: "Always allow…") { confirmingAlways = true } }
+            if rule != nil { answers[2] = KeyedAction(label: "Always allow") { confirmingAlways = true } }
             return SessionKeyActions(scope: graph + "|" + request.id, enabled: answerable, answers: answers, send: nil)
         case .cap(let edge, _):
             return SessionKeyActions(scope: graph + "|" + request.id, enabled: answerable, answers: [:], send: KeyedAction(label: "Continue") { pick("continue") { try await proceed(edge) } })

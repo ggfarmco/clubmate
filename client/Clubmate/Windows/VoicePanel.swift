@@ -283,7 +283,7 @@ private struct ConversationPanel: View {
     private var content: some View {
         switch conversation.phase {
         case .loading:
-            Text("Loading the voice…")
+            Text("Loading the voice")
                 .foregroundStyle(theme.muted)
         case .speaking:
             if let text = conversation.speech?.text, !text.isEmpty {
@@ -292,18 +292,18 @@ private struct ConversationPanel: View {
                     .lineLimit(5)
                     .help(text)
             } else {
-                Text("Speaking…")
+                Text("Speaking")
                     .foregroundStyle(theme.muted)
             }
         case .listening:
-            heard(voice.partial.isEmpty ? voice.heard : voice.partial, empty: voice.active ? "Speak…" : "Opening the mic…")
+            heard(voice.partial.isEmpty ? voice.heard : voice.partial, empty: voice.active ? "Speak" : "Opening the mic")
             if voice.active { sendKeys }
         case .sending where conversation.undoWindow:
-            heard(voice.heard, empty: "Sending…")
+            heard(voice.heard, empty: "Sending")
             VoiceCountdownBar { voice.undoRemaining(at: $0) }
             if voice.active { sendKeys }
         case .sending:
-            heard(voice.heard, empty: "Sending…")
+            heard(voice.heard, empty: "Sending")
         case .waiting where conversation.working:
             Text("Agent is working")
                 .foregroundStyle(theme.muted)

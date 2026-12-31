@@ -11,7 +11,7 @@ struct AppCommands: Commands {
             Button(state.createTitle) { navigation.create(model) }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(!state.canCreate)
-            Button("Capture…") { navigation.capture(model) }
+            Button("Capture") { navigation.capture(model) }
                 .keyboardShortcut("n", modifiers: [.option, .command])
                 .disabled(!state.canCapture)
         }

@@ -32,7 +32,7 @@ const (
 	askOtherLine    = "a newer doc took its place"
 	askWithdrawHead = "✕ Withdrawn"
 	askWithdrawLine = "Claude closed it, no answers sent"
-	askHoldLine     = "Sending in %d s…"
+	askHoldLine     = "Sending in %d s"
 	askHoldWord     = "sending %d s"
 	askUndoWord     = agentsapi.AskDocUndo
 	askUndoKey      = "⌘Z"

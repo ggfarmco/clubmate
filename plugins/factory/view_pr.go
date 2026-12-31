@@ -337,7 +337,7 @@ func (a *app) undoNode(id string, b Board, c Card) (sdui.Node, bool) {
 	}
 	nodes = append(nodes, a.prProblems(*p)...)
 	if len(p.stuck()) > 0 {
-		nodes = append(nodes, sdui.Text(p.words().in("Fix it on GitHub. Or close the PR there, then press Revert… again.")))
+		nodes = append(nodes, sdui.Text(p.words().in("Fix it on GitHub. Or close the PR there, then press Revert again.")))
 	}
 	nodes = append(nodes, sdui.MutedText(stay+p.words().in(" until your team merges this PR.")))
 	nodes = append(nodes, a.unreadPRNodes(id+"/undo", *p)...)

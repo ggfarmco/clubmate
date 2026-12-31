@@ -53,7 +53,7 @@ const (
 	endsLayout   = dateLayout + ", " + clockLayout
 	urlServerDoc = "https://github.com/ggfarmco/clubmate/blob/main/docs/board-server.md"
 
-	textAsking      = "Asking…"
+	textAsking      = "Asking"
 	textJoinClosed  = "This request is closed"
 	textMakeLink    = "The link works for one person, for 24 hours. They open it and send you a code. With the code you let them in."
 	textSendLink    = "When they open it, their name comes to your Needs you. They send you a code in your chat. You paste it there and let them in."
@@ -264,7 +264,7 @@ func localForm(id string, b Board) sideForm {
 	return sideForm{
 		title: "Invite a person",
 		body:  []sdui.Node{sdui.Text("First put " + b.Title + " on your team’s server. " + textServerIs), sdui.Markdown("[How to install it](" + urlServerDoc + ")")},
-		acts:  []sdui.Node{primary(sdui.WithAction(sdui.Button(id+"/form/connect", "Connect a server…", ""), actionConnect))},
+		acts:  []sdui.Node{primary(sdui.WithAction(sdui.Button(id+"/form/connect", "Connect a server", ""), actionConnect))},
 	}
 }
 
@@ -391,7 +391,7 @@ func (a *app) personForm(id string, sh boardShare, f pageForm) sideForm {
 	if p.Unsent {
 		out.body = append(out.body, sdui.Text(name+" gets in when "+title+" answers."))
 	}
-	remove := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/remove", "Remove "+name+"…", ""), actionPersonRemove), sdui.VariantDanger)
+	remove := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/remove", "Remove "+name, ""), actionPersonRemove), sdui.VariantDanger)
 	question := name + " can no longer open the board, on any device. The name stays in the threads. What " + name + " has read stays read."
 	out.acts = []sdui.Node{f.asks(sdui.WithConfirmMessage(remove, "Remove "+name+"?", question))}
 	return out

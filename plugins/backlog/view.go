@@ -224,7 +224,7 @@ func tagRow(tasks []Task, counts map[string]int, filter string) sdui.Node {
 
 func newTaskForm(rev int) sdui.Node {
 	closeButton := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button("newClose", "Close", "xmark"), actNewClose), sdui.VariantGhost))
-	form := sdui.VStack(sdui.WithAction(sdui.Form("new", sdui.HStack(sdui.TextField(newTitleNode, "", "New task…"), closeButton)), "add"))
+	form := sdui.VStack(sdui.WithAction(sdui.Form("new", sdui.HStack(sdui.TextField(newTitleNode, "", "New task"), closeButton)), "add"))
 	form.ID = fmt.Sprintf("new-%d", rev)
 	return form
 }
@@ -544,7 +544,7 @@ func ownerLanes(t *Task, owners map[string]owner) sdui.Node {
 }
 
 func emptyView(rev int, home bool) sdui.Node {
-	add := sdui.WithAction(sdui.Form("new", sdui.HStack(sdui.TextField(newTitleNode, "", "New task…"), sdui.WithVariant(sdui.Button("add", "Add", "plus"), sdui.VariantPrimary))), "add")
+	add := sdui.WithAction(sdui.Form("new", sdui.HStack(sdui.TextField(newTitleNode, "", "New task"), sdui.WithVariant(sdui.Button("add", "Add", "plus"), sdui.VariantPrimary))), "add")
 	text := emptyText
 	if home {
 		text = homeEmptyText

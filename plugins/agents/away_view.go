@@ -48,7 +48,7 @@ const (
 	awayFirst   = "After an hour or more away, this page lists what broke, what was decided without you and what landed."
 	awayNothing = "Nothing changed while you were away."
 	awayStays   = "A card that waits or is stuck stays where it is."
-	awayRevert  = "Revert… is on the card"
+	awayRevert  = "Revert is on the card"
 
 	dayForm     = "Mon 2 Jan"
 	weekdayForm = "Mon 15:04"
@@ -526,7 +526,6 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 		b := sdui.WithVariant(sdui.WithAction(sdui.Button(awayActNode(row, act), act.Label, ""), actAwayAct), sdui.VariantGhost)
 		if act.Confirm != "" {
 			b = sdui.WithConfirm(b, act.Confirm)
-			b.Props["label"] = act.Label + "…"
 			buttons = append(buttons, sdui.Spacer())
 		}
 		if act.Key != "" {

@@ -35,7 +35,7 @@ You need a Linux machine, a name that points to it, and a proxy with a certifica
 
 3. Put the proxy before it. `deploy/board-server/Caddyfile.example` is a whole Caddyfile. The proxy must not buffer `/v1/events`, must allow a request of 11 MB, and must add `X-Forwarded-For`.
 
-4. Print the link for the first owner. It works once, for 24 hours. The owner pastes it in Clubmate: Factory › Open a team link….
+4. Print the link for the first owner. It works once, for 24 hours. The owner pastes it in Clubmate: Factory › Open a team link.
 
    ```
    sudo -u clubmate-boards clubmate-board-server host-link -dir /var/lib/clubmate-boards -url https://boards.example.com

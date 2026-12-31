@@ -18,7 +18,7 @@ const (
 	offWord      = " off"
 	moreWord     = "⋯"
 	agentTitle   = "Agent"
-	agentHelp    = "Chosen when the session started. Another agent: right-click + › New session in… (⌃⌘N)"
+	agentHelp    = "Chosen when the session started. Another agent: right-click + › New session in worktree (⌃⌘N)"
 	modeTitle    = "Mode"
 	modeHelp     = "How much the agent may do without asking you"
 	modelTitle   = "Model and effort"

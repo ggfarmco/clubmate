@@ -369,7 +369,7 @@ func (f firstScreen) choice() sdui.Node {
 	note, tone := f.signInNote(f.where(choiceNote, signInHintPhone))
 	text := needsLine(agentClaude, f.Claude, f.Phone) + " " + needsLine(f.Other, f.OtherNow, f.Phone)
 	return f.empty(pickIcon, "Start with "+agentLabel(agentClaude)+" or "+agentLabel(f.Other), text, note, tone,
-		firstButton(firstSignIn, "Sign in to "+agentLabel(agentClaude)+"…", sdui.VariantSecondary), f.startOther(sdui.VariantSecondary))
+		firstButton(firstSignIn, "Sign in to "+agentLabel(agentClaude), sdui.VariantSecondary), f.startOther(sdui.VariantSecondary))
 }
 
 func installingNote(agentID string) string {
@@ -412,7 +412,7 @@ func (f firstScreen) startNote() (string, string) {
 	case runtime.StateInstallFailed:
 		return runtime.InstallFailedNote(label, f.PickNow.InstallFailed), runtime.ToneDanger
 	case runtime.StateChecking:
-		return "Getting " + label + " ready…", ""
+		return "Getting " + label + " ready", ""
 	case runtime.StateAbsent, runtime.StateInstalling:
 		return strings.Join(nonEmpty(label+" · "+f.where("installs with this session", "installs on your Mac first"), size), ", "), ""
 	}
@@ -861,17 +861,17 @@ func composerPlaceholder(sc screen) string {
 	case rec.isAside() && !turnActive(rec):
 		return asidePlaceholder
 	case asked(sc):
-		return "Answer " + agent + "…"
+		return "Answer " + agent
 	case sc.Row.Landing != nil && sc.Row.Landing.Hint != "":
 		return sc.Row.Landing.Hint
 	case turnActive(rec) && !sc.Steers:
 		return "Queue a message"
 	case rec.OpenCount > 0:
-		return "Message " + agent + "…" + withAnswers
+		return "Message " + agent + withAnswers
 	case !messaged(sc):
-		return "Message " + agent + "…" + firstHint
+		return "Message " + agent + firstHint
 	}
-	return "Message " + agent + "…"
+	return "Message " + agent
 }
 
 func asked(sc screen) bool {

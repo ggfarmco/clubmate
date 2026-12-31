@@ -46,7 +46,7 @@ struct ThisMacIdentity: Equatable {
             if !remote.healthy { return "Remote is starting, \(cannot)" }
         }
         switch model.phase {
-        case .loading: return model.status == nil ? "Asking Remote for this Mac's name…" : nil
+        case .loading: return model.status == nil ? "Asking Remote for this Mac's name" : nil
         case .unavailable(let detail): return "Remote doesn't answer (\(detail)), \(cannot)"
         case .ready: return model.status?.computer == nil ? "Remote sent no name for this Mac, \(cannot)" : nil
         }
@@ -181,7 +181,7 @@ struct ThisMacSettings: View {
             }
             SettingsRows {
                 NativeSettingRow(.notifications) {
-                    SettingsButton(label: "Open System Settings…") { app.notifications.openSystemSettings() }
+                    SettingsButton(label: "Open System Settings") { app.notifications.openSystemSettings() }
                 }
             }
         }

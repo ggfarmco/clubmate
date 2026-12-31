@@ -177,7 +177,7 @@ struct PlusButton: View {
             .onHover { hovering = $0 }
             .contextMenu {
                 if picks {
-                    Button("New session in…", action: pick)
+                    Button("New session in worktree", action: pick)
                 }
             }
             .help(key.map { "\(words) (\($0))" } ?? words)

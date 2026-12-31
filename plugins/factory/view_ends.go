@@ -193,7 +193,7 @@ func (a *app) suggestNode(ws, id string, b Board) (sdui.Node, bool) {
 		sdui.MutedText(a.suggestFrom(ws, *p)),
 	}
 	if !a.watches() {
-		look := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/suggest", "Look at it…", ""), actionMergeOpen), sdui.VariantPrimary)
+		look := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/suggest", "Look at it", ""), actionMergeOpen), sdui.VariantPrimary)
 		nodes = append(nodes, sdui.HStack(look))
 	}
 	return sdui.Card(a.alert(toneWarning), "", nodes...), true

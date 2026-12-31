@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	landingReview     = "review…"
-	landingReviewOf   = "review %d/%d…"
+	landingReview     = "review"
+	landingReviewOf   = "review %d/%d"
 	landingAsking     = "asking"
 	landingByCheck    = "%s by check"
 	reviewAsksYou     = "asks you"

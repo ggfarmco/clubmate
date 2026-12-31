@@ -86,7 +86,7 @@ func act(ctx context.Context, server *boardserver.Server, command, name string, 
 		if err != nil {
 			return err
 		}
-		logger.Print("This link works once, for 24 hours. Paste it in Clubmate: Factory › Open a team link….")
+		logger.Print("This link works once, for 24 hours. Paste it in Clubmate: Factory › Open a team link.")
 		_, err = fmt.Fprintln(out, link)
 		return err
 	case "backup":

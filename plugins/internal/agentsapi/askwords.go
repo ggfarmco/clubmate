@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	AskOther    = "Other…"
+	AskOther    = "Other"
 	AskAnswer   = "Your answer"
 	AskSend     = "Send"
 	AskSendSome = "Send {n} of {all}"

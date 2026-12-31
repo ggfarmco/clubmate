@@ -332,13 +332,13 @@ func (pg page) top() sdui.Node {
 	}
 	row := []sdui.Node{tabs, sdui.Spacer()}
 	if pg.tab != tabAudit {
-		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button("importEnv", "Import .env…", ""), actImportEnv), sdui.VariantSecondary))
+		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button("importEnv", "Import .env", ""), actImportEnv), sdui.VariantSecondary))
 	}
 	return sdui.WithGap(sdui.HStack(append(row, button)...), rowGap)
 }
 
 func addButton(id string) sdui.Node {
-	return sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Add secret…", ""), actAdd), sdui.VariantPrimary)
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Add secret", ""), actAdd), sdui.VariantPrimary)
 }
 
 func (pg page) secretRows() []sdui.Node {
@@ -398,13 +398,13 @@ func (pg page) item(s Secret) sdui.Item {
 	item := sdui.Item{
 		ID: s.Name, Label: s.Name, Icon: kindIcons[s.Kind], Caption: strings.Join(facts, " · "), Detail: detail,
 		Menu: []sdui.MenuEntry{
-			{Action: actOpen, Label: "Edit…"},
+			{Action: actOpen, Label: "Edit"},
 			{Action: actShow, Label: "Show in Audit"},
-			{Action: actDelete, Label: "Delete…", Divider: true, Destructive: true, Confirm: "Delete " + s.Name + "? " + s.deleteWords()},
+			{Action: actDelete, Label: "Delete", Divider: true, Destructive: true, Confirm: "Delete " + s.Name + "? " + s.deleteWords()},
 		},
 	}
 	if s.Kind == kindSigner && len(rulesFormats(s.Algorithm)) > 0 {
-		item.Menu = slices.Insert(item.Menu, 1, sdui.MenuEntry{Action: actRules, Label: "Rules…"})
+		item.Menu = slices.Insert(item.Menu, 1, sdui.MenuEntry{Action: actRules, Label: "Rules"})
 	}
 	if s.short() {
 		item.Badge, item.Tone = "short", "warning"

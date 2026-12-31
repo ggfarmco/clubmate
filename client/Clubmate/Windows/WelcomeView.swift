@@ -119,7 +119,7 @@ struct WelcomeView: View {
                     .font(theme.ui)
                     .foregroundStyle(theme.muted)
             }
-            WelcomeAction(title: "Open folder…", icon: "folder", shortcut: "⌘O", highlighted: current == .openFolder) { choose(.openFolder) }
+            WelcomeAction(title: "Open folder", icon: "folder", shortcut: "⌘O", highlighted: current == .openFolder) { choose(.openFolder) }
             if let setup = app.setup.state, setup.shown {
                 SetupRow(setup: setup, failure: app.setup.fixError) {
                     Task { await app.setup.fix() }
@@ -387,8 +387,8 @@ private struct RecentRow: View {
                         .foregroundStyle(theme.muted)
                 }
                 .buttonStyle(.plain)
-                .help("Remove workspace…")
-                .accessibilityLabel("Remove workspace…")
+                .help("Remove workspace")
+                .accessibilityLabel("Remove workspace")
             }
         }
         .padding(.horizontal, theme.gutter)

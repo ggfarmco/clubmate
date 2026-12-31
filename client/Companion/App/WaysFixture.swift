@@ -81,18 +81,18 @@ enum WaysFixture {
             out["state"] = .object(["place": task["claimedBy"] ?? .null, "text": .string(asks ? "Designer · waits for your approval" : "Developer · working"), "tone": .string(asks ? "warning" : "")])
             actions = [
                 way("open-card", "Open card", icon: boardIcon, ["primary": .bool(true), "card": .string(FactoryFixture.entry)]),
-                way("return", "Return to backlog…", icon: "rectangle.portrait.and.arrow.right", ["confirm": confirm("Return #\(id) to Todo?", "This stops the agent and closes card #3 on Борда. The task stays open.", "What is written so far stays on the branch factory/3-card.", "Stop and return")]),
+                way("return", "Return to backlog", icon: "rectangle.portrait.and.arrow.right", ["confirm": confirm("Return #\(id) to Todo?", "This stops the agent and closes card #3 on Борда. The task stays open.", "What is written so far stays on the branch factory/3-card.", "Stop and return")]),
             ]
         case "discuss":
             let updated = id == agreed
             out["state"] = .object(["place": .string("Discussion"), "text": .string(updated ? "Claude · task updated 18:20" : "Claude · asks you"), "tone": .string(updated ? "" : "warning")])
             let session = task["talk"]?.stringValue ?? (updated ? done : talk)
             let open = way("open-discussion", "Open discussion", icon: "bubble.left", ["primary": .bool(true), "session": .string(session)])
-            actions = updated ? [open, workHere(session), send, keep] : [open, way("end-discussion", "End discussion…", icon: "xmark", ["confirm": confirm("End the discussion of #\(id)?", "The description is unchanged. The task stays in Todo.", "The chat stays in Agents, under Closed.", "End discussion", danger: false)])]
+            actions = updated ? [open, workHere(session), send, keep] : [open, way("end-discussion", "End discussion", icon: "xmark", ["confirm": confirm("End the discussion of #\(id)?", "The description is unchanged. The task stays in Todo.", "The chat stays in Agents, under Closed.", "End discussion", danger: false)])]
         default:
             actions = [
                 way("start", "Start agent", icon: "play.fill", ["primary": .bool(true)]),
-                way("discuss", "Discuss first…", icon: "bubble.left", ["brief": .string("No file changes until you agree.")]),
+                way("discuss", "Discuss first", icon: "bubble.left", ["brief": .string("No file changes until you agree.")]),
                 send,
             ]
             if case .object(var form) = start {
@@ -121,7 +121,7 @@ enum WaysFixture {
         let boards = [("fb_1", "Борда", "Analyst"), ("fb_2", "Релизы", "Release notes")].map { id, title, step in
             JSONValue.object(["id": .string(id), "title": .string(title), "firstStep": .string(step)])
         }
-        return way("send", "Send to board…", icon: boardIcon, ["send": .object(["boards": .array(boards), "includes": .string("Description, 5 links"), "text": .string("The board takes over the task. You can return it to the backlog.")])])
+        return way("send", "Send to board", icon: boardIcon, ["send": .object(["boards": .array(boards), "includes": .string("Description, 5 links"), "text": .string("The board takes over the task. You can return it to the backlog.")])])
     }
 
     private static func way(_ id: String, _ label: String, icon: String, _ more: [String: JSONValue]) -> JSONValue {

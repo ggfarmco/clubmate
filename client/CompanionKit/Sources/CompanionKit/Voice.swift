@@ -132,7 +132,7 @@ public final class VoiceSession: VoiceStatus {
 
     public var status: String {
         switch phase {
-        case .loading: "Loading the speech model…"
+        case .loading: "Loading the speech model"
         case .listening, nil: "Listening"
         case .sending: "Sending"
         case .thinking: dictating ? "Cleaning up" : "Thinking"

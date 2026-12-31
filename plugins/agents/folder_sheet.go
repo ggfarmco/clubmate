@@ -36,7 +36,7 @@ const (
 	folderLeftClose  = "Close"
 	folderRemoveWord = "Remove from %s"
 	folderLose       = "Remove · lose %s"
-	folderBusy       = "Removing…"
+	folderBusy       = "Removing"
 
 	folderNone      = "none"
 	folderNoneHere  = "none run here"

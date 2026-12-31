@@ -58,7 +58,7 @@ public final class ComputerConnection: CommandRunner {
         public var label: String {
             switch self {
             case .offline: "Offline"
-            case .connecting: "Connecting…"
+            case .connecting: "Connecting"
             case .online: "Online"
             case .unauthorized: "Access revoked — pair again"
             }
@@ -615,7 +615,7 @@ public final class ComputerConnection: CommandRunner {
     public var presence: String {
         switch state {
         case .online: "online"
-        case .connecting: "connecting…"
+        case .connecting: "connecting"
         case .unauthorized: revokedBy == .relayRevoked ? "relay access revoked" : "access revoked"
         case .offline: lastSeen.map { "offline since " + Self.clock($0) } ?? "offline"
         }

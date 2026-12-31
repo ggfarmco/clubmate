@@ -23,7 +23,7 @@ const (
 
 	labelLandsIn  = "Merge into"
 	labelAgain    = "Try again"
-	labelAnother  = "Another branch…"
+	labelAnother  = "Another branch"
 	textEveryStep = "Every step works on the code of this branch, and the card merges into it."
 	textFixed     = "Fixed: the code of this card already started from "
 )

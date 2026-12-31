@@ -126,7 +126,7 @@ func ReturnLevel(places, earlier []DecisionStep, step string) int {
 
 func ReturnRows(places, earlier []DecisionStep, level int) (rows []DecisionStep, more string) {
 	rows = slices.Clone(places)
-	word := "%d earlier steps…"
+	word := "%d earlier steps"
 	if level > 0 || len(places) > returnRows {
 		rows, word = slices.Concat(places, earlier), "Show %d more steps"
 	}

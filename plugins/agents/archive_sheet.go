@@ -34,7 +34,7 @@ const (
 	archiveShort      = "Archive"
 	archiveButton     = "Archive task"
 	archiveCloseOnly  = "Close sessions only"
-	archiveBusy       = "Archiving…"
+	archiveBusy       = "Archiving"
 	archiveAlso       = "Also remove %s from %s"
 	archiveAlsoNote   = "It was added for this task and no other session uses it. The files stay on disk."
 	archiveNothing    = "Nothing to remove · sessions move to Closed"
@@ -42,7 +42,7 @@ const (
 	archiveLoses      = "%s lost"
 	archiveRemoves    = "Removes %s"
 	archiveCronRuns   = "%s runs in %s and pauses until you resume it in Cron."
-	archiveMenu       = "Archive Task…"
+	archiveMenu       = "Archive Task"
 	restoreMenu       = "Restore"
 	archiveFooterOpen = "All children done · %s left behind"
 	archiveFooterNone = "All children done"
@@ -514,7 +514,7 @@ func reposArchiveFooter(rec record, kids map[string]record) (string, sdui.Node, 
 	if left > 0 {
 		text = fmt.Sprintf(archiveFooterOpen, counted(left, "worktree"))
 	}
-	button := sdui.WithVariant(sdui.WithAction(sdui.Button(reposCardID(rec.ID)+"/archive", "Archive task…", ""), actArchive), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.WithAction(sdui.Button(reposCardID(rec.ID)+"/archive", "Archive task", ""), actArchive), sdui.VariantSecondary)
 	bar := sdui.WithGap(sdui.HStack(button), reposGap)
 	bar.ID = reposCardID(rec.ID) + "/footer"
 	return text, bar, true

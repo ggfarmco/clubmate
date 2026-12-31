@@ -3335,7 +3335,7 @@
       {
         "id": "factory.team-link",
         "timeout": 30,
-        "title": "Open a team link…",
+        "title": "Open a team link",
         "description": "Open the page for the link of a team: an invitation to a board, or the link that a team server printed. Only the user.",
         "details": "Shows the Factory page Open a team link, with the link in its field when one is given. It reads the name of the server from the link and shows it; it makes no call to that server. Only the button of the page connects this Mac or asks to join. The Mac runs this command also for a clubmate://board link. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
         "args": {

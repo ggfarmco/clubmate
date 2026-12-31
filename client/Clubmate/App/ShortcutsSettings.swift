@@ -21,9 +21,9 @@ struct ShortcutsSettings: View {
         VStack(spacing: 0) {
             SettingsPageHeader(title: SettingsPage.shortcuts.title) {
                 if !changedEntries.isEmpty {
-                    SettingsButton(label: "Reset all…", kind: .ghost, last: true, action: resetAll)
+                    SettingsButton(label: "Reset all", kind: .ghost, last: true, action: resetAll)
                         .help(changedEntries.map(\.action).joined(separator: "\n"))
-                        .testNode("shortcuts.reset-all", role: "button", label: "Reset all…")
+                        .testNode("shortcuts.reset-all", role: "button", label: "Reset all")
                 }
             }
             toolbar
@@ -547,7 +547,7 @@ private struct RecordingField: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text("Type a key…")
+        Text("Type a key")
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
             .lineLimit(1)
@@ -556,7 +556,7 @@ private struct RecordingField: View {
             .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(theme.background))
             .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.accent))
             .background(RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.toneBg(theme.accent), lineWidth: 6))
-            .testNode("shortcuts.recording", role: "text", label: "Type a key…")
+            .testNode("shortcuts.recording", role: "text", label: "Type a key")
     }
 }
 
@@ -659,7 +659,7 @@ private struct ByKeyButton: View {
 
     private var label: String {
         switch byKey {
-        case .recording: "Type a key…"
+        case .recording: "Type a key"
         case .key(let key): "\(ShortcutCatalog.label(key)) ✕"
         case nil: "By key"
         }

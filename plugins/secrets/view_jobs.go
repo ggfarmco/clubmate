@@ -22,7 +22,7 @@ func (pg page) refusedRows() []sdui.Node {
 	for _, u := range pg.refused {
 		allow := sdui.WithVariant(sdui.WithAction(sdui.Button("allowRefused/"+u.id(), u.allowLabel(), ""), actAllowRefused), sdui.VariantSecondary)
 		if pg.signs(u.Secret) {
-			allow = sdui.WithVariant(sdui.WithAction(sdui.Button(actRules+"/"+u.id(), "Rules…", ""), actRules), sdui.VariantSecondary)
+			allow = sdui.WithVariant(sdui.WithAction(sdui.Button(actRules+"/"+u.id(), "Rules", ""), actRules), sdui.VariantSecondary)
 		}
 		dismiss := sdui.WithVariant(sdui.WithAction(sdui.Button("dismiss/"+u.id(), "Dismiss", ""), actDismiss), sdui.VariantGhost)
 		text := sdui.WithTone(sdui.Text(fmt.Sprintf(needsTitle, pg.jobName(u), u.Secret)), "warning")
@@ -86,7 +86,7 @@ func (pg page) allowJobButton(secrets []sdui.Option) sdui.Node {
 	}
 	rows = append(rows, sdui.HStack(sdui.WithVariant(sdui.Button("allowJob/send", "Allow", ""), sdui.VariantPrimary)))
 	form := sdui.WithAction(sdui.Form("allowJob/form", rows...), actAllowJob)
-	button := sdui.WithVariant(sdui.WithAction(sdui.Button("allowJob", "Allow a job…", ""), actJobForm), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.WithAction(sdui.Button("allowJob", "Allow a job", ""), actJobForm), sdui.VariantSecondary)
 	return sdui.WithPopover(sdui.WithOpen(button, pg.jobForm), form)
 }
 

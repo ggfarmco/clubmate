@@ -350,7 +350,7 @@ func partsProps() sdui.PartsProps {
 			{
 				ID: "fc_7", Kind: sdui.PartRowPart, Number: "3.7", Title: ".env profiles", State: "Stuck at 15:28", Tone: sdui.PartBlocked, Planned: "2,400", Written: "2,263",
 				Detail: "run.go conflicts with 3.5.", Way: "The other parts go on.",
-				Acts: []sdui.PartAct{{ID: "retry", Label: "Try again", Icon: "arrow.clockwise", Key: "⌘↩"}, {ID: "leave", Label: "Leave out…", Confirm: "Leave out 3.7?", Message: "Its work is kept."}},
+				Acts: []sdui.PartAct{{ID: "retry", Label: "Try again", Icon: "arrow.clockwise", Key: "⌘↩"}, {ID: "leave", Label: "Leave out", Confirm: "Leave out 3.7?", Message: "Its work is kept."}},
 			},
 			{ID: "fc_9", Kind: sdui.PartRowPart, Number: "3.9", Title: "Signing formats", State: "Waits for 3.7", Tone: sdui.PartWait, Planned: "2,900", From: "fc_7"},
 			{

@@ -220,7 +220,7 @@ struct ConnectRepoCardView: View {
     private var actions: some View {
         CardButton(label: connectLabel, shortcut: "⌥1", tone: .primary, disabled: model.ticked(repos) == 0, action: connect)
         if single {
-            CardButton(label: "Another folder…", shortcut: "⌥2", action: pickOther)
+            CardButton(label: "Another folder", shortcut: "⌥2", action: pickOther)
         }
         CardButton(label: "Don't connect", shortcut: "⌥3", action: decline)
     }
@@ -691,7 +691,7 @@ private struct ConnectRepoRow: View {
             }
             Button(action: pickOther) {
                 HStack(spacing: theme.spacing.s) {
-                    Text("other folder…").underline()
+                    Text("other folder").underline()
                     if cursor { Text("⌥2").opacity(0.7) }
                 }
                 .font(theme.uiSmall)

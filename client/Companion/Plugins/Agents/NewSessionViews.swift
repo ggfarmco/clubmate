@@ -192,7 +192,7 @@ private struct NewSessionSheet: View {
                                 NavigationLink {
                                     NewSessionBranchSearch(store: store, agent: agent, picked: $picked)
                                 } label: {
-                                    Text("Other branch or new branch…")
+                                    Text("Other branch or new branch")
                                 }
                                 .accessibilityIdentifier("place.other")
                             }

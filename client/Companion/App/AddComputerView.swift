@@ -24,7 +24,7 @@ struct AddComputerView: View {
                             .symbolRenderingMode(.hierarchical)
                         Text("Pair a Mac")
                             .font(.title2.bold())
-                        Text("On your Mac, choose Clubmate › Pair iPhone or iPad…, then scan the code. Works over Tailscale, or through the relay without it.")
+                        Text("On your Mac, choose Clubmate › Pair iPhone or iPad, then scan the code. Works over Tailscale, or through the relay without it.")
                             .font(.callout)
                             .foregroundStyle(Color.captionInk)
                             .multilineTextAlignment(.center)
@@ -50,7 +50,7 @@ struct AddComputerView: View {
                     }
                 }
                 Section("Pairing Link") {
-                    TextField("clubmate://pair?…", text: $typed, axis: .vertical)
+                    TextField("clubmate://pair", text: $typed, axis: .vertical)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.mono(.callout))

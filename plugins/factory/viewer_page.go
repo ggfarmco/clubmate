@@ -15,7 +15,7 @@ import (
 
 const (
 	textCannotShow = "This Clubmate cannot show this page of the board"
-	textReading    = "Reading the board…"
+	textReading    = "Reading the board"
 	textReadOnly   = "Read only"
 )
 

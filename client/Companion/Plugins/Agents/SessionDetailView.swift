@@ -127,7 +127,7 @@ struct SessionDetailView: View {
             SessionDetailView(context: context, store: store, sessionID: id, role: .asideFull)
         }
         .confirmationDialog(closeQuestion ?? "", isPresented: Binding(get: { closeQuestion != nil }, set: { if !$0 { closeQuestion = nil } }), titleVisibility: .visible) {
-            Button("Send back…") { sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft) }
+            Button("Send back") { sendingBack = SendBackStart(to: store.asideAnswers(sessionID) ? .answer : .draft) }
             Button("Close", role: .destructive) { perform { try await closeAside() } }
         }
         .task(id: sessionID) {
@@ -310,7 +310,7 @@ struct SessionDetailView: View {
                     } else if session?.status == .running, session?.turnHeld != true, session?.callHeld != true, session?.slotWaits != true {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text("Working…").foregroundStyle(Color.captionInk)
+                            Text("Working").foregroundStyle(Color.captionInk)
                         }
                         .font(.callout)
                         .id("working")
@@ -647,7 +647,7 @@ struct SessionDetailView: View {
                         .disabled(blocked != nil)
                     }
                     if session?.archivable == true, context.connection.supports(TaskCommand.archive) {
-                        Button("Archive Task…", systemImage: "archivebox") { archiving = true }
+                        Button("Archive Task", systemImage: "archivebox") { archiving = true }
                     }
                     if let way = session?.noReply, context.connection.supports(AgentCommand.noReply) {
                         Button(way.label, systemImage: way.symbol) {
@@ -683,7 +683,7 @@ struct SessionDetailView: View {
                         .accessibilityIdentifier("session.times")
                     }
                     if !stopInHeader, session?.isTurnActive == true {
-                        Button("Stop…", systemImage: "stop.circle") { confirmingStop = true }
+                        Button("Stop", systemImage: "stop.circle") { confirmingStop = true }
                     }
                     if session?.isClosed == false && context.connection.supports("agents.config") {
                         Button("Session Settings", systemImage: "slider.horizontal.3") { showingSettings = true }
@@ -696,7 +696,7 @@ struct SessionDetailView: View {
                         Task { await store.loadTranscript(sessionID) }
                     }
                     if session?.isClosed == false {
-                        Button("Close Session…", systemImage: "archivebox", role: .destructive) { confirmingClose = true }
+                        Button("Close Session", systemImage: "archivebox", role: .destructive) { confirmingClose = true }
                     }
                 }
             }

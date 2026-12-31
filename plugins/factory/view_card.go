@@ -578,10 +578,10 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, line lineWords, mac boo
 	actions = append(actions, a.attachButtons(id, c)...)
 	_, forYou := a.landedForYou(ws, b, c)
 	if !isPart && checkRevertable(c) == nil && !forYou {
-		actions = append(actions, sdui.WithMenu(a.revertButton(ws, id, b, c), sdui.MenuWords{Label: "Revert…", Group: menuClose}))
+		actions = append(actions, sdui.WithMenu(a.revertButton(ws, id, b, c), sdui.MenuWords{Label: "Revert", Group: menuClose}))
 	}
 	if isPart && !stuckPart(parent, c) && a.mayLeaveOut(ws, c) == nil {
-		actions = append(actions, sdui.WithMenu(a.leaveButton(id+"/part/leave", parent, c), sdui.MenuWords{Label: "Leave out…", Group: menuClose}))
+		actions = append(actions, sdui.WithMenu(a.leaveButton(id+"/part/leave", parent, c), sdui.MenuWords{Label: "Leave out", Group: menuClose}))
 	}
 	if !isPart && !suggested && !closed(c.State) {
 		entry("/wontDo", "Won't do", iconClose, actionWontDo, menuClose)
@@ -689,7 +689,7 @@ func (a *app) postNote(ws string, b Board, c Card) string {
 }
 
 func postForm(id, note string, mac bool) sdui.Node {
-	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", postLabel+"…"), 2)
+	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", postLabel), 2)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post to thread", ""), actionPost))
 	if !mac {
 		return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText(note), field, send), actionPost), sdui.FormFold{Label: postLabel, Note: note})

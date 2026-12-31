@@ -118,7 +118,7 @@ While a workspace has a doc open in the popup or read by `docs.read` (the last 1
 
 - an agent calls `docs_open`
 - a doc card under an agent message (Mac and phone, see [agents](agents.md#docs-in-the-transcript))
-- Open Doc… (⇧⌘D or the command palette, Mac): a fuzzy picker over `docs.list` in the plugin's order (agent docs first; `sparkles` for an agent doc, `chart.bar.doc.horizontal` for an artifact, `doc.richtext` for Markdown), filtered on `rel` in the client; ↩ runs `docs.open {path}`. The list is read once per opening.
+- Open Doc (⇧⌘D or the command palette, Mac): a fuzzy picker over `docs.list` in the plugin's order (agent docs first; `sparkles` for an agent doc, `chart.bar.doc.horizontal` for an artifact, `doc.richtext` for Markdown), filtered on `rel` in the client; ↩ runs `docs.open {path}`. The list is read once per opening.
 - Open on a transcript card or tool row whose entry has `doc` (Mac and phone, see [agents](agents.md#docs-in-the-transcript))
 - a link or `path` code span in an agent message that the plugin resolved into the entry's `docLinks` (Mac and phone, see [agents](agents.md#docs-in-the-transcript))
 - on the phone, the "Opened <file name>" banner shown for `docs.opened` on that session's screen; its Open button pushes the phone's doc page (§ Phone), a tap on the text dismisses the banner. The phone never mirrors `docs.popup`: opening or closing a doc on one device leaves the other as it is

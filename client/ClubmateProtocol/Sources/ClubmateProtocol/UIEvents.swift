@@ -125,7 +125,7 @@ public enum UIForm {
 }
 
 public struct UIFormSave: Sendable, Equatable {
-    public static let verb = "Saving…"
+    public static let verb = "Saving"
 
     public private(set) var dirty = false
     private var inFlight = 0

@@ -46,7 +46,7 @@ const (
 	slotsWaitTitle      = "Max wait"
 	slotsUnlimitedAgent = "%s sessions are not limited"
 	slotsWaitHint       = "If no slot opens in time, the command is not run."
-	slotsAddLabel       = "Add kind…"
+	slotsAddLabel       = "Add kind"
 	slotPattNote        = "One regular expression per line, matched against the whole Bash command."
 	slotNow             = "Now"
 	slotHolding         = "Holding"
@@ -94,7 +94,7 @@ func (a *app) slotSettingsRows(v resources.View) []sdui.Node {
 			rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, sdui.Spacer()), slotRowID+k.ID))
 			continue
 		}
-		edit := sdui.WithAction(sdui.Button(actSlotEdit+"/"+k.ID, "Edit…", ""), actSlotEdit)
+		edit := sdui.WithAction(sdui.Button(actSlotEdit+"/"+k.ID, "Edit", ""), actSlotEdit)
 		rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, edit), slotRowID+k.ID))
 	}
 	return append(rows, sdui.WithAction(sdui.Button(actSlotAdd, slotsAddLabel, ""), actSlotAdd))
@@ -163,7 +163,7 @@ func (a *app) slotSheet(v resources.View) (sdui.Node, bool) {
 	}
 	buttons := []sdui.Node{}
 	if d.orig != "" {
-		buttons = append(buttons, sdui.WithVariant(sdui.WithConfirm(sdui.WithAction(sdui.Button(slotSheetID+"/remove", "Remove…", ""), actSlotRemove), slotRemoveAsk), sdui.VariantDanger))
+		buttons = append(buttons, sdui.WithVariant(sdui.WithConfirm(sdui.WithAction(sdui.Button(slotSheetID+"/remove", "Remove", ""), actSlotRemove), slotRemoveAsk), sdui.VariantDanger))
 	}
 	if slices.ContainsFunc(resources.DefaultKinds(runtime.NumCPU()), func(dk resources.Kind) bool { return dk.ID == k.ID }) {
 		buttons = append(buttons, sdui.WithVariant(sdui.WithAction(sdui.Button(slotSheetID+"/reset", "Reset to defaults", ""), actSlotReset), sdui.VariantSecondary))

@@ -165,13 +165,13 @@ func (s State) Word(size string) string {
 	case StateAbsent:
 		return "install" + sized(" · ", size)
 	case StateInstalling:
-		return "installing…"
+		return "installing"
 	case StateInstallFailed:
 		return "couldn’t install"
 	case StateSignIn:
 		return "sign in"
 	case StateSigningIn:
-		return "signing in…"
+		return "signing in"
 	case StateSignInFailed:
 		return "sign-in failed"
 	case StateNoNode:
@@ -185,13 +185,13 @@ func (s State) Line(picked bool, size, failure string) AgentLine {
 	case StateReady:
 		return AgentLine{Text: "Ready."}
 	case StateChecking:
-		return AgentLine{Text: "Checking…"}
+		return AgentLine{Text: "Checking"}
 	case StateUnused:
 		return AgentLine{Text: "Installed. The first session may ask you to sign in."}
 	case StateAbsent:
 		return AgentLine{Text: absentText(picked, size), Fix: FixInstall, Button: "Install"}
 	case StateInstalling:
-		return AgentLine{Text: "Installing" + sized(", ", size) + "…"}
+		return AgentLine{Text: "Installing" + sized(", ", size)}
 	case StateInstallFailed:
 		return AgentLine{Lead: InstallFailedLead, Tone: ToneDanger, Text: failure, Fix: FixInstall, Button: "Try again"}
 	case StateSignIn:
@@ -199,7 +199,7 @@ func (s State) Line(picked bool, size, failure string) AgentLine {
 		if picked {
 			tone = ToneWarning
 		}
-		return AgentLine{Lead: "Needs sign-in.", Tone: tone, Fix: FixSignIn, Button: "Sign in…"}
+		return AgentLine{Lead: "Needs sign-in.", Tone: tone, Fix: FixSignIn, Button: "Sign in"}
 	case StateSigningIn:
 		return AgentLine{Text: "Signing in. Finish in your browser.", Fix: FixCancel, Button: "Cancel"}
 	case StateSignInFailed:

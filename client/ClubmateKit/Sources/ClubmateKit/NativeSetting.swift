@@ -100,7 +100,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .anotherPlugin: ["plugin font"]
         case .resetFonts: ["reset all fonts"]
         case .spelling: ["spelling", "typing", "dictionary"]
-        case .pairDevice: ["Remote", "Pair Device…", "QR code", "scan"]
+        case .pairDevice: ["Remote", "Pair Device", "QR code", "scan"]
         case .pairedDevices: ["revoke", "remove a device"]
         case .relay: ["tailscale", "tunnel"]
         default: []

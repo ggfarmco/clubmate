@@ -35,7 +35,7 @@ const (
 	asideForkedNode = "forked"
 
 	readOnlyBadge     = "read-only"
-	asidePlaceholder  = "Ask aside…"
+	asidePlaceholder  = "Ask aside"
 	asideFullLabel    = "Full page"
 	asideBesideLabel  = "Beside"
 	asideKeepLabel    = "Keep"

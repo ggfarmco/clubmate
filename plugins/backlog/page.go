@@ -181,7 +181,7 @@ func shortLabel(w backlogapi.Way) string {
 	if w.ID == backlogapi.WayDiscuss {
 		return "Discuss"
 	}
-	return strings.TrimSuffix(w.Label, "…")
+	return w.Label
 }
 
 func taskMenu(t Task, cur owner, boards bool) []sdui.MenuEntry {

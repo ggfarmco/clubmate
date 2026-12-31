@@ -187,8 +187,8 @@ func (a *app) stoppedNode(ws, page string, b Board, sh boardShare) sdui.Node {
 		}
 		warn = ""
 	}
-	take := f.asks(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(id+"/take", "Run it here instead…", ""), actionTake), "Run it here?", warn+copyOf))
-	list := sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(id+"/forget", "Remove it from this Mac…", ""), actionForget), "Remove "+b.Title+" from the list?", "The board stays on the server and on the other Mac.")
+	take := f.asks(sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(id+"/take", "Run it here instead", ""), actionTake), "Run it here?", warn+copyOf))
+	list := sdui.WithConfirmMessage(sdui.WithAction(sdui.Button(id+"/forget", "Remove it from this Mac", ""), actionForget), "Remove "+b.Title+" from the list?", "The board stays on the server and on the other Mac.")
 	if sh.Forgotten {
 		list = sdui.WithAction(sdui.Button(id+"/forget", "Show it in the list again", ""), actionForget)
 	}

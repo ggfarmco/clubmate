@@ -9,7 +9,7 @@
   "meta": "Claude · asked 09:14 · 5 questions · 1 note · 2 figures",
   "status": null,
   "labels": {
-    "other": "Other…",
+    "other": "Other",
     "otherPrefix": "Other:",
     "none": "None of these",
     "noneHint": "clears the others · added by Clubmate",
@@ -17,7 +17,7 @@
     "recommended": "recommended",
     "addNote": "Add a note to your answer",
     "noteHead": "Note on your answer · sent with it, keeps the pick",
-    "notePlaceholder": "Type a note…",
+    "notePlaceholder": "Type a note",
     "commentNew": "You · new comment",
     "remark": "Claude · note",
     "save": "Save",
@@ -30,8 +30,8 @@
     "pick": "Pick",
     "tick": "Tick",
     "enlarge": "Enlarge",
-    "typeAnswer": "Type the sentence…",
-    "typeOther": "Type your own answer…",
+    "typeAnswer": "Type the sentence",
+    "typeOther": "Type your own answer",
     "comments": "Comments",
     "openInNvim": "Open in nvim",
     "copyPath": "Copy path",
@@ -125,7 +125,7 @@
   },
   "figures": {"f1": {"error": null}, "f2": {"error": null}},
   "excerpts": {"x1": {"stale": null}},
-  "docNote": {"label": "Note for Claude · sent with your answers, optional", "placeholder": "A note for the whole doc…", "text": ""},
+  "docNote": {"label": "Note for Claude · sent with your answers, optional", "placeholder": "A note for the whole doc", "text": ""},
   "outline": [
     {"kind": "heading", "text": "What the PR does", "target": "what-the-pr-does"},
     {"kind": "excerpt", "text": "sync/client.go:40", "target": "b4"},
@@ -160,10 +160,10 @@
     "sent": null
   },
   "menu": [
-    {"op": "reject", "label": "Not this approach…"},
+    {"op": "reject", "label": "Not this approach"},
     {"op": "skipRest", "label": "Skip the rest"}
   ],
-  "reject": {"label": "Not this approach…", "key": "⌥X"},
+  "reject": {"label": "Not this approach", "key": "⌥X"},
   "dismiss": {
     "title": "Dismiss the doc?",
     "body": "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.",

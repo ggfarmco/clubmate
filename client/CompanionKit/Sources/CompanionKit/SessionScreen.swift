@@ -90,10 +90,10 @@ extension AgentSession {
 
     public var composerPlaceholder: String {
         switch state {
-        case .askingYou: "Answer \(agentName)…"
+        case .askingYou: "Answer \(agentName)"
         case _ where landing?.hint?.isEmpty == false && landing?.phoneHint == nil: landing?.hint ?? ""
         case _ where isTurnActive: "Queue a message"
-        case _ where isAside: "Ask aside…"
+        case _ where isAside: "Ask aside"
         default: "Message \(agentName)"
         }
     }
@@ -457,7 +457,7 @@ extension PermissionRequest {
     }
 
     public var fallbackButtons: [PermissionCardContent.Option] {
-        let labels: [(PermissionKind, String)] = [(.allowOnce, "Allow once"), (.allowAlways, "Always allow…"), (.rejectOnce, "Reject")]
+        let labels: [(PermissionKind, String)] = [(.allowOnce, "Allow once"), (.allowAlways, "Always allow"), (.rejectOnce, "Reject")]
         return labels.compactMap { kind, label in option(kind).map { PermissionCardContent.Option(id: $0.optionId, label: label, kind: kind) } }
     }
 

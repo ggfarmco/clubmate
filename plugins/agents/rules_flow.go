@@ -241,7 +241,7 @@ func planLanding(ev flowEvent, rec record) (flowPlan, error) {
 		return flowPlan{}, errFlowAnswer
 	}
 	name := clipRunes(texts.FirstLine(p.Name), summaryRunes)
-	done := strings.TrimSuffix(p.Options[i].Label, "…") + ": " + name
+	done := p.Options[i].Label + ": " + name
 	if action == landActionMerge && !p.Gate {
 		done = "You landed " + name
 	}

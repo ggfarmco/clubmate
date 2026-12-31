@@ -311,7 +311,7 @@ func (sc timesScreen) empty() (sdui.Node, bool) {
 	case sc.Ready && (r.Turns > 0 || sc.workspace() && r.Stops != nil && len(r.Stops.List) > 0):
 		return sdui.Node{}, false
 	case !sc.workspace() && !sc.Ready:
-		return say("Reading the session log…", "A long session takes a few seconds.", sdui.EmptyProps{Loading: true})
+		return say("Reading the session log", "A long session takes a few seconds.", sdui.EmptyProps{Loading: true})
 	case !sc.workspace() && len(r.TurnList) > 0:
 		return say("No times for this turn", "Pick another turn.", sdui.EmptyProps{})
 	case !sc.workspace() && sc.Session == nil:
@@ -319,9 +319,9 @@ func (sc timesScreen) empty() (sdui.Node, bool) {
 	case !sc.workspace():
 		return say("No finished turns yet", "Times appear after the first turn.", sdui.EmptyProps{})
 	case sc.Reading.Of > 0:
-		return say("Reading older sessions…", fmt.Sprintf("%s of %s read. You can leave this page.", spaced(sc.Reading.Read), spaced(sc.Reading.Of)), sdui.EmptyProps{Loading: true})
+		return say("Reading older sessions", fmt.Sprintf("%s of %s read. You can leave this page.", spaced(sc.Reading.Read), spaced(sc.Reading.Of)), sdui.EmptyProps{Loading: true})
 	case !sc.Ready:
-		return say("Reading the times…", "It takes a few seconds.", sdui.EmptyProps{Loading: true})
+		return say("Reading the times", "It takes a few seconds.", sdui.EmptyProps{Loading: true})
 	}
 	f := sc.State.Filter
 	if f.Agent == "" && f.Model == "" {

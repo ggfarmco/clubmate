@@ -4,7 +4,7 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 
 ## Quick session on the Mac
 
-⌥⌘N (File › Quick Session…, "Quick session" in ⌘K) opens the field over any screen, also over a terminal and nvim. Start shows the same field with the same draft, and Continue under it: the session, the task and the wiki page the user opened last (nothing opened: no rows). ⌥⌘N on Start puts the keys in that field and opens no second one. The keys are in `docs/shortcuts.md` § Quick session.
+⌥⌘N (File › Quick Session, "Quick session" in ⌘K) opens the field over any screen, also over a terminal and nvim. Start shows the same field with the same draft, and Continue under it: the session, the task and the wiki page the user opened last (nothing opened: no rows). ⌥⌘N on Start puts the keys in that field and opens no second one. The keys are in `docs/shortcuts.md` § Quick session.
 
 - **↩ starts a session** with the whole text as its first message: `agents.new {prompt, worktree, session}`. The client makes the id (`agt_` and 16 hex digits). The line under the text names the worktree and the agent, from `agents.place` for the worktree on screen; with no answer yet the line is empty and the session starts in the worktree on screen at ↩. The new session opens at once, as with ⌘N.
 - **It needs the core and the Agents plugin**, not the Capture plugin. Without them ↩ sends nothing, the text stays and the field says why; the reason goes away with the next edit, or when the plugin answers.
@@ -43,7 +43,7 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 - **Sending** goes through the outbox (`docs/remote.md` § Phone outbox): at ↩ each thought is stored with its own `requestId` and `target` `capture/<id>`, so a kill or a lost link never loses or doubles it, and they go out in the order of ↩. A session that starts from here does not move the phone to it.
 - **Offline** Send to board is off ("‹Mac› is offline"); a task and a session wait: "Goes out when ‹Mac› is back". They are also in More › Queued. Undo there gives the text back to the field.
 - **A thought that did not go through** has one owner: it stays in the outbox (More › Queued) and shows as a line with Put back until Put back moves it to the field; an empty open field takes it by itself. Dismiss gives the text back too. For a lost answer the text is "‹Mac› stopped answering. It may have gone through: check before you send it again."
-- **A plugin that is off:** the Mac's `hello` lists only the commands of plugins that run, so a plugin that is off, restarts or has not started yet looks the same. A thought for it says "Sending…" and goes out at once when the plugin is there; after 10 s on a live link (`ActionQueue.pluginGrace`, counted again after each reconnect) the text comes back with "‹Plugin› is off or not running".
+- **A plugin that is off:** the Mac's `hello` lists only the commands of plugins that run, so a plugin that is off, restarts or has not started yet looks the same. A thought for it says "Sending" and goes out at once when the plugin is there; after 10 s on a live link (`ActionQueue.pluginGrace`, counted again after each reconnect) the text comes back with "‹Plugin› is off or not running".
 - The draft is kept per Mac and workspace, and removed with the Mac or when the Mac no longer has the workspace.
 - The sheet is native, not SDUI: it works offline, keeps the draft on the phone and inserts dictation at the cursor.
 

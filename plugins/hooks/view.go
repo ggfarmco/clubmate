@@ -338,7 +338,7 @@ func trustRow(allow sdui.Node, head, label string) sdui.Node {
 }
 
 func allowNode(target string) sdui.Node {
-	return sdui.WithAction(sdui.WithVariant(sdui.Button(actAllow+"/"+target, "Allow…", ""), sdui.VariantSecondary), actAllow)
+	return sdui.WithAction(sdui.WithVariant(sdui.Button(actAllow+"/"+target, "Allow", ""), sdui.VariantSecondary), actAllow)
 }
 
 func groupItems(reply ListReply, st viewState) []sdui.TreeItem {
@@ -691,7 +691,7 @@ func actionWords(r Row) string {
 func lastRunCell(r Row, now time.Time) sdui.Cell {
 	switch {
 	case r.NeedsTrust:
-		return sdui.Cell{Text: "needs trust", Tone: "warn", Action: actAllow, Label: "Allow…"}
+		return sdui.Cell{Text: "needs trust", Tone: "warn", Action: actAllow, Label: "Allow"}
 	case r.Kind == kindCopy:
 		return sdui.Cell{}
 	case r.Kind == kindAction && !r.On:
@@ -841,7 +841,7 @@ func rowButton(action, id, label, icon, variant string) sdui.Node {
 func buttonStrip(r Row, openIn string) sdui.Node {
 	var strip []sdui.Node
 	if r.NeedsTrust {
-		strip = append(strip, rowButton(actAllow, r.ID, "Allow…", "checkmark.shield", sdui.VariantPrimary))
+		strip = append(strip, rowButton(actAllow, r.ID, "Allow", "checkmark.shield", sdui.VariantPrimary))
 	}
 	if !readOnly(r) {
 		edit := rowButton(actEdit, r.ID, "Edit", "pencil", sdui.VariantSecondary)

@@ -59,7 +59,7 @@ struct DevicesSettings: View {
                     .disabled(model.busy || model.status == nil)
             }
             NativeSettingRow(.pairDevice) {
-                SettingsButton(label: "Pair Device…") { Task { await model.pair() } }
+                SettingsButton(label: "Pair Device") { Task { await model.pair() } }
                     .disabled(model.busy)
             }
             if let notice = model.notice {
@@ -236,7 +236,7 @@ private struct DeviceRow: View {
                 .foregroundStyle(theme.muted)
                 .frame(width: iconWidth)
         } control: {
-            SettingsButton(label: "Revoke…", kind: .ghost, safe: false, last: true, action: revoke)
+            SettingsButton(label: "Revoke", kind: .ghost, safe: false, last: true, action: revoke)
                 .disabled(busy)
         } below: {
             TimelineView(.everyMinute) { context in

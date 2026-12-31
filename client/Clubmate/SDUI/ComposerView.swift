@@ -454,7 +454,7 @@ struct ComposerNodeView: View {
         if !kinds.isEmpty {
             Menu {
                 if kinds.contains("file"), filePicker != nil {
-                    Button("File…") { pickFile() }
+                    Button("File") { pickFile() }
                 }
                 if kinds.contains("selection") {
                     Button("Editor Selection") { dispatch(node, .named("attachSelection", .null)) }
@@ -467,7 +467,7 @@ struct ComposerNodeView: View {
             .fixedSize()
             .help("Attach")
             .accessibilityLabel("Attach")
-            .testMenu("\(node.id ?? "composer").attach", (kinds.contains("file") && filePicker != nil ? [LayoutMenuItem(title: "File…")] : []) + (kinds.contains("selection") ? [LayoutMenuItem(title: "Editor Selection")] : []))
+            .testMenu("\(node.id ?? "composer").attach", (kinds.contains("file") && filePicker != nil ? [LayoutMenuItem(title: "File")] : []) + (kinds.contains("selection") ? [LayoutMenuItem(title: "Editor Selection")] : []))
         }
     }
 

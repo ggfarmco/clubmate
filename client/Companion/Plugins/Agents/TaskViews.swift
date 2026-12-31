@@ -270,7 +270,7 @@ struct QueuedLine: View {
                                 .font(.subheadline.weight(.semibold))
                         }
                         if let report {
-                            Button("Report…", action: report)
+                            Button("Report", action: report)
                                 .font(.subheadline)
                                 .accessibilityIdentifier("queued.report")
                         }

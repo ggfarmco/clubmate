@@ -55,7 +55,7 @@ struct CodeSettings: View {
                 .disabled(plugins.switching[EditorState.neovim] != nil)
         }
         NativeSettingRow(.neovimImport) {
-            SettingsButton(label: "Import ~/.config/nvim…", safe: false, action: importConfig)
+            SettingsButton(label: "Import ~/.config/nvim", safe: false, action: importConfig)
         }
     }
 

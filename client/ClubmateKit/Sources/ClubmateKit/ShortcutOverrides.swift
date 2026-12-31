@@ -83,7 +83,7 @@ public enum ShortcutCatalog {
         fixed("macos.hide", "Hide Clubmate", ["cmd+h"]),
         fixed("macos.hide-others", "Hide Others", ["cmd+opt+h"]),
         fixed("macos.minimize", "Minimize the window", ["cmd+m"]),
-        fixed("macos.settings", "Settings…", ["cmd+,"]),
+        fixed("macos.settings", "Settings", ["cmd+,"]),
         fixed("macos.full-screen", "Enter Full Screen", ["ctrl+cmd+f"]),
         fixed("macos.cycle", "Next window", ["cmd+`"]),
         fixed("macos.edit", "Copy · cut · paste", ["cmd+c", "cmd+x", "cmd+v"]),

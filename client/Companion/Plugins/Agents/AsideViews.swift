@@ -60,7 +60,7 @@ private struct MessageAsideMenu: ViewModifier {
                     entry.ask(AsideAnchor(message: String(row.split(separator: "/", maxSplits: 1).last ?? Substring(row)), quote: text))
                 }
                 Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                ShareLink(item: text) { Label("Share…", systemImage: "square.and.arrow.up") }
+                ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
             }
         } else {
             content
@@ -196,7 +196,7 @@ struct AsideActions: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            PrimaryCapsule(title: "Send back…", action: sendBack)
+            PrimaryCapsule(title: "Send back", action: sendBack)
                 .accessibilityIdentifier("aside.sendBack")
             PlainCapsule(title: "Keep", tint: .primary, action: keep)
                 .frame(width: 110)
@@ -321,7 +321,7 @@ struct SendBackSheet: View {
     enum Source: String, CaseIterable, Identifiable {
         case summary = "Summary"
         case last = "Last message"
-        case quote = "Quote…"
+        case quote = "Quote"
 
         var id: String { rawValue }
     }
@@ -411,7 +411,7 @@ struct SendBackSheet: View {
                     if summarizing, from == .summary {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(fallback == nil ? "Writing a summary…" : "Writing a summary… the last message stands in until it's ready").foregroundStyle(Color.captionInk)
+                            Text(fallback == nil ? "Writing a summary" : "Writing a summary. The last message stands in until it's ready").foregroundStyle(Color.captionInk)
                         }
                         .font(.footnote)
                         .accessibilityIdentifier("sendBack.summarizing")
@@ -428,7 +428,7 @@ struct SendBackSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    PrimaryCapsule(title: sending ? "Sending…" : "Send back", action: send)
+                    PrimaryCapsule(title: sending ? "Sending" : "Send back", action: send)
                         .disabled(blocked != nil || sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .opacity(blocked != nil || sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
                         .accessibilityIdentifier("sendBack.send")

@@ -16,8 +16,8 @@ const (
 	openKey    = "cmd+opt+o"
 	onYourMac  = "on your Mac"
 	openOnMac  = "now open " + onYourMac
-	readsDiff  = "reading the diff…"
-	sendsWords = "Sending…"
+	readsDiff  = "reading the diff"
+	sendsWords = "Sending"
 )
 
 func (a *app) gateDecisionPage(ctx context.Context, ws, ref string, older sdui.Node) sdui.Node {
@@ -167,7 +167,7 @@ func (a *app) gateButtons(ws, id string, b Board, c Card, r Request, d agentsapi
 	if d.End != nil {
 		mark = d.End.Shown
 	}
-	yes := sdui.WithSending(button("/approve/"+r.ID, label, actionApprove+agentsapi.ApproveMark(mark, r.noteRev()), "a", sdui.VariantPrimary), "Approving…")
+	yes := sdui.WithSending(button("/approve/"+r.ID, label, actionApprove+agentsapi.ApproveMark(mark, r.noteRev()), "a", sdui.VariantPrimary), "Approving")
 	out := a.approveAndTalk(ws, id, c, yes, sdui.WithShortcut)
 	if len(d.BackSteps) > 0 {
 		out = append(out, button("/backOpen", agentsapi.SendBack, actionBackOpen, "b", sdui.VariantSecondary))

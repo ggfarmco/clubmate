@@ -67,7 +67,7 @@ struct NvimPane: View {
         switch instance?.state {
         case nil: "nvim is not running"
         case "exited": "nvim exited"
-        default: "Starting nvim…"
+        default: "Starting nvim"
         }
     }
 

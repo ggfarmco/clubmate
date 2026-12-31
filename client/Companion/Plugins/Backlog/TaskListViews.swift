@@ -218,7 +218,7 @@ struct TaskActions: View {
             }
         }
         if !task.status.closed, let close {
-            Button("Won't do…", systemImage: BacklogStatus.wontDo.symbol) {
+            Button("Won't do", systemImage: BacklogStatus.wontDo.symbol) {
                 if task.place == nil { close(task) } else { pick(.wontDo) }
             }
         }
@@ -241,7 +241,7 @@ struct TaskActions: View {
             if store.hasBoards {
                 Button("Open card", systemImage: "rectangle.split.3x1") { pick(.openCard) }
             }
-            Button("Return to backlog…", systemImage: "arrow.uturn.backward") { pick(.returnToBacklog) }
+            Button("Return to backlog", systemImage: "arrow.uturn.backward") { pick(.returnToBacklog) }
         case BacklogMark.discuss:
             Button("Open discussion", systemImage: "bubble.left") { pick(.openDiscussion) }
         default:
@@ -254,10 +254,10 @@ struct TaskActions: View {
                 }
             }
             if open, discusses {
-                Button("Discuss first…", systemImage: "bubble.left") { pick(.discuss) }
+                Button("Discuss first", systemImage: "bubble.left") { pick(.discuss) }
             }
             if store.hasBoards, open || task.status == .notNow || task.claimedByUser {
-                Button("Send to board…", systemImage: "rectangle.split.3x1") { pick(.send) }
+                Button("Send to board", systemImage: "rectangle.split.3x1") { pick(.send) }
             }
             if task.status == .inProgress {
                 Button("Release", systemImage: "arrow.uturn.backward") { perform { try await store.release(task.id) } }

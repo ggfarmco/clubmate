@@ -103,7 +103,7 @@ struct VoicePanel: View {
         let text = voice.heard
         if text.isEmpty {
             if voice.active {
-                Text(phase == .loading ? "Keep talking, nothing is lost" : "Speak…")
+                Text(phase == .loading ? "Keep talking, nothing is lost" : "Speak")
                     .foregroundStyle(Color.faint)
             }
         } else {

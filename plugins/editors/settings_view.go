@@ -108,7 +108,7 @@ func pickRow(what, label, none, keywords string, s launch.Setting, caption []sdu
 	for _, e := range s.Editors {
 		options = append(options, sdui.Option{Value: e.ID, Label: e.Name})
 	}
-	custom := "Custom command…"
+	custom := "Custom command"
 	if s.Picked == launch.CommandID {
 		custom = "Custom command"
 	}

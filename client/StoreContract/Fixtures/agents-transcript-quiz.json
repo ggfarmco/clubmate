@@ -61,7 +61,7 @@
         "mode": "form",
         "message": "Why does the limiter check for less than 1?",
         "labels": {
-          "other": "Other…",
+          "other": "Other",
           "answer": "Your answer",
           "send": "Send",
           "skip": "Skip",
@@ -128,7 +128,7 @@
         "mode": "form",
         "message": "Where does the bucket grow?",
         "labels": {
-          "other": "Other…",
+          "other": "Other",
           "answer": "Your answer",
           "send": "Send",
           "skip": "Skip",
@@ -166,7 +166,7 @@
     {
       "text": "Claude",
       "title": "Agent",
-      "help": "Chosen when the session started. Another agent: right-click + › New session in… (⌃⌘N)"
+      "help": "Chosen when the session started. Another agent: right-click + › New session in worktree (⌃⌘N)"
     },
     {
       "text": "Ask when done",

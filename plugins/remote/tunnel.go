@@ -533,7 +533,7 @@ func (c *tunnelClient) stateDetail(st tunnelStatus, allowed bool) (string, strin
 	case st.URL == "" || rv.State == relayStateError:
 		return tunnelError, rv.Detail
 	}
-	return tunnelConnecting, "Connecting to " + relayHost(st.URL) + "…"
+	return tunnelConnecting, "Connecting to " + relayHost(st.URL)
 }
 
 func oneLine(msg string) string {

@@ -19,7 +19,7 @@ func TestGraphHoverAndTrustSheetKeys(t *testing.T) {
 	for _, key := range []string{"r", "u", "n", "space", "g", "r", "a", "p", "h"} {
 		in.key(key)
 	}
-	in.eventually("the palette has Run graph…", func() bool { return in.snapshot().main().has("palette#command:agents.graph-start") })
+	in.eventually("the palette has Run graph", func() bool { return in.snapshot().main().has("palette#command:agents.graph-start") })
 	in.key("return")
 	settings := func() *window { return in.snapshot().kind("settings") }
 	in.eventually("the built-in graphs are listed on the Graphs page of Settings", func() bool {
