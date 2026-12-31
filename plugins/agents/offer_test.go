@@ -2,11 +2,14 @@ package main_test
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
@@ -33,6 +36,8 @@ type takeOut struct {
 	} `json:"move"`
 	Note string `json:"note"`
 }
+
+const openerManifest = `{"id":"editors","name":"Editors","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"editors.open-worktree","title":"Open worktree","hidden":true}]},"echoResults":{"editors.open-worktree":{}}}`
 
 func (f *fixture) offer(t *testing.T, workspace string, req contract.OfferRequest) string {
 	t.Helper()
@@ -90,7 +95,7 @@ func rowItem(items []sdui.TreeItem, id string) *sdui.TreeItem {
 func TestOfferEntryRecorded(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "after", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "I can show it."}}}}})
+	f := start(t, map[string]any{"prompt": []map[string]any{{"match": "after", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "I can show it."}}}}}, testutil.EchoPluginDirAs(t, openerManifest))
 	workspace := f.workspace(t, repo)
 	session := f.newSession(t, workspace)
 	request := contract.OfferRequest{Session: session, Tool: contract.OfferWorktreeSwitch, Label: "Open the scratch screen of main", Detail: "another worktree · starts its nvim", Args: contract.OfferArgs{Root: repo}}
@@ -107,13 +112,17 @@ func TestOfferEntryRecorded(t *testing.T) {
 
 	f.restartPlugin(t, workspace)
 
-	want := offerView{Tool: request.Tool, Label: request.Label, Detail: request.Detail, State: "offered"}
+	want := offerView{Tool: request.Tool, Label: "Worktree · main", Detail: "another worktree", State: "offered"}
 	assert.Equal(t, []offerView{want}, f.offered(t, workspace, session))
 	require.ErrorContains(t, f.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "agents.offer-take", "workspaceId": workspace, "caller": session, "args": map[string]any{"session": session, "offer": id}}, nil), "only the user")
 	var taken takeOut
 	require.NoError(t, f.run(t, workspace, "agents.offer-take", map[string]any{"session": session, "offer": id}, &taken))
-	require.NotNil(t, taken.Move)
-	assert.Equal(t, [3]string{"scratch", repo, session}, [3]string{taken.Move.Kind, taken.Move.Root, taken.Move.Session})
+	assert.Nil(t, taken.Move)
+	testutil.WaitEvents(t, f.h.Bus, "echo.command", func(events []bus.Event) bool {
+		return slices.ContainsFunc(events, func(ev bus.Event) bool {
+			return strings.Contains(string(ev.Payload), `"editors.open-worktree"`) && strings.Contains(string(ev.Payload), repo)
+		})
+	})
 	want.State = "used"
 	assert.Equal(t, []offerView{want}, f.offered(t, workspace, session))
 }

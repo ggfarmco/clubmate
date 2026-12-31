@@ -11,7 +11,6 @@ require (
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/fsnotify/fsevents v0.2.0
 	github.com/google/uuid v1.6.0
-	github.com/neovim/go-client v1.2.1
 	github.com/pion/opus v0.1.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/sourcegraph/jsonrpc2 v0.2.3

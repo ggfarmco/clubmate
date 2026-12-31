@@ -10,6 +10,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorcall"
 )
 
 var (
@@ -59,6 +60,7 @@ type call struct {
 	agent       bool
 	agentCall   bool
 	caller      string
+	from        string
 }
 
 func (c call) byUser() bool {
@@ -104,6 +106,7 @@ type worktreeArgs struct {
 type worktreeInfo struct {
 	Repo      string    `json:"repo"`
 	Path      string    `json:"path"`
+	Root      string    `json:"root"`
 	Branch    string    `json:"branch"`
 	Head      string    `json:"head"`
 	Committed time.Time `json:"committed"`
@@ -131,6 +134,7 @@ type opStarted struct {
 type prompt struct {
 	Title   string     `json:"title"`
 	Detail  string     `json:"detail,omitempty"`
+	Button  string     `json:"button,omitempty"`
 	Command string     `json:"command"`
 	Args    removeArgs `json:"args"`
 }
@@ -164,7 +168,7 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
 	}
-	c := call{h: h, workspaceID: cmd.WorkspaceID, state: s, ui: !cmd.Agent && cmd.Via == "", via: cmd.Via, agent: cmd.Agent || cmd.Caller != "", agentCall: cmd.Agent, caller: cmd.Caller}
+	c := call{h: h, workspaceID: cmd.WorkspaceID, state: s, ui: !cmd.Agent && cmd.Via == "", via: cmd.Via, agent: cmd.Agent || cmd.Caller != "", agentCall: cmd.Agent, caller: cmd.Caller, from: editorcall.From(cmd)}
 	if len(cmd.Args) > 0 {
 		if err := json.Unmarshal(cmd.Args, &c.args); err != nil {
 			return nil, fmt.Errorf("%s args: %w", cmd.ID, err)
@@ -181,7 +185,7 @@ func worktreeSwitchCommand(ctx context.Context, _ *app, c call) (any, error) {
 	if c.agent {
 		return offerSwitch(ctx, c)
 	}
-	return nil, switchWorktree(ctx, c.h, c.workspaceID, c.state, c.args.Repo, c.args.Path)
+	return nil, switchWorktree(ctx, c)
 }
 
 func branchesCommand(ctx context.Context, _ *app, c call) (any, error) {

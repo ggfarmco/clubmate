@@ -5,10 +5,14 @@ import (
 	"errors"
 	"slices"
 
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
 const (
+	terminalsPlugin = "terminals"
+
 	topicRemoving  = "git.worktree.removing"
 	topicVacating  = "git.worktree.vacating"
 	topicReleased  = "git.worktree.released"
@@ -26,6 +30,8 @@ type worktreeEvent struct {
 	Root   string `json:"root"`
 	Force  bool   `json:"force,omitempty"`
 	Except string `json:"except,omitempty"`
+	// Released tells a command that handles both events which one it got.
+	Released bool `json:"released,omitempty"`
 }
 
 type handlerInfo struct {
@@ -50,7 +56,7 @@ func (c consumers) vacating(ctx context.Context, path, root, except string) erro
 }
 
 func (c consumers) released(ctx context.Context, path, root string) error {
-	return c.h.Broadcast(ctx, topicReleased, c.workspaceID, worktreeEvent{Path: path, Root: root})
+	return c.h.Broadcast(ctx, topicReleased, c.workspaceID, worktreeEvent{Path: path, Root: root, Released: true})
 }
 
 func removingOwners(ctx context.Context, h *pluginsdk.Host) (map[string]bool, error) {
@@ -65,6 +71,19 @@ func removingOwners(ctx context.Context, h *pluginsdk.Host) (map[string]bool, er
 		}
 	}
 	return owners, nil
+}
+
+// editorTerminals are the sessions of the terminals that Clubmate opened for an editor: they end with the worktree.
+func editorTerminals(ctx context.Context, h *pluginsdk.Host, workspaceID string) (map[string]bool, error) {
+	var list []contract.TerminalInstance
+	if err := h.RunCommand(ctx, cmdid.TerminalsInstances, workspaceID, struct{}{}, &list); err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, t := range list {
+		out[t.Session] = t.Editor
+	}
+	return out, nil
 }
 
 func refusal(err error) error {

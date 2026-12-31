@@ -11,6 +11,22 @@ type TerminalInstance struct {
 	Process  string `json:"process,omitempty"`
 	Caller   string `json:"caller,omitempty"`
 	Once     bool   `json:"once,omitempty"`
+	Editor   bool   `json:"editor,omitempty"`
+	Nvim     bool   `json:"nvim,omitempty"`
+	WorkRoot string `json:"workRoot,omitempty"`
+}
+
+type TerminalBusy struct {
+	Busy    bool           `json:"busy"`
+	Process string         `json:"process"`
+	Close   *TerminalClose `json:"close,omitempty"`
+}
+
+type TerminalClose struct {
+	Title  string   `json:"title"`
+	Text   string   `json:"text"`
+	Files  []string `json:"files,omitempty"`
+	Button string   `json:"button"`
 }
 
 type TerminalClosed struct {

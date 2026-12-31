@@ -6,7 +6,6 @@ const TopicActivities = "activities"
 
 const (
 	ActivitySession  = "session"
-	ActivityNvim     = "nvim"
 	ActivityTerminal = "terminal"
 	ActivityPage     = "page"
 )

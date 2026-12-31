@@ -49,7 +49,7 @@ func (a *app) openCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, b
 		return handled(cmd, func(args openArgs) (any, error) {
 			return answer(a.launch.Open(ctx, launch.Open{
 				Workspace: cmd.WorkspaceID, Root: args.Root, Path: args.Path, Line: args.Line, Col: args.Col,
-				Focus: args.Focus, From: args.From, Who: whoOf(cmd),
+				From: args.From, Who: whoOf(cmd),
 			}))
 		})
 	case cmdLocations:
@@ -61,9 +61,12 @@ func (a *app) openCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, b
 	case cmdSelection:
 		return handled(cmd, func(args rootArgs) (any, error) { return a.links.Selection(ctx, cmd.WorkspaceID, args.Root) })
 	case cmdReload:
-		return handled(cmd, func(args rootArgs) (any, error) { return nil, a.links.Reload(ctx, cmd.WorkspaceID, args.Root) })
+		return handled(cmd, func(args rootArgs) (any, error) {
+			a.launch.BranchSwitched(ctx, cmd.WorkspaceID, args.Root)
+			return nil, a.links.Reload(ctx, cmd.WorkspaceID, args.Root)
+		})
 	case cmdid.EditorsGuardSwitch:
-		return handled(cmd, func(args rootArgs) (any, error) { return nil, a.links.GuardSwitch(ctx, cmd.WorkspaceID, args.Root) })
+		return handled(cmd, func(args rootArgs) (any, error) { return nil, a.launch.GuardSwitch(ctx, cmd.WorkspaceID, args.Root) })
 	}
 	return nil, false, nil
 }

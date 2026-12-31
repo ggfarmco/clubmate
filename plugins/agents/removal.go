@@ -19,8 +19,8 @@ const (
 	removeRowLimit  = 5 * time.Minute
 
 	keptChanged   = "it changed since you looked"
-	keptInCode    = "it is open in Code"
-	keptCode      = "couldn't check what Code has open"
+	keptInCode    = "it is open in an editor"
+	keptCode      = "couldn't check what an editor has open"
 	keptBranch    = "Branch %s stays: %s."
 	keptCloses    = "closes %s"
 	keptLocked    = "it is locked"

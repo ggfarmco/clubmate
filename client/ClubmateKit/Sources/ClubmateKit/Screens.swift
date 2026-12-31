@@ -56,19 +56,19 @@ public struct Screens: Codable, Equatable, Sendable {
         set { places[front] = newValue }
     }
 
-    public var nvimRoot: String? {
-        shown[CodeSection.id].flatMap(ActivityID.nvimRoot(of:))
+    public var terminalID: String? {
+        shown[TerminalsSection.id].flatMap(ActivityID.terminalID(of:))
     }
 }
 
 public enum ScreenNote: Error, Equatable, Sendable {
     case noWorktree
-    case noNvim
+    case noEditor
 
     public var text: String {
         switch self {
         case .noWorktree: "No worktree for this page"
-        case .noNvim: "No nvim yet"
+        case .noEditor: "No editor open yet"
         }
     }
 }

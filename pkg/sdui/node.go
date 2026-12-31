@@ -129,6 +129,7 @@ type MenuEntry struct {
 	Plain        bool        `json:"plain,omitempty"`
 	Children     []MenuEntry `json:"children,omitempty"`
 	Now          string      `json:"now,omitempty"`
+	Help         string      `json:"help,omitempty"`
 	Offline      string      `json:"offline,omitempty"`
 	Swipe        *Swipe      `json:"swipe,omitempty"`
 	When         *When       `json:"when,omitempty"`
@@ -333,6 +334,7 @@ type ToolBody struct {
 type CardAction struct {
 	Action string `json:"action"`
 	Label  string `json:"label"`
+	Help   string `json:"help,omitempty"`
 	Icon   string `json:"icon,omitempty"`
 	Value  any    `json:"value,omitempty"`
 }
@@ -368,6 +370,7 @@ type PermissionOption struct {
 	Kind      string `json:"kind,omitempty"`
 	Shortcut  string `json:"shortcut,omitempty"`
 	Short     string `json:"short,omitempty"`
+	Help      string `json:"help,omitempty"`
 	Tone      string `json:"tone,omitempty"`
 	Menu      bool   `json:"menu,omitempty"`
 	Rule      string `json:"rule,omitempty"`
@@ -2204,6 +2207,7 @@ type ToolOfferProps struct {
 	Lead    string `json:"lead,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 	Button  string `json:"button,omitempty"`
+	Help    string `json:"help,omitempty"`
 	Tone    string `json:"tone,omitempty"`
 	Word    string `json:"word,omitempty"`
 	Until   string `json:"until,omitempty"`

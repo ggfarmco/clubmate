@@ -34,7 +34,7 @@ const (
 	actCleanupCancel  = "cleanupCancel"
 	actCleanupConfirm = "cleanupConfirm"
 
-	cleanupLead        = "Grouped by what removing them costs. Live worktrees and any open in Code are never listed."
+	cleanupLead        = "Grouped by what removing them costs. Live worktrees and any open in an editor are never listed."
 	cleanupPlaceholder = "Filter by folder, branch or task"
 	cleanupAllWord     = "all folders"
 	cleanupButton      = "Remove %d"

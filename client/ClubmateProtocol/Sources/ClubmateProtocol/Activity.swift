@@ -2,7 +2,6 @@ import Foundation
 
 public enum ActivityKind: String, Codable, Sendable {
     case session
-    case nvim
     case terminal
     case page
 
@@ -100,7 +99,6 @@ public enum ActivityID {
     public static func kind(of activity: String) -> ActivityKind {
         if local(of: activity) == mainLocal { return .page }
         if activity.hasPrefix(sessionPrefix) { return .session }
-        if activity.hasPrefix(nvimPrefix) { return .nvim }
         if activity.hasPrefix(terminalPrefix) { return .terminal }
         return .page
     }
@@ -116,7 +114,8 @@ public enum ActivityID {
     }
 
     public static func nvimRoot(of activity: String) -> String? {
-        kind(of: activity) == .nvim ? String(activity.dropFirst(nvimPrefix.count)) : nil
+        guard activity.hasPrefix(nvimPrefix), local(of: activity) != mainLocal else { return nil }
+        return String(activity.dropFirst(nvimPrefix.count))
     }
 
     public static func terminalID(of activity: String) -> String? {

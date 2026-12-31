@@ -782,7 +782,6 @@ private struct ShortcutPointer: Identifiable {
     }
 
     static let all = [
-        ShortcutPointer(title: "Neovim keys", detail: "Clubmate's Neovim distribution, leader , in docs/shortcuts.md", anchor: "nvim-clubmate-distribution-leader-", icon: "chevron.left.forwardslash.chevron.right"),
         ShortcutPointer(title: "Ghostty", detail: "Terminals keep Ghostty's own keys, except ⌘W", anchor: "app-and-windows", icon: "apple.terminal"),
     ]
 }

@@ -15,28 +15,19 @@ public struct EditorCommand: Codable, Hashable, Sendable {
 
 public struct EditorState: Codable, Hashable, Sendable {
     public static let plugin = "editors"
-    public static let neovim = "editor-nvim"
-    public static let importCommand = "editor-nvim.import-config"
-    public static let importTopic = "editor-nvim.import"
+    public static let stateCommand = "editors.state"
+    public static let openWorktreeCommand = "editors.open-worktree"
 
-    public let enabled: [String]
-    public let review: String
-    public let nvimImport: String
-    public let importRow: Bool
-    public let caption: String
     public let commands: [EditorCommand]
 
-    public init(enabled: [String], review: String, nvimImport: String, importRow: Bool, caption: String, commands: [EditorCommand]) {
-        self.enabled = enabled
-        self.review = review
-        self.nvimImport = nvimImport
-        self.importRow = importRow
-        self.caption = caption
+    public init(commands: [EditorCommand]) {
         self.commands = commands
     }
 
-    public func isOn(_ plugin: String) -> Bool {
-        enabled.contains(plugin)
+    /// Whether the editors.state in the reply has a program that opens a worktree.
+    public static func opensWorktrees(_ reply: Result<JSONValue, ClubmateError>) -> Bool {
+        guard case .success(let state) = reply else { return false }
+        return state["worktree"]?.objectValue != nil
     }
 }
 
@@ -51,22 +42,11 @@ public final class EditorsModel {
 
     public func follow(_ client: CoreClient) async {
         self.client = client
-        let events = try? await client.busEvents(pattern: Topic.pluginChanged + "," + EditorState.importTopic)
+        let events = try? await client.busEvents(pattern: Topic.pluginChanged)
         await load()
         guard let events else { return }
         for await _ in events {
             await load()
-        }
-    }
-
-    public func set(_ plugin: String, on: Bool) async -> String? {
-        guard let client else { return "Not connected to the core" }
-        do {
-            try await client.pluginSetEnabled(id: plugin, enabled: on)
-            await load()
-            return nil
-        } catch {
-            return error.localizedDescription
         }
     }
 

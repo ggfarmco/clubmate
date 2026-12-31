@@ -95,6 +95,13 @@ func jetbrainsArgv(at string, p spot) []string {
 	return append(argv, p.File)
 }
 
+func (k known) folderArgv(at, root string) []string {
+	if k.cli == "" {
+		return []string{openTool, "-na", at, "--args", root}
+	}
+	return []string{at, root}
+}
+
 func withRoot(argv []string, p spot) []string {
 	if p.Root == "" {
 		return argv

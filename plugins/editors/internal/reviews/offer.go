@@ -28,6 +28,9 @@ func (s *Service) Ask(ctx context.Context, in Ask) (editorapi.ReviewResult, erro
 		from = s.session(ctx, in.Workspace, who.Caller).Worktree
 	}
 	if from == "" {
+		from, _ = s.ports.Tools.Shown(ctx, in.Workspace)
+	}
+	if from == "" {
 		return editorapi.ReviewResult{}, errNoReviewTree
 	}
 	at, err := resolve(ctx, from, in.Base, in.Head)
@@ -43,7 +46,7 @@ func (s *Service) Ask(ctx context.Context, in Ask) (editorapi.ReviewResult, erro
 }
 
 func (s *Service) offer(ctx context.Context, in Ask, at place, id string) error {
-	if _, err := s.target(ctx, at.Worktree); err != nil {
+	if _, err := s.target(ctx, in.Workspace, at.Worktree); err != nil {
 		return err
 	}
 	rows, err := s.nrev.Files(ctx, query{Worktree: at.Worktree, Base: at.Base, Head: at.Head}, countTimeout)

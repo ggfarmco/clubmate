@@ -45,8 +45,8 @@ public struct ShortcutEntry: Identifiable, Equatable, Sendable {
     private static let short = [
         AppShortcuts.new.id: "New Agents session in this worktree. In another plugin’s sidebar, add an item.",
         AppShortcuts.capture.id: "Quick session from any screen. Send text to start or press again to close.",
-        AppShortcuts.scratch.id: "Switch between a session and its worktree’s nvim",
-        AppShortcuts.closeSession.id: "Close the focused session or terminal, or quit nvim",
+        AppShortcuts.scratch.id: "Switch between a session and the editor of its worktree",
+        AppShortcuts.closeSession.id: "Close the focused session or terminal",
         AppShortcuts.toggleSidebar.id: "Toggle sidebar or Settings page list",
     ]
 
@@ -134,6 +134,7 @@ public enum ShortcutCatalog {
 
     public static func plugin(ofSlot slot: String) -> String {
         if ChatColumn.section(ofSlot: slot) != nil { return "agents" }
+        if slot == ReviewSheet.slot { return EditorState.plugin }
         return slot.split(separator: ".", maxSplits: 1).first.map(String.init) ?? slot
     }
 
@@ -202,7 +203,11 @@ public final class ShortcutOverrides {
 
     public init(defaults: UserDefaults = TestMode.defaults) {
         self.defaults = defaults
-        changed = defaults.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
+        var saved = defaults.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
+        let old = saved.removeValue(forKey: ShortcutCatalog.pluginEntryID(plugin: OldNeovim.id, key: ReviewSheet.sendKey))
+        let now = ShortcutCatalog.pluginEntryID(plugin: EditorState.plugin, key: ReviewSheet.sendKey)
+        if saved[now] == nil { saved[now] = old }
+        changed = saved
     }
 
     public func keys(_ entry: ShortcutEntry) -> [String] {

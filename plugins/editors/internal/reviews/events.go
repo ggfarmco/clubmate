@@ -102,7 +102,7 @@ func (s *Service) reported(link links.Link, r contract.EditorReview) {
 	ctx := s.ports.Host.Own("follow the reviews of the editors")
 	scope := scopeOf(r.Scope)
 	at := place{Worktree: r.Worktree, BaseName: r.BaseName, Base: r.Base, Head: r.Head}
-	if _, known := s.records.at(r.ID); !known && at.id(scope.ID) != r.ID {
+	if held, known := s.records.at(r.ID); !known && at.id(scope.ID) != r.ID || known && links.Old(link) && held.rec.ShownBy != link.Instance {
 		return
 	}
 	was, now, err := s.records.meet(ctx, r.ID, happening{what: opened, by: link.Instance}, func(rec *Record) error {

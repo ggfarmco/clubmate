@@ -85,6 +85,7 @@ type CurrentReview struct {
 	Worktree    string `json:"worktree"`
 	ID          string `json:"id"`
 	Open        int    `json:"open,omitempty"`
+	Session     string `json:"session,omitempty"`
 }
 
 type ReviewsReady struct {

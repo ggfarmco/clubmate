@@ -174,7 +174,7 @@ Paired devices, the relay and the computers that this Mac uses are in Settings �
 | Today | Place |
 |---|---|
 | The core starts it again after 1, 2, 4, 8 s: state `backoff`. At the 5th crash in one minute it gives up: state `failed` | core |
-| Mac, Backlog, Wiki, Terminals, Neovim, Cron, Processes, the document window: "‹Plugin› crashed, restarting" or "‹Plugin› stopped", the last error, "Restart"; a page that was read before stays under it. The other sections stay in the dock and **their panes are empty with no text**. An open session, terminal and nvim stay | main window |
+| Mac, Backlog, Wiki, Terminals, Cron, Processes, the document window: "‹Plugin› crashed, restarting" or "‹Plugin› stopped", the last error, "Restart"; a page that was read before stays under it. The other sections stay in the dock and **their panes are empty with no text**. An open session, terminal and nvim stay | main window |
 | Mac: "‹Plugin› crashed, restarting" (warning) or "‹Plugin› stopped" (danger), the last error, "Restart" | card in the settings page of the plugin; in Plugins only the stopped one |
 | Mac: "restarting" or the badge "failed" on the row; "‹n› failed" on Plugins in the settings sidebar | Settings › Plugins |
 | iPhone, iPad, nothing saved: "‹Plugin› Stopped", the last error, "Restart" | whole page |
@@ -184,7 +184,7 @@ Paired devices, the relay and the computers that this Mac uses are in Settings �
 
 | Today | Place |
 |---|---|
-| Terminals, Neovim, VS Code and lazygit are not listed | iPhone, iPad: More |
+| Terminals, VS Code and lazygit are not listed | iPhone, iPad: More |
 | "Drawn on the Mac" for a diagram; "Terminal — open it on the Mac" for a terminal | iPhone, iPad: in place of the node |
 | "‹node› isn't supported on the phone", "Update Clubmate on this phone to see it." | iPhone, iPad: in place of the node |
 | "Answer on the Mac" for a question that the phone cannot draw | iPhone, iPad: card |

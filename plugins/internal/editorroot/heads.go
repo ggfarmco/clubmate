@@ -12,7 +12,6 @@ import (
 type Heads struct {
 	mu      sync.Mutex
 	watches map[string]headWatch
-	deleted func(string) bool
 }
 
 type headWatch struct {
@@ -20,8 +19,8 @@ type headWatch struct {
 	folders []string
 }
 
-func NewHeads(deleted func(string) bool) *Heads {
-	return &Heads{watches: map[string]headWatch{}, deleted: deleted}
+func NewHeads() *Heads {
+	return &Heads{watches: map[string]headWatch{}}
 }
 
 func (w *Heads) Watch(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Workspace) error {
@@ -29,7 +28,7 @@ func (w *Heads) Watch(ctx context.Context, h *pluginsdk.Host, p pluginsdk.Worksp
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	old, ok := w.watches[p.ID]
-	if w.deleted(p.ID) || ok && slices.Equal(old.folders, folders) {
+	if ok && slices.Equal(old.folders, folders) {
 		return nil
 	}
 	var err error

@@ -168,11 +168,9 @@ lap() {
 }
 
 job_app() {
-  local nvim deltas key
+  local deltas key
   SPARKLE_PUBLIC_KEY="$PUBLIC_KEY" scripts/release/build.sh "$VERSION" ${BETA:+"$BUILD"} || return 1
   lap build
-  make nvim-test &
-  nvim=$!
   source scripts/release/sparkle.sh
   key="$("$(sparkle_bin)/generate_keys" --account "$KEY_ACCOUNT" -p)"
   if [[ "$key" != "$PUBLIC_KEY" ]]; then
@@ -187,8 +185,7 @@ job_app() {
   deltas=$!
   NOTARY_PROFILE="$PROFILE" scripts/release/notarize.sh "$DMG" && xcrun stapler validate "$DMG" || return 1
   lap notarize
-  wait "$deltas" || return 1
-  wait "$nvim"
+  wait "$deltas"
 }
 
 job_notes() {

@@ -45,13 +45,15 @@ public enum FolderAction: String, Hashable, Sendable, CaseIterable {
     case addRepos
     case remove
     case reveal
-    case nvim
+    case editor
     case terminal
     case newSession
 
+    static let editorRow = "folder.editor"
+
     public var rowAction: String? {
         switch self {
-        case .nvim: "folder.nvim"
+        case .editor: Self.editorRow
         case .terminal: "folder.terminal"
         case .newSession: "folder.newSession"
         default: nil
@@ -70,11 +72,9 @@ public struct PaletteRunning: Hashable, Sendable {
         }
     }
 
-    public let nvims: [Thing]
     public let terminals: [Thing]
 
-    public init(nvims: [Thing] = [], terminals: [Thing] = []) {
-        self.nvims = nvims
+    public init(terminals: [Thing] = []) {
         self.terminals = terminals
     }
 }
@@ -82,14 +82,20 @@ public struct PaletteRunning: Hashable, Sendable {
 public struct PaletteWorktree: Hashable, Sendable {
     public let path: String
     public let name: String
+    public let editor: Bool
 
-    public init(path: String, name: String) {
+    public init(path: String, name: String, editor: Bool = true) {
         self.path = path
         self.name = name
+        self.editor = editor
     }
 
-    public static func rows(in tree: SDUINode?) -> [PaletteWorktree] {
-        AgentsSection.roots(tree).map { PaletteWorktree(path: $0.path, name: $0.name) }
+    public static func rows(in sidebar: SDUINode?) -> [PaletteWorktree] {
+        guard let tree = AgentsSection.tree(sidebar) else { return [] }
+        func offered(_ entries: [SDUIMenuEntry]) -> Bool { entries.contains { $0.action == FolderAction.editorRow || offered($0.children) } }
+        func offers(_ items: [SDUITreeItem]) -> Bool { items.contains { offered(tree.rowMenu($0)) || offers($0.children) } }
+        let editor = offers(tree.treeItems())
+        return tree.treeRoots().map { PaletteWorktree(path: $0.path, name: $0.name, editor: editor) }
     }
 }
 
@@ -121,7 +127,6 @@ public enum PaletteAction: Hashable, Sendable {
     case queued
     case editor(String)
     case folder(FolderAction, String)
-    case quitNvim(String)
     case closeTerminal(String)
     case session(String)
 
@@ -131,7 +136,7 @@ public enum PaletteAction: Hashable, Sendable {
     public var needsThisMac: Bool {
         switch self {
         case .folder(let action, _): action != .newSession
-        case .renameWorkspace, .removeWorkspace, .switchBranch, .newWorktree, .removeWorktree, .addFolder, .quitNvim, .closeTerminal: true
+        case .renameWorkspace, .removeWorkspace, .switchBranch, .newWorktree, .removeWorktree, .addFolder, .closeTerminal: true
         default: false
         }
     }
@@ -149,8 +154,6 @@ public enum PaletteAction: Hashable, Sendable {
             self = .section(id)
         } else if let id = entryID.dropPrefix("workspace:") {
             self = .switchWorkspace(id)
-        } else if let root = entryID.dropPrefix("quit-nvim:") {
-            self = .quitNvim(root)
         } else if let id = entryID.dropPrefix("close-terminal:") {
             self = .closeTerminal(id)
         } else if let id = entryID.dropPrefix("session:") {
@@ -173,7 +176,6 @@ public enum PaletteAction: Hashable, Sendable {
         case .switchWorkspace(let id): "workspace:\(id)"
         case .editor(let id): "editor:\(id)"
         case .folder(let action, let path): "folder:\(action.rawValue):\(path)"
-        case .quitNvim(let root): "quit-nvim:\(root)"
         case .closeTerminal(let id): "close-terminal:\(id)"
         case .session(let id): "session:\(id)"
         case .toggleSidebar: "toggle-sidebar"
@@ -242,14 +244,12 @@ extension CommandPalette {
     }
 
     private static func runningEntries(_ running: PaletteRunning) -> [PaletteEntry] {
-        running.nvims.map { PaletteEntry(id: PaletteAction.quitNvim($0.id).entryID, title: "Quit nvim", detail: $0.name) }
-            + running.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close terminal", detail: $0.name) }
+        running.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close terminal", detail: $0.name) }
     }
 
     private static func rowEntries(_ rows: [PaletteWorktree]) -> [PaletteEntry] {
         rows.flatMap { row in
-            [
-                PaletteEntry(id: PaletteAction.folder(.nvim, row.path).entryID, title: "Show nvim", detail: row.name),
+            (row.editor ? [PaletteEntry(id: PaletteAction.folder(.editor, row.path).entryID, title: "Open in editor", detail: row.name)] : []) + [
                 PaletteEntry(id: PaletteAction.folder(.terminal, row.path).entryID, title: "Open terminal", detail: row.name),
                 PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in worktree", detail: row.name),
             ]

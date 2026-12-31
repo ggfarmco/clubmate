@@ -79,7 +79,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		params:         withWorkspace,
 	},
 	"session.kill": {
-		cmd: destructive(coreCommand("session.kill", "Kill Session", "Kill a session's process group. A login-shell terminal of the Terminals section and Neovim start again at once in a new session; terminals.close removes a terminal for good.", &schema.Object{
+		cmd: destructive(coreCommand("session.kill", "Kill Session", "Kill a session's process group. A terminal of the Terminals section stays in its list as ended; terminals.close removes it.", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"id": {Type: "string", Description: "Session id."},
 			},
@@ -153,7 +153,7 @@ var primitives = browserPrimitives(map[string]primitive{
 	"ui.focus": {
 		cmd: coreCommand("ui.focus", "Focus Section", "Show a section in the workspace's window. An agent never moves the Mac: its transcript gets an offer card whose key goes there, and the reply is {offered: true}; an agent with no session gets an error.", &schema.Object{
 			Properties: map[string]schema.Prop{
-				"section": {Type: "string", Description: "Section id, e.g. editor-nvim, terminals, agents."},
+				"section": {Type: "string", Description: "Section id, e.g. terminals, agents, wiki."},
 				"slot":    {Type: "string", Description: "Slot to focus: <section>.sidebar, <section>.main, or <section>.popup when the section declares it; empty shows the section only."},
 				"node":    {Type: "string", Description: "Node in the slot that takes focus (its id, or an id prefix before a /), e.g. <session>/composer; the app waits briefly for it to appear, then focuses the slot."},
 			},

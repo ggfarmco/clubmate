@@ -1,6 +1,7 @@
 package reviews
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -23,9 +24,9 @@ const (
 )
 
 var (
-	errUserOnly  = errors.New("command is user-only")
-	errBadLayout = errors.New("layout must be inline or split")
-	errNoRoot    = errors.New("invalid_params: layout needs the root of the Neovim it is for")
+	errUserOnly   = errors.New("command is user-only")
+	errBadLayout  = errors.New("layout must be inline or split")
+	errNoTerminal = errors.New("invalid_params: layout needs the terminal it is for")
 )
 
 type Service struct {
@@ -43,6 +44,7 @@ type Service struct {
 
 	mu        sync.Mutex
 	onScreen  []contract.ClientScreen
+	terminals map[string]string
 	countedAt map[string]time.Time
 	layouts   map[string]string
 	told      map[string]editorapi.Review
@@ -52,6 +54,7 @@ type Service struct {
 
 func New() *Service {
 	return &Service{
+		terminals: map[string]string{},
 		countedAt: map[string]time.Time{},
 		layouts:   map[string]string{},
 		told:      map[string]editorapi.Review{},
@@ -194,37 +197,34 @@ func (s *Service) Follow(workspace string) {
 	})
 }
 
-// SetLayout takes the layout that fits the window which shows root: two windows on two worktrees each have their own.
+// SetLayout takes the layout that fits the window which shows a terminal: two windows on two terminals each have their own.
 func (s *Service) SetLayout(ctx context.Context, in Layout, who launch.Who) error {
 	switch {
 	case forAgent(who):
 		return errUserOnly
-	case in.Root == "":
-		return errNoRoot
+	case in.Terminal == "":
+		return errNoTerminal
 	case in.Layout != layoutInline && in.Layout != layoutSplit:
 		return errBadLayout
 	}
 	s.mu.Lock()
-	s.layouts[in.Root] = in.Layout
+	s.layouts[in.Terminal], s.layouts[in.Workspace] = in.Layout, in.Layout
 	s.mu.Unlock()
 	var errs []error
 	for _, r := range s.records.list() {
-		if link, ok := s.ports.Linked.At(r.rec.ShownBy); ok && r.state == shown && slices.Contains(link.Roots, in.Root) {
+		if link, ok := s.ports.Linked.At(r.rec.ShownBy); ok && r.state == shown && r.rec.Workspace == in.Workspace && s.terminalOf(ctx, link) == in.Terminal {
 			errs = append(errs, s.ports.Linked.Call(ctx, link, contract.EditorReviewLayout, layoutParams{ID: r.rec.ID, Layout: in.Layout}, nil))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Service) layoutOf(link links.Link) string {
+// layoutOf is the layout of the window with the terminal of link. A terminal that no window showed yet takes the last one of its workspace.
+func (s *Service) layoutOf(ctx context.Context, link links.Link) string {
+	terminal := s.terminalOf(ctx, link)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, root := range link.Roots {
-		if layout := s.layouts[root]; layout != "" {
-			return layout
-		}
-	}
-	return ""
+	return cmp.Or(s.layouts[terminal], s.layouts[link.Workspace])
 }
 
 func (s *Service) notify(ctx context.Context, rec Record, method string, params any) error {

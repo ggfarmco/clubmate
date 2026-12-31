@@ -27,7 +27,8 @@
             "command": {"type": "array", "items": {"type": "string"}, "description": "Argument list to run instead of the login shell. User only; refused from an agent."},
             "title": {"type": "string", "description": "The terminal's name in the Terminals list and on the offer card; \"Terminal N\" when absent."},
             "quiet": {"type": "boolean", "agentHidden": true, "description": "Start it without showing it. With command it is still the user's own terminal, since command is user-only; without command it is an agent's, so a plugin passes it for an agent with no session."},
-            "once": {"type": "boolean", "agentHidden": true, "description": "Close the terminal when its command ends with exit code 0, also when it ended while this plugin did not run; any other end leaves it in the list as exited. Only with command, else an error. A restart starts a login shell and drops it."}
+            "once": {"type": "boolean", "agentHidden": true, "description": "Close the terminal when its command ends with exit code 0, also when it ended while this plugin did not run; any other end leaves it in the list as exited. Only with command, else an error. A restart starts a login shell and drops it."},
+            "editor": {"type": "boolean", "agentHidden": true, "description": "The command is the user's Neovim, started by Clubmate for the worktree root: the terminal keeps root as its worktree, gets the colours of a Ghostty terminal and is marked editor in terminals.instances. Only with command, else an error. A restart starts a login shell and drops it."}
           }
         }
       },
@@ -38,7 +39,7 @@
         "title": "Close terminal",
         "agent": true,
         "destructive": true,
-        "description": "Close a terminal session, killing whatever runs in it. The call names the terminal: an empty sessionId is refused, and an id that no terminal of the workspace has changes nothing.",
+        "description": "Close a terminal session, killing whatever runs in it. The call names the terminal: an empty sessionId is refused, and an id that no terminal of the workspace has changes nothing. Refused for an agent while a Neovim in it has unsaved files, with their names, or did not say.",
         "args": {
           "properties": {
             "sessionId": {"type": "string", "description": "Session or terminal id to close."}
@@ -52,7 +53,7 @@
         "title": "Terminal instances",
         "hidden": true,
         "agent": false,
-        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process, caller, once}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, lastUsed the time in milliseconds a client of the user last showed it (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited), byAgent true for one an agent opened, once true while its command closes the terminal at exit code 0. Every change is published on the bus topic terminals.instances as {workspace, instances} without process. When a once command ended with exit code 0 and closed its terminal, the bus topic terminals.closed carries {workspace, activity} before that change; no other close publishes it."
+        "description": "The workspace's terminals, sorted by id: [{id, title, root, session, exited, lastUsed, byAgent, process, caller, once, editor, nvim, workRoot}]. id stays when a terminal is restarted, session is its current session, root the worktree it belongs to, workRoot the worktree it works in now (of the nvim that runs in it, else of its folder; empty until it is known), lastUsed the time in milliseconds a client of the user last showed it (0 for one an agent made and the user never saw), process the command it runs now (empty when idle or exited), byAgent true for one an agent opened, once true while its command closes the terminal at exit code 0, editor true while Clubmate's own start of Neovim runs in it, nvim true for that one and for one that the user started there and that is connected. Every change is published on the bus topic terminals.instances as {workspace, instances} without process. When a once command ended with exit code 0 and closed its terminal, the bus topic terminals.closed carries {workspace, activity} before that change; no other close publishes it."
       },
       {
         "id": "terminals.restart",
@@ -61,7 +62,7 @@
         "hidden": true,
         "agent": false,
         "destructive": true,
-        "description": "Replace the terminal's process with a new login shell in the same working directory, killing whatever runs in it; the id, title and worktree stay. User only.",
+        "description": "Replace the terminal's process with a new login shell in the same working directory, killing whatever runs in it; the id, title and worktree stay, but one that Clubmate opened for Neovim becomes Terminal <n>. User only.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Terminal id or its session."}
@@ -91,16 +92,17 @@
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "Report whether a terminal session is running a process besides its shell: {busy, process}, process the name of its newest one, empty when not busy. The call names the terminal; an empty sessionId is refused.",
+        "description": "Report whether closing a terminal session would stop something: {busy, process, close?}, process the name of the newest process besides its shell, empty when not busy. A terminal that Clubmate opened for Neovim is not busy while everything in it is saved. close {title, text, files, button} is the question to ask first: a Neovim in it has unsaved files, or did not say; without close a busy terminal gets the usual question. The call names the terminal; an empty sessionId is refused.",
         "args": {
           "properties": {
-            "sessionId": {"type": "string", "description": "Session or terminal id to check; an unknown or exited one is not busy, an empty one is refused."}
+            "sessionId": {"type": "string", "description": "Session or terminal id to check; an unknown or exited one is not busy, an empty one is refused."},
+            "for": {"type": "string", "enum": ["close", "restart"], "agentHidden": true, "description": "What the user is about to do: close (the default) or restart."}
           },
           "required": ["sessionId"]
         },
         "result": {
           "properties": {
-            "busy": {"type": "boolean", "description": "Whether a descendant of the shell is alive."},
+            "busy": {"type": "boolean", "description": "Whether closing it needs a question."},
             "process": {"type": "string", "description": "Name of the newest such process; empty when not busy."}
           }
         }

@@ -15,7 +15,6 @@ client/Clubmate/Resources/terminfo
 /cmd/clubmate-push-relay/clubmate-push-relay
 /plugins/agents/agents
 /agents
-/editor-nvim
 /editors
 /factory
 /backlog
@@ -39,6 +38,7 @@ client/Clubmate/Resources/terminfo
 /clubmate
 /clubmate-core
 /clubmate-session
+/nrev
 /clubmate-push-relay
 .claude/worktrees/
 /scripts/voicebench/data/
@@ -47,7 +47,6 @@ __pycache__/
 /plugins/backlog/backlog
 /plugins/cron/cron
 /plugins/docs/docs
-/plugins/editor-nvim/editor-nvim
 /plugins/editors/editors
 /plugins/factory/factory
 /plugins/git/git

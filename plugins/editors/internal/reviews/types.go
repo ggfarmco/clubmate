@@ -109,8 +109,9 @@ type aboutParams struct {
 }
 
 type Layout struct {
-	Root   string `json:"root"`
-	Layout string `json:"layout"`
+	Workspace string `json:"-"`
+	Terminal  string `json:"terminal"`
+	Layout    string `json:"layout"`
 }
 
 type layoutParams struct {

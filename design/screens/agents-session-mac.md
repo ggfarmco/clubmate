@@ -122,5 +122,5 @@ Source: `queueView`, `promptsHead` in `plugins/agents/view.go`; `rules_prompt_ro
 | "Sending a message needs the team key." above the row, with the same two buttons: the author lost the right to start agents | uncertain row |
 | A voice-mode message shows 🎙 and the heard words | row |
 | The queue takes at most 45% of the chat, then it scrolls as one area | above the composer |
-| Narrow chat (panel beside Neovim or Wiki): "→ agent" and "After the tool call" are only in the open row; the buttons stand under the text | row |
+| Narrow chat (column beside a terminal or Wiki): "→ agent" and "After the tool call" are only in the open row; the buttons stand under the text | row |
 | A click keeps the draft, the caret and the focus of the composer. Tab from the transcript goes to the first message, Tab and ⇧Tab go through the messages and the buttons, Space or ↩ opens or presses, ↑ ↓ scroll the open text, Esc goes to the transcript, ⌃J to the composer | keys |

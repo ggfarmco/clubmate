@@ -28,8 +28,6 @@ const (
 	sidebarSlot     = "agents.sidebar"
 	mainSlot        = "agents.main"
 	sectionID       = "agents"
-	codeSlot        = "editor-nvim.chat"
-	editorSection   = "editor-nvim"
 	wikiChatSlot    = "wiki.chat"
 	wikiSection     = "wiki"
 	factorySection  = "factory"
@@ -373,7 +371,7 @@ func (u *uiState) setEditorFile(f editorapi.File) bool {
 
 func (u *uiState) editorFile(workspaceID, root string) string {
 	u.uiMu.Lock()
-	f := u.editorFiles[workspaceID][gitrepo.Canonical(root)]
+	f := byTree(u.editorFiles[workspaceID], root)
 	u.uiMu.Unlock()
 	return f.Path
 }
@@ -383,7 +381,7 @@ func (a *app) sessionRow(ctx context.Context, rec record, children string) sessi
 	if rec.Night == "" {
 		branch = a.branches.Name(ctx, rec.Workspace, rec.Worktree)
 	}
-	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: repocache.Label(branch), Detached: repocache.Detached(branch), Review: a.reviews.shown(rec.ID, a.editors.State()), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
+	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: repocache.Label(branch), Detached: gitrepo.Detached(branch), Review: a.reviews.shown(rec.ID, a.editors.State()), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
 	if s := a.session(rec.ID); s != nil {
 		row.Asking = s.asking()
 		row.Started = s.turnStart()

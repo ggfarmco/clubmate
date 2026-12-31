@@ -42,3 +42,15 @@ func TestManagerSessionsSurviveManagerRestart(t *testing.T) {
 	assert.Equal(t, s.ID, list[0].ID)
 	assert.Equal(t, session.StateRunning, list[0].State)
 }
+
+func TestTerminalsKeepTheEditorOfTheRemovedNeovimPlugin(t *testing.T) {
+	m := session.NewManager(testutil.ShortDirs(t), testutil.BuildBinary(t, "clubmate/cmd/clubmate-session"))
+	s, err := m.Create(t.Context(), session.CreateRequest{WorkspaceID: "prj_x", Owner: "editor-nvim", Command: []string{"cat"}})
+	require.NoError(t, err)
+	t.Cleanup(func() { stop(t, s) })
+	list, err := m.List(t.Context(), session.ListFilter{Owner: "terminals"})
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, s.ID, list[0].ID)
+	assert.Equal(t, "editor-nvim", list[0].FormerOwner)
+}

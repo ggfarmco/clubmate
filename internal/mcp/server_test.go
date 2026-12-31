@@ -6,9 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -117,16 +114,13 @@ func (p *peer) call(t *testing.T, id int, method string, params any) reply {
 	return r
 }
 
-func instructions(t *testing.T, guide string) string {
+func instructions(t *testing.T) string {
 	t.Helper()
-	p := startServer(t, &mcp.Server{Dial: noCore, Version: "test", Log: io.Discard, NvimGuide: guide})
+	p := startServer(t, &mcp.Server{Dial: noCore, Version: "test", Log: io.Discard})
 	return p.call(t, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18"}).Result.Instructions
 }
 
 func TestInstructionsFitClaudeCodeCut(t *testing.T) {
-	guide := filepath.Join(t.TempDir(), "SKILL.md")
-	require.NoError(t, os.WriteFile(guide, []byte("# guide\n"), 0o644))
-	installed := "/Applications/Clubmate.app/Contents/Resources/nvim-distro/skill/SKILL.md"
-	text := strings.Replace(instructions(t, guide), guide, installed, 1)
+	text := instructions(t)
 	assert.LessOrEqual(t, utf8.RuneCountInString(text), 3800)
 }

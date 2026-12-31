@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
-	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorapi"
 )
 
@@ -17,8 +16,6 @@ const (
 	pluginChangedTopic = "plugin.changed"
 
 	editorsPlugin = "editors"
-	nvimPlugin    = "editor-nvim"
-	reviewHidden  = "hidden"
 	readTimeout   = 5 * time.Second
 )
 
@@ -47,23 +44,12 @@ type Watcher struct {
 
 	reading sync.Mutex
 
-	mu       sync.Mutex
-	state    editorapi.State
-	answered bool
+	mu    sync.Mutex
+	state editorapi.State
 }
 
 func New(host Host, changed func()) *Watcher {
-	return &Watcher{host: host, changed: changed, state: editorapi.NeovimState(true)}
-}
-
-func CoreState(ctx context.Context, host Caller) (editorapi.State, error) {
-	var core struct {
-		Review string `json:"review"`
-	}
-	if err := host.Call(ctx, "editor.state", struct{}{}, &core); err != nil {
-		return editorapi.State{}, err
-	}
-	return editorapi.NeovimState(core.Review != reviewHidden), nil
+	return &Watcher{host: host, changed: changed, state: editorapi.NeovimState()}
 }
 
 func PluginOn(ctx context.Context, host Caller, id string) (on, known bool, err error) {
@@ -76,7 +62,6 @@ func PluginOn(ctx context.Context, host Caller, id string) (on, known bool, err 
 }
 
 func (w *Watcher) Start(ctx context.Context, bus Bus, after int64) error {
-	pluginsdk.LogError(editorsPlugin, "read the editor state", w.Load(ctx))
 	for _, topic := range []string{pluginChangedTopic, editorapi.TopicChanged} {
 		if _, err := bus.Subscribe(ctx, topic, after); err != nil {
 			return err
@@ -88,20 +73,11 @@ func (w *Watcher) Start(ctx context.Context, bus Bus, after int64) error {
 
 func (w *Watcher) State() editorapi.State {
 	if w == nil {
-		return editorapi.NeovimState(true)
+		return editorapi.NeovimState()
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.state
-}
-
-func (w *Watcher) Load(ctx context.Context) error {
-	st, err := CoreState(ctx, w.host)
-	if err != nil {
-		return err
-	}
-	w.keep(st, false)
-	return nil
 }
 
 func (w *Watcher) Handle(topic string, payload json.RawMessage) {
@@ -110,7 +86,7 @@ func (w *Watcher) Handle(topic string, payload json.RawMessage) {
 	}
 	if topic == pluginChangedTopic {
 		var p pluginStatus
-		if json.Unmarshal(payload, &p) != nil || p.ID != editorsPlugin && p.ID != nvimPlugin {
+		if json.Unmarshal(payload, &p) != nil || p.ID != editorsPlugin {
 			return
 		}
 	} else if topic != editorapi.TopicChanged {
@@ -122,40 +98,31 @@ func (w *Watcher) Handle(topic string, payload json.RawMessage) {
 func (w *Watcher) Refresh(ctx context.Context) {
 	w.reading.Lock()
 	defer w.reading.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-	st, answered, ok := w.read(ctx)
-	if ok && w.keep(st, answered) {
+	st, ok := w.read(ctx)
+	if ok && w.keep(st) {
 		w.changed()
 	}
 }
 
-func (w *Watcher) read(ctx context.Context) (st editorapi.State, answered, ok bool) {
-	if w.host.RunCommand(ctx, cmdid.EditorsState, "", nil, &st) == nil {
-		return st, true, true
+func (w *Watcher) read(ctx context.Context) (st editorapi.State, ok bool) {
+	if w.answers(ctx, &st) {
+		return st, true
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), readTimeout)
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	if on, known, err := PluginOn(ctx, w.host, editorsPlugin); err == nil && known && !on {
-		return editorapi.State{}, false, true
-	}
-	if w.hasAnswer() {
-		return editorapi.State{}, false, false
-	}
-	st, err := CoreState(ctx, w.host)
-	return st, false, err == nil
+	on, known, err := PluginOn(ctx, w.host, editorsPlugin)
+	return editorapi.State{}, err == nil && known && !on
 }
 
-func (w *Watcher) hasAnswer() bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.answered
+func (w *Watcher) answers(ctx context.Context, st *editorapi.State) bool {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	return w.host.RunCommand(ctx, cmdid.EditorsState, "", nil, st) == nil
 }
 
-func (w *Watcher) keep(st editorapi.State, answered bool) bool {
+func (w *Watcher) keep(st editorapi.State) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.answered = answered
 	if reflect.DeepEqual(w.state, st) {
 		return false
 	}

@@ -53,15 +53,14 @@ const (
 var (
 	defaultSort = sdui.Sort{Column: colCPU, Desc: true}
 	columnIDs   = []string{colPID, colCPU, colMem, colTime, colHistory, colCommand}
-	ownerLabels = map[string]string{"terminals": "Terminals", "agents": "Agents", "editor-nvim": "Neovim"}
+	ownerLabels = map[string]string{"terminals": "Terminals", "agents": "Agents"}
 	ownerIcons  = map[string]string{
-		coreID:        "cpu",
-		"terminals":   "terminal",
-		"agents":      "sparkles",
-		"editor-nvim": "chevron.left.forwardslash.chevron.right",
-		"editors":     "curlybraces",
-		"cron":        "clock",
-		"triggers":    "bolt",
+		coreID:      "cpu",
+		"terminals": "terminal",
+		"agents":    "sparkles",
+		"editors":   "curlybraces",
+		"cron":      "clock",
+		"triggers":  "bolt",
 	}
 )
 
@@ -332,8 +331,8 @@ func ownerGroups(sessions []group, nodes []pluginsdk.ProcessNode) []ownerGroup {
 	}
 	for _, s := range sessions {
 		key, label := s.ID, s.Title
-		if perOwner[s.Owner] > 1 {
-			key, label = s.Owner, ownerLabel(s.Owner)
+		if owner := s.Owner; perOwner[owner] > 1 {
+			key, label = owner, ownerLabel(owner)
 			out[add(key, label)].titles[s.ID] = s.Title
 		} else {
 			add(key, label)

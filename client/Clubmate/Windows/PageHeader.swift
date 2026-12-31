@@ -191,13 +191,13 @@ struct PlusButton: View {
     private var session: WorkspaceSession? { app.sessions.existing(store.workspaceID) }
 
     private var target: ShellNew {
-        [AgentsSection.id, CodeSection.id].contains(section) ? .session : .plugin(section)
+        section == AgentsSection.id ? .session : .plugin(section)
     }
 
     private var words: String? {
         guard session?.offersNew(target, commands: app.commands(in: session?.workspaceID)) != false else { return nil }
         return switch section {
-        case AgentsSection.id, CodeSection.id: "New session"
+        case AgentsSection.id: "New session"
         case FactorySection.id: "New card"
         case "wiki": "New page"
         case "backlog": "New task"

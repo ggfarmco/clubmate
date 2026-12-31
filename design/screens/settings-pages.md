@@ -8,11 +8,13 @@ Source: `plugins/editors/settings_view.go`, `plugins/voice/settings.go`, `plugin
 
 | Today | Place |
 |---|---|
-| "Open files in": Neovim, the editors of this Mac, "Custom command"; a line on what that means | first card |
-| "Choose an editor" when nothing is picked; "‹name› is not on this Mac any more. Choose another editor." | first card |
+| "Open files in": the editors found on this Mac, Neovim among them, "Custom command". Neovim is the choice until the user picks another one | first card |
+| Line under it. Neovim: "Files open in a Clubmate terminal with your Neovim settings."; another editor or an own command: where files open, and that Clubmate can't see its unsaved changes, or that an unsaved file there stops a branch switch when it is connected | first card |
+| "Choose an editor" when nothing is picked; "‹name› is not on this Mac any more. Choose another editor." **Neovim is missing**: "Neovim was not found.", "Install it or choose another editor." in amber; the choice stays | first card |
 | Custom command: "File command" with the fields it may use, or the reason why it does not work in red | first card |
 | "Runs in": Clubmate terminal, Its own window; "‹name› needs a terminal. Set Runs in to Clubmate terminal." | first card |
 | "Command from an agent", "Ask an agent": a new session in the workspace that this device shows, refused when it shows none or two; only when the command does not work | both cards |
+| Line under it. Neovim: "Full diff opens there too, in a Clubmate terminal. You can comment on lines, and Clubmate counts the files you viewed."; a command: "… No comments on lines, no count of viewed files. Write comments in the chat."; none: "No command is chosen, so Full diff and the review buttons are hidden. Choose one to show them." | second card |
 | "Open reviews in", "Review command", "‹name› doesn’t get the changes to review. …" | second card |
 
 ## Voice

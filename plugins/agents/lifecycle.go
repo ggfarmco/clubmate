@@ -10,12 +10,14 @@ import (
 	"slices"
 	"time"
 
+	"github.com/sourcegraph/jsonrpc2"
+
+	"clubmate/pkg/contract"
 	"clubmate/plugins/agents/harness"
 	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
-	"clubmate/plugins/internal/tuihost"
 )
 
 const (
@@ -277,7 +279,7 @@ func (a *app) deleteRefs(ctx context.Context, rec record) error {
 		return dropCheckpoints(ctx, rec)
 	}
 	p, err := a.host.GetWorkspace(ctx, rec.Workspace)
-	if tuihost.WorkspaceGone(err) {
+	if workspaceGone(err) {
 		return nil
 	}
 	if err != nil {
@@ -288,6 +290,11 @@ func (a *app) deleteRefs(ctx context.Context, rec record) error {
 		errs = append(errs, provenance.DeleteCheckpoints(ctx, repo, rec.ID))
 	}
 	return errors.Join(errs...)
+}
+
+func workspaceGone(err error) bool {
+	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
+	return ok && rpcErr.Code == contract.CodeNotFound && contract.ReasonIn(rpcErr.Data) == contract.ReasonStale
 }
 
 func (a *app) stopRoot(ctx context.Context, root, except string) error {

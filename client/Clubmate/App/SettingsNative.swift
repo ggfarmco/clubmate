@@ -32,13 +32,6 @@ struct SettingsNativeFacts {
 
     @MainActor
     private func code(_ state: inout NativeSettingsState) {
-        if let editors = app.editors.state {
-            state.values[.neovim] = editors.isOn(EditorState.neovim) ? "On" : "Off"
-            if !editors.isOn(EditorState.neovim), !editors.caption.isEmpty { state.captions[.neovim] = editors.caption }
-            if !editors.importRow { state.hidden.insert(.neovimImport) }
-        } else {
-            state.hidden.formUnion([.neovim, .neovimImport])
-        }
         if GhosttyConfigReader.systemConfig == nil { state.hidden.insert(.ghosttyImport) }
     }
 
@@ -98,7 +91,7 @@ struct SettingsNativeFacts {
     @MainActor
     var fontChoices: [String] {
         let taken = Set(settings.paneFontKeys)
-        let own = plugins.sorted.filter { !$0.manifest.contributes.sections.isEmpty && !["terminals", "editor-nvim", "secrets"].contains($0.id) }.map(\.id)
+        let own = plugins.sorted.filter { !$0.manifest.contributes.sections.isEmpty && !["terminals", "secrets"].contains($0.id) }.map(\.id)
         return (own + (own.contains("agents") ? [PaneFont.chat] : [])).filter { !taken.contains($0) }
     }
 

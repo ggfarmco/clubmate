@@ -17,7 +17,7 @@ struct StatusName: Equatable {
     let text: String
 }
 
-struct StatusBar<Slot: View>: View {
+struct StatusBar: View {
     let store: WindowShell
     var voice: VoiceController?
     let connection: ConnectionStatus
@@ -33,7 +33,6 @@ struct StatusBar<Slot: View>: View {
     var bell = false
     var needsCount = 0
     var newFolders: [String] = []
-    var slotShown = false
     var queued: [QueuedAction] = []
     var online = true
     /// The words for a trouble with the line. Nil: the trouble is the core of this Mac.
@@ -46,7 +45,6 @@ struct StatusBar<Slot: View>: View {
     let awakeSettings: () -> Void
     let openSession: (_ session: String, _ workspace: String) -> Void
     let decide: () -> Void
-    @ViewBuilder let slot: Slot
 
     @State private var askWidth: CGFloat = 0
     @State private var toolWidth: CGFloat = 0
@@ -292,18 +290,11 @@ struct StatusBar<Slot: View>: View {
         .testNode("statusbar.needs", role: "button", label: StatusLine.needsLabel(needsCount))
     }
 
-    private var asksShown: Bool { slotShown || needsCount > 0 || bell }
+    private var asksShown: Bool { needsCount > 0 || bell }
 
     @ViewBuilder private var asks: some View {
         if asksShown {
             HStack(spacing: Self.spacing) {
-                if slotShown {
-                    slot
-                        .lineLimit(1)
-                        .fixedSize()
-                        .frame(height: 22)
-                        .clipped()
-                }
                 if needsCount > 0 { needsButton }
                 if bell { BellButton(id: "statusbar.bell") }
             }

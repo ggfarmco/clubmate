@@ -1,11 +1,9 @@
 package macui_test
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func (w *window) screen() string {
@@ -37,40 +35,45 @@ func (in *instance) shows(activity string) bool {
 	return in.snapshot().main().screen() == activity
 }
 
-func (in *instance) nvimHasKeys(root string) func() bool {
-	return func() bool {
-		s := in.snapshot()
-		w := s.main()
-		return w.screen() == "editor-nvim:"+root && w.mainHasKeys() && w.surface() != nil && s.key() != nil && s.key().Responder == "TerminalSurfaceView"
+func (in *instance) terminalWithKeys() string {
+	s := in.snapshot()
+	w := s.main()
+	id, terminal := strings.CutPrefix(w.screen(), "terminals:")
+	if !terminal || !w.mainHasKeys() || w.surface() == nil || s.key() == nil || s.key().Responder != "TerminalSurfaceView" {
+		return ""
+	}
+	return id
+}
+
+func needsNvim(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("nvim"); err != nil {
+		t.Skip("nvim is not on this Mac")
 	}
 }
 
-func TestNvimListStartsAndSwitchesNvims(t *testing.T) {
-	in := start(t, "macui-screens-two-nvims", "")
-	one := in.worktree(in.repo, "one", "2026-11-03T10:00:00")
-	two := in.worktree(in.repo, "two", "2026-11-03T11:00:00")
-	// macOS can report the new worktrees a minute late on a busy Mac; the plugin reads them itself when it starts.
-	in.cm("plugin", "restart", "editor-nvim")
-
-	in.key("cmd+6")
-	in.eventually("the list has both worktrees and no nvim starts", func() bool {
-		w := in.snapshot().main()
-		return w.has("worktrees#"+one) && w.has("worktrees#"+two) && w.screen() == "empty"
+func TestCodeKeySwitchesSessionAndItsEditor(t *testing.T) {
+	needsNvim(t)
+	in := start(t, "macui-session-editor", "")
+	in.focusPlugin("agents", "agents.sidebar")
+	session := "agents:session/" + in.idleSession("Hello")
+	in.pointer("click", strings.TrimPrefix(session, "agents:session/")+"/composer/0")
+	in.snapshotAt("1280x800")
+	var editor string
+	in.key("cmd+j")
+	in.eventually("the editor has the keys with the session beside it", func() bool {
+		editor = in.terminalWithKeys()
+		return editor != "" && in.snapshot().main().node("screen.column") != nil
 	})
-	in.look("screens-neovim-empty-1280", "1280x800")
-	surface := func(root string) string {
-		in.pointer("click", "worktrees#"+root)
-		in.eventually("the nvim of "+root+" has the keys", in.nvimHasKeys(root))
-		return in.snapshot().main().surface().ID
-	}
-	first, second := surface(one), surface(two)
-
-	assert.NotEqual(t, first, second)
-	assert.Equal(t, first, surface(one), "the first nvim is the same one, not a new start")
-	in.key("cmd+opt+left")
-	in.eventually("the list has the keys at the nvim on screen", func() bool { return in.selected("worktrees#"+one) && !in.snapshot().main().mainHasKeys() })
-	in.key("j")
-	require.True(t, in.shows("editor-nvim:"+one), "j moves only the cursor")
-	in.key("return")
-	in.eventually("return picks the row", in.nvimHasKeys(two))
+	in.key("cmd+b")
+	in.eventually("the session is hidden", func() bool { return in.snapshot().main().node("screen.column") == nil })
+	in.key("cmd+b")
+	in.eventually("the session is back beside the same terminal", func() bool {
+		w := in.snapshot().main()
+		return w.node("screen.column") != nil && w.screen() == "terminals:"+editor
+	})
+	in.key("cmd+j")
+	in.eventually("the session is on Agents", func() bool { return in.shows(session) })
+	in.key("cmd+j")
+	in.eventually("the same editor is back", func() bool { return in.terminalWithKeys() == editor })
 }

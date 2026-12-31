@@ -39,6 +39,9 @@ var (
 	ErrRunning          = errors.New("session is running")
 )
 
+// heirs are the plugins that took over the sessions of a plugin that is gone. The files of the sessions keep the old name.
+var heirs = map[string]string{"editor-nvim": "terminals"}
+
 type (
 	State   = contract.SessionState
 	Session = contract.TerminalSession
@@ -332,7 +335,11 @@ func sessionOf(path string, meta sessionhost.Meta) Session {
 }
 
 func fromMeta(meta sessionhost.Meta, state State) Session {
-	return Session{SessionInfo: meta.SessionInfo, State: state}
+	s := Session{SessionInfo: meta.SessionInfo, State: state}
+	if heir, gone := heirs[s.Owner]; gone {
+		s.Owner, s.FormerOwner = heir, s.Owner
+	}
+	return s
 }
 
 func hostAlive(meta sessionhost.Meta) bool {

@@ -44,6 +44,9 @@ const (
 
 	offerReviews = "reviews"
 
+	// Cards that were saved before the Neovim screen went away name it.
+	oldEditorSection = "editor-nvim"
+
 	handoffGrace = 15 * time.Second
 
 	offerHead          = "offer"
@@ -62,9 +65,14 @@ const (
 	reviewGoneReason   = "The review was closed."
 	newerCommandReason = "A newer command is below."
 
-	oldNvimDetail  = " · in its nvim"
-	oldPlacesLabel = " in the quickfix list"
+	oldPlacesLabel   = " in the quickfix list"
+	oldWorktreeLabel = "Open the scratch screen of "
+
+	quietNewWorktree = "New worktree · "
+	quietWorktree    = "Worktree · "
 )
+
+var oldNvimDetails = []string{" · in its nvim", " · starts its nvim"}
 
 var (
 	errOfferUser   = errors.New("only the user takes an offer")
@@ -382,7 +390,7 @@ func (a *app) offerTakeCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	case card.Tool == contract.OfferBrowser:
 		change.State = offerTaken
 		result.Move = moveFor(s.snapshot(), card)
-	case !to.elsewhere:
+	case !to.names && card.Tool != contract.OfferEditor:
 		result.Move = moveFor(s.snapshot(), card)
 	}
 	s.setOffer(actorUser, change)
@@ -418,6 +426,8 @@ func (a *app) replayOffer(ctx context.Context, workspaceID, sessionID string, ca
 			return reviewGoneReason, "", nil
 		}
 		return "", "", err
+	case contract.OfferWorktreeSwitch, contract.OfferWorktreeNew:
+		return "", "", openWorktree(ctx, a.host, "", workspaceID, args.Root, editorapi.FromMac)
 	case contract.OfferSecret:
 		var opened secretsapi.RequestOpened
 		err = a.host.RunCommand(ctx, cmdid.SecretsRequestOpen, workspaceID, secretsapi.RequestOpen{Request: args.Request}, &opened)
@@ -436,11 +446,11 @@ func (a *app) replayOffer(ctx context.Context, workspaceID, sessionID string, ca
 }
 
 type offerTarget struct {
-	names     bool
-	button    string
-	name      string
-	problem   string
-	elsewhere bool
+	names   bool
+	button  string
+	help    string
+	name    string
+	problem string
 }
 
 func offerTargetOf(st editorapi.State, card offerCard) offerTarget {
@@ -450,21 +460,27 @@ func offerTargetOf(st editorapi.State, card offerCard) offerTarget {
 		if !ok {
 			return offerTarget{names: true, problem: st.NoEditor()}
 		}
-		return offerTarget{names: true, button: button, name: st.Open.Name, elsewhere: st.Open.ID != editorapi.NeovimID}
+		return offerTarget{names: true, button: button, help: st.FileHint("Open in"), name: st.Open.Name}
 	case contract.OfferQuickfix:
 		button, ok := st.PlacesLabel("Show in")
 		if !ok {
-			return offerTarget{names: true, problem: editorapi.NeovimOff}
+			return offerTarget{names: true, problem: cmp.Or(st.Problem, editorapi.NoPlaces)}
 		}
-		return offerTarget{names: true, button: button, name: st.Places.Name, elsewhere: st.Places.ID != editorapi.NeovimID}
+		return offerTarget{names: true, button: button, help: st.PlacesHint(), name: st.Places.Name}
 	case contract.OfferReview:
-		button, ok := st.NamedReviewLabel("Open")
+		button, _, ok := st.ReviewLabel(openReviewLabel)
 		if !ok {
-			return offerTarget{names: true, problem: editorapi.NeovimOff}
+			return offerTarget{names: true, problem: cmp.Or(st.Problem, editorapi.NeovimMissing)}
 		}
-		return offerTarget{names: true, button: button, name: st.Review.Name, elsewhere: st.Review.ID != editorapi.NeovimID}
+		return offerTarget{names: true, button: button, help: st.ReviewHint(), name: st.Review.Name}
+	case contract.OfferWorktreeSwitch, contract.OfferWorktreeNew:
+		button, ok := st.WorktreeLabel()
+		if !ok {
+			return offerTarget{names: true, problem: st.NoWorktree()}
+		}
+		return offerTarget{names: true, button: button, help: st.WorktreeHint(), name: st.Worktree.Name}
 	case contract.OfferEditor:
-		return offerTarget{button: "Use " + card.args.Name, name: card.args.Name, elsewhere: true}
+		return offerTarget{button: "Use " + card.args.Name, name: card.args.Name}
 	}
 	return offerTarget{}
 }
@@ -515,11 +531,7 @@ func offerDone(look offerLook, c *offerCard) string {
 		}
 		return what + " open in " + c.args.Name
 	}
-	line := look.did + strings.TrimPrefix(offerLabel(c), look.done)
-	if c.Editor != "" {
-		line += " in " + c.Editor
-	}
-	return line
+	return look.did + strings.TrimPrefix(offerLabel(c), look.done)
 }
 
 // quietOffer is the line for a phone, where an offer that needs an editor of the Mac can never be taken.
@@ -532,19 +544,44 @@ func quietOffer(c *offerCard) string {
 			return "Another tool for reviews"
 		}
 		return "Another editor for files"
+	case contract.OfferWorktreeNew:
+		return quietNewWorktree + strings.TrimPrefix(offerLabel(c), offerLooks[c.Tool].done)
+	case contract.OfferWorktreeSwitch:
+		return quietWorktree + strings.TrimPrefix(offerLabel(c), offerLooks[c.Tool].done)
 	}
 	return ""
 }
 
 func offerLabel(c *offerCard) string {
+	if branch, old := strings.CutPrefix(c.Label, oldWorktreeLabel); old {
+		return offerLooks[c.Tool].done + branch
+	}
 	return strings.TrimSuffix(c.Label, oldPlacesLabel)
+}
+
+func offerDetail(c *offerCard) string {
+	detail := c.Detail
+	for _, old := range oldNvimDetails {
+		detail = strings.TrimSuffix(detail, old)
+	}
+	return detail
+}
+
+func (c offerCard) MarshalJSON() ([]byte, error) {
+	type plain offerCard
+	label := offerLabel(&c)
+	if c.Tool == contract.OfferWorktreeNew || c.Tool == contract.OfferWorktreeSwitch {
+		label = quietOffer(&c)
+	}
+	c.Label, c.Detail = label, offerDetail(&c)
+	return json.Marshal(plain(c))
 }
 
 func moveFor(rec record, card offerCard) *offerMove {
 	args := card.args
 	switch card.Tool {
 	case contract.OfferOpen:
-		if args.Section != "" && args.Section != editorSection {
+		if args.Section != "" && args.Section != oldEditorSection {
 			return &offerMove{Kind: movePlace, Section: args.Section, Slot: args.Slot}
 		}
 	case contract.OfferTerminal:
@@ -557,7 +594,7 @@ func moveFor(rec record, card offerCard) *offerMove {
 		if args.Route != "" {
 			return nil
 		}
-		if args.Section != editorSection || args.Root == "" {
+		if args.Section != oldEditorSection || args.Root == "" {
 			return &offerMove{Kind: movePlace, Section: args.Section, Slot: args.Slot, Node: args.Node}
 		}
 	}
@@ -633,7 +670,7 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 		look.icon = offerLooks[contract.OfferReview].icon
 	}
 	sid := sc.View.Session.ID
-	p := sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, Header: offerHead, State: c.State, Text: offerLabel(c), Code: c.args.Command, Detail: strings.TrimSuffix(c.Detail, oldNvimDetail), Button: cmp.Or(to.button, look.button)}
+	p := sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, Header: offerHead, State: c.State, Text: offerLabel(c), Code: c.args.Command, Detail: offerDetail(c), Button: cmp.Or(to.button, look.button), Help: to.help}
 	if c.Tool == contract.OfferEditor {
 		p.Lead, p.Detail = choiceDetail(sc.Editors, c.args)
 	}
@@ -644,9 +681,9 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	}
 	switch {
 	case state == offerGone:
-		p.State, p.Lead, p.Detail, p.Button = offerGone, "", c.Reason, ""
+		p.State, p.Lead, p.Detail, p.Button, p.Help = offerGone, "", c.Reason, "", ""
 	case state == offerOffered && to.problem != "":
-		p.State, p.Detail, p.Button = offerGone, to.problem, ""
+		p.State, p.Detail, p.Button, p.Help = offerGone, to.problem, "", ""
 	case state == offerUsed:
 		p = sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, State: offerUsed, Text: offerDone(look, c) + " · " + c.At.Local().Format(clockForm)}
 	case state == offerEnded:

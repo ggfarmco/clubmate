@@ -131,7 +131,7 @@ func newApp() *app {
 		now:   func() time.Time { return time.Now().UTC() },
 	}
 	a.runCommand = a.callCommand
-	a.editors = func() editorapi.State { return editorapi.NeovimState(true) }
+	a.editors = func() editorapi.State { return editorapi.NeovimState() }
 	a.sessions = a.agentSessions
 	a.workspace = a.getWorkspace
 	a.workspaces = a.listWorkspaces

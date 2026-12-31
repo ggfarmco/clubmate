@@ -693,7 +693,7 @@ final class WorkspaceScreens {
             let slot = SettingsPage.slot(plugin: plugin)
             wanted[slot] = steps(plugin).first(where: { $0.route == slot }) ?? screen(slot)
         }
-        wanted[CodeSection.reviewSlot] = sheet(over: CodeSection.reviewSlot)
+        wanted[ReviewSheet.slot] = sheet(over: ReviewSheet.slot)
         wanted[ScreenSlot.settingsSheet] = (pages.map(\.section) + plugins).lazy.compactMap { self.sheet(over: $0) }.first ?? (foldersSheet == sheet(over: AgentsSection.id) ? foldersSheet : nil) ?? (showsPeople ? people.last.flatMap { isForm($0) ? $0 : nil } : nil)
         editing += 1
         if isFront { wanted.merge(sectionRefs()) { $1 } }
@@ -774,12 +774,15 @@ final class WorkspaceScreens {
         }
     }
 
+    /// Whether the Send window lies over this workspace.
+    func reviewLies(over workspace: String) -> Bool { reviewOwner == workspace && seat(ReviewSheet.slot).ref != nil }
+
     func openReview(_ ref: ScreenRef, in workspace: String) {
         reviewOwner = workspace
         edit { place in
-            place.pop(in: CodeSection.reviewSlot, to: 1)
-            place.replace(self.screen(SettingsPage.slot(plugin: "editors")), in: CodeSection.reviewSlot)
-            place.push(ref, in: CodeSection.reviewSlot)
+            place.pop(in: ReviewSheet.slot, to: 1)
+            place.replace(self.screen(SettingsPage.slot(plugin: "editors")), in: ReviewSheet.slot)
+            place.push(ref, in: ReviewSheet.slot)
         }
     }
 
@@ -988,8 +991,8 @@ final class WorkspaceScreens {
             push(target, from: slot)
         case .push(let to, _), .present(let to, _): push(to, from: slot)
         case .replace(let to, _) where behaviour(to).copies && doc == model.ref: edit { $0.replace(to, in: "docs") }
-        case .replace(let to, _) where slot == CodeSection.reviewSlot || plugins.contains(ScreenRoute.section(to.route)):
-            let key = slot == CodeSection.reviewSlot ? CodeSection.reviewSlot : ScreenRoute.section(to.route)
+        case .replace(let to, _) where slot == ReviewSheet.slot || plugins.contains(ScreenRoute.section(to.route)):
+            let key = slot == ReviewSheet.slot ? ReviewSheet.slot : ScreenRoute.section(to.route)
             guard steps(key).last.map({ $0 == model.ref }) ?? (slot == model.ref.route) else { return }
             edit { $0.replace(to, in: key) }
         case .replace(let to, _): push(to, from: slot)

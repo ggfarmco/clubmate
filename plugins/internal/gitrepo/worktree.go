@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"clubmate/pkg/files"
 )
 
 const GateTreePrefix = ".gate-"
@@ -92,6 +94,18 @@ func (f *Folder) Selection(t Worktree) string {
 		return ""
 	}
 	return filepath.Join(t.Path, f.Rel)
+}
+
+// OpenRoot is what an editor or a terminal opens for the worktree: the workspace folder in it, or its top when its branch does not have that folder.
+func (f *Folder) OpenRoot(t Worktree) string {
+	root := f.Mapped(t)
+	if f.Selection(t) == "" {
+		root = f.Repo
+	}
+	if !files.IsDir(root) {
+		return t.Real
+	}
+	return root
 }
 
 func (f *Folder) Member(path string) (Worktree, bool) {

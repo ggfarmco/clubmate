@@ -2,7 +2,6 @@ package reviews
 
 import (
 	"context"
-	"encoding/json"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -13,7 +12,6 @@ import (
 
 type Ports struct {
 	Linked Linked
-	Hosted Hosted
 	Tools  Tools
 	Host   Host
 	Watch  Watch
@@ -21,21 +19,19 @@ type Ports struct {
 }
 
 type Linked interface {
-	Find(root, capability, name string) (links.Link, bool)
+	Serving(workspace, root, capability string) (links.Link, bool)
 	At(instance string) (links.Link, bool)
 	Call(ctx context.Context, link links.Link, method string, params, result any) error
 	Reload(ctx context.Context, workspace, root string) error
 	Present(instance string) (open []contract.EditorReview, known bool)
 }
 
-type Hosted interface {
-	On(ctx context.Context) (bool, error)
-	Link(ctx context.Context, workspace, worktree string) (links.Link, error)
-	Reveal(ctx context.Context, link links.Link) error
-}
-
 type Tools interface {
 	State(ctx context.Context) (editorapi.State, error)
+	Nvim(ctx context.Context, workspace, worktree string, show bool) (links.Link, error)
+	TerminalOf(ctx context.Context, link links.Link) (id string, err error)
+	Reveal(ctx context.Context, link links.Link) error
+	Shown(ctx context.Context, workspace string) (root string, err error)
 	StartReview(ctx context.Context, in launch.ReviewStart) (launch.Started, error)
 	ReviewArgv(ctx context.Context, in launch.ReviewStart) (argv []string, now launch.Started, err error)
 	ReviewTerminals(ctx context.Context, workspace string) (runs map[string]bool, err error)
@@ -55,10 +51,4 @@ type Host interface {
 type Watch interface {
 	Follow(ctx context.Context, workspace string) error
 	Drop(ctx context.Context, workspace string) error
-}
-
-type Import struct {
-	Workspace string
-	Who       launch.Who
-	Reviews   map[string]json.RawMessage
 }

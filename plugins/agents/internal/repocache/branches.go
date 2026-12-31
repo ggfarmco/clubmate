@@ -3,13 +3,10 @@ package repocache
 import (
 	"context"
 	"os"
-	"strings"
 	"sync"
 
 	"clubmate/plugins/internal/gitrepo"
 )
-
-const detachedPrefix = "(detached "
 
 type Branches struct {
 	mu    sync.Mutex
@@ -44,13 +41,9 @@ func (c *Branches) Name(ctx context.Context, workspace, root string) string {
 	return name
 }
 
-func Detached(name string) bool {
-	return strings.HasPrefix(name, detachedPrefix)
-}
-
 func Label(name string) string {
-	if sha, ok := strings.CutPrefix(name, detachedPrefix); ok {
-		return "detached · " + strings.TrimSuffix(sha, ")")
+	if gitrepo.Detached(name) {
+		return "detached · " + gitrepo.DetachedCommit(name)
 	}
 	return name
 }

@@ -366,6 +366,7 @@ func withReviewTool(p sdui.LandRequestProps, st editorapi.State) sdui.LandReques
 		p.Hint = strings.TrimPrefix(p.Hint, landReviewHint)
 	}
 	p.Options = slices.Clone(p.Options)
+	p.Options[i].Help = st.ReviewHint()
 	switch {
 	case !ok:
 		p.Options = slices.Delete(p.Options, i, i+1)

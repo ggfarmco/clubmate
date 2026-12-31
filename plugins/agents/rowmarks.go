@@ -15,22 +15,22 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
-	"clubmate/plugins/internal/tuihost"
 )
 
 const (
-	nvimInstancesTopic     = cmdid.EditorNvimInstances
 	terminalInstancesTopic = cmdid.TerminalsInstances
-	nvimStartCmd           = cmdid.EditorNvimStart
+	openWorktreeCmd        = cmdid.EditorsOpenWorktree
 	terminalNewCmd         = cmdid.TerminalsNew
 	terminalsSection       = "terminals"
 	terminalList           = terminalsSection + ".list"
-	nvimPane               = editorSection + ".pane"
 
 	folderPrefix       = "folder."
 	folderNvim         = folderPrefix + "nvim"
+	folderEditor       = folderPrefix + "editor"
 	folderTerminal     = folderPrefix + "terminal"
 	folderTerminals    = folderPrefix + "terminals"
 	folderNewSession   = folderPrefix + "newSession"
@@ -48,8 +48,6 @@ const (
 	clientAddFolder    = "addFolder"
 	clientManage       = "manageFolders"
 
-	showNvimWord  = "Show nvim"
-	startNvimWord = "Start nvim"
 	removeWord    = "Remove from %s"
 	addFolderWord = "Add folder"
 	manageWord    = "Manage folders"
@@ -61,57 +59,37 @@ var errNoWorktree = errors.New("no worktree row")
 
 type worktreeTools struct {
 	mu        sync.Mutex
-	nvim      map[string]map[string]string
 	terminals map[string][]contract.TerminalInstance
 }
 
-func (t *worktreeTools) apply(topic string, payload json.RawMessage) (string, bool) {
+func (t *worktreeTools) apply(payload json.RawMessage) (string, bool) {
+	var ev contract.TerminalInstances
+	if json.Unmarshal(payload, &ev) != nil || ev.Workspace == "" {
+		return "", false
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	switch topic {
-	case nvimInstancesTopic:
-		var ev tuihost.InstancesEvent
-		if json.Unmarshal(payload, &ev) != nil || ev.Workspace == "" {
-			return "", false
-		}
-		roots := map[string]string{}
-		for _, in := range ev.Instances {
-			roots[filepath.Clean(in.Root)] = in.State
-		}
-		if t.nvim == nil {
-			t.nvim = map[string]map[string]string{}
-		}
-		t.nvim[ev.Workspace] = roots
-		return ev.Workspace, true
-	case terminalInstancesTopic:
-		var ev contract.TerminalInstances
-		if json.Unmarshal(payload, &ev) != nil || ev.Workspace == "" {
-			return "", false
-		}
-		if t.terminals == nil {
-			t.terminals = map[string][]contract.TerminalInstance{}
-		}
-		t.terminals[ev.Workspace] = ev.Instances
-		return ev.Workspace, true
+	if t.terminals == nil {
+		t.terminals = map[string][]contract.TerminalInstance{}
 	}
-	return "", false
+	t.terminals[ev.Workspace] = ev.Instances
+	return ev.Workspace, true
 }
 
 func (t *worktreeTools) forget(workspaceID string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.nvim, workspaceID)
 	delete(t.terminals, workspaceID)
 }
 
 func (t *worktreeTools) of(workspaceID string) rowTools {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return rowTools{nvim: t.nvim[workspaceID], terminals: slices.Clone(t.terminals[workspaceID])}
+	return rowTools{terminals: slices.Clone(t.terminals[workspaceID])}
 }
 
 type rowTools struct {
-	nvim      map[string]string
+	editor    editorapi.State
 	terminals []contract.TerminalInstance
 	folders   []string
 	byReal    map[string]string
@@ -119,32 +97,23 @@ type rowTools struct {
 	built     map[string][]sdui.MenuEntry
 }
 
-func (r rowTools) nvimRuns(root string) bool {
-	state := r.nvim[filepath.Clean(root)]
-	return state == tuihost.PhaseRunning || state == tuihost.PhaseStarting
-}
-
-func (r rowTools) liveTerminals(root string) []string {
-	var out []string
-	for _, t := range r.terminals {
-		if !t.Exited && filepath.Clean(t.Root) == filepath.Clean(root) {
-			out = append(out, "terminal:"+t.ID)
-		}
-	}
-	return out
+func (r rowTools) liveTerminals(root string) bool {
+	return slices.ContainsFunc(r.terminals, func(t contract.TerminalInstance) bool {
+		return !t.Exited && filepath.Clean(t.Root) == filepath.Clean(root)
+	})
 }
 
 var folderMenuActions = []string{
-	folderNvim, folderTerminal, folderTerminals, folderNewSession, folderReveal, folderCleanUp, folderAddRepos, folderRemove,
+	folderEditor, folderNvim, folderTerminal, folderTerminals, folderNewSession, folderReveal, folderCleanUp, folderAddRepos, folderRemove,
 }
 
 func (r rowTools) menu(root string) []sdui.MenuEntry {
-	nvim := startNvimWord
-	if r.nvimRuns(root) {
-		nvim = showNvimWord
+	var out []sdui.MenuEntry
+	if label, ok := r.editor.WorktreeLabel(); ok {
+		out = append(out, sdui.MenuEntry{Action: folderEditor, Label: label, Help: r.editor.WorktreeHint()})
 	}
-	out := []sdui.MenuEntry{{Action: folderNvim, Label: nvim}, {Action: folderTerminal, Label: "Open terminal"}}
-	if len(r.liveTerminals(root)) > 0 {
+	out = append(out, sdui.MenuEntry{Action: folderTerminal, Label: "Open terminal"})
+	if r.liveTerminals(root) {
 		out = append(out, sdui.MenuEntry{Action: folderTerminals, Label: "Terminals"})
 	}
 	out = append(out, sdui.MenuEntry{Action: folderNewSession, Label: "New session in worktree"})
@@ -183,7 +152,7 @@ func isFolderAction(action string) bool {
 
 func (a *app) rowTools(w pluginsdk.Workspace) rowTools {
 	r := a.tools.of(w.ID)
-	r.folders, r.workspace = w.Paths(), w.Name
+	r.folders, r.workspace, r.editor = w.Paths(), w.Name, a.editors.State()
 	r.built = map[string][]sdui.MenuEntry{}
 	return r
 }
@@ -198,11 +167,8 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return errNoWorktree
 	}
 	switch ev.Action {
-	case folderNvim:
-		if err := a.host.RunCommandFor(ctx, ev.Caller, nvimStartCmd, ev.WorkspaceID, map[string]string{"root": root}, nil); err != nil {
-			return err
-		}
-		return openNvim(ctx, a.host, ev.WorkspaceID, root)
+	case folderEditor, folderNvim:
+		return openWorktree(ctx, a.host, ev.Caller, ev.WorkspaceID, root, editorcall.From(ev))
 	case folderTerminal:
 		return a.host.RunCommandFor(ctx, ev.Caller, terminalNewCmd, ev.WorkspaceID, map[string]string{"root": root}, nil)
 	case folderTerminals:
@@ -241,10 +207,6 @@ func (a *app) folderAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return nil
 }
 
-func openNvim(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
-	return editorroot.OpenLocal(ctx, h, workspaceID, nvimPane, sdui.Params{"root": root})
-}
-
 func owningFolder(ctx context.Context, folders []string, root string) string {
 	_, common, err := gitrepo.Dirs(ctx, root)
 	if err != nil {
@@ -256,6 +218,14 @@ func owningFolder(ctx context.Context, folders []string, root string) string {
 		}
 	}
 	return ""
+}
+
+type commandRunner interface {
+	RunCommandFor(ctx context.Context, caller, id, workspaceID string, args, out any) error
+}
+
+func openWorktree(ctx context.Context, run commandRunner, caller, workspaceID, root, from string) error {
+	return editorcall.Plain(run.RunCommandFor(ctx, caller, openWorktreeCmd, workspaceID, map[string]string{"root": root, "from": from}, nil))
 }
 
 // Menu values are explicit row ids. A folder submenu on a session row

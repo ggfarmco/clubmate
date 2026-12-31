@@ -43,7 +43,7 @@ var actionNames = []named{
 var screenNames = func() []named {
 	var out []named
 	for _, s := range [][2]string{
-		{"agents", "Agents"}, {"factory", "Factory"}, {"editor-nvim", "Neovim"}, {"backlog", "Backlog"}, {"wiki", "Wiki"}, {"terminals", "Terminals"},
+		{"agents", "Agents"}, {"factory", "Factory"}, {"editor-nvim", "Editor"}, {"backlog", "Backlog"}, {"wiki", "Wiki"}, {"terminals", "Terminals"},
 		{"cron", "Cron"}, {"triggers", "Triggers"}, {"processes", "Processes"}, {"docs", "Docs"}, {"hooks", "Hooks"}, {"secrets", "Secrets"},
 		{"lazygit", "Lazygit"}, {"editor-vscode", "VS Code"}, {"other", "Other"},
 	} {

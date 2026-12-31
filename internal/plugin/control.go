@@ -15,7 +15,7 @@ const (
 	prefsNamespace = "core"
 	enabledPrefix  = "plugin.enabled."
 	defaultPrefix  = "capability.default."
-	nvimPlugin     = "editor-nvim"
+	oldNeovim      = "editor-nvim"
 )
 
 type Control struct {

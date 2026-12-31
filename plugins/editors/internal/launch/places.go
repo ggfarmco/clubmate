@@ -14,21 +14,18 @@ func (s *Service) Locations(ctx context.Context, in Locations) (Reply, error) {
 	if err := validPlaces(in.Title, in.Items); err != nil {
 		return Reply{}, err
 	}
-	t, err := s.target(ctx, ForFiles)
+	t, reviews, nvim, err := s.targets(ctx)
 	if err != nil {
 		return Reply{}, err
 	}
-	on, err := s.ports.Hosted.On(ctx)
-	if err != nil {
-		return Reply{}, err
-	}
+	on := nvim.lists(t, reviews)
 	root, err := s.ports.Workspaces.Locate(ctx, in.Workspace, in.Items[0].Path)
 	if err != nil {
 		return Reply{}, err
 	}
 	_, linked := s.linkOf(t, root, contract.EditorCanLocations)
 	may := mayLaunch(in.Who, in.From, false)
-	if !on && (!linked || may == refuse) {
+	if !on && (!linked || may == refuse) || may == offer && !linked && !nvim.found {
 		return Reply{}, errNoList
 	}
 	if may == offer {
@@ -45,5 +42,5 @@ func (s *Service) Locations(ctx context.Context, in Locations) (Reply, error) {
 			return Reply{}, err
 		}
 	}
-	return Reply{}, s.ports.Hosted.Locations(ctx, in)
+	return Reply{}, s.nvimLocations(ctx, in, may == start)
 }

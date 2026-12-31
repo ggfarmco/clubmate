@@ -27,7 +27,7 @@ func (s *Service) Choose(ctx context.Context, in Choose) (Chosen, error) {
 	if may == refuse {
 		return Chosen{}, errUserChooses
 	}
-	wanted, name, err := s.wanted(ctx, in)
+	wanted, name, err := s.wanted(in)
 	if err != nil {
 		return Chosen{}, err
 	}
@@ -48,7 +48,7 @@ func (s *Service) Choose(ctx context.Context, in Choose) (Chosen, error) {
 	})
 }
 
-func (s *Service) wanted(ctx context.Context, in Choose) (Choice, string, error) {
+func (s *Service) wanted(in Choose) (Choice, string, error) {
 	switch {
 	case (in.Editor == "") == (in.Command == ""):
 		return Choice{}, "", errOneOfTwo
@@ -57,7 +57,7 @@ func (s *Service) wanted(ctx context.Context, in Choose) (Choice, string, error)
 	case in.Command != "":
 		return s.wantedCommand(in)
 	}
-	return s.wantedEditor(ctx, in)
+	return s.wantedEditor(in)
 }
 
 func (s *Service) wantedCommand(in Choose) (Choice, string, error) {
@@ -75,13 +75,12 @@ func (s *Service) wantedCommand(in Choose) (Choice, string, error) {
 	return out, c.name(), nil
 }
 
-func (s *Service) wantedEditor(ctx context.Context, in Choose) (Choice, string, error) {
+func (s *Service) wantedEditor(in Choose) (Choice, string, error) {
 	if isNeovim(in.Editor) {
-		on, err := s.ports.Hosted.On(ctx)
-		if err == nil && !on {
-			err = errors.New(editorapi.NeovimOff)
+		if !s.nvimOn() {
+			return Choice{}, "", errors.New(editorapi.NeovimMissing)
 		}
-		return Choice{Editor: editorapi.NeovimID}, editorapi.NeovimName, err
+		return Choice{Editor: editorapi.NeovimID}, editorapi.NeovimName, nil
 	}
 	if in.For == ForReviews {
 		return Choice{}, "", neovimOnly()

@@ -18,7 +18,6 @@ enum SDUIClientAction {
     static let newWorktree = "newWorktree"
     static let addFolder = "addFolder"
     static let manageFolders = "manageFolders"
-    static let quitNvim = "quitNvim"
     static let closeDecision = "closeDecision"
     static let docOps = ["docReject": "reject", "docSkipRest": "skipRest", "docAside": "asideOpen"]
 }

@@ -8,6 +8,6 @@ Package main is wiring: it builds the three modules, decodes the arguments of th
 
 | Module | Owns | Sections | Packages | Files |
 |---|---|---|---|---|
-| links | Which editors are connected: roots, capabilities, the requests to them | - | links | link_wire.go |
-| launch | The chosen editor and review tool, the start of an editor, the terminals it opened, the settings | - | launch | main.go, open_wire.go, hosted.go, launch_wire.go, settings_view.go |
+| links | Which editors are connected: roots, capabilities, the requests to them, which one is the user's own Neovim | - | links | link_wire.go, linked.go |
+| launch | The chosen editor and review tool, the start of an editor, the terminals it opened, the settings | - | launch | main.go, open_wire.go, launch_wire.go, settings_view.go, unsaved.go, worktree_open.go, code_root.go, finder.go |
 | reviews | The reviews and their records: state, counts, offers, Send | - | reviews | review_wire.go |

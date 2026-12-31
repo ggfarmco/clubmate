@@ -74,6 +74,7 @@ type chatCore interface {
 	reviewCrumb(ctx context.Context, workspaceID string, rec record, h *reviewHead) string
 	rowTools(w pluginsdk.Workspace) rowTools
 	spaceFolders(ctx context.Context, w pluginsdk.Workspace) spaceFolders
+	columnChips(workspaceID string, p sdui.Params, rec record) []contextChip
 	press(ctx context.Context, ev pluginsdk.UIEvent) (reply any, mine bool, err error)
 	send(ctx context.Context, workspaceID string, s *session, m sentMessage) error
 	discussRoute(context.Context, pluginsdk.UIEvent, *session) (sdui.Result, error)
@@ -682,8 +683,8 @@ func (c *chatRoutes) send(ctx context.Context, ev chatAct) (sdui.Result, error) 
 }
 
 func (c *chatRoutes) messageAttachment(ctx context.Context, ev chatAct, a chatAttachment) (attachment, error) {
-	if a.Ref == "" && ev.By.Local && ev.IsOwnerHere() && ev.Route == routeBeside && ev.Params["owner"] == "editor-nvim" {
-		for _, chip := range columnChips(ev.Params, ev.s.snapshot()) {
+	if a.Ref == "" && ev.By.Local && ev.IsOwnerHere() && ev.Route == routeBeside && besideTerminal(ev.Params) {
+		for _, chip := range c.core.columnChips(ev.WorkspaceID, ev.Params, ev.s.snapshot()) {
 			if a.Kind == chip.chip.Kind && (a.Source == chip.chip.ID || a.Path == chip.chip.Path) {
 				return chip.att, nil
 			}

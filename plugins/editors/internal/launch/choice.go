@@ -32,19 +32,19 @@ func (s *Service) Drawn(ctx context.Context) (Settings, error) {
 }
 
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
-	on, err := s.ports.Hosted.On(ctx)
+	nvim, err := s.nvimNow(ctx)
 	if err != nil {
 		return Settings{}, err
 	}
-	files, filesAt, err := s.setting(ctx, ForFiles, on)
+	files, filesAt, err := s.setting(ctx, ForFiles, nvim)
 	if err != nil {
 		return Settings{}, err
 	}
-	reviews, reviewsAt, err := s.setting(ctx, ForReviews, on)
+	reviews, reviewsAt, err := s.setting(ctx, ForReviews, nvim)
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{Files: files, Reviews: reviews, State: stateOf(filesAt, reviewsAt, s.listed(filesAt, on))}, nil
+	return Settings{Files: files, Reviews: reviews, State: stateOf(filesAt, reviewsAt, s.listed(filesAt, nvim.lists(filesAt, reviewsAt)))}, nil
 }
 
 func (s *Service) Refresh(ctx context.Context) error {
@@ -158,18 +158,33 @@ func (s *Service) check(what, text string) (command, string, *Refusal) {
 }
 
 func (s *Service) target(ctx context.Context, what string) (target, error) {
+	nvim, err := s.nvimNow(ctx)
+	if err != nil {
+		return target{}, err
+	}
+	return s.targetWith(ctx, what, nvim)
+}
+
+func (s *Service) targets(ctx context.Context) (files, reviews target, nvim nvimState, err error) {
+	if nvim, err = s.nvimNow(ctx); err != nil {
+		return target{}, target{}, nvim, err
+	}
+	if files, err = s.targetWith(ctx, ForFiles, nvim); err != nil {
+		return target{}, target{}, nvim, err
+	}
+	reviews, err = s.targetWith(ctx, ForReviews, nvim)
+	return files, reviews, nvim, err
+}
+
+func (s *Service) targetWith(ctx context.Context, what string, nvim nvimState) (target, error) {
 	c, err := s.stored(ctx, what)
 	if err != nil {
 		return target{}, err
 	}
-	on, err := s.ports.Hosted.On(ctx)
-	if err != nil {
-		return target{}, err
-	}
-	return s.targetOf(what, c.Choice, on), nil
+	return s.targetOf(what, c.Choice, nvim), nil
 }
 
-func (s *Service) targetOf(what string, c Choice, on bool) target {
+func (s *Service) targetOf(what string, c Choice, nvim nvimState) target {
 	var f found
 	if c.Command != "" {
 		var refused *Refusal
@@ -179,16 +194,19 @@ func (s *Service) targetOf(what string, c Choice, on bool) target {
 	} else if k, ok := knownBy(c.Editor); ok {
 		f.at = s.findKnown(k)
 	}
-	return targetOf(what, c, on, f)
+	return targetOf(what, c, nvim, f)
 }
 
-func (s *Service) setting(ctx context.Context, what string, on bool) (Setting, target, error) {
+func (s *Service) setting(ctx context.Context, what string, nvim nvimState) (Setting, target, error) {
 	c, err := s.stored(ctx, what)
 	if err != nil {
 		return Setting{}, target{}, err
 	}
-	t := s.targetOf(what, c.Choice, on)
-	out := Setting{Picked: t.ID, Name: t.Name, Gone: t.Gone, Linked: s.guards(t), Editors: s.choices(what, on, t)}
+	t := s.targetOf(what, c.Choice, nvim)
+	out := Setting{Picked: t.ID, Name: t.Name, Gone: t.Gone, Linked: s.guards(t), Editors: s.choices(what, nvim.found, t)}
+	if t.Neovim && t.Gone {
+		out.Picked = ""
+	}
 	if c.Draft.Open {
 		_, _, refused := s.check(what, c.Draft.Command)
 		out.Picked = CommandID

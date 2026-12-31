@@ -46,7 +46,7 @@
       {"keys": "e", "action": "Edit the gate: into (a Done gate: sessions, wrote), graph, rounds, paused", "when": "a gate is open in Gates"},
       {"keys": "cmd+delete", "action": "Delete the gate (confirmed), or remove the finished run (confirmed)", "when": "a gate is open in Gates, or a finished run in Graphs"},
       {"keys": "cmd+[", "action": "Back to the session you came from; in an aside, to its parent, scrolled to what it is about; in a card session, Back to the card; in the chat panel, back to the session picker (All sessions)", "when": "a run, graph or gate page, a Time and tokens page, or an aside, or a card session, is open in Agents, or a session is open in the chat panel of Code or Wiki"},
-      {"keys": "n", "action": "New session from the chat panel: in Code with a review current, one that opens that review and gets its comments", "when": "the chat panel's session picker has focus"},
+      {"keys": "n", "action": "New session from the chat panel: beside a terminal with a review current, one that opens that review and gets its comments", "when": "the chat panel's session picker has focus"},
       {"keys": "cmd+]", "action": "To the session's aside beside it; again steps through its asides", "when": "the session has asides"},
       {"keys": "cmd+shift+\\", "action": "Aside: full page or beside its parent", "when": "an aside is open"},
       {"keys": "cmd+shift+return", "action": "Aside: open the Send back panel", "when": "an aside is open"},
@@ -63,7 +63,7 @@
          "handoff": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"}, "showSession": {"right": "work.see", "repeat": "safe"}, "noReply": {"right": "agent.prompt"}, "noReplyBack": {"right": "agent.prompt"}, "stop": {"right": "agent.prompt", "repeat": "safe"}, "context": {"right": "work.see", "repeat": "safe"},
          "times": {"right": "work.see", "repeat": "safe"}, "openReview": {"right": "work.see", "needs": ["local"]}, "closeReviews": {"right": "agent.prompt", "needs": ["local"]}, "backToCard": {"right": "work.see", "repeat": "safe"},
          "asideNext": {"right": "work.see", "repeat": "safe"}, "notifyAll": {"right": "agent.prompt", "repeat": "safe"}, "notifyNeedsInput": {"right": "agent.prompt", "repeat": "safe"}, "notifyMuted": {"right": "agent.prompt", "repeat": "safe"},
-         "removeRun": {"right": "admin", "needs": ["local"]}, "gateDelete": {"right": "admin", "needs": ["local"]}, "folder.nvim": {"right": "owner", "needs": ["local"]}, "folder.terminal": {"right": "owner", "needs": ["local"]},
+         "removeRun": {"right": "admin", "needs": ["local"]}, "gateDelete": {"right": "admin", "needs": ["local"]}, "folder.editor": {"right": "owner", "needs": ["local"]}, "folder.nvim": {"right": "owner", "needs": ["local"]}, "folder.terminal": {"right": "owner", "needs": ["local"]},
          "folder.terminals": {"right": "owner", "needs": ["local"]}, "folder.newSession": {"right": "agent.prompt", "doing": "Starting an agent", "needs": ["local", "team-key"]}, "folder.reveal": {"right": "work.see", "needs": ["local"]}, "folder.cleanUp": {"right": "admin", "needs": ["local"]},
          "folder.addRepos": {"right": "admin", "needs": ["local"]}, "folder.remove": {"right": "admin", "needs": ["local"]}}},
       {"id": "agents.session", "behaves": {"layout": "chat", "submits": true, "answered": true, "once": ["row"]}, "params": ["session", "row"], "parent": "agents.list", "detailOf": "agents.list", "right": "work.see",
@@ -76,7 +76,7 @@
          "discussWay": {"right": "agent.prompt"}, "talkWay": {"right": "agent.prompt"}, "talkStep": {"right": "agent.prompt"}, "discussBoard": {"right": "agent.prompt"}, "discussTask": {"right": "agent.prompt"}, "elicitation": {"right": "agent.prompt", "repeat": "safe"}, "elicitationAnswerHere": {"right": "agent.prompt"},
          "elicitationAskAgain": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Asking again"}, "elicitationAskDoc": {"right": "agent.prompt"}, "elicitationDecline": {"right": "agent.prompt", "repeat": "safe"}, "elicitationDoc": {"right": "work.see"}, "elicitationOpen": {"right": "agent.prompt"},
          "elicitationPick": {"right": "agent.prompt", "repeat": "safe"}, "folder.addRepos": {"right": "admin", "needs": ["local"]}, "folder.cleanUp": {"right": "admin", "needs": ["local"]},
-         "folder.newSession": {"right": "agent.prompt", "doing": "Starting an agent", "needs": ["local", "team-key"]}, "folder.nvim": {"right": "owner", "needs": ["local"]}, "folder.remove": {"right": "admin", "needs": ["local"]},
+         "folder.newSession": {"right": "agent.prompt", "doing": "Starting an agent", "needs": ["local", "team-key"]}, "folder.editor": {"right": "owner", "needs": ["local"]}, "folder.nvim": {"right": "owner", "needs": ["local"]}, "folder.remove": {"right": "admin", "needs": ["local"]},
          "folder.reveal": {"right": "work.see", "needs": ["local"]}, "folder.terminal": {"right": "owner", "needs": ["local"]}, "folder.terminals": {"right": "owner", "needs": ["local"]}, "folderRemove": {"right": "admin"},
          "handoff": {"right": "agent.prompt", "needs": ["team-key"], "doing": "Handing off this session"}, "landAnswer": {"right": "land"}, "limitCancel": {"right": "agent.prompt"}, "mode": {"right": "admin", "repeat": "safe"},
          "notifyAll": {"right": "agent.prompt", "repeat": "safe"}, "notifyMuted": {"right": "agent.prompt", "repeat": "safe"}, "notifyNeedsInput": {"right": "agent.prompt", "repeat": "safe"},
@@ -166,7 +166,7 @@
          "folder.addRepos": {"right": "admin", "needs": ["local"]},
          "folder.cleanUp": {"right": "admin", "needs": ["local"]},
          "folder.newSession": {"right": "agent.prompt", "doing": "Starting an agent", "needs": ["local", "team-key"]},
-         "folder.nvim": {"right": "owner", "needs": ["local"]},
+         "folder.editor": {"right": "owner", "needs": ["local"]}, "folder.nvim": {"right": "owner", "needs": ["local"]},
          "folder.remove": {"right": "admin", "needs": ["local"]},
          "folder.reveal": {"right": "work.see", "needs": ["local"]},
          "folder.terminal": {"right": "owner", "needs": ["local"]},
@@ -294,7 +294,7 @@
          "folder.addRepos": {"right": "admin", "needs": ["local"]},
          "folder.cleanUp": {"right": "admin", "needs": ["local"]},
          "folder.newSession": {"right": "agent.prompt", "doing": "Starting an agent", "needs": ["local", "team-key"]},
-         "folder.nvim": {"right": "owner", "needs": ["local"]},
+         "folder.editor": {"right": "owner", "needs": ["local"]}, "folder.nvim": {"right": "owner", "needs": ["local"]},
          "folder.remove": {"right": "admin", "needs": ["local"]},
          "folder.reveal": {"right": "work.see", "needs": ["local"]},
          "folder.terminal": {"right": "owner", "needs": ["local"]},
@@ -461,7 +461,7 @@
             "userStart": {
               "type": "boolean",
               "agentHidden": true,
-              "description": "Only a plugin that passes on the user's own start (Ask an agent on a help page, Import config in nvim): without agent the session runs the agent picked in Settings › Agents. Ignored for a call from an agent session."
+              "description": "Only a plugin that passes on the user's own start (Ask an agent on a help page): without agent the session runs the agent picked in Settings › Agents. Ignored for a call from an agent session."
             },
             "worktree": {"type": "string", "agentHidden": true, "description": "Only the user, the factory plugin or the memory plugin (its daily tidy) (⌘N on the Mac, the Mac picker New session in worktree, the phone's New session sheet): the absolute path of a worktree of a workspace folder (agents.places lists them), or of a workspace folder that is not a git repo, to run the session in, without switching the workspace. With branch, the branch is in that worktree's repo: an existing branch with no worktree is checked out into .worktrees/<branch>, a new one is made from that worktree's HEAD. Not with repo. An agent caller gets \"invalid_params: only the user may set worktree\"."},
             "handoff": {"type": "string", "enum": ["off"], "agentHidden": true, "description": "Only the factory plugin: off starts the session with its automatic handoff off (the Board writer). Any other caller gets the same refusal as for card."},
@@ -1562,7 +1562,7 @@
         "right": "agent.prompt", "needs": ["local"],
         "title": "Next agent session that needs you",
         "hidden": true,
-        "description": "Find the next session that needs you, in the order of `needsRank` in agents.sessions (oldest `needsYouSince` first; asides, graph steps, graph runs and entries from other plugins included, hidden rows not; a card session that asks sits under its entry and counts once), after the one on screen (a session, or the card page of an entry from another plugin; else the plugin's stored selection) and wrapping around, and reply {session} (for a graph run {page}, for a card's entry from another plugin, such as the Factory, {card, board}: the Mac reveals the card in that plugin, or {settings}: the Mac opens that plugin's page in Settings); it selects and focuses nothing, the Mac shows the target on Agents, or in the chat beside the nvim when the Neovim screen is in front and the session is of its worktree (a session with an open ask page always goes to Agents). Refuses with \"nothing needs you\" when none needs you. Only the user can run it; ⌃⌘J, ⇧⌃⌘J and the sidebar's gn, gN run it.",
+        "description": "Find the next session that needs you, in the order of `needsRank` in agents.sessions (oldest `needsYouSince` first; asides, graph steps, graph runs and entries from other plugins included, hidden rows not; a card session that asks sits under its entry and counts once), after the one on screen (a session, or the card page of an entry from another plugin; else the plugin's stored selection) and wrapping around, and reply {session} (for a graph run {page}, for a card's entry from another plugin, such as the Factory, {card, board}: the Mac reveals the card in that plugin, or {settings}: the Mac opens that plugin's page in Settings); it selects and focuses nothing, the Mac shows the target on Agents, or in the chat beside a terminal when that one is in front and works in the worktree of the session (a session with an open ask page always goes to Agents). Refuses with \"nothing needs you\" when none needs you. Only the user can run it; ⌃⌘J, ⇧⌃⌘J and the sidebar's gn, gN run it.",
         "args": {
           "properties": {
             "by": {"type": "integer", "description": "1 the next session that needs you, -1 the previous one."}
@@ -2421,7 +2421,7 @@
         "title": "What Clean up worktrees lists",
         "hidden": true,
         "timeout": 300,
-        "description": "The leftovers Clean up lists, grouped by what removing them costs. Only the user. {title, summary, workspace, total, stale, byHand, groups: [{id, title, count, note, tone?, bulk, rows}], rows: [{path, repo, folder, branch, task?, group, state, closes?, closesWords?, locked?, lockWhy?}], folders, cron: [{id, name, in}], cronUnread?}. Group ids: merged, prMerged, gone, idle, risky, byHand; total = stale + byHand and every row is in one group. Live worktrees and any open in Code are never listed. Only merged and prMerged rows are read.",
+        "description": "The leftovers Clean up lists, grouped by what removing them costs. Only the user. {title, summary, workspace, total, stale, byHand, groups: [{id, title, count, note, tone?, bulk, rows}], rows: [{path, repo, folder, branch, task?, group, state, closes?, closesWords?, locked?, lockWhy?}], folders, cron: [{id, name, in}], cronUnread?}. Group ids: merged, prMerged, gone, idle, risky, byHand; total = stale + byHand and every row is in one group. Live worktrees and any open in an editor are never listed. Only merged and prMerged rows are read.",
         "args": {
           "properties": {
             "folder": {"type": "string", "description": "One folder; every folder without it."}
@@ -2943,7 +2943,7 @@
         "right": "agent.prompt", "needs": ["local"],
         "title": "Post an offer card",
         "hidden": true,
-        "description": "Put an offer card into a session's transcript: one thing the user can do with one key, in place of an agent moving the Mac. Clubmate's plugins and core call it for an agent's editor_open, editor_quickfix, editors_review, editors_choose, editor_nvim_terminal, terminal_new, ui_focus, git_worktree_switch, git_worktree_new, browser_handoff and secrets_request. A direct call from an agent session is refused. The object args carries what the user's key needs: {root, path, line, col, exists, title, items, review, terminal, section, slot, node, timeout, plugin, request}. Returns {offer}.",
+        "description": "Put an offer card into a session's transcript: one thing the user can do with one key, in place of an agent moving the Mac. Clubmate's plugins and core call it for an agent's editor_open, editor_quickfix, editors_review, editors_choose, terminal_new, ui_focus, git_worktree_switch, git_worktree_new, browser_handoff and secrets_request. A direct call from an agent session is refused. The object args carries what the user's key needs: {root, path, line, col, exists, title, items, review, terminal, section, slot, node, timeout, plugin, request}. Returns {offer}.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session that gets the card."},
@@ -2974,7 +2974,7 @@
         "right": "agent.prompt", "doing": "Sending a message", "needs": ["local", "team-key"],
         "title": "Take an offer",
         "hidden": true,
-        "description": "Run the offer of a card: the Mac calls it on the user's key or click. It does what the card offers (opens the file, the list of places or the review in the program the user chose, sets that program, opens the Add sheet of the Secrets page), marks the card used (a browser handoff: taken) and returns {move: {kind: scratch|terminal|place|browser|settings, root, session, terminal, section, slot, node, plugin}, note}, which the Mac applies to its own screen; no move when another program than Neovim shows the thing. When the chosen program is not on this Mac the card stays and the move opens Settings. When the thing is gone the card turns not possible and the reply is {note: the reason}. A used card returns {}. Only the user can run it.",
+        "description": "Run the offer of a card: the Mac calls it on the user's key or click. It does what the card offers (opens the file, the list of places, the review or the worktree in the program the user chose, sets that program, opens the Add sheet of the Secrets page), marks the card used (a browser handoff: taken) and returns {move: {kind: scratch|terminal|place|browser|settings, root, session, terminal, section, slot, node, plugin}, note}, which the Mac applies to its own screen; no move when a program outside Clubmate shows the thing. When the chosen program is not on this Mac the card stays and the move opens Settings. When the thing is gone the card turns not possible and the reply is {note: the reason}. A used card returns {}. Only the user can run it.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session of the card."},

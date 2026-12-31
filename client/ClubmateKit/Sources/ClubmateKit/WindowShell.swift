@@ -49,6 +49,7 @@ public final class WindowShell {
     private var openedSessions: Set<String> = []
     @ObservationIgnored public var waitingRows: (() -> [HubRow])?
     @ObservationIgnored public var onNote: ((String) -> Void)?
+    @ObservationIgnored public var onFailure: ((String) -> Void)?
     public var dock = DockState() {
         didSet {
             guard !restoring, dock != oldValue else { return }
@@ -70,9 +71,10 @@ public final class WindowShell {
     @ObservationIgnored public private(set) lazy var paletteNames = makePaletteNames()
     public private(set) var activities: [String: Activity] = [:]
     public private(set) var terminals: [TerminalInstance] = []
-    public private(set) var nvims: [NvimInstance]?
+    private var frontReviews = FrontReviews()
     public var terminalList: String?
-    @ObservationIgnored private var restoredNvim: String?
+    @ObservationIgnored private var restoredEditor: (root: String, screens: Screens)?
+    @ObservationIgnored private var openingEditors: Set<String> = []
     @ObservationIgnored private var restoredAddress: String?
 
     public var dockPlugins: [SectionInfo] {
@@ -220,22 +222,21 @@ public final class WindowShell {
         let client = self.client
         pluginWatch = Task { [weak self] in
             // Another computer refuses the topics that only its own Mac needs.
-            guard let events = try? await client.busEvents(pattern: self?.isLocal == false ? Topic.pluginChanged : [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic, TerminalsSection.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
+            guard let events = try? await client.busEvents(pattern: self?.isLocal == false ? Topic.pluginChanged : [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, FrontReviews.topic, TerminalsSection.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
                 case TerminalsSection.instancesTopic: self?.terminalsPublished(event.payload)
                 case Self.needsTopic: self?.needsPublished(event.payload)
                 case Self.activitiesTopic: self?.activitiesPublished(event.payload)
-                case NvimInstances.topic: self?.nvimsPublished(event)
-                case NvimInstances.closedTopic: self?.nvimClosed(event.payload)
+                case FrontReviews.topic: self?.reviewPublished(event.payload)
                 case TerminalsSection.closedTopic: self?.terminalClosed(event.payload)
                 case Self.docShownTopic: self?.docShown(event.payload)
                 default:
                     if event.payload["id"]?.stringValue == EditorState.plugin, event.payload["running"]?.boolValue == true { self?.editorsStarts += 1 }
                     await self?.refreshSections(generation)
                     await self?.loadTerminals()
-                    await self?.loadNvims()
+                    await self?.loadReviews()
                 }
             }
         }
@@ -266,7 +267,8 @@ public final class WindowShell {
             await self?.loadActivities()
             self?.openRestored()
             await self?.loadTerminals()
-            await self?.loadNvims()
+            self?.openRestoredEditor()
+            await self?.loadReviews()
             self?.refreshPaletteNames()
             if let pending { _ = await self?.newTerminal(pending) }
         }
@@ -280,7 +282,7 @@ public final class WindowShell {
     func adopt(_ sections: [SectionInfo]) {
         // The cache drops its pages when the plugins of this Mac change. Those of another computer say nothing about it.
         if isLocal { launchCache?.plugins(Set(sections.map(\.plugin))) }
-        let scoped = sections.filter { $0.scope == scope && (isLocal || ![CodeSection.id, TerminalsSection.id].contains($0.id)) }
+        let scoped = sections.filter { $0.scope == scope && (isLocal || $0.id != TerminalsSection.id) }
         let rail = SectionHosting.rail(scoped)
         let hosted = SectionHosting.hosted(scoped)
         let ids = Set(sections.map(\.id))
@@ -440,20 +442,30 @@ public final class WindowShell {
         adopt(list)
     }
 
-    public func loadNvims() async {
-        guard isLocal, sections.contains(where: { $0.id == CodeSection.id }) else { return }
-        let value = await run(CommandInvocation(id: NvimInstances.command, args: .object([:])))
-        guard case .success(let list) = value else { return }
-        adopt(NvimInstances.list(list))
+    private func loadReviews() async {
+        guard isLocal else { return }
+        let asked = frontReviews.clock
+        guard case .success(let value) = await run(CommandInvocation(id: FrontReviews.command, args: .object([:]))),
+              let list = try? value.decode([FrontReview].self) else { return }
+        frontReviews.load(list, asked: asked)
     }
 
-    private func nvimsPublished(_ event: BusEvent) {
-        guard event.workspace.isEmpty || event.workspace == wireID else { return }
-        adopt(NvimInstances.list(event.payload))
+    private func reviewPublished(_ payload: JSONValue) {
+        guard payload["workspaceId"]?.stringValue == wireID, let review = try? payload.decode(FrontReview.self) else { return }
+        frontReviews.hear(review)
     }
 
-    private func adopt(_ list: [NvimInstance]) {
-        if nvims != list { nvims = list }
+    public func sendsReview(_ terminal: String) -> Bool {
+        self.terminal(terminal).map { !$0.exited && frontReviews.sendable(from: $0.session) != nil } ?? false
+    }
+
+    public func sendReview(_ terminal: String) {
+        guard let session = self.terminal(terminal)?.session, let review = frontReviews.sendable(from: session) else { return }
+        markUser()
+        Task { [weak self] in
+            let reply = await self?.run(CommandInvocation(id: FrontReviews.sendCommand, args: .object(["review": .string(review.id)])))
+            if case .failure(let error) = reply { self?.onFailure?(error.message) }
+        }
     }
 
     private func needsPublished(_ payload: JSONValue) {
@@ -472,7 +484,12 @@ public final class WindowShell {
     }
 
     private func adopt(_ list: [TerminalInstance]) {
-        if terminals != list { terminals = list }
+        guard terminals != list else { return }
+        let old = terminals
+        terminals = list
+        chatHidden = ChatColumn.kept(chatHidden, from: old, to: list)
+        routed?.screensChanged()
+        if front == TerminalsSection.id { cacheLayout() }
     }
 
     private func loadActivities() async {
@@ -540,7 +557,7 @@ public final class WindowShell {
     }
 
     public var chatSlot: String? {
-        guard front != AgentsSection.id, front != CodeSection.id || screens.nvimRoot != nil else { return nil }
+        guard front != AgentsSection.id else { return nil }
         let slot = ChatColumn.slot(for: front)
         guard routed?.offers(slot) == true else { return nil }
         return slot
@@ -560,6 +577,15 @@ public final class WindowShell {
 
     public var columnSession: String? {
         routed?.columnSession
+    }
+
+    private var shownTerminal: TerminalInstance? {
+        front == TerminalsSection.id ? screens.terminalID.flatMap(terminal) : nil
+    }
+
+    /// The session that stands beside the terminal in front, also while the column has no room.
+    private var sessionBeside: String? {
+        chatSlot != nil && (chatShown || !isChatHidden(front)) ? columnSession : nil
     }
 
     public var chatHoldsKeys: Bool {
@@ -607,12 +633,22 @@ public final class WindowShell {
         if columnFits || section != front { setChatHidden(section, false) } else { sheetOpen = true }
     }
 
+    private func chatKey(_ section: String) -> String {
+        ChatColumn.key(section, shown: screens.shown[section])
+    }
+
     private func isChatHidden(_ section: String) -> Bool {
-        chatHidden[section] ?? ChatColumn.hiddenAtFirst(section)
+        let key = chatKey(section)
+        return chatHidden[key] ?? hiddenAtFirst(key)
+    }
+
+    private func hiddenAtFirst(_ key: String) -> Bool {
+        ActivityID.terminalID(of: key).flatMap(terminal)?.isEditor != true
     }
 
     private func setChatHidden(_ section: String, _ hidden: Bool) {
-        chatHidden[section] = hidden == ChatColumn.hiddenAtFirst(section) ? nil : hidden
+        let key = chatKey(section)
+        chatHidden[key] = hidden == hiddenAtFirst(key) ? nil : hidden
     }
 
     public func markUser() {
@@ -652,8 +688,8 @@ public final class WindowShell {
         await result { try await self.client.commandRun(id: invocation.id, workspaceID: self.wireID, args: invocation.args) }
     }
 
-    public func fitReview(_ root: String, layout: String) async {
-        let args: JSONValue = .object(["root": .string(root), "layout": .string(layout)])
+    public func fitReview(_ terminal: String, layout: String) async {
+        let args: JSONValue = .object(["terminal": .string(terminal), "layout": .string(layout)])
         _ = await run(CommandInvocation(id: "\(EditorState.plugin).review-layout", args: args))
     }
 
@@ -694,6 +730,10 @@ public final class WindowShell {
     }
 
     private func moved(_ address: String, row: String? = nil) -> Bool {
+        if ActivityID.plugin(of: address) == OldNeovim.id {
+            showEditor(of: ActivityID.nvimRoot(of: address))
+            return true
+        }
         guard let place = MovedPlaces.place(of: address, row: row), !stays(address) else { return false }
         if place == .agents { pick(home) } else { openMoved?(place, false) }
         return true
@@ -704,6 +744,21 @@ public final class WindowShell {
         restoredAddress = nil
         if stays(address) { return change(ScreenRules.show(screens, activity: address), focus: false) }
         if place != .agents { openMoved?(place, true) }
+    }
+
+    private func showEditor(of root: String?) {
+        if let root, let terminal = TerminalInstances.target(root: root, editor: true, shown: screens.terminalID, in: terminals) {
+            showTerminal(terminal.id)
+        } else {
+            pick(TerminalsSection.id)
+        }
+    }
+
+    private func openRestoredEditor() {
+        guard let restored = restoredEditor else { return }
+        restoredEditor = nil
+        guard screens == restored.screens, let terminal = TerminalInstances.target(root: restored.root, editor: true, in: terminals) else { return }
+        change(ScreenRules.show(screens, activity: ActivityID.terminal(terminal.id)))
     }
 
     private var home: String {
@@ -755,9 +810,28 @@ public final class WindowShell {
         place(of: slot).map { $0 == place } ?? true
     }
 
-    public func openNvim(_ root: String) {
-        guard worksHere("Neovim") else { return }
-        change(ScreenRules.show(screens, activity: ActivityID.nvim(root: root)))
+    /// Opens the worktree in the editor that the user chose. An editor in a terminal comes to the front, with `session` beside it.
+    public func openEditor(_ root: String, beside session: String? = nil) {
+        guard worksHere("Editors"), openingEditors.insert(root).inserted else { return }
+        markUser()
+        let from = activity
+        Task { [weak self] in
+            guard let self else { return }
+            let reply = await run(CommandInvocation(id: EditorState.openWorktreeCommand, args: .object(["root": .string(root)])))
+            openingEditors.remove(root)
+            switch reply {
+            case .failure(let error):
+                onFailure?(error.message)
+            case .success(let value):
+                guard let id = value["terminal"]?.stringValue, !id.isEmpty else { return }
+                let terminal = terminals.first { $0.id == id || $0.session == id }?.id ?? id
+                guard activity == from || shown(terminal: terminal) else { return }
+                showTerminal(terminal)
+                guard let session else { return }
+                setChatHidden(TerminalsSection.id, false)
+                pickColumn(session, focus: false)
+            }
+        }
     }
 
     private func heal(_ generation: Int) async {
@@ -800,6 +874,7 @@ public final class WindowShell {
             record.hidden = nil
             record.hiddenSidebars = hiddenSidebars
             record.chatHidden = chatHidden
+            if front == TerminalsSection.id { record.chatHidden[chatKey(front)] = isChatHidden(front) }
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
             record.factoryChatWidth = factoryChatWidth
@@ -824,7 +899,6 @@ public final class WindowShell {
         dock = saved.dock ?? DockState(order: DockModel.plugins(order(sections)).map(\.id))
         restoreScreens(saved.screens ?? Screens(), first: home)
         if let requestedSection { select(requestedSection) }
-        restoredNvim = front == CodeSection.id ? screens.nvimRoot : nil
         sidebarWidth = saved.sidebarWidth
         hiddenSidebars = saved.hiddenSidebars ?? [:]
         chatHidden = saved.chatHidden ?? [:]
@@ -842,11 +916,13 @@ public final class WindowShell {
     }
 
     private func restoreScreens(_ saved: Screens, first: String) {
-        let next = ScreenRules.moved(saved, home: first)
+        let left = MovedPlaces.leavingNeovim(saved)
+        let next = ScreenRules.moved(left.screens, home: first)
         screens = next.screens
         restoredAddress = next.address
         if !allSections.contains(where: { $0.id == screens.front }) { screens.front = first }
         if !sections.contains(where: { $0.id == screens.tree }) { screens.tree = hasSidebar(screens.front) ? screens.front : first }
+        restoredEditor = left.root.map { ($0, screens) }
     }
 
     /// An older build kept the address of a form as the page of its section.
@@ -869,15 +945,9 @@ public final class WindowShell {
         routed?.remember(state)
     }
 
-    public func startedRestored(_ root: String) -> Bool {
-        guard restoredNvim == root else { return false }
-        restoredNvim = nil
-        return true
-    }
-
     public var activity: String? {
         if let shown = screens.activity { return shown }
-        guard !["", CodeSection.id, TerminalsSection.id].contains(front) else { return nil }
+        guard !["", TerminalsSection.id].contains(front) else { return nil }
         return routed?.first(of: front) ?? ActivityID.main(front)
     }
 
@@ -992,22 +1062,19 @@ public final class WindowShell {
     }
 
     public func viewSlot(of activity: String) -> String? {
-        let kind = ActivityID.kind(of: activity)
-        guard kind != .nvim, kind != .terminal else { return nil }
+        guard ActivityID.kind(of: activity) != .terminal else { return nil }
         let plugin = ActivityID.plugin(of: activity)
         let local = ActivityID.local(of: activity)
         return local == ActivityID.mainLocal ? plugin + RoutedSlots.main : plugin + RoutedSlots.view + local
     }
 
     public func title(of activity: String) -> String {
-        if let root = ActivityID.nvimRoot(of: activity) { return "nvim · \(worktreeName(root))" }
         if let known = activities[activity]?.title, !known.isEmpty { return known }
         switch ActivityID.kind(of: activity) {
         case .session:
             let id = ActivityID.sessionID(of: activity) ?? ""
             if pendingSessions.contains(id) { return "New session" }
             return AgentsSection.title(of: id, sidebar: slot(AgentsSection.sidebarSlot)?.tree) ?? id
-        case .nvim: return "nvim"
         case .terminal: return ActivityID.terminalID(of: activity).flatMap(terminal)?.title ?? "Terminal"
         case .page:
             let plugin = ActivityID.plugin(of: activity)
@@ -1016,8 +1083,7 @@ public final class WindowShell {
     }
 
     public func root(of activity: String) -> String? {
-        if let root = ActivityID.nvimRoot(of: activity) { return root }
-        if let id = ActivityID.terminalID(of: activity), let root = terminal(id)?.root { return root }
+        if let id = ActivityID.terminalID(of: activity), let root = terminal(id)?.works { return root }
         if let root = activities[activity]?.root, !root.isEmpty { return root }
         guard let session = ActivityID.sessionID(of: activity) else { return nil }
         return AgentsSection.worktree(of: session, sidebar: slot(AgentsSection.sidebarSlot)?.tree, home: homeRoot())
@@ -1049,19 +1115,19 @@ public final class WindowShell {
     }
 
     public func toggleCode() {
-        guard worksHere("Neovim") else { return }
-        let root = [AgentsSection.id, TerminalsSection.id].contains(front) ? activity.flatMap(root(of:)) : nil
-        switch ScreenRules.code(screens, root: root, chat: columnSession) {
+        guard worksHere("Editors") else { return }
+        let root = front == AgentsSection.id ? activity.flatMap(root(of:)) : nil
+        switch ScreenRules.code(screens, root: root, beside: sessionBeside, terminals: terminals) {
         case .failure(let note):
             onNote?(note.text)
         case .success(.agents):
             pick(AgentsSection.id)
         case .success(.session(let session)):
             showSession(session)
-        case .success(.nvim(let root)):
-            let session = activity.flatMap(ActivityID.sessionID(of:))
-            show(ActivityID.nvim(root: root))
-            if let session { pickColumn(session, focus: false) }
+        case .success(.terminal(let terminal)):
+            showTerminal(terminal.id)
+        case .success(.editor(let root)):
+            openEditor(root, beside: activity.flatMap(ActivityID.sessionID(of:)))
         }
     }
 
@@ -1072,11 +1138,10 @@ public final class WindowShell {
 
     public func showNeedBeside(_ session: String) -> Bool {
         let activity = ActivityID.session(session)
-        guard activities[activity]?.ask != true, screens.nvimRoot != nil else { return false }
-        let next = ScreenRules.needs(screens, session: session, root: self.root(of: activity))
-        guard next.front == CodeSection.id else { return false }
-        revealChat(CodeSection.id)
-        change(next)
+        guard activities[activity]?.ask != true, chatSlot != nil,
+              ScreenRules.needsBeside(shownTerminal, root: root(of: activity), chat: chatShown) else { return false }
+        revealChat(TerminalsSection.id)
+        change(ScreenRules.focus(screens, .column))
         pickColumn(session, focus: true)
         return true
     }
@@ -1224,7 +1289,7 @@ public final class WindowShell {
 
     public func show(_ activity: String) {
         if moved(activity) { return }
-        if [.nvim, .terminal].contains(ActivityID.kind(of: activity)), !worksHere("Terminals and Neovim") { return }
+        if ActivityID.kind(of: activity) == .terminal, !worksHere("Terminals") { return }
         let state = activities[activity]?.state
         change(ScreenRules.show(screens, activity: activity))
         if state == .notStarted || state == .exited { start(activity) }
@@ -1232,9 +1297,7 @@ public final class WindowShell {
 
     private func start(_ activity: String) {
         let invocation: CommandInvocation
-        if let root = ActivityID.nvimRoot(of: activity) {
-            invocation = CommandInvocation(id: RowSplit.nvimStartCommand, args: .object(["root": .string(root)]))
-        } else if let id = ActivityID.terminalID(of: activity), activities[activity]?.state == .exited {
+        if let id = ActivityID.terminalID(of: activity), activities[activity]?.state == .exited {
             invocation = CommandInvocation(id: TerminalsSection.restartCommand, args: .object(["id": .string(id)]))
         } else {
             return
@@ -1266,11 +1329,6 @@ public final class WindowShell {
         focusPlace()
     }
 
-    private func nvimClosed(_ payload: JSONValue) {
-        guard payload["workspace"]?.stringValue == wireID, let closed = payload["activity"]?.stringValue, closed == activity, place == .main else { return }
-        focusPlace()
-    }
-
     private func terminalClosed(_ payload: JSONValue) {
         guard payload["workspace"]?.stringValue == wireID, let closed = payload["activity"]?.stringValue, let plugin = ScreenRules.closed(screens, activity: closed) else { return }
         pick(plugin)
@@ -1293,7 +1351,7 @@ public final class WindowShell {
             guard let move = taken.move else { return taken.note }
             switch move.kind {
             case .scratch:
-                if let root = move.root { openNvim(root) }
+                if let root = move.root { openEditor(root) }
             case .terminal:
                 if let terminal = move.terminal { showTerminal(terminal) }
             case .place:
@@ -1310,6 +1368,10 @@ public final class WindowShell {
 
     private func focus(section: String, slot: String, field: Bool = false, node: String? = nil) {
         let address = Self.activity(ofSlot: slot) ?? section
+        if ActivityID.plugin(of: address) == OldNeovim.id {
+            if userActed { _ = moved(address) }
+            return
+        }
         if MovedPlaces.place(of: address) != nil, !stays(address), address != activity {
             if userActed { _ = moved(address, row: node) }
             return
@@ -1386,7 +1448,7 @@ public final class WindowShell {
     private static func item(of activity: String) -> String {
         switch ActivityID.kind(of: activity) {
         case .session: ShellItem.session(ActivityID.sessionID(of: activity) ?? "")
-        case .nvim, .terminal: activity
+        case .terminal: activity
         case .page: ShellItem.page(ActivityID.plugin(of: activity))
         }
     }

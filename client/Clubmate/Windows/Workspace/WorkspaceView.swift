@@ -30,7 +30,7 @@ struct WorkspaceView: View {
             .background { VisibleSlotsWatch(store: session.store) { [app] in app.notifications.focusChanged() } }
             .background {
                 if let screens = app.client.screens(""), screens.reviewOwner == session.workspaceID {
-                    SectionSheet(screens: screens, slot: CodeSection.reviewSlot)
+                    SectionSheet(screens: screens, slot: ReviewSheet.slot)
                 }
             }
             .environment(factoryViews)
@@ -54,7 +54,6 @@ struct WorkspaceView: View {
                     session.newWorktree(repo: repo)
                 case SDUIClientAction.addFolder: actions.addFolder(to: session.workspaceID)
                 case SDUIClientAction.manageFolders: app.showSettings(foldersOf: session.workspaceID)
-                case SDUIClientAction.quitNvim: session.quitNvim(ActivityID.nvim(root: item))
                 default: return false
                 }
                 return true
@@ -191,9 +190,8 @@ struct WorkspaceView: View {
 
     private var running: PaletteRunning {
         guard let store = session.store else { return PaletteRunning() }
-        let nvims = store.activities.values.filter { $0.kind == .nvim && $0.state == .running }.sorted { $0.title < $1.title }.map { PaletteRunning.Thing(id: $0.id, name: $0.title) }
         let terminals = store.terminals.filter { !$0.exited }.map { PaletteRunning.Thing(id: $0.id, name: $0.title) }
-        return PaletteRunning(nvims: nvims, terminals: terminals)
+        return PaletteRunning(terminals: terminals)
     }
 
     private var paletteFolders: [PaletteFolder] {
@@ -231,30 +229,12 @@ struct WorkspaceView: View {
         case .checkConnection: app.showLinkPanel(.check, in: windowID)
         case .usageLimits: app.showLinkPanel(.limits, in: windowID)
         case .queued: app.showLinkPanel(.queue, in: windowID)
-        case .editor(let id): runEditor(id)
-        case .folder(let action, let path): session.folderAction(action, path)
-        case .quitNvim(let activity): session.quitNvim(activity)
-        case .closeTerminal(let id): session.closeTerminal(TerminalsSection.close(id))
-        case .session(let id): chooseInSession(id)
-        }
-    }
-
-    private func runEditor(_ id: String) {
-        let switches: [String: (String, Bool)] = ["nvim-on": (EditorState.neovim, true), "nvim-off": (EditorState.neovim, false)]
-        guard let (plugin, on) = switches[id] else {
-            app.settingsNavigator.show(.neovim)
+        case .editor:
+            app.settingsNavigator.show(.code)
             openSettings()
-            return
-        }
-        let editors = app.editors, store = session.store, banner = session.banner
-        Task {
-            if let error = await editors.set(plugin, on: on) {
-                banner.show(error)
-                return
-            }
-            guard on, let store else { return }
-            await store.reloadSections()
-            _ = store.select(plugin)
+        case .folder(let action, let path): session.folderAction(action, path)
+        case .closeTerminal(let id): session.closeTerminal(id)
+        case .session(let id): chooseInSession(id)
         }
     }
 }
@@ -339,6 +319,9 @@ private struct WorkspaceWatch: View {
                 focus.main = slot
                 focus.mainSlot = { [weak session] in session?.store?.mainFocus }
                 app.notifications.focusChanged()
+            }
+            .onChange(of: session.shownCheckout, initial: true) { _, checkout in
+                if let checkout { session.keepsRoot(checkout) }
             }
             .onChange(of: session.store?.screens) {
                 session.store?.claimWanted()

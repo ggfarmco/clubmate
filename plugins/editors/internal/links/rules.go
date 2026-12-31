@@ -70,23 +70,6 @@ func latest(all []candidate, workspace, capability string) (Link, bool) {
 	return slices.MaxFunc(all, func(a, b candidate) int { return a.used.Compare(b.used) }).link, true
 }
 
-func selecting(all []candidate, workspace string, roots []dir) (Link, bool) {
-	if len(roots) == 0 {
-		return latest(all, workspace, contract.EditorCanSelection)
-	}
-	var found []candidate
-	for _, root := range roots {
-		link, ok := pick(all, root, contract.EditorCanSelection, "")
-		if i := slices.IndexFunc(all, func(c candidate) bool { return c.link.ID == link.ID }); ok && i >= 0 {
-			found = append(found, all[i])
-		}
-	}
-	if len(found) == 0 {
-		return Link{}, false
-	}
-	return slices.MaxFunc(found, func(a, b candidate) int { return a.used.Compare(b.used) }).link, true
-}
-
 func around(all []candidate, workspace string, root dir, capability string) []Link {
 	var found []Link
 	for _, c := range all {

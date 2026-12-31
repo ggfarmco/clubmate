@@ -14,8 +14,6 @@ build:
 	$(GO_BUILD) -o bin/ ./cmd/...
 	$(GO_BUILD) -o bin/plugins/terminals/terminals ./plugins/terminals
 	cp plugins/terminals/plugin.json bin/plugins/terminals/
-	$(GO_BUILD) -o bin/plugins/editor-nvim/editor-nvim ./plugins/editor-nvim
-	cp plugins/editor-nvim/plugin.json bin/plugins/editor-nvim/
 	$(GO_BUILD) -o bin/plugins/editors/editors ./plugins/editors
 	cp plugins/editors/plugin.json bin/plugins/editors/
 	$(GO_BUILD) -o bin/plugins/git/git ./plugins/git
@@ -139,16 +137,6 @@ client-test:
 kit-test: protocol-test shared-test client-test
 	cd client/ClubmateKit && swift test
 
-nvim-distro:
-	scripts/vendor-tools.sh build/resources
-	MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) scripts/vendor-nvim-distro.sh build/resources
-
-nvim-test: nvim-distro
-	CLUBMATE_TEST_RESOURCES=$(CURDIR)/build/resources go test ./nvim-distro/...
-
-bundle-smoke:
-	$(GO_ENV) CLUBMATE_TEST_RESOURCES="$(RESOURCES)" CLUBMATE_TEST_BUNDLE=1 go test -count=1 -run '^TestBundledAppSmoke$$' ./nvim-distro/
-
 gallery-smoke:
 	rm -rf build/gallery-smoke && mkdir -p build/gallery-smoke
 	scripts/test-app.sh start gallery-smoke -- --sdui-gallery
@@ -195,7 +183,7 @@ COMPANION_E2E_SIM ?= cm-e2e
 companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)"
 
-.PHONY: build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux ghostty app app-release run-app protocol-test shared-test kit-test client-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
+.PHONY: build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux ghostty app app-release run-app protocol-test shared-test kit-test client-test gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui

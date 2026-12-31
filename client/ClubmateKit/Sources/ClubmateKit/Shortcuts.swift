@@ -55,18 +55,18 @@ public enum AppShortcuts {
     public static let openFolder = Shortcut("app.open-folder", ["cmd+o"], "Open Folder")
     public static let openDoc = Shortcut("app.open-doc", ["cmd+shift+d"], "Open Doc")
     public static let switchPopupFocus = Shortcut("app.switch-popup-focus", ["cmd+shift+j"], "Switch Popup Focus", when: "A popup is open")
-    public static let scratch = Shortcut("app.scratch", ["cmd+j"], "Session and its nvim: from a session to the nvim of its worktree, from an nvim to the session of its chat")
-    public static let terminal = Shortcut("app.terminal", ["cmd+opt+t"], "The terminal of the worktree on screen; on Terminals, back to the screen before")
+    public static let scratch = Shortcut("app.scratch", ["cmd+j"], "Session and editor: from a session to the editor of its worktree, from a terminal to the session beside it")
+    public static let terminal = Shortcut("app.terminal", ["cmd+opt+t"], "The shell of the worktree on screen; on Terminals, back to the screen before")
     public static let secondTerminal = Shortcut("app.second-terminal", ["cmd+opt+shift+t"], "One more terminal in the worktree on screen")
     public static let paneLeft = Shortcut("app.pane-left", ["cmd+opt+left"], "Pane on the left: sidebar, main area, chat or aside")
     public static let paneRight = Shortcut("app.pane-right", ["cmd+opt+right"], "Pane on the right")
     public static let keys = Shortcut("app.keys", ["cmd+/"], "Show or hide the keys of the pane with the keys")
-    public static let closeSession = Shortcut("app.close-session", ["cmd+opt+delete"], "End what has the keys: Close Session, Quit nvim, Close Terminal")
+    public static let closeSession = Shortcut("app.close-session", ["cmd+opt+delete"], "End what has the keys: Close Session, Close Terminal")
     public static let close = Shortcut("app.close", ["cmd+w"], "Hide the chat or the aside with the keys, close the terminal with the keys; also closes a popup")
     public static let closeWindow = Shortcut("app.close-window", ["cmd+shift+w"], "Close the window")
     public static let palette = Shortcut("app.palette", ["cmd+k"], "Command Palette")
     public static let toggleSidebar = Shortcut("app.toggle-sidebar", ["ctrl+cmd+s"], "Toggle Sidebar")
-    public static let toggleChat = Shortcut("app.toggle-chat", ["cmd+b"], "Toggle Chat", when: "Neovim, Wiki, a card of Factory")
+    public static let toggleChat = Shortcut("app.toggle-chat", ["cmd+b"], "Toggle Chat", when: "Terminals, Wiki, a card of Factory")
     public static let fontIncrease = Shortcut("app.font-increase", ["cmd+=", "⌘+"], "Increase font size where focus is")
     public static let fontDecrease = Shortcut("app.font-decrease", ["cmd+-"], "Decrease font size where focus is")
     public static let fontReset = Shortcut("app.font-reset", ["cmd+0"], "Reset font size where focus is")
@@ -169,7 +169,7 @@ public enum AppShortcuts {
         ShortcutGroup(id: "composer", title: "Agent composer", shortcuts: [
             Shortcut("composer.send", ["cmd+return"], "Send the prompt, or steer the running turn", when: "Prompt focused"),
             Shortcut("composer.step-out", ["esc", "ctrl+["], "Step out to the transcript; the turn keeps running", when: "Agents, prompt focused"),
-            Shortcut("composer.stop", ["esc"], "Stop the running turn", when: "Neovim or Wiki chat, prompt focused"),
+            Shortcut("composer.stop", ["esc"], "Stop the running turn", when: "Terminals or Wiki chat, prompt focused"),
             Shortcut("composer.attach", ["@"], "Attach a file", when: "At the start of a word"),
             Shortcut("composer.commands", ["/"], "List the agent's commands", when: "At the start of the prompt"),
             Shortcut("composer.list", ["up", "down", "ctrl+k", "ctrl+j"], "Move in the command list", when: "Command list"),
@@ -233,6 +233,14 @@ public enum PaneKeysHelp {
         default: ["agents-panes"]
         }
         return ids.compactMap { id in AppShortcuts.groups.first { $0.id == id } }
+    }
+
+    public static func terminal(sendsReview: Bool, label: (Shortcut) -> String?, reviewKey: String?) -> [ShortcutGroup] {
+        let own = [(AppShortcuts.toggleChat, "Show or hide the chat"), (AppShortcuts.scratch, "Session and editor"), (AppShortcuts.closeSession, "Close Terminal")].compactMap { shortcut, action in
+            label(shortcut).map { Shortcut(shortcut.id, [$0], action) }
+        }
+        let review = sendsReview ? reviewKey.map { [Shortcut(ReviewSheet.sendKey, [$0], "Send review")] } ?? [] : []
+        return [ShortcutGroup(id: "terminal", title: "", shortcuts: own + review)]
     }
 
     private static func plain(_ pane: FocusedPane?) -> [ShortcutGroup] {

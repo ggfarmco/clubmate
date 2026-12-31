@@ -129,8 +129,6 @@ func (b *boot) settings(ctx context.Context) error {
 	shows := func(section string) bool {
 		return slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == section })
 	}
-	a.codePanel = shows(editorSection)
-	logError("editor state", a.editors.Load(ctx))
 	a.wikiPanel, a.factoryPanel = shows(wikiSection), shows(factorySection)
 	b.done("settings")
 	return nil
@@ -306,7 +304,7 @@ func (b *boot) follow(ctx context.Context) error {
 		topic{factoryapi.TopicReady + "," + factoryapi.TopicRefsChanged, ready.Seq},
 		topic{editorapi.TopicFile + "," + editorapi.TopicChanged, ready.Seq},
 		topic{currentReviewTopic, 0},
-		topic{nvimInstancesTopic + "," + terminalInstancesTopic, 0},
+		topic{terminalInstancesTopic, 0},
 		topic{secretsapi.TopicReady + "," + secretsapi.TopicChanged, ready.Seq},
 	); err != nil {
 		return err

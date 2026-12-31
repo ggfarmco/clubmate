@@ -1,6 +1,7 @@
 [partial("the words and badges of the list and of the exited page, the bell's dot, the idle time")]
 [partial("the list's New goes to the new one; Restart of the exited page does nothing when it runs again")]
 [partial("the bell that a client saw: the screen of the terminal says so when it opens")]
+[partial("the question about unsaved files of a Neovim before a terminal closes or restarts: Editors.unsaved")]
 [partial("the activities and the `terminals.instances` topic that the app's lists are drawn from")]
 module Terminals "the terminals the user opens in a workspace, each with an id that lasts" in plugins {
   code at "plugins/terminals"

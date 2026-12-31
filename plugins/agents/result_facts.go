@@ -17,7 +17,6 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -278,7 +277,7 @@ func (job factsJob) changedBranch(ctx context.Context, branch *transcript.Branch
 
 func (job factsJob) branchFacts(ctx context.Context, path string) (*transcript.BranchWork, error) {
 	name, err := gitrepo.Branch(ctx, path)
-	if err != nil || name == "" || repocache.Detached(name) {
+	if err != nil || name == "" || gitrepo.Detached(name) {
 		return nil, err
 	}
 	base := job.bases.of(ctx, job.host, job.rec.Workspace, path, name)

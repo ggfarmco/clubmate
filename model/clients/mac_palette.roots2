@@ -1,7 +1,7 @@
 type ActionId "what a key does: a menu command, or `plugin:<plugin>:<its declared key>`": identifier like Text
 type KeyLabel "a key as the app writes it: ⇧⌘D": identifier like Text
 
-[partial("the rows of the palette for editors, folders, worktrees, terminals and Neovims that run")]
+[partial("the rows of the palette for editors, folders, worktrees, and terminals")]
 [partial("⌘K with the palette open but without the keys gives it the keys back")]
 [partial("the picker of branches, the keys of a list: ↑ ↓ ⌃J ⌃K wrap around, ↩ chooses, ⎋ closes")]
 [partial("the 700 keys of panes and plugins: docs/shortcuts.md; keys of Neovim belong to Neovim")]

@@ -91,7 +91,6 @@ type app struct {
 	handoffAt    atomic.Pointer[handoffRule]
 	notes        *notifier
 	groups       *procgroups.Groups
-	codePanel    bool
 	wikiPanel    bool
 	factoryPanel bool
 	editors      *editorcall.Watcher
@@ -295,11 +294,9 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		a.setupChecks.setupFixExited(ev)
 	case "ui.opened", "ui.idle", "ui.section", contract.TopicUIScreen:
 		a.presenceEvent(ctx, ev)
-	case nvimInstancesTopic, terminalInstancesTopic:
-		if workspaceID, ok := a.tools.apply(ev.Topic, ev.Payload); ok {
-			if ev.Topic == terminalInstancesTopic {
-				a.sweepOffers(ctx, workspaceID, true)
-			}
+	case terminalInstancesTopic:
+		if workspaceID, ok := a.tools.apply(ev.Payload); ok {
+			a.sweepOffers(ctx, workspaceID, true)
 			a.kick(workspaceID)
 		}
 	case secretsapi.TopicReady, secretsapi.TopicChanged:
@@ -342,12 +339,13 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 	case editorapi.TopicFile:
 		var f editorapi.File
 		if json.Unmarshal(ev.Payload, &f) == nil && a.setEditorFile(f) {
-			a.kick(f.Workspace)
+			logError("draw the chat beside a terminal", a.host.Invalidate(ctx, f.Workspace, routeBeside, nil))
 		}
 	case currentReviewTopic:
 		var c editorapi.CurrentReview
 		if json.Unmarshal(ev.Payload, &c) == nil && a.setCurrentReview(c) {
 			a.kick(c.WorkspaceID)
+			logError("draw the chat beside a terminal", a.host.Invalidate(ctx, c.WorkspaceID, routeBeside, nil))
 		}
 	case editorapi.TopicReview:
 		if ws, people, ok := a.reviews.apply(ev.Payload); ok {

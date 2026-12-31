@@ -20,7 +20,7 @@ and the unsent form. A returned draft stays with the parent until took.
 | --- | --- | --- |
 | agents.aside | Parent session and aside id, or the side session alone | Send back form, text and close option |
 | agents.discuss | Session and item (task number or Factory request) | Current form and step |
-| agents.beside | Owner and ref (wiki page, factory card or editor-nvim file), optional session | Picker, file and review context, removed chips |
+| agents.beside | Owner and ref (wiki page, factory card or worktree of a terminal), optional session | Picker, file and review context, removed chips |
 
 For an editor column, pass the absolute file path in `ref`, the worktree in
 `root` and the review revisions in `base` and `head`. The selected session

@@ -45,7 +45,6 @@ final class AppModel {
     @ObservationIgnored private var voiceSettingsChanges: Task<Void, Never>?
     private var launchWorkspace = launchWorkspaceID(CommandLine.arguments)
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
-    @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
     @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, openMoved: { [weak self] workspace, place, restored in self?.focus.open(place, in: workspace, restored: restored) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }, screens: { [hosts] in hosts.screens($0) }, remote: { [hosts] in hosts.host($0)?.core }) { [weak self] id in
         self?.workspace(id)
@@ -651,7 +650,6 @@ final class AppModel {
         self.client.hurry()
         sessions.adopt(client)
         notifications.adopt(client)
-        publishTheme()
     }
 
     private func trackTheme() {
@@ -659,22 +657,6 @@ final class AppModel {
             Task { @MainActor in self?.trackTheme() }
         })
         caretInk.refresh()
-        publishTheme()
-    }
-
-    private func publishTheme() {
-        guard let client = supervisor.client, let event = GhosttyApp.shared.theme.event else { return }
-        let sent = (client: ObjectIdentifier(client), event: event)
-        if let publishedTheme, publishedTheme.client == sent.client, publishedTheme.event == event { return }
-        publishedTheme = sent
-        Task { [weak self] in
-            do {
-                try await client.busPublish(topic: ThemeEvent.topic, payload: event)
-            } catch {
-                guard let self, let current = self.publishedTheme, current.client == sent.client, current.event == event else { return }
-                self.publishedTheme = nil
-            }
-        }
     }
 
     private func listen(_ client: CoreClient) {

@@ -22,7 +22,7 @@ func TestLandingsAndReturnsMissedWhileThePluginWasOffAreReadLater(t *testing.T) 
 	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", false))
 	publish("git", "git.landed", map[string]any{"workspace": workspace, "repo": repo, "commit": "c1", "subject": "fix(agents): the list keeps its place", "default": true})
 	publish("git", "git.landed", map[string]any{"workspace": workspace, "repo": repo, "commit": "c2", "subject": "feat: a side branch"})
-	publish("editor-nvim", "git.landed", map[string]any{"workspace": workspace, "repo": repo, "commit": "c3", "subject": "feat: not from git", "default": true})
+	publish("editors", "git.landed", map[string]any{"workspace": workspace, "repo": repo, "commit": "c3", "subject": "feat: not from git", "default": true})
 	publish("remote", "remote.returned", map[string]any{"since": time.Now().Add(-time.Hour), "until": time.Now()})
 	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", true))
 

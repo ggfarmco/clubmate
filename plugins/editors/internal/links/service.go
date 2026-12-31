@@ -41,10 +41,11 @@ type Service struct {
 	mu      sync.Mutex
 	links   map[string]*linked
 	changed chan struct{}
+	since   time.Time
 }
 
 func New(ports Ports) *Service {
-	return &Service{ports: ports, links: map[string]*linked{}, changed: make(chan struct{})}
+	return &Service{ports: ports, links: map[string]*linked{}, changed: make(chan struct{}), since: time.Now()}
 }
 
 func (s *Service) Open(ctx context.Context, workspace string, args contract.EditorLinkOpen) (contract.EditorLinkOpened, error) {
@@ -68,6 +69,7 @@ func (s *Service) Open(ctx context.Context, workspace string, args contract.Edit
 		used: now, polled: now, waiting: map[int64]chan reply{}, wake: make(chan struct{}),
 	}
 	shown := s.add(l)
+	s.ports.Changed(ctx)
 	if args.Active.Path != shown {
 		s.publishFile(ctx, l.link)
 	}
@@ -123,7 +125,7 @@ func (s *Service) Notify(ctx context.Context, args contract.EditorLinkNotify) er
 	return err
 }
 
-func (s *Service) Close(_ context.Context, args contract.EditorLinkClose) error {
+func (s *Service) Close(ctx context.Context, args contract.EditorLinkClose) error {
 	s.turn.Lock()
 	defer s.turn.Unlock()
 	s.mu.Lock()
@@ -136,6 +138,7 @@ func (s *Service) Close(_ context.Context, args contract.EditorLinkClose) error 
 		return errUnknownLink
 	}
 	s.ports.Events.Gone(l.link.Instance)
+	go s.ports.Changed(pluginsdk.After(ctx))
 	return nil
 }
 
@@ -153,6 +156,9 @@ func (s *Service) Sweep() {
 	s.mu.Unlock()
 	for _, instance := range lost {
 		s.ports.Events.Gone(instance)
+	}
+	if len(lost) > 0 {
+		go s.ports.Changed(pluginsdk.Own("tell about an editor that is gone"))
 	}
 }
 
@@ -276,6 +282,9 @@ func (s *Service) rootsChanged(ctx context.Context, args contract.EditorLinkNoti
 	}
 	dirs := dirsOf(params.Roots)
 	_, err = s.update(args.Link, func(l *linked) { l.link.Roots, l.link.Workspace, l.dirs = params.Roots, workspace, dirs })
+	if err == nil {
+		s.ports.Changed(ctx)
+	}
 	return err
 }
 

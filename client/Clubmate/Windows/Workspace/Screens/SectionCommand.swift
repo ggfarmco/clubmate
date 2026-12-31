@@ -2,24 +2,20 @@ import ClubmateKit
 
 enum SectionCommand {
     case run(CommandInvocation, question: String?)
-    case restartNvim(root: String)
     case closeTerminal(String)
     case refused(String)
 
     static let orphans = "processes.kill-orphans"
     private static let all = "all"
-    private static let withRoot: Set<String> = [NvimRestart.command, "editor-nvim.reveal", "editor-nvim.terminal"]
+    private static let withRoot: Set<String> = ["editors.reveal", "editors.terminal-here"]
 
     @MainActor
     init(_ id: String, store: WindowShell, screens: WorkspaceScreens?, confirm: String?) {
         let question = confirm.flatMap { $0.isEmpty ? nil : $0 }
         switch id {
         case _ where Self.withRoot.contains(id):
-            guard let root = store.front == CodeSection.id ? store.screens.nvimRoot : store.activity.flatMap(store.root(of:)) ?? store.screens.nvimRoot else {
-                self = .refused(ScreenNote.noNvim.text)
-                return
-            }
-            self = id == NvimRestart.command ? .restartNvim(root: root) : .run(CommandInvocation(id: id, args: .object(["root": .string(root)])), question: question)
+            let root = store.activity.flatMap(store.root(of:))
+            self = .run(CommandInvocation(id: id, args: .object(root.map { ["root": .string($0)] } ?? [:])), question: question)
         case TerminalsSection.closeCommand:
             guard let terminal = store.screens.activity.flatMap(ActivityID.terminalID(of:)) else {
                 self = .refused("No terminal on this page")

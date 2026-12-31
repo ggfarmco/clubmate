@@ -29,7 +29,6 @@ type Open struct {
 	From      string
 	Line      int
 	Col       int
-	Focus     bool
 	Who       Who
 }
 
@@ -88,6 +87,7 @@ type Terminal struct {
 	Root      string
 	Quiet     bool
 	Once      bool
+	Editor    bool
 }
 
 type Run struct {

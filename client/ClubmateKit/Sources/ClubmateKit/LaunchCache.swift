@@ -81,7 +81,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     }
 
     public func chatShown(in section: String) -> Bool {
-        kinds[ChatColumn.slot(for: section)] != nil && chatHidden[section] ?? ChatColumn.hiddenAtFirst(section) == false
+        kinds[ChatColumn.slot(for: section)] != nil && chatHidden[ChatColumn.key(section, shown: screens?.shown[section])] == false
     }
 
     public func kind(_ slot: String) -> PaneKind {

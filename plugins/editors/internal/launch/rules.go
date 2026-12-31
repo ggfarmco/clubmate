@@ -18,11 +18,16 @@ const (
 	startQuietly
 )
 
-var pressers = []string{agentsPlugin, "docs", "wiki", "backlog", "hooks", "factory"}
+var pressers = []string{agentsPlugin, "docs", "wiki", "backlog", "hooks", "factory", "git"}
 
 type found struct {
 	at      string
 	command command
+}
+
+type nvimState struct {
+	found  bool
+	wasOff bool
 }
 
 type target struct {
@@ -66,7 +71,17 @@ func mayChoose(who Who) verdict {
 	return refuse
 }
 
-func targetOf(what string, c Choice, nvimOn bool, f found) target {
+func mayOpenWorktree(who Who, from string) verdict {
+	switch {
+	case who.Agent || who.Caller != "" || who.Via == phonePlugin || from == editorapi.FromPhone:
+		return refuse
+	case who.User || slices.Contains(pressers, who.Via):
+		return start
+	}
+	return refuse
+}
+
+func targetOf(what string, c Choice, nvim nvimState, f found) target {
 	switch {
 	case c.Command != "":
 		t := target{ID: CommandID, Name: f.command.name(), Program: programName(f.command.prog()), Terminal: c.Terminal || what == ForReviews, text: c.Command, at: f.at, command: f.command}
@@ -81,17 +96,26 @@ func targetOf(what string, c Choice, nvimOn bool, f found) target {
 			t.Gone, t.Problem = true, editorapi.NotFound(k.name)
 		}
 		return t
-	case nvimOn:
-		return target{ID: editorapi.NeovimID, Name: editorapi.NeovimName, Program: editorapi.NeovimName, Neovim: true}
-	case c.Editor == editorapi.NeovimID:
-		return target{Problem: editorapi.NeovimOff}
+	case c.Editor == editorapi.NeovimID || nvim.found && !nvim.wasOff:
+		t := target{ID: editorapi.NeovimID, Name: editorapi.NeovimName, Program: editorapi.NeovimName, Neovim: true}
+		if !nvim.found {
+			t.Gone, t.Problem = true, editorapi.NeovimMissing
+		}
+		return t
 	}
 	return target{Problem: editorapi.NoEditorChosen}
 }
 
+func (n nvimState) lists(files, reviews target) bool {
+	return files.Neovim || n.found && (reviews.Neovim || !n.wasOff)
+}
+
 func (t target) gone() string {
-	if t.ID == CommandID {
+	switch {
+	case t.ID == CommandID:
 		return editorapi.CommandGone(t.Program)
+	case t.Neovim:
+		return editorapi.NeovimMissing
 	}
 	return editorapi.EditorGone(t.Name)
 }
@@ -115,8 +139,11 @@ func stateOf(files, reviews target, listed string) editorapi.State {
 	if files.ID != "" {
 		st.Open = &editorapi.Target{ID: files.ID, Name: files.Name, Terminal: files.Terminal}
 	}
+	if files.ID != "" && files.ID != CommandID {
+		st.Worktree = &editorapi.Target{ID: files.ID, Name: files.Name}
+	}
 	if reviews.ID != "" {
-		st.Review = &editorapi.ReviewTarget{ID: reviews.ID, Name: reviews.Name, Counts: reviews.Neovim, ComparesItself: !reviews.Neovim && reviews.command.comparesItself()}
+		st.Review = &editorapi.ReviewTarget{ID: reviews.ID, Name: reviews.Name, Counts: reviews.Neovim, ComparesItself: !reviews.Neovim && reviews.command.comparesItself(), Gone: reviews.Gone}
 	}
 	if listed != "" {
 		st.Places = &editorapi.Target{ID: editorapi.NeovimID, Name: listed}
@@ -125,6 +152,10 @@ func stateOf(files, reviews target, listed string) editorapi.State {
 		}
 	}
 	return st
+}
+
+func filesOnly(name string) string {
+	return name + " opens files, not folders. Open a file instead."
 }
 
 func onTheMac(file, name string) string {

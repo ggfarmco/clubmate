@@ -6,7 +6,7 @@ A repo can prepare every new worktree and clean up before one is removed. This a
 |---|---|
 | `.clubmate/worktree-include` | After `git worktree add`: copies the listed files into the new worktree |
 | `.clubmate/setup.sh` | After the copy |
-| `.clubmate/teardown.sh` | Before `git worktree remove`, after the worktree's Neovim and agent sessions stop |
+| `.clubmate/teardown.sh` | Before `git worktree remove`, after the terminals that Clubmate opened for Neovim there and the agent sessions stop |
 | `.clubmate/hooks/<event>.sh` | On a Clubmate event, see [Event scripts](#event-scripts) |
 
 The Hooks screen lists these scripts beside the hooks of Claude Code, scripts of this Mac and actions, and shows which ones need trust: [hooks](hooks.md).

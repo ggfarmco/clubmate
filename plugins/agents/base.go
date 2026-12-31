@@ -8,7 +8,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 const worktreeBaseCmd = cmdid.GitWorktreeBase
@@ -35,7 +35,7 @@ func (a *app) baseOf(ctx context.Context, rec record) string {
 }
 
 func (c *baseCache) of(ctx context.Context, h *pluginsdk.Host, workspace, path, branch string) string {
-	if branch == "" || repocache.Detached(branch) {
+	if branch == "" || gitrepo.Detached(branch) {
 		return ""
 	}
 	key := path + "\x00" + branch

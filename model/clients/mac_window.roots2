@@ -12,9 +12,9 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
 
   value Pane: sidebar | main | column
 
-  value Thing "what a plugin has on its screen: a session, a terminal, a Neovim or a page of its own" {
+  value Thing "what a plugin has on its screen: a session, a terminal or a page of its own" {
     plugin: Text
-    name: Text "session:<id>, terminal:<id>, nvim:<folder> or the page's own"
+    name: Text "session:<id>, terminal:<id> or the page's own"
     session: SessionId?
     terminal: TerminalId?
     root: FolderPath? "the worktree it belongs to; for a session with none, the home folder"
@@ -42,16 +42,17 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     shown: list of Thing [unique by plugin]
     spots: list of Spot [unique by plugin] "each screen keeps its own"
     beside: SessionId?
-      "the session in the chat column of Neovim; the agents plugin keeps one for each worktree"
+      "the session in the chat column beside the terminal on screen; each terminal keeps its own"
     sidebar_hidden: list of Text "plugins"
-    chat_hidden: list of Text "plugins; the wiki starts with its chat hidden"
+    chat_hidden: list of Text
+      "plugins, and for Terminals each terminal: only a Neovim that Clubmate started begins with its chat"
     user_at: Time? "the last time the user did something on a plugin's screen, or took an offer"
 
     thing: Thing? = first(t in shown: t.plugin = front)
     spot: Spot? = first(s in spots: s.plugin = front)
     first_pane: Pane = if thing = none then sidebar else main
     pane: Pane = if spot != none then spot.pane else first_pane
-    has_chat: Flag = unstated "Neovim with one on screen, the wiki, a card of the board; no other screen"
+    has_chat: Flag = unstated "a terminal that works in a worktree, the wiki, a card of the board; no other screen"
     root: FolderPath? = unstated "the worktree of that thing, else the folder of the workspace"
     names: list of Text = unstated "what is on screen: the thing, and the session in the chat column"
     seen: list of AnySessionId = unstated "the sessions and terminals among them"
@@ -65,7 +66,6 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
 
   port Lists "what the plugins publish and the app keeps, so no key waits for them" [unbounded, once] {
     find(session: AnySessionId): is(thing: Thing, ask_page: Flag "it asks on a page of its own") | gone
-    neovim(root: FolderPath): is(thing: Thing, runs: Flag)
     [inherited("of several: the one shown last, else a running one, else an ended one; the last used first")]
     terminal(view: WorkspaceId, root: FolderPath): is(thing: Thing) | none_yet
     nth(n: Count): plugin(name: Text) | none_there
@@ -118,19 +118,19 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     do show(view, thing, if page then sidebar else main)
   }
 
-  command code(view: View) "⌘J: from a session to the Neovim of its worktree, and back" by user {
+  command code(view: View) "⌘J: from a session to the editor of its worktree, and back" by user {
     let thing = view.thing
-    if view.front = "editor-nvim" {
+    if view.front = "terminals" {
       if view.beside != none { do show_session(view, view.beside) } else { do front(view, "agents") }
-    } else if view.front in ("agents", "terminals") and thing != none and thing.root != none {
-      do show_neovim(view, thing.root)
+    } else if view.front = "agents" and thing != none and thing.root != none {
+      do show_editor(view, thing.root)
       if thing.session != none { set view.beside = thing.session }
     } else if view.front = "agents" {
       reject no_worktree with "No worktree for this page"
     } else {
-      let last = first(t in view.shown: t.plugin = "editor-nvim")
-      reject no_neovim with "No nvim yet" if last = none or last.root = none
-      do show_neovim(view, last.root)
+      let last = first(t in view.shown: t.plugin = "terminals")
+      reject no_editor with "No editor open yet" if last = none or last.root = none
+      do show_editor(view, last.root)
     }
   }
 
@@ -166,8 +166,7 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     } else if view.has_chat { do hide_chat(view) }
   }
 
-  [partial("in an aside of a session it hides the aside")]
-  [decided by owner("⌘W never ends a session or a Neovim")]
+  [partial("in an aside of a session it hides the aside"), decided by owner("⌘W never ends a session")]
   command close_pane(view: View) "⌘W" by user {
     let thing = view.thing
     if view.pane = column {
@@ -181,12 +180,11 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
       "close")]
   command end(view: View) "⌥⌘⌫: ends what has the keys; in the sidebar nothing" by user {
     let thing = view.thing
-    if view.pane = column and view.front = "editor-nvim" and view.beside != none {
+    if view.pane = column and view.front = "terminals" and view.beside != none {
       do close_session(view.beside)
     } else if view.pane = main and thing != none {
       if thing.session != none { do close_session(thing.session) }
       if thing.terminal != none { do close_terminal(view, thing.terminal) }
-      if thing.plugin = "editor-nvim" and thing.root != none { do quit_neovim(view, thing.root) }
     }
   }
 
@@ -214,7 +212,7 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     do meet(view, thing, ask_page)
   }
 
-  [partial("then the app shows what the card offered: a Neovim, a terminal or a page")]
+  [partial("then the app shows what the card offered: a terminal or a page")]
   command take_offer(view: View, session: SessionId, offer: OfferNumber,
       browser: Flag) "the key of a card on which an agent offers to move the Mac" by user {
     set view.user_at = now
@@ -240,8 +238,8 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
       direct: Flag "the user did it, here or on a phone") "a plugin wants the keys" by clubmate {
     if direct { set view.user_at = now }
     let acts = view.user_at != none and view.user_at + 2 seconds > now
-    [inherited("a Neovim or a terminal by its name comes on screen without the test of the 2 seconds")]
-    let named = thing != none and plugin in ("editor-nvim", "terminals")
+    [inherited("a terminal by its name comes on screen without the test of the 2 seconds")]
+    let named = thing != none and plugin = "terminals"
     if (acts or named) and thing != none { do show(view, thing, pane) } else if acts {
       do front(view, plugin)
     }
@@ -323,12 +321,12 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
   }
 
   block meet(view: View, thing: Thing, ask_page: Flag)
-      "beside the Neovim of its worktree when that is on screen" {
+      "beside a terminal of its worktree when that is on screen" {
     let editor = view.thing
-    let here = view.front = "editor-nvim" and editor != none and editor.root = thing.root
+    let here = view.front = "terminals" and editor != none and editor.root = thing.root
     if here and thing.session != none and not ask_page {
       set view.beside = thing.session
-      remove "editor-nvim" from view.chat_hidden if "editor-nvim" in view.chat_hidden
+      remove "terminals" from view.chat_hidden if "terminals" in view.chat_hidden
       do put(view, column)
       do tell(view)
     } else { do show(view, thing, main) }
@@ -347,11 +345,16 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     }
   }
 
-  block show_neovim(view: View, root: FolderPath) "one that does not run starts" {
-    ask Lists.neovim(root) { is(thing, runs) goes on }
-    do show(view, thing, main)
-    if not runs {
-      ask Nvim.start(view.workspace, root) [within 20 seconds, once] { no answer { change nothing } }
+  block show_editor(view: View, root: FolderPath) "a Neovim that does not run starts in a terminal" {
+    ask Editors.open_worktree(view.workspace, root) [within 20 seconds, once] {
+      done(terminal) goes on
+      no answer { reject unavailable }
+    }
+    if terminal != none {
+      ask Lists.find(AnySessionId(terminal)) {
+        is(thing) { do show(view, thing, main) }
+        gone { change nothing }
+      }
     }
   }
 
@@ -397,25 +400,6 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     ask Terminals.close(view.workspace, terminal) [within 20 seconds, once] {
       done { do clear(view, first(t in view.shown: t.terminal = terminal)) }
       no answer { change nothing }
-    }
-  }
-
-  block quit_neovim(view: View, root: FolderPath) "its place on screen stays, with Start" {
-    ask Nvim.close(view.workspace, root) [within 20 seconds, once] {
-      unsaved_buffers {
-        ask Person.unsaved() {
-          save { do quit_with(view, root, yes) }
-          discard { do quit_with(view, root, no) }
-          cancelled { change nothing }
-        }
-      }
-      done, no answer { change nothing }
-    }
-  }
-
-  block quit_with(view: View, root: FolderPath, save: Flag) "saves all files first, or drops the changes" {
-    ask Nvim.close(view.workspace, root, force = not save, save = save) [within 20 seconds, once] {
-      done, no answer { change nothing }
     }
   }
 

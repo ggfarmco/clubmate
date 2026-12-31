@@ -25,6 +25,8 @@ const (
 	hookKey       = `hook\..*\.command`
 	headRef       = "ref: refs/heads/"
 	noHead        = ".invalid"
+	detachedAt    = "(detached "
+	detachedEnd   = ")"
 )
 
 var (
@@ -235,7 +237,17 @@ func Branch(ctx context.Context, repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "(detached " + strings.TrimSpace(string(out)) + ")", nil
+	return detachedAt + strings.TrimSpace(string(out)) + detachedEnd, nil
+}
+
+// Detached says whether a name from Branch stands for a commit on no branch.
+func Detached(name string) bool {
+	return strings.HasPrefix(name, detachedAt)
+}
+
+// DetachedCommit is the short commit in a name for which Detached holds.
+func DetachedCommit(name string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(name, detachedAt), detachedEnd)
 }
 
 func headBranch(repo string) (string, bool) {

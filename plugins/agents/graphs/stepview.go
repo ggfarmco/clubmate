@@ -249,8 +249,8 @@ func outputPanel(r *Run, node string, move int, live *liveOutput, summarizing bo
 	}
 	head := sdui.HStack(sdui.Text(role), sdui.MutedText(strings.Join(meta, " · ")))
 	var buttons []sdui.Node
-	if label, ok := editors.FileLabel("Full output in"); ok {
-		full := automation.ActionNode(r.ID, automation.DetailAction{Action: actFullOutput, Label: label, Icon: "doc.text", Variant: sdui.VariantSecondary})
+	if label, ok := editors.FileLabel("Open in"); ok {
+		full := automation.ActionNode(r.ID, automation.DetailAction{Action: actFullOutput, Label: label, Help: editors.FileHint("Open the full output of " + role + " in"), Icon: "doc.text", Variant: sdui.VariantSecondary})
 		if st.Output == "" {
 			full = sdui.WithDisabled(full)
 		}

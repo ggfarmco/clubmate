@@ -150,7 +150,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Docs: no section; a document opens as a page from a session, a card or a link | page |
 | Graphs, Gates, Time and tokens, While you were away: not in More; links in Agents and the Inbox open them | page |
 | **Absent**: Terminals. The phone cannot draw a terminal (`PhoneSections.swift:4`) | – |
-| **Absent**: Neovim, VS Code, lazygit. They run in a window of the Mac (`PhoneSections.swift:4`) | – |
+| **Absent**: VS Code, lazygit. They run in a window of the Mac (`PhoneSections.swift:4`) | – |
 | **Absent**: Hooks. The plugin says `phone: false` | – |
 | **Absent**: branch switch, new worktree, remove worktree, clean up, add folder. No screen asks for them; the new session page picks a worktree or a branch | – |
 | **Absent**: command palette, workspace switcher grid, dock, popups, open and rename workspace | – |

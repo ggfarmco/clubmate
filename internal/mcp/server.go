@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -79,7 +78,6 @@ type Server struct {
 	Poll      time.Duration
 	Caller    string
 	Terminal  string
-	NvimGuide string
 	Tools     []string
 	Limited   bool
 
@@ -294,11 +292,7 @@ func (s *Server) instructions() string {
 	if s.Limited {
 		return limitedInstructions
 	}
-	text := baseInstructions
-	if _, err := os.Stat(s.NvimGuide); s.NvimGuide != "" && err == nil {
-		text += " To customise Clubmate's Neovim, read " + s.NvimGuide + " first."
-	}
-	return text + "\n\n" + guide + "\n" + reposGuide
+	return baseInstructions + "\n\n" + guide + "\n" + reposGuide
 }
 
 func (s *Server) dispatch(ctx context.Context, req request) (any, error) {

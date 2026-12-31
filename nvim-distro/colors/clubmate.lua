@@ -1,1 +1,0 @@
-require("clubmate.theme").load()

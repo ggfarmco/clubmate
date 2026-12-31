@@ -5,8 +5,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     case colour
     case titleBar
     case notifications
-    case neovim
-    case neovimImport
     case terminalConfig
     case ghosttyImport
     case sidebarSide
@@ -31,7 +29,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     public var page: SettingsPage {
         switch self {
         case .name, .colour, .titleBar, .notifications: .thisMac
-        case .neovim, .neovimImport, .terminalConfig, .ghosttyImport: .code
+        case .terminalConfig, .ghosttyImport: .code
         case .sidebarSide, .interfaceFont, .fallbackFont, .terminalsFont, .anotherPlugin, .resetFonts, .spelling: .text
         case .allowDevices, .openInvitation, .pairDevice, .pairedDevices, .usedComputers, .relay, .relayKey: .phone
         }
@@ -53,8 +51,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .colour: "Colour"
         case .titleBar: "Title bar"
         case .notifications: "Notifications"
-        case .neovim: "Neovim"
-        case .neovimImport: "Neovim config"
         case .terminalConfig: "Terminal config file"
         case .ghosttyImport: "Import from Ghostty"
         case .sidebarSide: "Sidebar side"
@@ -78,11 +74,9 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         switch self {
         case .name: "Shown on your iPhone and iPad and in their notifications."
         case .notifications: "Clubmate can’t show banners until you allow them. They are off in System Settings."
-        case .neovim: "The editor that comes with Clubmate."
-        case .neovimImport: "Brings your keys and plugins in. An agent does it in a session you can watch."
         case .terminalConfig: "Clubmate’s own Ghostty config; ~/.config/ghostty is not read."
         case .ghosttyImport: "Copies ~/.config/ghostty/config, except its theme and colours."
-        case .terminalsFont: "Terminals, Neovim, code and diffs."
+        case .terminalsFont: "Terminals, code and diffs."
         case .spelling: "Words autocorrect never replaces. Ignore Spelling in a field’s menu adds a word here."
         case .allowDevices: "Your other devices."
         case .openInvitation: "Connects this Mac to another computer."
@@ -97,8 +91,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .name: ["computer name"]
         case .colour: ["color", "identity"]
         case .titleBar: ["workspace pill"]
-        case .neovim: ["nvim", "editor", "editors"]
-        case .neovimImport: ["nvim import"]
         case .terminalConfig: ["ghostty config", "reload"]
         case .interfaceFont: ["font size", "appearance", "general font"]
         case .fallbackFont: ["interface font fallback", "cyrillic"]
@@ -119,7 +111,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
 
     public var safe: Bool {
         switch self {
-        case .neovim, .neovimImport, .ghosttyImport, .allowDevices, .relay, .relayKey, .resetFonts: false
+        case .ghosttyImport, .allowDevices, .relay, .relayKey, .resetFonts: false
         default: true
         }
     }

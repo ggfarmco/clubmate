@@ -27,7 +27,6 @@ import (
 )
 
 const (
-	codeChatPrefix  = "code:"
 	wikiChatContext = "wiki"
 
 	chatPickerNode   = "chat/picker"
@@ -76,13 +75,14 @@ const (
 	needsYouBadge   = "needs you"
 	reviewLabel     = "Review %s"
 	pageLabel       = "%s page"
-	reviewNote      = "The user has the review %s → %s open in Neovim (worktree %s)."
+	reviewNote      = "The user has the review %s → %s open in an editor (worktree %s)."
+	oldReviewNote   = "The user has the review %s → %s open in Neovim (worktree %s)."
 	pageNote        = "The user is reading the wiki page %s (%s) in Clubmate's Wiki."
 )
 
 var (
-	reviewNoteRe = noteRe(reviewNote)
-	pageNoteRe   = noteRe(pageNote)
+	reviewNoteRes = []*regexp.Regexp{noteRe(reviewNote), noteRe(oldReviewNote)}
+	pageNoteRe    = noteRe(pageNote)
 )
 
 func noteRe(format string) *regexp.Regexp {
@@ -90,8 +90,10 @@ func noteRe(format string) *regexp.Regexp {
 }
 
 func contextAttachment(text string) (sdui.Attachment, bool) {
-	if m := reviewNoteRe.FindStringSubmatch(text); m != nil {
-		return sdui.Attachment{Kind: "review", Path: fmt.Sprintf(reviewLabel, shortRev(m[2]))}, true
+	for _, re := range reviewNoteRes {
+		if m := re.FindStringSubmatch(text); m != nil {
+			return sdui.Attachment{Kind: "review", Path: fmt.Sprintf(reviewLabel, shortRev(m[2]))}, true
+		}
 	}
 	if m := pageNoteRe.FindStringSubmatch(text); m != nil {
 		return sdui.Attachment{Kind: "page", Path: fmt.Sprintf(pageLabel, m[1])}, true
@@ -150,22 +152,23 @@ func (cc chatContext) wiki() bool {
 	return cc.Slot == wikiChatSlot
 }
 
-func chatContextOf(slot string, workspace pluginsdk.Workspace, shown contract.UIScreen) (chatContext, error) {
-	home, _, err := workRoot(workspace)
-	if slot == wikiChatSlot {
-		return chatContext{Slot: slot, Key: wikiChatContext, Root: home}, nil
-	}
-	if shown.ScratchRoot != "" {
-		return chatContext{Slot: codeSlot, Key: codeChatPrefix + shown.ScratchRoot, Root: shown.ScratchRoot, Home: home, Scratch: true}, nil
-	}
-	if err != nil {
-		return chatContext{}, err
-	}
-	return chatContext{Slot: codeSlot, Key: codeChatPrefix + home, Root: home}, nil
+func chatContextOf(slot string, workspace pluginsdk.Workspace) chatContext {
+	home, _, _ := workRoot(workspace)
+	return chatContext{Slot: slot, Key: wikiChatContext, Root: home}
 }
 
 func chatSlot(slot string) bool {
-	return slot == codeSlot || slot == wikiChatSlot
+	return slot == wikiChatSlot
+}
+
+// byTree finds the value of a worktree also for a workspace folder inside it, since an editor names the top of the tree.
+func byTree[V any](of map[string]V, root string) V {
+	tree := gitrepo.Canonical(root)
+	v, ok := of[tree]
+	if top, inRepo := gitrepo.RepoRoot(tree); !ok && inRepo {
+		v = of[top]
+	}
+	return v
 }
 
 func sameTree(a, b string) bool {
@@ -359,7 +362,7 @@ func (a *app) chatContextFor(ctx context.Context, workspaceID, slot string) (cha
 	if err != nil {
 		return chatContext{}, err
 	}
-	return chatContextOf(slot, workspace, a.shownScreen(workspaceID))
+	return chatContextOf(slot, workspace), nil
 }
 
 func (u *uiState) shownScreen(workspaceID string) contract.UIScreen {
@@ -384,16 +387,6 @@ func openArgs(ev pluginsdk.UIEvent) openValue {
 	return v
 }
 
-func (a *app) chatEventContext(ctx context.Context, ev pluginsdk.UIEvent) (chatContext, error) {
-	workspace, err := a.host.GetWorkspace(ctx, ev.WorkspaceID)
-	if err != nil {
-		return chatContext{}, err
-	}
-	shown := a.shownScreen(ev.WorkspaceID)
-	shown.ScratchRoot = cmp.Or(openArgs(ev).Root, shown.ScratchRoot)
-	return chatContextOf(ev.Slot, workspace, shown)
-}
-
 func (a *app) openColumn(ctx context.Context, ev pluginsdk.UIEvent, cc chatContext) error {
 	sid := openArgs(ev).Session
 	if sid == "" {
@@ -410,7 +403,7 @@ func (a *app) openColumn(ctx context.Context, ev pluginsdk.UIEvent, cc chatConte
 }
 
 func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
-	cc, err := a.chatEventContext(ctx, ev)
+	cc, err := a.chatContextFor(ctx, ev.WorkspaceID, ev.Slot)
 	if err != nil {
 		return err
 	}
@@ -489,7 +482,7 @@ func (a *app) panelReview(workspaceID string, cc chatContext) *reviewRef {
 		return nil
 	}
 	a.uiMu.Lock()
-	id := a.currentReviews[workspaceID][gitrepo.Canonical(cc.Root)]
+	id := byTree(a.currentReviews[workspaceID], cc.Root)
 	a.uiMu.Unlock()
 	if id == "" {
 		return nil
@@ -535,19 +528,19 @@ func reviewChip(rev reviewRef, branch string) contextChip {
 	}
 }
 
-func columnReview(p sdui.Params, root string) *reviewRef {
-	if p["owner"] != "editor-nvim" || p["base"] == "" {
-		return nil
-	}
-	return &reviewRef{Base: p["base"], Head: cmp.Or(p["head"], "HEAD"), Worktree: root}
+func besideTerminal(p sdui.Params) bool {
+	return p["owner"] == terminalsSection
 }
 
-func columnChips(p sdui.Params, rec record) []contextChip {
+func (a *app) columnChips(workspaceID string, p sdui.Params, rec record) []contextChip {
+	if !besideTerminal(p) {
+		return nil
+	}
 	var chips []contextChip
-	if file := columnFile(p, rec); file != "" {
+	if file := a.columnFile(workspaceID, p, rec); file != "" {
 		chips = append(chips, fileChip(file, rec.Worktree))
 	}
-	if rev := columnReview(p, rec.Worktree); rev != nil {
+	if rev := a.panelReview(workspaceID, chatContext{Root: p["root"]}); rev != nil {
 		chips = append(chips, reviewChip(*rev, ""))
 	}
 	return chips
@@ -671,7 +664,7 @@ func (d documentRoutes) columnSession(ctx context.Context, r pluginsdk.ScreenReq
 			if p["ref"] == "" || !worksOnCard(d.a.refs(r.WorkspaceID), p["ref"], rec.ID) {
 				return nil, pluginsdk.ErrGone
 			}
-		case "wiki", "editor-nvim":
+		case wikiSection, terminalsSection:
 			if p["ref"] == "" || p["root"] != "" && !sameTree(rec.Worktree, p["root"]) {
 				return nil, pluginsdk.ErrGone
 			}
@@ -737,24 +730,24 @@ func (d documentRoutes) column(ctx context.Context, r pluginsdk.ScreenRequest) (
 			}
 		case "wiki":
 			panel.Wiki, panel.Back = true, backButton()
-		case "editor-nvim":
+		case terminalsSection:
 			panel.Back = backButton()
-			panel.File = columnFile(p, rec)
+			panel.File = d.a.columnFile(r.WorkspaceID, p, rec)
 			cc := chatContext{Root: rec.Worktree, Scratch: p["root"] != ""}
 			refs := d.a.refs(r.WorkspaceID)
 			panel.Sessions = columnMenu(recordValues(refs), cc, rec.ID, childStatuses(refs, d.a.gateRunOpen))
-			panel.Chips = columnChips(p, rec)
+			panel.Chips = d.a.columnChips(r.WorkspaceID, p, rec)
 		}
 		sc.Code = &panel
 	}
 	return d.a.chatRoutes.drawChat(r, sc, w)
 }
 
-func columnFile(p sdui.Params, rec record) string {
-	if p["owner"] != "editor-nvim" || p["ref"] == p["root"] {
+func (a *app) columnFile(workspaceID string, p sdui.Params, rec record) string {
+	if !besideTerminal(p) {
 		return ""
 	}
-	file, err := fileInside(rec.Worktree, p["ref"])
+	file, err := fileInside(rec.Worktree, a.editorFile(workspaceID, p["root"]))
 	if err != nil {
 		return ""
 	}
@@ -763,7 +756,7 @@ func columnFile(p sdui.Params, rec record) string {
 
 func (a *app) starterPath(ev pluginsdk.UIEvent, rec record) string {
 	if ev.Route == routeBeside {
-		return columnFile(ev.Params, rec)
+		return a.columnFile(ev.WorkspaceID, ev.Params, rec)
 	}
 	return a.editorFile(ev.WorkspaceID, rec.Worktree)
 }
@@ -777,7 +770,7 @@ func (d documentRoutes) picker(ctx context.Context, r pluginsdk.ScreenRequest) (
 	if p["owner"] == "factory" {
 		return sdui.Screen{Tree: sdui.Empty("")}, nil
 	}
-	if p["ref"] == "" || p["owner"] != "wiki" && p["owner"] != "editor-nvim" {
+	if p["ref"] == "" || p["owner"] != wikiSection && !besideTerminal(p) {
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}
 	ws, err := d.a.host.GetWorkspace(ctx, r.WorkspaceID)
@@ -787,11 +780,14 @@ func (d documentRoutes) picker(ctx context.Context, r pluginsdk.ScreenRequest) (
 	refs := d.a.refs(r.WorkspaceID)
 	cc := chatContext{Root: p["root"], Scratch: p["root"] != ""}
 	recs := cc.sessions(recordValues(refs))
-	rev := columnReview(p, cc.Root)
+	var rev *reviewRef
+	if besideTerminal(p) {
+		rev = d.a.panelReview(r.WorkspaceID, chatContext{Root: p["root"]})
+	}
 	sid, reason := suggestChat(recs, cc, chatEntry{}, rev)
 	file := ""
-	if p["owner"] == "editor-nvim" && p["ref"] != cc.Root {
-		file = p["ref"]
+	if besideTerminal(p) {
+		file = d.a.editorFile(r.WorkspaceID, cc.Root)
 	}
 	pk := chatPicker{Wiki: p["owner"] == "wiki", Workspace: ws.Name, Root: cc.Root, Recs: recs, Children: childStatuses(refs, d.a.gateRunOpen), Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote("", file, rev), Now: time.Now()}
 	tree := onEach(pickerView(pk), func(n sdui.Node) sdui.Node {
@@ -811,7 +807,7 @@ func (d documentRoutes) pickColumn(ctx context.Context, ev pluginsdk.UIEvent) (s
 		return sdui.Result{}, errUserAction
 	}
 	p := maps.Clone(ev.Params)
-	if p["owner"] != "wiki" && p["owner"] != "editor-nvim" || p["ref"] == "" {
+	if p["owner"] != wikiSection && !besideTerminal(p) || p["ref"] == "" {
 		return sdui.Result{}, pluginsdk.ErrGone
 	}
 	switch ev.Action {

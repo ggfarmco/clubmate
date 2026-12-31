@@ -285,13 +285,13 @@ func reviewBadge(p *reviewProgress) sdui.HeaderBadge {
 	return sdui.HeaderBadge{Text: fmt.Sprintf("Review %d/%d · %d %s", p.Reviewed, p.Total, p.Open, plural(p.Open, "comment", "comments")), Tone: tone}
 }
 
-func openReviewButton(sid string) sdui.Node {
-	return sdui.WithShortcut(openReviewAt(sid+"/"+openReviewNode), openReviewKey)
+func openReviewButton(sid string, st editorapi.State) sdui.Node {
+	return sdui.WithShortcut(openReviewAt(sid+"/"+openReviewNode, st), openReviewKey)
 }
 
 // openReviewAt has the action twice: the core takes a button that this device may not press away only by its `on`, and the header of the Mac finds the button by the prop.
-func openReviewAt(id string) sdui.Node {
-	n := sdui.WithVariant(sdui.WithAction(sdui.Button(id, openReviewLabel, "checklist"), actOpenReview), sdui.VariantGhost)
+func openReviewAt(id string, st editorapi.State) sdui.Node {
+	n := sdui.WithHelp(sdui.WithVariant(sdui.WithAction(sdui.Button(id, openReviewLabel, "checklist"), actOpenReview), sdui.VariantGhost), st.ReviewHint())
 	return onEvent(n, sdui.OnTap, sdui.Event(actOpenReview))
 }
 

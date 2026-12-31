@@ -31,7 +31,6 @@ public enum PageAddress {
         Object(prefix: "backlog:task/", route: "backlog.task", param: "id"),
         Object(prefix: "wiki:page/", route: "wiki.page", param: "page"),
         Object(prefix: ActivityID.terminalPrefix, route: "terminals.terminal", param: "id"),
-        Object(prefix: ActivityID.nvimPrefix, route: "editor-nvim.pane", param: "root"),
     ]
     private static let agents: [String: Named] = [
         AgentsSection.decideLocal: Named(route: "agents.decide", param: nil),

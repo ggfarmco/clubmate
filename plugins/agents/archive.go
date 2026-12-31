@@ -34,7 +34,7 @@ const (
 	archivePushed     = "%s · clean · pushed"
 	archiveLive       = "a session works in it"
 	archiveWouldLose  = "%s would be lost"
-	archiveInCode     = "it is open in Code"
+	archiveInCode     = "it is open in an editor"
 	archiveNoChild    = "no session started here"
 	archiveOwnCheck   = "it worked in the folder's checkout"
 	archiveTreeGone   = "its worktree is gone"

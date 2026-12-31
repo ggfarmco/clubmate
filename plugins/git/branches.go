@@ -100,7 +100,8 @@ func prepareBranchSwitch(ctx context.Context, h *pluginsdk.Host, workspaceID str
 		return func(context.Context, *opReport) (string, error) { return f.rootIn(t), nil }, nil
 	}
 	users := consumers{h: h, workspaceID: workspaceID}
-	if err := users.switching(ctx, root); err != nil {
+	// git changes the whole checkout, also when the workspace folder is a part of it.
+	if err := users.switching(ctx, cur.Path); err != nil {
 		return nil, err
 	}
 	switchArgs := []string{"switch", "--no-guess", "--", local}
@@ -115,7 +116,7 @@ func prepareBranchSwitch(ctx context.Context, h *pluginsdk.Host, workspaceID str
 		if text := leftBehind(stderr); text != "" {
 			report.notice = text
 		}
-		logError("switched "+root, users.switched(ctx, root))
+		logError("switched "+root, users.switched(ctx, cur.Path))
 		return root, nil
 	}, nil
 }

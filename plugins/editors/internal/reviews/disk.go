@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/editors/internal/links"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -21,10 +22,10 @@ const (
 	diskWait  = 5 * time.Second
 	diskShare = 20
 
-	routeNeovim  = "editor-nvim.pane"
-	routeSession = "agents.session"
-	paramRoot    = "root"
-	paramSession = "session"
+	routeTerminal = "terminals.terminal"
+	routeSession  = "agents.session"
+	paramTerminal = "id"
+	paramSession  = "session"
 )
 
 func (s *Service) WatchDisk(ctx context.Context) {
@@ -40,7 +41,7 @@ func (s *Service) WatchDisk(ctx context.Context) {
 func (s *Service) checkDisk(ctx context.Context, was map[string]uint64) map[string]uint64 {
 	now := map[string]uint64{}
 	for _, r := range s.records.list() {
-		if r.state != shown || r.rec.Head != "" || !s.onNeovimScreen(r.rec) {
+		if r.state != shown || r.rec.Head != "" || !s.onEditorScreen(ctx, r.rec) {
 			continue
 		}
 		state, err := diskState(ctx, r.rec.Worktree)
@@ -57,16 +58,38 @@ func (s *Service) checkDisk(ctx context.Context, was map[string]uint64) map[stri
 	return now
 }
 
-func (s *Service) onNeovimScreen(rec Record) bool {
+func (s *Service) onEditorScreen(ctx context.Context, rec Record) bool {
 	link, ok := s.ports.Linked.At(rec.ShownBy)
-	if !ok || link.Active.Review != rec.ID {
+	if !ok || link.Active.Review != rec.ID || link.Session == "" {
 		return false
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.onScreen, func(at contract.ClientScreen) bool {
-		return at.Workspace == rec.Workspace && at.Route == routeNeovim && slices.Contains(link.Roots, at.Params[paramRoot])
-	})
+	onScreen := s.onScreen
+	s.mu.Unlock()
+	shows := func(at contract.ClientScreen) bool { return at.Workspace == rec.Workspace && at.Route == routeTerminal }
+	if !slices.ContainsFunc(onScreen, shows) {
+		return false
+	}
+	terminal := s.terminalOf(ctx, link)
+	return terminal != "" && slices.ContainsFunc(onScreen, func(at contract.ClientScreen) bool { return shows(at) && at.Params[paramTerminal] == terminal })
+}
+
+func (s *Service) terminalOf(ctx context.Context, link links.Link) string {
+	s.mu.Lock()
+	terminal := s.terminals[link.Session]
+	s.mu.Unlock()
+	if terminal != "" || link.Session == "" {
+		return terminal
+	}
+	terminal, err := s.ports.Tools.TerminalOf(ctx, link)
+	if err != nil || terminal == "" {
+		logError("find the terminal of "+link.Session, err)
+		return ""
+	}
+	s.mu.Lock()
+	s.terminals[link.Session] = terminal
+	s.mu.Unlock()
+	return terminal
 }
 
 func diskState(ctx context.Context, worktree string) (uint64, error) {
