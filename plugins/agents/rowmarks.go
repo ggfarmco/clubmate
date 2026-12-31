@@ -261,7 +261,7 @@ func owningFolder(ctx context.Context, folders []string, root string) string {
 // Menu values are explicit row ids. A folder submenu on a session row
 // uses that session's worktree, even when another session is open.
 var listMenuActions = slices.Concat([]string{
-	actClose, actDelete, actArchive, actRestore, actHandoff, actShowSession, actStop,
+	actClose, actDelete, actArchive, actRestore, actHandoff, actShowSession, actStop, actNoReply, actNoReplyBack,
 	actContext, actTimes, actOpenReview, actCloseReviews, actBackToCard, actAsideNext,
 	actNotifyAll, actNotifyNeeds, actNotifyMuted, actRemoveRun, actGateDelete,
 }, folderMenuActions)

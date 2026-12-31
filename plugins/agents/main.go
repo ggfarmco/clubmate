@@ -741,7 +741,7 @@ func (a *app) needRows(workspaceID string, recs []*record) []sessionInfo {
 }
 
 func baseInfo(rec *record, nest map[string]reviewerNest) sessionInfo {
-	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), Service: rec.restricted(), ComposerDraft: rec.oldDraft()}
+	info := sessionInfo{record: rec, NeedsYou: needsYou(*rec), NoReply: noReplyWay(*rec), Service: rec.restricted(), ComposerDraft: rec.oldDraft()}
 	if n, ok := nest[rec.ID]; ok {
 		info.applyNest(n)
 	}

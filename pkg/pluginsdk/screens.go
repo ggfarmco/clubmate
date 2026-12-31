@@ -39,11 +39,15 @@ type ScreenFunc func(ctx context.Context, r ScreenRequest) (sdui.Screen, error)
 
 type ScreenCloseFunc func(ctx context.Context, r ScreenRequest)
 
+// ScreenOpenFunc gets the view that opened the screen. It must not wait for a draw of that screen.
+type ScreenOpenFunc func(ctx context.Context, r ScreenRequest, by sdui.View)
+
 type screens struct {
 	ctx     context.Context
 	mu      sync.Mutex
 	funcs   map[string]ScreenFunc
 	closers map[string]ScreenCloseFunc
+	openers map[string]ScreenOpenFunc
 	actions map[actionRef]ActionFunc
 	routes  map[string]bool
 	live    *live
@@ -68,6 +72,26 @@ func (s *screens) admits(ctx context.Context, ev UIEvent) error {
 
 func (s *screens) admitsScreen(ctx context.Context, r ScreenRequest) error {
 	return s.admits(r.as(ctx), UIEvent{WorkspaceID: r.WorkspaceID, Route: r.Route, Params: r.Params})
+}
+
+// OnOpen runs each time a client opens the screen, also when another client has it open and nothing is drawn.
+func (h *Host) OnOpen(route string, fn ScreenOpenFunc) {
+	s := h.screens
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.openers == nil {
+		s.openers = map[string]ScreenOpenFunc{}
+	}
+	s.openers[route] = fn
+}
+
+func (s *screens) opened(ctx context.Context, r ScreenRequest, by sdui.View) {
+	s.mu.Lock()
+	fn := s.openers[r.Route]
+	s.mu.Unlock()
+	if fn != nil {
+		fn(r.as(ctx), r, by)
+	}
 }
 
 func (h *Host) OnClose(route string, fn ScreenCloseFunc) {

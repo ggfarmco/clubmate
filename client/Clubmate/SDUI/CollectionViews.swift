@@ -911,7 +911,7 @@ struct TreeNodeView: View {
             }
             .modifier(ListDivider(shown: row.list == .first))
             .itemMenu(node.rowMenu(row.item)) { dispatch.choose($0, item: row.item.target, in: node) }
-            .modifier(RowAdd(add: row.item.add, cursor: cursor) {
+            .modifier(RowAdd(add: row.item.add, cursor: cursor, folds: grouped && row.item.foldable) {
                 if let add = row.item.add { dispatch(node, .named(add.action, .string(row.id))) }
             })
         }
@@ -1042,6 +1042,7 @@ struct TreeNodeView: View {
 private struct RowAdd: ViewModifier {
     let add: SDUITreeDock.Add?
     let cursor: Bool
+    let folds: Bool
     let fire: () -> Void
 
     @State private var hovering = false
@@ -1055,9 +1056,9 @@ private struct RowAdd: ViewModifier {
                 .overlay(alignment: .trailing) {
                     if hovering || cursor {
                         Button(action: fire) {
-                            Image(systemName: "plus")
+                            Image(systemName: add.icon.map { SymbolName.resolve($0) } ?? "plus")
                                 .font(theme.uiSmall)
-                                .foregroundStyle(theme.text2)
+                                .foregroundStyle(add.icon == nil ? theme.text2 : theme.muted)
                                 .frame(width: theme.rowHeight, height: theme.rowHeight)
                                 .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(theme.surface2))
                                 .contentShape(Rectangle())
@@ -1065,7 +1066,7 @@ private struct RowAdd: ViewModifier {
                         .buttonStyle(.plain)
                         .help(add.help ?? add.label)
                         .accessibilityLabel(add.label)
-                        .padding(.trailing, inset - theme.spacing.s)
+                        .padding(.trailing, inset - theme.spacing.s + (folds ? theme.rowHeight : 0))
                     }
                 }
         } else {

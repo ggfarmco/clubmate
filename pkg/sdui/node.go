@@ -140,6 +140,8 @@ type Swipe struct {
 	Edge string `json:"edge"`
 	Icon string `json:"icon,omitempty"`
 	Tone string `json:"tone,omitempty"`
+	// Tap says that a full swipe does nothing: the button needs its own tap.
+	Tap bool `json:"tap,omitempty"`
 }
 
 const (
@@ -238,6 +240,7 @@ type TreeAdd struct {
 	Action string `json:"action"`
 	Label  string `json:"label"`
 	Help   string `json:"help,omitempty"`
+	Icon   string `json:"icon,omitempty"`
 }
 
 type Option struct {

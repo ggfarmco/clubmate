@@ -37,6 +37,8 @@ action agents.aside handoff
 action agents.aside landAnswer
 action agents.aside limitCancel
 action agents.aside mode
+action agents.aside noReply
+action agents.aside noReplyBack
 action agents.aside notifyAll
 action agents.aside notifyMuted
 action agents.aside notifyNeedsInput
@@ -143,6 +145,8 @@ action agents.beside handoff
 action agents.beside landAnswer
 action agents.beside limitCancel
 action agents.beside mode
+action agents.beside noReply
+action agents.beside noReplyBack
 action agents.beside notifyAll
 action agents.beside notifyMuted
 action agents.beside notifyNeedsInput
@@ -271,6 +275,8 @@ action agents.list context
 action agents.list handoff
 action agents.list handoffAllow
 action agents.list handoffDeny
+action agents.list noReply
+action agents.list noReplyBack
 action agents.list notifyAll
 action agents.list notifyMuted
 action agents.list notifyNeedsInput
@@ -341,6 +347,8 @@ action agents.session handoffDeny
 action agents.session landAnswer
 action agents.session limitCancel
 action agents.session mode
+action agents.session noReply
+action agents.session noReplyBack
 action agents.session notifyAll
 action agents.session notifyMuted
 action agents.session notifyNeedsInput

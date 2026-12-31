@@ -19,7 +19,7 @@ This replaces the parts of `design/features/plugin-screens/rules.md` § Sidebar 
 - **Sidebar shown:** the header reads lights · button · title … bell. The drawer under 1000 pt has the same header; its button closes the drawer, as ⌃⌘S.
 - **Sidebar hidden:** no top row. While the pointer is in the top-left 120 × 48 pt, a glass tag shows the lights and the button, each on the pixel it has in the header.
 - **Status line:** the name of what is on screen, right after the dock; "N need you" is before the bell (21 Dec 2026, `design/features/dock-hidden/rules.md`).
-- **Full screen:** while the title bar is up (the pointer at the top edge), its glass capsule holds the lights and the button after them, as in a window; the button shows or hides the sidebar. While the title bar is away (no lights), the button is at the left edge of the header; with the sidebar hidden the corner tag holds the button alone. The title bar covers the corner tag, so without the button in the capsule full screen had no button in sight (the user, 11 Dec 2026).
+- **Full screen:** while the title bar is up (the pointer at the top edge), its glass capsule holds the lights alone (the user, 30 Dec 2026; from 11 Dec it also held the button). The button is at the left edge of the sidebar header; with the sidebar hidden it is at the left edge of the page header, and on a screen with no page header (Terminals, Neovim) the corner tag holds the button alone.
 - **Sidebar on the right:** the hide button is at the right end of the sidebar header (glyph `sidebar.right`); the lights show only in the corner tag on hover. With the sidebar hidden the show button is in that top-left tag after the lights, not in a top-right tag as `R1-4-Edges` draws: the main pane's name tag sits in the top-right corner, and a second tag there would cover it.
 - Keys do not change: ⌃⌘S.
 
@@ -32,5 +32,5 @@ The boards count a 38 pt header and lights at x 20–72. The app's header is `th
 | Button | 24 × 24 hit area, 8 pt after the zoom light (`WindowLights.button` = 77 pt from the sidebar's leading edge), centred on the lights; glyph `sidebar.left` in `theme.ui`, `text2`, hover `foreground` on `hover` with radius `radius.m` |
 | Title | 6 pt after the button |
 | Corner tag | 28 pt high, centred on the lights (y = gap + header / 2), starts at the pane gap; hover zone 120 × 48 |
-| Full screen | title bar up: button 8 pt after the zoom light, the capsule ends 4 pt after it; title bar away: button 4 pt from the sidebar's leading edge |
+| Full screen | title bar up: the capsule ends 9 pt after the zoom light; button 4 pt from the sidebar's leading edge |
 | Tooltip | "Hide the sidebar (⌃⌘S)" / "Show the sidebar (⌃⌘S)" |

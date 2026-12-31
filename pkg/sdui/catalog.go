@@ -1374,7 +1374,7 @@ func whenCheck(c *validator, v any) error {
 }
 
 func swipeCheck(c *validator, v any) error {
-	return objectCheck([]string{"edge"}, map[string]propCheck{"edge": oneOf([]string{SwipeLeading, SwipeTrailing}), "icon": isString, "tone": oneOf(badgeTones)})(c, v)
+	return objectCheck([]string{"edge"}, map[string]propCheck{"edge": oneOf([]string{SwipeLeading, SwipeTrailing}), "icon": isString, "tone": oneOf(badgeTones), "tap": isBool})(c, v)
 }
 
 func menuKeyCheck(_ *validator, v any) error {
@@ -1467,7 +1467,7 @@ var (
 	treeWaitsCheck = objectCheck([]string{"count", "text"}, map[string]propCheck{"count": countNumber, "text": nonEmptyString})
 	treeRootCheck  = objectCheck([]string{"path", "name"}, map[string]propCheck{"path": nonEmptyString, "name": isString, "asides": listOf(nonEmptyString)})
 	treeBlockCheck = objectCheck([]string{"tone"}, map[string]propCheck{"tone": oneOf(badgeTones), "fill": isBool})
-	treeAddCheck   = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString})
+	treeAddCheck   = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString, "icon": isString})
 	treeDockRows   = objectCheck([]string{"id", "label"}, map[string]propCheck{
 		"id": isString, "label": isString, "icon": isString, "detail": isString, "state": isString, "attention": isBool, "expanded": isBool,
 		"rows": listOf(treeItemCheck), "add": treeAddCheck, "cap": countNumber, "open": nonEmptyString, "activity": isString,

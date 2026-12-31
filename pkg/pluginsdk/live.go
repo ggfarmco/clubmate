@@ -430,6 +430,7 @@ func (h *Host) openView(ctx context.Context, p sdui.ViewOpen) (sdui.ViewOpened, 
 	if !resumed || len(ops) > 0 {
 		out.Marks = &marks
 	}
+	h.screens.opened(ctx, l.request(sc), v.sees)
 	return out, nil
 }
 

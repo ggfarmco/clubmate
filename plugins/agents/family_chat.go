@@ -41,6 +41,12 @@ var chatFamily = family{
 				a.setReviewed(s)
 				return nil
 			},
+			actNoReply: func(a *app, ctx context.Context, _ pluginsdk.UIEvent, s *session, _ string) error {
+				return a.noReply(ctx, s, false)
+			},
+			actNoReplyBack: func(a *app, ctx context.Context, _ pluginsdk.UIEvent, s *session, _ string) error {
+				return a.noReply(ctx, s, true)
+			},
 			actOpenReview: func(a *app, ctx context.Context, ev pluginsdk.UIEvent, s *session, node string) error {
 				return a.openReview(ctx, ev.WorkspaceID, s.snapshot().ID, a.cardReview(s, node), editorcall.From(ev))
 			},

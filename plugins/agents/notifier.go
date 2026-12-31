@@ -526,11 +526,12 @@ func (n *notifier) shownCards(ctx context.Context) map[string]postedCard {
 	return shown
 }
 
-func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
+// postEnd says if a notification about the end waits to go out.
+func (a *app) postEnd(s *session, t agentsapi.Turn) (waits bool) {
 	kind := notifyDone
 	switch {
 	case t.Status != statusError && t.Status != statusDone:
-		return
+		return false
 	case s.snapshot().connectWaits() || s.snapshot().askDocWaits() || s.snapshot().taskWaits():
 		kind = notifyAsks
 	case t.Status == statusError:
@@ -540,24 +541,25 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	}
 	rec := s.snapshot()
 	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queues.waits(rec.ID) || a.childWaits(rec.ID) || a.questions.Owed(rec.ID) > 0) {
-		return
+		return false
 	}
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {
-		return
+		return false
 	}
 	if rec.aboutCard() != nil || rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
-		return
+		return false
 	}
 	s.mu.RLock()
 	woken := !s.asked && ownWake(s.entries, t.Turn, rec.ID)
 	s.mu.RUnlock()
 	if kind == notifyDone && rec.OpenCount == 0 && woken && a.reminders.repeating(rec.Workspace, rec.ID) {
-		return
+		return false
 	}
 	s.mu.Lock()
 	s.rec.noticeWaits()
 	s.mu.Unlock()
 	a.notes.ended(ending{of: s, turn: t.Turn, workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})
+	return true
 }
 
 // postEnds posts the notification about some ends and stores for which turns it is out.

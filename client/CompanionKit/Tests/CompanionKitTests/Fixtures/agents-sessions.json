@@ -82,6 +82,10 @@
     "question": "Should I add retries to the charge step?",
     "questionId": "1-agent-1",
     "questionAt": "2026-10-30T09:41:00Z",
+    "endWords": {
+      "turn": 1,
+      "text": "Should I add retries to the charge step?"
+    },
     "handoff": "context",
     "agentLabel": "Claude",
     "agentWords": "Claude · High",
@@ -105,6 +109,7 @@
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
     "needsRank": 2,
+    "noReply": "clear",
     "listKey": "20261030T094100.000000000Z agt_0000000000000002",
     "listGroupKey": "0",
     "listGroupLabel": "main",

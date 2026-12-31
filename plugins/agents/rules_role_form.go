@@ -36,7 +36,7 @@ var (
 		roles.Voice:     {"Voice assistant", "voice commands", " will receive your voice commands and what the assistant reads to do them. It runs only the commands that voice allows."},
 		roles.Dictation: {"Dictation cleanup", "dictation cleanup", " will receive the recognized text and dictionary for cleanup." + onlyText},
 		roles.Spoken:    {"Spoken replies and progress", "spoken replies", " will receive the replies and the progress to shorten for speech." + onlyText},
-		roles.Summary:   {"Summaries", "summaries", " will receive the text to sum up." + onlyText},
+		roles.Summary:   {"Summaries", "summaries", " will receive the text to sum up, and the end of a session's last message to see if it waits for you." + onlyText},
 		roles.Classify:  {"Task classification", "task classification", " will receive the text of a task to pick its size." + onlyText},
 		roles.Review:    {"Review", "review", " will receive the changes to review and can read the project files. " + reviewOwn},
 	}

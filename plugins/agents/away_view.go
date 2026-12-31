@@ -33,6 +33,7 @@ const (
 	awayWaitsNode = "away/waits"
 	awayStuckID   = "away/stuck"
 	awayQuietID   = "away/quiet"
+	hereQuietID   = "away/quiet:here"
 	awayOtherID   = "away/ws:"
 	awayOpenID    = "away/open:"
 	awayActID     = "away/act:"
@@ -128,10 +129,14 @@ func (p awayPage) picked(items []sdui.TreeItem) string {
 	return ""
 }
 
+func awayQuiet(id string) bool {
+	return id == awayQuietID || id == hereQuietID
+}
+
 func awayStops(items []sdui.TreeItem) []string {
 	var out []string
 	for _, it := range items {
-		if it.ID != awayQuietID {
+		if !awayQuiet(it.ID) {
 			out = append(out, it.ID)
 		}
 		if it.Expanded {
@@ -309,7 +314,7 @@ func (p awayPage) folds() []sdui.TreeItem {
 		out = append(out, it)
 	}
 	if n := p.View.Away.Done(); n > 0 {
-		fold(foldFinished, "Also finished", strconv.Itoa(n), "", func() []sdui.TreeItem { return p.finished(p.View.Away) })
+		fold(foldFinished, "Also finished", strconv.Itoa(n), "", func() []sdui.TreeItem { return p.finished(p.View.Away, news.GroupFinished, awayQuietID) })
 	}
 	if here := p.View.Here; !here.Empty() {
 		tone := ""
@@ -321,28 +326,29 @@ func (p awayPage) folds() []sdui.TreeItem {
 	return out
 }
 
-func (p awayPage) finished(part news.Part) []sdui.TreeItem {
-	rows := p.byDay(news.GroupFinished, part.Finished)
+func (p awayPage) finished(part news.Part, scope, quietID string) []sdui.TreeItem {
+	rows := p.byDay(scope, part.Finished)
 	if part.Quiet > 0 {
 		label := "1 scheduled run with nothing to report"
 		if part.Quiet > 1 {
 			label = strconv.Itoa(part.Quiet) + " scheduled runs with nothing to report"
 		}
-		rows = append(rows, sdui.TreeItem{ID: awayQuietID, Label: label, Muted: true, Action: true})
+		rows = append(rows, sdui.TreeItem{ID: quietID, Label: label, Muted: true, Action: true})
 	}
 	return rows
 }
 
 func (p awayPage) here(part news.Part) []sdui.TreeItem {
+	finished := func() []sdui.TreeItem { return p.finished(part, "here-finished", hereQuietID) }
 	rows := append(p.rows(part.Broken), p.rows(part.Decided)...)
 	rows = append(rows, p.byDay("here", part.Landed)...)
 	if part.Done() == 0 {
 		return rows
 	}
 	if part.Changed() == 0 {
-		return append(rows, p.finished(part)...)
+		return append(rows, finished()...)
 	}
-	return append(rows, p.group(foldHereDone, "Also finished", part.Done(), false, func() []sdui.TreeItem { return p.finished(part) }))
+	return append(rows, p.group(foldHereDone, "Also finished", part.Done(), false, finished))
 }
 
 func (p awayPage) group(id, label string, count int, open bool, rows func() []sdui.TreeItem) sdui.TreeItem {

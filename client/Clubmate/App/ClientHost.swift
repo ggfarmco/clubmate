@@ -1142,8 +1142,8 @@ final class ScreenSeat {
 
     /// The list of sessions is short: it asks for the way to a session that it does not show.
     private func pick() {
-        guard let ref = model?.ref, ref.route == "agents.list" else { return }
-        client.pick(picked.flatMap { AgentsSection.isSession($0) || $0.hasPrefix("run:") ? $0 : nil }, on: ref, by: slot)
+        guard let model, model.behaves.layout == .sessions else { return }
+        client.pick(picked.flatMap { AgentsSection.isSession($0) || $0.hasPrefix("run:") ? $0 : nil }, on: model.ref, by: slot)
     }
 
     private func settle() {

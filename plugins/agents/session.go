@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -266,11 +264,7 @@ func (s *session) setStatusLocked(status, errText string) {
 	s.rec.Error = errText
 	s.rec.dropQuestion()
 	if status == statusDone {
-		notes := s.rec.Card != nil && notesTurn(s.entries) == s.turn
-		if text := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen)); text != "" && !notes && !s.rec.quiet() {
-			s.rec.askInText(text, questionID(s.turn, s.entries), cmp.Or(s.lastEnd, time.Now().UTC()))
-		}
-		s.rec.MayAsk = s.mayAskLocked()
+		s.askAtEndLocked()
 	}
 	s.rec.UpdatedAt = time.Now().UTC()
 }
@@ -432,12 +426,9 @@ func (s *session) readAskAgainLocked() bool {
 	if s.rec.Status != statusDone || !s.rec.Asks || !slices.ContainsFunc(s.entries, func(en *entry) bool { return en.Kind == entryAgent }) {
 		return false
 	}
-	question := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen))
-	if question == s.rec.Question {
-		return false
-	}
-	s.rec.Question, s.rec.Asks = question, question != ""
-	return true
+	was := s.rec.Question
+	s.askAtEndLocked()
+	return s.rec.Question != was
 }
 
 func (a *app) readAsksAgain() {
@@ -446,27 +437,6 @@ func (a *app) readAsksAgain() {
 			s.lockLoaded()()
 		}
 	}
-}
-
-func lastQuestion(entries []*entry, itemsOpen bool) string {
-	for i := len(entries) - 1; i >= 0; i-- {
-		if entries[i].Kind != entryAgent {
-			continue
-		}
-		text := strings.TrimRight(withoutInsight(entries[i].Text), " \t\r\n*_`")
-		if !strings.HasSuffix(text, "?") {
-			return userStep(text, itemsOpen)
-		}
-		text = text[strings.LastIndex(text, "\n")+1:]
-		start := 0
-		for _, sep := range []string{". ", "! ", "? "} {
-			if j := strings.LastIndex(text[:len(text)-1], sep); j >= 0 {
-				start = max(start, j+len(sep))
-			}
-		}
-		return clipRunes(strings.TrimLeft(text[start:], " \t*_`#>-"), summaryRunes)
-	}
-	return ""
 }
 
 func cmpStatus(prior string) string {

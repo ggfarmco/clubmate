@@ -322,6 +322,11 @@ func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 			go a.warmFolders(p.Workspace)
 		}
 	}
+	for _, id := range a.sessionsInFront(p.Workspace) {
+		if s := a.session(id); s != nil {
+			s.wordsRead()
+		}
+	}
 	a.kick(p.Workspace)
 }
 

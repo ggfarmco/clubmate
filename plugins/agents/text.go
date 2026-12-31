@@ -74,6 +74,12 @@ func (r roleDesk) summarize(ctx context.Context, sessionAgent, system, input str
 	return r.text(ctx, roles.Summary, by, system, input)
 }
 
+// summarizes says if the agent that would summarize a session can write now. One that can't tell is asked.
+func (r roleDesk) summarizes(sessionAgent string) bool {
+	t, ok := agentByID(r.nowFor(roles.Summary, sessionAgent).Agent).(agent.TextReady)
+	return !ok || t.TextsReady(r.parts)
+}
+
 func textInput(by roles.Choice, system, input string) harness.TextInput {
 	return harness.TextInput{Model: by.Model, Effort: by.Effort, System: system, Input: input}
 }

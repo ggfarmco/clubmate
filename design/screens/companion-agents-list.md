@@ -14,6 +14,8 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Search all sessions of the workspace, with no connection only the loaded ones, and show matches or no results | under the title |
 | Usage line (`usage.md`), for the owner; a tap opens the limits of each Mac | under the search, trailing, above the groups |
 | Needs you, oldest requests first; for the owner also "Hand off to Codex?" of a session whose agent asks for another agent | First group. Keep the question visible with its glyph. After an answer the row moves to its current group with the new status glyph. |
+| No Reply Needed on a session that waits only by its text or an ask doc; Put Back in Needs You after it | swipe left on the row |
+| Last sentence of a finished session that you have not opened, muted | row, second line |
 | Open items with the live count, Answer all | After Needs you and before My sessions. First if Needs you is empty. Hidden at zero. |
 | Waiting messages and session starts, including starts from reports | Above the groups, even with My sessions collapsed. Undo here or in More restores the same draft. |
 | My sessions with children, paused time, waits and links back to source reports | Second group |

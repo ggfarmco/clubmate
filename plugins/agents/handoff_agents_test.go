@@ -81,7 +81,7 @@ func TestAHandoffOfAChildKeepsItsNarrowerMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "script.json")
 	script := discussScript()
 	writeScript(t, path, script)
-	f := startEnv(t, []string{fakeCodex(t), "FAKEAGENT_SCRIPT=" + path}, script)
+	f := startEnv(t, []string{fakeCodex(t), "FAKEAGENT_SCRIPT=" + path, "CLUBMATE_AGENTS_WAKE_DELAY=1m"}, script)
 	ws := f.workspace(t, newRepo(t))
 	var parent child
 	require.NoError(t, f.run(t, ws, "agents.new", map[string]any{"agent": "codex", "prompt": "the task"}, &parent))

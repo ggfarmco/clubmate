@@ -56,7 +56,7 @@ var (
 		actAsideAsk, actAsidePick, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide,
 		actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey,
 		actDiscussWay, actTalkWay, actTalkStep, actDiscussBoard, actDiscussTask, actTalkSteps, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey,
-		actHandoff, actTimes, actBackToCard, actShowSession, actNotifyAll, actNotifyNeeds, actNotifyMuted, actClose, actArchive, actDelete,
+		actHandoff, actTimes, actBackToCard, actShowSession, actNoReply, actNoReplyBack, actNotifyAll, actNotifyNeeds, actNotifyMuted, actClose, actArchive, actDelete,
 	}, folderMenuActions)
 	codeActions = []string{actOpenLocation, actOpenOutput, actReview, actStopSubagent, actOpenSlotHolder}
 )
@@ -119,6 +119,7 @@ type chatWatch struct {
 	session string
 	branch  string
 	drawn   bool
+	mobile  bool // a phone or a tablet opened it
 	folded  int
 	rows    []rowRef
 }
@@ -156,6 +157,7 @@ func (c *chatRoutes) add(h *pluginsdk.Host) {
 	h.Blob(routeSession, c.blob)
 	h.Blob(routeCode, c.blob)
 	h.OnClose(routeSession, c.closed)
+	h.OnOpen(routeSession, c.opened)
 	c.registerChat(h, routeSession, func(fn pluginsdk.ActionFunc) pluginsdk.ActionFunc { return fn })
 	for _, action := range codeActions {
 		h.On(routeCode, action, c.act)
@@ -320,6 +322,36 @@ func (c *chatRoutes) rows(ctx context.Context, r pluginsdk.RowsRequest) (plugins
 		return pluginsdk.Rows{}, err
 	}
 	return logOf(sc).page(r.RowsAsk), nil
+}
+
+// opened marks the chat that a phone or a tablet reads. The Mac tells by its screen what stands in front (sessionsInFront).
+func (c *chatRoutes) opened(_ context.Context, r pluginsdk.ScreenRequest, by sdui.View) {
+	if by.Env.Idiom == "desktop" {
+		return
+	}
+	c.ui.uiMu.Lock()
+	if f := c.frames[r.WorkspaceID]; f != nil && f.open[r.Gen] != nil {
+		f.open[r.Gen].mobile = true
+	}
+	c.ui.uiMu.Unlock()
+	if s := c.core.session(r.Params[paramSession]); s != nil {
+		go s.wordsRead()
+	}
+}
+
+func (c *chatRoutes) onMobile(workspaceID, sid string) bool {
+	c.ui.uiMu.Lock()
+	defer c.ui.uiMu.Unlock()
+	f := c.frames[workspaceID]
+	if f == nil {
+		return false
+	}
+	for _, w := range f.open {
+		if w.mobile && w.session == sid {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *chatRoutes) closed(_ context.Context, r pluginsdk.ScreenRequest) {

@@ -214,6 +214,29 @@ func (a *agent) Notify(method string, params json.RawMessage) {
 	}
 }
 
+func (a *agent) initialize() acp.InitializeResponse {
+	caps := acp.AgentCapabilities{PromptCapabilities: acp.PromptCapabilities{EmbeddedContext: a.script.Embedded, Image: a.script.Image}, SessionCapabilities: acp.SessionCapabilities{Close: &harness.Capability{}, Delete: &harness.Capability{}}}
+	if a.script.Resume {
+		caps.SessionCapabilities.Resume = &harness.Capability{}
+	}
+	if a.script.Fork {
+		caps.SessionCapabilities.Fork = &harness.Capability{}
+	}
+	if a.script.AdditionalDirectories {
+		caps.SessionCapabilities.AdditionalDirectories = &harness.Capability{}
+	}
+	res := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersion, AgentCapabilities: caps, AgentInfo: &acp.Implementation{Name: "fakeagent", Version: "0"}}
+	if a.script.Steering {
+		res.Meta = &acp.InitializeMeta{Steering: acp.SteeringMeta{Supported: true}}
+	}
+	if a.script.Profile == profileCodex {
+		res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"api-key","name":"API Key"}`), json.RawMessage(`{"id":"` + chatGPT + `","name":"ChatGPT"}`)}
+	} else if a.script.AuthFile != "" {
+		res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"login","name":"Fake login","type":"terminal","args":["` + loginArg + `"],"env":{"FAKEAGENT_SCRIPT":` + strconv.Quote(os.Getenv("FAKEAGENT_SCRIPT")) + `}}`)}
+	}
+	return res
+}
+
 func (a *agent) Request(ctx context.Context, id, method string, params json.RawMessage) (any, error) {
 	a.record(method, params)
 	var req acp.SessionRequest
@@ -223,26 +246,7 @@ func (a *agent) Request(ctx context.Context, id, method string, params json.RawM
 	}
 	switch method {
 	case acp.MethodInitialize:
-		caps := acp.AgentCapabilities{PromptCapabilities: acp.PromptCapabilities{EmbeddedContext: a.script.Embedded, Image: a.script.Image}, SessionCapabilities: acp.SessionCapabilities{Close: &harness.Capability{}, Delete: &harness.Capability{}}}
-		if a.script.Resume {
-			caps.SessionCapabilities.Resume = &harness.Capability{}
-		}
-		if a.script.Fork {
-			caps.SessionCapabilities.Fork = &harness.Capability{}
-		}
-		if a.script.AdditionalDirectories {
-			caps.SessionCapabilities.AdditionalDirectories = &harness.Capability{}
-		}
-		res := acp.InitializeResponse{ProtocolVersion: acp.ProtocolVersion, AgentCapabilities: caps, AgentInfo: &acp.Implementation{Name: "fakeagent", Version: "0"}}
-		if a.script.Steering {
-			res.Meta = &acp.InitializeMeta{Steering: acp.SteeringMeta{Supported: true}}
-		}
-		if a.script.Profile == profileCodex {
-			res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"api-key","name":"API Key"}`), json.RawMessage(`{"id":"` + chatGPT + `","name":"ChatGPT"}`)}
-		} else if a.script.AuthFile != "" {
-			res.AuthMethods = []json.RawMessage{json.RawMessage(`{"id":"login","name":"Fake login","type":"terminal","args":["` + loginArg + `"],"env":{"FAKEAGENT_SCRIPT":` + strconv.Quote(os.Getenv("FAKEAGENT_SCRIPT")) + `}}`)}
-		}
-		return res, nil
+		return a.initialize(), nil
 	case acp.MethodAuthenticate:
 		return a.authenticate(id, params)
 	case acp.MethodSessionNew:

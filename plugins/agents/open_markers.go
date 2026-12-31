@@ -17,20 +17,6 @@ const (
 	paragraphBreak  = "\n\n"
 )
 
-const (
-	tellMeWords  = `напиши(?:те)?(?:\s+мне|\s*[—–-]|,?\s+когда)|дай(?:те)?\s+(?:мне\s+)?знать,?\s+когда|сообщи(?:те)?,?\s+когда|let me know (?:when|once)|tell me (?:when|once)|ping me (?:when|once)`
-	waitingWords = `жд[её]т\s+(?:тебя|вас)|жду\s+(?:тебя|вас|твоего|вашего)|waiting (?:for|on) you\b`
-
-	insightMark = "★ Insight ─"
-	insightRule = "─"
-)
-
-var (
-	userStepRe = regexp.MustCompile(`(?i)(?:^|\P{L})(?:` + tellMeWords + `|` + waitingWords + `)`)
-	tellMeRe   = regexp.MustCompile(`(?i)(?:^|\P{L})(?:` + tellMeWords + `)`)
-	quotedRe   = regexp.MustCompile("«[^«»\n]*»|“[^“”\n]*”|„[^„“”\n]*[“”]|\"[^\"\n]*\"|`[^`\n]*`")
-)
-
 var mayAskRe = regexp.MustCompile(`(?i)your call|up to you|should it|should I|if you want|let me know if|want me to|если хочешь|решать тебе|на твоё усмотрение|могу сделать|скажи, если`)
 
 type openMark struct {
@@ -38,22 +24,22 @@ type openMark struct {
 	number int
 }
 
-func (s *session) markedLocked() map[*entry]string {
-	if len(s.opens) == 0 {
+func markedTexts(entries, opens []*entry) map[*entry]string {
+	if len(opens) == 0 {
 		return nil
 	}
 	turns := map[int][]*entry{}
-	for _, en := range s.opens {
+	for _, en := range opens {
 		turns[en.Turn] = nil
 	}
-	for _, en := range s.entries {
+	for _, en := range entries {
 		if _, ok := turns[en.Turn]; ok && en.Kind == entryAgent {
 			turns[en.Turn] = append(turns[en.Turn], en)
 		}
 	}
 	marks := map[*entry][]openMark{}
-	numbers := openNumbers(s.opens)
-	for _, en := range s.opens {
+	numbers := openNumbers(opens)
+	for _, en := range opens {
 		for i, it := range en.Items {
 			if numbers[en] == nil || numbers[en][i] == 0 {
 				continue
@@ -168,12 +154,12 @@ func hasOpen(en *entry) bool {
 	return slices.ContainsFunc(en.Items, func(it openItem) bool { return it.State == itemOpen })
 }
 
-func (s *session) mayAskLocked() bool {
-	if s.rec.Card != nil || s.rec.Question != "" || slices.ContainsFunc(s.opens, func(en *entry) bool { return en.Turn == s.turn }) {
+func mayAsk(rec record, turn int, entries, opens []*entry) bool {
+	if rec.Card != nil || rec.Question != "" || slices.ContainsFunc(opens, func(en *entry) bool { return en.Turn == turn }) {
 		return false
 	}
-	for _, en := range slices.Backward(s.entries) {
-		if en.Turn != s.turn {
+	for _, en := range slices.Backward(entries) {
+		if en.Turn != turn {
 			return false
 		}
 		if en.Kind == entryAgent {
@@ -189,36 +175,4 @@ func lastParagraph(text string) string {
 		return text[i+len(paragraphBreak):]
 	}
 	return text
-}
-
-func userStep(text string, itemsOpen bool) string {
-	para := lastParagraph(text)
-	words := quotedRe.ReplaceAllStringFunc(para, func(quoted string) string { return strings.Repeat("_", len(quoted)) })
-	re := userStepRe
-	if itemsOpen {
-		re = tellMeRe
-	}
-	found := re.FindAllStringIndex(words, -1)
-	if len(found) == 0 {
-		return ""
-	}
-	at, after := found[len(found)-1][0], found[len(found)-1][1]
-	start, end := 0, len(para)
-	for _, sep := range []string{". ", "! ", "? ", "\n"} {
-		if j := strings.LastIndex(words[:at+1], sep); j >= 0 {
-			start = max(start, j+len(sep))
-		}
-		if j := strings.Index(words[after:], sep); j >= 0 {
-			end = min(end, after+j+len(strings.TrimRight(sep, " ")))
-		}
-	}
-	return clipRunes(strings.TrimLeft(strings.TrimSpace(para[start:end]), " \t*_`#>-"), summaryRunes)
-}
-
-func withoutInsight(text string) string {
-	at := strings.LastIndex(text, insightMark)
-	if at < 0 || !strings.HasSuffix(strings.TrimRight(text, " \t\r\n*_`"), insightRule) {
-		return text
-	}
-	return text[:strings.LastIndex(text[:at], "\n")+1]
 }

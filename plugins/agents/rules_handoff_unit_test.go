@@ -29,7 +29,7 @@ var notInherited = map[string]string{
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "HandoffFails": ofItself, "HandoffFailedAt": ofItself, "Handing": ofItself, "HandoffRequest": ofItself, "HandingAsks": ofItself, "HandoffAsk": ofItself, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
 	"UnreadDocs": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "LastEnd": ofTalk, "Tail": ofTalk, "NotifiedTurn": ofTalk,
 	"Status": ofMoment, "Stopping": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
-	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "QuestionAt": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
+	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "QuestionAt": ofMoment, "MayAsk": ofMoment, "AskVerdict": ofMoment, "EndWords": ofMoment, "ParkedDocs": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "BrowserSince": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,
 	"secretCards": ofMoment, "unsaved": ofMoment, "stop": ofMoment, "after": ofMoment, "stuck": ofItself, "ownerAsked": ofItself,
 	"AgentSessionID": ofProcess, "Mode": ofProcess, "ModeLabel": ofProcess, "ModelID": ofProcess, "ModelName": ofProcess, "EffortName": ofProcess,

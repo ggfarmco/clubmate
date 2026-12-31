@@ -296,25 +296,31 @@ func (a *app) resumeOn(ctx, dial context.Context, s *session, p *agentProc, rec 
 			return err
 		}
 	}
+	return a.resumeModes(ctx, s, p, rec, hookDir, opened.Record, mode, values)
+}
+
+// resumeModes gives the opened thread the mode, the model and the options of the session.
+func (a *app) resumeModes(ctx context.Context, s *session, p *agentProc, rec record, hookDir string, opened json.RawMessage, mode string, values map[string]string) error {
 	var res harness.Opened
-	if json.Unmarshal(opened.Record, &res) == nil {
-		if rec.isAside() {
-			if err := a.enterAsideMode(ctx, s, p, rec.AgentSessionID, res.Modes); err != nil {
-				return err
-			}
-		} else if rec.discusses() {
-			if err := a.enterDiscussMode(ctx, s, p, rec, rec.AgentSessionID, hookDir, res.Modes); err != nil {
-				return err
-			}
-		} else if rec.quiet() {
-			if err := a.enterMode(ctx, s, p, rec.AgentSessionID, res.Modes, rec.pinnedMode(), errQuietAgent); err != nil {
-				return err
-			}
-		} else if rec.Night == "" {
-			a.applyMode(ctx, s, res.Modes, cmp.Or(rec.StartMode, mode))
-		}
-		a.applyConfigs(ctx, s, res.ConfigOptions, withStart([]startConfig{{category: harness.CategoryModel, value: rec.pinnedModel()}}, func(id string) string { return values[id] }))
+	if json.Unmarshal(opened, &res) != nil {
+		return nil
 	}
+	if rec.isAside() {
+		if err := a.enterAsideMode(ctx, s, p, rec.AgentSessionID, res.Modes); err != nil {
+			return err
+		}
+	} else if rec.discusses() {
+		if err := a.enterDiscussMode(ctx, s, p, rec, rec.AgentSessionID, hookDir, res.Modes); err != nil {
+			return err
+		}
+	} else if rec.quiet() {
+		if err := a.enterMode(ctx, s, p, rec.AgentSessionID, res.Modes, rec.pinnedMode(), errQuietAgent); err != nil {
+			return err
+		}
+	} else if rec.Night == "" {
+		a.applyMode(ctx, s, res.Modes, cmp.Or(rec.StartMode, mode))
+	}
+	a.applyConfigs(ctx, s, res.ConfigOptions, withStart([]startConfig{{category: harness.CategoryModel, value: rec.pinnedModel()}}, func(id string) string { return values[id] }))
 	return nil
 }
 

@@ -24,10 +24,12 @@ struct SectionRoute: Equatable {
     /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
     /// The parameter is the object of the page, since a form or a view of it is the same page.
     private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
+    /// A view of a page that is such a page, while the page itself is not: Time and cost shares the route of the History tab of a board.
+    private static let detailViews = ["factory.history": (view: "spend", param: "board")]
 
     static func detail(_ ref: ScreenRef) -> String? {
-        // Time and cost shares the route of the History tab of a board.
-        ref.route == "factory.history" && ref.params["view"] == "spend" ? "board" : details[ref.route]
+        if let own = detailViews[ref.route], ref.params["view"] == own.view { return own.param }
+        return details[ref.route]
     }
 
     static let lists = Set((all + settings).map(\.sidebar))

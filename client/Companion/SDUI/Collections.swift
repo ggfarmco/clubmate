@@ -230,8 +230,8 @@ private struct ItemMenu: ViewModifier {
         } else if entries.contains(where: { $0.swipe != nil }) {
             content
                 .contextMenu { MenuEntries(entries: entries, choose: choose) }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) { swipes(leading: true) }
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) { swipes(leading: false) }
+                .swipeActions(edge: .leading, allowsFullSwipe: full(leading: true)) { swipes(leading: true) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: full(leading: false)) { swipes(leading: false) }
         } else {
             content
                 .contextMenu { MenuEntries(entries: entries, choose: choose) }
@@ -242,6 +242,11 @@ private struct ItemMenu: ViewModifier {
                     }
                 }
         }
+    }
+
+    /// A full swipe presses the first entry of its edge.
+    private func full(leading: Bool) -> Bool {
+        entries.first { $0.swipe?.leading == leading && !$0.disabled }?.swipe?.tap == false
     }
 
     private func swipes(leading: Bool) -> some View {

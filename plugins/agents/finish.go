@@ -39,6 +39,7 @@ const (
 	afkCardText            = "[Clubmate AFK mode] The user is away. Do as much as you can without them: make reasonable decisions yourself and write each one in the notes of factory_step_done. What only the user can decide you still ask with your question tool: the card waits for them in Needs you, or its fallback answers."
 	askUserFormat          = "When you need the user's answer, decision or action (a sign-in, an extension turned on, a device connected) before you can go on, ask it with the %[1]s tool instead of ending your turn with a question or a request in your reply. Clubmate shows %[2]s %[1]s question to the user as waiting for them on the Mac and the phone; a question in plain text can go unnoticed. A card must stand alone: the user answers it from its text alone, with no transcript, code or diff in view and no memory of this session. Write one ask doc instead (the agents_ask_doc tool) when the answer needs evidence to look at (a diff, numbers, a diagram), when answers depend on each other, when a review or a plan needs several rulings, or for more than 4 questions. In the doc: a heading, 2–4 lines that say what is asked and why, the question, then the evidence; your pick first and marked recommended; at most 8 questions. No doc for one question without evidence, for what you can decide yourself, or for what does not block you. Never ask questions one after another. "
 	openItemsText          = "A decision or an offer you don't need answered to go on, and anything still open when you stop, never goes in your reply as prose (\"it's your call\", \"if you want, I can…\", options A/B/C with \"my recommendation is B\"): write your report first, then post it with the agents_open_items tool (mcp__clubmate__agents_open_items; load it with ToolSearch if it is deferred), a decision with 2–4 options and a one-line description on each, an offer with what you would do, each with the sentence of your report it comes from as its quote. After that call write one short closing line at most, without repeating the report. The turn ends done and the user answers when they get to it, so don't ask those again in the report."
+	needsYouText           = "Your session stands in the user's Needs you list only while you wait for them. When a turn ends and you wait for a step or a word that has no options, say it with the agents_needs_you tool (mcp__clubmate__agents_needs_you; load it with ToolSearch if it is deferred): state on and one sentence for the user. When something there no longer waits for them, such as an ask doc they answered in chat, call it with state off. "
 	resultText             = "When you finish a task that changed files, call the agents_result tool (mcp__clubmate__agents_result; load it with ToolSearch if it is deferred) once, after the landing when you land and before your last message: the user opens the finished session on it, not on the transcript. Give changed (what is different now for the user and how it was before, in plain words), check (up to 3 things only the user can check; when the code is not in main yet, first what they can check now, and a later one starts with \"after it lands\"), notDone (up to 3 things left out or not checked) and, when the interface changed, shots before and after, cropped to the part that changed. Clubmate adds the commit, the files and the land tests itself. Not after a talk that changed nothing. "
 	repoLandRules          = "Land by this repo's own instructions (CLAUDE.md, AGENTS.md, contributing docs). If they say nothing about landing, commit on the branch, stop and say so. Never assume squash into main. Push or open a pull request only when those instructions call for it. In a repo with a land gate (agents_gates lists it), a merge into its default branch goes through the git_land tool, which waits for the gate's review; plain git is refused there. Then report with agents_task_report: merged, prOpen with pr, onBranch, or failed with tail."
 	repoChildFirst         = "[Clubmate finish mode: repo child] Work only in this repo. When the work is done, run the project's tests, commit on your branch, report it with agents_task_report state ready and stop, since other repos may have to land first. "
@@ -238,7 +239,7 @@ func (a *app) cleanupChild(s *session) {
 		return
 	}
 	unseen := a.unseenIn(ctx, rec.Workspace, l.primary.Real)
-	if s.setCleanupOnSeen(unseen) {
+	if s.edit(func(r *record) bool { return r.setCleanupOnSeen(unseen) }) {
 		a.saveNow(ctx, s)
 	}
 	if unseen || !a.merged(ctx, rec, l) || !rec.closed() && !a.closeIdle(ctx, s) {
@@ -271,24 +272,22 @@ func (a *app) cleanupOnSeen(workspaceID string) {
 	}
 }
 
-func (s *session) setCardLand() bool {
+func (s *session) edit(change func(r *record) bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.rec.CardLand {
-		return false
-	}
-	s.rec.CardLand = true
-	return true
+	return change(&s.rec)
 }
 
-func (s *session) setCleanupOnSeen(on bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.rec.CleanupOnSeen == on {
-		return false
-	}
-	s.rec.CleanupOnSeen = on
-	return true
+func (r *record) setCardLand() bool {
+	was := r.CardLand
+	r.CardLand = true
+	return !was
+}
+
+func (r *record) setCleanupOnSeen(on bool) bool {
+	was := r.CleanupOnSeen
+	r.CleanupOnSeen = on
+	return was != on
 }
 
 func (a *app) merged(ctx context.Context, rec record, l *childLayout) bool {

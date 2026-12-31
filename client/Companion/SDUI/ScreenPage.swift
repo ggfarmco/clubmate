@@ -222,7 +222,7 @@ final class ScreenSeat {
             // The foot of a decision says it beside the button.
             if drawn?.tree?.firstNode(type: "decision")?.bool("page") != true { problem = text }
         case .acted(let press, let answer):
-            if press.node == "search", model?.ref.route == CompanionKit.ScreenRoute.agentsList {
+            if press.node == "search", model?.behaves.layout == .sessions {
                 if press.value?["query"]?.stringValue == search.query { search.results = answer.current?.arrayValue ?? [] }
                 return
             }

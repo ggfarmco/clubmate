@@ -155,7 +155,11 @@ func (d macDraw) twoLines(row sessionRow, item sdui.TreeItem) sdui.TreeItem {
 	case len(row.Rec.repoEntries()) > 0:
 		state = item.Detail
 	}
-	item.Second = strings.Join(nonEmpty(upperFirst(state), d.children(row), d.place(row, item.Label)), " · ")
+	parts := []string{upperFirst(state), d.children(row), d.place(row, item.Label)}
+	if words := row.Rec.EndWords.Text; words != "" && state == words {
+		parts = []string{doneWord, d.children(row), words}
+	}
+	item.Second = strings.Join(nonEmpty(parts...), " · ")
 	item.Detail, item.DetailFaint = "", false
 	return item
 }

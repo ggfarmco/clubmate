@@ -22,7 +22,7 @@ const (
 	askNoteRemoved     = "(removed)"
 	askRejectedLead    = "[Clubmate] The user rejected your ask doc ‘%s’ (%s) and sent no answers. Their reason follows.\n\n"
 	askPromptChanged   = "[Clubmate] The user changed answers in ask doc ‘%s’ (%s) after you got them:"
-	askWaitsNote       = "[Clubmate ask doc] Your ask doc %q (%s) still waits for the user's answers; they come in a later prompt. This message is not an answer to it: reply to it and keep the doc's questions open."
+	askWaitsNote       = "[Clubmate ask doc] Your ask doc %q (%s) still waits for the user's answers; they come in a later prompt. This message is not an answer on the doc: reply to it. Then decide what the doc is: when the message settles its questions or they no longer matter, close it with agents_ask_doc withdraw; when the user went on to something else and can answer later, call agents_needs_you with state off, which keeps the doc and takes the session out of Needs you; when you cannot go on without the answers, leave it."
 )
 
 func askWaitsBlocks(s *session) []harness.ContentBlock {

@@ -475,12 +475,15 @@ public struct SDUISwipe: Sendable, Equatable {
     public let leading: Bool
     public let icon: String?
     public let tone: String?
+    /// A full swipe does nothing: the button needs its own tap.
+    public let tap: Bool
 
     init?(_ value: JSONValue) {
         guard let edge = value["edge"]?.stringValue else { return nil }
         leading = edge == "leading"
         icon = value["icon"]?.stringValue
         tone = value["tone"]?.stringValue
+        tap = value["tap"] == .bool(true)
     }
 }
 
@@ -653,12 +656,14 @@ public struct SDUITreeDock: Sendable, Equatable, Identifiable {
         public let action: String
         public let label: String
         public let help: String?
+        public let icon: String?
 
         public init?(_ value: JSONValue?) {
             guard let fields = value?.objectValue, let action = fields["action"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
             self.action = action
             self.label = label
             help = fields["help"]?.stringValue
+            icon = fields["icon"]?.stringValue
         }
     }
 
