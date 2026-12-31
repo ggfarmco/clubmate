@@ -121,7 +121,7 @@
                 "id": "decide/1uo1guveatkkk/form/else",
                 "props": {
                  "action": "flowForm",
-                 "label": "Ask someone else…",
+                 "label": "Ask someone else",
                  "variant": "ghost"
                 }
                }
@@ -644,7 +644,7 @@
           "id": "decide/1uo1guveatkkk/steps/0",
           "props": {
            "action": "flowBack",
-           "foldTyping": "Change step…",
+           "foldTyping": "Change step",
            "options": [
             {
              "description": "You decide at Architect",
@@ -1022,7 +1022,7 @@
           "type": "choice",
           "id": "decide/1uo1guveatkkk/runs",
           "props": {
-           "foldTyping": "Change agent…",
+           "foldTyping": "Change agent",
            "options": [
             {
              "description": "Finished at 14:15",

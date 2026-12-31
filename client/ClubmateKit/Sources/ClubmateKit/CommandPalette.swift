@@ -251,7 +251,7 @@ extension CommandPalette {
             [
                 PaletteEntry(id: PaletteAction.folder(.nvim, row.path).entryID, title: "Show nvim", detail: row.name),
                 PaletteEntry(id: PaletteAction.folder(.terminal, row.path).entryID, title: "Open terminal", detail: row.name),
-                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in", detail: row.name),
+                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in worktree", detail: row.name),
             ]
         }
     }

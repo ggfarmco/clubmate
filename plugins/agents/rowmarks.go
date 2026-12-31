@@ -147,7 +147,7 @@ func (r rowTools) menu(root string) []sdui.MenuEntry {
 	if len(r.liveTerminals(root)) > 0 {
 		out = append(out, sdui.MenuEntry{Action: folderTerminals, Label: "Terminals"})
 	}
-	out = append(out, sdui.MenuEntry{Action: folderNewSession, Label: "New session in"})
+	out = append(out, sdui.MenuEntry{Action: folderNewSession, Label: "New session in worktree"})
 	own := slices.Contains(r.folders, root)
 	_, repo := gitrepo.RepoRoot(root)
 	group := []sdui.MenuEntry{}

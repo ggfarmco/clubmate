@@ -155,7 +155,7 @@ func (a *app) agentChoices(ws string, d roleDraft, f pageForm) []sdui.Item {
 	case f.MoreAgents:
 		items = append(items, plainChoice(choiceMoreAgents, "Show fewer agents", "chevron.down"))
 	}
-	return append(items, plainChoice(choiceNewAgent, "New agent for "+d.role.Title+"…", "plus"))
+	return append(items, plainChoice(choiceNewAgent, "New agent for "+d.role.Title, "plus"))
 }
 
 func (a *app) agentChoice(ws string, d roleDraft, ag Agent) sdui.Item {

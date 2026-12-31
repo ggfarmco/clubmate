@@ -675,7 +675,7 @@ func (a *app) postNote(ws string, b Board, c Card) string {
 
 func postForm(id string, f postField, mac bool) sdui.Node {
 	name, note := id+"/post/text", f.Note
-	field := sdui.WithMentions(sdui.WithLines(sdui.TextField(name, "", postLabel+"…"), 2), f.List)
+	field := sdui.WithMentions(sdui.WithLines(sdui.TextField(name, "", postLabel), 2), f.List)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post to thread", ""), actionPost))
 	if !mac {
 		return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", append(f.notes(name), field, send)...), actionPost), sdui.FormFold{Label: postLabel, Note: note})

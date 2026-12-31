@@ -43,7 +43,7 @@
       "items": [
         {
           "id": "idea",
-          "label": "New card or idea…",
+          "label": "New card or idea",
           "icon": "plus",
           "activity": "factory:page/idea"
         },
@@ -110,7 +110,7 @@
         },
         {
           "id": "howto:new",
-          "label": "New board… (talk it through)",
+          "label": "New board (talk it through)",
           "icon": "plus.bubble",
           "activity": "factory:page/howto:new"
         }
@@ -164,7 +164,7 @@
         },
         {
           "id": "howto:new",
-          "label": "New board… (talk it through)",
+          "label": "New board (talk it through)",
           "icon": "plus"
         }
       ],
@@ -241,7 +241,7 @@
                     "props": {
                       "action": "moveOpen",
                       "icon": "arrow.right",
-                      "label": "Move…"
+                      "label": "Move"
                     }
                   },
                   {
@@ -291,7 +291,7 @@
                                 "props": {
                                   "action": "moveOpen",
                                   "icon": "arrow.right",
-                                  "label": "Move…",
+                                  "label": "Move",
                                   "variant": "primary"
                                 }
                               }
@@ -1672,7 +1672,7 @@
                     "props": {
                       "action": "moveOpen",
                       "icon": "arrow.right",
-                      "label": "Move…"
+                      "label": "Move"
                     }
                   },
                   {
@@ -1722,7 +1722,7 @@
                                 "props": {
                                   "action": "moveOpen",
                                   "icon": "arrow.right",
-                                  "label": "Move…",
+                                  "label": "Move",
                                   "variant": "primary"
                                 }
                               }
@@ -2703,7 +2703,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps/0",
                     "props": {
                       "action": "backStep",
-                      "foldTyping": "Change step…",
+                      "foldTyping": "Change step",
                       "options": [
                         {
                           "value": "architect",
@@ -2947,7 +2947,7 @@
                             "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps/0",
                             "props": {
                               "action": "backStep",
-                              "foldTyping": "Change step…",
+                              "foldTyping": "Change step",
                               "options": [
                                 {
                                   "value": "architect",
@@ -4005,7 +4005,7 @@
                     "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/steps/0",
                     "props": {
                       "action": "backStep",
-                      "foldTyping": "Change step…",
+                      "foldTyping": "Change step",
                       "options": [
                         {
                           "value": "architect",
@@ -4307,7 +4307,7 @@
                             "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/steps/0",
                             "props": {
                               "action": "backStep",
-                              "foldTyping": "Change step…",
+                              "foldTyping": "Change step",
                               "options": [
                                 {
                                   "value": "architect",

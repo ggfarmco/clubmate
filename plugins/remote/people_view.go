@@ -145,7 +145,7 @@ func (pg peoplePage) personView(p contract.PersonAccess) sdui.Node {
 	if p.Fixed != "" {
 		return peopleRows(append(rows, sdui.MutedText(p.Fixed))...)
 	}
-	drop := peopleButton("remove", "Remove from "+pg.space+"…", sdui.VariantDanger, peopleEvent(actPersonRemove, "Remove from "+pg.space, map[string]any{"id": p.ID}))
+	drop := peopleButton("remove", "Remove from "+pg.space, sdui.VariantDanger, peopleEvent(actPersonRemove, "Remove from "+pg.space, map[string]any{"id": p.ID}))
 	drop = sdui.WithConfirmMessage(drop, "Remove "+p.Name+" from "+pg.space+"?", removeWords(p, pg.space, pg.computer, pg.keeps(p), pg.isOwner()))
 	return peopleRows(append(rows, pressRow(drop))...)
 }

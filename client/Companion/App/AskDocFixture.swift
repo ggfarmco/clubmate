@@ -162,7 +162,7 @@ enum AskDocFixture {
             }
         case .held:
             answered["state"] = .string("held")
-            answered["head"] = .string("Sending in 5 s… · \(title) · 5 of 5 · 3 comments · 2 notes")
+            answered["head"] = .string("Sending in 5 s · \(title) · 5 of 5 · 3 comments · 2 notes")
             answered["holdUntil"] = stampString(flow.holdUntil)
             answered["holdMs"] = .number(hold * 1000)
             answered["holdLine"] = .string("Sending in %d s")

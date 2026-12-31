@@ -43,8 +43,8 @@ const (
 	footerRepo    = "repo:"
 	footerMissing = "missing:"
 
-	pickerLabel        = "New session in"
-	pickerPlaceholder  = "New session in worktree or branch"
+	pickerLabel        = "New session in worktree"
+	pickerPlaceholder  = "Worktree or branch"
 	pickerBranches     = "Branches without a worktree"
 	pickerNewBranch    = "New branch"
 	pickerNewBranchFmt = "New branch \"{text}\""

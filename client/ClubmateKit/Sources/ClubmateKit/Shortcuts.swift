@@ -70,12 +70,12 @@ public enum AppShortcuts {
     public static let fontIncrease = Shortcut("app.font-increase", ["cmd+=", "⌘+"], "Increase font size where focus is")
     public static let fontDecrease = Shortcut("app.font-decrease", ["cmd+-"], "Decrease font size where focus is")
     public static let fontReset = Shortcut("app.font-reset", ["cmd+0"], "Reset font size where focus is")
-    public static let dockSlot = Shortcut("app.dock-slot", ["⌘1…⌘9"], "Nth plugin in the dock, More counted; its screen comes back as you left it")
+    public static let dockSlot = Shortcut("app.dock-slot", ["⌘1–⌘9"], "Nth plugin in the dock, More counted; its screen comes back as you left it")
     public static let nextWorkspace = Shortcut("app.next-workspace", ["ctrl+cmd+right"], "Next workspace")
     public static let previousWorkspace = Shortcut("app.previous-workspace", ["ctrl+cmd+left"], "Previous workspace")
     public static let nextSession = Shortcut("app.next-session", ["ctrl+cmd+down"], "Next agent session")
     public static let previousSession = Shortcut("app.previous-session", ["ctrl+cmd+up"], "Previous agent session")
-    public static let jumpSession = Shortcut("app.jump-session", ["⌃⌘1…⌃⌘9"], "Nth top-level agent session or graph run")
+    public static let jumpSession = Shortcut("app.jump-session", ["⌃⌘1–⌃⌘9"], "Nth top-level agent session or graph run")
     public static let lastSession = Shortcut("app.last-session", ["ctrl+tab"], "Last agent session, and back", when: "Agents pane focused")
     public static let nextNeeds = Shortcut("app.next-needs", ["ctrl+cmd+j"], "Next agent session that needs you, oldest first")
     public static let previousNeeds = Shortcut("app.previous-needs", ["ctrl+cmd+shift+j"], "Previous agent session that needs you")
@@ -148,7 +148,7 @@ public enum AppShortcuts {
             Shortcut("trees.select", ["return"], "Select a leaf, or expand or collapse an item", when: "Sidebar focused"),
             Shortcut("trees.open", ["o"], "Select, also an item with children", when: "Sidebar focused"),
             Shortcut("trees.field", ["gc"], "Focus the sidebar's text field", when: "Sidebar focused"),
-            Shortcut("trees.jump", ["g1…g9"], "Nth top-level agent session or graph run", when: "Agents sidebar focused"),
+            Shortcut("trees.jump", ["g1–g9"], "Nth top-level agent session or graph run", when: "Agents sidebar focused"),
             Shortcut("trees.last", ["gl"], "Last agent session, and back", when: "Agents sidebar focused"),
             Shortcut("trees.needs", ["gn", "gN"], "Next, previous agent session that needs you", when: "Agents sidebar focused"),
             Shortcut("trees.panes", ["gt", "gi"], "Stay in the tree, go to the prompt", when: "Agents sidebar focused"),
@@ -189,7 +189,7 @@ public enum AppShortcuts {
             Shortcut("transcript.ends", ["gg", "G"], "First block (Show earlier first), newest block and follow new output", when: "Agents, transcript focused"),
             Shortcut("transcript.copy", ["cmd+c"], "Copy the focused block as Markdown; a text selection copies as usual", when: "Agents, transcript focused"),
             Shortcut("transcript.file", ["gf"], "Open the focused block's file in your editor", when: "Agents, a Read or Edit block focused"),
-            Shortcut("transcript.sessions", ["g1…g9", "gl", "gn", "gN"], "Nth session, last session, next or previous that needs you", when: "Agents, transcript focused"),
+            Shortcut("transcript.sessions", ["g1–g9", "gl", "gn", "gN"], "Nth session, last session, next or previous that needs you", when: "Agents, transcript focused"),
             Shortcut("transcript.panes", ["gt", "gi", "gc"], "Go to the tree, the prompt, the search field", when: "Agents, transcript focused"),
             Shortcut("transcript.keys", ["?"], "Show the keys of the focused pane", when: "Agents, transcript focused"),
             Shortcut("transcript.type", ["i", "a"], "Go to the prompt, the draft kept", when: "Agents, transcript focused"),

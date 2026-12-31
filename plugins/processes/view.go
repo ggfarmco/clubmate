@@ -294,7 +294,7 @@ func processRows(m viewModel) ([]sdui.TableRow, int) {
 		}
 	}
 	cells := make([]sdui.Cell, len(columnIDs))
-	cells[len(cells)-1].Text = fmt.Sprintf("… %d more", hidden)
+	cells[len(cells)-1].Text = fmt.Sprintf("%d more", hidden)
 	return append(all[:maxRows-1:maxRows-1], sdui.TableRow{ID: moreID, Muted: true, Cells: cells}), depth
 }
 

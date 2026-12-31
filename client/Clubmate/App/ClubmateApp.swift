@@ -319,7 +319,7 @@ private struct WorkspaceCommands: Commands {
         CommandGroup(after: .help) {
             Button("Check connection") { app.showLinkPanel(.check, in: windowID) }
                 .disabled(!app.canShowLinkPanel)
-            Button("\(Diagnostics.title)") { app.collectDiagnostics() }
+            Button(Diagnostics.title) { app.collectDiagnostics() }
             if app.startFailure != nil {
                 Button("Retry Core") { app.retry() }
                     .keyboardShortcut(AppShortcuts.retry)

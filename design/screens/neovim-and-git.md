@@ -73,10 +73,10 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | Today | Place |
 |---|---|
 | git has no screen. All its actions are in menus, the palette and Settings › Folders | – |
-| Menu of a worktree or folder: "Show nvim" or "Start nvim", "Open terminal", "Terminals" (when one lives), "New session in" | right click on the group in Agents |
+| Menu of a worktree or folder: "Show nvim" or "Start nvim", "Open terminal", "Terminals" (when one lives), "New session in worktree" | right click on the group in Agents |
 | Same menu, own folder of a repo: "Switch branch", "New worktree" | right click |
 | Same menu, repo: "Clean up worktrees"; a folder that is not a repo: "Add repos" | right click |
-| Same menu: "Remove from ‹workspace›…", "Manage folders", "Reveal in Finder" | right click |
+| Same menu: "Remove from ‹workspace›", "Manage folders", "Reveal in Finder" | right click |
 | "Switch branch", "New worktree", "Remove worktree" (only when a second worktree exists), "Clean up worktrees", "Add repos" | palette |
 | Result of an operation that runs in the background | banner or note |
 
@@ -100,7 +100,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | "New Worktree", a name, "Create"; it is made in `.worktrees/‹name›` and becomes the active worktree of the folder | dialog |
 | **Wrong name**: "'‹name›' is not a valid worktree name"; **taken**: ".worktrees/‹name› already exists" | banner |
 | **origin did not answer**: "Started from the local ‹branch›: couldn't update it from origin: ‹reason›" | note |
-| "New session in": "worktree or branch" field, worktrees, "Branches without a worktree", "New branch" / `New branch "‹text›"`; ↩ start, ⌘↩ new branch, ⇥ agent, ⎋ close | sidebar of Agents |
+| "New session in worktree": "worktree or branch" field, worktrees, "Branches without a worktree", "New branch" / `New branch "‹text›"`; ↩ start, ⌘↩ new branch, ⇥ agent, ⎋ close | sidebar of Agents |
 | Its agent view: "Filter agents", "Use ‹agent›"; ↩ pick, ⌘↩ pick and start, ⎋ back | sidebar of Agents |
 
 ## Git: remove and clean up
@@ -123,7 +123,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | Today | Place |
 |---|---|
 | "Add repos from ‹folder›": "Filter ‹folder›", "Repos · ‹n›", "Add ‹n› to ‹workspace›", "Cancel" | sheet |
-| "Looking for repos in ‹folder›…", "Adding ‹n› of ‹m›…"; **none**: "No repos left to add: …"; **slow disk**: "Stopped looking after a few seconds: …" | sheet |
+| "Looking for repos in ‹folder›", "Adding ‹n› of ‹m›…"; **none**: "No repos left to add: …"; **slow disk**: "Stopped looking after a few seconds: …" | sheet |
 | "Remove ‹folder› from ‹workspace›?", "The folder and its files stay at ‹path›" | sheet |
 | What it touches: "Sessions", "Worktrees", "Graphs", "Worktree hooks", "Agent instructions", "Kept", "Cron jobs", "Untouched"; "Also remove the worktrees" | sheet |
 | "Remove from ‹workspace›" or "Remove · lose ‹what›"; "Removing"; "Cancel" / "Close" | sheet |

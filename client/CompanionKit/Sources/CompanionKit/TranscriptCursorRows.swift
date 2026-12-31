@@ -231,7 +231,7 @@ public enum PaneKeysTable {
         PaneKeysRow(keys: "Space ⇧Space", action: "Page down, up"),
         PaneKeysRow(keys: "⌘C", action: "Copy the block as Markdown"),
         PaneKeysRow(keys: "1 2 3 y n", action: "Answer the pending card"),
-        PaneKeysRow(keys: "g1…g9 gl gn gN", action: "Session N, last session, next or previous that needs you"),
+        PaneKeysRow(keys: "g1–g9 gl gn gN", action: "Session N, last session, next or previous that needs you"),
         PaneKeysRow(keys: "gt gi", action: "Session list, composer"),
         PaneKeysRow(keys: "i a", action: "Composer, the draft kept"),
         PaneKeysRow(keys: "Esc ⌃[", action: "Step out to the session list"),

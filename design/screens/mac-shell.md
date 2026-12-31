@@ -75,7 +75,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Bell with the count (⇧⌘I) | sidebar, top |
 | + with the words "New session" (Agents, Neovim), "New card", "New task", "New page", "New terminal"; other sections have no + (⌘N). In a workspace of another computer + is not there when the person has no right to add, and ⌘N says "Your access here does not include this. Ask an owner of the workspace." | sidebar, top |
 | No sidebar when the person may not see the list of the section, for example beside a question to an Observer who does not see sessions | column |
-| Right click on + in Agents: "New session in" (⌃⌘N) | menu |
+| Right click on + in Agents: "New session in worktree" (⌃⌘N) | menu |
 | Hide button "Hide the sidebar" / "Show the sidebar" (⌃⌘S); each section remembers its own choice | sidebar, top |
 | The list of the plugin; its order does not change while the pointer is over it | sidebar |
 | Drag the edge to change the width; one width for all sections | splitter |
@@ -140,8 +140,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "Next Workspace", "Previous Workspace" (⌃⌘→ ⌃⌘←); "Next Session", "Previous Session" (⌃⌘↓ ⌃⌘↑); "Next Session That Needs You", "Previous Session That Needs You" (⌃⌘J ⌃⇧⌘J) | Window |
 | "Answer What Needs You" (⌥⌘J), "Open Items Queue" (⌥O), "Go to Session" with "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9), "Workspace Switcher" (⌃⌘W), "Notifications" (⇧⌘I) | Window |
 | Each section (⌘1 to ⌘9) | Dock |
-| "Check connection", "Collect Diagnostics…", "Retry Core" (⌘R, only when the core stopped) | Help |
-| Keys with no menu item: ⌃⇥ last session, ⌘. stop the turn, ⌃J ⌃K in Agents, ⌃⌘N "New session in" | keys |
+| "Check connection", "Collect Diagnostics", "Retry Core" (⌘R, only when the core stopped) | Help |
+| Keys with no menu item: ⌃⇥ last session, ⌘. stop the turn, ⌃J ⌃K in Agents, ⌃⌘N "New session in worktree" | keys |
 
 ## Palette (⌘K)
 
@@ -151,8 +151,8 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Commands of each running plugin that are not hidden | rows |
 | "Go to ‹section›", "Toggle chat", "Toggle sidebar", "Quick session", "Materials", "Open doc", "Pair iPhone or iPad", "Check connection", "Queued", the items of the session menu | rows |
 | "Open folder", "Open Home", "New home terminal", "Rename workspace", "Close workspace", "Remove workspace", "Move workspace to new window" (a window with two or more), "Switch to ‹workspace›" | rows |
-| "Folders of ‹workspace›", "Add a folder to ‹workspace›…"; per folder "Clean up worktrees" (a repo) or "Add repos", "Remove ‹folder› from ‹workspace›…", "Reveal in Finder" | rows |
-| "Switch branch", "New worktree", "Remove worktree"; per worktree "Show nvim", "Open terminal", "New session in" | rows |
+| "Folders of ‹workspace›", "Add a folder to ‹workspace›"; per folder "Clean up worktrees" (a repo) or "Add repos", "Remove ‹folder› from ‹workspace›", "Reveal in Finder" | rows |
+| "Switch branch", "New worktree", "Remove worktree"; per worktree "Show nvim", "Open terminal", "New session in worktree" | rows |
 | "Quit nvim" and "Close terminal" for the running ones | rows |
 | Sessions, backlog tasks, cards, wiki pages, documents by name | rows |
 | "Hide chat column" is in the code and never shows; "Toggle chat" does it | – |
@@ -216,7 +216,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "Bring your Ghostty settings into Clubmate?", "Import", "Not Now"; asked once | dialog |
 | "Send a problem report": "Goes to ‹host›", "Your words", "Agent's summary", "Files" with a check box and a preview each, "Cancel" (⎋), "Send" (no key, on purpose) | sheet |
 | "Add Folder to Workspace": the folder panel of macOS, disk of this Mac only, button "Add" | panel |
-| "Remove ‹folder› from ‹workspace›…", "Add repos", "Clean up worktrees": see the git passport | sheet |
+| "Remove ‹folder› from ‹workspace›", "Add repos", "Clean up worktrees": see the git passport | sheet |
 
 ## Ways into Settings
 

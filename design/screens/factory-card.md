@@ -21,7 +21,7 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Thread on the card: Show all on a long post, Open timeline; Documents: Show N more files / Show all files and versions | body |
 | Opinions, Parts, Attached to (a tap opens the place, its menu has Detach), the pull request block | body, only when there is one |
 | Questions to people, Take back, "Waits for ‹name›", the list after @ and the line over the field: as on the Mac, `factory-card-mac.md` | body, thread field |
-| Timeline: All entries / Moves only, Show earlier / Show later, Ask… / Ask again / Ask someone else… | page |
+| Timeline: All entries / Moves only, Show earlier / Show later, Ask / Ask again / Ask someone else | page |
 
 ## Reading decisions offline
 

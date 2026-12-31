@@ -529,7 +529,7 @@ func answeredWords(rec record, en entry) string {
 	}
 	for _, o := range permissionContentOf(rec, &en, "").Options {
 		if o.ID == en.Outcome.OptionID {
-			return strings.TrimSuffix(o.Label, "…")
+			return o.Label
 		}
 	}
 	return ""

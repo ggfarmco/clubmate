@@ -513,7 +513,6 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 		b := sdui.WithVariant(sdui.WithAction(sdui.Button(awayActNode(row, act), act.Label, ""), actAwayAct), sdui.VariantGhost)
 		if act.Confirm != "" {
 			b = sdui.WithConfirm(b, act.Confirm)
-			b.Props["label"] = act.Label + "…"
 			buttons = append(buttons, sdui.Spacer())
 		}
 		if act.Key != "" {

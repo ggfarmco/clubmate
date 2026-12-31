@@ -167,7 +167,7 @@ func (a *app) seatActs(ws string, b Board, c Card, k *council, s seat, keys, ope
 	}
 	if c.live(k) && s.Open() {
 		title, message := withoutWords(b, k, s)
-		label := "Continue without " + s.Name() + "…"
+		label := "Continue without " + s.Name()
 		acts = append(acts, sdui.PartAct{ID: seatActWithout, Label: label, Key: key("X"), Confirm: title, Message: message})
 	}
 	if opened && s.State == seatIn {

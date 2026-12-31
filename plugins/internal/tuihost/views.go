@@ -50,7 +50,7 @@ func stateView(name string, info Info, code *int, failed error) sdui.Node {
 	case info.Session != "":
 		return sdui.Surface(info.Session)
 	case info.State == PhaseStarting:
-		return processView("Starting "+name+"…", "", "")
+		return processView("Starting "+name, "", "")
 	case errors.Is(failed, ErrMissing):
 		return sdui.Empty(failed.Error())
 	case failed != nil:

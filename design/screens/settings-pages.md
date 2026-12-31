@@ -61,7 +61,7 @@ Source: `plugins/remote/people_view.go`, route `remote.people`. One page for all
 | "‹name› on ‹device›", "Requests access to ‹workspace› on ‹computer› · ‹preset›", "Review code" | amber card for each waiting request |
 | "‹name› @‹handle›", "‹preset› · Modified · Ask about: ‹text›", "Connected" with a green dot or "Not connected"; "(you)" at an admin's own row; "Find a person" from 8 people | list |
 | "Open invitations": "‹name› @‹handle›", "‹preset› · one use · made ‹time› ago" or "Too old", "Take back" | under the list |
-| Name, handle, preset, Ask about, "Edit access"; "Across ‹workspace›", "Boards", "Devices"; "Remove from ‹workspace›…" | page of a person |
+| Name, handle, preset, Ask about, "Edit access"; "Across ‹workspace›", "Boards", "Devices"; "Remove from ‹workspace›" | page of a person |
 | The reason in place of Edit and Remove when this admin may not change the person | page of a person |
 | "Remove ‹name› from ‹workspace›?": what ends, what comes to you, what Clubmate cannot take back | question before the removal |
 | "Let ‹name› join ‹workspace›?", the rights, the warning about agents, "Ask ‹name› to read the code aloud on a call. …", the code of 12 characters, "Refuse", "Codes match · Allow" | page of a request |

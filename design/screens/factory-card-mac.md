@@ -34,7 +34,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Documents · ‹n›: the last versions, "Show ‹n› more files", "Show all files and versions", "Show less"; a file with no copy says why | body |
 | Decisions · ‹n›: a row opens the question, the answer, the reason, what was rejected, its files, Show in thread; "Show ‹n› more decisions" | body |
 | Attached to: a row opens the wiki page, the card or the task; row menu Detach; "Show ‹n› more" | body |
-| Thread · ‹n›: the last post and each one that waits for an answer; Ask… or Ask again (⇧Q), Ask someone else…; Open timeline | body |
+| Thread · ‹n›: the last post and each one that waits for an answer; Ask or Ask again (⇧Q), Ask someone else; Open timeline | body |
 | Question of an agent to a person: name of the agent, the question, "Waiting for @‹handle› since ‹time›" and Take back (the owner; a person for their own question). One card for each while the step waits for it; the thread leaves it out then | body, else Thread and Timeline |
 | "Waits for ‹name› and ‹name›" while the step waits for people: no warning colour | tile, header, state line, route |
 | Under a question to a person that ended: "@‹handle› replied at ‹time›", "The question to @‹handle› was taken back", or why it could not go out. The reply is a post of "‹Name› @‹handle›" | Thread, Timeline |
@@ -55,7 +55,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Wait for a card: filter, at most ‹n› open cards; then Card, From ‹step›, what happens; Wait ⌘↩. With waits: check list, Add, Save | on the card |
 | Attach card #‹n› to: search, Mentioned in this card, Recent wiki pages; with a search Wiki pages, Cards, Tasks; "Show more"; a row that cannot be picked says why | on the card |
 | Stop work on #‹n›?: Stop and close; Leave out ‹part›?; Continue without ‹expert›? | on the card |
-| Ask…: the comment, the agents that worked on the card ⌥1…9, Ask ⌘↩ | bottom, in place of the thread field |
+| Ask: the comment, the agents that worked on the card ⌥1…9, Ask ⌘↩ | bottom, in place of the thread field |
 | Discuss: agent, model, effort, what to discuss; Discuss ⌘↩ | on the card |
 | Review: the whole change and each saved view | on the card, on the gate |
 
@@ -76,7 +76,7 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 | Approve (A) with the words of what follows (next step, merge, pull request); warnings: the merge settings changed, commits not on the host, sign-in | bottom |
 | Discuss (C) or Open discussion; Send back (B) | bottom |
 | Ask: who gets it, notes, Ask ⌘↩ | popover on the button |
-| Send back to: steps ⌥1…9, "‹n› earlier steps…", "Show ‹n› more steps", "What must change?"; Send back ⌘↩ | popover on the button |
+| Send back to: steps ⌥1…9, "‹n› earlier steps", "Show ‹n› more steps", "What must change?"; Send back ⌘↩ | popover on the button |
 | Picking a step or showing earlier steps keeps the reason in the same form. A discussion note fills the reason only for the revision that opened the form | Send back |
 | The card left the gate: "#‹n› left this gate · now at ‹step›"; the other cards that wait | body |
 | No card waits: the rule of the gate, "No card waits here now" | body |
@@ -86,7 +86,7 @@ Move, Edit and Discuss keep the draft on this Mac while the user changes a step,
 
 | Today | Place |
 |---|---|
-| All entries or Moves only (F); Show earlier, Show later; days; a row of votes or opinions opens; the thread field; Ask… | page |
+| All entries or Moves only (F); Show earlier, Show later; days; a row of votes or opinions opens; the thread field; Ask | page |
 | Table of steps with times, spend, sessions; the bar of time; the bar of spend; Make this gate apply (Y) | page |
 | Description and Accept when | page |
 

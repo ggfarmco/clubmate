@@ -191,7 +191,7 @@ func (s State) Line(picked bool, size, failure string) AgentLine {
 	case StateAbsent:
 		return AgentLine{Text: absentText(picked, size), Fix: FixInstall, Button: "Install"}
 	case StateInstalling:
-		return AgentLine{Text: "Installing" + sized(", ", size) + "…"}
+		return AgentLine{Text: "Installing" + sized(", ", size)}
 	case StateInstallFailed:
 		return AgentLine{Lead: InstallFailedLead, Tone: ToneDanger, Text: failure, Fix: FixInstall, Button: "Try again"}
 	case StateSignIn:
