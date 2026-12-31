@@ -101,9 +101,6 @@ final class SettingsNavigator {
     private(set) var row: String?
     private(set) var wanted: String?
     private(set) var sheets: String?
-    var sidebarHidden = TestMode.defaults.bool(forKey: SettingsNavigator.sidebarKey) {
-        didSet { TestMode.defaults.set(sidebarHidden, forKey: Self.sidebarKey) }
-    }
     var insidePlugin = false
     var addedFonts: [String] = []
     var query = "" {
@@ -117,11 +114,9 @@ final class SettingsNavigator {
     @ObservationIgnored private var lastQuery = ""
     @ObservationIgnored private var shown = SettingsPageRows()
     @ObservationIgnored private var requested = false
-    @ObservationIgnored var finding = false
     @ObservationIgnored weak var watched: WorkspaceUIStore?
     @ObservationIgnored private var actedAt: ContinuousClock.Instant?
 
-    private static let sidebarKey = "settingsSidebarHidden"
     private static let actWindow = Duration.seconds(5)
 
     static let sidebarSlot = "settings.sidebar"
@@ -254,14 +249,7 @@ final class SettingsNavigator {
 
     func find() {
         if query.isEmpty { query = lastQuery }
-        finding = sidebarHidden
-        sidebarHidden = false
         finds += 1
-    }
-
-    func toggleSidebar() {
-        if !sidebarHidden { leaveSearch() }
-        sidebarHidden.toggle()
     }
 
     func leaveSearch() {

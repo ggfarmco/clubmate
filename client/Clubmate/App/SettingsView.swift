@@ -21,24 +21,16 @@ struct SettingsView: View {
         let _ = navigator.hits = groups.flatMap(\.hits)
         let _ = navigator.topics = plugins.topics
         Color.clear
-            .frame(width: SettingsMetrics.window.width - (navigator.sidebarHidden ? SettingsMetrics.sidebar(theme) : 0), height: SettingsMetrics.window.height - titlebar)
+            .frame(width: SettingsMetrics.window.width, height: SettingsMetrics.window.height - titlebar)
             .overlay {
                 HStack(spacing: 0) {
-                    if !navigator.sidebarHidden {
-                        SettingsSidebar(plugins: plugins, mac: thisMac, workspace: workspace, searchFocused: $searchFocused)
-                    }
+                    SettingsSidebar(plugins: plugins, mac: thisMac, workspace: workspace, searchFocused: $searchFocused)
                     detail(groups, facts)
-                        .padding(.top, navigator.sidebarHidden ? SettingsMetrics.titlebar : 0)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(theme.background)
                         .eventBanner()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .topLeading) {
-                    SidebarButton(id: "settings.sidebar.toggle", shown: !navigator.sidebarHidden, action: toggleSidebar)
-                        .padding(.leading, SettingsMetrics.lights)
-                        .frame(height: titlebar)
-                }
                 .ignoresSafeArea()
             }
         .font(theme.ui)
@@ -60,7 +52,7 @@ struct SettingsView: View {
         .onAppear { navigator.opened(in: app.windows.activeWorkspace) }
         .onChange(of: app.workspaceStore?.workspaces.map(\.id)) { if workspace == nil { navigator.opened(in: app.windows.activeWorkspace) } }
         .keyMonitor(active: true, fallback: true, handle: handle)
-        .onChange(of: navigator.finds) { _, _ in findInDrawnSidebar() }
+        .onChange(of: navigator.finds) { _, _ in selectSearch() }
         .onChange(of: navigator.arrivals) { _, _ in searchFocused = false }
         .task(id: SettingsFollowKey(client: app.supervisor.client.map(ObjectIdentifier.init), active: appearsActive)) {
             await plugins.follow(app.supervisor.client, active: appearsActive)
@@ -73,10 +65,6 @@ struct SettingsView: View {
 
     private var workspace: SettingsWorkspace? {
         navigator.workspace.flatMap(app.workspace).map { SettingsWorkspace(id: $0.id, name: $0.name, store: app.sessions.existing($0.id)?.store, open: app.windows.openWorkspaces.contains($0.id)) }
-    }
-
-    private func toggleSidebar() {
-        navigator.toggleSidebar()
     }
 
     private var thisMac: ThisMacIdentity {
@@ -108,15 +96,6 @@ struct SettingsView: View {
         }
     }
 
-    private func findInDrawnSidebar() {
-        guard navigator.finding else { return selectSearch() }
-        Task {
-            try? await Task.sleep(for: .milliseconds(50))
-            navigator.finding = false
-            selectSearch()
-        }
-    }
-
     private func selectSearch() {
         searchFocused = true
         Task { (NSApp.keyWindow?.firstResponder as? NSTextView)?.selectAll(nil) }
@@ -127,10 +106,6 @@ struct SettingsView: View {
         if flags == .command, event.keyCode == 3 {
             guard !ShortcutOverrides.shared.recording else { return false }
             navigator.find()
-            return true
-        }
-        if ShortcutOverrides.shared.keys(AppShortcuts.toggleSidebar).compactMap({ KeyCombo($0) }).contains(where: { $0.fires(on: event, overMenu: true) }) {
-            toggleSidebar()
             return true
         }
         guard flags.isEmpty || flags == .shift && event.keyCode == 48 else { return false }
@@ -170,7 +145,6 @@ struct SettingsView: View {
             navigator.enterPlugin { window?.selectNextKeyView(nil) }
         case 53 where navigator.insidePlugin, 123 where navigator.insidePlugin:
             navigator.leavePlugin()
-            if navigator.sidebarHidden { window?.makeFirstResponder(nil) }
         case 53: return navigator.back()
         default: return false
         }
@@ -247,7 +221,7 @@ private struct SettingsSidebar: View {
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onAppear { focused = !navigator.finding }
+        .onAppear { focused = true }
         .onFocusPending(navigator.router) {
             if navigator.router.take(SettingsNavigator.sidebarSlot) { focused = true }
         }

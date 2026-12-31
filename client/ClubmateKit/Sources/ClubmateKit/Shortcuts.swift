@@ -65,7 +65,7 @@ public enum AppShortcuts {
     public static let close = Shortcut("app.close", ["cmd+w"], "Hide the chat or the aside with the keys, close the terminal with the keys; also closes a popup")
     public static let closeWindow = Shortcut("app.close-window", ["cmd+shift+w"], "Close the window")
     public static let palette = Shortcut("app.palette", ["cmd+k"], "Command Palette")
-    public static let toggleSidebar = Shortcut("app.toggle-sidebar", ["ctrl+cmd+s"], "Toggle Sidebar, also the page list of the Settings window")
+    public static let toggleSidebar = Shortcut("app.toggle-sidebar", ["ctrl+cmd+s"], "Toggle Sidebar")
     public static let toggleChat = Shortcut("app.toggle-chat", ["cmd+b"], "Toggle Chat", when: "Neovim, Wiki, a card of Factory")
     public static let fontIncrease = Shortcut("app.font-increase", ["cmd+=", "⌘+"], "Increase font size where focus is")
     public static let fontDecrease = Shortcut("app.font-decrease", ["cmd+-"], "Decrease font size where focus is")
