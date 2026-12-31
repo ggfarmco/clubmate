@@ -474,6 +474,7 @@
         "counter",
         "dock",
         "folded",
+        "frame",
         "headerAction",
         "keys",
         "needsAny",
@@ -1058,6 +1059,7 @@
       "props": [
         "action",
         "error",
+        "inline",
         "options",
         "plain",
         "segmented",
@@ -1164,7 +1166,9 @@
       "props": [
         "action",
         "align",
+        "columns",
         "direction",
+        "folds",
         "footer",
         "gap",
         "inset",
@@ -1258,9 +1262,11 @@
     "text": {
       "version": 1,
       "props": [
+        "change",
         "lines",
         "short",
         "style",
+        "tally",
         "text",
         "timer",
         "tone",

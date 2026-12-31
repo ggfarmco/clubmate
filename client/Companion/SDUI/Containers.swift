@@ -6,7 +6,6 @@ import CompanionKit
 struct StackNode: View {
     let node: SDUINode
     let context: SDUIContext
-    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.pageNote) private var pageNote
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiFormRow) private var formRow
@@ -133,6 +132,12 @@ struct StackNode: View {
         } else if let page, let parts = node.pageDocument {
             DocumentNode(node: parts.document, context: context, header: noted(pageHeader(parts.header, document: parts.document, page: page)))
                 .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find, document: parts.document))
+        } else if let choice = node.inlineChoice {
+            InlineChoiceRow(label: choice.label, select: choice.select, notes: choice.notes, context: context)
+        } else if let fold = node.fold {
+            FoldRow(id: node.id ?? "", fold: fold, context: context)
+        } else if node.toggleColumns != nil || !node.children.isEmpty && node.children.allSatisfy({ $0.fold != nil }) {
+            RowsCard(rows: node.identifiedChildren, context: context)
         } else if let key = propertyKey {
             PropertyRow(node: node, key: key, context: context)
         } else if panelRows != nil, node.string("inset") == "bar" {
@@ -165,10 +170,13 @@ private struct PropertyRow: View {
     let context: SDUIContext
     @State private var room = 0.0
     @State private var wanted = 0.0
+    /// Fields under each other begin at one line.
+    @ScaledMetric private var fieldLabel: CGFloat = 80
     @Environment(\.sduiForm) private var form
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var control: SDUINode? { node.children.last }
+    private var typed: Bool { control?.type == "textField" }
 
     /// What the control has to show whole: the chosen option, or the hint of a one-line field, typed in or not.
     private var words: String {
@@ -182,7 +190,7 @@ private struct PropertyRow: View {
     }
 
     private var stacked: Bool {
-        textSize.isAccessibilitySize && control?.type == "select" || room > 0 && wanted > room
+        textSize.isAccessibilitySize && (typed || control?.type == "select") || room > 0 && wanted > room
     }
 
     var body: some View {
@@ -193,7 +201,8 @@ private struct PropertyRow: View {
             Text(key.string("text") ?? "")
                 .foregroundStyle(Color.captionInk)
                 .lineLimit(stacked ? nil : 1)
-            if !stacked { Spacer(minLength: 8) }
+                .frame(minWidth: typed ? fieldLabel : nil, alignment: .leading)
+            if !stacked, !typed { Spacer(minLength: 8) }
             ForEach(node.identifiedChildren.dropFirst()) { child in
                 SDUINodeView(node: child.node, context: context)
             }
@@ -204,7 +213,8 @@ private struct PropertyRow: View {
             if !words.isEmpty {
                 HStack(spacing: 12) {
                     Text(key.string("text") ?? "")
-                    Spacer(minLength: 8)
+                        .frame(minWidth: typed ? fieldLabel : nil, alignment: .leading)
+                    if !typed { Spacer(minLength: 8) }
                     HStack(spacing: 6) {
                         Text(words)
                         if control?.type == "select" { Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)) }
@@ -419,24 +429,12 @@ struct FormNode: View {
             }
             ForEach(chunks) { chunk in
                 if chunk.grouped {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(chunk.rows.enumerated()), id: \.element.id) { index, row in
-                            if index > 0 { Divider().padding(.leading, 16) }
-                            SDUINodeView(node: row.node, context: context)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .environment(\.sduiInset, 0)
-                    .environment(\.sduiFormRow, true)
-                    .background(Color.surface1, in: .rect(cornerRadius: 22))
-                    .padding(.horizontal, inset)
+                    RowsCard(rows: chunk.rows, context: context)
                 } else {
                     ForEach(chunk.rows) { row in
                         SDUINodeView(node: row.node, context: context)
                             .padding(.horizontal, row.node.type == "button" ? inset : 0)
+                            .modifier(NameAway(row: row.id))
                     }
                 }
             }

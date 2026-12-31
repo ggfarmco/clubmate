@@ -518,6 +518,20 @@ func VStack(children ...Node) Node {
 
 const AlignCenter = "center"
 
+// WithColumns puts the toggles of a vertical stack in columns, filled from the top. The phone shows them as one card of rows.
+func WithColumns(stack Node, columns int) Node {
+	return withProp(stack, "columns", columns)
+}
+
+// FoldRow is a row that opens its body. Closed it says in words which toggles of the body are on, or none.
+func FoldRow(row, body Node, none string) Node {
+	return withProp(VStack(row, body), "folds", StackFolds{None: none})
+}
+
+type StackFolds struct {
+	None string `json:"none"`
+}
+
 func StackWideFrom(width int, children ...Node) Node {
 	return withProp(VStack(children...), "wideFrom", width)
 }
@@ -833,6 +847,34 @@ func TitleText(text string) Node {
 func StrongText(text string) Node {
 	return Node{Type: "text", Props: map[string]any{"text": text, "style": "strong"}}
 }
+
+// WithTally makes a text say how many of the fields are ticked. Some has {0} for the number.
+func WithTally(text Node, t TextTally) Node {
+	return withProp(text, "tally", t)
+}
+
+type TextTally struct {
+	Fields []string `json:"fields"`
+	Some   string   `json:"some"`
+	None   string   `json:"none"`
+}
+
+// WithChange makes a sentence about a change a part of the list of changes, which has one entry for each place.
+func WithChange(text Node, c TextChange) Node {
+	return withProp(text, "change", c)
+}
+
+// TextChange with no Turn keeps the sentence as it is.
+type TextChange struct {
+	Place string `json:"place"`
+	Turn  string `json:"turn,omitempty"`
+	Right string `json:"right,omitempty"`
+}
+
+const (
+	TurnOn  = "on"
+	TurnOff = "off"
+)
 
 func BlockText(text string) Node {
 	return Node{Type: "text", Props: map[string]any{"text": text, "style": "block"}}
@@ -1392,6 +1434,16 @@ func WithShowsWith(button Node, field string) Node {
 
 func WithNext(button Node) Node {
 	return withProp(button, "next", true)
+}
+
+// WithFrame keeps the title row and the foot of a form in sight. The last of the fields that the form draws names it beside the title
+// once that field scrolled away.
+func WithFrame(form Node, name ...string) Node {
+	return withProp(form, "frame", FormFrame{Name: name})
+}
+
+type FormFrame struct {
+	Name []string `json:"name"`
 }
 
 func WithPinned(form Node) Node {
@@ -2255,6 +2307,7 @@ func WithTwoRows(n Node) Node {
 	return withProp(n, "twoRows", true)
 }
 
+// WithInline puts the actions of a header beside its title, and shows every option of a select without a menu.
 func WithInline(n Node) Node {
 	return withProp(n, "inline", true)
 }

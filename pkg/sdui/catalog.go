@@ -117,6 +117,7 @@ var (
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "manageFolders", "quitNvim"}
 	toggleStyles      = []string{"switch", "checkbox"}
 	choiceStyles      = []string{"radio", "check"}
+	changeTurns       = []string{TurnOn, TurnOff}
 	avatarColours     = []string{"sky", "blue", "indigo", "purple", "magenta", "graphite"}
 
 	reservedKeys = []string{"esc", "return", "tab"}
@@ -189,6 +190,7 @@ var (
 	lineNumber     = number(func(n float64) bool { return n >= 1 && n == math.Trunc(n) }, "a line number")
 	positive       = number(func(n float64) bool { return n > 0 }, "a positive number")
 	linesNumber    = number(func(n float64) bool { return n >= minLines && n <= maxLines && n == math.Trunc(n) }, fmt.Sprintf("an integer within %d…%d", minLines, maxLines))
+	columnsNumber  = number(func(n float64) bool { return n >= 2 && n <= 4 && n == math.Trunc(n) }, "an integer within 2…4")
 	textLines      = number(func(n float64) bool { return n >= 1 && n <= maxLines && n == math.Trunc(n) }, fmt.Sprintf("an integer within 1…%d", maxLines))
 	countNumber    = number(func(n float64) bool { return n >= 0 && n == math.Trunc(n) }, "a non-negative integer")
 	priorityNumber = number(func(n float64) bool { return n >= 0 && n <= maxTableColumns && n == math.Trunc(n) }, fmt.Sprintf("an integer within 0…%d", maxTableColumns))
@@ -360,7 +362,7 @@ var (
 	}
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "lead": isString, "notes": isBool, "phoneOnly": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
+		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "lead": isString, "notes": isBool, "phoneOnly": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "columns": columnsNumber, "folds": objectCheck([]string{"none"}, map[string]propCheck{"none": nonEmptyString}), "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool, "asideColumn": isBool}, children: childRule{min: 2, max: 4}},
 		"asideFold": {required: []string{"label"}, props: map[string]propCheck{"label": nonEmptyString, "value": isString, "note": isString}, children: noChildren, interactive: true},
 		"scroll":    {props: map[string]propCheck{"fit": isBool, "tallest": unitNumber}, children: childRule{min: 1, max: 1}},
@@ -404,7 +406,7 @@ var (
 			props:    map[string]propCheck{"values": sparkValues, "max": positive, "height": sparkHeight},
 			children: noChildren,
 		},
-		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck}, children: noChildren},
+		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck, "tally": objectCheck([]string{"fields", "some", "none"}, map[string]propCheck{"fields": arrayOf(isString), "some": nonEmptyString, "none": nonEmptyString}), "change": objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "turn": oneOf(changeTurns), "right": isString})}, children: noChildren},
 		"badge":    {required: []string{"text"}, props: map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool}, children: noChildren},
 		"icon":     {required: []string{"name"}, props: map[string]propCheck{"name": isString, "tone": oneOf(badgeTones)}, children: noChildren},
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines, "taskLinks": stringMap, "cardLinks": cardLinksCheck}, children: noChildren},
@@ -435,7 +437,7 @@ var (
 		},
 		"select": {
 			required:    []string{"options"},
-			props:       map[string]propCheck{"options": listOf(optionCheck), "value": isString, "error": isString, "shortcut": shortcutCheck, "segmented": isBool, "action": actionCheck, "plain": isBool},
+			props:       map[string]propCheck{"options": listOf(optionCheck), "value": isString, "error": isString, "shortcut": shortcutCheck, "segmented": isBool, "inline": isBool, "action": actionCheck, "plain": isBool},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -445,7 +447,7 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"form":     {props: map[string]propCheck{"returned": returnedCheck, "action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "needsEdit": isBool, "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
+		"form":     {props: map[string]propCheck{"returned": returnedCheck, "action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "needsEdit": isBool, "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "frame": objectCheck([]string{"name"}, map[string]propCheck{"name": arrayOf(isString)}), "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
 		"decision": decisionSpec,
 		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString, "entries": arrayOf(keyEntry), "quiet": isBool, "dock": isBool}, children: childRule{min: 1, max: 1}, interactive: true},
 		"ask":      {props: map[string]propCheck{"action": actionCheck, "needsAny": arrayOf(isString)}, children: anyChildren, interactive: true, check: askCheck},

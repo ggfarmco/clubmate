@@ -29,6 +29,7 @@ struct FormSheetHost: View {
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.composerDrafts) private var drafts
     @Environment(\.theme) private var paneTheme
+    @Environment(\.focusRouter) private var router
 
     private var theme: Theme { paneTheme.withGutter() }
 
@@ -51,6 +52,7 @@ struct FormSheetHost: View {
                     .environment(\.composerDrafts, drafts)
                     .environment(\.theme, theme)
                     .environment(\.formSheet, true)
+                    .environment(\.focusRouter, router)
                     .environment(\.keysRefocus, nil)
                     .environment(\.formSheetRoom, room)
                     .background(SheetWindowTag(id: Self.windowID) { room = $0 })

@@ -1076,6 +1076,7 @@ A source key is the step id (a step; `step:<id>` reads too), `<from>><to>` (a mo
 | Command | Who | What |
 |---|---|---|
 | `factory.boards` | agent, read-only | `[{id, title, live, needsYou}]` |
+| `factory.boards-outside` | the remote plugin only, read-only | `[id]`, the boards that the person of the call does not see; that person is the owner (then empty) or an admin. The page People keeps the rights of others on these boards and shows only their count |
 | `factory.presence` | app scope, read-only | `{‹workspace›: {boards}}`, only workspaces with a board, after the boards of all workspaces are read; the remote plugin adds it to `workspaces` for the phone's Factory tab |
 | `factory.board-new` | user; the Board writer of a new board; another agent session asks | `{template, title?, repo?, base?}` → the new board, or `{status: "pending", next}` for a session that asks |
 | `factory.board` | agent, read-only | `{board}` → the board with steps, moves, gates, roles and automation |

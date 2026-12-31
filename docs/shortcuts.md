@@ -96,6 +96,18 @@ A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) work
 
 A text field keeps its own keys until ⎋ or ⇥. The Shortcuts page has its own list keys, see [Changing keys](#changing-keys-settings--shortcuts). The keys are read by the window, so they work with Keyboard navigation off in System Settings. Defined in `App/SettingsView.swift` and `App/SettingsNavigator.swift`.
 
+## Invitation and Edit access (a form with its title and buttons in sight)
+
+| Keys | Action |
+|---|---|
+| ⇥ ⇧⇥ | The next, previous field, choice, tick, board row or button. The ring shows where the keys are, and the form scrolls to it |
+| ← → | On Role or Boards: the option before, after |
+| Space | Turn a tick on or off, open or close a board, press a button |
+| ↩ | Copy invitation, Save changes |
+| ⎋ | Cancel |
+
+They work with Keyboard navigation off in System Settings. Defined in `SDUI/FramedForm.swift`; ↩ and ⎋ stand in the tooltips of the buttons.
+
 ## Problem report sheet
 
 | Keys | Action |

@@ -42,6 +42,7 @@ final class ScreenNode {
 
     var isTranscript: Bool { type == "transcript" }
     var asksApart: Bool { parent?.type == "button" }
+    var isFramed: Bool { props["frame"] != nil }
 
     /// A form with its own Cancel is a page of its own, that a sent action leaves.
     var cancels: Bool {

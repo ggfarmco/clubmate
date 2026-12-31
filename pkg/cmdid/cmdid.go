@@ -141,6 +141,7 @@ const (
 	FactoryBoardWithdraw    = "factory.board-withdraw"
 	FactoryBoardWrite       = "factory.board-write"
 	FactoryBoards           = "factory.boards"
+	FactoryBoardsOutside    = "factory.boards-outside"
 	FactoryBroken           = "factory.broken"
 	FactoryCard             = "factory.card"
 	FactoryCardAdd          = "factory.card-add"

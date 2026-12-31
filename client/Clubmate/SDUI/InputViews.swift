@@ -30,6 +30,7 @@ struct ButtonNodeView: View {
     @Environment(\.sduiReading) private var reading
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
+    @Environment(\.formFramed) private var framed
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -73,7 +74,7 @@ struct ButtonNodeView: View {
         }
             .buttonStyle(.plain)
             .disabled(disabled && loading == nil)
-            .focusable(!disabled && !unseen, interactions: .activate)
+            .focusable(!disabled && !unseen, interactions: framed ? [.activate, .edit] : .activate)
             .focusEffectDisabled()
             .focused($focused)
             .onChange(of: focused) { _, now in
@@ -781,6 +782,7 @@ struct ToggleNodeView: View {
             .toggleStyle(.checkbox)
             .controlSize(.small)
             .fixedSize()
+            .modifier(FormStop(radius: theme.radius.s) { if !disabled { change(!isOn) } })
         } else if label.isEmpty {
             Toggle("", isOn: Binding(get: { isOn }, set: change))
                 .toggleStyle(.switch)
@@ -923,6 +925,41 @@ struct SelectNodeView: View {
     private var key: String? { ShortcutOverrides.shared.label(node.string("shortcut"), slot: dispatch.slot) }
 
     var body: some View {
+        Group {
+            if node.bool("inline") == true { choices } else { field }
+        }
+        .onChange(of: node.string("value"), initial: true) { _, current in
+            let draft = node.string("action") == nil ? node.id.flatMap { form?.draft($0)?.stringValue } : nil
+            value = draft ?? current ?? options.first?.value ?? ""
+        }
+        .onChange(of: value, initial: true) { _, current in
+            guard let id = node.id else { return }
+            form?.values[id] = .string(current)
+        }
+    }
+
+    private var choices: some View {
+        let segments = SegmentedChoice(title: node.id ?? "", selection: value, options: options.map { ($0.value, $0.label) }, set: choose)
+        return ViewThatFits(in: .horizontal) {
+            segments
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                ForEach(options) { option in
+                    Button { segments.set(option.value) } label: {
+                        Label(option.label, systemImage: "checkmark")
+                            .labelStyle(CheckedLabel(on: option.value == value))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .accessibilityAddTraits(option.value == value ? .isSelected : [])
+                }
+            }
+        }
+        .modifier(FormStop(step: { segments.step($0) }))
+        .testNode("\(node.id ?? "select").choice", role: "segmented", label: label)
+    }
+
+    private var field: some View {
         ViewThatFits(in: .horizontal) {
             menu
                 .fixedSize()
@@ -946,14 +983,6 @@ struct SelectNodeView: View {
         }
         .onHover { hovering = $0 }
         .padding(.leading, plain ? -theme.spacing.m - theme.spacing.xs : 0)
-        .onChange(of: node.string("value"), initial: true) { _, current in
-            let draft = node.string("action") == nil ? node.id.flatMap { form?.draft($0)?.stringValue } : nil
-            value = draft ?? current ?? options.first?.value ?? ""
-        }
-        .onChange(of: value, initial: true) { _, current in
-            guard let id = node.id else { return }
-            form?.values[id] = .string(current)
-        }
     }
 
     private var menu: some View {
@@ -1014,6 +1043,18 @@ struct SelectNodeView: View {
         }
         form?.edited()
         if form == nil || node.string("action") != nil { dispatch(node, .change(option)) }
+    }
+}
+
+private struct CheckedLabel: LabelStyle {
+    let on: Bool
+    @Environment(\.theme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            configuration.icon.foregroundStyle(theme.accent).opacity(on ? 1 : 0)
+            configuration.title.font(theme.ui).foregroundStyle(on ? theme.foreground : theme.text2)
+        }
     }
 }
 

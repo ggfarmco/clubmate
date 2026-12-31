@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 /// A form that fills a sheet or a page: its title row and its Cancel and submit row stand in the bar.
@@ -8,9 +9,11 @@ struct FormParts {
     let title: String?
     let cancel: SDUINode
     let submit: SDUINode
+    /// A form with a frame has its title in the bar and its buttons under the fields.
+    let frame: UIFormFrame?
 
     /// A long title, or one beside a long button, has no room in the bar: it stands above the form.
-    var barTitle: String? { (submit.string("label") ?? "").count > 8 || (title ?? "").count > 14 ? nil : title }
+    var barTitle: String? { frame == nil && ((submit.string("label") ?? "").count > 8 || (title ?? "").count > 14) ? nil : title }
 
     /// A question without fields needs no half of the screen.
     var detents: Set<PresentationDetent> {
@@ -22,6 +25,11 @@ struct FormParts {
     var firstField: String? { form.children.first { $0.type != "text" }.flatMap { $0.type == "textField" ? $0.id : nil } }
 
     init?(_ tree: SDUINode) {
+        if let form = Self.form(in: tree), let frame = UIFormFrame(form) {
+            (self.form, title, cancel, submit) = (frame.body, frame.title, frame.cancel, frame.submit)
+            self.frame = frame
+            return
+        }
         guard let form = Self.form(in: tree), let foot = form.children.lastIndex(where: Self.isFoot),
               let cancel = form.children[foot].children.first(where: Self.dismisses), let submit = form.children[foot].children.first(where: { !Self.dismisses($0) }) else { return nil }
         var body = form
@@ -29,6 +37,7 @@ struct FormParts {
         title = body.children.first.flatMap(Self.title)
         if title != nil { body.children.removeFirst() }
         (self.form, self.cancel, self.submit) = (body, cancel, submit)
+        frame = nil
     }
 
     private static func form(in tree: SDUINode) -> SDUINode? {
@@ -51,6 +60,7 @@ struct FormParts {
 struct ScreenForm: View {
     /// A second press in this time does nothing: the answer to the first one is on its way.
     private static let pause = Duration.seconds(3)
+    private static let homeBar: CGFloat = 60
 
     let parts: FormParts
     let context: SDUIContext
@@ -59,6 +69,7 @@ struct ScreenForm: View {
     @State private var state = SDUIFormState()
     @State private var sending = false
     @State private var narrow = false
+    @State private var nameAway = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.objectQueue) private var queue
     @Environment(\.formSends) private var sends
@@ -81,12 +92,16 @@ struct ScreenForm: View {
             .padding(.vertical, 16)
             .environment(\.sduiInScroll, true)
             .environment(\.firstField, parts.firstField)
+            .environment(\.nameRow, parts.frame?.nameRow.map { NameRow(id: $0) { nameAway = $0 } })
         }
+        .modifier(ScrollMark(parts.frame == nil ? nil : Color.captionInk))
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.ground)
+        .background(parts.frame == nil ? Color.ground : .listGround)
         .onGeometryChange(for: Bool.self) { $0.size.width < 375 } action: { narrow = $0 }
         .safeAreaInset(edge: .bottom) {
-            if below {
+            if let frame = parts.frame {
+                foot(frame)
+            } else if below {
                 send.controlSize(.large).frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 8).background(Color.ground)
             }
         }
@@ -94,7 +109,9 @@ struct ScreenForm: View {
             if let cancel {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
             }
-            if !below {
+            if let frame = parts.frame {
+                ToolbarItem(placement: .principal) { barTitle(frame) }
+            } else if !below {
                 ToolbarItem(placement: .confirmationAction) { send }
             }
         }
@@ -104,6 +121,49 @@ struct ScreenForm: View {
             sending = false
         }
         .onChange(of: parts.form) { sending = false }
+    }
+
+    private func barTitle(_ frame: UIFormFrame) -> some View {
+        VStack(spacing: 0) {
+            Text(frame.title).font(.headline)
+            if nameAway, !frame.name.isEmpty {
+                Text(frame.name).font(.caption).foregroundStyle(Color.captionInk)
+            }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func foot(_ frame: UIFormFrame) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let problem = frame.problem {
+                Text(problem).font(.subheadline).foregroundStyle(Color.dangerInk)
+                    .accessibilityIdentifier(SDUINode.formProblem)
+            }
+            if !frame.notes.isEmpty {
+                Text(frame.notes.compactMap { $0.string("text") }.map { $0.hasSuffix(".") ? $0 : $0 + "." }.joined(separator: " "))
+                    .font(.footnote)
+                    .foregroundStyle(Color.captionInk)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { buttons(frame) }
+                VStack(spacing: 16) { buttons(frame) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        // The page has an inset of its own at this edge, so the color cannot ignore the safe area and reaches below it.
+        .background { Color.surface1.padding(.bottom, -Self.homeBar) }
+        .overlay(alignment: .top) { Divider() }
+        .environment(\.sduiForm, state)
+        .environment(\.sduiInset, 0)
+    }
+
+    @ViewBuilder private func buttons(_ frame: UIFormFrame) -> some View {
+        ForEach(frame.actions, id: \.id) { SDUINodeView(node: $0, context: context).fixedSize() }
+        send.controlSize(.large).buttonSizing(.flexible).frame(maxWidth: .infinity, minHeight: 44)
     }
 
     @ViewBuilder private var send: some View {

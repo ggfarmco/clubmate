@@ -24,6 +24,7 @@ struct TextNodeView: View {
 
     @Environment(\.sduiReading) private var reading
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.captionHang) private var captionHang
     @Environment(\.theme) private var theme
 
     private var lines: Int? {
@@ -59,6 +60,7 @@ struct TextNodeView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .help(lines == nil ? "" : text)
+                .padding(.leading, style == "caption" ? captionHang : 0)
         } else if node.string("style") == "strong" {
             Text(text)
                 .font(theme.strong)

@@ -17,6 +17,7 @@ struct StackNodeView: View {
     @Environment(\.barNote) private var barNote
     @Environment(\.sduiHang) private var hang
     @Environment(\.sduiPage) private var page
+    @Environment(\.captionHang) private var captionHang
 
     private var footer: Bool {
         (popover != nil || formSheet) && node.string("direction") == "horizontal" && !node.children.isEmpty && node.children.allSatisfy { $0.type == "button" }
@@ -147,7 +148,20 @@ struct StackNodeView: View {
     }
 
     @ViewBuilder private var stack: some View {
-        if let keyWidth, let key = propertyKey {
+        if let choice = node.inlineChoice {
+            InlineChoiceRow(label: choice.label, select: choice.select, notes: choice.notes)
+        } else if let columns = node.toggleColumns {
+            ToggleColumns(node: node, columns: columns)
+        } else if let fold = node.fold {
+            FoldRow(id: node.id ?? "", fold: fold)
+        } else if !node.children.isEmpty, node.children.allSatisfy({ $0.fold != nil }) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(node.identifiedChildren) { child in
+                    if child.id != node.identifiedChildren.first?.id { theme.border.frame(height: 1) }
+                    SDUINodeView(node: child.node).equatable()
+                }
+            }
+        } else if let keyWidth, let key = propertyKey {
             HStack(alignment: .firstTextBaseline, spacing: gap) {
                 SDUINodeView(node: key)
                     .lineLimit(1)
@@ -208,6 +222,7 @@ struct StackNodeView: View {
                 }
             }
             .modifier(ChatHeight(on: !docked.isEmpty))
+            .environment(\.captionHang, node.children.first?.inlineChoice == nil ? captionHang : InlineChoiceRow.hang(theme))
         }
     }
 
@@ -671,7 +686,9 @@ struct FormNodeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: gap) {
             let children = node.identifiedChildren
-            if formSheet {
+            if formSheet, let frame = UIFormFrame(node) {
+                FramedForm(frame: frame) { rows($0) }
+            } else if formSheet {
                 let pinned = node.actionRow == nil ? 0 : children.dropLast().last?.node.id == SDUINode.formProblem ? 2 : 1
                 SheetScroll { rows(Array(children.dropLast(pinned))) }
                 rows(Array(children.suffix(pinned)))
@@ -917,25 +934,33 @@ private struct PinnedRow: ViewModifier {
     }
 }
 
-private struct SheetScroll<Content: View>: View {
+struct SheetScroll<Content: View>: View {
+    /// What the rest of the sheet takes of the window.
+    var reserve: CGFloat?
+    var spacing: CGFloat?
+    /// How far the scroll view goes over the padding of the sheet.
+    var bleed: CGFloat = 0
     @ViewBuilder let content: Content
 
     @State private var height: CGFloat = 0
     @Environment(\.formSheetRoom) private var room
     @Environment(\.theme) private var theme
 
-    private var limit: CGFloat { max(min(SheetNodeView.maxBodyHeight, room - theme.rowHeight * 5), theme.rowHeight * 5) }
+    private var limit: CGFloat { max(min(SheetNodeView.maxBodyHeight, room - (reserve ?? theme.rowHeight * 5)), theme.rowHeight * 5) }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                ShrinkingColumn(spacing: theme.gutter, limit: limit - theme.spacing.xs * 2, least: theme.rowHeight * 5) { content }
+                ShrinkingColumn(spacing: spacing ?? theme.gutter, limit: limit - theme.spacing.xs * 2, least: theme.rowHeight * 5) { content }
                     .padding(.vertical, theme.spacing.xs)
+                    .padding(.horizontal, bleed)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .frame(height: min(max(height, 1), limit))
+            .modifier(ScrollMark(bleed > 0 ? theme.muted : nil))
             .clipped()
+            .padding(.horizontal, -bleed)
+            .frame(height: min(max(height, 1), limit))
             .environment(\.scrollProxy, proxy)
         }
     }

@@ -25,10 +25,13 @@ var (
 	handlePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{2,24}$`)
 )
 
-// Why a change of people is refused, beside the reasons of an invitation in contract.
+// Why a change of people is refused, beside the reasons of an invitation in contract. Name, handle and about are also the ids of the
+// fields in the form of the page People, which shows the refusal at the field.
 const (
 	ReasonForbidden = "forbidden"
+	ReasonName      = "name"
 	ReasonHandle    = "handle"
+	ReasonAbout     = "about"
 	ReasonInvalid   = "invalid"
 	ReasonLimit     = "limit"
 )
@@ -82,7 +85,7 @@ func mayChange(by string, mine []contract.Grant, now, next contract.Grant) error
 		return refuse(ReasonForbidden, "Only the owner changes an admin.")
 	case slices.Contains(next.Rights, contract.RightAdmin):
 		return refuse(ReasonForbidden, "Only the owner makes somebody an admin.")
-	case !within(added(now.Rights, next.Rights), own.Rights), !boardsWithin(own.Boards, now.Boards, next.Boards):
+	case !own.Gives(now, next):
 		return refuse(ReasonForbidden, "You can give only the rights that you have.")
 	}
 	return nil
@@ -114,39 +117,16 @@ func mayAddDevice(by string, who record) error {
 	return nil
 }
 
-func added(now, next []string) []string {
-	return slices.DeleteFunc(slices.Clone(next), func(right string) bool { return slices.Contains(now, right) })
-}
-
-func within(rights, own []string) bool {
-	return !slices.ContainsFunc(rights, func(right string) bool { return !slices.Contains(own, right) })
-}
-
-// A board that none of the three names has the rights of All, so All is compared too.
-func boardsWithin(own, now, next contract.Boards) bool {
-	if !within(added(now.All, next.All), own.All) {
-		return false
-	}
-	for _, named := range []contract.Boards{own, now, next} {
-		for board := range named.Of {
-			if !within(added(now.On(board), next.On(board)), own.On(board)) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
 func cleanPerson(p contract.Person) (contract.Person, error) {
 	p.Name, p.About, p.Colour = strings.TrimSpace(p.Name), strings.TrimSpace(p.About), strings.TrimSpace(p.Colour)
 	p.Handle = strings.TrimPrefix(strings.TrimSpace(p.Handle), "@")
 	switch {
 	case p.Name == "" || !oneLine(p.Name, maxName):
-		return p, refuse(ReasonInvalid, "A name is one line of 1 to %d characters.", maxName)
+		return p, refuse(ReasonName, "A name is one line of 1 to %d characters.", maxName)
 	case !handlePattern.MatchString(p.Handle):
-		return p, refuse(ReasonInvalid, "A handle has 2 to 24 Latin letters, digits, - or _.")
+		return p, refuse(ReasonHandle, "A handle has 2 to 24 Latin letters, digits, - or _.")
 	case !oneLine(p.About, maxAbout):
-		return p, refuse(ReasonInvalid, "Ask about is one line of at most %d characters.", maxAbout)
+		return p, refuse(ReasonAbout, "Ask about is one line of at most %d characters.", maxAbout)
 	case !oneLine(p.Colour, maxColour):
 		return p, refuse(ReasonInvalid, "The colour is not known.")
 	}

@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/plural"
 )
 
 const peopleGap = 12
@@ -114,7 +115,11 @@ func (pg peoplePage) personItem(p contract.PersonAccess) sdui.Item {
 func (pg peoplePage) rightRows(g contract.Grant) []sdui.Node {
 	rows := []sdui.Node{tight(sdui.MutedText("Across "+pg.space), sdui.Text(rightWords(g.Rights, spaceRights, "No access")))}
 	boards := []sdui.Node{sdui.MutedText("Boards")}
-	for _, line := range boardLines(g.Boards, pg.boards) {
+	unseen := map[string][]string{}
+	if !pg.isOwner() {
+		unseen = unlisted(g.Boards, pg.boards)
+	}
+	for _, line := range boardLines(g.Boards, pg.boards, unseen) {
 		boards = append(boards, sdui.Text(line))
 	}
 	return append(rows, tight(boards...))
@@ -158,7 +163,7 @@ func (pg peoplePage) requestView(w contract.WaitingRequest, code string) sdui.No
 	rows := []sdui.Node{tight(sdui.WithLines(sdui.TitleText("Let "+name+" join "+pg.space+"?"), 50), sdui.MutedText(named(w.Person)+" · "+deviceName(w.Request)+" · "+presetWords(w.Access)))}
 	rows = append(rows, pg.rightRows(w.Access)...)
 	if slices.Contains(w.Access.Rights, contract.RightAgentPrompt) {
-		rows = append(rows, sdui.WithTone(sdui.Text(runWarning), sdui.ToneWarning))
+		rows = append(rows, sdui.WithTone(hint(runWarning), sdui.ToneWarning))
 	}
 	return peopleRows(append(rows,
 		sdui.Text("Ask "+name+" to read the code aloud on a call. Someone else may have seen the invitation in chat."),
@@ -171,7 +176,17 @@ func fieldRow(label string, field sdui.Node) sdui.Node {
 	if field.Type == "textField" {
 		field = sdui.WithFieldLabel(field, label)
 	}
-	return tight(sdui.MutedText(label), field)
+	return sdui.WithGap(sdui.HStack(sdui.MutedText(label), field), peopleGap)
+}
+
+func hint(text string) sdui.Node { return sdui.StyledText(text, sdui.StyleCaption) }
+
+func lines(texts []string) []sdui.Node {
+	out := make([]sdui.Node, 0, len(texts))
+	for _, text := range texts {
+		out = append(out, sdui.MutedText(text))
+	}
+	return out
 }
 
 func (pg peoplePage) profileRows(p contract.Person) []sdui.Node {
@@ -179,52 +194,68 @@ func (pg peoplePage) profileRows(p contract.Person) []sdui.Node {
 		fieldRow("Name", sdui.TextField(nameField, p.Name, "Vasya")),
 		fieldRow("Handle", sdui.TextField(handleField, p.Handle, "vasya")),
 		fieldRow("Ask about", sdui.TextField(aboutField, p.About, "Payments and the shop API")),
-		sdui.MutedText("Visible to people and agents in " + pg.space + "."),
+		hint("Visible to people and agents in " + pg.space + "."),
 	}
 }
 
+// accessRows are the role, the rights across the workspace and those on its boards.
 func (pg peoplePage) accessRows(e accessEdit) []sdui.Node {
-	var options []sdui.Option
-	var sets []sdui.Node
-	marks := []sdui.Node{}
+	divider := shownIf(sdui.Divider(), "env.idiom == 'desktop'")
+	return append(append([]sdui.Node{divider, pg.roleRow(e)}, pg.spaceSets(e)...), sdui.WithGap(sdui.VStack(pg.boardRows(e)...), 8))
+}
+
+// roleRow is the choice of the role, with what it gives or how the ticks differ from it.
+func (pg peoplePage) roleRow(e accessEdit) sdui.Node {
+	options := []sdui.Option{}
+	marks, words := []sdui.Node{}, []sdui.Node{}
 	for _, p := range contract.Presets() {
 		code := presetCode(p.Name)
+		this := isField(presetField, code)
 		options = append(options, sdui.Option{Value: code, Label: presetLabel(p.Name)})
-		marks = append(marks, shownIf(sdui.MutedText("Modified"), isField(presetField, code)+" && ("+e.modifiedExpr(p)+")"))
-		sets = append(sets, shownIf(pg.presetSet(e, p), isField(presetField, code)))
+		if modified := e.modifiedExpr(p); modified != "" {
+			marks = append(marks, shownIf(sdui.MutedText("Modified"), this+" && ("+modified+")"))
+		}
+		var rows []sdui.Node
+		for _, line := range e.roleLines(p) {
+			rows = append(rows, shownIf(hint(line.words), line.when))
+		}
+		if len(rows) > 0 {
+			words = append(words, shownIf(tight(rows...), this))
+		}
 	}
-	pick := sdui.WithSegmented(sdui.Select(presetField, options, presetCode(e.preset())))
-	return append([]sdui.Node{tight(sdui.MutedText("Access"), sdui.HStack(append([]sdui.Node{pick}, marks...)...))}, append(sets, pg.boardRows(e)...)...)
+	pick := sdui.WithInline(sdui.Select(presetField, options, presetCode(e.preset())))
+	row := sdui.WithGap(sdui.HStack(append([]sdui.Node{sdui.StrongText("Role"), pick}, marks...)...), 8)
+	return tight(append([]sdui.Node{row}, words...)...)
 }
 
-// presetSet has the checkboxes of one preset: across the workspace and, for all boards, on each board.
-func (pg peoplePage) presetSet(e accessEdit, p contract.Preset) sdui.Node {
-	space, boards := e.starts(p)
-	rows := []sdui.Node{sdui.MutedText("Across " + pg.space)}
-	for _, r := range spaceRights {
-		if !e.offers(r) {
-			continue
+// spaceSets has the checkboxes of each preset across the workspace. The client shows those of the chosen one.
+func (pg peoplePage) spaceSets(e accessEdit) []sdui.Node {
+	var out []sdui.Node
+	for _, p := range contract.Presets() {
+		has, _ := e.starts(p)
+		var boxes []sdui.Node
+		for _, r := range spaceRights {
+			if !e.offers(r) {
+				continue
+			}
+			id := presetRight(p, r)
+			boxes = append(boxes, sdui.Checkbox(id, r.label, slices.Contains(has, r.id)))
+			if r.id == contract.RightAgentPrompt {
+				warning := sdui.WithTone(hint(runWarning), sdui.ToneWarning)
+				icon := sdui.WithTone(sdui.Icon("exclamationmark.triangle"), sdui.ToneWarning)
+				boxes = append(boxes, shownIf(sdui.WithGap(sdui.WithAlign(sdui.HStack(icon, warning), "top"), 6), "field('"+id+"')"))
+			}
 		}
-		id := presetRight(p, r)
-		rows = append(rows, sdui.Checkbox(id, r.label, slices.Contains(space, r.id)))
-		if r.id == contract.RightAgentPrompt {
-			rows = append(rows, shownIf(sdui.WithTone(sdui.Text(runWarning), sdui.ToneWarning), "field('"+id+"') == true"))
+		if len(boxes) > 0 {
+			set := sdui.WithGap(sdui.VStack(sdui.StrongText("Across "+pg.space), sdui.WithColumns(tight(boxes...), 2)), 8)
+			out = append(out, shownIf(set, isField(presetField, presetCode(p.Name))))
 		}
 	}
-	if e.noBoards {
-		return tight(rows...)
-	}
-	all := []sdui.Node{sdui.MutedText("On every board")}
-	for _, r := range boardRights {
-		if e.offers(r) {
-			all = append(all, e.boardBox(presetRight(p, r), r, presetRight(p, boardRights[0]), slices.Contains(boards, r.id)))
-		}
-	}
-	return tight(append(rows, shownIf(tight(all...), isField(boardsField, allBoards)))...)
+	return out
 }
 
 // boardBox is off while View cards is off: without it the right gives nothing.
-func (e accessEdit) boardBox(id string, r right, view string, on bool) sdui.Node {
+func boardBox(id string, r right, view string, on bool) sdui.Node {
 	box := sdui.Checkbox(id, r.label, on)
 	if r.id != contract.RightBoardWatch {
 		box.Bind = map[string]sdui.Expr{"disabled": sdui.Expr("field('" + view + "') != true")}
@@ -234,18 +265,54 @@ func (e accessEdit) boardBox(id string, r right, view string, on bool) sdui.Node
 
 func (pg peoplePage) boardRows(e accessEdit) []sdui.Node {
 	if e.noBoards {
+		rows := []sdui.Node{sdui.StrongText("Boards")}
 		if e.known() {
-			return []sdui.Node{sdui.MutedText("The boards were not read, so their rights stay as they are.")}
+			return append(append(rows, sdui.MutedText("The boards could not be loaded. Board permissions will stay the same.")), lines(e.savedBoards())...)
 		}
-		return []sdui.Node{sdui.MutedText("The boards were not read. The invitation gives the rights of the preset on every board.")}
+		for _, p := range contract.Presets() {
+			rows = append(rows, shownIf(sdui.MutedText(e.unreadWords(p)), isField(presetField, presetCode(p.Name))))
+		}
+		return rows
 	}
-	rows := []sdui.Node{tight(sdui.MutedText("Boards"), sdui.WithSegmented(sdui.Select(boardsField, []sdui.Option{{Value: allBoards, Label: "All"}, {Value: namedBoards, Label: "These"}}, e.boardsMode())))}
-	for _, b := range e.boards {
-		has := e.now.Boards.On(b.ID)
-		boxes := []sdui.Node{}
+	pick := sdui.WithInline(sdui.Select(boardsField, []sdui.Option{{Value: allBoards, Label: "All boards"}, {Value: namedBoards, Label: "Selected boards"}}, e.boardsMode()))
+	all, named := isField(boardsField, allBoards), isField(boardsField, namedBoards)
+	row := []sdui.Node{sdui.StrongText("Boards"), pick}
+	if !e.givesAll() {
+		return append([]sdui.Node{sdui.WithGap(sdui.HStack(row...), 8), shownIf(sdui.MutedText("No access"), all)}, pg.namedRows(e, named)...)
+	}
+	rows := []sdui.Node{sdui.WithGap(sdui.HStack(append(row, shownIf(hint("Includes future boards"), all))...), 8)}
+	for _, p := range contract.Presets() {
+		_, has := e.starts(p)
+		var boxes []sdui.Node
 		for _, r := range boardRights {
-			if e.offers(r) {
-				boxes = append(boxes, e.boardBox(boardRight(b.ID, r), r, boardRight(b.ID, boardRights[0]), slices.Contains(has, r.id)))
+			if e.offersAll(r) {
+				boxes = append(boxes, boardBox(presetRight(p, r), r, presetRight(p, boardRights[0]), slices.Contains(has, r.id)))
+			}
+		}
+		rows = append(rows, shownIf(sdui.WithColumns(tight(boxes...), 3), all+" && "+isField(presetField, presetCode(p.Name))))
+	}
+	return append(rows, pg.namedRows(e, named)...)
+}
+
+// namedRows are the boards one by one, with their count and the rights on every other board.
+func (pg peoplePage) namedRows(e accessEdit, named string) []sdui.Node {
+	if len(e.boards) == 0 {
+		words := "There is no board yet. Choose All boards to give access to the first one."
+		if e.hidden || len(e.outside.ids) > 0 || !e.givesAll() {
+			words = "You have no board access to give."
+		}
+		return append([]sdui.Node{shownIf(sdui.MutedText(words), named)}, pg.outsideRows(e, named)...)
+	}
+	views := make([]string, 0, len(e.boards))
+	folds := make([]sdui.Node, 0, len(e.boards))
+	for _, b := range e.boards {
+		view := boardRight(b.ID, boardRights[0])
+		views = append(views, view)
+		has := e.now.Boards.On(b.ID)
+		var boxes []sdui.Node
+		for _, r := range boardRights {
+			if e.offersOn(b.ID, r) {
+				boxes = append(boxes, boardBox(boardRight(b.ID, r), r, view, slices.Contains(has, r.id)))
 			}
 		}
 		title := []sdui.Node{sdui.Text(b.Title)}
@@ -254,12 +321,26 @@ func (pg peoplePage) boardRows(e accessEdit) []sdui.Node {
 				title = append(title, shownIf(sdui.MutedText("Modified"), differs))
 			}
 		}
-		rows = append(rows, shownIf(tight(sdui.HStack(title...), sdui.WithGap(sdui.WithWrap(sdui.HStack(boxes...)), peopleGap)), isField(boardsField, namedBoards)))
+		folds = append(folds, sdui.WithID(sdui.FoldRow(sdui.HStack(title...), sdui.WithColumns(tight(boxes...), 3), "No access"), "board/"+b.ID))
 	}
-	if len(e.boards) == 0 {
-		rows = append(rows, shownIf(sdui.MutedText("There is no board yet. Choose All to give access to the first one."), isField(boardsField, namedBoards)))
+	future := e.futureWords()
+	count := sdui.WithTally(sdui.MutedText(future), sdui.TextTally{
+		Fields: views, Some: "Access to {0} of " + plural.N(len(views), "board") + ". " + future, None: "No board access yet. " + future,
+	})
+	rows := []sdui.Node{shownIf(count, named), shownIf(sdui.WithGap(sdui.VStack(folds...), peopleGap), named)}
+	return append(rows, pg.outsideRows(e, named)...)
+}
+
+// outsideRows names the rights on boards that are not in the list: Save keeps them, or is refused while they are not known.
+func (pg peoplePage) outsideRows(e accessEdit, named string) []sdui.Node {
+	kept := e.keptBoards()
+	if e.fromAll() && e.outside.unread {
+		kept = []string{"Clubmate can’t check these boards now, so Selected boards can’t be saved. Try again, or choose All boards."}
 	}
-	return rows
+	if len(kept) == 0 {
+		return nil
+	}
+	return []sdui.Node{shownIf(tight(append([]sdui.Node{sdui.StrongText("Boards outside this list")}, lines(kept)...)...), named)}
 }
 
 func formTitle(icon, text string) sdui.Node {
@@ -272,15 +353,19 @@ func (pg peoplePage) inviteForm() sdui.Node {
 	profile, rights := pg.profileRows(contract.Person{}), pg.accessRows(e)
 	fields := []string{nameField, handleField, aboutField, presetField}
 	if options := pg.whoOptions(); len(options) > 1 {
-		rows = append(rows, fieldRow("For", sdui.Select(whoField, options, whoNew)),
-			shownIf(tight(profile...), isField(whoField, whoNew)),
-			shownIf(sdui.MutedText("This invitation adds one more device. The access stays as it is."), "contains(field('"+whoField+"'), '"+whoMember+"')"),
-			shownIf(peopleRows(rights...), "!contains(field('"+whoField+"'), '"+whoMember+"')"))
+		member := "contains(field('" + whoField + "'), '" + whoMember + "')"
+		rows = append(rows, fieldRow("For", sdui.Select(whoField, options, whoNew)))
+		for _, row := range profile {
+			rows = append(rows, shownIf(row, isField(whoField, whoNew)))
+		}
+		rows = append(rows, shownIf(sdui.MutedText("This invitation adds one more device. The access stays as it is."), member))
+		for _, row := range rights {
+			rows = append(rows, shownToo(row, "!"+member))
+		}
 		fields = append(fields, whoField)
 	} else {
-		rows = append(append(rows, tight(profile...)), peopleRows(rights...))
+		rows = append(append(rows, profile...), rights...)
 	}
-	rows = append(rows, sdui.MutedText("One use · 24 h. Send by chat. Only you can approve the request."))
 	send := peopleEvent(actPersonInvite, "Copy invitation", map[string]any{"way": byLink})
 	send.Secret = true
 	qr := peopleEvent(actPersonInvite, "Show QR", map[string]any{"way": byQR})
@@ -288,9 +373,19 @@ func (pg peoplePage) inviteForm() sdui.Node {
 	for _, id := range append(fields, e.fields()...) {
 		qr.Value.(map[string]any)[id] = sdui.X("field('" + id + "')")
 	}
-	rows = append(rows, sdui.HStack(peopleButton("showQR", "Show QR", sdui.VariantSecondary, qr)),
-		sdui.HStack(dismissButton("Cancel"), sdui.WithVariant(sdui.Button("submit", "Copy invitation", ""), sdui.VariantPrimary)))
-	return sdui.WithOn(sdui.Form("invitation", rows...), sdui.OnSubmit, send)
+	show := peopleButton("showQR", "Show QR", sdui.VariantSecondary, qr)
+	show.Props["icon"] = "qrcode"
+	foot := sdui.WithInset(tight(sdui.Text("One use · 24 h"), hint("Send by chat. Only you can approve the request."), show), sdui.InsetFoot)
+	rows = append(rows, foot, sdui.HStack(dismissButton("Cancel"), sdui.WithVariant(sdui.Button("submit", "Copy invitation", "doc.on.doc"), sdui.VariantPrimary)))
+	return sdui.WithOn(sdui.WithFrame(sdui.Form("invitation", rows...), whoField, nameField), sdui.OnSubmit, send)
+}
+
+// shownToo adds a condition to the one that the node has.
+func shownToo(n sdui.Node, expr string) sdui.Node {
+	if n.ShowIf != "" {
+		expr = string(n.ShowIf) + " && " + expr
+	}
+	return shownIf(n, expr)
 }
 
 func (pg peoplePage) whoOptions() []sdui.Option {
@@ -313,18 +408,22 @@ func (e accessEdit) fields() []string {
 	if !e.noBoards {
 		out = append(out, boardsField)
 	}
+	add := func(offered bool, id string) {
+		if offered {
+			out = append(out, id)
+		}
+	}
 	for _, p := range contract.Presets() {
-		for _, r := range slices.Concat(spaceRights, boardRights) {
-			if e.offers(r) && (!e.noBoards || slices.Contains(spaceRights, r)) {
-				out = append(out, presetRight(p, r))
-			}
+		for _, r := range spaceRights {
+			add(e.offers(r), presetRight(p, r))
+		}
+		for _, r := range boardRights {
+			add(!e.noBoards && e.offersAll(r), presetRight(p, r))
 		}
 	}
 	for _, b := range e.boards {
 		for _, r := range boardRights {
-			if e.offers(r) {
-				out = append(out, boardRight(b.ID, r))
-			}
+			add(e.offersOn(b.ID, r), boardRight(b.ID, r))
 		}
 	}
 	return out
@@ -332,11 +431,12 @@ func (e accessEdit) fields() []string {
 
 func (pg peoplePage) editForm(p contract.PersonAccess) sdui.Node {
 	e := pg.edit(p.Access)
-	rows := []sdui.Node{formTitle("person", "Edit access"), tight(pg.profileRows(p.Person)...), peopleRows(pg.accessRows(e)...)}
-	for i, c := range e.changes(p.Name, pg.space) {
-		rows = append(rows, shownIf(sdui.WithID(sdui.Text(c.words), "change/"+strconv.Itoa(i)), c.when))
+	rows := append(append([]sdui.Node{formTitle("person", "Edit access")}, pg.profileRows(p.Person)...), pg.accessRows(e)...)
+	for i, c := range e.changes(pg.space) {
+		line := sdui.WithChange(sdui.Text(c.sentence(p.Name)), sdui.TextChange{Place: c.place.title, Turn: c.turn, Right: c.right})
+		rows = append(rows, shownIf(sdui.WithID(line, "change/"+strconv.Itoa(i)), c.when))
 	}
-	save := peopleEvent(actPersonSave, "Save changes", map[string]any{"id": p.ID, "seen": shownSeen(p)})
+	save := peopleEvent(actPersonSave, "Save changes", map[string]any{"id": p.ID, "seen": shownSeen(p), "outside": e.outside.mark()})
 	rows = append(rows, sdui.HStack(dismissButton("Cancel"), sdui.WithVariant(sdui.Button("submit", "Save changes", ""), sdui.VariantPrimary)))
-	return sdui.WithOn(sdui.Form("access", rows...), sdui.OnSubmit, save)
+	return sdui.WithOn(sdui.WithFrame(sdui.Form("access", rows...), nameField), sdui.OnSubmit, save)
 }

@@ -347,6 +347,9 @@ struct TextFieldNode: View {
         .onChange(of: mention.list == nil) { _, closed in
             if !closed { liveFocus?.grew += 1 }
         }
+        .onChange(of: error) { _, now in
+            if now != nil, focused { liveFocus?.grew += 1 }
+        }
         .onChange(of: liveFocus?.dismissals) {
             if live { focused = false }
         }
@@ -516,43 +519,14 @@ struct SelectNode: View {
     @Environment(\.sduiFilterRow) private var filterRow
     @Environment(\.sduiChipRow) private var chipRow
     @Environment(\.sduiInset) private var inset
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var options: [SDUIOption] { node.options() }
 
     var body: some View {
         let label = (chipRow ? options.first : options.first { $0.value == value })?.label ?? value
         VStack(alignment: .leading, spacing: 4) {
-            Menu {
-                Picker(selection: Binding(get: { value }, set: choose)) {
-                    ForEach(options.dropFirst(chipRow ? 1 : 0)) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                } label: {
-                    EmptyView()
-                }
-            } label: {
-                HStack(spacing: filterRow ? 5 : 6) {
-                    Text(label)
-                        .multilineTextAlignment(.leading)
-                        .wholeText()
-                    Image(systemName: filterRow ? "chevron.down" : "chevron.up.chevron.down")
-                        .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
-                }
-                .font(filterRow ? .footnote.weight(.semibold) : nil)
-                .foregroundStyle(filterRow ? Color.accent : .text)
-                .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
-                .padding(.vertical, 8)
-                .frame(minHeight: 44)
-                .background {
-                    if !formRow { Capsule().fill(filterRow ? Color.surface1 : .surface2).padding(.vertical, filterRow ? 4 : 0) }
-                }
-                .overlay {
-                    if node.string("error")?.isEmpty == false, !formRow { Capsule().strokeBorder(Color.danger, lineWidth: 1) }
-                }
-                .contentShape(.rect)
-            }
-            .disabled(node.bool("disabled") == true)
-            .tint(.primary)
+            if node.bool("inline") == true { choices } else { menu(label) }
             if let error = node.string("error"), !error.isEmpty {
                 Text(error)
                     .font(.footnote)
@@ -567,6 +541,76 @@ struct SelectNode: View {
             guard let id = node.id else { return }
             form?.values[id] = .string(current)
         }
+    }
+
+    /// Segments do not grow with the text, so large text gets a row for each option.
+    @ViewBuilder private var choices: some View {
+        if typeSize >= .xxLarge {
+            VStack(spacing: 0) {
+                ForEach(options) { option in
+                    if option.value != options.first?.value { Divider().padding(.leading, 16) }
+                    Button { choose(option.value) } label: {
+                        HStack(spacing: 8) {
+                            Text(option.label)
+                                .fontWeight(option.value == value ? .semibold : .regular)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Color.accent)
+                                .opacity(option.value == value ? 1 : 0)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(option.value == value ? .isSelected : [])
+                }
+            }
+            .background(Color.surface1, in: .rect(cornerRadius: 22))
+        } else {
+            Picker("", selection: Binding(get: { value }, set: choose)) {
+                ForEach(options) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier(node.id ?? "")
+        }
+    }
+
+    private func menu(_ label: String) -> some View {
+        Menu {
+            Picker(selection: Binding(get: { value }, set: choose)) {
+                ForEach(options.dropFirst(chipRow ? 1 : 0)) { option in
+                    Text(option.label).tag(option.value)
+                }
+            } label: {
+                EmptyView()
+            }
+        } label: {
+            HStack(spacing: filterRow ? 5 : 6) {
+                Text(label)
+                    .multilineTextAlignment(.leading)
+                    .wholeText()
+                Image(systemName: filterRow ? "chevron.down" : "chevron.up.chevron.down")
+                    .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
+            }
+            .font(filterRow ? .footnote.weight(.semibold) : nil)
+            .foregroundStyle(filterRow ? Color.accent : .text)
+            .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background {
+                if !formRow { Capsule().fill(filterRow ? Color.surface1 : .surface2).padding(.vertical, filterRow ? 4 : 0) }
+            }
+            .overlay {
+                if node.string("error")?.isEmpty == false, !formRow { Capsule().strokeBorder(Color.danger, lineWidth: 1) }
+            }
+            .contentShape(.rect)
+        }
+        .disabled(node.bool("disabled") == true)
+        .tint(.primary)
     }
 
     private func choose(_ option: String) {

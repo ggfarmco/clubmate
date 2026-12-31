@@ -78,15 +78,46 @@ Source: `plugins/remote/people_view.go`, route `remote.people`. One page for all
 | "‹name› on ‹device›", "Requests access to ‹workspace› on ‹computer› · ‹preset›", "Review code" | amber card for each waiting request |
 | "‹name› @‹handle›", "‹preset› · Modified · Ask about: ‹text›", "Connected" with a green dot or "Not connected"; "(you)" at an admin's own row; "Find a person" from 8 people | list |
 | "Open invitations": "‹name› @‹handle›", "‹preset› · one use · made ‹time› ago" or "Too old", "Take back" | under the list |
-| Name, handle, preset, Ask about, "Edit access"; "Across ‹workspace›", "Boards", "Devices"; "Remove from ‹workspace›" | page of a person |
+| Name, handle, preset, Ask about, "Edit access"; "Across ‹workspace›", "Boards" (for an admin also "‹1› board outside this list – ‹rights›"), "Devices"; "Remove from ‹workspace›" | page of a person |
 | The reason in place of Edit and Remove when this admin may not change the person | page of a person |
 | "Remove ‹name› from ‹workspace›?": what ends, what comes to you, what Clubmate cannot take back | question before the removal |
 | "Let ‹name› join ‹workspace›?", the rights, the warning about agents, "Ask ‹name› to read the code aloud on a call. …", the code of 12 characters, "Refuse", "Codes match · Allow" | page of a request |
-| "New invitation": For (only when somebody is known here), Name, Handle, Ask about, Access (Observer, Participant, Developer) with "Modified", ticks "Across ‹workspace›" and "On every board", Boards (All, These), "Show QR", "Cancel", "Copy invitation" | form |
-| "Edit access": the same without For and the QR code, a line for each change, "Cancel", "Save changes" | form |
-| "Agents run commands. Through them, this person can read and change everything your account can, …" | under Run agents while it is on |
-| "Scan with Clubmate", the QR code, "Done" | over the form |
+| The two forms "New invitation" and "Edit access" | own table below |
 | "The invitation is copied. It works once, for 24 h." | status line of the Mac |
+
+### New invitation and Edit access (Mac, iPhone, iPad)
+
+Source: `plugins/remote/people_view.go` (`inviteForm`, `editForm`), `rules_people_page.go`, `people_page.go`; the frame: `FramedForm.swift`, `FoldRow.swift` (Mac), `ScreenForm.swift`, `FormRows.swift` (iPhone, iPad). Looked at in a test app and in the simulators of an iPhone and an iPad with 8 boards, light and dark, at the normal font and at large text.
+
+| Today | Place |
+|---|---|
+| Mac: a sheet 560 wide over Settings, whose window is always 800 × 600. It opens at the start with the cursor in Name. The rows scroll between the title and the buttons, which are always in sight; a scroll bar shows while rows are hidden, and then the title has a rule under it | sheet |
+| iPhone, iPad: a large sheet. The title and "Cancel" are in the bar, the note and the buttons at the bottom edge, over the keyboard too | sheet |
+| Icon (Mac) and "New invitation" or "Edit access"; the name of the person beside it (under it on the iPhone and the iPad) once its field scrolled away | title |
+| "For": "A new person", then "‹name› @‹handle›" of each person known on this computer without access here, then (owner only) of each person of this workspace. Only in an invitation, and only when there is somebody to list | menu |
+| "Name" (1 to 60 characters), "Handle" (2 to 24 Latin letters, digits, - or _), "Ask about" (at most 200, may be empty); "Visible to people and agents in ‹workspace›." | label beside the field; over it with large text on the iPhone |
+| **For a known person without access here**: no Name, Handle, Ask about; the rights are there | – |
+| **For a person of this workspace**: "This invitation adds one more device. The access stays as it is." in place of the rights | – |
+| "Role": Observer (at first), Participant, Developer, all in sight; "Modified" beside them when the ticks differ from the role | segments; rows with a check mark with large text on the iPhone |
+| "Can view cards only.", "Can read code, run agents, merge changes and edit workflows." and so on: what the role gives. With a change by hand a line for each difference in its place: "Merge changes is off.", "Run agents is on." With Selected boards also "Choose permissions for each board below." | under Role |
+| "Across ‹workspace›": Read code and sessions, Run agents, Merge changes, Manage people and settings | ticks in two columns (Mac), a card of switches (iPhone, iPad) |
+| "Agents run commands. Through them, this person can read and change everything your account can, including keys and other people’s sessions." | under Run agents on the iPhone and the iPad, under the ticks on the Mac, while it is on |
+| "Boards": All boards, Selected boards, both in sight | segments, or rows with large text |
+| **All boards**: "Includes future boards"; View cards, Post and decide, Edit the workflow; the last two are off and dim without View cards | under Boards |
+| Observer = View cards. Participant = View cards, Post and decide. Developer = all except Manage people and settings. A changed role shows its own ticks; the ticks of the other role are kept while the form is open | – |
+| **Selected boards**: "Access to ‹3› of ‹8› boards." or "No board access yet.", then "No access to future boards." or "Other and future boards: ‹rights›."; a row for each board with "No access", or its rights in words, and "Modified" when they are not those of the role. A press opens the row with its three ticks. In a new invitation every board starts with nothing ticked | under Boards |
+| **Boards outside this list**: "‹2› boards keep ‹rights›.": the boards that this admin does not see, and the boards that are gone. Only in Edit access, with Selected boards. When they can not be checked: "Clubmate can’t check these boards now, so Selected boards can’t be saved. Try again, or choose All boards." | under the boards |
+| **Selected boards, no board**: "There is no board yet. Choose All boards to give access to the first one.", or "You have no board access to give." | under Boards |
+| **Boards not read**: no Boards choice. "The boards could not be loaded. On every board, including future boards, this person can ‹…›." In Edit access: "The boards could not be loaded. Board permissions will stay the same." and the saved rights in words. A press that needs the list is refused: "The boards could not be loaded. Try again." | under Boards |
+| **An admin who is not the owner**: only the rights that the core lets them give; a right that the person has already is also shown. A change from All boards to Selected boards leaves the boards that they do not see as they are, and the form counts them. When these boards changed while the form was open, Save is refused: "Nothing is saved: the boards changed while this form was open. Look at the boards again, then save." | – |
+| "One use · 24 h", "Send by chat. Only you can approve the request." | over the buttons, always in sight; only in an invitation |
+| "Cancel", "Show QR", "Copy invitation" (primary); in Edit access "Cancel", "Save changes" (primary) | foot |
+| **Copy invitation, taken**: the form closes, the link is copied; on the iPhone and the iPad with no word | – |
+| **Show QR, taken**: "Scan with Clubmate", the code, "One use · 24 h. Only you can approve the request.", "Done". Then the form closes. An alert on the Mac, a sheet on the iPhone and the iPad. "The QR code could not be made. Copy the invitation instead." | over the form |
+| **Any of the three buttons, refused**: the form stays with all that was typed. A reason about Name, Handle or Ask about is red under that field, which takes the cursor; every other reason is red over the buttons. It goes when a field changes or with the next press | at the field, or in the foot |
+| Reasons: the three length rules above; "@‹handle› is already in use."; "This workspace has 20 open invitations. Take one back first."; "You can give only the rights that you have."; "The boards could not be loaded. Try again."; no address that another computer can reach; "this was changed in the meantime. Close the form and look at it again" (Edit access) | – |
+| "Permission changes": one entry for each place ("Across ‹workspace›", "All boards", a board): "Turn on Run agents, Merge changes.", "Turn off View cards."; "Future boards": "‹name› will not see boards that are made later." Not there without a change. A change of name, handle, Ask about or of the role alone has no entry | last part of Edit access |
+| **The person can no longer be changed**: the reason and "Close" | in place of Edit access |
 
 ## Where the state lives
 
@@ -96,7 +127,7 @@ Source: `plugins/remote/people_view.go`, route `remote.people`. One page for all
 | The ElevenLabs key | Keychain, or Secrets in a release build |
 | Which group is folded | the app |
 | The people, their access and the invitations | the core (`internal/people`) |
-| What is typed or ticked in a form of People | the client, until Save or Copy invitation |
+| What is typed or ticked in a form of People, and which boards are open | the client, until Save or Copy invitation; the open boards only while the form is open |
 | Find a plugin page | The Mac uses the settings screen in the plugin manifest. Search reads the same rows as the page. A form can open over the page with its own parameters. |
 | The page itself | each window has its own screen (`editors.settings`, `voice.settings`, `awake.settings`, `metrics.settings`); a control sends the value it shows, and a change made in one window shows in the others |
 | A typed ElevenLabs key | only the field, until it is saved through a secret action; no tree, log or copy on a device has it |

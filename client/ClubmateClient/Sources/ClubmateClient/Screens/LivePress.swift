@@ -40,6 +40,7 @@ extension LiveScreen {
 
     func type(_ key: String, _ value: JSONValue, on holder: ScreenNode) {
         waitingSubmit = nil
+        tell(nil, in: key)
         let group = holder.form ?? holder
         if holder.props["secure"]?.boolValue == true { local.hide(key) }
         local.type(key, value, over: ScreenField.value(key, on: holder), in: group.id, seen: local.bases[group.id]?.seen ?? seen(in: group))
@@ -281,14 +282,25 @@ extension LiveScreen {
         }
         pending.append(new)
         touch(new)
-        if isOwn { tell(nil, in: act.node) }
+        if isOwn {
+            tell(nil, in: act.node)
+            if let form = node?.form, form.isFramed { ([form.id] + ScreenField.ids(in: form)).forEach { tell(nil, in: $0) } }
+        }
         if fields.isEmpty { draw() } else { settleTree() }
     }
 
-    private func tell(_ problem: String?, in form: String) {
-        guard problems[form] != problem else { return }
-        problems[form] = problem
-        copy?.tree.nodes[form]?.touch()
+    private func tell(_ problem: String?, in node: String) {
+        guard problems[node] != problem else { return }
+        problems[node] = problem
+        copy?.tree.nodes[node]?.touch()
+    }
+
+    /// Where a form says why it was refused. A framed form also answers for its other buttons, and at the field that the code names.
+    private func place(of press: ScreenPress, _ code: String?) -> String? {
+        guard let node = copy?.tree.nodes[press.node], let form = node.form, !form.asksApart, form.props["autosave"]?.boolValue != true else { return nil }
+        guard form.isFramed else { return node.id == form.id ? form.id : nil }
+        guard let code, ScreenField.ids(in: form).contains(code), model.tree?.node(code) != nil else { return form.id }
+        return code
     }
 
     private func submitted(_ node: ScreenNode, _ value: JSONValue?) -> [String: JSONValue] {
@@ -417,10 +429,12 @@ extension LiveScreen {
     }
 
     private func refuse(_ id: String, _ press: ScreenPress, _ refusal: ScreenRefusal) {
-        if case .said(_, let message) = refusal, !message.isEmpty, let form = copy?.tree.nodes[press.node], form.type == "form", !form.asksApart, form.props["autosave"]?.boolValue != true {
-            tell(message, in: form.id)
+        if case .said(let code, let message) = refusal, !message.isEmpty, let place = place(of: press, code) {
+            tell(message, in: place)
             drop { $0.id == id }
-            return effect(.inlineRefused(press))
+            effect(.inlineRefused(press))
+            if copy?.tree.nodes[place]?.type != "form" { effect(.focus(place)) }
+            return
         }
         drop { $0.id == id }
         effect(.refused(press, refusal))

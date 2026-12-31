@@ -148,6 +148,10 @@ Each string tells the person at the screen about their thing: what it is, what i
 - **Usage limits** (card #68): one button with the most critical current window (`Claude · 7d 100%`); the panel lists every account with its windows, shortest first. Unknown is `—`, never 0%. Quotas are never added up.
 - **Refused action** (card #68): the entry stays, disabled, with the reason under it in the menu and in the tooltip of its button; no line appears in the page.
 - **Change of provider** (card #68): a form names the provider and the account before anything is sent; the current agent is picked first.
+- **Role with its rights** (card #81, and the next three): a segmented choice sets the ticks under it; one line under the choice says what it gives; a change by hand adds Modified and names each difference (`Merge changes is off.`).
+- **Rights of many things**: one row for each thing; closed it says its rights in words, open it has the ticks. The arrow is at the left on the Mac, at the right on the iPhone and the iPad.
+- **Long list of changes before Save**: the list is the last part of the same form, under `Permission changes`, one entry for each place. It has no button and no count.
+- **Long form in a sheet**: the title and the buttons stay in sight, a scroll bar shows while rows are hidden, and the name of the person joins the title once its field scrolled away. A refusal stands at its field, which takes the caret.
 - **Agent roles** (card #68): one row per role with `‹Agent› · ‹Model› · ‹Effort›`; `Auto` names the model it uses.
 
 ## SDUI additions the language needs (not in the protocol yet)

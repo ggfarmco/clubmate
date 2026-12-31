@@ -44,7 +44,10 @@ var (
 	errNamesNobody  = errors.New("the press names no person or request")
 	errPersonMoved  = errors.New("this was changed in the meantime. Close the form and look at it again")
 	errNotHere      = errors.New("this person has no access to this workspace now")
-	errNoBoardsRead = errors.New("the boards could not be read")
+	errNoBoardsRead = errors.New("The boards could not be loaded. Try again.")
+
+	errOutsideUnread = errors.New("Nothing is saved: Clubmate can’t check the boards outside your list now. Try again, or choose All boards.")
+	errOutsideMoved  = errors.New("Nothing is saved: the boards changed while this form was open. Look at the boards again, then save.")
 )
 
 // peoplePage is what one person sees of the people of a workspace.
@@ -56,6 +59,7 @@ type peoplePage struct {
 	list     contract.InviteList
 	boards   []boardName
 	noBoards bool
+	outside  outsideBoards
 	devices  map[string][]deviceView
 }
 
@@ -64,6 +68,8 @@ type personPress struct {
 	ID   string `json:"id"`
 	Seen string `json:"seen"`
 	Way  string `json:"way"`
+	// Outside marks the boards outside the list that the form counted.
+	Outside string `json:"outside"`
 }
 
 func (g *access) addPeople(h *pluginsdk.Host) {
@@ -135,10 +141,11 @@ func (a *app) pressInvite(ctx context.Context, act contract.PeopleAct, ev plugin
 	if err != nil {
 		return sdui.Result{}, err
 	}
-	if pg.noBoards && values[boardsField] == namedBoards {
+	edit := pg.edit(contract.Grant{Workspace: ev.WorkspaceID})
+	if edit.lostBoards(values) {
 		return sdui.Result{}, errNoBoardsRead
 	}
-	access, _ := pg.edit(contract.Grant{Workspace: ev.WorkspaceID}).read(values)
+	access, _ := edit.read(values)
 	made, err := a.invitePerson(ctx, act, contract.Invite{For: inviteFor(values), Access: access})
 	if err != nil {
 		return sdui.Result{}, err
@@ -166,7 +173,16 @@ func (a *app) pressSavePerson(ctx context.Context, act contract.PeopleAct, ev pl
 	if to.Seen != shownSeen(p) {
 		return sdui.Result{}, errPersonMoved
 	}
-	access, given := pg.edit(p.Access).read(values)
+	edit := pg.edit(p.Access)
+	if edit.lostBoards(values) {
+		return sdui.Result{}, errNoBoardsRead
+	}
+	if err := edit.movedOutside(values, to.Outside); err != nil {
+		// The form stays open with what was typed, and gets the boards of now.
+		a.joining(ev.WorkspaceID)
+		return sdui.Result{}, err
+	}
+	access, given := edit.read(values)
 	words := profile(values, p.Person)
 	switch {
 	case given:
@@ -276,6 +292,8 @@ func (a *app) peopleOf(ctx context.Context, by contract.Subject, workspace strin
 		if pg.boards, err = a.srv.boardNames(ctx, workspace); err != nil {
 			logEvent("people", "step", "boards", "err", err.Error())
 			pg.noBoards = true
+		} else if !pg.isOwner() {
+			pg.outside = a.srv.boardsOutside(ctx, workspace)
 		}
 	}
 	return pg, nil
@@ -292,6 +310,22 @@ func (s *server) boardNames(ctx context.Context, workspace string) ([]boardName,
 	return list, json.Unmarshal(raw, &list)
 }
 
+// boardsOutside finds the boards that the person of this call does not see. Factory gives their ids to this plugin alone.
+func (s *server) boardsOutside(ctx context.Context, workspace string) outsideBoards {
+	ctx, cancel := context.WithTimeout(ctx, boardTitleWait)
+	defer cancel()
+	var out outsideBoards
+	raw, err := s.backend.Run(ctx, cmdid.FactoryBoardsOutside, workspace, nil)
+	if err == nil {
+		err = json.Unmarshal(raw, &out.ids)
+	}
+	if err != nil {
+		logEvent("people", "step", "boards outside", "err", err.Error())
+		return outsideBoards{unread: true}
+	}
+	return out
+}
+
 func (pg peoplePage) person(id string) (contract.PersonAccess, bool) {
 	i := slices.IndexFunc(pg.list.People, func(p contract.PersonAccess) bool { return p.ID == id })
 	if i < 0 {
@@ -302,15 +336,13 @@ func (pg peoplePage) person(id string) (contract.PersonAccess, bool) {
 
 func (pg peoplePage) isOwner() bool { return pg.by == contract.PersonOwner }
 
-// edit is the form of an access. An admin gives only the rights that they have themselves, and no admin.
+// edit is the form of an access. It has only what the core lets this person give.
 func (pg peoplePage) edit(now contract.Grant) accessEdit {
 	me, _ := pg.person(pg.by)
-	return accessEdit{now: now, boards: pg.boards, noBoards: pg.noBoards, may: func(right string) bool {
-		if pg.isOwner() {
-			return true
-		}
-		return right != contract.RightAdmin && (slices.Contains(me.Access.Rights, right) || me.Access.Boards.Somewhere(right))
+	e := accessEdit{now: now, noBoards: pg.noBoards, outside: pg.outside, gives: func(next contract.Grant) bool {
+		return pg.isOwner() || me.Access.Gives(now, next)
 	}}
+	return e.withBoards(pg.boards)
 }
 
 func (pg peoplePage) keeps(p contract.PersonAccess) []string {

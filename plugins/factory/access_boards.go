@@ -31,6 +31,25 @@ func accessBoardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, ar
 	return out, nil
 }
 
+// boardsOutsideCommand gives the ids of the boards that the person of the call does not see. The page People needs them to leave the
+// access of others to these boards as it is, and shows only their count.
+func boardsOutsideCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
+	if by, ok := pluginsdk.SubjectFrom(ctx); ok && !givesAccess(by) {
+		return nil, pluginsdk.ErrBoardRight
+	}
+	out := []string{}
+	if a.me == nil {
+		return out, nil
+	}
+	seen := a.store.boards(cmd.WorkspaceID)
+	for _, b := range a.me.base.store.boards(cmd.WorkspaceID) {
+		if !slices.ContainsFunc(seen, func(s Board) bool { return s.ID == b.ID }) {
+			out = append(out, b.ID)
+		}
+	}
+	return out, nil
+}
+
 func (a *app) boardOfObject(ws, kind, id string) (string, bool) {
 	switch kind {
 	case contract.OnBoard:

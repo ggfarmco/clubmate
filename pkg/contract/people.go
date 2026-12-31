@@ -170,6 +170,32 @@ type Grant struct {
 	Rev       int64    `json:"rev"`
 }
 
+// Gives reports whether a person with this access may change the access of another one from now to next. What the other one has
+// already is not given again. Only the owner, who has no Grant, makes an admin.
+func (g Grant) Gives(now, next Grant) bool {
+	rights := added(now.Rights, next.Rights)
+	if slices.Contains(rights, RightAdmin) || !within(rights, g.Rights) || !within(added(now.Boards.All, next.Boards.All), g.Boards.All) {
+		return false
+	}
+	// A board that none of the three names has the rights of All, so All is compared too.
+	for _, named := range []Boards{g.Boards, now.Boards, next.Boards} {
+		for board := range named.Of {
+			if !within(added(now.Boards.On(board), next.Boards.On(board)), g.Boards.On(board)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func added(now, next []string) []string {
+	return slices.DeleteFunc(slices.Clone(next), func(right string) bool { return slices.Contains(now, right) })
+}
+
+func within(rights, own []string) bool {
+	return !slices.ContainsFunc(rights, func(right string) bool { return !slices.Contains(own, right) })
+}
+
 // Invite lets one device ask for access. For has an id when the person is known here already.
 type Invite struct {
 	ID        string    `json:"id"`

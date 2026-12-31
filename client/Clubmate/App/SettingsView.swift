@@ -57,8 +57,8 @@ struct SettingsView: View {
             if inset > 0, inset != titlebar { Task { @MainActor in titlebar = inset } }
         } onClose: { [navigator] in navigator.closed() })
         .background { WorkspaceSettingsWatch(navigator: navigator, workspace: workspace) }
-        .background { SectionSheet(screens: workspace?.screens, slot: ScreenSlot.settingsSheet) }
-        .background { SectionSheet(screens: app.client.screens(""), slot: ScreenSlot.settingsSheet) }
+        .background { SectionSheet(screens: workspace?.screens, slot: ScreenSlot.settingsSheet).environment(\.focusRouter, navigator.router) }
+        .background { SectionSheet(screens: app.client.screens(""), slot: ScreenSlot.settingsSheet).environment(\.focusRouter, navigator.router) }
         .onChange(of: drawnPlugins, initial: true) { _, drawn in
             app.client.screens("")?.navigator = navigator
             app.client.screens("")?.settings(of: drawn)

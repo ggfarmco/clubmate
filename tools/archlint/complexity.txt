@@ -61,6 +61,5 @@ plugins/git changeFingerprint 26 debt # on the branch before this check
 plugins/internal/bashcmd (*parser).commands 63 debt # on the branch before this check
 plugins/remote (*app).command 62 debt # on the branch before this check
 plugins/remote (*machineCheck).complete 28 debt # on the branch before this check
-plugins/remote (accessEdit).changes 27 debt # on the branch before this check
 plugins/remote (machineVerifier).resolve 51 debt # on the branch before this check
 plugins/secrets (*form).input 33 debt # on the branch before this check

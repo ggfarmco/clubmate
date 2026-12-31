@@ -191,6 +191,8 @@ final class SDUIFormState {
 
     var values: [String: JSONValue] = [:]
     var openChoice: String?
+    /// The rows that the person opened in this form.
+    var openRows: Set<String> = []
     private(set) var save = UIFormSave()
     private(set) var needsAny: [String] = []
     var hold = UIFormHold()
@@ -250,6 +252,11 @@ final class SDUIFormState {
             guard !Task.isCancelled else { return }
             await self?.send()
         }
+    }
+
+    /// A closed row draws no fields, so what it had goes out of date: only what the person changed stays.
+    func forget(_ ids: Set<String>) {
+        values = values.filter { !ids.contains($0.key) || touched.contains($0.key) }
     }
 
     func clear() {

@@ -274,6 +274,15 @@
         "details": "Lists the boards of this workspace as [{id, title, live, needsYou}], sorted by title. live is false for a draft board. needsYou counts the board's cards in the states asksYou, waitsForApproval and capReached. Read-only."
       },
       {
+        "id": "factory.boards-outside",
+        "right": "owner", "from": ["remote"], "needs": ["local"],
+        "title": "Boards that a person does not see",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 5,
+        "description": "The remote plugin's call for the page People: gives the ids of the boards of this workspace that the person of the call does not see, so a change of somebody's access leaves these boards as they are. The person must be the owner or an admin. The remote plugin keeps the ids for itself and shows only how many there are. Empty for the owner. Returns [id]. Read-only."
+      },
+      {
         "id": "factory.refs",
         "right": "board.watch", "on": "filter", "needs": ["local"],
         "title": "Cards for links and lists",

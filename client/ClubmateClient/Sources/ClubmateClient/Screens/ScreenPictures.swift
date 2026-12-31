@@ -58,10 +58,6 @@ extension SDUINode {
         return node
     }
 
-    public func node(_ id: String) -> SDUINode? {
-        self.id == id ? self : children.lazy.compactMap { $0.node(id) }.first
-    }
-
     public func freeField(_ id: String) -> SDUINode? {
         if self.id == id, UIForm.fieldTypes.contains(type) { return self }
         return type == "form" ? nil : children.lazy.compactMap { $0.freeField(id) }.first

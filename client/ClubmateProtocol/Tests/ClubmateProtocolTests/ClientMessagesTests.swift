@@ -25,4 +25,17 @@ final class ClientMessagesTests: XCTestCase {
             XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(read)), value, name)
         }
     }
+
+    /// A closed row draws no fields. Without them the core would take the rights of that board away.
+    func testAFormSendsTheFieldsOfItsClosedRows() throws {
+        let form = try JSONDecoder().decode(SDUINode.self, from: Data(#"""
+        {"type": "form", "id": "access", "props": {}, "children": [
+          {"type": "toggle", "id": "see", "props": {"value": true}},
+          {"type": "stack", "id": "board/a", "props": {"folds": {"none": "No access"}}, "children": [
+            {"type": "stack", "id": "row", "props": {}},
+            {"type": "stack", "id": "body", "props": {}, "children": [
+              {"type": "toggle", "id": "a/view", "props": {"value": true}}, {"type": "toggle", "id": "a/post", "props": {"value": true}}]}]}]}
+        """#.utf8))
+        XCTAssertEqual(UIForm.collect(["see": .bool(false), "a/post": .bool(false)], in: form), .object(["see": .bool(false), "a/view": .bool(true), "a/post": .bool(false)]))
+    }
 }

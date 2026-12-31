@@ -8,11 +8,6 @@ struct Drawn {
     var ticks = false
 }
 
-extension SDUINode {
-    /// The row in a form that says why the last press was refused.
-    public static let formProblem = "form.problem"
-}
-
 struct Materialiser {
     private static let numbers: Set<String> = ["progress.value", "progress.total"]
     private static let switches: Set<String> = ["toggle.value"]
@@ -81,6 +76,10 @@ struct Materialiser {
         if node.type == "tree" { RowRules.tagged(&props) }
         if let sort = local.sort[node.id], node.type == "table" { TableSort.apply(sort, to: &props) }
         act(node, &props, value)
+        if let tally = props["tally"] {
+            out.moves = true
+            props["text"] = .string(FormWords.tally(tally) { scope.fields($0) })
+        }
         if node.type == "screen", let fallback = node.fields["fallback"] { props["fallback"] = fallback }
         if node.type == "header", let form = node.form, case .object(var state)? = props["state"], state["idle"]?.boolValue == true {
             out.moves = true
@@ -102,7 +101,11 @@ struct Materialiser {
             out.ticks = out.ticks || drawn.ticks
             if let node = drawn.node { children.append(node) }
         }
-        if let problem = problems[node.id] {
+        if let folds = props["folds"] { props["folds"] = FormWords.folded(folds, over: children.last) }
+        if node.type == "form" { children = FormWords.changes(in: children) }
+        if let problem = problems[node.id], node.type != "form" {
+            props["error"] = .string(problem)
+        } else if let problem = problems[node.id] {
             // The buttons stay the last row: a sheet keeps that row in sight.
             let buttons = children.last.map { $0.type == "stack" && $0.children.contains { $0.type == "button" } } == true
             children.insert(Self.row(of: problem), at: children.count - (buttons ? 1 : 0))

@@ -736,6 +736,15 @@ struct SegmentedChoice<Value: Hashable>: View {
     }
 }
 
+extension SegmentedChoice {
+    /// The option that many places after the picked one.
+    func step(_ delta: Int, wraps: Bool = false) {
+        guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
+        let next = wraps ? (index + delta) % options.count : index + delta
+        if options.indices.contains(next), options[next].value != selection { set(options[next].value) }
+    }
+}
+
 struct SettingsSegmented<Value: Hashable>: View {
     let title: String
     let selection: Value
@@ -743,19 +752,10 @@ struct SettingsSegmented<Value: Hashable>: View {
     let set: (Value) -> Void
 
     var body: some View {
-        SegmentedChoice(title: title, selection: selection, options: options, set: set)
-            .settingsControl(title, adjust: { step($0) }, run: { step(1, wraps: true) })
+        let choice = SegmentedChoice(title: title, selection: selection, options: options, set: set)
+        choice
+            .settingsControl(title, adjust: { choice.step($0) }, run: { choice.step(1, wraps: true) })
             .testNode("settings.segmented.\(title)", role: "segmented", label: options.first { $0.value == selection }?.label ?? "")
-    }
-
-    private func choose(_ value: Value) {
-        if value != selection { set(value) }
-    }
-
-    private func step(_ delta: Int, wraps: Bool = false) {
-        guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
-        let next = wraps ? (index + delta) % options.count : index + delta
-        if options.indices.contains(next) { choose(options[next].value) }
     }
 }
 

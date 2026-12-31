@@ -93,6 +93,7 @@ type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (an
 var commands = map[string]commandFunc{
 	cmdid.FactoryAccessBoards:  withArgs(accessBoardsCommand),
 	cmdid.FactoryBoards:        typed(boardsCommand),
+	cmdid.FactoryBoardsOutside: typed(boardsOutsideCommand),
 	cmdid.FactoryBoardNew:      withArgs(boardNewCommand),
 	cmdid.FactoryBoard:         withArgs(boardCommand),
 	cmdid.FactoryCardAdd:       withArgs(cardAddCommand),
@@ -171,7 +172,7 @@ var commands = map[string]commandFunc{
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryAccessBoards, cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence, cmdid.FactoryRefs}
+var readOnly = []string{cmdid.FactoryAccessBoards, cmdid.FactoryBoards, cmdid.FactoryBoardsOutside, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence, cmdid.FactoryRefs}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit, cmdid.FactoryDiscuss: discussLimit}
 
