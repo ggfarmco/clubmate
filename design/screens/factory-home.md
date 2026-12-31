@@ -11,7 +11,7 @@ Source: `plugins/factory/view_board.go` (`homeTree`, `stuckCards`, `boardLists`)
 | Filter cards: it filters the boards on the client while you type | at the list of boards |
 | Factory title after scrolling | On a narrow iPhone with large text the workspace name can shorten to keep Factory visible. The menu shows the full name. |
 | New card (+), only when the workspace has a board | iPhone and iPad at the top. Add card closes the sheet. Back from the new card returns to the previous page, including a board open beside the iPad list |
-| New card (+ or ⌘N) opens a sheet for the board on screen. Esc closes it and leaves the same page open | Mac sidebar header |
+| New card (+, no key; ⌘N starts an agent session in home) opens a sheet for the board on screen. Esc closes it and leaves the same page open | Mac sidebar header |
 | Needs you, with the count in amber; no count at zero. It is always there | first row |
 | Stuck, with the count in red; only while a card is stuck on a board where the reader may act. It opens Needs you at the stuck cards | Mac: under Needs you. iPhone and iPad: no row, the cards are in Needs you |
 | Daily retro, with its news ("asks you", "‹n› notes"…); only while there is news | under Needs you |

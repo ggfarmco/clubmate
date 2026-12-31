@@ -914,9 +914,6 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		now := time.Now()
 		key = decorationKey(rec, w, append(callStamp(lives, now), slotStamp(slot, now)...)...) + slotCallsKey(slot)
 	}
-	if cmd.Via == remotePlugin && a.userWord(cmd) && s.edit((*record).readEndWords) {
-		s.changed(changeUpdate, true)
-	}
 	var since *cursor
 	var always func(*entry) bool
 	if pos, seen, ok := parseCursor(args.Since); ok && !args.Last {

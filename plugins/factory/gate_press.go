@@ -58,7 +58,6 @@ func gateHandlers() map[string]gateHandler {
 
 func gateKeyHandlers() map[gateMove]gateHandler {
 	return map[gateMove]gateHandler{
-		gateMoveNewCard: gatePress.newCard,
 		gateMoveAskPost: gatePress.askPost,
 		gateMoveShut:    gatePress.closeForm,
 		gateMoveLeave:   gatePress.leave,
@@ -283,10 +282,6 @@ func (p gatePress) review(ctx context.Context) (any, error) {
 
 func (p gatePress) reviewPick(ctx context.Context) (any, error) {
 	return nil, p.pickReview(ctx, p.ev, p.id, p.c)
-}
-
-func (p gatePress) newCard(ctx context.Context) (any, error) {
-	return p.show(ctx, p.ws, pageIdea, p.mac)
 }
 
 func (p gatePress) askPost(ctx context.Context) (any, error) {

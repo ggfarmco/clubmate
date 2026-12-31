@@ -180,6 +180,9 @@ func (p agentPages) awayPress(ctx context.Context, e pluginsdk.UIEvent) (sdui.Re
 			return selectRow(id)
 		}
 	}
+	if awayQuiet(id) {
+		return res, nil
+	}
 	id = strings.TrimPrefix(id, awayOpenID)
 	if strings.HasPrefix(id, awayActID) {
 		move, err := page.acts(id)

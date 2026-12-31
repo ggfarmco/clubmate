@@ -68,7 +68,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Large tab title that moves into the top bar on scroll | iPhone. At accessibility text sizes in a compact tab root, the workspace menu keeps the status dot and fits the workspace name to the window. It omits the chevron and shortens the name if needed to leave room for the title. Tap for the full workspace name. |
 | Inbox tray, amber dot when something waits (⇧⌘I) | top right |
 | Voice button, when voice can work | top right |
-| +: "New Session", "New Task" or "New Card" (⌘N); Wiki and More have none | top right |
+| +: "New Session" (⌘N), "New Task" (⌘N) or "New Card" (no key); Wiki and More have none | top right |
 | When the Mac can do it, + in Agents and in Backlog opens the Capture sheet, with the matching row picked; else the form of the tab | top right |
 | Usage line, the nearest limit of the Mac or "Usage limits"; a tap opens the sheet (`usage.md`). In Agents and in Backlog, for the owner | above the list |
 | Offline line (OfflineRow): "Retry" reconnects, "Check connection" opens ConnectionView, "Pair again" opens AddComputerView | first row of the list |
@@ -213,7 +213,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | **Old Mac app**: "Chat Isn't on This Mac Yet", "Update Clubmate on your Mac to chat here." | right column |
 | "Reading View" / "Leave Reading View" (⌃⌘F) | page |
 | Column beside a session for side questions, in a window of 1100 pt or more | right column |
-| Menu File: "New Session" / "New Task" / "New Card" (⌘N), "Capture" (⌥⌘N) | menu bar, keys |
+| Menu File: "New Session" (Agents and Factory) / "New Task" (⌘N), "Capture" (⌥⌘N) | menu bar, keys |
 | Menu Edit: "Search" (⇧⌘F) | menu bar, keys |
 | Menu View: list, chat, reading view, "Close" / "Step Out" (⎋ or ⌃[) | menu bar, keys |
 | Menu Go: "Back" (⌘[), tabs (⌘1 to ⌘5), "Inbox" (⇧⌘I), "Answer What Needs You" (⌥⌘J), next and previous session (⌃⌘↓ ⌃⌘↑), the same for the ones that need you (⌃⌘J ⌃⇧⌘J), "Last Session" (⌃⇥), "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9) | menu bar, keys |

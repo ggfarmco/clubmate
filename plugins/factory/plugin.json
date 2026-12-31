@@ -62,11 +62,6 @@
     ],
     "shortcuts": [
       {
-        "keys": "cmd+n",
-        "action": "New card",
-        "when": "a Factory page has the keys"
-      },
-      {
         "keys": "[",
         "action": "Previous board; on a Daily retro, the older day",
         "when": "a board or Daily retro page has the keys"

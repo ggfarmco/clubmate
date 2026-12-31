@@ -22,7 +22,7 @@ Source: `plugins/factory/view_journal.go`, `view_history.go`, `view_board_spend.
 | Show ‹n› earlier cards, after 60 rows | end of the list |
 | Click or ↩ opens the card; a retro line opens the retro | row |
 | "No card has moved yet"; "Nothing here with this filter and period" | list |
-| Keys: ↑ ↓ j k card, ↩ open, h History, f posts and retros, p period, ⇧B ⇧T ⇧W ⇧J views, ⌘N new card, esc board | page |
+| Keys: ↑ ↓ j k card, ↩ open, h History, f posts and retros, p period, ⇧B ⇧T ⇧W ⇧J views, esc board | page |
 
 ## History
 
@@ -35,7 +35,7 @@ Source: `plugins/factory/view_journal.go`, `view_history.go`, `view_board_spend.
 | Hover or ← → on a visit: step, visit ‹k› of ‹n›, times, split, cost, share; ↩ or click opens the card | picture |
 | Share · finished cards for each step; one card: Share of #‹n›, or its cost | right side of the picture |
 | "No cards in the last 7 days", "No cards in the last 30 days", "No cards yet"; "Nothing here with this filter and period" | body |
-| Keys: h and esc the cards, ← → visit, ↩ open, t Time and cost, p period, the views, ⌘N | page |
+| Keys: h and esc the cards, ← → visit, ↩ open, t Time and cost, p period, the views | page |
 
 ## Time and cost
 

@@ -705,9 +705,6 @@ func (s scene) boardKey(_ context.Context, ev pluginsdk.UIEvent) (*sdui.Nav, err
 
 // viewKey answers the keys that each page of a board has.
 func (s scene) viewKey(combo string) (*sdui.Nav, error) {
-	if combo == "cmd+n" && !s.watches() {
-		return navTo(place{screenIdea, sdui.Params{paramBoard: s.b.ID}}), nil
-	}
 	if page := viewKeyTarget(combo, s.b.ID); page != "" {
 		return s.viewNav(page)
 	}

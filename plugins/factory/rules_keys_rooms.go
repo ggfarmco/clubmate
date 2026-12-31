@@ -49,7 +49,7 @@ func teamActions(f teamKeyFacts) []pageAction {
 	if f.Form == formRole {
 		leave = press(labelBack, "esc")
 	}
-	return joinActions(own, []pageAction{press("new agent", "n").on("/new"), press("new role", "r").on("/role")}, viewActions(f.Board), []pageAction{newCardAction(), leave})
+	return joinActions(own, []pageAction{press("new agent", "n").on("/new"), press("new role", "r").on("/role")}, viewActions(f.Board), []pageAction{leave})
 }
 
 func heldOnly(actions []pageAction) []pageAction {
@@ -84,7 +84,6 @@ func agentActions(f agentKeyFacts) []pageAction {
 	if f.Fresh != "" {
 		own = append(own, press("undo the new note", "u").on(undoSuffix+f.Fresh), press("mark all read", "m").on("/read-all"))
 	}
-	own = append(own, newCardAction())
 	part := slices.Contains(profileParts, f.Form)
 	if f.Mac && part {
 		return append(own, press(labelBack, "esc", keyBack))
@@ -163,7 +162,7 @@ func workflowActions(f workflowKeyFacts) []pageAction {
 	if f.Switches {
 		own = append(own, held("switch it on", keySend))
 	}
-	return joinActions(own, viewActions(f.Board), []pageAction{newCardAction(), leave})
+	return joinActions(own, viewActions(f.Board), []pageAction{leave})
 }
 
 func pickedStepActions(opens bool) []pageAction {
@@ -203,7 +202,7 @@ func journalActions(f journalKeyFacts) []pageAction {
 	if f.Spend {
 		out = append(out, press("time and cost", "t").on(spendButton))
 	}
-	return slices.Concat(out, []pageAction{press("period", "p")}, viewActions(f.Board), []pageAction{newCardAction(), leave})
+	return slices.Concat(out, []pageAction{press("period", "p")}, viewActions(f.Board), []pageAction{leave})
 }
 
 func spendActions(own bool) []pageAction {
@@ -239,7 +238,7 @@ func dayActions(f dayKeyFacts) []pageAction {
 	if f.Run {
 		out = append(out, press("run the cleanup", "r").on("/run"))
 	}
-	return append(out, newCardAction())
+	return out
 }
 
 func dayTalkActions(session bool) []pageAction {
@@ -247,7 +246,7 @@ func dayTalkActions(session bool) []pageAction {
 	if session {
 		out = append(out, press("open the session of the agent", "o").on("/session"))
 	}
-	return append(append(out, closeActions("")...), newCardAction())
+	return append(out, closeActions("")...)
 }
 
 type tidyKeyFacts struct {
@@ -263,7 +262,7 @@ func tidyActions(f tidyKeyFacts) []pageAction {
 	if f.Back != "" {
 		out = append(out, press("bring the lesson back", "b").on(f.Back))
 	}
-	return append(append(out, closeActions("")...), newCardAction())
+	return append(out, closeActions("")...)
 }
 
 func backActions() []pageAction { return []pageAction{press(labelBack, "esc")} }

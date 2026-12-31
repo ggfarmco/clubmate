@@ -1023,6 +1023,10 @@ public final class WindowShell {
         return AgentsSection.worktree(of: session, sidebar: slot(AgentsSection.sidebarSlot)?.tree, home: homeRoot())
     }
 
+    public var newSessionRoot: String? {
+        activity.flatMap(root(of:)) ?? (front == FactorySection.id ? homeRoot() : nil)
+    }
+
     public var keysRoot: String? {
         activity.flatMap(root(of:)) ?? homeRoot()
     }

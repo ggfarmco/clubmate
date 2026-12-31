@@ -63,9 +63,6 @@ func (a *app) subpageAct(ctx context.Context, ev pluginsdk.UIEvent, id string, m
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}
 	combo, err := stringValue(ev.Value)
-	if err == nil && combo == "cmd+n" {
-		return a.show(ctx, ev.WorkspaceID, pageIdea, mac)
-	}
 	if err != nil || !mac || combo != sdui.KeyEsc && combo != keyBack {
 		return nil, err
 	}
