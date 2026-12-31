@@ -1607,7 +1607,7 @@
              ],
              "other": {
               "id": "agt_0000000000000001/open/oi_1/other",
-              "label": "Other…",
+              "label": "Other",
               "placeholder": "Your answer",
               "hint": "o"
              },
@@ -1928,8 +1928,8 @@
         "props": {
          "action": "flowOption",
          "confirm": "Always allow?",
-         "confirmMessage": "Always allow…",
-         "label": "Always allow…",
+         "confirmMessage": "Always allow",
+         "label": "Always allow",
          "shortcut": "opt+2",
          "variant": "secondary"
         }
@@ -2167,7 +2167,7 @@
            ],
            "other": {
             "id": "decide/2gfzu5nmwc2m3/f/1",
-            "label": "Other…",
+            "label": "Other",
             "placeholder": "Your answer",
             "shortcut": "opt+4"
            },
@@ -2399,7 +2399,7 @@
            ],
            "other": {
             "id": "decide/2gfzuxpuq06n5/f/1",
-            "label": "Other…",
+            "label": "Other",
             "placeholder": "Your answer",
             "shortcut": "opt+4"
            },
@@ -2436,7 +2436,7 @@
            ],
            "other": {
             "id": "decide/2gfzuxpuq06n5/f/3",
-            "label": "Other…",
+            "label": "Other",
             "placeholder": "Your answer",
             "shortcut": "opt+4"
            },
@@ -2473,7 +2473,7 @@
            ],
            "other": {
             "id": "decide/2gfzuxpuq06n5/f/5",
-            "label": "Other…",
+            "label": "Other",
             "placeholder": "Your answer",
             "shortcut": "opt+4"
            },

@@ -239,7 +239,7 @@ private struct ConnectionPanel: View {
                 Clipboard.copy(report)
                 note = "Copied"
             },
-            ActionMenuEntry("Report a Problem…", icon: "exclamationmark.circle") { note = app.reportProblem(report, in: windowID) },
+            ActionMenuEntry("Report a Problem", icon: "exclamationmark.circle") { note = app.reportProblem(report, in: windowID) },
         ]
     }
 
@@ -270,10 +270,10 @@ private struct ConnectionPanel: View {
             }
             .font(theme.ui)
             .testNode("connection.status", role: "text", label: connection.status.line)
-            CardButton(label: check.running ? "Checking…" : check.finishedAt == nil ? "Run check" : "Run again", icon: check.running ? nil : LinkPanelModel.icon, tone: check.running ? .plain : .primary, disabled: check.running, action: start)
+            CardButton(label: check.running ? "Checking" : check.finishedAt == nil ? "Run check" : "Run again", icon: check.running ? nil : LinkPanelModel.icon, tone: check.running ? .plain : .primary, disabled: check.running, action: start)
                 .panelCursor(cursor == Self.run, theme)
                 .id(Self.run)
-                .testNode(Self.run, role: "button", label: check.running ? "Checking…" : "Run")
+                .testNode(Self.run, role: "button", label: check.running ? "Checking" : "Run")
             ForEach(check.steps) { StepRow(step: $0) }
             Text(check.footer)
                 .font(theme.uiSmall)

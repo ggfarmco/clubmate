@@ -8,7 +8,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 |---|---|---|
 | **Where a doc is opened** | | |
 | There is no Docs section, no dock icon and no docs screen | – | all |
-| "Open Doc…" (⇧⌘D): list with search over all docs of the workspace, docs by agents first, icon by kind, ↩ opens | menu, ⌘K | Mac |
+| "Open Doc" (⇧⌘D): list with search over all docs of the workspace, docs by agents first, icon by kind, ↩ opens | menu, ⌘K | Mac |
 | Docs by name in ⌘K | ⌘K | Mac |
 | Materials groups waiting offers and questions under Needs you, answers under Decisions and other files under Documents. Empty sections disappear. | header popover with a waiting count | Mac |
 | Materials uses the same sections and counts. A dot marks waiting items. Tap a file to read it. Hold a document and choose Show in chat to find its message. | header button, sheet in compact width and popover in regular width | iPhone, iPad |
@@ -33,7 +33,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | "Pop out", "Close" | header | Mac |
 | Voice button | bar | iPhone, iPad |
 | "Show in ‹tab›" when there is one; "Find in Page" when a back chip shows | ••• | iPhone, iPad |
-| "Ask a person…" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
+| "Ask a person" (when the workspace lets you ask one), first: the form with the document and the selected text | menu of the selection; right-click on the Mac, ••• on iPhone and iPad with no selection | all |
 | The document of a question: title, "From ‹asker›", "Read only until you answer" ("until they answer" for the one who asked), Find. No ask, no copy of the path, links to other pages are plain text. After the end: "The document is no longer available." | page of its own | all |
 | "Copy Path": copies on the phone | ••• | iPhone, iPad |
 | **Document** | | |
@@ -69,7 +69,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 | **Loading**: spinner; a doc that was open before shows at once | page | iPhone, iPad |
 | **Failed to open** (too large, not a document, not in the workspace): "Can't Open Document", the reason, "Try Again"; the app also tries again by itself. With a kept copy the doc stays under "Can't Open Document · ‹reason›" | page | iPhone, iPad |
 | **Plugin stopped or crashed**: "Docs stopped" with the reason and "Restart" over the doc | page | iPhone, iPad |
-| **Failed to open from Open Doc…**: a banner with the reason | window | Mac |
+| **Failed to open from Open Doc**: a banner with the reason | window | Mac |
 | Reasons: "not in workspace", "not a document" (unsupported file), "too large" (over 4 MB), "not found" | message | all |
 | **Wiki page that no longer exists**: "Page Not Found" | page | iPhone, iPad |
 | A saved document opens at the linked heading even when first saved at another heading or at the start. A plain link opens at the start. All other parameters must match. | links after offline restart | iPhone, iPad |
@@ -87,7 +87,7 @@ The Mac rows were looked at in the app, apart from cards and web links; the iPho
 
 ## Does nothing or is missing on the phone
 
-- A list of all docs of the workspace, its search and "Open Doc…". Only the docs of one session can be listed.
+- A list of all docs of the workspace, its search and "Open Doc". Only the docs of one session can be listed.
 - Reading a doc offline that this device never opened.
 - "From ‹board›", Pop out, zoom level.
 - An edit button is missing on all devices.

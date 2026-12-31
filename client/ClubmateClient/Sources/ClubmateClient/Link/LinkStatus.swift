@@ -54,7 +54,7 @@ public struct LinkStatus: Sendable, Equatable {
     public var presence: String {
         switch state {
         case .online: "online"
-        case .connecting: "connecting…"
+        case .connecting: "connecting"
         case .revoked(let relay): relay ? "relay access revoked" : "access revoked"
         case .unpaired: "pairing lost"
         case .offline: lastSeen.map { "offline since " + Self.clock($0) } ?? "offline"

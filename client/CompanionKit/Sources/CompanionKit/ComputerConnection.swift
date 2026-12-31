@@ -64,7 +64,7 @@ public final class ComputerConnection: CommandRunner {
         public var label: String {
             switch self {
             case .offline: "Offline"
-            case .connecting: "Connecting…"
+            case .connecting: "Connecting"
             case .online: "Online"
             case .unauthorized: "Pair again"
             }

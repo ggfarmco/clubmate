@@ -88,7 +88,7 @@ var offerLooks = map[string]offerLook{
 	contract.OfferWorktreeSwitch: {icon: "chevron.left.forwardslash.chevron.right", button: "Open", done: "Open ", did: "Opened "},
 	contract.OfferWorktreeNew:    {icon: "chevron.left.forwardslash.chevron.right", button: "Open", done: "Open ", did: "Opened "},
 	contract.OfferBrowser:        {icon: "globe", button: "Take over"},
-	contract.OfferSecret:         {icon: "key", button: "Add…", done: "Add ", did: "Opened the sheet to add "},
+	contract.OfferSecret:         {icon: "key", button: "Add", done: "Add ", did: "Opened the sheet to add "},
 	contract.OfferEditor:         {icon: "doc", button: "Use"},
 }
 

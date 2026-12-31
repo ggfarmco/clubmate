@@ -44,7 +44,7 @@ const (
 	afkPROpened    = "opened a PR, didn't merge"
 	afkPRAtMost    = "a PR at most, never merges"
 	afkRemoved     = "removed from %s"
-	afkRemove      = "Remove from %s…"
+	afkRemove      = "Remove from %s"
 	removeSessions = "%d sessions work there"
 	removeSession  = "1 session works there"
 	removeTask     = "task %s lands there"

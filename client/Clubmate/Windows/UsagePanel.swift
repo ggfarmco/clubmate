@@ -153,9 +153,9 @@ struct UsagePanel: View {
                         .testNode("usage.note", role: "text", label: note)
                 }
                 Spacer(minLength: theme.spacing.m)
-                CardButton(label: refreshing ? "Refreshing…" : "Refresh", icon: "arrow.clockwise", disabled: !canRefresh) { app.refreshLimits(first: workspace) }
+                CardButton(label: refreshing ? "Refreshing" : "Refresh", icon: "arrow.clockwise", disabled: !canRefresh) { app.refreshLimits(first: workspace) }
                     .panelCursor(cursor == Self.refresh && canRefresh, theme)
-                    .testNode(Self.refresh, role: "button", label: refreshing ? "Refreshing…" : "Refresh")
+                    .testNode(Self.refresh, role: "button", label: refreshing ? "Refreshing" : "Refresh")
             }
             .padding(.horizontal, theme.gutter)
             .padding(.vertical, theme.spacing.m)

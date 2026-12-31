@@ -48,7 +48,7 @@ public struct InvitationFailure: Equatable, Sendable {
         case .unsupportedVersion:
             Self(title: "Update Clubmate on this \(device.product)", detail: "This app is too old to open this invitation.", next: .update)
         case .notAPairingLink:
-            Self(title: "This isn’t a Clubmate invitation", detail: "On the other computer choose Invite my device… and \(copy) the invitation.", next: .newInvitation)
+            Self(title: "This isn’t a Clubmate invitation", detail: "On the other computer choose Invite my device and \(copy) the invitation.", next: .newInvitation)
         case .noTailnetHost:
             Self(title: "This \(device.product) can’t reach that computer", detail: "The invitation has no Tailscale or HTTPS address. Turn on Tailscale on the other computer, then make a new invitation.", next: .newInvitation)
         case .missing, .badPort, .badRelay, .badKey:

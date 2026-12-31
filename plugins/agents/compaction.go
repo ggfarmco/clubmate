@@ -16,7 +16,7 @@ const (
 )
 
 var compactionTitles = map[string]string{
-	compactionRunning:   "Compacting context…",
+	compactionRunning:   "Compacting context",
 	compactionCompleted: "Context compacted",
 	compactionFailed:    "Context compaction failed",
 	compactionCancelled: "Context compaction cancelled",

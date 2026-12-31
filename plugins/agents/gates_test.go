@@ -88,7 +88,7 @@ func TestGateKeepsVerdictHistoryAndSaysTheLandingState(t *testing.T) {
 	assert.True(t, g.f.session(t, g.workspace, first).Hidden)
 	landing := g.f.session(t, g.workspace, g.lander).Landing
 	require.NotNil(t, landing)
-	assert.Equal(t, []any{"review…", "accent", 1, first}, []any{landing.Words, landing.Tone, landing.Round, landing.Reviewer})
+	assert.Equal(t, []any{"review", "accent", 1, first}, []any{landing.Words, landing.Tone, landing.Round, landing.Reviewer})
 	g.verdict(t, "changes", "b.go:1 — breaks")
 	assert.Equal(t, "changes", g.f.session(t, g.workspace, g.lander).Gate)
 	landing = g.f.session(t, g.workspace, g.lander).Landing

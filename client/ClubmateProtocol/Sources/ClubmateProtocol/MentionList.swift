@@ -145,7 +145,7 @@ public struct SDUIAskPerson: Sendable, Equatable {
     public static let route = "agents.ask-form"
     /// The client keeps this action for itself: it opens the form and sends nothing.
     public static let action = "askPerson"
-    public static let label = "Ask a person…"
+    public static let label = "Ask a person"
     public static let icon = "person"
     private static let maxQuote = 2000
 

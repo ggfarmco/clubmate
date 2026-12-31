@@ -57,7 +57,7 @@ struct FuzzyPickerList: View {
     private var message: String? {
         if let failure = model.failure { return failure }
         guard model.items.isEmpty else { return nil }
-        return model.loaded ? "No matches" : "Loading…"
+        return model.loaded ? "No matches" : "Loading"
     }
 
     private func row(_ item: PickerItem, selected: Bool) -> some View {

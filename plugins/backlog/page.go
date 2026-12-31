@@ -249,7 +249,7 @@ func attachmentAt(all []Attachment, id string) int {
 }
 
 func emptyView(home bool) sdui.Node {
-	form := sdui.Form("new", sdui.HStack(sdui.WithFieldLabel(sdui.TextField(fieldTitle, "", "New task…"), "Title"), sdui.WithVariant(sdui.Button("add", "Add", "plus"), sdui.VariantPrimary)))
+	form := sdui.Form("new", sdui.HStack(sdui.WithFieldLabel(sdui.TextField(fieldTitle, "", "New task"), "Title"), sdui.WithVariant(sdui.Button("add", "Add", "plus"), sdui.VariantPrimary)))
 	text := emptyText
 	if home {
 		text = homeEmptyText

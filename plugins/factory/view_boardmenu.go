@@ -43,7 +43,7 @@ func (a *app) boardMenu(ws, id string, b Board) []sdui.Node {
 	}
 	menu := []sdui.Node{
 		entry(node, label, "arrow.clockwise", actionAutomation, sdui.MenuWords{Label: "Cards from automation", Detail: a.automationLimit(ws, b), Checked: &b.Automation.On, Group: menuAutomation}),
-		entry(actionChange, "Change the board…", "bubble.left", actionChange, sdui.MenuWords{Label: "Change the board", Group: menuSettings}),
+		entry(actionChange, "Change the board", "bubble.left", actionChange, sdui.MenuWords{Label: "Change the board", Group: menuSettings}),
 	}
 	if _, ok := a.mergeAtOf(b); ok {
 		menu = append(menu, entry(formMerge, mergeLabel, mergeIcon, actionMergeOpen, sdui.MenuWords{Label: "Merge settings", Group: menuSettings}))

@@ -51,7 +51,7 @@ var (
 
 	errForkUnsupported = errors.New("fork_unsupported: this session can't have asides")
 	errAsideOfAside    = errors.New("an aside can't have asides")
-	asideDetails       = map[string]string{asideOpen: "open", asideThinking: "thinking…", asideAsks: "asks you", asideSent: "sent"}
+	asideDetails       = map[string]string{asideOpen: "open", asideThinking: "thinking", asideAsks: "asks you", asideSent: "sent"}
 
 	errNoPlanMode    = errors.New("the agent offers no plan mode, so it can't run an aside")
 	errNotAside      = errors.New("the session is not an aside")

@@ -120,7 +120,7 @@ struct QuickFieldView: View {
         let at = said.isEmpty ? end : text.index(end, offsetBy: -field.selected, limitedBy: text.startIndex) ?? text.startIndex
         let gap = at > text.startIndex && !text[text.index(before: at)].isWhitespace ? " " : ""
         let empty = said.isEmpty && text.isEmpty
-        return Text("\(Text(text[..<at]))\(Text(gap + (empty ? "Speak…" : said)).foregroundStyle(empty ? theme.muted : theme.text2))\(Text("▏").foregroundStyle(theme.accentInk))\(Text(text[end...]))")
+        return Text("\(Text(text[..<at]))\(Text(gap + (empty ? "Speak" : said)).foregroundStyle(empty ? theme.muted : theme.text2))\(Text("▏").foregroundStyle(theme.accentInk))\(Text(text[end...]))")
             .foregroundStyle(theme.foreground)
             .lineSpacing(theme.spacing.xs)
             .lineLimit(Int(Self.maxLines))
@@ -163,7 +163,7 @@ struct QuickFieldView: View {
     @ViewBuilder private var button: some View {
         switch prompt.phase {
         case .silent: button("Send again", id: "capture.again", kind: .secondary, on: said == nil && !field.text.isEmpty) { prompt.sendAgain(commands: commands) }
-        case .opening: button("Starting…", id: "capture.send", kind: .secondary, on: false) {}
+        case .opening: button("Starting", id: "capture.send", kind: .secondary, on: false) {}
         case .writing, .refused:
             let ready = prompt.ready && said == nil
             button("Start session", id: "capture.send", kind: ready ? .primary : .secondary, on: ready, action: submit)

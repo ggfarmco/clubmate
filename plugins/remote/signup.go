@@ -43,7 +43,7 @@ const (
 	maxRetryAfter   = 24 * time.Hour
 	detailTestMode  = "sign-up off in test mode"
 	detailAccessOff = "Signs up when companion access is on"
-	detailSigningUp = "Signing up to the Clubmate relay…"
+	detailSigningUp = "Signing up to the Clubmate relay"
 )
 
 var (

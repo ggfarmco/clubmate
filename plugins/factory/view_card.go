@@ -554,10 +554,10 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, line lineWords, mac boo
 	actions = append(actions, a.attachButtons(id, c)...)
 	_, forYou := a.landedForYou(ws, b, c)
 	if !isPart && checkRevertable(c) == nil && !forYou {
-		actions = append(actions, sdui.WithMenu(a.revertButton(ws, id, b, c), sdui.MenuWords{Label: "Revert…", Group: menuClose}))
+		actions = append(actions, sdui.WithMenu(a.revertButton(ws, id, b, c), sdui.MenuWords{Label: "Revert", Group: menuClose}))
 	}
 	if isPart && !stuckPart(parent, c) && a.mayLeaveOut(ws, c) == nil {
-		actions = append(actions, sdui.WithMenu(a.leaveButton(id+"/part/leave", parent, c), sdui.MenuWords{Label: "Leave out…", Group: menuClose}))
+		actions = append(actions, sdui.WithMenu(a.leaveButton(id+"/part/leave", parent, c), sdui.MenuWords{Label: "Leave out", Group: menuClose}))
 	}
 	if !isPart && !suggested && !closed(c.State) {
 		entry("/wontDo", "Won't do", iconClose, actionWontDo, menuClose)

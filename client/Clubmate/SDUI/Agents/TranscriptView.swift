@@ -544,7 +544,7 @@ enum AsideKey {
 
 extension EnvironmentValues {
     @Entry var asideQuote: AsideQuote?
-    /// The transcript that offers Ask a person…, without its rows.
+    /// The transcript that offers Ask a person, without its rows.
     @Entry var personQuote: SDUINode?
     @Entry var askAside: ((String?) -> Void)?
     @Entry var askPerson: ((String?) -> Void)?

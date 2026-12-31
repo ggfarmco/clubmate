@@ -140,7 +140,7 @@ struct TerminalList: View {
             }
             .buttonStyle(.plain)
             .testRow(item.id, label: item.title, selected: shown, focused: cursor)
-            iconButton("pencil", "Rename…", item.id + "/rename") { rename(item) }
+            iconButton("pencil", "Rename", item.id + "/rename") { rename(item) }
             iconButton("arrow.clockwise", "Restart", item.id + "/restart") { restart(item) }
             iconButton("xmark", "Close", item.id + "/close") { close(item) }
         }
@@ -269,7 +269,7 @@ struct TerminalList: View {
 
 private enum TerminalAction: String, CaseIterable {
     case show = "Show"
-    case rename = "Rename…"
+    case rename = "Rename"
     case restart = "Restart"
     case close = "Close"
 

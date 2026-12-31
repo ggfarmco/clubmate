@@ -76,9 +76,9 @@ struct Dock: View {
                 if let detail = open.detail { Text(detail) }
             }
         }
-        Button("All workspaces…") { act(.all) }
+        Button("All workspaces") { act(.all) }
         Divider()
-        Button("New workspace…") { act(.new) }
+        Button("New workspace") { act(.new) }
         Button("Workspace settings") { act(.settings) }
         if !overflow.isEmpty {
             Divider()
@@ -110,7 +110,7 @@ struct Dock: View {
     private func layout(_ overflow: [String], keys: [String: String]) -> [LayoutMenuItem] {
         [LayoutMenuItem(title: "Home"), LayoutMenuItem(title: "Start")]
             + workspace.open.map { LayoutMenuItem(title: [$0.name, $0.detail].compactMap(\.self).joined(separator: " · "), checked: $0.current) }
-            + [LayoutMenuItem(title: "All workspaces…"), LayoutMenuItem(title: "New workspace…"), LayoutMenuItem(title: "Workspace settings")]
+            + [LayoutMenuItem(title: "All workspaces"), LayoutMenuItem(title: "New workspace"), LayoutMenuItem(title: "Workspace settings")]
             + overflow.map { LayoutMenuItem(title: "More › \(plugin($0)?.title ?? $0)", checked: $0 == picked, key: keys[$0]) }
             + overflow.filter(dock.more.contains).map { LayoutMenuItem(title: "More › Show in dock › \(plugin($0)?.title ?? $0)") }
     }

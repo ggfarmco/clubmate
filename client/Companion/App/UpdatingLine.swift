@@ -5,7 +5,7 @@ struct UpdatingLine: View {
         HStack(spacing: 6) {
             ProgressView()
                 .controlSize(.mini)
-            Text("Updating…")
+            Text("Updating")
         }
         .font(.footnote)
         .foregroundStyle(Color.captionInk)

@@ -38,8 +38,8 @@ public final class StartupWatch {
     public func label(_ wait: StartupWait) -> String? {
         switch stage {
         case .quiet: nil
-        case .slow: wait == .core ? "Starting core…" : "Connecting to workspace…"
-        case .long: "Still starting core…"
+        case .slow: wait == .core ? "Starting core" : "Connecting to workspace"
+        case .long: "Still starting core"
         }
     }
 

@@ -340,7 +340,7 @@ func allowAction(target allowArgs) sdui.Action {
 
 func allowNode(place string, target allowArgs) sdui.Node {
 	id := strings.Join([]string{actAllow, place, target.Project, target.Event}, "/")
-	return withOn(sdui.WithVariant(sdui.Button(id, "Allow…", ""), sdui.VariantSecondary), sdui.OnTap, allowAction(target))
+	return withOn(sdui.WithVariant(sdui.Button(id, "Allow", ""), sdui.VariantSecondary), sdui.OnTap, allowAction(target))
 }
 
 func (p page) groups() []sdui.TreeItem {
@@ -838,7 +838,7 @@ func (p page) button(action, label, icon, variant string, r Row) sdui.Node {
 func (p page) buttons(r Row) sdui.Node {
 	var strip []sdui.Node
 	if r.NeedsTrust {
-		strip = append(strip, withOn(rowButton(actAllow, "Allow…", "checkmark.shield", sdui.VariantPrimary), sdui.OnTap, allowAction(allowTarget(p.reply, r))))
+		strip = append(strip, withOn(rowButton(actAllow, "Allow", "checkmark.shield", sdui.VariantPrimary), sdui.OnTap, allowAction(allowTarget(p.reply, r))))
 	}
 	if !readOnly(r) {
 		edit := rowButton(actEdit, "Edit", "pencil", sdui.VariantSecondary)

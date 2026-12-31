@@ -29,15 +29,15 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Installing the agent: a line with its size | under the header |
 | **Session menu** (header, and a row of the list) | |
 | Stop (⌘., only while it waits for you) | menu |
-| Ask a person… (header only; first, when the workspace lets you ask one): opens the form without a quote | menu |
-| Hand Off to New Session…: opens the sheet; closes nothing by itself. Also in ⌘K and in the menu of the row | menu |
+| Ask a person (header only; first, when the workspace lets you ask one): opens the form without a quote | menu |
+| Hand Off to New Session: opens the sheet; closes nothing by itself. Also in ⌘K and in the menu of the row | menu |
 | **Not allowed**: the entry is grey with the reason under its name: "Hand off when this turn ends.", "Hand off when the background subagents finish.", "This reviewer must finish the review in this session.", "Keep this Aside first, then hand it off.", "Start the work or end the discussion first." and the others of `handoffWhys` | menu, help of the header button |
 | Open review (⌘R), Close reviews (asks first) | menu |
 | Folder of the session, with the actions of the folder | submenu |
 | Context or Transcript (⌘I; only Claude, since Codex has no such page), Time and tokens (⌥⌘I) | menu |
 | Back to the card (⌘[), From ‹parent›, Forked from ‹session›, Handoff chain or Earlier session, Aside or Asides · ‹N› (⌘]) | menu |
 | Notifications: the policies that are not on now | menu |
-| Close Session (asks first when it stops work), Archive Task…, Restore, Delete Session (⌘⌫, asks first) | menu |
+| Close Session (asks first when it stops work), Archive Task, Restore, Delete Session (⌘⌫, asks first) | menu |
 | **In place of the transcript** | |
 | Node is missing or too old | whole page |
 | Sign-in in a terminal: a line and the terminal; sign-in in the browser: a line and Cancel | whole page |
@@ -49,12 +49,12 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Show ‹100› earlier · ‹N› left | first row |
 | Aside: Forked from | first row |
 | Your message: text, attachments, time; spoken in voice mode, with what was heard; from another session; findings of a gate | row |
-| Message on its way ("Sending…") | last row |
-| Rewind to Here…, with a question; the message goes back into the composer | context menu of your message |
+| Message on its way ("Sending") | last row |
+| Rewind to Here, with a question; the message goes back into the composer | context menu of your message |
 | Answer: Markdown, links to docs, code, tasks and cards, doc cards, images, handoff text | row |
 | ⌘C | Copy the selected text, including a draft under a cancelled question. With no selection, copy the focused block as Markdown. |
 | Ask aside on selected text | row |
-| Ask a person… on an agent message, right after Ask aside: opens the form with the selected passage, else the message | context menu |
+| Ask a person on an agent message, right after Ask aside: opens the form with the selected passage, else the message | context menu |
 | Long message: Show all ‹N› lines, Show less | row |
 | Thought with its time, folds | row |
 | Plan with done rows hidden, Show done | row |
@@ -73,7 +73,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Usage limit reached: badge "Stopped · resumes ‹time›" or its word, the line "Stopped by the Claude 7d limit · resumes ‹time›", "Continue now", "Don't continue", "Hand off". The notice in the transcript: "Stopped by the usage limit; continuing at ‹time›" | under the header |
 | Many failure lines say "Claude" in a Codex session too ("Claude is temporarily rate limited.", "The connection to Claude was lost.") | under the header |
 | Permission (Always allow and Always reject only with the right admin), question, connect request, land request that waits for you | card above the composer |
-| Discussion card (Send to board… opens the boards in a popover for the owner, and the sheet of Backlog with their own boards for another person); ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
+| Discussion card (Send to board opens the boards in a popover for the owner, and the sheet of Backlog with their own boards for another person); ask document that waits (card or bar); pinned answer of the parent (aside) | above the composer |
 | Queue: "Queued, sent when the turn ends", "Queued, not sent" with Send queued, "Queued after your answers"; each message with Remove; "After the tool call" with Send now. An uncertain delivery shows **May have been sent before the connection was lost**, **Send again** and **Remove** | above the composer |
 | Send back (aside) | above the composer |
 | Handed off: "Continued in a new session · ‹state›", "Continued in “‹title›” · ‹state›", "Continued after ‹n› handoffs · ‹state›" and "Open new session" (⌘↩; plain when that one is closed); "The new session was deleted." with no button | in place of the composer |
@@ -87,7 +87,7 @@ On `agents.session` the device keeps the draft, folds, scroll position and curre
 | Suggested prompt (⇥ takes it) | field |
 | Text given back by a rewind, an aside or a taken-back document | field |
 | `/` lists the commands of the agent, `@` files | list over the field |
-| Attach: File…, Editor Selection; paste or drop an image; a chip for each with ×. A path in returned text stays literal. A pasted path of an image stays in the text until the image is attached, and stays for good when it cannot be. File uploads finish before Send. The message carries the uploaded file reference. In a workspace of another computer: File… opens the system dialog with the files of this Mac, any file can be pasted or dropped, Editor Selection is left out; a cut line shows "‹file› waits for the connection." and the upload goes on for 30 s | under the field |
+| Attach: File, Editor Selection; paste or drop an image; a chip for each with ×. A path in returned text stays literal. A pasted path of an image stays in the text until the image is attached, and stays for good when it cannot be. File uploads finish before Send. The message carries the uploaded file reference. In a workspace of another computer: File opens the system dialog with the files of this Mac, any file can be pasted or dropped, Editor Selection is left out; a cut line shows "‹file› waits for the connection." and the upload goes on for 30 s | under the field |
 | Chips of the open file, selection or page, with × | under the field |
 | Agent: a locked word, "Chosen when the session started. For another agent, use Hand off in the header.". Then Mode; Model and effort; options of the agent. A value that is not the default stands out. The mode has no list for a person without the right admin | chip row |
 | Finish: opens Finish (Ask, Merge to main), Handoff (Off, After landing, Over 250k or Over 80%, Either; "Over the limit (Never in Settings)") and AFK. Absent in a child session and a discussion | chip row |

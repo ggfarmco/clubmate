@@ -45,14 +45,14 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| **No Mac paired**: "Pair a Mac", "On your Mac, choose Clubmate › Pair iPhone or iPad…, then scan the code.", "Works over Tailscale, or through the relay without it." | whole screen |
+| **No Mac paired**: "Pair a Mac", "On your Mac, choose Clubmate › Pair iPhone or iPad, then scan the code.", "Works over Tailscale, or through the relay without it." | whole screen |
 | "Scan code" (opens AddComputerView) | welcome |
 | "‹workspace› · Waiting for ‹name›" for each request to join; opens its page | welcome |
 | "Try demo", when the build has it | welcome |
 | "No Clubmate on your Mac yet?" and a link to the project | welcome |
-| What the invitation gives, "Connect", "Connecting…" (AddComputerView) | sheet "Open invitation" |
+| What the invitation gives, "Connect", "Connecting" (AddComputerView) | sheet "Open invitation" |
 | The link of a person: "From ‹name›", ‹workspace›, "‹computer› · ‹access›"; "Across ‹workspace›", "All boards" or a board by its name, each with "You can …" or "No access"; "‹name› will check your code on a call before you join."; "Request access" | sheet "Open invitation" |
-| **Waiting for ‹name›** (also after a restart): Workspace, Computer, Access, "Your code" with 12 characters, "Read all 12 characters to ‹name› on a call. …", "Only ‹name› can approve your request.", "Cancel request…", which asks first | sheet |
+| **Waiting for ‹name›** (also after a restart): Workspace, Computer, Access, "Your code" with 12 characters, "Read all 12 characters to ‹name› on a call. …", "Only ‹name› can approve your request.", "Cancel request", which asks first | sheet |
 | The request ended: the reason and "Paste another invitation". An old board link: "Shared boards are gone", "Ask for an invitation to the workspace." | the same sheet |
 | **Pairing failed**: what is wrong and what to do; "Try again" when the same invitation still works | the same sheet |
 | Open Agents or Factory in the demo | A sample session and a product board open without a network connection. |
@@ -77,7 +77,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| Section "‹Mac› · online", "connecting…", "offline", "access revoked", "relay access revoked" or "pairing lost": its workspaces, Home first, a check on the current one | menu |
+| Section "‹Mac› · online", "connecting", "offline", "access revoked", "relay access revoked" or "pairing lost": its workspaces, Home first, a check on the current one | menu |
 | Row: icon of the state (needs you, failed, running, idle); under the name "‹n› waiting · ‹n› failed · ‹n› running" or "idle · ‹age›" | menu |
 | **Mac offline**: the same line starts with "as of ‹time›" | menu |
 | A long name is cut at 18 characters | menu |
@@ -213,7 +213,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | **Old Mac app**: "Chat Isn't on This Mac Yet", "Update Clubmate on your Mac to chat here." | right column |
 | "Reading View" / "Leave Reading View" (⌃⌘F) | page |
 | Column beside a session for side questions, in a window of 1100 pt or more | right column |
-| Menu File: "New Session" / "New Task" / "New Card" (⌘N), "Capture…" (⌥⌘N) | menu bar, keys |
+| Menu File: "New Session" / "New Task" / "New Card" (⌘N), "Capture" (⌥⌘N) | menu bar, keys |
 | Menu Edit: "Search" (⇧⌘F) | menu bar, keys |
 | Menu View: list, chat, reading view, "Close" / "Step Out" (⎋ or ⌃[) | menu bar, keys |
 | Menu Go: "Back" (⌘[), tabs (⌘1 to ⌘5), "Inbox" (⇧⌘I), "Answer What Needs You" (⌥⌘J), next and previous session (⌃⌘↓ ⌃⌘↑), the same for the ones that need you (⌃⌘J ⌃⇧⌘J), "Last Session" (⌃⇥), "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9) | menu bar, keys |

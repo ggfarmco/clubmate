@@ -4,7 +4,7 @@ import ClubmateProtocol
 
 public struct Elicitation: Sendable, Equatable {
     public struct Labels: Decodable, Sendable, Equatable {
-        public var other = "Other…"
+        public var other = "Other"
         public var answer = "Your answer"
         public var send = "Send"
         public var skip = "Skip"

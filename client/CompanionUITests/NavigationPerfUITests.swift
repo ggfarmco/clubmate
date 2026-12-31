@@ -232,9 +232,9 @@ final class NavigationPerfUITests: XCTestCase {
         app.navigationBars["Shop wiki"].buttons.firstMatch.tap()
         checkout.tap()
         shot(app, "wiki-revisit-300ms", after: 0.3)
-        XCTAssertTrue(app.staticTexts["Updating…"].exists)
+        XCTAssertTrue(app.staticTexts["Updating"].exists)
         shot(app, "wiki-revisit-1s", after: 0.7)
-        XCTAssertTrue(app.staticTexts["Updating…"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Updating"].waitForNonExistence(timeout: 10))
         shot(app, "wiki-revisit-fresh", after: 0)
     }
 

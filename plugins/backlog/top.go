@@ -77,7 +77,7 @@ func (t *Task) place() *placeMark {
 
 func ways(t *Task, cur owner, at places) []backlogapi.Way {
 	start := backlogapi.Way{ID: backlogapi.WayStart, Label: "Start agent", Icon: "play.fill", Key: "cmd+return", Detail: startDetail, Primary: true}
-	send := backlogapi.Way{ID: backlogapi.WaySend, Label: "Send to board…", Icon: backlogapi.BoardIcon, Key: "f", Detail: sendDetail}
+	send := backlogapi.Way{ID: backlogapi.WaySend, Label: "Send to board", Icon: backlogapi.BoardIcon, Key: "f", Detail: sendDetail}
 	takeBack := backlogapi.Way{ID: backlogapi.WayTakeBack, Label: "Take back", Icon: "arrow.uturn.backward", Key: "x"}
 	var out []backlogapi.Way
 	switch {
@@ -89,7 +89,7 @@ func ways(t *Task, cur owner, at places) []backlogapi.Way {
 	case t.Discussion != nil:
 		out = talkWays(t, send)
 	case t.Status == statusTodo || t.Status == statusIdea:
-		out = []backlogapi.Way{start, {ID: backlogapi.WayDiscuss, Label: "Discuss first…", Icon: "bubble.left", Key: "t", Detail: discussDetail, Brief: discussBrief}, send}
+		out = []backlogapi.Way{start, {ID: backlogapi.WayDiscuss, Label: "Discuss first", Icon: "bubble.left", Key: "t", Detail: discussDetail, Brief: discussBrief}, send}
 	case t.Status == statusNotNow:
 		out = []backlogapi.Way{send}
 	case t.Status != statusInProgress:
@@ -112,7 +112,7 @@ func ways(t *Task, cur owner, at places) []backlogapi.Way {
 func talkWays(t *Task, send backlogapi.Way) []backlogapi.Way {
 	out := []backlogapi.Way{{ID: backlogapi.WayOpenDiscuss, Label: "Open discussion", Icon: "bubble.left", Key: "cmd+return", Primary: true, Session: t.Discussion.Session}}
 	if t.Discussion.Updated.IsZero() {
-		return append(out, backlogapi.Way{ID: backlogapi.WayEndDiscuss, Label: "End discussion…", Icon: "xmark", Key: "x", Confirm: &backlogapi.Confirm{
+		return append(out, backlogapi.Way{ID: backlogapi.WayEndDiscuss, Label: "End discussion", Icon: "xmark", Key: "x", Confirm: &backlogapi.Confirm{
 			Title:   fmt.Sprintf("End the discussion of #%d?", t.ID),
 			Message: fmt.Sprintf("The description is unchanged. The task stays in %s.", statusLabels[t.Status]),
 			Detail:  chatStays,
@@ -127,7 +127,7 @@ func talkWays(t *Task, send backlogapi.Way) []backlogapi.Way {
 }
 
 func returnWay(t *Task) backlogapi.Way {
-	return backlogapi.Way{ID: backlogapi.WayReturn, Label: "Return to backlog…", Icon: "rectangle.portrait.and.arrow.right", Key: "x", Confirm: &backlogapi.Confirm{
+	return backlogapi.Way{ID: backlogapi.WayReturn, Label: "Return to backlog", Icon: "rectangle.portrait.and.arrow.right", Key: "x", Confirm: &backlogapi.Confirm{
 		Title:   fmt.Sprintf("Return #%d to %s?", t.ID, statusLabels[t.home()]),
 		Message: t.Board.stopWords() + " The task stays open.",
 		Detail:  t.Board.branchWords("What is written so far stays on the branch %s."),

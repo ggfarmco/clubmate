@@ -218,7 +218,7 @@ func (a *app) otherChoices(ws string, d roleDraft, f pageForm) []sdui.Item {
 	}
 	switch {
 	case hidden > 0:
-		items = append(items, plainChoice(choiceMoreModels, "More models…", "chevron.right"))
+		items = append(items, plainChoice(choiceMoreModels, "More models", "chevron.right"))
 	case f.MoreModels:
 		items = append(items, plainChoice(choiceMoreModels, "Fewer models", "chevron.down"))
 	}

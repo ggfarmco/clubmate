@@ -128,7 +128,7 @@ func graphView(g graphFile, spec *Graph, tv trustView, nd nodeDetail) sdui.Node 
 		rows = append(rows, sdui.HStack(sdui.MutedText("Error"), sdui.WithTone(sdui.Text(g.Error), "danger")))
 	case tv.untrusted:
 		props.Badges = []sdui.HeaderBadge{{Text: "untrusted", Tone: "warning"}}
-		actions = append(actions, automation.ActionNode(id, automation.DetailAction{Action: actTrust, Label: "Trust…", Icon: "checkmark", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
+		actions = append(actions, automation.ActionNode(id, automation.DetailAction{Action: actTrust, Label: "Trust", Icon: "checkmark", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 		rows = append(rows, sdui.HStack(sdui.MutedText("Input"), sdui.TextField(fieldInput, "", "Trust the file to run it")))
 	default:
 		run := sdui.WithShortcut(sdui.WithVariant(sdui.Button(id+"/submit", "Run", "play.fill"), sdui.VariantPrimary), "cmd+return")
@@ -294,7 +294,7 @@ func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed, edi
 	if r.Status == statusRunning {
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actStop, Label: "Stop run", Icon: "stop.circle", Variant: sdui.VariantSecondary, Shortcut: "cmd+.", Confirm: stopConfirm(r)}))
 	} else {
-		actions = append(actions, sdui.WithOverflow(automation.ActionNode(r.ID, automation.DetailAction{Action: actRemove, Label: "Remove run…", Icon: "trash", Variant: sdui.VariantDanger, Shortcut: "cmd+delete", Confirm: removeConfirm(r)})))
+		actions = append(actions, sdui.WithOverflow(automation.ActionNode(r.ID, automation.DetailAction{Action: actRemove, Label: "Remove run", Icon: "trash", Variant: sdui.VariantDanger, Shortcut: "cmd+delete", Confirm: removeConfirm(r)})))
 	}
 	return sdui.Header(r.Title, sdui.HeaderProps{Icon: graphIcon, Badges: badges}, actions...)
 }

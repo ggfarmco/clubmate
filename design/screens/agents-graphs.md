@@ -12,6 +12,6 @@ Source: plugins/agents/graphs/{view,nodeview,stepview,trustview}.go, Companion/P
 | Approve or refuse a step, continue at the cap, stop, resume, remove | Run controls by status. Phone also has rerun |
 | Answer a step or continue an edge on Mac or phone | The answer applies only to the displayed pass. A later pass asks again. |
 
-On Mac, choose **Run graph…** in ⌘K to open Graphs in workspace settings. On an untrusted definition, ⌘↩ opens the review sheet. Esc and Return both cancel locally. In the sheet, ⌘↩ confirms the reviewed version. After a successful confirmation the list and definition refresh and Run replaces Trust. A changed definition still requires a new review.
+On Mac, choose **Run graph** in ⌘K to open Graphs in workspace settings. On an untrusted definition, ⌘↩ opens the review sheet. Esc and Return both cancel locally. In the sheet, ⌘↩ confirms the reviewed version. After a successful confirmation the list and definition refresh and Run replaces Trust. A changed definition still requires a new review.
 
 On Mac, open a run in Agents and select a node. Press H and choose its completed turn in History. The transcript opens at the user message for that turn. Scrolling continues in the same session and keeps its draft.

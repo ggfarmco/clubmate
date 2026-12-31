@@ -67,7 +67,7 @@ var (
 		kindSigner:    "It signs inside Clubmate and never leaves it.",
 		kindReference: "It stays where macOS keeps it. Clubmate records each use.",
 	}
-	sentOptions   = []sdui.Option{{Value: sentBearer, Label: "Authorization: Bearer"}, {Value: sentHeader, Label: "Another header…"}, {Value: sentQuery, Label: "Query parameter…"}}
+	sentOptions   = []sdui.Option{{Value: sentBearer, Label: "Authorization: Bearer"}, {Value: sentHeader, Label: "Another header"}, {Value: sentQuery, Label: "Query parameter"}}
 	formLabels    = [][2]string{{fieldName, "Name"}, {fieldTarget, "Stands for"}, {fieldFile, "File"}, {fieldValue, "Value"}, {fieldKey, "Private key"}, {fieldPhrase, "Phrase"}, {fieldKeyPath, "Path"}, {fieldBase, "Base URL"}, {fieldHeader, "Header"}, {fieldQuery, "Parameter"}, {fieldMethods, "Methods"}, {fieldPaths, "Paths"}, {fieldHosts, "Hosts"}, {fieldEnv, "Env name"}, {fieldWorks, "Works in"}}
 	policyOptions = []sdui.Option{{Value: policySession, Label: "Once per session"}, {Value: policyEach, Label: "On every use"}, {Value: policyAuto, Label: "Never, only record it"}}
 )
@@ -547,7 +547,7 @@ func (f *form) node() sdui.Node {
 	rows = slices.Concat(rows, f.targetRows(), f.keyRows(), f.fileRows(), f.valueRows(), f.requestRows(), f.programRows(), f.askRows(), f.worksRows())
 	rows = append(rows, propertyRow("Note", sdui.TextField(fieldNote, d.note, "What it is for (optional)")))
 	if f.edit != nil {
-		drop := sdui.WithOn(sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("delete", "Delete secret…", ""), "Delete "+f.edit.Name+"?", f.edit.deleteWords()), sdui.VariantDanger), sdui.OnTap, f.press(actDelete))
+		drop := sdui.WithOn(sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("delete", "Delete secret", ""), "Delete "+f.edit.Name+"?", f.edit.deleteWords()), sdui.VariantDanger), sdui.OnTap, f.press(actDelete))
 		rows = append(rows, f.usedRow(), propertyRow("", drop))
 	}
 	save := submitButton(label)
@@ -566,7 +566,7 @@ func (f *form) targetRows() []sdui.Node {
 	if t := f.draft.target; t != "" && !slices.ContainsFunc(names, func(o sdui.Option) bool { return o.Value == t }) {
 		names = append([]sdui.Option{{Value: t, Label: t}}, names...)
 	}
-	row := propertyRow("Stands for", sdui.MutedText("Looking on this Mac…"))
+	row := propertyRow("Stands for", sdui.MutedText("Looking on this Mac"))
 	switch {
 	case len(names) > 0:
 		row = propertyRow("Stands for", sdui.Select(fieldTarget, names, cmp.Or(f.draft.target, names[0].Value)))
@@ -594,12 +594,12 @@ func (f *form) valueRows() []sdui.Node {
 	return rows
 }
 
-// storedRows shows that a value is set, and the field for a new one only after "Replace…".
+// storedRows shows that a value is set, and the field for a new one only after "Replace".
 func (f *form) storedRows(kinds []string, label string, control sdui.Node, captions ...sdui.Node) []sdui.Node {
 	turn := func(id, text, variant string) sdui.Node {
 		return sdui.WithOn(sdui.WithVariant(sdui.Button(id, text, ""), variant), sdui.OnTap, sdui.Action{Do: sdui.DoToggle, State: stateReplace})
 	}
-	set := propertyRow(label, sdui.Text("set · "+f.edit.valueDate()), turn("replace", "Replace…", sdui.VariantSecondary))
+	set := propertyRow(label, sdui.Text("set · "+f.edit.valueDate()), turn("replace", "Replace", sdui.VariantSecondary))
 	typed := propertyRow(label, control, turn("keep", "Keep the old one", sdui.VariantGhost))
 	return append(f.rows(kinds, "!"+stateReplace, set), f.rows(kinds, stateReplace, append([]sdui.Node{typed}, captions...)...)...)
 }

@@ -32,7 +32,7 @@ struct AddComputerView: View {
                 } else if let wait {
                     WaitSections(wait: wait) { pairing.closed() }
                 } else if pairing.isWorking {
-                    ProgressView("Reading the invitation…").frame(maxWidth: .infinity)
+                    ProgressView("Reading the invitation").frame(maxWidth: .infinity)
                 } else {
                     if !model.joining.waits.isEmpty {
                         Section("Waiting") {
@@ -57,7 +57,7 @@ struct AddComputerView: View {
                 if pairing.review != nil {
                     connect
                 } else if let offer = pairing.offer {
-                    action(pairing.isWorking ? "Requesting…" : "Request access", id: "join.request") { pairing.join(offer, model: model) }
+                    action(pairing.isWorking ? "Requesting" : "Request access", id: "join.request") { pairing.join(offer, model: model) }
                 } else if pairing.canRetry {
                     action("Try again", id: "join.again") { pairing.retry(model: model) }
                 }
@@ -96,7 +96,7 @@ struct AddComputerView: View {
         } header: {
             Text("Link or QR code")
         } footer: {
-            Text((QRScannerView.isAvailable ? "" : "The camera scanner isn't available here. Copy the link on the computer and paste it. ") + "On the computer, choose Clubmate › Pair iPhone or iPad…. " + ConnectionWords.invitation)
+            Text((QRScannerView.isAvailable ? "" : "The camera scanner isn't available here. Copy the link on the computer and paste it. ") + "On the computer, choose Clubmate › Pair iPhone or iPad. " + ConnectionWords.invitation)
         }
     }
 
@@ -129,7 +129,7 @@ struct AddComputerView: View {
     }
 
     private var connect: some View {
-        action(pairing.isWorking ? "Connecting…" : pairing.trouble == nil ? "Connect" : "Try again", id: "pair.connect") {
+        action(pairing.isWorking ? "Connecting" : pairing.trouble == nil ? "Connect" : "Try again", id: "pair.connect") {
             pairing.connect(model: model, navigation: navigation)
         }
     }

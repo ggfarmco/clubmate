@@ -9,7 +9,7 @@ extension EnvironmentValues {
     @Entry var hideChatHeader = false
     @Entry var chatSeat: ScreenSeat?
     @Entry var chatAsideAction: String?
-    /// The transcript that offers Ask a person…, without its rows.
+    /// The transcript that offers Ask a person, without its rows.
     @Entry var chatAskPerson: SDUINode?
     @Entry var materialTarget: Binding<String?>?
 }

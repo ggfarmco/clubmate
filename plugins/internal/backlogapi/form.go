@@ -16,7 +16,7 @@ const (
 	shortRow      = 24
 )
 
-var ErrBoardGone = errors.New("this board is gone: open Send to board… again")
+var ErrBoardGone = errors.New("this board is gone: open Send to board again")
 
 type SendForm struct {
 	ID      string

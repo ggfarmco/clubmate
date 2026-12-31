@@ -31,7 +31,7 @@ const (
 
 	tagNotOn       = "not on yet"
 	mergeIcon      = "arrow.triangle.merge"
-	mergeLabel     = "Merge settings…"
+	mergeLabel     = "Merge settings"
 	textChanged    = "These settings changed while the form was open. This is how they are now."
 	textRulePath   = "A folder ends with /. An asterisk stands for any part of a name. Leave it empty if an agent should mark the card."
 	errTextRule    = "Write a path inside the project, without .."
@@ -299,7 +299,7 @@ func (a *app) mergeRules(id string, m mergeAt, d mergeDraft, adding bool) sdui.N
 		items = append(items, choiceRow(ruleChoice(r), r.Label, about, on, true))
 	}
 	if !adding {
-		items = append(items, plainChoice(choiceAddRule, "Add a rule…", "plus"))
+		items = append(items, plainChoice(choiceAddRule, "Add a rule", "plus"))
 	}
 	if len(items) > 0 {
 		nodes = append(nodes, choiceList(id+"/form/rules", items))

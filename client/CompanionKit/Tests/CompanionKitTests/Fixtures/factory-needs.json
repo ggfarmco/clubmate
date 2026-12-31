@@ -722,7 +722,7 @@
                     "props": {
                       "action": "approve",
                       "label": "Approve #2",
-                      "sending": "Approving…",
+                      "sending": "Approving",
                       "shortcut": "a",
                       "variant": "primary"
                     }
@@ -1184,7 +1184,7 @@
                         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
                         "props": {
                           "action": "review",
-                          "detail": "reading the diff… · on your Mac",
+                          "detail": "reading the diff · on your Mac",
                           "fill": true,
                           "icon": "arrow.triangle.branch",
                           "label": "Review changes"
@@ -1253,7 +1253,7 @@
                     "props": {
                       "action": "approve",
                       "label": "Approve #3",
-                      "sending": "Approving…",
+                      "sending": "Approving",
                       "shortcut": "a",
                       "variant": "primary"
                     }
@@ -2259,7 +2259,7 @@
                     "props": {
                       "action": "ask",
                       "label": "Ask",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -2736,7 +2736,7 @@
                     "props": {
                       "action": "sendBack",
                       "label": "Send back to Architect",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -3360,7 +3360,7 @@
                         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
                         "props": {
                           "action": "review",
-                          "detail": "reading the diff… · on your Mac",
+                          "detail": "reading the diff · on your Mac",
                           "fill": true,
                           "icon": "arrow.triangle.branch",
                           "label": "Review changes"
@@ -3451,7 +3451,7 @@
                     "props": {
                       "action": "ask",
                       "label": "Ask",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true
@@ -3930,7 +3930,7 @@
                         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
                         "props": {
                           "action": "review",
-                          "detail": "reading the diff… · on your Mac",
+                          "detail": "reading the diff · on your Mac",
                           "fill": true,
                           "icon": "arrow.triangle.branch",
                           "label": "Review changes"
@@ -4038,7 +4038,7 @@
                     "props": {
                       "action": "sendBack",
                       "label": "Send back to Architect",
-                      "sending": "Sending…",
+                      "sending": "Sending",
                       "shortcut": "cmd+return",
                       "variant": "primary",
                       "withForm": true

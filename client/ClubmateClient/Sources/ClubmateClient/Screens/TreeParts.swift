@@ -132,7 +132,7 @@ struct TreeAssembly {
     private static func last(_ key: String, left: Int, _ part: TreePart?) -> JSONValue? {
         var fields: [String: JSONValue] = ["id": .string(SDUITreeMore.id(key)), "faint": .bool(true)]
         switch part {
-        case let part? where part.isLoading: fields["label"] = .string("Loading…")
+        case let part? where part.isLoading: fields["label"] = .string("Loading")
         case let part? where part.reply == nil:
             fields["label"] = .string("Not loaded")
             fields["action"] = .bool(true)

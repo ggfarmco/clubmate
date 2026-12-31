@@ -80,7 +80,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label(connection.revokedBy == nil ? "Pairing Lost" : "Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad… For a workspace of another person, ask them for a new invitation.")
+                Text((connection.revokedBy == nil ? "This device can't prove its pairing with \(connection.computer.name)." : "\(connection.computer.name) no longer accepts this \(ClientHost.device.product).") + " Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad For a workspace of another person, ask them for a new invitation.")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)
@@ -98,7 +98,7 @@ struct ConnectionUnavailableView: View {
                     .buttonStyle(.glass)
             }
         case .connecting, .online:
-            ProgressView("Connecting to \(connection.computer.name)…")
+            ProgressView("Connecting to \(connection.computer.name)")
         }
     }
 }
@@ -319,7 +319,7 @@ struct OpenChoices: View {
                 draft.toggleOther(item)
                 focused.wrappedValue = open ? nil : item.id
             } label: {
-                ChoiceRow(title: "Other…", symbol: ChoiceRow.symbol(multi: item.multiSelect, selected: open), selected: open, muted: true)
+                ChoiceRow(title: "Other", symbol: ChoiceRow.symbol(multi: item.multiSelect, selected: open), selected: open, muted: true)
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(open ? .isSelected : [])

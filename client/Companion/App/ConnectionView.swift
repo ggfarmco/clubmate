@@ -84,7 +84,7 @@ struct ConnectionView: View {
                     HStack(spacing: 10) {
                         if check.running {
                             ProgressView()
-                            Text("Checking…")
+                            Text("Checking")
                         } else {
                             Image(systemName: "stethoscope")
                             Text(check.finishedAt == nil ? "Run check" : "Run again")
@@ -141,7 +141,7 @@ struct ConnectionView: View {
                             copied = false
                         }
                     }
-                    Button("Report a Problem…", systemImage: "exclamationmark.bubble") {
+                    Button("Report a Problem", systemImage: "exclamationmark.bubble") {
                         navigation.reportSheet = ReportSheet(computer: computerID, about: nil)
                     }
                     .accessibilityIdentifier("connection.report")

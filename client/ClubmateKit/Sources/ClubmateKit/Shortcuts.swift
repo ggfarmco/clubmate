@@ -52,8 +52,8 @@ public enum AppShortcuts {
     public static let capture = Shortcut("app.capture", ["cmd+opt+n"], "Quick session: one field over any screen, the text starts a new session; again closes the field")
     public static let newHomeTerminal = Shortcut("app.new-home-terminal", ["cmd+shift+n"], "New Home Terminal")
     public static let openHome = Shortcut("app.open-home", ["cmd+shift+h"], "Open Home")
-    public static let openFolder = Shortcut("app.open-folder", ["cmd+o"], "Open Folder…")
-    public static let openDoc = Shortcut("app.open-doc", ["cmd+shift+d"], "Open Doc…")
+    public static let openFolder = Shortcut("app.open-folder", ["cmd+o"], "Open Folder")
+    public static let openDoc = Shortcut("app.open-doc", ["cmd+shift+d"], "Open Doc")
     public static let switchPopupFocus = Shortcut("app.switch-popup-focus", ["cmd+shift+j"], "Switch Popup Focus", when: "A popup is open")
     public static let scratch = Shortcut("app.scratch", ["cmd+j"], "Session and its nvim: from a session to the nvim of its worktree, from an nvim to the session of its chat")
     public static let terminal = Shortcut("app.terminal", ["cmd+opt+t"], "The terminal of the worktree on screen; on Terminals, back to the screen before")
@@ -203,10 +203,10 @@ public enum AppShortcuts {
             Shortcut("browser.done", ["return"], "Done: hand the page back to the agent", when: "During a handoff"),
         ]),
         ShortcutGroup(id: "permissions", title: "Permission requests", shortcuts: [
-            Shortcut("permissions.answer", ["opt+1", "opt+2", "opt+3"], "Allow once, Always allow…, Reject"),
+            Shortcut("permissions.answer", ["opt+1", "opt+2", "opt+3"], "Allow once, Always allow, Reject"),
             Shortcut("permissions.confirm", ["opt+2"], "Store the rule and allow", when: "Always allow confirm"),
             Shortcut("permissions.cancel", ["esc", "return"], "Cancel", when: "Always allow confirm"),
-            Shortcut("permissions.bare", ["1", "2", "3"], "Allow once, Always allow…, Reject", when: "Prompt empty, transcript or card focused"),
+            Shortcut("permissions.bare", ["1", "2", "3"], "Allow once, Always allow, Reject", when: "Prompt empty, transcript or card focused"),
             Shortcut("permissions.yes-no", ["y", "n"], "Allow once, Reject once", when: "Prompt empty, transcript or card focused"),
         ]),
         ShortcutGroup(id: "questions", title: "Agent questions", shortcuts: [

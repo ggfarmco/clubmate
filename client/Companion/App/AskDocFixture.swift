@@ -165,7 +165,7 @@ enum AskDocFixture {
             answered["head"] = .string("Sending in 5 s… · \(title) · 5 of 5 · 3 comments · 2 notes")
             answered["holdUntil"] = stampString(flow.holdUntil)
             answered["holdMs"] = .number(hold * 1000)
-            answered["holdLine"] = .string("Sending in %d s…")
+            answered["holdLine"] = .string("Sending in %d s")
             answered["actions"] = actions([("undo", "Undo", "⌘Z")])
             answered["prompt"] = nil
             askDoc["record"] = .object(answered)
@@ -258,9 +258,9 @@ enum AskDocFixture {
         }
         switch flow.stage {
         case .waiting:
-            state["reject"] = .object(["label": .string("Not this approach…"), "key": .string("⌥X")])
+            state["reject"] = .object(["label": .string("Not this approach"), "key": .string("⌥X")])
             let menu = state["menu"]?.arrayValue ?? []
-            state["menu"] = .array([.object(["op": .string("reject"), "label": .string("Not this approach…")])] + menu.filter { $0["op"]?.stringValue != "dismiss" && $0["op"]?.stringValue != "reject" })
+            state["menu"] = .array([.object(["op": .string("reject"), "label": .string("Not this approach")])] + menu.filter { $0["op"]?.stringValue != "dismiss" && $0["op"]?.stringValue != "reject" })
             return .object(state)
         case .rejected:
             state["state"] = .string("rejected")

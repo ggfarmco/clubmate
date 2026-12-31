@@ -48,7 +48,7 @@ const (
 	awayFirst   = "After an hour or more away, this page lists what broke, what was decided without you and what landed."
 	awayNothing = "Nothing changed while you were away."
 	awayStays   = "A card that waits or is stuck stays where it is."
-	awayRevert  = "Revert… is on the card"
+	awayRevert  = "Revert is on the card"
 
 	dayForm     = "Mon 2 Jan"
 	weekdayForm = "Mon 15:04"

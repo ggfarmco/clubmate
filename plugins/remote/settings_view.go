@@ -159,7 +159,7 @@ func (p settingsPage) tree() sdui.Node {
 
 func (p settingsPage) allowed() sdui.Node {
 	line := dotted(p.status.Tailnet.Detail, severityTone(p.status.Tailnet.Severity))
-	pair := sdui.Button("pair", "Pair Device…", "")
+	pair := sdui.Button("pair", "Pair Device", "")
 	pair.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoNative, Kind: pairNative}}
 	return sdui.SettingsMain(
 		sdui.WithKeywords(sdui.SettingRowUnder("Allow companion devices", settingsToggle(actAllow, actAllow, p.status.Enabled, settingsChange{}), line), allowWords),
@@ -170,7 +170,7 @@ func (p settingsPage) allowed() sdui.Node {
 func (p settingsPage) paired() sdui.Node {
 	rows := []sdui.Node{sdui.MutedText("Paired devices")}
 	for _, d := range p.devices {
-		revoke := sdui.WithVariant(sdui.Button(actRevoke+"/"+d.ID, "Revoke…", ""), sdui.VariantGhost)
+		revoke := sdui.WithVariant(sdui.Button(actRevoke+"/"+d.ID, "Revoke", ""), sdui.VariantGhost)
 		revoke.On = map[string]sdui.Action{sdui.OnTap: {Do: sdui.DoEvent, Action: actRevoke, Title: "Revoke", Value: settingsChange{Device: d.ID}.wire(), Confirm: "Revoke this device's access to Clubmate?"}}
 		icon := "iphone"
 		if strings.Contains(strings.ToLower(d.Name+" "+d.Model), "ipad") {

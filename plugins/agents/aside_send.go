@@ -32,7 +32,7 @@ const (
 	sendBackPicks     = "Picks %s and adds this note:"
 	sendBackDrafts    = "Goes into its composer for you to edit and send:"
 	sendBackSummary   = "Claude wrote it on request"
-	sendBackWriting   = "Claude is writing a summary…"
+	sendBackWriting   = "Claude is writing a summary"
 	sendBackLast      = "The aside's last message"
 	sendBackNothing   = "Nothing to send yet"
 	sendBackCloseText = "close the aside after"

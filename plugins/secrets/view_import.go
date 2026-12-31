@@ -133,7 +133,7 @@ func (p *plugin) importScreen(_ context.Context, r pluginsdk.ScreenRequest) (sdu
 	case err != nil:
 		return sdui.Screen{}, pressError(err)
 	case !looked:
-		return importPage(sdui.VStack(sheetTitle("Import a .env file"), sdui.MutedText("Reading…"), sdui.HStack(closeButton("Cancel")))), nil
+		return importPage(sdui.VStack(sheetTitle("Import a .env file"), sdui.MutedText("Reading"), sdui.HStack(closeButton("Cancel")))), nil
 	}
 	return importPage(look.node()), nil
 }
@@ -375,7 +375,7 @@ func profileNode(pf Profile, secrets []Secret) sdui.Node {
 		}
 		rows = append(rows, propertyRow(label, value))
 	}
-	drop := sdui.WithOn(sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("delete", "Delete profile…", ""), "Delete "+pf.label()+"?", "The secrets stay."), sdui.VariantDanger), sdui.OnTap, event(actDeleteProfile, map[string]any{paramProfile: pf.key()}))
+	drop := sdui.WithOn(sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("delete", "Delete profile", ""), "Delete "+pf.label()+"?", "The secrets stay."), sdui.VariantDanger), sdui.OnTap, event(actDeleteProfile, map[string]any{paramProfile: pf.key()}))
 	return sdui.VStack(append(rows, propertyRow("", drop), captionRow("The secrets stay."), sdui.HStack(closeButton("Close")))...)
 }
 
@@ -384,10 +384,10 @@ func pickNode(found []sdui.Option, looked bool) sdui.Node {
 	path := propertyRow("Path", sdui.WithDrop(sdui.TextField(fieldEnvPath, "", "Drop the file, or type its path")))
 	switch {
 	case !looked:
-		rows = append(rows, propertyRow("File", sdui.MutedText("Looking in your workspaces…")))
+		rows = append(rows, propertyRow("File", sdui.MutedText("Looking in your workspaces")))
 	case len(found) > 0:
-		options := append(slices.Clone(found), sdui.Option{Value: otherFile, Label: "Another file…"})
-		rows = append(rows, propertyRow("File", sdui.Select(fieldEnvFile, options, found[0].Value)), captionRow("Found in your workspaces: "+count(len(found), "file")+". For another one, pick “Another file…”."), showIf(path, is(fieldEnvFile, otherFile)))
+		options := append(slices.Clone(found), sdui.Option{Value: otherFile, Label: "Another file"})
+		rows = append(rows, propertyRow("File", sdui.Select(fieldEnvFile, options, found[0].Value)), captionRow("Found in your workspaces: "+count(len(found), "file")+". For another one, pick “Another file”."), showIf(path, is(fieldEnvFile, otherFile)))
 	default:
 		rows = append(rows, path)
 	}

@@ -16,7 +16,7 @@ Source: `client/ClubmateShared/Sources/ClubmateShared/{UsageReport,UsageBoard}.s
 | "Usage limits" and the computer of the workspace: "This Mac", "‹Mac›", "‹Mac› · Offline" | head |
 | Each account of that computer: service (and the name of the limit), "Seen 2 min ago"; email; a row for each window: "7d", "100% used", "Resets Thu at 09:00" | list |
 | Then the other computers, each under its name. An account that two computers have stands once, under the first one, with the newest numbers | list |
-| "Claude updates after each turn." and Refresh ("Refreshing…"); after a failure "Couldn't refresh ‹Mac›. Try again." | foot |
+| "Claude updates after each turn." and Refresh ("Refreshing"); after a failure "Couldn't refresh ‹Mac›. Try again." | foot |
 
 Refresh, and the opening of the panel, ask each connected computer of the owner. They start no turn. Claude has no such question, so its numbers come only with its turns. Codex is also read without a click: after the start of Clubmate and after each Codex turn, at most once in 30 s.
 

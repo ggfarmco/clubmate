@@ -173,7 +173,7 @@ Agent graphs and land gates are in the use cases above.
 2. Open a project folder (⌘O), or start in Home (⇧⌘H).
 3. Press ⌘N to start an agent.
 4. Optional: install the [Companion](https://apps.apple.com/app/clm-companion/id6840999124) on your iPhone or iPad,
-   then pair it in Clubmate › Pair iPhone or iPad….
+   then pair it in Clubmate › Pair iPhone or iPad.
 
 ## Requirements
 

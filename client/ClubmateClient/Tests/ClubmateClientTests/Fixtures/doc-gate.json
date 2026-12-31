@@ -240,7 +240,7 @@
                   "props": {
                     "action": "sendBack",
                     "label": "Send back",
-                    "sending": "Sending…",
+                    "sending": "Sending",
                     "shortcut": "cmd+return",
                     "variant": "primary",
                     "withForm": true

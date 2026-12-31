@@ -158,11 +158,11 @@ func runMenu(r agentsapi.RunRow) []sdui.MenuEntry {
 	if r.State == runRunning || r.State == runAsks {
 		return nil
 	}
-	return []sdui.MenuEntry{{Action: actRemoveRun, Label: "Remove run…", Confirm: "Remove graph run “" + cmp.Or(r.Title, graphRun) + "” from the list? Its sessions stay.", Key: removeKey}}
+	return []sdui.MenuEntry{{Action: actRemoveRun, Label: "Remove run", Confirm: "Remove graph run “" + cmp.Or(r.Title, graphRun) + "” from the list? Its sessions stay.", Key: removeKey}}
 }
 
 func gateRemoveMenu(name, repo string) []sdui.MenuEntry {
-	return []sdui.MenuEntry{{Action: actGateDelete, Label: "Delete gate…", Confirm: gateDeleteConfirm(name, repo), Key: removeKey}}
+	return []sdui.MenuEntry{{Action: actGateDelete, Label: "Delete gate", Confirm: gateDeleteConfirm(name, repo), Key: removeKey}}
 }
 
 func (plus sidebarPlus) treeDock() []sdui.TreeDock {

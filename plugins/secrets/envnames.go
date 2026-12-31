@@ -61,7 +61,7 @@ func (pg page) foundRows() []sdui.Node {
 	}
 	rows := []sdui.Node{sdui.StrongText("Found in the environment")}
 	for _, name := range pg.found {
-		button := sdui.WithOn(sdui.WithVariant(sdui.Button("import/"+name, "Import…", ""), sdui.VariantSecondary), sdui.OnTap, present(routeEdit, map[string]any{paramEnv: name}))
+		button := sdui.WithOn(sdui.WithVariant(sdui.Button("import/"+name, "Import", ""), sdui.VariantSecondary), sdui.OnTap, present(routeEdit, map[string]any{paramEnv: name}))
 		rows = append(rows, sdui.WithGap(sdui.HStack(sdui.Text(name), sdui.Spacer(), button), rowGap))
 	}
 	return append(rows, sdui.MutedText("Agent sessions can read this value now. After the import, new sessions start without it."))

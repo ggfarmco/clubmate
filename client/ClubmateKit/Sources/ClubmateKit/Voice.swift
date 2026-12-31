@@ -39,7 +39,7 @@ public final class VoiceController: VoiceStatus {
     public static let undoGrace: TimeInterval = 1.5
     public static let confirmArmDelay: TimeInterval = 0.6
     public static let openingAfter: TimeInterval = 1
-    public static let openingMessage = "Opening the microphone…"
+    public static let openingMessage = "Opening the microphone"
     public static let cleaningUp = "Cleaning up"
     public static let escHint = "Esc to cancel"
     public static let fieldCheck = Duration.milliseconds(150)
@@ -228,12 +228,12 @@ public final class VoiceController: VoiceStatus {
     }
 
     public var speakHint: String {
-        phase == .loading ? "Keep talking, nothing is lost" : micOpening ? "Wait for the microphone…" : "Speak…"
+        phase == .loading ? "Keep talking, nothing is lost" : micOpening ? "Wait for the microphone" : "Speak"
     }
 
     public var status: String {
         switch phase {
-        case .loading: "Loading the speech model…"
+        case .loading: "Loading the speech model"
         case .listening, nil: micOpening ? Self.openingMessage : "Listening"
         case .sending: "Sending"
         case .thinking: "Thinking"

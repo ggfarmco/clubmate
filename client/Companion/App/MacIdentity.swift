@@ -253,7 +253,7 @@ struct MacDetailsView: View {
         Button {
             navigation.reportSheet = ReportSheet(computer: computerID, about: nil)
         } label: {
-            Text("Report a Problem…")
+            Text("Report a Problem")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }
@@ -261,7 +261,7 @@ struct MacDetailsView: View {
         Button {
             navigation.showingAddComputer = true
         } label: {
-            Text("Pair a Mac…")
+            Text("Pair a Mac")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }

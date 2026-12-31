@@ -13,13 +13,13 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Review changes (R) with "Hide the reviews" while its list is open; Open in Agents (O), Timeline (F) | header, ••• |
 | Move (S), Edit (E), Priority (P), Wait for a card; a part has only Edit | header, ••• |
 | Attach (L), Copy link (⇧L); not on a part | header, ••• |
-| Revert… on a card that landed; Leave out… on a part (W); Won't do (W) | header, ••• |
+| Revert on a card that landed; Leave out on a part (W); Won't do (W) | header, ••• |
 | Title, whole, at most three lines; the first lines of the description while the agent works | body |
 | State line: what goes on now, how long, the last line of the session; the button of the state | body |
 | Question: options ⌥1…9, Other, Next, Send ⌘↩, Ask in a doc ⌥D; "Move" when the step asks with no question | body |
 | Ask doc: Open doc ⌥Q; Undo ⌘Z and Send now while the answers are held; Say why, Reopen; Ask again ⌥1, Answer here ⌥2 | body |
 | Gate waits: "Open to approve" (↩), Discuss or Open discussion | body |
-| Stuck: Try again ⌘↩, By hand, To the Analyst, Move; with a branch that is gone also Another branch… or Branches… | body |
+| Stuck: Try again ⌘↩, By hand, To the Analyst, Move; with a branch that is gone also Another branch or Branches | body |
 | Suggested closing: Close #‹n› (W), Keep and restart (B), a note for either | body |
 | Won't do: who, when, why, and Bring back (B) | body |
 | Done: Merged into ‹branch› or Done, commit, time, count of parts and lines, "reverted" | body |
@@ -28,9 +28,9 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Queued: the cards that hold the agent, at most ten and "Show ‹n› more"; the offer to raise the count of cards | body |
 | Waits for: each card with Change and Start now; Awaited by: cards that wait for this one | body |
 | "Merges into ‹branch›, not ‹branch›" when the card has its own branch | body |
-| Votes and opinions of experts: a row opens and folds; Show session (O), Continue without ‹expert›… (X); Decide it yourself… (V) | body |
+| Votes and opinions of experts: a row opens and folds; Show session (O), Continue without ‹expert›… (X); Decide it yourself (V) | body |
 | Why it is here: who sent the card back, from where, the round, the note, Open chat | body |
-| Parts: ↩ opens the part or the finished parts; Answer, Try again ⌘↩, Leave out…; Go on with the parts; a planned part opens its text | body |
+| Parts: ↩ opens the part or the finished parts; Answer, Try again ⌘↩, Leave out; Go on with the parts; a planned part opens its text | body |
 | Documents · ‹n›: the last versions, "Show ‹n› more files", "Show all files and versions", "Show less"; a file with no copy says why | body |
 | Decisions · ‹n›: a row opens the question, the answer, the reason, what was rejected, its files, Show in thread; "Show ‹n› more decisions" | body |
 | Attached to: a row opens the wiki page, the card or the task; row menu Detach; "Show ‹n› more" | body |
@@ -40,7 +40,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Under a question to a person that ended: "@‹handle› replied at ‹time›", "The question to @‹handle› was taken back", or why it could not go out. The reply is a post of "‹Name› @‹handle›" | Thread, Timeline |
 | @ in the thread field: list of People (name, @handle, about) and Agents (roles). The line over the field: "The next step gets it. Use @ to ask a person or an agent now."; with a person "Only ‹name› gets a notification. Everyone on ‹board› can read the question and reply."; with two "A question goes to one person. Leave @‹handle› or @‹handle›." With nobody to ask: no list, and the words name only agents | bottom |
 | About this card: Description; on a part also Lines, Builds on, Needed by, Files | body |
-| Write to thread… on the card and Timeline. T, ⇧2 (@) or a click opens and focuses the field locally, including offline. Esc folds the draft and returns keys to the same page. Post to thread ⌘↩ and Close | bottom |
+| Write to thread on the card and Timeline. T, ⇧2 (@) or a click opens and focuses the field locally, including offline. Esc folds the draft and returns keys to the same page. Post to thread ⌘↩ and Close | bottom |
 | Route with the steps, times and spend (at work), or From, Now, Next; sessions of a step; All steps; On the board; show or hide the session (⌘B) | right column from 1,116 pt; a narrower window has it under the fold "Route, time and spend" |
 | J, K and ↩ go over the rows of experts, parts, documents, decisions and places | body |
 | D: done; ⌘N: new card; Esc: close the form, then back; ⌘[: back | card |
@@ -50,7 +50,7 @@ Source: `plugins/factory/{view_card,view_card_steps,view_card_text,view_card_tim
 | Today | Place |
 |---|---|
 | Move to a step: the steps of the board, "Why (optional)", what stops when the card has parts at work; Move ⌘↩, Cancel | on the card, above the state |
-| Edit: Title, Text, Merge into (a list of branches, Another branch… opens a text field); fixed when work has started; Save ⌘↩, Cancel | on the card, above the state |
+| Edit: Title, Text, Merge into (a list of branches, Another branch opens a text field); fixed when work has started; Save ⌘↩, Cancel | on the card, above the state |
 | Priority: No priority, Low, Normal, High; a pick saves | on the card, above the state |
 | Wait for a card: filter, at most ‹n› open cards; then Card, From ‹step›, what happens; Wait ⌘↩. With waits: check list, Add, Save | on the card |
 | Attach card #‹n› to: search, Mentioned in this card, Recent wiki pages; with a search Wiki pages, Cards, Tasks; "Show more"; a row that cannot be picked says why | on the card |

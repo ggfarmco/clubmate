@@ -20,7 +20,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Today | Place |
 |---|---|
 | **Starting**: a skeleton of sidebar, main part, dock and status bar, from the last layout; its dock icons work and pick the section to open | whole window |
-| **Slow start**, after 5 s: "Starting core…" or "Connecting to workspace…"; after 15 s: "Still starting core…" and "Show log" (⌘L) | skeleton |
+| **Slow start**, after 5 s: "Starting core" or "Connecting to workspace"; after 15 s: "Still starting core" and "Show log" (⌘L) | skeleton |
 | **Start failed**, or the core runs but does not answer ("Clubmate isn't answering.", after about 8 s): the message (you can select the text), "Retry" (⌘R), "Show log"; the status bar says "core didn't start" with "Check connection" | main part, status bar |
 | **Section not loaded yet**: a skeleton in each pane | pane |
 | **No sections**: "No plugins provide sections", or the text of the failure | main part |
@@ -29,7 +29,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | **Core stopped**: "core stopped", "Retry" (⌘R) and "Check connection"; the tooltip is the reason; Help › "Retry Core" shows only in this state | status bar, menu bar |
 | **Actions wait to be sent**: "Queued ‹n›", in the warning colour when one needs an answer; nothing with an empty queue | status bar |
 | An action with no core: alert "Clubmate is not connected to its core yet." | alert |
-| **The app crashed last time**: "Clubmate quit unexpectedly last time, after ‹time›" (it adds "with voice capture on"), "Send report…", "Dismiss" | bar at the bottom |
+| **The app crashed last time**: "Clubmate quit unexpectedly last time, after ‹time›" (it adds "with voice capture on"), "Send report", "Dismiss" | bar at the bottom |
 | **Each section, the plugin pages of Settings and the document window** draw their last page from the disk of this Mac before the core answers | page |
 | **No connection and no copy of the page**: "Page Not Saved on This Mac", "Reconnect to ‹computer› to open this page.", "Try again" | page |
 | **Plugin of the page stopped**: the reason, the last error and one button "Restart"; the last page stays under it | page |
@@ -45,12 +45,12 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Shows in a window with no workspace, and behind "Open…" of the switcher grid: "Clubmate", "Your workshop, set up your way." | whole window |
+| Shows in a window with no workspace, and behind "Open" of the switcher grid: "Clubmate", "Your workshop, set up your way." | whole window |
 | Bell | header |
-| "Open folder…" (⌘O): the folder panel of macOS, disk of this Mac only, button "Open" | page |
+| "Open folder" (⌘O): the folder panel of macOS, disk of this Mac only, button "Open" | page |
 | Agent setup row: title, detail, a button that fixes it; only when a setup step is left | page |
 | Home row "Home · agents across all projects" (⇧⌘H), with "open" when a window has it | page |
-| "Recent": name, folders, "open"; on hover a trash button "Remove workspace…" | list |
+| "Recent": name, folders, "open"; on hover a trash button "Remove workspace" | list |
 | **Starting**: placeholder rows | list |
 | Hints "↑↓ choose · ⏎ open · ⇧⌘N new terminal"; keys ↑ ↓ j k ⌃J ⌃N ⌃K ⌃P ↩ | footer |
 
@@ -64,7 +64,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | +, only while the sidebar is hidden | header |
 | "Materials" with an amber count of the waiting ones; session page only | header, right |
 | Materials popover: "Needs you", "Decisions" (first 3), "Documents" (first 2), "Show ‹n› more"; click or ↩ opens; "Show in chat" (⌥↩); ↑ ↓, ⎋ | popover |
-| Materials, **empty**: "Nothing here yet. Your answers and the documents that the agent shows appear here."; **loading**: "Loading…" after 300 ms; **failed**: "Agents did not answer." with "Try again" | popover |
+| Materials, **empty**: "Nothing here yet. Your answers and the documents that the agent shows appear here."; **loading**: "Loading" after 300 ms; **failed**: "Agents did not answer." with "Try again" | popover |
 | A one-time hint about the chat column | header of the page with the chat |
 
 ## Sidebar
@@ -75,7 +75,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Bell with the count (⇧⌘I) | sidebar, top |
 | + with the words "New session" (Agents, Neovim), "New card", "New task", "New page", "New terminal"; other sections have no + (⌘N). In a workspace of another computer + is not there when the person has no right to add, and ⌘N says "Your access here does not include this. Ask an owner of the workspace." | sidebar, top |
 | No sidebar when the person may not see the list of the section, for example beside a question to an Observer who does not see sessions | column |
-| Right click on + in Agents: "New session in…" (⌃⌘N) | menu |
+| Right click on + in Agents: "New session in" (⌃⌘N) | menu |
 | Hide button "Hide the sidebar" / "Show the sidebar" (⌃⌘S); each section remembers its own choice | sidebar, top |
 | The list of the plugin; its order does not change while the pointer is over it | sidebar |
 | Drag the edge to change the width; one width for all sections | splitter |
@@ -104,7 +104,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Today | Place |
 |---|---|
 | Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), count of unread in the other workspaces (at most "99+"), amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
-| Its menu: "Home", "Start"; the open workspaces with a check and "‹n› need you" or "‹n› run"; "All workspaces…" (⌃⌘W); "New workspace…"; "Workspace settings"; "More" | menu |
+| Its menu: "Home", "Start"; the open workspaces with a check and "‹n› need you" or "‹n› run"; "All workspaces" (⌃⌘W); "New workspace"; "Workspace settings"; "More" | menu |
 | "More" submenu: sections that are not in the dock, with "needs you" and keys; "Show in dock" | submenu |
 | Icons of the sections; default order Agents, Factory, Wiki, Backlog, Terminals, Neovim; keys ⌘1 to ⌘9 | dock |
 | Icon: tooltip "‹title› ⌘‹n›"; line under the front one; amber dot when it needs you; the digits show while ⌘ is held for 0.5 s | dock |
@@ -123,7 +123,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "1 needs you" / "‹n› need you"; a click answers them one by one (⌥⌘J) | right |
 | Bell, only while no sidebar shows | right |
 | Usage limits: a button with the nearest limit of the computer of the workspace, "Claude · 7d 100%", or the quiet "Usage limits"; a click opens the panel (`usage.md`). It is always there | right |
-| Keep Awake icon: menu with the choices of the plugin and "Keep Awake Settings…"; ⌥ click toggles it (⌥⌘A) | right |
+| Keep Awake icon: menu with the choices of the plugin and "Keep Awake Settings"; ⌥ click toggles it (⌥⌘A) | right |
 | Voice button: press to talk (⌥Space); name of the session in voice mode; × "Turn voice mode off (⌥⇧Space)" | right |
 | **Narrow window**: the section name goes first; then the usage button loses its words and keeps the percentage; then the name of the worktree goes; then "Check connection" and "Queued" lose their words | status bar |
 
@@ -131,9 +131,9 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| "About Clubmate", "Check for Updates…", "Install “‹cli›” Command…", "Keep Mac Awake Until Turned Off" / "Turn Off Keep Awake" (⌥⌘A), "Pair iPhone or iPad…", Settings | Clubmate |
-| "New" (⌘N), "Quick Session…" (⌥⌘N), "New Home Terminal" (⇧⌘N), "Open Folder…" (⌘O), "Open Recent" (Home, at most 10 workspaces, "Clear Menu"), "Open Doc…" (⇧⌘D), "Switch Popup Focus" (⇧⌘J) | File |
-| "Add Folder to Workspace…", "Rename Workspace…", "Close Workspace", "Remove Workspace…" | File |
+| "About Clubmate", "Check for Updates", "Install “‹cli›” Command…", "Keep Mac Awake Until Turned Off" / "Turn Off Keep Awake" (⌥⌘A), "Pair iPhone or iPad", Settings | Clubmate |
+| "New" (⌘N), "Quick Session" (⌥⌘N), "New Home Terminal" (⇧⌘N), "Open Folder" (⌘O), "Open Recent" (Home, at most 10 workspaces, "Clear Menu"), "Open Doc" (⇧⌘D), "Switch Popup Focus" (⇧⌘J) | File |
+| "Add Folder to Workspace", "Rename Workspace", "Close Workspace", "Remove Workspace" | File |
 | "Close Session", "Quit nvim", "Close Terminal" or "Close Page", by what is open (⌥⌘⌫); "Close Pane" or "Close Window" (⌘W); "Close Window" (⇧⌘W) | File |
 | "Command Palette" (⌘K), "Toggle Chat" (⌘B), "Toggle Sidebar" (⌃⌘S), "Session and Its nvim" (⌘J), "Pane on the Left", "Pane on the Right" (⌥⌘← ⌥⌘→) | View |
 | "Terminal" (⌥⌘T), "New Terminal in Worktree" (⌥⇧⌘T), "Pane Keys" (⌘/), "Increase Font Size" (⌘=), "Decrease Font Size" (⌘-), "Reset Font Size" (⌘0) | View |
@@ -141,7 +141,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "Answer What Needs You" (⌥⌘J), "Open Items Queue" (⌥O), "Go to Session" with "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9), "Workspace Switcher" (⌃⌘W), "Notifications" (⇧⌘I) | Window |
 | Each section (⌘1 to ⌘9) | Dock |
 | "Check connection", "Collect Diagnostics…", "Retry Core" (⌘R, only when the core stopped) | Help |
-| Keys with no menu item: ⌃⇥ last session, ⌘. stop the turn, ⌃J ⌃K in Agents, ⌃⌘N "New session in…" | keys |
+| Keys with no menu item: ⌃⇥ last session, ⌘. stop the turn, ⌃J ⌃K in Agents, ⌃⌘N "New session in" | keys |
 
 ## Palette (⌘K)
 
@@ -149,10 +149,10 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 |---|---|
 | One field; `>` shows commands only; recent commands come first; ↑ ↓ ↩ ⎋ | overlay |
 | Commands of each running plugin that are not hidden | rows |
-| "Go to ‹section›", "Toggle chat", "Toggle sidebar", "Quick session", "Materials", "Open doc…", "Pair iPhone or iPad…", "Check connection", "Queued", the items of the session menu | rows |
-| "Open folder…", "Open Home", "New home terminal", "Rename workspace…", "Close workspace", "Remove workspace…", "Move workspace to new window" (a window with two or more), "Switch to ‹workspace›" | rows |
-| "Folders of ‹workspace›", "Add a folder to ‹workspace›…"; per folder "Clean up worktrees…" (a repo) or "Add repos…", "Remove ‹folder› from ‹workspace›…", "Reveal in Finder" | rows |
-| "Switch branch…", "New worktree…", "Remove worktree…"; per worktree "Show nvim", "Open terminal", "New session in…" | rows |
+| "Go to ‹section›", "Toggle chat", "Toggle sidebar", "Quick session", "Materials", "Open doc", "Pair iPhone or iPad", "Check connection", "Queued", the items of the session menu | rows |
+| "Open folder", "Open Home", "New home terminal", "Rename workspace", "Close workspace", "Remove workspace", "Move workspace to new window" (a window with two or more), "Switch to ‹workspace›" | rows |
+| "Folders of ‹workspace›", "Add a folder to ‹workspace›…"; per folder "Clean up worktrees" (a repo) or "Add repos", "Remove ‹folder› from ‹workspace›…", "Reveal in Finder" | rows |
+| "Switch branch", "New worktree", "Remove worktree"; per worktree "Show nvim", "Open terminal", "New session in" | rows |
 | "Quit nvim" and "Close terminal" for the running ones | rows |
 | Sessions, backlog tasks, cards, wiki pages, documents by name | rows |
 | "Hide chat column" is in the code and never shows; "Toggle chat" does it | – |
@@ -162,12 +162,12 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 
 | Today | Place |
 |---|---|
-| Switcher grid (⌃⌘W): a thumbnail of each open workspace, "‹workspace› · ‹computer›" for one of another computer, a house for Home, unread count, × "Close from this window", last tile "Open…"; arrows or h j k l, ↩, ⎋, ⌫ closes one | overlay |
+| Switcher grid (⌃⌘W): a thumbnail of each open workspace, "‹workspace› · ‹computer›" for one of another computer, a house for Home, unread count, × "Close from this window", last tile "Open"; arrows or h j k l, ↩, ⎋, ⌫ closes one | overlay |
 | Plugin popup, 80 % of the window: "Find" (⌘F), "Pop out" (⇧⌘O) to its own window, zoom in % (⌘= ⌘- ⌘0), "Close" (⎋, ⌘W); a click outside closes; ⇧⌘J moves the keys between popup and page | popup |
 | Graph over the whole window | popup |
-| File picker "Attach file": "Indexing…", "No files", "No matches", "More results — keep typing", "Index capped at 200 000 files" | overlay |
-| Picker for "Open doc", "Switch branch", "Switch ‹folder› to branch": "Loading…", "No matches" | overlay |
-| Quick session (⌥⌘N): field "What should the agent do?", line with folder, label and agent, "Speak…", "Start session" / "Starting…" / "Send again"; ↩, ⇧↩ new line, ⎋ closes and keeps the text | overlay |
+| File picker "Attach file": "Indexing", "No files", "No matches", "More results — keep typing", "Index capped at 200 000 files" | overlay |
+| Picker for "Open doc", "Switch branch", "Switch ‹folder› to branch": "Loading", "No matches" | overlay |
+| Quick session (⌥⌘N): field "What should the agent do?", line with folder, label and agent, "Speak", "Start session" / "Starting" / "Send again"; ↩, ⇧↩ new line, ⎋ closes and keeps the text | overlay |
 | Quick session, **problem**: the reason with "Open Agents" or "Manage folders"; "Not sent" list with "Put back" and "Delete this text" | overlay |
 | Pair iPhone or iPad, a sheet (details in another passport) | sheet |
 
@@ -198,7 +198,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Question: "Yes" (↩), "No" (⎋) | panel |
 | **Failed**: the reason; "Open Privacy Settings" when macOS blocks the microphone | panel |
 | Voice mode panel: "Voice mode ·" and the session title (a click shows the session), mute, "Text only" / "Speak", × "Turn voice mode off (⌥⇧Space)" | bottom, over the page |
-| Its states: "Loading the voice…", "Opening the mic…", "Speaking…", "Sending…", "Agent is working", "Waiting for ‹title›", "⌥Space sends now · Esc cancels" | panel |
+| Its states: "Loading the voice", "Opening the mic", "Speaking", "Sending", "Agent is working", "Waiting for ‹title›", "⌥Space sends now · Esc cancels" | panel |
 | Voice column: "Voice · ‹title›", × "Turn voice off (⌥⇧Space)", log of both sides, "Turn on voice interrupt", the state: "Voice is off", "Hearing you", "Sending to the session", "Speech paused · deciding" and others | right column |
 | **Clubmate is not in front**: "Clubmate is not active · microphone closed" | voice column |
 | **Voice is on the phone**: "Voice is on your phone · this Mac neither listens nor speaks" | voice column |
@@ -215,14 +215,14 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Approval of an agent action (a sheet on the window) | sheet |
 | "Bring your Ghostty settings into Clubmate?", "Import", "Not Now"; asked once | dialog |
 | "Send a problem report": "Goes to ‹host›", "Your words", "Agent's summary", "Files" with a check box and a preview each, "Cancel" (⎋), "Send" (no key, on purpose) | sheet |
-| "Add Folder to Workspace…": the folder panel of macOS, disk of this Mac only, button "Add" | panel |
-| "Remove ‹folder› from ‹workspace›…", "Add repos…", "Clean up worktrees…": see the git passport | sheet |
+| "Add Folder to Workspace": the folder panel of macOS, disk of this Mac only, button "Add" | panel |
+| "Remove ‹folder› from ‹workspace›…", "Add repos", "Clean up worktrees": see the git passport | sheet |
 
 ## Ways into Settings
 
 | Today | Place |
 |---|---|
-| Settings in the app menu; "Workspace settings" in the switcher menu; "Folders of ‹workspace›" in ⌘K and the note about new folders; "Keep Awake Settings…" | – |
+| Settings in the app menu; "Workspace settings" in the switcher menu; "Folders of ‹workspace›" in ⌘K and the note about new folders; "Keep Awake Settings" | – |
 | Places that moved (Cron, Triggers, Graphs, Gates and more) open their Settings page | links |
 
 ## Kept on the server today

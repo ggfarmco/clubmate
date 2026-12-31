@@ -53,10 +53,10 @@ struct DevicesSettings: View {
 
     private var buttons: some View {
         HStack {
-            SettingsButton(label: "Open invitation…", icon: "envelope", kind: .primary) { connecting.open() }
+            SettingsButton(label: "Open invitation", icon: "envelope", kind: .primary) { connecting.open() }
                 .settingsRowAnchor(NativeSetting.openInvitation.anchor, title: NativeSetting.openInvitation.title)
             Spacer(minLength: theme.spacing.l)
-            SettingsButton(label: "Invite my device…", icon: "plus", safe: false) { Task { await model.pair() } }
+            SettingsButton(label: "Invite my device", icon: "plus", safe: false) { Task { await model.pair() } }
                 .disabled(!ready || model.busy || blocked != nil)
                 .settingsRowAnchor(NativeSetting.pairDevice.anchor, title: NativeSetting.pairDevice.title)
         }
@@ -217,10 +217,10 @@ private struct AccessCard: View {
     @ViewBuilder private var actions: some View {
         switch state {
         case .phone:
-            SettingsButton(label: "Confirm with a phone…", kind: .primary) { show() }
+            SettingsButton(label: "Confirm with a phone", kind: .primary) { show() }
             reset
         case .waiting:
-            SettingsButton(label: "Show code…", kind: .primary) { show() }
+            SettingsButton(label: "Show code", kind: .primary) { show() }
             reset
         case .denied, .nokey:
             reset
@@ -231,7 +231,7 @@ private struct AccessCard: View {
     }
 
     private var reset: some View {
-        SettingsButton(label: "Set up as a new computer…", safe: false) { Task { await model.reset() } }
+        SettingsButton(label: "Set up as a new computer", safe: false) { Task { await model.reset() } }
     }
 
     private var again: some View {
@@ -318,7 +318,7 @@ private struct DeviceRow: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            ConnectionLine(anchor: "devices/\(device.id)", name: "You", suffix: "on \(device.title)", caption: "Access to \(mac) · Owner", presence: device.presence(now: context.date), action: "Revoke…", run: revoke) { EmptyView() }
+            ConnectionLine(anchor: "devices/\(device.id)", name: "You", suffix: "on \(device.title)", caption: "Access to \(mac) · Owner", presence: device.presence(now: context.date), action: "Revoke", run: revoke) { EmptyView() }
         }
     }
 }
@@ -331,9 +331,9 @@ private struct ComputerRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ConnectionLine(anchor: "computers/\(computer.id)", name: computer.name, caption: computer.access, presence: computer.presence, tone: computer.tone == .bad ? theme.dangerInk : nil, action: "Disconnect…", run: disconnect) {
+        ConnectionLine(anchor: "computers/\(computer.id)", name: computer.name, caption: computer.access, presence: computer.presence, tone: computer.tone == .bad ? theme.dangerInk : nil, action: "Disconnect", run: disconnect) {
             if let trouble = computer.trouble { SettingsCaption(trouble) }
-            if computer.needsInvitation { SettingsButton(label: "Open new invitation…", action: open) }
+            if computer.needsInvitation { SettingsButton(label: "Open new invitation", action: open) }
         }
     }
 }
@@ -347,7 +347,7 @@ private struct WaitRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ConnectionLine(anchor: "joins/\(wait.id)", name: wait.computer, caption: "Requests access to \(wait.workspace) · \(wait.access)", presence: wait.failure == nil ? "Pending" : "Not joined", tone: wait.failure == nil ? nil : theme.dangerInk, action: wait.failure == nil ? "Cancel request…" : "Remove", run: cancel) {
+        ConnectionLine(anchor: "joins/\(wait.id)", name: wait.computer, caption: "Requests access to \(wait.workspace) · \(wait.access)", presence: wait.failure == nil ? "Pending" : "Not joined", tone: wait.failure == nil ? nil : theme.dangerInk, action: wait.failure == nil ? "Cancel request" : "Remove", run: cancel) {
             if let failure = wait.failure {
                 Text(failure.title).font(theme.strong).foregroundStyle(theme.foreground)
                 SettingsCaption(failure.detail)
@@ -412,7 +412,7 @@ private struct ThisMacFold: View {
                     }
                     if !model.devices.isEmpty {
                         SettingsLabelRow(anchor: "connections/key", title: "A phone lost the key of this Mac", caption: "Shows a code that gives a paired phone the key again. It gives no access.") {
-                            SettingsButton(label: "Show code…") { Task { await model.show(.key) } }.disabled(model.busy)
+                            SettingsButton(label: "Show code") { Task { await model.show(.key) } }.disabled(model.busy)
                         }
                     }
                 }
@@ -421,7 +421,7 @@ private struct ThisMacFold: View {
     }
 
     private func action(_ open: Bool) -> SettingsFoldAction? {
-        open ? SettingsFoldAction(label: "Name and colour…") { navigator.show(.name) } : SettingsFoldAction(label: "Edit…") {
+        open ? SettingsFoldAction(label: "Name and colour") { navigator.show(.name) } : SettingsFoldAction(label: "Edit") {
             navigator.toggle(SettingsNavigator.fold(.phone, SettingsPage.thisMac.title))
             if status.enabled { navigator.scroll(to: "connections/HTTPS address") }
         }

@@ -2294,7 +2294,7 @@
        },
        {
         "action": "gateEdit",
-        "label": "Edit…"
+        "label": "Edit"
        },
        {
         "action": "gateDelete",
@@ -2941,7 +2941,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -2963,7 +2963,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -3434,7 +3434,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -3456,7 +3456,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -4105,7 +4105,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -4127,7 +4127,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -4598,7 +4598,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",
@@ -4620,7 +4620,7 @@
                   },
                   {
                     "action": "gateEdit",
-                    "label": "Edit…"
+                    "label": "Edit"
                   },
                   {
                     "action": "gateDelete",

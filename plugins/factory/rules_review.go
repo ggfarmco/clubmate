@@ -17,7 +17,7 @@ const (
 
 	nameWhole     = "Whole card"
 	nameAfter     = "Changes after the parts"
-	countingFiles = "Counting files…"
+	countingFiles = "Counting files"
 
 	iconReviewed = "checkmark.circle.fill"
 	iconToReview = "circle"

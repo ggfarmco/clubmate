@@ -61,7 +61,7 @@ private struct MessageAsideMenu: ViewModifier {
                     entry.ask(AsideAnchor(message: String(row.split(separator: "/", maxSplits: 1).last ?? Substring(row)), quote: text))
                 }
                 Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                ShareLink(item: text) { Label("Share…", systemImage: "square.and.arrow.up") }
+                ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
             }
         } else {
             content
@@ -219,7 +219,7 @@ struct AsideActions: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            PrimaryCapsule(title: "Send back…", action: sendBack)
+            PrimaryCapsule(title: "Send back", action: sendBack)
                 .accessibilityIdentifier("aside.sendBack")
             PlainCapsule(title: "Keep", tint: .primary, action: keep)
                 .frame(width: 110)

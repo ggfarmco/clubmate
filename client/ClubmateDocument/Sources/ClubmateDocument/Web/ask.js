@@ -359,7 +359,7 @@
   const otherRow = (q) => {
     const key = `o:${q.id}`;
     if (ui.open.has(key)) {
-      return h('div', 'cq-ed', editor(key, L('typeOther', 'Type your own answer…'), 1), buttons(key, L('save', 'Save'), L('cancel', 'Cancel')));
+      return h('div', 'cq-ed', editor(key, L('typeOther', 'Type your own answer'), 1), buttons(key, L('save', 'Save'), L('cancel', 'Cancel')));
     }
     const picked = q.other.picked;
     return h('button', {
@@ -369,7 +369,7 @@
       onclick: () => { ui.focusQ = q.id; openEditor(key); },
     },
     h('span', { class: `box${q.kind === 'multi' ? '' : ' radio'}` }, picked ? icon('check') : null),
-    h('span', 'lbl', picked ? `${L('otherPrefix', 'Other:')} ${q.other.text}` : L('other', 'Other…')),
+    h('span', 'lbl', picked ? `${L('otherPrefix', 'Other:')} ${q.other.text}` : L('other', 'Other')),
     h('span', 'num', 'o'));
   };
 
@@ -435,7 +435,7 @@
           asideMark(q.aside))),
     ];
     if (q.kind === 'text') {
-      kids.push(h('div', 'cq-text-field', editor(`t:${q.id}`, L('typeAnswer', 'Type the sentence…'), 2)));
+      kids.push(h('div', 'cq-text-field', editor(`t:${q.id}`, L('typeAnswer', 'Type the sentence'), 2)));
       return kids;
     }
     q.options.forEach((o) => kids.push(optionRow(q, o)));

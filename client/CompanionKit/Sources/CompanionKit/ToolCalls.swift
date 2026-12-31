@@ -261,7 +261,7 @@ public struct Compaction: Sendable, Equatable {
 
     public var title: String {
         switch status {
-        case "in_progress": "Compacting context…"
+        case "in_progress": "Compacting context"
         case "failed": "Context compaction failed"
         case "cancelled": "Context compaction cancelled"
         default: "Context compacted"

@@ -53,17 +53,17 @@ The plugin decides what the user can do with a task, in which order and with whi
 
 | The task | Ways |
 |---|---|
-| Todo, Idea | Start agent ⌘↩, Discuss first… T, Send to board… F |
-| Not now | Send to board… |
-| In a discussion | Open discussion ⌘↩, End discussion… X |
-| In a discussion with an agreed text | Open discussion ⌘↩, Start work here N, Send to board… F, Keep in backlog X |
-| On a board | Open card ⌘↩, Return to backlog… X |
+| Todo, Idea | Start agent ⌘↩, Discuss first T, Send to board F |
+| Not now | Send to board |
+| In a discussion | Open discussion ⌘↩, End discussion X |
+| In a discussion with an agreed text | Open discussion ⌘↩, Start work here N, Send to board F, Keep in backlog X |
+| On a board | Open card ⌘↩, Return to backlog X |
 | In progress by a session | Open session ⌘↩, Take back X |
-| In progress by you | Start agent, Send to board…, Release X |
-| In progress by a closed session | Start agent, Send to board…, Take back X |
+| In progress by you | Start agent, Send to board, Release X |
+| In progress by a closed session | Start agent, Send to board, Take back X |
 | In progress by an agent that is no Clubmate session | Take back X |
 
-Send to board… is there only when the Factory has a board where you may act. With the Factory off a task that is on a board says "Factory is off" and offers only Return to backlog…. A list row has `place {word, needsYou}`: `discuss` or `board`; the `since` reply has `boards: true` while there is a board to send to.
+Send to board is there only when the Factory has a board where you may act. With the Factory off a task that is on a board says "Factory is off" and offers only Return to backlog. A list row has `place {word, needsYou}`: `discuss` or `board`; the `since` reply has `boards: true` while there is a board to send to.
 
 ## Agent workflow
 
@@ -101,15 +101,15 @@ Release is allowed to the owner, an ancestor agent session of the owner (an orch
 - `backlog.return` (user), and also Release, Take back, a status, Done, Won't do and Delete by the user, take the task off the board and end the card (`factory.card-end` with `returned`, `done`, `wont_do` or `deleted`). A returned task gets the status it had before the send (todo for a task that you owned from no other status). The end is stored first (`end/<workspace>/<card>`), so a Factory that is off ends the card when it runs again, and that card never takes the task back by itself, also when the end comes in the middle of a sync.
 - The Factory sends all its boards and backlog cards with `backlog.board-sync` on each change and each 30 s (only the factory plugin may call it). An older `epoch` and `seq` changes nothing. A sync updates the card's words, puts a free task on the board of its open card (also after a crash between the two writes of a send, or a card you brought back), and ends the task with its card: done (the note gets "Done on board ‹board› as #M, ‹commit›" after your text), won't do (with the reason), or its earlier status when the card is gone. A task that a live agent session holds, or a closed task, is left as it is. A card that lands after you returned the task adds "Card #M on ‹board› landed as ‹commit›" to the note.
 - When the Factory stops, the Backlog forgets the boards; the task stays on its board and can be returned.
-- A person sees the names of the boards that they may watch, and no other (`plugins/backlog/rules_seen.go`). A task on a board that is closed to them is still held: it says "a board" with no card, state or branch, offers no way to act on it, and a refusal says "task #N is on a board that is closed to you". The owner history and the note lines that the Factory wrote show "a board" too, also when the Backlog does not know the board of an old card; an edit of such a note keeps the stored line. Send to board… offers only the boards where the person may act, and is absent when there is none. This holds in `backlog.list`, `backlog.get`, the replies of the write commands and the screens. The owner sees everything.
+- A person sees the names of the boards that they may watch, and no other (`plugins/backlog/rules_seen.go`). A task on a board that is closed to them is still held: it says "a board" with no card, state or branch, offers no way to act on it, and a refusal says "task #N is on a board that is closed to you". The owner history and the note lines that the Factory wrote show "a board" too, also when the Backlog does not know the board of an old card; an edit of such a note keeps the stored line. Send to board offers only the boards where the person may act, and is absent when there is none. This holds in `backlog.list`, `backlog.get`, the replies of the write commands and the screens. The owner sees everything.
 
 ## In a discussion
 
-`backlog.discuss {id, agent?, model?, effort?, where?, prompt?}` (user, "Discuss first…") starts a session that talks about the task and changes no files. The task keeps its status and stores `discussion {session, agent, at, updated, needsYou}`. The prompt is your first words (when you gave some), the same task text that Start agent sends, and how to end: `backlog_update` with `agreed`, then `backlog_claim` or `backlog_release` after your word. The agents plugin refuses file edits, `git_land` and `agents_new` in it ([agents § Discussion of a backlog task](agents.md#discussion-of-a-backlog-task)). An idea or a todo task can be discussed, one discussion at a time. `start` and `discuss` refuse an unknown agent and a mode of another agent, and `discuss` an agent that can't discuss, with the text of its `can.actions` ([agents § Model catalog](agents.md#model-catalog)).
+`backlog.discuss {id, agent?, model?, effort?, where?, prompt?}` (user, "Discuss first") starts a session that talks about the task and changes no files. The task keeps its status and stores `discussion {session, agent, at, updated, needsYou}`. The prompt is your first words (when you gave some), the same task text that Start agent sends, and how to end: `backlog_update` with `agreed`, then `backlog_claim` or `backlog_release` after your word. The agents plugin refuses file edits, `git_land` and `agents_new` in it ([agents § Discussion of a backlog task](agents.md#discussion-of-a-backlog-task)). An idea or a todo task can be discussed, one discussion at a time. `start` and `discuss` refuse an unknown agent and a mode of another agent, and `discuss` an agent that can't discuss, with the text of its `can.actions` ([agents § Model catalog](agents.md#model-catalog)).
 
 - `backlog_update {id, agreed}` is only for the session that discusses the task. The text goes above your description: "**Agreed on 21 Dec 2026**", the text, a rule, then your text byte for byte. A second `agreed` replaces the first while the first is still at the top and unchanged; otherwise it goes above everything. When both together are over 32 KiB the write is refused with the number of bytes to cut; nothing is cut by itself. The agent cannot write `description`, change the status or end the task (`backlog_done`, `backlog_close`).
 - An open description editor on the Mac does not lose the result: while it holds a text from before the result, a save puts the result above that text. After the editor showed the result, your edit of it, also its deletion, is saved as it is.
-- After `agreed` the chat offers the ways that the Backlog names (`agents.discussion-set`): Start work here, Send to board… (only when there is a board), Keep in backlog.
+- After `agreed` the chat offers the ways that the Backlog names (`agents.discussion-set`): Start work here, Send to board (only when there is a board), Keep in backlog.
 - `backlog.work-here` (user), or `backlog_claim` by the session of the discussion once it wrote `agreed` (before that it is refused with "write the agreed result first"): the task goes in progress with that session as the owner, and its edits open (`agents.discussion-end` with `start`). The reply to the agent has `next`: what to do now and the finish rules.
 - These end the discussion and close its chat (it stays in Agents under Closed): `backlog.keep` (user), Release, Take back, Not now, Done, Won't do and Delete by the user, and a send to a board; a move between Idea and Todo does not end it. `backlog_release` by the session itself ends it too; the chat closes after the turn. When the session closes or is deleted, the task is free again.
 - Meanwhile `start`, `claim` by anyone else, a second `discuss`, and a status, `release`, `done` or `close` by another agent are refused: "task #N is in a discussion with Claude: open it, or end it first". Its row in `backlog_list` has `discussion: true`.

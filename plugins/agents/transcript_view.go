@@ -39,7 +39,7 @@ var (
 	oneLineKinds     = []string{"read", "search"}
 	permVerbs        = map[string]string{"execute": "run", "edit": "edit", "delete": "delete", "move": "move", "read": "read", "fetch": "fetch"}
 	permTitles       = map[string]string{"execute": "Run a command?"}
-	optionLabels     = map[string]string{"allow_once": "Allow once", "allow_always": "Always allow…", "reject_once": "Reject", "reject_always": "Always reject"}
+	optionLabels     = map[string]string{"allow_once": "Allow once", "allow_always": "Always allow", "reject_once": "Reject", "reject_always": "Always reject"}
 	permissionKinds  = []string{"allow_once", "allow_always", "reject_once", "reject_always"}
 	idRefRe          = regexp.MustCompile(` \((?:agt|gr)_[0-9A-Za-z]+\)`)
 	transcriptHintRe = regexp.MustCompile(` Read its full transcript with agents[._]transcript session=\S+ when this summary is not enough\.`)

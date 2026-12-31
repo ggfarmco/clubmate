@@ -179,7 +179,7 @@ func TestAGuestSeesNoClosedBoardInADiscussion(t *testing.T) {
 	p := startPeopleOn(t, discussScript())
 	session := p.discuss(t, p.ws, map[string]any{"prompt": "go"})
 	p.waitStatus(t, p.ws, session, "done")
-	ways := []map[string]any{{"id": "send", "label": "Send to board…", "send": map[string]any{"text": "x", "includes": "The title", "boards": []map[string]any{
+	ways := []map[string]any{{"id": "send", "label": "Send to board", "send": map[string]any{"text": "x", "includes": "The title", "boards": []map[string]any{
 		{"id": "fb_open", "title": "Open board", "firstStep": "Build"}, {"id": "fb_closed", "title": "Closed board", "firstStep": "Build"},
 	}}}}
 	require.NoError(t, p.backlogRun(t, p.ws, "agents.discussion-set", map[string]any{"session": session, "updated": time.Now().UTC(), "ways": ways}, nil))
@@ -194,7 +194,7 @@ func TestAGuestSeesNoClosedBoardInADiscussion(t *testing.T) {
 	for route, params := range map[string]sdui.Params{"agents.session": {"session": session}, "agents.discuss": {"session": session, "item": "7"}} {
 		screen, err := guest.Open(t.Context(), p.ws, route, params)
 		require.NoError(t, err)
-		require.Contains(t, string(screen.Tree()), "Send to board…")
+		require.Contains(t, string(screen.Tree()), "Send to board")
 		require.NotContains(t, string(screen.Tree()), "Closed board", route)
 		send := session + "/discuss/send/way/send"
 		sheet := act(t, screen, send, "discussWay", nil)

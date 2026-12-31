@@ -63,7 +63,7 @@ struct OfflineRow: View {
     }
 
     private static func title(_ status: LinkStatus) -> String {
-        if status.state == .connecting { return "Connecting to \(status.computer)…" }
+        if status.state == .connecting { return "Connecting to \(status.computer)" }
         return "No connection to \(status.computer)" + (status.lastSeen.map { " since " + LinkStatus.clock($0) } ?? "")
     }
 

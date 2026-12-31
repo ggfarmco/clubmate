@@ -51,12 +51,12 @@ const (
 
 	nodeTitle      = "Agents need Node 22 or later"
 	nodeNotFound   = "Node not found"
-	nodeAction     = "Install Node…"
+	nodeAction     = "Install Node"
 	signInTitleRow = "Sign in to Claude"
-	signInAction   = "Sign in…"
+	signInAction   = "Sign in"
 	gitTitle       = "git is needed for worktrees and checkpoints"
 	gitDetail      = "git not found"
-	gitAction      = "Install…"
+	gitAction      = "Install"
 	installNodeTab = "Install Node"
 	installGitTab  = "Install git"
 )

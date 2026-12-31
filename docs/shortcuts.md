@@ -8,7 +8,7 @@ Plugin keys are declared in each plugin's `plugin.json` (`contributes.shortcuts`
 
 The keys in this file are the defaults. On the Mac you can rebind them in Settings › Shortcuts; a change works at once (the menus show the new key, no restart) and is kept in the app's defaults (`shortcutOverrides`, one entry per changed action: its keys, or none). The ruling is `design/features/settings/rules.md` § Shortcut editor; the code is `ClubmateKit/ShortcutOverrides.swift` (catalog, checks, store) and `App/ShortcutsSettings.swift` (the page).
 
-- **Can change:** the app's menu commands (App · menu commands: New, Open Doc…, Command Palette, Toggle Chat, Toggle Sidebar, the font keys, workspace and session steps, Workspace Switcher, Notifications, Keep Awake, Retry and Show log while the core is down) and every key a plugin declares in `contributes.shortcuts`, except the Agents plugin's: its question, permission, Land, connect and open items cards, its trees and the composer (⌘I) read their keys directly, so its rows are locked ("Fixed: the Agents cards and composer read this key directly."). Click the key cap, or move the row cursor with j k (↑ ↓ once the cursor is in the list; a click on a row or ↓ from the search field puts it there, while the Settings sidebar keeps its own ↑ ↓) and press ↩ to record the row's first key, then press a key; ⎋ cancels, ⌫ leaves the action without a key, a click elsewhere keeps the old key. An action holds two keys at most (hover shows + while there is room). "↺ old key" before the cap puts the default back; Reset all… in the page header resets every change after an alert that names the actions. "All · Changed N" filters the list, / focuses "Search actions", By key lists every action that uses the next key you press (fixed rows too); ⎋ leaves it.
+- **Can change:** the app's menu commands (App · menu commands: New, Open Doc, Command Palette, Toggle Chat, Toggle Sidebar, the font keys, workspace and session steps, Workspace Switcher, Notifications, Keep Awake, Retry and Show log while the core is down) and every key a plugin declares in `contributes.shortcuts`, except the Agents plugin's: its question, permission, Land, connect and open items cards, its trees and the composer (⌘I) read their keys directly, so its rows are locked ("Fixed: the Agents cards and composer read this key directly."). Click the key cap, or move the row cursor with j k (↑ ↓ once the cursor is in the list; a click on a row or ↓ from the search field puts it there, while the Settings sidebar keeps its own ↑ ↓) and press ↩ to record the row's first key, then press a key; ⎋ cancels, ⌫ leaves the action without a key, a click elsewhere keeps the old key. An action holds two keys at most (hover shows + while there is room). "↺ old key" before the cap puts the default back; Reset all in the page header resets every change after an alert that names the actions. "All · Changed N" filters the list, / focuses "Search actions", By key lists every action that uses the next key you press (fixed rows too); ⎋ leaves it.
 - **A plugin key** is rebound per plugin and per default key: every node of that plugin that declares the key (a button's `shortcut`, a `keys` node, a tab's `shortcut`, a select's `shortcut`) listens to the new key instead and prints it, and the plugin still receives the declared name (for a `keys` node the submitted value stays the default key). Settings › Shortcuts lists the keys in effect.
 - **Locked, cannot change:** the macOS keys ⌘Q, ⌘W, ⌘H, ⌥⌘H, ⌘M, ⌘, (Settings), ⌃⌘F, `` ⌘` `` (next window) and the edit keys ⌘C ⌘X ⌘V ⌘A ⌘Z ⇧⌘Z (rows marked macOS); the standard keys every pane shares — ↑ ↓ J K, ← → H L, ↩, ⎋, ⇥, ⌃J ⌃K ⌃H ⌃L — and every key listed in this file outside App and windows' menu commands and the plugin keys (lists, trees, tables, composer, transcript, Agents panes, permission and question cards, popups, voice, ⌘1…⌘9 and ⌃⌘1…⌃⌘9); they show under "Standard keys · the same in every pane" with a lock. A plugin key whose default is a standard key (e.g. j/k in a plugin list) is locked too; ⌘1…⌘9 and ⌃⌘1…⌃⌘9 lock each of their nine keys. The macOS and the shared standard keys cannot be given to any action, and a menu command (it fires everywhere) cannot take any other locked key; pressing one while recording says why ("⌘Q quits Clubmate (macOS). Press another key.", "↓ moves the selection in every pane. Press another key.", "⌘D is Voice mode: mute or unmute the microphone (voice mode on this Mac), a fixed key. Press another key.").
 - **Rules for a new key:** a key that works everywhere (a menu command) needs ⌘ or ⌃, or is an F-key (F1–F12); plain letters are for plugin (pane) keys only. A key that another action already has where both can fire (a menu command against anything, or two keys of the same plugin) opens a conflict card under the row, except when both actions hold that key by default (New ⌘N and a plugin's ⌘N, Open Items Queue ⌥O and the Agents ⌥O): a default pair never conflicts, so taking the default back or "↺ old key" just restores it. Otherwise the card reads: Replace ⏎ gives the key to this action and leaves the other without it, Cancel ⎋ keeps the old key; "↺ old key" whose default was taken meanwhile opens the same card. A key Clubmate's terminal config (`<state>/ghostty.conf`) also binds gets the caption "Ghostty also binds ‹key›." and is still allowed.
@@ -22,9 +22,9 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home. In a workspace of another computer it opens the New Session form. Offline, the cached New Session form takes the first message and queues it with the session. On the Factory, Wiki and Backlog screens, in the tree and on the page, what the + of the screen makes (the New card sheet, a new wiki page (only in a workspace of this Mac), the New task sheet); while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
 | ⌥⌘N | Quick Session: one field over any screen, also over a terminal and nvim; the whole text becomes the first message of a new session (`docs/capture.md`). Again closes it, and gives the keys back when they are elsewhere. It opens also while the core starts and with the Capture plugin off. A menu key | `ClubmateApp.swift`, `Windows/Workspace/QuickFieldView.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
-| ⌘O | Open Folder… | `ClubmateApp.swift` |
-| ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder…) | `ClubmateApp.swift` |
-| ⇧⌘D | Open Doc…: fuzzy picker over `docs.list` (agent-written docs first), ↩ opens the doc in the popup | `ClubmateApp.swift` |
+| ⌘O | Open Folder | `ClubmateApp.swift` |
+| ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder) | `ClubmateApp.swift` |
+| ⇧⌘D | Open Doc: fuzzy picker over `docs.list` (agent-written docs first), ↩ opens the doc in the popup | `ClubmateApp.swift` |
 | ⌘W | By where the keys are. The chat column (Neovim, Wiki): hides it, as ⌘B. An aside or the context beside a session: hides it (⌘] shows an aside again). A terminal: closes it, asking first while it runs a process. A session, an nvim, a page and the sidebar: nothing. A window with no workspace closes; the popup has its own row | `ClubmateApp.swift` (`CloseKeyOwner`), `App/WorkspaceSession.swift` (`closeKey`) |
 | ⌥⌘⌫ | Ends the thing with the keys; the menu entry is named by kind. Close Session: the agent session with its child sessions (asking first while a turn runs or waits, `agents.busy`); one that never got a prompt is deleted. In the chat column on Neovim the column then shows the session list of the worktree. Quit nvim: stops the nvim on screen (`editor-nvim.close`); with unsaved buffers it asks first: Save All and Quit · Discard · Cancel. Its row goes to "Not started" and the main area shows "nvim is not running · ↩ Start", also after `:qa`; a crash shows "nvim exited · ↩ Restart". Close Terminal: the terminal (asking first while it runs a process). A page has nothing to end (a page with its own session runs its plugin's close). ⌘K has "Quit nvim" and "Close terminal" for each running one. With focus anywhere in an aside beside its session (its prompt, a message, a card), that aside (Close without sending? when something is unsent). Off in a workspace of another computer; the menu of the session closes it there. | `ClubmateApp.swift`, `App/WorkspaceSession.swift` (`Ending`), `ClubmateKit/CommandInvocation.swift` (`AgentsSection`) |
 | ⌘K | Command Palette: find a session, task, card, wiki page, doc or command by name; `>` first keeps only commands ([⌘K](command-palette.md)) | `ClubmateApp.swift`, `Windows/CommandPaletteView.swift` |
@@ -55,7 +55,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⇧⌘I | Notifications inbox (bell popover) | `ClubmateApp.swift` |
 | ⌥⌘A | Keep Awake: with no choice active keeps the Mac awake until turned off, with any choice active turns it off (`awake.toggle`). Printed next to Until Turned Off or Turn Off in the status bar's Keep Awake menu and Settings › Keep Awake; ⌥-click on the gourd (in the footer while a choice is active) does the same. Disabled while the awake plugin doesn't answer | `ClubmateApp.swift`, `Windows/KeepAwakeItem.swift`, `ClubmateKit/KeepAwake.swift` |
 | ⌘R | Retry: start the core again, and end it first when it runs but does not answer for 5 s (a core that answers keeps running) (Help › Retry Core). Only while the core didn't start or doesn't answer at the start (the window's main column and Welcome show the message with Retry) or stopped after its reconnects gave up (status bar "core stopped"); in those states the menu item exists, so it wins over a plugin's ⌘R (Run now, Open review), which cannot reach the core then. Otherwise the menu item is gone and ⌘R goes to the plugin | `ClubmateApp.swift`, `Windows/Workspace/StartupSkeleton.swift`, `Windows/StatusBar.swift`, `Windows/WelcomeView.swift` |
-| ⌘L | Show log: open the core log (`core.log` in the state folder). Only while the core is slow to start (after 15 s, "Still starting core…") or didn't start | `Windows/Workspace/StartupSkeleton.swift`, `Windows/WelcomeView.swift` |
+| ⌘L | Show log: open the core log (`core.log` in the state folder). Only while the core is slow to start (after 15 s, "Still starting core") or didn't start | `Windows/Workspace/StartupSkeleton.swift`, `Windows/WelcomeView.swift` |
 | ⌥Space | Voice: hold to talk, release to send; a tap (under 600 ms) starts listening and the next ⌥Space sends. Nothing is sent before that end. With key focus in a text field it dictates instead: the same hold or tap, then the tidied text goes into that field at the cursor or in place of the selection. Only in an agent's message field (the composer) the message is then sent (Settings › Voice › When to send › Send dictation at once off: only inserted). Esc, also while ⌥Space is held, cancels the dictation and the field stays as it was; a password field is not dictated. Taken before terminals, nvim and text fields, so it never types a character there. The mic button in the status bar's right group does the same with a click or a press-and-hold. When the focus moves away before the text is in, nothing is inserted and the text can be copied. While voice is off (Settings › Voice) ⌥Space does nothing in a text field and reaches a terminal and nvim as usual. While voice mode is on and focus is not in a text field, ⌥Space goes to the voice mode instead: it stops the speech, opens the mic while Clubmate waits for the agent or after the mic fell asleep, and sends the phrase at once while the mic is open or in the undo window before an automatic send (a tap, no hold); while the mode is muted it opens the microphone again | `Windows/VoiceButton.swift` (`VoiceHotkeys`), `ClubmateKit/Voice.swift` |
 | ⌥⇧Space | Voice mode: turn it on for the agent session in view (one session per Mac; on for another session moves it), or off when it is on for that session or no agent session is in view. Clubmate then speaks when a turn of that session ends and opens the mic for the answer. Only while voice is on (Settings › Voice) | `Windows/VoiceButton.swift` (`VoiceHotkeys`), `App/AppModel.swift` (`toggleVoiceMode`) |
 | ⌘D, ⌥⇧M | Voice mode: mute (close the microphone, the mode stays on and answers are still read aloud) or unmute; the same as Mute in the voice column and the voice panel. ⌘D is the Google Meet key. Only while voice mode is on and this Mac owns it; else the key reaches the focused view (a terminal or nvim) | `Windows/VoiceButton.swift` (`VoiceHotkeys`), `ClubmateKit/Voice.swift` (`toggleMute`) |
@@ -88,7 +88,7 @@ A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) work
 | ⌘F | Search the settings: the field at the top of the sidebar takes the keyboard with the last query selected; a hidden page list (⌃⌘S) opens first |
 | ↑ ↓ | In the page list: the page above, below. In the search field: the result above, below. On a row: the row above, below. On a focused stepper or segmented control: its value |
 | ⇥ ⇧⇥, → ← | The next, previous control of the page. The first ⇥ (or →) goes from the page list into the page |
-| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow connections to this Mac, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in…, an import) prints none and needs ⇥ first |
+| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow connections to this Mac, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in, an import) prints none and needs ⇥ first |
 | ⎋ | One step back: close the resource limit form, clear the search, or leave the row for the page list. On the workspace page it also goes one level up: an object → its list → the overview |
 | On the workspace page | ⇥ goes through the header (back, New…) and then into the list of Cron, Graphs, Hooks, Land gates or Processes; there ↑ ↓ choose and ↩ opens. ⎋ or ← leaves the list, the next ⎋ goes one level up |
 | In Folders of the workspace page | ↑ ↓ (j k) move, ↩ opens the folder's first session in the window (a folder with no session opens its menu; Add folder: do it), m opens its menu, ⎋ goes back. ⇥ ⇧⇥ go to the header (back, Add folder) and from its end back to the list; while a header button has the ring, ↩ presses it |
@@ -114,13 +114,13 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 |---|---|---|
 | ⌘R | Run the cron job now | cron |
 | P | Pause or resume the job | cron |
-| ⌘⌫ | Delete the job or task, or Remove run… on an ended run's page in Agents (confirmed) | cron, backlog, agents |
+| ⌘⌫ | Delete the job or task, or Remove run on an ended run's page in Agents (confirmed) | cron, backlog, agents |
 | ⌘[ | Back from a run, graph, gate or Time and tokens page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session and in the discussion of a card, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; printed in the session's menu; see [Card sessions](agents.md#card-sessions)) | agents |
-| ⌘↩ | The main button of the task: Start agent opens its sheet (↩ in it starts, ⎋ cancels); Open session, Open discussion or Open card goes to who has the task, and Send to board… opens its popover on a task that is Not now; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
+| ⌘↩ | The main button of the task: Start agent opens its sheet (↩ in it starts, ⎋ cancels); Open session, Open discussion or Open card goes to who has the task, and Send to board opens its popover on a task that is Not now; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
 | ⌘↩ | Open new session, on a session that was handed off (Agents only) | agents |
 | ⌘↩ | Hand off, on the Hand off to a new session sheet (⎋ cancels); Retry, when the handoff stopped half way | agents |
-| ⌘↩ | Start with Claude instead (Sign in… while Claude is signed out), on the page that says why the picked agent can't start in this repo; Cancel has no key | agents |
+| ⌘↩ | Start with Claude instead (Sign in while Claude is signed out), on the page that says why the picked agent can't start in this repo; Cancel has no key | agents |
 | ⌘↩ | Remove the folder, on the Remove folder sheet (⎋ cancels); Close, once the folder left and a worktree stayed | agents |
 | ⌘↩ | Archive the task, on the Archive sheet (⎋ cancels); Close, once something stayed | agents |
 | ⌘↩ | Remove what is ticked, on the Clean up worktrees sheet (⎋ cancels); Close, once something stayed | agents |
@@ -128,23 +128,23 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ⌘↩ | Create gate on the New gate sheet, Save on the Edit gate sheet (⎋ cancels) | agents |
 | ⌘↩ | Add on the Add secret sheet, Save on the Edit sheet, Save rules on the rules page (Settings › Secrets; ⎋ cancels a sheet) | secrets |
 | ⌘↩ | Trust and run on a gate page whose graph changed (the trust card; Mac only) | agents |
-| ⌘↩ | Save the resource limit kind's form (Settings › Agents › Resource limits, Edit… or Add kind…) | agents |
+| ⌘↩ | Save the resource limit kind's form (Settings › Agents › Resource limits, Edit or Add kind) | agents |
 | ⌃⌘N | Open New Session. The menu of the header’s + also opens it. Choose a folder, worktree and agent. In the worktree picker, type to filter folders, worktrees and branches, ↑ ↓ move, ↩ selects, ⌘↩ makes a new branch with the typed name, Esc closes the picker. Send starts the session with the first message. | agents |
-| ⌘N | New gate: opens the New gate sheet (on How gates work in Agents; also New gate in the workspace's Settings and New gate… in ⌘K) | agents |
+| ⌘N | New gate: opens the New gate sheet (on How gates work in Agents; also New gate in the workspace's Settings and New gate in ⌘K) | agents |
 | P | Pause or resume the gate open in Agents | agents |
 | E | Edit the gate open in Agents: which landings it holds (Into) or, for a Done gate, which sessions (Sessions) and what they wrote (Wrote), the graph that decides, its rounds and whether it is paused | agents |
 | ⌘⌫ | Delete the gate open in Agents (confirmed; its verdict history goes too) | agents |
 | ⌥1 / ⌥2 | An agent asks to hand its session off to another agent: Hand off / Don’t hand off (the owner only) | agents |
-| ⌥1 / ⌥2 / ⌥3 | A graph step waiting for approval: Allow once / Always allow… (asks first; only when the step's command can be a rule) / Reject | agents |
+| ⌥1 / ⌥2 / ⌥3 | A graph step waiting for approval: Allow once / Always allow (asks first; only when the step's command can be a rule) / Reject | agents |
 | ⌥R | Open review: the land review of this landing. On a lander's page (second header line while its landing is gated) the latest round's reviewer; on a land gate's page the reviewer of the live card or of the selected verdict | agents |
 | ⌘[ | Back from a reviewer's page to where it was opened from (the lander, or the land gate's page) | agents |
 | ⌥↑ / ⌥↓ | A repo child of a task: the repo before / after it in landing order that has a session, no wrap-around (buttons in the crumb); in a text field they stay caret movement | agents |
 | ⌘. | Stop the graph run open in Agents (confirmed) | agents |
-| ⌘N | Ask an agent to write a graph (on How graphs work in Agents; also New graph… in ⌘K), ↩ on a part row asks for a graph that uses that part | agents |
+| ⌘N | Ask an agent to write a graph (on How graphs work in Agents; also New graph in ⌘K), ↩ on a part row asks for a graph that uses that part | agents |
 | D | Mark the task done | backlog |
 | T | Discuss: opens the Discuss sheet (what to talk about, the agent); ↩ in it starts the discussion, ⎋ cancels | backlog |
 | N | Start work here: the agent of the discussion starts the work, after a text is agreed | backlog |
-| X | The way back: End discussion… or Keep in backlog in a discussion, Return to backlog… on a board, Take back or Release in progress; it asks first when it closes a session or a card | backlog |
+| X | The way back: End discussion or Keep in backlog in a discussion, Return to backlog on a board, Take back or Release in progress; it asks first when it closes a session or a card | backlog |
 | W | Close the task as Won't do: opens a popover with the "Why it won't be done" field, ↩ in it closes the task with that reason | backlog |
 | E | Edit the task's description, with the cursor at the end of the text; Esc leaves the text (it is saved), then E again (Done editing) shows it as a page | backlog |
 | S / P | Open the task's Status / Priority menu (a `select` with `shortcut`; ↑↓ ↩ pick, ⎋ closes); no Status menu while the task is In progress | backlog |
@@ -255,7 +255,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ⌥Q | On a card page or in the preview of Needs you, while a doc of the card waits: Open the doc; on the page of that doc: Back to the card, as ⌘[ | factory |
 | ⌘Z | On a card page or in the preview of Needs you, while the answers of a doc are held for 5 s: Undo (in a text field it stays the field's own undo) | factory |
 | ⌥1, ⌥2 | On a card page or in the preview of Needs you, when no doc came: Ask again, Answer here | factory |
-| ⌥1–⌥9 | On a card page that asks you: pick that option of the open question; ⌘↩ sends (the key after the last option opens Other…). Also on the iPad for a question with one pick, while the caret is not in the field of Other…. A held key does nothing | factory |
+| ⌥1–⌥9 | On a card page that asks you: pick that option of the open question; ⌘↩ sends (the key after the last option opens Other). Also on the iPad for a question with one pick, while the caret is not in the field of Other. A held key does nothing | factory |
 | ⇧M | Mark all read on While you were away: the rows that were on the page go, what came later stays | agents |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the blocked card picked on While you were away | agents |
 | V | Open the card's pull request on GitHub or GitLab in the browser (card page, only when the card has one) | factory |
@@ -289,14 +289,14 @@ The list of the Materials button in the header of a session; "Materials" in the 
 
 ## Lists: palette, file picker, pickers, switcher
 
-Pickers are the fuzzy lists: the branch picker, opened by Switch branch… in the palette or in a folder row's menu, and Open doc… (⇧⌘D). The file picker is the composer's attach list (in a workspace of another computer the composer opens the system dialog), also opened by @ in Backlog's empty Attachments field.
+Pickers are the fuzzy lists: the branch picker, opened by Switch branch in the palette or in a folder row's menu, and Open doc (⇧⌘D). The file picker is the composer's attach list (in a workspace of another computer the composer opens the system dialog), also opened by @ in Backlog's empty Attachments field.
 
 | Keys | Action |
 |---|---|
 | ↑ ↓ (arrows in the switcher grid) | Move the selection |
 | ⌃J ⌃N / ⌃K ⌃P | Move the selection down / up (text fields) |
 | h j k l | Move left / down / up / right (switcher grid) |
-| ↑ ↓, j k, ⌃J ⌃N / ⌃K ⌃P, ↩ | Welcome screen (a window with no workspace; not while the switcher is open): move the cursor over Open folder…, Home and the recent workspaces, ↩ opens the one under it. The workspace picker opened from the switcher's + tile uses the same up and down steps; its ← → and h l no longer move between tiles |
+| ↑ ↓, j k, ⌃J ⌃N / ⌃K ⌃P, ↩ | Welcome screen (a window with no workspace; not while the switcher is open): move the cursor over Open folder, Home and the recent workspaces, ↩ opens the one under it. The workspace picker opened from the switcher's + tile uses the same up and down steps; its ← → and h l no longer move between tiles |
 | ⌫ | Close the highlighted workspace (switcher grid), like the × at the top right of the highlighted or hovered tile; it stays in Open Recent |
 | ↩, ⌃L | Run, open, or choose |
 | Esc | Close |
@@ -319,17 +319,17 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | ⎋ | Close the open form of a gate, its words stay; else leave the flow. In a field: ⌘[ leaves the flow |
 | ⌘[ | Leave the flow |
 
-The page of a question to a person takes ⌘↩ (Send), ⌥⌘L (Later: the next question), ⌥⌘O (Open), ↩ (Next) and ⎋. In the form Ask a person… ⌘↩ sends and ⎋ cancels.
+The page of a question to a person takes ⌘↩ (Send), ⌥⌘L (Later: the next question), ⌥⌘O (Open), ↩ (Next) and ⎋. In the form Ask a person ⌘↩ sends and ⎋ cancels.
 
 A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-agents-main-pane-the-web-view-has-focus); ⌥⌘L, ⌥⌘O and ⌘[ work there too. Defined in `plugins/agents/decide_view.go`, `client/ClubmateProtocol` (`Decision`) and `client/Clubmate/SDUI/DecisionNodeView.swift`; on the iPad in `client/Companion/SDUI/DecisionKeys.swift`.
 
-## Terminal list (Terminals… in a folder's menu)
+## Terminal list (Terminals in a folder's menu)
 
 | Keys | Action |
 |---|---|
 | j / ↓, k / ↑ | Move the cursor |
 | ↩ | Show the terminal on the Terminals screen, with the keys in it |
-| m | The row's menu: Show, Rename…, Restart, Close; j k, ↩ and ⎋ work in it |
+| m | The row's menu: Show, Rename, Restart, Close; j k, ↩ and ⎋ work in it |
 | Esc | Back from the menu to the list; else close the list |
 
 ## Trees (sidebar focused)
@@ -343,7 +343,7 @@ A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-age
 | o | Same as ↩, but an item with children gets selected instead |
 | ⌥↩, ⌥-click | Nothing on rows: a click or ↩ follows "Where a thing opens" (§ App and windows) |
 | m | Open the menu of the row under the cursor; j k, ↩ and ⎋ work in the menu, which has no letter keys |
-| ⌘⌫ | Remove the row under the cursor, always asking first: in Agents a session (Delete Session), an ended run (Remove run…) or a gate (Delete gate…); the row's menu entry with `key: cmd+delete`. On the iPad the same key in a plugin tree (Graphs, Gates) asks the same way |
+| ⌘⌫ | Remove the row under the cursor, always asking first: in Agents a session (Delete Session), an ended run (Remove run) or a gate (Delete gate); the row's menu entry with `key: cmd+delete`. On the iPad the same key in a plugin tree (Graphs, Gates) asks the same way |
 | gc, / | Focus the sidebar's first text field, when it has one (Agents and Backlog: the search field); the field shows a `/` key cap while it is empty and not focused |
 | g1…g9 | Agents: open the Nth numbered session or graph run, as ⌃⌘1…⌃⌘9; while g waits, the numbered rows show their digit |
 | gl | Agents: the last session, and back, as ⌃⇥ |
@@ -392,7 +392,7 @@ Focus moving to the Agents main pane on a run or graph page focuses the diagram 
 | ↩ | Open the focused card's session (a click on a card does the same); on an agent card whose session is not running or waiting, the first ↩ shows its last finished turn's panel (summary, Open ‹Role›) and the second opens the session; on a graph's definition page cards open nothing. With an edge selected (Tab): open that edge's trigger where it belongs: its session in Agents, Hooks or iPhone and iPad in Settings (a click on the edge does the same; a definition's edges open nothing) |
 | Tab / ⇧Tab | Select the next / previous edge, left to right, and show what it does in words (hovering an edge does the same); j/k go back to the cards |
 | - / + (=) / 0 | Zoom the diagram out / in (×1.25, 50…200%) / back to fit the pane width (never below 80%); the − + Fit buttons at its top-right do the same |
-| o | Open the focused step card's full output in the editor the user chose (Full output in Neovim, named by that editor, in its output panel does the same; the board's ⌘O is Open Folder…, so Full output has no ⌘ key) |
+| o | Open the focused step card's full output in the editor the user chose (Full output in Neovim, named by that editor, in its output panel does the same; the board's ⌘O is Open Folder, so Full output has no ⌘ key) |
 | h | Open or close History under the diagram (only when the run has moves) |
 | ⇧Z | Show the diagram on the whole window, and leave it again (only on a page that offers Full screen beside the zoom buttons); Esc also leaves it |
 | Pinch, ⌘/⌃+wheel | Zoom the diagram |
@@ -474,7 +474,7 @@ In Agents the transcript moves like the tree: the focused block has a 2 pt accen
 | ↩ | Agents, transcript focused: fold or unfold the block; on an [offer card](agents.md#offer-cards), run the offer (from the prompt: ⎋, then ↩ while the bar is on the card); on the pending card docked above the prompt, give the card the keys; on Show earlier, show earlier rows | same |
 | gg, G | Agents, transcript focused: first block (when the transcript shows only its newest rows, Show earlier runs too), newest block, the transcript follows new output again | same |
 | ⌘C | Agents, transcript focused, no text selected: copy the focused block as Markdown (an action with its diff or output in a fence, a group as a list); the status bar says "Copied as Markdown". A text selection copies as usual | `SDUI/Agents/TranscriptView.swift`, `ClubmateKit/TranscriptBlocks.swift` |
-| gf | Agents, transcript focused, on a Read or Edit block (an action that opens a file): open its file in the editor the user chose in Settings › Code and terminal. On other blocks the status bar says "No file on this block". The which-key line after g offers f only on such a block, with the name of the editor; with no editor chosen the action and the f are not there. ⌘O stays Open Folder… | `SDUI/Agents/TranscriptView.swift`, `ClubmateKit/AgentsKeys.swift` (`TranscriptChord`) |
+| gf | Agents, transcript focused, on a Read or Edit block (an action that opens a file): open its file in the editor the user chose in Settings › Code and terminal. On other blocks the status bar says "No file on this block". The which-key line after g offers f only on such a block, with the name of the editor; with no editor chosen the action and the f are not there. ⌘O stays Open Folder | `SDUI/Agents/TranscriptView.swift`, `ClubmateKit/AgentsKeys.swift` (`TranscriptChord`) |
 | g1…g9, gl, gn, gN | Agents, transcript focused: as in the tree (Nth numbered session, last session, next and previous that needs you) | `ClubmateKit/TreeKeys.swift` (`TreeChord`), `SDUI/Agents/AgentsFocus.swift` |
 | gt, gi, gc | Agents, transcript focused: go to the tree, the prompt, the sidebar's search field | same |
 | ? | Agents, transcript focused: show or hide the keys of the focused pane, as ⌘/ | `SDUI/Agents/TranscriptView.swift` |
@@ -500,7 +500,7 @@ A pending request is docked above the composer.
 
 | Keys | Action |
 |---|---|
-| ⌥1 ⌥2 ⌥3 | Allow once · Always allow… · Reject: the key each option carries (`shortcut`, printed on its button); works while the prompt has a draft and leaves it untouched. ⌥2 (or a click) opens the Always allow confirm instead of answering. Always reject sits in the card's ••• menu without a key. A request whose options carry no keys keeps ⌥N in button order, "always" options without a key |
+| ⌥1 ⌥2 ⌥3 | Allow once · Always allow · Reject: the key each option carries (`shortcut`, printed on its button); works while the prompt has a draft and leaves it untouched. ⌥2 (or a click) opens the Always allow confirm instead of answering. Always reject sits in the card's ••• menu without a key. A request whose options carry no keys keeps ⌥N in button order, "always" options without a key |
 | ⌥1…⌥7 | Card of a message to another workspace whose session you pick: send it to that session, in button order; the key after the last session denies. The bare digits do the same under the condition below; y does nothing there, n denies |
 | ⌥2 again / ⎋ or ↩ | In the Always allow confirm: store the rule and allow / Cancel (the default); nothing is sent before ⌥2 |
 | 1 2 3 | The same without ⌥ (bare 2 opens and confirms Always allow too), only while the session's prompt is focused and empty, the session's transcript is focused (not while g waits), or the request card has focus (click it, or ↩ on its block in the transcript); typed into a prompt with a draft, the digit goes into the draft |
@@ -517,14 +517,14 @@ A connect request (`Connect a repo?`), a Land request (`Land ‹repo›?`) or a 
 | ⌥1 ⌥2 ⌥3 | Connect card: Connect the ticked repos · other folder for the focused repo (not in a workspace of another computer) · Don't connect |
 | Space | Connect card: un-tick or tick the focused repo; un-ticked repos are skipped |
 | ↑ ↓ | Connect card: move between repos; moving past the third opens the folded ones |
-| ⌥1 ⌥2 ⌥3 | Land card: Review… (opens the repo's diff, never merges) · Merge · Leave it unlanded… (⌥3 again confirms, Esc or ↩ cancels) |
+| ⌥1 ⌥2 ⌥3 | Land card: Review (opens the repo's diff, never merges) · Merge · Leave it unlanded (⌥3 again confirms, Esc or ↩ cancels) |
 | 1 2 3, y n | Connect card: the same without ⌥ (y Connect, n Don't connect), under the rule of § Permission requests: the card has the keys, the prompt is empty, or the transcript is focused |
-| 1 2 3, y n | Land card: the same without ⌥ (y the `allow_once` answer: Review…, or Merge on a gate's rounds card; n the `reject_once` answer: Leave it unlanded…, which asks to confirm), only while the card itself has the keys (it takes them when it shows, a click, or ↩ on its block in the transcript); never from an empty prompt or the transcript, so a stray digit does not merge |
+| 1 2 3, y n | Land card: the same without ⌥ (y the `allow_once` answer: Review, or Merge on a gate's rounds card; n the `reject_once` answer: Leave it unlanded, which asks to confirm), only while the card itself has the keys (it takes them when it shows, a click, or ↩ on its block in the transcript); never from an empty prompt or the transcript, so a stray digit does not merge |
 | ⌥1 ⌥2 ⌥3 | Land review card ("‹graph› still asks for changes after N rounds"): Land anyway · One more round · Stop |
 | ⌥1 ⌥2 ⌥3 | Held turn card ("‹graph› still asks for changes after N rounds" / "‹graph› ended without a verdict"): Accept as done · One more round (Check again on "Couldn't check this turn against its gates") · Stop |
 | ⌥1 ⌥2 ⌥3 | Held tool call card ("‹graph› still asks for changes after N rounds" / "N gates still ask for changes"): Run anyway · One more round · Stop |
 | ⌥1 ⌥2 | Landing queue card ("Land into ‹branch›?"): Land · Not yet |
-| ⌥1 ⌥2 ⌥3 | Card of a discussion ("#7 is updated"): Start work here · Send to board… (opens its popover; only with a board, else ⌥2 is Keep in backlog) · Keep in backlog; not while a request waits, which has these keys then |
+| ⌥1 ⌥2 ⌥3 | Card of a discussion ("#7 is updated"): Start work here · Send to board (opens its popover; only with a board, else ⌥2 is Keep in backlog) · Keep in backlog; not while a request waits, which has these keys then |
 | ⌥1 ⌥2 ⌥3 ⌥4 | Card of a discussion of a Factory card ("Note for #12"): what the agent proposes (Send back or Approve) · the other one · End discussion · Change step, which opens the list of steps and the note (⌥1–⌥9 pick a step, ⌘↩ sends back, Esc closes it). Not while a request of the agent waits, which has these keys then |
 
 ## Agent questions (Agents section or Wiki chat panel)
@@ -563,7 +563,7 @@ An aside opens beside its parent (at full width when the panes are too narrow fo
 | ⇧⌘\ | Full page ↔ Beside: the aside's own page with the parent's question pinned on top, or back beside the parent |
 | ⌘[ | From the aside to its parent, scrolled to the option or passage it is about; from the full page the aside goes back beside it |
 | ⌘] | From a parent to its aside beside it; again steps through its asides, newest first (Aside / Asides · N in the session's menu) |
-| ⇧⌘↩ | Send back…: the panel at the end of the aside |
+| ⇧⌘↩ | Send back: the panel at the end of the aside |
 | ⌘↩ / ⎋ | In the Send back panel: send / cancel (while the panel has focus; ⎋ in its text field goes back to the panel) |
 | ⇧⌘K | Keep: the aside becomes an ordinary session |
 | ⌥⌘⌫ | Close the aside: with focus anywhere in the aside beside its parent, or on its full page (as the selected session); the same as its header's × |
@@ -612,7 +612,7 @@ Keys inside the page:
 | ↑ ↓, J K | Move between items; the offers are walked one by one |
 | 1 2 3 4 | Pick that option of the focused decision, or tick that offer |
 | X | Tick the focused offer |
-| O | Other…: opens the focused decision's field; Esc or ↩ in it goes back to the card |
+| O | Other: opens the focused decision's field; Esc or ↩ in it goes back to the card |
 | A, then 1 2 3 4 or O | Ask aside about that option of the focused decision (or its Other), without picking it: A arms the card (the status bar shows "1–4 ask aside about · ⎋ cancel"), the number opens the aside beside the session or reopens it; ⎋ or any other key disarms. Nothing while the session can't have asides |
 | ⌘↩ | Send answers; in the queue every answered session's, one turn each |
 | L | Later: keep them open and fold the card |
@@ -627,7 +627,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 
 | Keys | Action |
 |---|---|
-| ⌥⌘N | Capture… (File menu): opens the sheet New with no row picked (`docs/capture.md` § On the phone). Off while another sheet is open and with a Mac that has no `capture.look`. ⌘N keeps New Session and New Task |
+| ⌥⌘N | Capture (File menu): opens the sheet New with no row picked (`docs/capture.md` § On the phone). Off while another sheet is open and with a Mac that has no `capture.look`. ⌘N keeps New Session and New Task |
 | ↩, ⇧↩ | In the sheet New: send to the picked row, new line (Return of the keyboard on the screen makes a new line). While dictating ↩ inserts the words |
 | ⇥, ⇧⇥ | In the sheet New: next, previous row |
 | ⌥B | In the sheet New: the next board, when more than one is live |
@@ -636,7 +636,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌥1 ⌥2 ⌥3 ⌥4 | In the chat of a discussion of a card, on the note over the composer: what the agent proposes (Send back or Approve), the other one, End discussion, Change step (a sheet; ⌘↩ sends back there); before the first note only ⌥3 (`CardNoteCard.swift`) |
 | ⌘↩ | Send the composer's message (Session menu) |
 | ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `QuestionViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits; on the iPhone the same action is the round doc button |
-| ⌥X | On an ask doc page that waits: Not this approach (the "Not this approach… ⌥X" capsule in the detail bar, from the page state's `reject`; `AskDocViews.swift`). On the iPhone it is the first row of ••• and has no key |
+| ⌥X | On an ask doc page that waits: Not this approach (the "Not this approach ⌥X" capsule in the detail bar, from the page state's `reject`; `AskDocViews.swift`). On the iPhone it is the first row of ••• and has no key |
 | ⌘Z | In a session while an ask doc's send is held and the composer is empty: Undo (the hold bar's Undo, `askDock` held; `AskDocViews.swift`) |
 | ⌥N | In a session while the held or sent bar shows Next: open that session |
 | ⎋ | On the copy that Change answers opened: Cancel, nothing is sent (the answer bar's "Cancel ⎋" and the page itself); on the iPhone Cancel is also in ••• (`AskDocViews.swift`) |

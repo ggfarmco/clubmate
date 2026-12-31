@@ -8,7 +8,7 @@ Source: `plugins/editors/settings_view.go`, `plugins/voice/settings.go`, `plugin
 
 | Today | Place |
 |---|---|
-| "Open files in": Neovim, the editors of this Mac, "Custom command…"; a line on what that means | first card |
+| "Open files in": Neovim, the editors of this Mac, "Custom command"; a line on what that means | first card |
 | "Choose an editor" when nothing is picked; "‹name› is not on this Mac any more. Choose another editor." | first card |
 | Custom command: "File command" with the fields it may use, or the reason why it does not work in red | first card |
 | "Runs in": Clubmate terminal, Its own window; "‹name› needs a terminal. Set Runs in to Clubmate terminal." | first card |
@@ -56,12 +56,12 @@ Source: `plugins/remote/people_view.go`, route `remote.people`. One page for all
 
 | Today | Place |
 |---|---|
-| "No people yet", "Invite somebody to work in ‹workspace› from their own computer or phone.", "Invite…" and nothing else | page with nobody |
-| "‹workspace› on ‹computer›", "Invite…" | head of the list |
+| "No people yet", "Invite somebody to work in ‹workspace› from their own computer or phone.", "Invite" and nothing else | page with nobody |
+| "‹workspace› on ‹computer›", "Invite" | head of the list |
 | "‹name› on ‹device›", "Requests access to ‹workspace› on ‹computer› · ‹preset›", "Review code" | amber card for each waiting request |
 | "‹name› @‹handle›", "‹preset› · Modified · Ask about: ‹text›", "Connected" with a green dot or "Not connected"; "(you)" at an admin's own row; "Find a person" from 8 people | list |
 | "Open invitations": "‹name› @‹handle›", "‹preset› · one use · made ‹time› ago" or "Too old", "Take back" | under the list |
-| Name, handle, preset, Ask about, "Edit access…"; "Across ‹workspace›", "Boards", "Devices"; "Remove from ‹workspace›…" | page of a person |
+| Name, handle, preset, Ask about, "Edit access"; "Across ‹workspace›", "Boards", "Devices"; "Remove from ‹workspace›…" | page of a person |
 | The reason in place of Edit and Remove when this admin may not change the person | page of a person |
 | "Remove ‹name› from ‹workspace›?": what ends, what comes to you, what Clubmate cannot take back | question before the removal |
 | "Let ‹name› join ‹workspace›?", the rights, the warning about agents, "Ask ‹name› to read the code aloud on a call. …", the code of 12 characters, "Refuse", "Codes match · Allow" | page of a request |

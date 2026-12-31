@@ -106,7 +106,7 @@ func (f *form) storedKeyRows() []sdui.Node {
 	}
 	rules := propertyRow("Rules", sdui.Text(onlyJWT))
 	if len(rulesFormats(k.Algorithm)) > 0 {
-		open := sdui.WithOn(sdui.WithVariant(sdui.Button("rules", "Rules…", ""), sdui.VariantSecondary), sdui.OnTap, sdui.Push(routeRules, map[string]any{paramName: k.Name}, nil))
+		open := sdui.WithOn(sdui.WithVariant(sdui.Button("rules", "Rules", ""), sdui.VariantSecondary), sdui.OnTap, sdui.Push(routeRules, map[string]any{paramName: k.Name}, nil))
 		rules = propertyRow("Rules", sdui.Text(k.Rules.words()), open)
 	}
 	return append(rows, copyRow("Public key", "public", k.Public), rules,
@@ -123,7 +123,7 @@ func (f *form) exportButton() sdui.Node {
 	path := "~/Downloads/" + name + ".key"
 	write := sdui.WithVariant(sdui.WithConfirmMessage(sdui.Button("export/write", "Write the file", ""), "Write the private key of "+name+" to a file?", "Anyone who reads the file can sign."), sdui.VariantDanger)
 	form := sdui.WithOn(sdui.Form("export/form", propertyRow("Path", sdui.TextField(fieldExport, path, path)), sdui.HStack(write)), sdui.OnSubmit, f.press(actKeyWrite))
-	return sdui.WithPopover(sdui.WithVariant(sdui.Button("export", "Export key…", ""), sdui.VariantSecondary), form)
+	return sdui.WithPopover(sdui.WithVariant(sdui.Button("export", "Export key", ""), sdui.VariantSecondary), form)
 }
 
 func (p *plugin) exportFromForm(ctx context.Context, ev pluginsdk.UIEvent) (sdui.Result, error) {

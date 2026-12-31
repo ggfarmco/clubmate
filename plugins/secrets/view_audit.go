@@ -182,7 +182,7 @@ func (pg page) auditRows() []sdui.Node {
 	limit := auditLimit(pg.params)
 	switch left := pg.log.total - len(pg.log.records); {
 	case !pg.read:
-		rows = append(rows, sdui.MutedText("Reading…"))
+		rows = append(rows, sdui.MutedText("Reading"))
 	case pg.log.total > 0:
 		list := sdui.WithOn(sdui.List("records", auditItems(pg.log.records, pg.now), ""), sdui.OnSelect, present(routeRecord, map[string]any{paramRecord: sdui.X("item.id")}))
 		list.Props["focus"] = pg.log.records[0].ID
@@ -215,7 +215,7 @@ func moreText(left int) string {
 }
 
 func (pg page) exportButton() sdui.Node {
-	button := sdui.WithVariant(sdui.Button("export", "Export…", ""), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.Button("export", "Export", ""), sdui.VariantSecondary)
 	if pg.log.total == 0 {
 		return sdui.WithDisabled(button)
 	}

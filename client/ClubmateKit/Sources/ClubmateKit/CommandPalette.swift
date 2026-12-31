@@ -213,10 +213,10 @@ extension CommandPalette {
         }
         let chatEntries = (chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: label(AppShortcuts.toggleChat) ?? "")] : []) + (hideChat ? [PaletteEntry(id: PaletteAction.hideChat.entryID, title: "Hide chat column", detail: "")] : [])
         let sidebarEntries = sidebar ? [PaletteEntry(id: PaletteAction.toggleSidebar.entryID, title: "Toggle sidebar", detail: label(AppShortcuts.toggleSidebar) ?? "")] : []
-        let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: label(AppShortcuts.openDoc) ?? "")] : []
+        let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc", detail: label(AppShortcuts.openDoc) ?? "")] : []
         let captureEntries = [PaletteEntry(id: PaletteAction.capture.entryID, title: "Quick session", detail: label(AppShortcuts.capture) ?? "")]
         let materialsEntries = materials ? [PaletteEntry(id: PaletteAction.materials.entryID, title: "Materials", detail: "Answers and documents of this session")] : []
-        let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
+        let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad", detail: "Remote")] : []
         let linkEntries = [
             PaletteEntry(id: PaletteAction.checkConnection.entryID, title: "Check connection", detail: ""),
             PaletteEntry(id: PaletteAction.usageLimits.entryID, title: UsageWords.title, detail: ""),
@@ -251,7 +251,7 @@ extension CommandPalette {
             [
                 PaletteEntry(id: PaletteAction.folder(.nvim, row.path).entryID, title: "Show nvim", detail: row.name),
                 PaletteEntry(id: PaletteAction.folder(.terminal, row.path).entryID, title: "Open terminal", detail: row.name),
-                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in…", detail: row.name),
+                PaletteEntry(id: PaletteAction.folder(.newSession, row.path).entryID, title: "New session in", detail: row.name),
             ]
         }
     }
@@ -261,11 +261,11 @@ extension CommandPalette {
         return folders.flatMap { folder in
             var entries: [PaletteEntry] = []
             if folder.repo {
-                entries.append(PaletteEntry(id: PaletteAction.folder(.cleanUp, folder.path).entryID, title: "Clean up worktrees…", detail: folder.name))
+                entries.append(PaletteEntry(id: PaletteAction.folder(.cleanUp, folder.path).entryID, title: "Clean up worktrees", detail: folder.name))
             } else {
-                entries.append(PaletteEntry(id: PaletteAction.folder(.addRepos, folder.path).entryID, title: "Add repos…", detail: folder.name))
+                entries.append(PaletteEntry(id: PaletteAction.folder(.addRepos, folder.path).entryID, title: "Add repos", detail: folder.name))
             }
-            entries.append(PaletteEntry(id: PaletteAction.folder(.remove, folder.path).entryID, title: "Remove \(folder.name) from \(workspace)…", detail: folder.name))
+            entries.append(PaletteEntry(id: PaletteAction.folder(.remove, folder.path).entryID, title: "Remove \(folder.name) from \(workspace)", detail: folder.name))
             entries.append(PaletteEntry(id: PaletteAction.folder(.reveal, folder.path).entryID, title: "Reveal in Finder", detail: folder.name))
             return entries
         }
@@ -279,30 +279,30 @@ extension CommandPalette {
     private static func worktreeEntries(_ worktrees: [Worktree]) -> [PaletteEntry] {
         guard !worktrees.isEmpty else { return [] }
         var entries = [
-            PaletteEntry(id: PaletteAction.switchBranch.entryID, title: "Switch branch…", detail: ""),
-            PaletteEntry(id: PaletteAction.newWorktree.entryID, title: "New worktree…", detail: ""),
+            PaletteEntry(id: PaletteAction.switchBranch.entryID, title: "Switch branch", detail: ""),
+            PaletteEntry(id: PaletteAction.newWorktree.entryID, title: "New worktree", detail: ""),
         ]
         if worktrees.contains(where: { !$0.main }) {
-            entries.append(PaletteEntry(id: PaletteAction.removeWorktree.entryID, title: "Remove worktree…", detail: ""))
+            entries.append(PaletteEntry(id: PaletteAction.removeWorktree.entryID, title: "Remove worktree", detail: ""))
         }
         return entries
     }
 
     private static func workspaceEntries(_ workspaces: [PaletteWorkspace], active: String?, foldersList: Bool, label: (Shortcut) -> String?) -> [PaletteEntry] {
         var entries = [
-            PaletteEntry(id: PaletteAction.openFolder.entryID, title: "Open folder…", detail: label(AppShortcuts.openFolder) ?? ""),
+            PaletteEntry(id: PaletteAction.openFolder.entryID, title: "Open folder", detail: label(AppShortcuts.openFolder) ?? ""),
             PaletteEntry(id: PaletteAction.openHome.entryID, title: "Open Home", detail: label(AppShortcuts.openHome) ?? ""),
             PaletteEntry(id: PaletteAction.newHomeTerminal.entryID, title: "New home terminal", detail: label(AppShortcuts.newHomeTerminal) ?? ""),
         ]
         guard let active, workspaces.contains(where: { $0.id == active }) else { return entries }
         entries += [
-            PaletteEntry(id: PaletteAction.renameWorkspace.entryID, title: "Rename workspace…", detail: ""),
+            PaletteEntry(id: PaletteAction.renameWorkspace.entryID, title: "Rename workspace", detail: ""),
             PaletteEntry(id: PaletteAction.closeWorkspace.entryID, title: "Close workspace", detail: ""),
         ]
         if let workspace = workspaces.first(where: { $0.id == active }), !workspace.home {
             if foldersList { entries.append(PaletteEntry(id: PaletteAction.showFolders.entryID, title: "Folders of \(workspace.name)", detail: "")) }
-            entries.append(PaletteEntry(id: PaletteAction.addFolder.entryID, title: "Add a folder to \(workspace.name)…", detail: ""))
-            entries.append(PaletteEntry(id: PaletteAction.removeWorkspace.entryID, title: "Remove workspace…", detail: ""))
+            entries.append(PaletteEntry(id: PaletteAction.addFolder.entryID, title: "Add a folder to \(workspace.name)", detail: ""))
+            entries.append(PaletteEntry(id: PaletteAction.removeWorkspace.entryID, title: "Remove workspace", detail: ""))
         }
         if workspaces.count > 1 {
             entries.append(PaletteEntry(id: PaletteAction.moveWorkspaceToNewWindow.entryID, title: "Move workspace to new window", detail: ""))

@@ -46,7 +46,7 @@ func (p *plugin) trailScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sd
 	left := log.total - len(log.records)
 	switch {
 	case !read:
-		rows = append(rows, sdui.MutedText("Reading…"))
+		rows = append(rows, sdui.MutedText("Reading"))
 	case len(log.records) > 0:
 		rows = append(rows, sdui.WithOn(sdui.List("records", auditItems(log.records, p.now()), ""), sdui.OnSelect, sdui.Push(routeTrailRecord, map[string]any{paramRecord: sdui.X("item.id")}, nil)))
 	case tab == trailAll:
@@ -71,7 +71,7 @@ func (p *plugin) recordScreen(ctx context.Context, r pluginsdk.ScreenRequest) (s
 	case err != nil:
 		return sdui.Screen{}, err
 	case !read:
-		return sdui.Screen{Tree: sdui.MutedText("Reading…")}, nil
+		return sdui.Screen{Tree: sdui.MutedText("Reading")}, nil
 	case rec == nil:
 		return sdui.Screen{}, pluginsdk.ErrGone
 	}

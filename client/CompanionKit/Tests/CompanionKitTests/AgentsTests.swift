@@ -60,7 +60,7 @@ final class AgentsTests: XCTestCase {
         XCTAssertNil(permission.outcome)
         XCTAssertEqual(permission.card?.title, "Run a command?")
         XCTAssertEqual(permission.card?.caption, "Claude says: Run the shop tests")
-        XCTAssertEqual(permission.card?.buttons.map(\.label), ["Allow once", "Always allow…", "Reject"])
+        XCTAssertEqual(permission.card?.buttons.map(\.label), ["Allow once", "Always allow", "Reject"])
         XCTAssertEqual(permission.card?.menu.map(\.id), ["deny_always"])
         XCTAssertEqual([permission.alwaysConfirm("allow_always")?.rule, permission.alwaysConfirm("allow_always")?.workspace], ["Bash(go test:*)", "demo"])
         XCTAssertEqual((1...4).map { permission.keyed($0)?.id }, ["allow", "allow_always", "deny", nil])

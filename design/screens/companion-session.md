@@ -33,16 +33,16 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Voice on (while a call runs, iPhone) | header |
 | Asides pill (two or more asides); opens the list of asides | header |
 | Banner for a request that waits in another place | under the header |
-| Ask a person… (first, when the workspace lets you ask one): opens the form as a sheet, without a quote | ••• |
+| Ask a person (first, when the workspace lets you ask one): opens the form as a sheet, without a quote | ••• |
 | Back to the card (a card's session) | ••• |
-| Hand Off to New Session…: opens the sheet Hand off to a new session, the same as on the Mac (`agents-session-mac.md`); grey with the reason under its name when the session can't be handed off now. An app from before the sheet hands off at once, to the same agent | ••• |
+| Hand Off to New Session: opens the sheet Hand off to a new session, the same as on the Mac (`agents-session-mac.md`); grey with the reason under its name when the session can't be handed off now. An app from before the sheet hands off at once, to the same agent | ••• |
 | Handoff chain, or Earlier session | ••• |
 | All other entries of the Mac session menu (`agents-session-mac.md` § Session menu): the phone draws the `titleMenu` of the same header | ••• |
 | Materials | Materials button with a waiting dot. Sheet in compact width, popover in regular width. Needs you, Decisions and Documents show counts. Show more expands past three decisions or two documents. Tap a decision or hold a document and choose Show in chat to find its row. A turn without text has its own document row. |
 | Time and Tokens of this session | ••• |
 | Session Settings, last: Mode, then each picker of the composer: Model, Effort, options of the agent, and in a session with no parent Finish, Handoff (Off, After landing, Over ‹250k›, Either) and AFK. For the owner then Agent roles: a sheet "Agent roles" with "Change these roles in Settings › Agents on ‹computer›." and a row for new sessions and each role; it only reads. Disabled when the computer is not connected | ••• |
 | "Context ‹n›%" (warning ink near the handoff or the end of the window) or "Session details" before the first numbers: a tap opens the sheet Session details with the rows of the Mac's ring; "Hand off" opens the sheet of the handoff. Two lines when the text is large. In a window under 375 pt with large text the button of the sheet stands under the form, so "Hand off anyway" is not cut. iPhone and iPad | line under the header |
-| Ask aside, Ask a person…, Copy, Share… on a message; Ask aside or Open aside on an option | long press |
+| Ask aside, Ask a person, Copy, Share on a message; Ask aside or Open aside on an option | long press |
 | Attach (photos, videos, files), Queue, Send, dictation | composer |
 | Voice mode; what is missing to send (hint, caption); a suggested prompt that a tap puts in the field; the attached files | composer |
 | Cards that wait for the user: permission (Always allow and Always reject only with the right admin), question (with Ask in a doc), ask doc, connect a repo, land request (review, Not now) and land choice, open items (No to all with Undo, Later, Send); "answer on the Mac" for what the phone cannot answer | above the composer |

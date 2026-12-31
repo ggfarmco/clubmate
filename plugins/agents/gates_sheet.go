@@ -35,7 +35,7 @@ const (
 	gateHoldsToolLine    = "An agent's tool call. The agent waits inside it while the graph runs."
 	gateHoldsTool        = "an agent's tool call"
 	gateCallCustom       = "custom"
-	gateCallCustomLabel  = "Custom…"
+	gateCallCustomLabel  = "Custom"
 	gateToolTextHint     = "make deploy"
 	gateToolSentence     = "Holds an agent's %s call in %s when the input %s %s; %s decides."
 	gateToolAnySentence  = "Holds an agent's %s call in %s; %s decides."
@@ -166,7 +166,7 @@ func gateIntoField(d gateDraft) ([]sdui.Node, bool) {
 		{Value: gateIntoDefault, Label: "the default branch (" + cmp.Or(d.branch(), "main") + ")"},
 		{Value: gateIntoBase, Label: "the parent's branch"},
 		{Value: gateIntoAny, Label: "any branch"},
-		{Value: gateIntoLike, Label: "Branches like…"},
+		{Value: gateIntoLike, Label: "Branches like"},
 	}
 	field := sdui.WithAction(sdui.Select(gateSheetID+"/into", options, value), actGateInto)
 	ok := !d.Like || strings.TrimSpace(d.Into) != ""

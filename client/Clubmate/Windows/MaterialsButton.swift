@@ -154,7 +154,7 @@ private struct MaterialsList: View {
             .font(theme.ui)
             .padding(.horizontal, theme.gutter)
         } else {
-            note(Text(slow ? "Loading…" : " ").foregroundStyle(theme.muted))
+            note(Text(slow ? "Loading" : " ").foregroundStyle(theme.muted))
         }
     }
 

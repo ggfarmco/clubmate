@@ -96,7 +96,7 @@ struct ToolLine: View {
                             .foregroundStyle(tool.countsFailed ? Color.danger : .primary)
                         if tool.stoppable {
                             TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                                Text(stopping ? "Stopping…" : tool.runningLine(now: timeline.date))
+                                Text(stopping ? "Stopping" : tool.runningLine(now: timeline.date))
                                     .font(.footnote)
                                     .foregroundStyle(Color.captionInk)
                                     .lineLimit(1)
@@ -150,7 +150,7 @@ struct ToolLine: View {
             .allowsHitTesting(hasDetails || tool.stoppable)
             .contextMenu {
                 if tool.stoppable, let stop {
-                    Button("Stop Subagent…", systemImage: "stop.circle", role: .destructive) { confirmingStop = true }
+                    Button("Stop Subagent", systemImage: "stop.circle", role: .destructive) { confirmingStop = true }
                         .disabled(!stop.enabled || stopping)
                 }
             }
@@ -236,7 +236,7 @@ struct ToolLine: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("Loading…")
+                Text("Loading")
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
             }

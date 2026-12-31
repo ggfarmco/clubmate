@@ -20,7 +20,7 @@
         ],
         "other": {
           "id": "s/open/oi-1/other",
-          "label": "Other…",
+          "label": "Other",
           "placeholder": "Your answer",
           "hint": "o"
         },

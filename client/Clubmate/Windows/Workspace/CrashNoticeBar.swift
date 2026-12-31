@@ -22,7 +22,7 @@ struct CrashNoticeBar: View {
                 .help(message)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-            CardButton(label: "Send report…", action: send)
+            CardButton(label: "Send report", action: send)
                 .fixedSize()
             CardButton(label: "Dismiss", tone: .ghost, action: dismiss)
                 .fixedSize()

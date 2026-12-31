@@ -171,11 +171,11 @@ func (pg page) top() sdui.Node {
 }
 
 func importButton() sdui.Node {
-	return sdui.WithOn(sdui.WithVariant(sdui.Button("importEnv", "Import .env…", ""), sdui.VariantSecondary), sdui.OnTap, present(routeImport, nil))
+	return sdui.WithOn(sdui.WithVariant(sdui.Button("importEnv", "Import .env", ""), sdui.VariantSecondary), sdui.OnTap, present(routeImport, nil))
 }
 
 func addButton(id string) sdui.Node {
-	return sdui.WithOn(sdui.WithVariant(sdui.Button(id, "Add secret…", ""), sdui.VariantPrimary), sdui.OnTap, present(routeEdit, nil))
+	return sdui.WithOn(sdui.WithVariant(sdui.Button(id, "Add secret", ""), sdui.VariantPrimary), sdui.OnTap, present(routeEdit, nil))
 }
 
 func (pg page) secretRows() []sdui.Node {
@@ -235,13 +235,13 @@ func (pg page) item(s Secret) sdui.Item {
 	item := sdui.Item{
 		ID: s.Name, Label: s.Name, Icon: kindIcons[s.Kind], Caption: strings.Join(facts, " · "), Detail: detail,
 		Menu: []sdui.MenuEntry{
-			{Action: actEdit, Label: "Edit…"},
+			{Action: actEdit, Label: "Edit"},
 			{Action: actShow, Label: "Show in Audit"},
-			{Action: actDelete, Label: "Delete…", Divider: true, Destructive: true, Confirm: "Delete " + s.Name + "? " + s.deleteWords()},
+			{Action: actDelete, Label: "Delete", Divider: true, Destructive: true, Confirm: "Delete " + s.Name + "? " + s.deleteWords()},
 		},
 	}
 	if s.Kind == kindSigner && len(rulesFormats(s.Algorithm)) > 0 {
-		item.Menu = slices.Insert(item.Menu, 1, sdui.MenuEntry{Action: actRules, Label: "Rules…"})
+		item.Menu = slices.Insert(item.Menu, 1, sdui.MenuEntry{Action: actRules, Label: "Rules"})
 	}
 	if s.short() {
 		item.Badge, item.Tone = "short", "warning"

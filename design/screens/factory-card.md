@@ -11,7 +11,7 @@ Source: `plugins/factory/view_card.go` (`cardHeader`), `view_attach.go`, `docs/f
 | Move → Why (optional) | The focused field and caret stay above the keyboard when the connection notice appears, changes height or disappears. Offline, Move is disabled. Reconnecting keeps the draft until the user presses Move. |
 | Save refuses an old edit or wait list and leaves the draft on the device | Edit and Change |
 | Attach (search wiki pages, cards and tasks), Copy link (not on a part) | ••• |
-| Revert…, Won't do; Leave out… on a part (a part has no Move, Priority or Won't do); Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
+| Revert, Won't do; Leave out on a part (a part has no Move, Priority or Won't do); Bring back only on an eligible Won’t do card (not Done, not a deleted task) | ••• / state block |
 | Question: options, Other, Next, Send, Ask in a doc | body. Typing in Other enables Send. The answer goes to the question shown when typing started. |
 | Open card or Cancel in Send back | The gate handles both links. Cancel returns to the same gate. |
 | Gate: Open to approve, Discuss / Open discussion, Send back | body and gate page |

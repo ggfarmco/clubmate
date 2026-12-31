@@ -427,7 +427,7 @@
                "id": "touch/card:fc_00000000000000d1/post/text",
                "props": {
                 "lines": 2,
-                "placeholder": "Write to thread…"
+                "placeholder": "Write to thread"
                },
                "type": "textField"
               },
@@ -765,7 +765,7 @@
            "props": {
             "action": "approve",
             "label": "Approve",
-            "sending": "Approving…",
+            "sending": "Approving",
             "shortcut": "a",
             "variant": "primary"
            },
@@ -1356,7 +1356,7 @@
            "props": {
             "action": "approve",
             "label": "Start merge",
-            "sending": "Approving…",
+            "sending": "Approving",
             "shortcut": "a",
             "variant": "primary"
            },
@@ -1816,7 +1816,7 @@
      "id": "$/text#0",
      "props": {
       "style": "muted",
-      "text": "reading the diff…"
+      "text": "reading the diff"
      },
      "type": "text"
     }

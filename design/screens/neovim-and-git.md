@@ -24,7 +24,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | nvim over the main part; no header | main part |
 | **Nothing picked**: "Pick a worktree to open its nvim" | main part |
 | **Not running**: "nvim is not running", "Start" (↩) | main part |
-| **Starting**: "Starting nvim…"; blank until the state is known | main part |
+| **Starting**: "Starting nvim"; blank until the state is known | main part |
 | **Exited with an error**: "nvim exited", "Restart" (↩) | main part |
 | `:q` closes it: the row goes to "Not started" | main part |
 | An nvim from before the restart starts again by itself, once | app start |
@@ -60,7 +60,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 
 | Today | Place |
 |---|---|
-| "Reveal file in Finder", "Open terminal here", "Import ~/.config/nvim…", "Restart Neovim"; the first two and Restart act on the nvim that was on the screen when the entry was picked | palette |
+| "Reveal file in Finder", "Open terminal here", "Import ~/.config/nvim", "Restart Neovim"; the first two and Restart act on the nvim that was on the screen when the entry was picked | palette |
 | Question at the first start, once: "Bring your ~/.config/nvim keys and plugins into Clubmate?", "Import with an agent", "Not now" | inside nvim |
 | Quit with changes: "nvim in “‹name›” has unsaved buffers: ‹files›.", "Quit nvim?", "Save All and Quit", "Discard", "Cancel" | dialog |
 | Restart with changes: "Neovim in “‹worktree›” has unsaved buffers: ‹files›. Restart and discard the changes?", "Restart" | dialog |
@@ -73,11 +73,11 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | Today | Place |
 |---|---|
 | git has no screen. All its actions are in menus, the palette and Settings › Folders | – |
-| Menu of a worktree or folder: "Show nvim" or "Start nvim", "Open terminal", "Terminals…" (when one lives), "New session in…" | right click on the group in Agents |
-| Same menu, own folder of a repo: "Switch branch…", "New worktree…" | right click |
-| Same menu, repo: "Clean up worktrees…"; a folder that is not a repo: "Add repos…" | right click |
+| Menu of a worktree or folder: "Show nvim" or "Start nvim", "Open terminal", "Terminals" (when one lives), "New session in" | right click on the group in Agents |
+| Same menu, own folder of a repo: "Switch branch", "New worktree" | right click |
+| Same menu, repo: "Clean up worktrees"; a folder that is not a repo: "Add repos" | right click |
 | Same menu: "Remove from ‹workspace›…", "Manage folders", "Reveal in Finder" | right click |
-| "Switch branch…", "New worktree…", "Remove worktree…" (only when a second worktree exists), "Clean up worktrees…", "Add repos…" | palette |
+| "Switch branch", "New worktree", "Remove worktree" (only when a second worktree exists), "Clean up worktrees", "Add repos" | palette |
 | Result of an operation that runs in the background | banner or note |
 
 ## Git: switch branch
@@ -85,7 +85,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | Today | Place |
 |---|---|
 | "Switch branch", or "Switch ‹folder› to branch": search, latest branches first, at most 200 rows, "remote" on the ones that exist only there; "‹folder› ▸ ‹branch›" with several folders | picker |
-| "Loading…", "No matches" | picker |
+| "Loading", "No matches" | picker |
 | Branches that another worktree has are not in the list. When one got a worktree while the list was open: the Mac goes to the nvim of that worktree; no `git switch` runs | – |
 | Another branch: `git switch` in the worktree that this Mac shows | – |
 | **Unsaved files in nvim**: "Save or discard unsaved changes first: ‹names›" | banner |
@@ -100,7 +100,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | "New Worktree", a name, "Create"; it is made in `.worktrees/‹name›` and becomes the active worktree of the folder | dialog |
 | **Wrong name**: "'‹name›' is not a valid worktree name"; **taken**: ".worktrees/‹name› already exists" | banner |
 | **origin did not answer**: "Started from the local ‹branch›: couldn't update it from origin: ‹reason›" | note |
-| "New session in…": "worktree or branch" field, worktrees, "Branches without a worktree", "New branch…" / `New branch "‹text›"`; ↩ start, ⌘↩ new branch, ⇥ agent, ⎋ close | sidebar of Agents |
+| "New session in": "worktree or branch" field, worktrees, "Branches without a worktree", "New branch" / `New branch "‹text›"`; ↩ start, ⌘↩ new branch, ⇥ agent, ⎋ close | sidebar of Agents |
 | Its agent view: "Filter agents", "Use ‹agent›"; ↩ pick, ⌘↩ pick and start, ⎋ back | sidebar of Agents |
 
 ## Git: remove and clean up
@@ -126,7 +126,7 @@ Source: `plugins/editor-nvim/` (`screens.go`, `list.go`, `view.go`, `status.go`,
 | "Looking for repos in ‹folder›…", "Adding ‹n› of ‹m›…"; **none**: "No repos left to add: …"; **slow disk**: "Stopped looking after a few seconds: …" | sheet |
 | "Remove ‹folder› from ‹workspace›?", "The folder and its files stay at ‹path›" | sheet |
 | What it touches: "Sessions", "Worktrees", "Graphs", "Worktree hooks", "Agent instructions", "Kept", "Cron jobs", "Untouched"; "Also remove the worktrees" | sheet |
-| "Remove from ‹workspace›" or "Remove · lose ‹what›"; "Removing…"; "Cancel" / "Close" | sheet |
+| "Remove from ‹workspace›" or "Remove · lose ‹what›"; "Removing"; "Cancel" / "Close" | sheet |
 | **Refused**: "A workspace keeps at least one folder.", "Refused while a session runs or waits in the folder." | sheet |
 
 ## Where the state lives

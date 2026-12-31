@@ -40,7 +40,7 @@ const (
 	heldFilesQuestion  = "Accept the changes as done?"
 	heldRoundWords     = "round %d %s"
 	heldBadgeFormat    = "held · %s"
-	heldLineFormat     = "Held · %s · %s…"
+	heldLineFormat     = "Held · %s · %s"
 	heldBlockTitle     = "Gate · %s · round %d"
 	heldRoundLine      = "Round %d · %s"
 	heldReviewPrefix   = "heldReview/"
@@ -49,7 +49,7 @@ const (
 	trustGlyph         = "exclamationmark.shield"
 	heldChecking       = "checking again"
 	heldCheckingBadge  = "held · checking again"
-	heldCheckingLine   = "Held · checking the gates again…"
+	heldCheckingLine   = "Held · checking the gates again"
 	heldLineWaits      = "Held · %s · waits for trust"
 	actHeldReview      = "openHeldReview"
 	gateTrustDoneText  = "Until you trust it, the gate runs nothing: a turn it holds stays held and its review runs on the new version once you trust it."
@@ -205,7 +205,7 @@ func gateDoneFields(d gateDraft) ([]sdui.Node, bool) {
 		{Value: gateWrotePlans, Label: "Plans and specs"},
 		{Value: gateWroteAny, Label: "Any file"},
 		{Value: gateWroteNone, Label: "Nothing required"},
-		{Value: gateWroteLike, Label: "Files like…"},
+		{Value: gateWroteLike, Label: "Files like"},
 	}
 	field := sdui.WithAction(sdui.Select(gateSheetID+"/wrote", options, mode), actGateWrote)
 	if g, taken := d.takenDone(); taken && ok {

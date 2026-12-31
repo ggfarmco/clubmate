@@ -204,7 +204,7 @@ func (v opinionsView) lineActs(id string, c Card, keys bool) []sdui.Node {
 		}
 		return []sdui.Node{again}
 	case v.k != nil && v.k.Kind == councilVotes && c.live(v.k):
-		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decide", "Decide it yourself…", ""), actionVoteDecide), sdui.VariantSecondary)}
+		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decide", "Decide it yourself", ""), actionVoteDecide), sdui.VariantSecondary)}
 	}
 	return nil
 }

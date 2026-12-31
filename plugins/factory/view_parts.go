@@ -341,7 +341,7 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 			r.Acts = []sdui.PartAct{{ID: partActRetry, Label: "Try again", Icon: "arrow.clockwise", Key: key(r.ID, "⌘↩")}}
 			if a.mayLeaveOut(ws, l.Card) == nil {
 				title, message := leaveWords(c, l.Card)
-				r.Acts = append(r.Acts, sdui.PartAct{ID: partActLeave, Label: "Leave out…", Confirm: title, Message: message})
+				r.Acts = append(r.Acts, sdui.PartAct{ID: partActLeave, Label: "Leave out", Confirm: title, Message: message})
 			}
 		}
 		props.Rows = append(props.Rows, r)
@@ -564,7 +564,7 @@ func (a *app) stuckNode(ws, id string, parent, part Card, free bool) sdui.Node {
 
 func (a *app) leaveButton(id string, parent, part Card) sdui.Node {
 	title, message := leaveWords(parent, part)
-	return sdui.WithConfirmMessage(sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Leave out…", ""), actionLeaveOut), sdui.VariantSecondary), title, message)
+	return sdui.WithConfirmMessage(sdui.WithVariant(sdui.WithAction(sdui.Button(id, "Leave out", ""), actionLeaveOut), sdui.VariantSecondary), title, message)
 }
 
 func leaveForm(id string, parent, part Card) sdui.Node {

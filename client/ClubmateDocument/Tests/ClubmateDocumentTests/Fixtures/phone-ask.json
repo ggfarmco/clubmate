@@ -35,8 +35,8 @@
       "none": "None of these",
       "noneHint": "clears the others · added by Clubmate",
       "noteHead": "Note on your answer · sent with it, keeps the pick",
-      "notePlaceholder": "Type a note…",
-      "other": "Other…",
+      "notePlaceholder": "Type a note",
+      "other": "Other",
       "otherPrefix": "Other:",
       "pick": "Pick",
       "recommended": "recommended",
@@ -45,8 +45,8 @@
       "showSource": "Show source",
       "tapToEnlarge": "Tap to enlarge",
       "tick": "Tick",
-      "typeAnswer": "Type the sentence…",
-      "typeOther": "Type your own answer…",
+      "typeAnswer": "Type the sentence",
+      "typeOther": "Type your own answer",
       "typedCode": "typed in the doc · no line numbers"
     },
     "questions": [
@@ -134,7 +134,7 @@
     "excerpts": {},
     "docNote": {
       "label": "Note for Claude · sent with your answers, optional",
-      "placeholder": "A note for the whole doc…",
+      "placeholder": "A note for the whole doc",
       "text": ""
     },
     "outline": [
@@ -182,7 +182,7 @@
     "menu": [
       {
         "op": "reject",
-        "label": "Not this approach…"
+        "label": "Not this approach"
       },
       {
         "op": "skipRest",
@@ -202,7 +202,7 @@
       "next": null
     },
     "reject": {
-      "label": "Not this approach…",
+      "label": "Not this approach",
       "key": "⌥X"
     },
     "bar": true

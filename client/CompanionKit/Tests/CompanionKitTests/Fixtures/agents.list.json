@@ -66,22 +66,22 @@
                   },
                   {
                     "action": "folder.newSession",
-                    "label": "New session in…"
+                    "label": "New session in"
                   },
                   {
                     "action": "folder.switchBranch",
-                    "label": "Switch branch…",
+                    "label": "Switch branch",
                     "divider": true,
                     "clientAction": "switchBranch"
                   },
                   {
                     "action": "folder.newWorktree",
-                    "label": "New worktree…",
+                    "label": "New worktree",
                     "clientAction": "newWorktree"
                   },
                   {
                     "action": "folder.cleanUp",
-                    "label": "Clean up worktrees…"
+                    "label": "Clean up worktrees"
                   },
                   {
                     "action": "folder.remove",
@@ -149,7 +149,7 @@
             "menu": [
               {
                 "action": "handoff",
-                "label": "Hand Off to New Session…"
+                "label": "Hand Off to New Session"
               },
               {
                 "action": "context",
@@ -198,7 +198,7 @@
                 "menu": [
                   {
                     "action": "handoff",
-                    "label": "Hand Off to New Session…"
+                    "label": "Hand Off to New Session"
                   },
                   {
                     "action": "folderMenu",
@@ -217,25 +217,25 @@
                       },
                       {
                         "action": "folder.newSession",
-                        "label": "New session in…",
+                        "label": "New session in",
                         "item": "wt:/demo"
                       },
                       {
                         "action": "folder.switchBranch",
-                        "label": "Switch branch…",
+                        "label": "Switch branch",
                         "divider": true,
                         "clientAction": "switchBranch",
                         "item": "wt:/demo"
                       },
                       {
                         "action": "folder.newWorktree",
-                        "label": "New worktree…",
+                        "label": "New worktree",
                         "clientAction": "newWorktree",
                         "item": "wt:/demo"
                       },
                       {
                         "action": "folder.cleanUp",
-                        "label": "Clean up worktrees…",
+                        "label": "Clean up worktrees",
                         "item": "wt:/demo"
                       },
                       {
@@ -304,7 +304,7 @@
                 "menu": [
                   {
                     "action": "handoff",
-                    "label": "Hand Off to New Session…"
+                    "label": "Hand Off to New Session"
                   },
                   {
                     "action": "folderMenu",
@@ -323,25 +323,25 @@
                       },
                       {
                         "action": "folder.newSession",
-                        "label": "New session in…",
+                        "label": "New session in",
                         "item": "wt:/demo"
                       },
                       {
                         "action": "folder.switchBranch",
-                        "label": "Switch branch…",
+                        "label": "Switch branch",
                         "divider": true,
                         "clientAction": "switchBranch",
                         "item": "wt:/demo"
                       },
                       {
                         "action": "folder.newWorktree",
-                        "label": "New worktree…",
+                        "label": "New worktree",
                         "clientAction": "newWorktree",
                         "item": "wt:/demo"
                       },
                       {
                         "action": "folder.cleanUp",
-                        "label": "Clean up worktrees…",
+                        "label": "Clean up worktrees",
                         "item": "wt:/demo"
                       },
                       {

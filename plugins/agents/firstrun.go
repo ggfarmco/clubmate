@@ -21,7 +21,7 @@ const (
 	firstPrompt  = "Find one small bug, fix it and run the tests"
 	needsYouNote = "The agent waits until you answer. Anything waiting also shows under Needs you and in notifications."
 	phoneOffer   = "Answer %s from your iPhone when you step away."
-	phonePair    = "Pair iPhone…"
+	phonePair    = "Pair iPhone"
 	phoneNotNow  = "Not now"
 
 	remoteStatusCmd     = cmdid.RemoteStatus

@@ -38,7 +38,7 @@ struct MessageNodeView: View, Equatable {
             .frame(maxWidth: theme.readingColumn + Self.lead(theme))
             .frame(maxWidth: .infinity, alignment: .trailing)
             .opacity(sending ? 0.6 : 1)
-            .help(sending ? "Sending…" : "")
+            .help(sending ? "Sending" : "")
             .accessibilityValue(sending ? "Sending" : "")
         case .thought:
             ThoughtView(id: node.id ?? "", text: text, seconds: node.props["seconds"]?.numberValue.map(Int.init), open: node.bool("open") == true)
@@ -138,7 +138,7 @@ private struct RewindMenu: ViewModifier {
         if let turn {
             content
                 .contextMenu {
-                    Button("Rewind to Here…", role: .destructive) { asked = true }
+                    Button("Rewind to Here", role: .destructive) { asked = true }
                 }
                 .alert("Rewind to this message?", isPresented: $asked) {
                     Button("Cancel", role: .cancel) {}

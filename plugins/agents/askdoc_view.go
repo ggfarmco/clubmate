@@ -42,7 +42,7 @@ const (
 	askToneSuccess = "success"
 	askToneNeutral = "neutral"
 
-	askRejectLabel  = "Not this approach…"
+	askRejectLabel  = "Not this approach"
 	askRejectKey    = "⌥X"
 	askChangeBanner = "Changing your answers. Claude already has the first ones; only changes are sent."
 	askWasWord      = "changed · was "
@@ -56,7 +56,7 @@ const (
 const askOpenLabel = "openInNvim"
 
 var askLabels = map[string]string{
-	"other":           "Other…",
+	"other":           "Other",
 	"otherPrefix":     "Other:",
 	"none":            "None of these",
 	"noneHint":        "clears the others · added by Clubmate",
@@ -64,7 +64,7 @@ var askLabels = map[string]string{
 	"recommended":     "recommended",
 	"addNote":         "Add a note to your answer",
 	"noteHead":        "Note on your answer · sent with it, keeps the pick",
-	"notePlaceholder": "Type a note…",
+	"notePlaceholder": "Type a note",
 	"commentNew":      "You · new comment",
 	"remark":          "Claude · note",
 	"save":            "Save",
@@ -77,8 +77,8 @@ var askLabels = map[string]string{
 	"pick":            "Pick",
 	"tick":            "Tick",
 	"enlarge":         "Enlarge",
-	"typeAnswer":      "Type the sentence…",
-	"typeOther":       "Type your own answer…",
+	"typeAnswer":      "Type the sentence",
+	"typeOther":       "Type your own answer",
 	"comments":        "Comments",
 	"copyPath":        "Copy path",
 	"couldntDraw":     "Couldn't draw this diagram",
@@ -314,7 +314,7 @@ func askStateOf(d *askDocState, c askViewCtx) askState {
 		V: askStateVersion, Request: d.Request, Rev: d.Rev, State: d.State, ReadOnly: !d.Waits(), Title: d.Title,
 		Badge: askBadgeOf(d.State), Meta: askMeta(d), Status: askStatus(d), Labels: askLabelsFor(c.Editors),
 		Ask: askQuestions(d, c), Blocks: askBlocks(d, c), Figures: askFigures(d), Excerpts: askExcerpts(d, c),
-		DocNote: askDocNoteState{Label: "Note for Claude · sent with your answers, optional", Placeholder: "A note for the whole doc…", Text: d.DocNote},
+		DocNote: askDocNoteState{Label: "Note for Claude · sent with your answers, optional", Placeholder: "A note for the whole doc", Text: d.DocNote},
 		Outline: askOutline(d), Fold: askFold(d, answered),
 		Footer:  askFooterOf(d, c, answered, skipped, left),
 		Dismiss: askDismissWords{Title: "Dismiss the doc?", Body: "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.", Field: "Reason · required", Cancel: "Cancel", Confirm: "Dismiss the doc"},

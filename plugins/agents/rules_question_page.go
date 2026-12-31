@@ -167,7 +167,7 @@ func (v questionPage) tree() sdui.Node {
 		head.Later = &sdui.DecisionLink{ID: v.ID + flowPageNode, Label: "Later", Action: actQuestionLater, Key: flowLaterKey}
 		body = v.shown()
 		head.NeedsAny = []string{answerField(v.ID)}
-		send := sdui.WithForm(sdui.WithSending(sdui.WithShortcut(v.button(actQuestionSend, agentsapi.AskSend, sdui.VariantPrimary), flowSendKey), "Sending…"))
+		send := sdui.WithForm(sdui.WithSending(sdui.WithShortcut(v.button(actQuestionSend, agentsapi.AskSend, sdui.VariantPrimary), flowSendKey), "Sending"))
 		actions = []sdui.Node{flowForm(
 			sdui.WithLimit(sdui.WithLines(sdui.TextField(answerField(v.ID), "", agentsapi.AskAnswer), flowNoteLines), asking.MaxAnswer),
 			sdui.MutedText(questionAdvice), send)}

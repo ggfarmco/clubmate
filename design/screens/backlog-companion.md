@@ -13,7 +13,7 @@ Source: `plugins/backlog/{screens,actions,list,view,page,forms,top,place}.go` (t
 | Title "Backlog". iPhone: the large title moves into the top bar on scroll. At accessibility text sizes the workspace menu, Inbox and + remain available. iPad: no title | header |
 | + "New Task": the sheet New; off when no workspace is open or the access is revoked | header |
 | Usage line of the Claude account, when there is one; a tap opens the usage sheet (`usage.md`) | top of the list |
-| Offline row: "Offline" or "Connecting…" with "‹reason› · as of ‹time›"; a tap connects again; stethoscope "Check connection" | top of the list |
+| Offline row: "Offline" or "Connecting" with "‹reason› · as of ‹time›"; a tap connects again; stethoscope "Check connection" | top of the list |
 | Search field "Search, or a #number"; it asks the plugin 250 ms after the last key; it hides when the list scrolls | under the title |
 | Search ⏎ with a number of a task: opens that task | search |
 | Section "Queued" with each action of the Backlog that waits or failed; not while a search is on | list, above the tags |

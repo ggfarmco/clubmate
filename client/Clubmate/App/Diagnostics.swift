@@ -98,7 +98,7 @@ private final class DiagnosticsSheet: NSObject {
         alert.messageText = Diagnostics.title
         alert.accessoryView = sheet.view
         alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Save…")
+        alert.addButton(withTitle: "Save")
         let response: NSApplication.ModalResponse
         if let window = window ?? NSApp.promptWindow {
             response = await alert.beginSheetModal(for: window)

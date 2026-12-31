@@ -17,7 +17,7 @@ func peopleRows(rows ...sdui.Node) sdui.Node { return sdui.WithGap(sdui.VStack(r
 
 func tight(rows ...sdui.Node) sdui.Node { return sdui.WithGap(sdui.VStack(rows...), 4) }
 
-// pressRow puts the buttons of a page at its trailing edge, where Invite… is.
+// pressRow puts the buttons of a page at its trailing edge, where Invite is.
 func pressRow(buttons ...sdui.Node) sdui.Node {
 	return sdui.WithGap(sdui.HStack(append([]sdui.Node{sdui.Spacer()}, buttons...)...), 8)
 }
@@ -51,7 +51,7 @@ func shownIf(n sdui.Node, expr string) sdui.Node {
 
 func (pg peoplePage) listView(now time.Time) sdui.Node {
 	invite := func(id string) sdui.Node {
-		return peopleButton(id, "Invite…", sdui.VariantPrimary, peopleSheet(map[string]any{formParam: formNew}))
+		return peopleButton(id, "Invite", sdui.VariantPrimary, peopleSheet(map[string]any{formParam: formNew}))
 	}
 	if len(pg.list.People)+len(pg.list.Requests)+len(pg.list.Invites) == 0 {
 		action := invite("inviteFirst")
@@ -127,7 +127,7 @@ func (pg peoplePage) personView(p contract.PersonAccess) sdui.Node {
 	}
 	top := []sdui.Node{tight(head...), sdui.Spacer()}
 	if p.Fixed == "" {
-		top = append(top, peopleButton("edit", "Edit access…", sdui.VariantSecondary, peopleSheet(map[string]any{personParam: p.ID, formParam: formEdit})))
+		top = append(top, peopleButton("edit", "Edit access", sdui.VariantSecondary, peopleSheet(map[string]any{personParam: p.ID, formParam: formEdit})))
 	}
 	rows := append([]sdui.Node{sdui.HStack(top...)}, pg.rightRows(p.Access)...)
 	if list := pg.devices[p.ID]; len(list) > 0 {

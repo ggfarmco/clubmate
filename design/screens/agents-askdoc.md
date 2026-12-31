@@ -7,7 +7,7 @@ Source: 68479776a, plugins/agents/askdoc_{page,card,view,hold,aside}.go and inte
 | Waiting, progress and remaining questions, Open, Continue, next document | Session card, bar and page header |
 | Outline, excerpts, open file, copy, figures and errors, links, comments on passages, reply to a remark | Document body |
 | One or many choices, none, other, free text, note, skip remaining, ask aside and open existing aside | Question and passage controls |
-| Ask a person… (when the workspace lets you ask one), first: the form with the document and the selected text | Context menu of a question or passage; ••• on iPhone and iPad |
+| Ask a person (when the workspace lets you ask one), first: the form with the document and the selected text | Context menu of a question or passage; ••• on iPhone and iPad |
 | Document note, Send, reject with reason, dismiss, Back and Next | Page footer and composer |
 | Held answers, countdown, Undo, Send now, restore queued text | Session and document |
 | Sent, changed, cancelled, withdrawn, replaced or dismissed, reopen, change and cancel change | Transcript record and document |

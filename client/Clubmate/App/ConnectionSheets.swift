@@ -61,7 +61,7 @@ struct InvitationCard: View {
                     CloseButton { connecting.close() }
                 }
                 HStack(spacing: theme.spacing.l) {
-                    SettingsTextField(title: "Invitation", text: $connecting.text, prompt: "clubmate://pair…", width: SettingsMetrics.width(theme), takesFocus: true, submit: connecting.connect)
+                    SettingsTextField(title: "Invitation", text: $connecting.text, prompt: "clubmate://pair", width: SettingsMetrics.width(theme), takesFocus: true, submit: connecting.connect)
                     SettingsButton(label: "Paste", icon: "doc.on.clipboard", action: paste)
                 }
                 .disabled(connecting.busy)
@@ -74,7 +74,7 @@ struct InvitationCard: View {
                 } else if connecting.busy {
                     ProgressView().controlSize(.small)
                 } else {
-                    SettingsCaption(connecting.selected.map { "Make a new invitation on \($0.name): Settings › Connections › Invite my device…" } ?? "On the other computer choose Settings › Connections › Invite my device…, then copy the invitation. On a server run clubmate server invite.")
+                    SettingsCaption(connecting.selected.map { "Make a new invitation on \($0.name): Settings › Connections › Invite my device" } ?? "On the other computer choose Settings › Connections › Invite my device, then copy the invitation. On a server run clubmate server invite.")
                 }
             }
             .padding(.horizontal, SettingsMetrics.inset)
@@ -100,7 +100,7 @@ struct InvitationCard: View {
                 Spacer(minLength: 0)
                 if connecting.busy { ProgressView().controlSize(.small) }
                 SettingsButton(label: "Cancel", kind: .ghost) { connecting.close() }
-                SettingsButton(label: connecting.busy ? "Connecting…" : "Connect", kind: .primary, safe: false) { connecting.connect() }
+                SettingsButton(label: connecting.busy ? "Connecting" : "Connect", kind: .primary, safe: false) { connecting.connect() }
                     .disabled(connecting.busy)
             }
         }
@@ -122,7 +122,7 @@ struct InvitationCard: View {
                 Spacer(minLength: 0)
                 if connecting.busy { ProgressView().controlSize(.small) }
                 SettingsButton(label: "Cancel", kind: .ghost) { connecting.close() }
-                SettingsButton(label: connecting.busy ? "Requesting…" : "Request access", kind: .primary, safe: false) { connecting.connect() }
+                SettingsButton(label: connecting.busy ? "Requesting" : "Request access", kind: .primary, safe: false) { connecting.connect() }
                     .disabled(connecting.busy)
             }
         }
@@ -158,7 +158,7 @@ struct InvitationCard: View {
     private func label(_ next: InvitationFailure.Next) -> String {
         switch next {
         case .newInvitation: "Paste another invitation"
-        case .update: "Check for updates…"
+        case .update: "Check for updates"
         case .again: "Try again"
         }
     }

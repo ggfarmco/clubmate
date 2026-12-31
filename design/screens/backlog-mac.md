@@ -45,7 +45,7 @@ When you switch tasks, the previous task keeps its own address and fields until 
 | Today | Place |
 |---|---|
 | "#‹n›" with a chevron: menu with the same entries as the row menu | page header |
-| State words after the number: "‹Status› · saved" on a task that nobody has; "‹Status› · not saved" while a field has an error or a text that is not sent (no connection, an edit that the plugin refused); "Saving…" while an edit has no answer yet | page header |
+| State words after the number: "‹Status› · saved" on a task that nobody has; "‹Status› · not saved" while a field has an error or a text that is not sent (no connection, an edit that the plugin refused); "Saving" while an edit has no answer yet | page header |
 | Without a connection, Done, Start agent and Save are disabled. The page shows the reason before a click. Text stays editable and survives restart. After reconnect, press Save to send the draft | beside the ways |
 | State on a board: "‹board› · card #‹n› · ‹card state›", amber when it asks the user; "Factory is off" when the Factory has no board | page header |
 | State in a discussion: "Discussion · ‹agent› · open", "… · working", "… · asks you" (amber), "… · stopped, ‹reason›" (red), "… · task updated ‹time›" | page header |
@@ -102,7 +102,7 @@ When you switch tasks, the previous task keeps its own address and fields until 
 
 | Today | Place |
 |---|---|
-| "#‹n› is updated" with "Start work here" ⌥1, "Send to board…" ⌥2, "Keep in backlog" ⌥3 | above the composer of the discussion |
+| "#‹n› is updated" with "Start work here" ⌥1, "Send to board" ⌥2, "Keep in backlog" ⌥3 | above the composer of the discussion |
 
 ## Forms
 
@@ -114,7 +114,7 @@ When you switch tasks, the previous task keeps its own address and fields until 
 | Send, one board: "Send #‹n› to ‹board›?", Includes, First step, "The board takes over the task. You can return it to the backlog.", "Cancel", "Send" | popover on the button |
 | Send, more boards: "Send #‹n› to a board", a radio for each board with "First step · ‹step›", "Send to ‹board›" | popover on the button |
 | Send, long text: "The card gets the first ‹n› of ‹m› characters … and a link to the full task." | same form |
-| Send to a board that is gone: "this board is gone: open Send to board… again" | error banner |
+| Send to a board that is gone: "this board is gone: open Send to board again" | error banner |
 | End discussion: "End the discussion of #‹n›?", "The description is unchanged. The task stays in ‹status›.", "The chat stays in Agents, under Closed.", "End discussion" | popover on the button |
 | "Keep in backlog" and "Start work here" run at once, with no question | button |
 | Return: "Return #‹n› to ‹status›?", the stop words with "The task stays open.", "What is written so far stays on the branch ‹branch›.", "Stop and return" or "Return" | popover on the button |
@@ -129,7 +129,7 @@ When you switch tasks, the previous task keeps its own address and fields until 
 |---|---|
 | No tasks: "No tasks yet" | sidebar |
 | No tasks: "Nothing in the backlog"; "Tasks are ideas and todos, for you or for an agent. Start agent hands a task to a session; it owns the task until it ends or you take it back." (in Home: "… outside your projects, …") | main pane |
-| No tasks: field "New task…" with "Add"; "A task moves through" Idea → Todo → In progress → Done; "or parks in" Not now "· In progress is owned by you or a session" | main pane |
+| No tasks: field "New task" with "Add"; "A task moves through" Idea → Todo → In progress → Done; "or parks in" Not now "· In progress is owned by you or a session" | main pane |
 | No match: "No tasks match" | sidebar |
 | No task selected, or the selected one was deleted elsewhere: "Select a task" | main pane |
 | Loading: blank, then a small spinner, until the first drawing comes | each pane |

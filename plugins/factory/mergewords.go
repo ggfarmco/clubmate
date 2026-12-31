@@ -426,7 +426,7 @@ func takeBackButton(id string) sdui.Node {
 }
 
 func (a *app) revertButton(ws, id string, b Board, c Card) sdui.Node {
-	button := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/revert", "Revert…", "arrow.uturn.backward.circle"), actionRevert), sdui.VariantSecondary)
+	button := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/revert", "Revert", "arrow.uturn.backward.circle"), actionRevert), sdui.VariantSecondary)
 	if !undoable(c) {
 		return sdui.WithConfirm(button, "Start a run that reverts this card's commit and lands the revert?")
 	}

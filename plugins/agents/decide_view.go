@@ -1023,7 +1023,7 @@ func (v *flowView) gate() {
 	if d.Review {
 		diff := d.Diff
 		if d.DiffPending {
-			diff = "reading the diff…"
+			diff = "reading the diff"
 			if v.GaveUp {
 				diff = "Diff isn't ready"
 			}

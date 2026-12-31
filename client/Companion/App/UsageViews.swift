@@ -86,7 +86,7 @@ struct UsageLimitsView: View {
                 }
                 if !model.limitReaders.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        Button(refreshing ? "Refreshing…" : "Refresh") { Task { await refresh() } }
+                        Button(refreshing ? "Refreshing" : "Refresh") { Task { await refresh() } }
                             .disabled(refreshing)
                             .accessibilityIdentifier("usage.refresh")
                     }

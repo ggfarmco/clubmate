@@ -173,7 +173,7 @@ struct WaitSections: View {
                 }
             }
             Section {
-                Button("Cancel request…", role: .destructive) { asks = true }
+                Button("Cancel request", role: .destructive) { asks = true }
                     .accessibilityIdentifier("join.cancel")
                     .confirmationDialog("Cancel your request to join \(wait.workspace)?", isPresented: $asks, titleVisibility: .visible) {
                         Button("Cancel request", role: .destructive, action: cancel)

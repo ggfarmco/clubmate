@@ -113,7 +113,7 @@ enum TaskFixture {
             out["entries"] = .array([entry("agent", "task-1", "shop-accounts failed its tests, so shop-inventory is held.")])
             out["repos"] = reposNode(failed: true, archive: false)
         case "afk":
-            out["entries"] = .array([entry("agent", "task-1", "All done."), .object(["kind": .string("notice"), "id": .string("afk-1"), "turn": .number(1), "notice": .object(["title": .string("Connected shop-accounts while you were away"), "description": .string("/Users/me/src/shop-accounts"), "repo": .string("shop-accounts"), "path": .string("/Users/me/src/shop-accounts")]), "afk": .object(["detail": .string("03:12 · a PR at most, never merges"), "remove": .string("Remove from shop…")])])])
+            out["entries"] = .array([entry("agent", "task-1", "All done."), .object(["kind": .string("notice"), "id": .string("afk-1"), "turn": .number(1), "notice": .object(["title": .string("Connected shop-accounts while you were away"), "description": .string("/Users/me/src/shop-accounts"), "repo": .string("shop-accounts"), "path": .string("/Users/me/src/shop-accounts")]), "afk": .object(["detail": .string("03:12 · a PR at most, never merges"), "remove": .string("Remove from shop")])])])
             out["repos"] = reposNode(failed: false, archive: true)
         default:
             out["entries"] = .array([entry("agent", "task-1", "All three repos are settled.")])
@@ -161,9 +161,9 @@ enum TaskFixture {
         "detail": .string("Merge `feat/listing-pause-reason` into `main` · 2 commits"), "rule": .string("By its rule: merge to main (its CLAUDE.md). shop-reports already landed; shop-inventory waits for this one."),
         "confirm": .string("Leave shop-accounts unlanded? Leaving it unlanded holds shop-inventory too."),
         "options": .array([
-            .object(["id": .string("review"), "label": .string("Review…")]),
+            .object(["id": .string("review"), "label": .string("Review")]),
             .object(["id": .string("merge"), "label": .string("Merge")]),
-            .object(["id": .string("leave"), "label": .string("Leave it unlanded…")]),
+            .object(["id": .string("leave"), "label": .string("Leave it unlanded")]),
         ]),
     ])])
 
@@ -191,12 +191,12 @@ enum TaskFixture {
             archive ? row(3, "shop-inventory", management, "PR #412 open") : row(3, "shop-inventory", management, "on its branch · waits for 2"),
         ])
         if !archive {
-            let buttons = (failed ? [button("Ask it to fix", "repoFix")] : []) + [button("Open its session", "repoSession"), button("Open in Code", "repoCode"), .object(["type": .string("spacer")]), button("Leave it unlanded…", "repoLeave", confirm: "Leave shop-accounts unlanded? Its branch stays. Leaving it unlanded holds shop-inventory too.")]
+            let buttons = (failed ? [button("Ask it to fix", "repoFix")] : []) + [button("Open its session", "repoSession"), button("Open in Code", "repoCode"), .object(["type": .string("spacer")]), button("Leave it unlanded", "repoLeave", confirm: "Leave shop-accounts unlanded? Its branch stays. Leaving it unlanded holds shop-inventory too.")]
             bars.append(.object(["type": .string("stack"), "id": .string(auth), "children": .array(buttons)]))
         } else {
             props["footer"] = .string("All children done · 3 worktrees left behind")
             props["footerAction"] = .string("repos/footer")
-            bars.append(.object(["type": .string("stack"), "id": .string("repos/footer"), "children": .array([button("Archive task…", "archive")])]))
+            bars.append(.object(["type": .string("stack"), "id": .string("repos/footer"), "children": .array([button("Archive task", "archive")])]))
         }
         return .object(["type": .string("repos"), "props": .object(props), "children": .array(bars)])
     }

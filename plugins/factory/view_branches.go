@@ -17,7 +17,7 @@ const (
 	actionBranchesOpen = "branchesOpen"
 
 	branchesIcon   = "arrow.triangle.branch"
-	branchesLabel  = "Branches…"
+	branchesLabel  = "Branches"
 	branchesTitle  = "Branches"
 	headingLandIn  = "Merge into"
 	headingName    = "Name of a card's branch"

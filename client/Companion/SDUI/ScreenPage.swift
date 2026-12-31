@@ -566,7 +566,7 @@ struct ScreenPage: View {
             }
             .accessibilityIdentifier("screen.stopped")
         case .missing where status.state == .connecting:
-            ProgressView("Connecting to \(status.computer)…")
+            ProgressView("Connecting to \(status.computer)")
         case .missing:
             ScreenMissing(title: title, screens: screens, connection: connection)
         default:

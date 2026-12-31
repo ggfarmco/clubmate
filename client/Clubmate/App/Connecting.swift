@@ -220,7 +220,7 @@ extension HostRegistry {
         }
         switch connection.status.state {
         case .online: (row.presence, row.tone) = ("Connected", .good)
-        case .connecting: row.presence = "Connecting…"
+        case .connecting: row.presence = "Connecting"
         case .offline: row.presence = connection.status.lastSeen.map { "Last seen \(LinkStatus.clock($0))" } ?? "Not connected"
         case .revoked: (row.presence, row.tone, row.needsInvitation) = ("Access revoked", .bad, true)
         case .unpaired: (row.presence, row.tone, row.needsInvitation) = ("Connection lost", .bad, true)

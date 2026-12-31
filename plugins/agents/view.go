@@ -407,7 +407,7 @@ func (f firstScreen) startNote() (string, string) {
 	case runtime.StateInstallFailed:
 		return runtime.InstallFailedNote(label, f.PickNow.InstallFailed), runtime.ToneDanger
 	case runtime.StateChecking:
-		return "Getting " + label + " ready…", ""
+		return "Getting " + label + " ready", ""
 	case runtime.StateAbsent, runtime.StateInstalling:
 		return strings.Join(nonEmpty(label+" · "+f.where("installs with this session", "installs on your Mac first"), size), ", "), ""
 	}

@@ -287,7 +287,7 @@ struct PhoneAgentList: View {
                 Button("Report · " + (source["title"]?.stringValue ?? id)) { open(id) }
             }
             if let next = node.props["continuedIn"]?[key]?.stringValue {
-                Button("Continued in…") { open(next) }
+                Button("Continued in") { open(next) }
                 if let embeds {
                     ReportDraftLink(embeds: embeds, source: key)
                 }

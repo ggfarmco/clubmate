@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	handoffLabel     = "Hand Off to New Session…"
+	handoffLabel     = "Hand Off to New Session"
 	handoffAct       = "Hand off"
 	handoffAnyway    = "Hand off anyway"
 	handoffIcon      = "arrow.turn.down.right"
