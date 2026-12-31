@@ -590,7 +590,7 @@ struct ComposerNodeView: View {
                 .equatable()
                 .fixedSize()
         }
-        CardButton(label: sendLabel, icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || startBlock != nil || model.uploads > 0 || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        CardButton(label: sendLabel, icon: "paperplane.fill", shortcut: "↩", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || startBlock != nil || model.uploads > 0 || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             if case .send(let text) = model.handle(.send) { send(text) }
         }
         .fixedSize()

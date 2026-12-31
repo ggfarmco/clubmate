@@ -26,7 +26,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | **No sections**: "No plugins provide sections", or the text of the failure | main part |
 | **Load failed** after the start: a banner over the page | top of the main part |
 | **Connection lost** (after 500 ms), or the core does not answer: "core reconnecting", "Retry now" and "Check connection"; the page stays. "Retry now" waits 5 s for an answer: a core that answers keeps running and the line opens again; a silent one is ended and a new one starts | status bar |
-| **Core stopped**: "core stopped", "Retry" (⌘R) and "Check connection"; the tooltip is the reason; Help › "Retry Core" shows only in this state | status bar, menu bar |
+| **Core stopped**: "core stopped", "Retry" (⌘R) and "Check connection"; the tooltip of the text is the reason, the tooltip of the button is "Retry ⌘R" and the reason under it; Help › "Retry Core" shows only in this state | status bar, menu bar |
 | **Actions wait to be sent**: "Queued ‹n›", in the warning colour when one needs an answer; nothing with an empty queue | status bar |
 | An action with no core: alert "Clubmate is not connected to its core yet." | alert |
 | **The app crashed last time**: "Clubmate quit unexpectedly last time, after ‹time›" (it adds "with voice capture on"), "Send report", "Dismiss" | bar at the bottom |

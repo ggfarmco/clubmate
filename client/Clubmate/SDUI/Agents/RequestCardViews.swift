@@ -287,7 +287,7 @@ struct ConnectRepoCardView: View {
     }
 
     private func send(_ answers: [JSONValue]) {
-        dispatch(node, .named("connectAnswer", .object(["request": .string(node.string("request") ?? ""), "answers": .array(answers)])))
+        dispatch(node, .named("connectAnswer", .object(["request": .string(node.string("request") ?? ""), "answers": .array(answers), "seen": .string(node.string("seen") ?? "")])))
     }
 
     private func pickOther() {

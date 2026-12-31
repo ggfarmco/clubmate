@@ -56,7 +56,7 @@ struct AgentCardNode: View {
             if node.type == "request.connectRepo", let card = decode(ConnectCard.self) {
                 ConnectRepoCard(card: card, blocked: blocked, draft: $draft, answer: { answers in
                     let picks = answers.map { JSONValue.object(["path": .string($0.path), "action": .string($0.action.rawValue)]) }
-                    await context.fire(node, .named("connectAnswer", .object(["request": .string(card.request), "answers": .array(picks)])))
+                    await context.fire(node, .named("connectAnswer", .object(["request": .string(card.request), "answers": .array(picks), "seen": .string(card.seen ?? "")])))
                 })
             } else if node.type == "request.land", let card = decode(LandCard.self) {
                 land(card)

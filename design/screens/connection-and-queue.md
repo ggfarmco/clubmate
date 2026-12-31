@@ -111,7 +111,7 @@ With the computer online and an empty queue the status line shows nothing about 
 | Element | Place |
 |---|---|
 | Core lost for 0.5 s, or it does not answer: "● core reconnecting", "Retry now", "Check connection"; the page stays. "Retry now" waits 5 s for an answer: a core that answers keeps running and the line opens again; a silent one is ended and a new one starts; terminals keep running | status line |
-| Core stopped, or 10 tries failed: "● core stopped", "Retry" ⌘R, "Check connection"; the reason in the tooltip | status line |
+| Core stopped, or 10 tries failed: "● core stopped", "Retry" ⌘R, "Check connection"; the reason in the tooltip of the text, and under "Retry ⌘R" in the tooltip of the button | status line |
 | First start failed, or the core does not answer at the start (after about 8 s): "core didn't start", "Check connection"; the message, "Retry" ⌘R, "Show log" | status line; main part |
 | "Queued ‹n›" with a clock: only while the queue of this workspace is not empty; an entry that goes out as usual shows only after 1 s. In the warning colour when an entry needs an answer | status line, after the check |
 | Not enough room: the name of the section and the usage go first, then "Check connection" is its stethoscope and "Queued ‹n›" is the clock and ‹n› | status line |

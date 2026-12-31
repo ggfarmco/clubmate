@@ -352,7 +352,7 @@ extension LiveScreen {
         guard let line = workspace.line, !workspace.isEnded,
               (try? line.admission(for: ref.workspace)) == admitted else { throw ChannelError.notSent }
         let answer: ScreenActed = try await line.call("ui.act", act)
-        guard workspace.line === line, (try? line.admission(for: ref.workspace)) == admitted else { throw ChannelError.lost }
+        guard workspace.line === line, !workspace.isEnded, line.keeps(ref.workspace) else { throw ChannelError.lost }
         return answer
     }
 

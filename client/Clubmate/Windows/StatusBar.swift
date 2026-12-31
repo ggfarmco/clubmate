@@ -196,10 +196,9 @@ struct StatusBar<Slot: View>: View {
                     .help(text)
                     .testNode("statusbar.hints", role: "text", label: text)
             case .stopped(let failure):
-                trouble(problem ?? "core stopped", ink: theme.dangerInk, action: "Retry", key: retryKey)
-                    .help(failure)
+                trouble(problem ?? "core stopped", ink: theme.dangerInk, action: "Retry", key: retryKey, reason: failure)
             case .reconnecting:
-                trouble(problem ?? "core reconnecting", ink: theme.warningInk, action: "Retry now", key: nil)
+                trouble(problem ?? "core reconnecting", ink: theme.warningInk, action: "Retry now", key: nil, reason: nil)
             case .folders(let text):
                 folders(text)
             }
@@ -208,11 +207,14 @@ struct StatusBar<Slot: View>: View {
         .frame(width: width, alignment: .leading)
     }
 
-    private func trouble(_ text: String, ink: Color, action: String, key: String?) -> some View {
+    private func trouble(_ text: String, ink: Color, action: String, key: String?, reason: String?) -> some View {
         HStack(spacing: theme.spacing.m) {
-            Text("●").foregroundStyle(ink)
-            Text(text).foregroundStyle(theme.foreground)
-            StatusAction(title: action, key: key, action: retry)
+            HStack(spacing: theme.spacing.m) {
+                Text("●").foregroundStyle(ink)
+                Text(text).foregroundStyle(theme.foreground)
+            }
+            .help(reason ?? "")
+            StatusAction(title: action, key: key, reason: reason, action: retry)
                 .testNode("statusbar.retry", role: "button", label: action)
         }
         .testNode("statusbar.problem", role: "text", label: text)
@@ -349,6 +351,8 @@ struct StatusBar<Slot: View>: View {
 struct StatusAction: View {
     let title: String
     var key: String?
+    /// The second line of the tooltip.
+    var reason: String?
     var icon: String?
     var short = false
     let action: () -> Void
@@ -377,7 +381,12 @@ struct StatusAction: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.foreground)
         .fixedSize()
-        .help(short || key != nil ? KeyEntryLabel.tooltip(title, key: key) : "")
+        .help(tooltip)
         .accessibilityLabel(title)
+    }
+
+    private var tooltip: String {
+        let name = short || key != nil || reason != nil ? KeyEntryLabel.tooltip(title, key: key) : ""
+        return [name, reason ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

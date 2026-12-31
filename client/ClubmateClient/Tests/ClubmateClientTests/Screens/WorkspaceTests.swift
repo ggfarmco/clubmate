@@ -7,7 +7,7 @@ import ClubmateProtocol
 
 private actor PageChannel: QueueChannel {
     nonisolated let hostKey: Data? = Data([1])
-    nonisolated let notifications = AsyncStream<ChannelNotification> { _ in }
+    nonisolated let (notifications, feed) = AsyncStream<ChannelNotification>.makeStream()
     private var tree: JSONValue
     private var revision = 1
 
@@ -45,6 +45,11 @@ private actor PageChannel: QueueChannel {
             if act.action == "ask" {
                 let refused = act.value?.stringValue?.contains("refused") == true
                 return .object(["ok": .bool(!refused), "message": .string(refused ? "Edit refused" : "")])
+            }
+            if act.action == "connectAnswer" {
+                try feed.yield(ChannelNotification(method: "bus.event", params: .object(["event": .encoding(BusEvent(seq: 1, topic: "workspace.updated"))])))
+                try await Task.sleep(for: .milliseconds(100))
+                return .object(["ok": .bool(true)])
             }
             guard ["took", "opened", "comment", "note", "flowAnswer"].contains(act.action) else { throw ChannelError.lost }
             return .object(["ok": .bool(true)])
@@ -240,6 +245,25 @@ final class WorkspaceTests: XCTestCase {
         let model = client.open(ref)
         try await until("live") { model.status == .live && model.tree != nil }
         return (client, model, channel)
+    }
+
+    /// Connect on the card adds a folder: the workspaces change before the answer comes.
+    func testAnswerThatChangesTheWorkspaceIsNotLost() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var ended: [String] = []
+        let (client, page, _) = try await open(#"{"id":"card","type":"button","props":{"label":"Connect"},"on":{"tap":{"do":"event","action":"connectAnswer"}}}"#, in: folder) { _, effect in
+            switch effect {
+            case .acted: ended.append("acted")
+            case .refused(_, let refusal): ended.append("\(refusal)")
+            default: break
+            }
+        }
+        page.send(node: "card", action: "tap", value: .null)
+        try await until("answered") { !ended.isEmpty }
+        XCTAssertEqual(ended, ["acted"])
+        XCTAssertThrowsError(try client.line?.admission(for: ref.workspace), "the workspaces are not read again yet")
+        client.close(ref)
     }
 
     /// The page of a new session opens before the core has the session. A stored "gone" must not close it later.

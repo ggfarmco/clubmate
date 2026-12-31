@@ -104,6 +104,16 @@ extension ClientLine {
         return try access.check(self, workspace: workspace)
     }
 
+    /// An answer that came on this line counts also while the workspaces are read again: the act itself can change them (a connected folder).
+    func keeps(_ workspace: WorkspaceRef) -> Bool {
+        do {
+            _ = try admission(for: workspace)
+            return isUp
+        } catch {
+            return isUp && error as? AdmissionProblem == .pending
+        }
+    }
+
     public func invalidateAdmission() {
         access = nil
     }
