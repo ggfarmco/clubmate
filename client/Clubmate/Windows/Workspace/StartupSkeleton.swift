@@ -235,15 +235,11 @@ struct StartupNote: View {
             Text(text)
                 .foregroundStyle(theme.muted)
             if showsLog {
-                Button { app.showLog() } label: {
-                    HStack(spacing: theme.spacing.s) {
-                        Text("Show log")
-                        Text(ShortcutOverrides.shared.label(AppShortcuts.showLog) ?? "").foregroundStyle(theme.muted)
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.accentInk)
-                .keyboardShortcut(AppShortcuts.showLog)
+                Button("Show log") { app.showLog() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.accentInk)
+                    .help(KeyEntryLabel.tooltip("Show log", key: ShortcutOverrides.shared.label(AppShortcuts.showLog)))
+                    .keyboardShortcut(AppShortcuts.showLog)
             }
         }
         .font(theme.uiSmall)

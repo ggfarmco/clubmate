@@ -160,8 +160,7 @@ private struct VoiceStage: View {
                 }
             }
             if face == .speaking, conversation.speakerBargeOff {
-                CardButton(label: "Turn on voice interrupt", tone: .ghost, action: voice.allowSpeakerBarge)
-                    .help("Works from the next answer on this Mac's speakers")
+                CardButton(label: "Turn on voice interrupt", tone: .ghost, help: "Works from the next answer on this Mac's speakers", action: voice.allowSpeakerBarge)
             }
         }
         .animation(nil, value: face)
@@ -274,8 +273,7 @@ struct VoiceMuteButton: View {
     private var label: String { voice.muted ? "Unmute" : "Mute" }
 
     var body: some View {
-        CardButton(label: label, icon: voice.muted ? "mic.slash.fill" : "mic.fill", shortcut: "⌘D", tone: voice.muted ? .primary : .plain) { _ = voice.toggleMute() }
-            .help(voice.muted ? "Open the microphone (⌘D or ⌥⇧M)" : "Close the microphone, voice mode stays on (⌘D or ⌥⇧M)")
+        CardButton(label: label, icon: voice.muted ? "mic.slash.fill" : "mic.fill", tone: voice.muted ? .primary : .plain, help: voice.muted ? "Open the microphone (⌘D or ⌥⇧M)" : "Close the microphone, voice mode stays on (⌘D or ⌥⇧M)") { _ = voice.toggleMute() }
             .testNode("voice.mute", role: "button", label: label)
     }
 }
@@ -286,8 +284,7 @@ struct VoiceQuietButton: View {
     private var label: String { voice.quiet ? "Speak" : "Text only" }
 
     var body: some View {
-        CardButton(label: label, icon: voice.quiet ? "speaker.wave.2.fill" : "speaker.slash.fill", shortcut: "⌥⇧Q", tone: voice.quiet ? .primary : .plain) { _ = voice.toggleQuiet() }
-            .help(voice.quiet ? "Read answers aloud again (⌥⇧Q)" : "Answer in the chat only, nothing is read aloud (⌥⇧Q)")
+        CardButton(label: label, icon: voice.quiet ? "speaker.wave.2.fill" : "speaker.slash.fill", tone: voice.quiet ? .primary : .plain, help: voice.quiet ? "Read answers aloud again (⌥⇧Q)" : "Answer in the chat only, nothing is read aloud (⌥⇧Q)") { _ = voice.toggleQuiet() }
             .testNode("voice.quiet", role: "button", label: label)
     }
 }

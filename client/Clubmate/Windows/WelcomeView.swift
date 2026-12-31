@@ -119,7 +119,7 @@ struct WelcomeView: View {
                     .font(theme.ui)
                     .foregroundStyle(theme.muted)
             }
-            WelcomeAction(title: "Open folder", icon: "folder", shortcut: "⌘O", highlighted: current == .openFolder) { choose(.openFolder) }
+            WelcomeAction(title: "Open folder", icon: "folder", shortcut: ShortcutOverrides.shared.label(AppShortcuts.openFolder), highlighted: current == .openFolder) { choose(.openFolder) }
             if let setup = app.setup.state, setup.shown {
                 SetupRow(setup: setup, failure: app.setup.fixError) {
                     Task { await app.setup.fix() }
@@ -203,7 +203,7 @@ struct WelcomeView: View {
 private struct WelcomeAction: View {
     let title: String
     let icon: String
-    let shortcut: String
+    let shortcut: String?
     var highlighted = false
     let action: () -> Void
 
@@ -217,8 +217,6 @@ private struct WelcomeAction: View {
                 Text(title)
                     .font(theme.strong)
                 Spacer(minLength: theme.gutter)
-                Text(shortcut)
-                    .opacity(0.75)
             }
             .font(theme.ui)
             .foregroundStyle(theme.onAccent)
@@ -230,6 +228,7 @@ private struct WelcomeAction: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .help(KeyEntryLabel.tooltip(title, key: shortcut))
         .testNode("welcome.open", role: "button", label: title)
     }
 }
@@ -332,11 +331,6 @@ private struct HomeRow: View {
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.accentInk)
                 }
-                Text("⇧⌘H")
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .padding(.horizontal, theme.spacing.s)
-                    .overlay(RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.border))
             }
             .padding(.horizontal, theme.gutter)
             .frame(minHeight: theme.rowHeight)
@@ -346,6 +340,7 @@ private struct HomeRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .help(KeyEntryLabel.tooltip("Home", key: ShortcutOverrides.shared.label(AppShortcuts.openHome)))
         .accessibilityLabel(workspace.name)
         .testNode("welcome.home", role: "button", label: workspace.name)
     }

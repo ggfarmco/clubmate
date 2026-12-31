@@ -842,7 +842,6 @@ private struct FormFoldHead: View {
     let unfold: () -> Void
     let close: () -> Void
 
-    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
@@ -876,11 +875,6 @@ private struct FormFoldHead: View {
                 Text(label)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if let key, !quietKeys {
-                    Text(key)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                }
             }
             .foregroundStyle(theme.text2)
             .frame(maxWidth: open ? nil : .infinity, minHeight: theme.control, alignment: .leading)
@@ -888,7 +882,7 @@ private struct FormFoldHead: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .help(quietKeys ? KeyEntryLabel.tooltip(label, key: key) : "")
+        .help(KeyEntryLabel.tooltip(label, key: key))
     }
 }
 

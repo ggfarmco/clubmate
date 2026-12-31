@@ -203,13 +203,13 @@ struct PaneKeysCard: View {
                     .font(theme.strong)
                     .foregroundStyle(theme.foreground)
                 Spacer(minLength: theme.gutter)
-                KeyCapLabel(label: "⎋")
                 Button(action: close) {
                     Image(systemName: "xmark")
                         .font(theme.glyph)
                         .foregroundStyle(theme.muted)
                 }
                 .buttonStyle(.plain)
+                .help("Close keys ⎋")
                 .accessibilityLabel("Close keys")
             }
             .padding(theme.gutter)

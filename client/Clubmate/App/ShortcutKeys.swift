@@ -56,8 +56,11 @@ extension ShortcutOverrides {
         combos(key, slot: slot).first?.label
     }
 
+    /// A chord ("gf") and a pair of keys ("⎋ ↩") are no single combo and stay as they are.
     func label(shown key: String?, slot: String) -> String? {
-        label(key.map(KeyEntryLabel.name), slot: slot)
+        guard let key else { return nil }
+        let name = KeyEntryLabel.name(key)
+        return KeyCombo(name) == nil ? key : label(name, slot: slot)
     }
 
     func label(_ entry: SDUIKeyEntry, slot: String) -> String? {

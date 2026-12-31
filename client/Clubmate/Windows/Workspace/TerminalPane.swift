@@ -54,18 +54,16 @@ struct PaneStateView: View {
 
     private func button(_ label: String) -> some View {
         Button(action: act) {
-            HStack(spacing: theme.spacing.s) {
-                KeyCapLabel(label: "↩", onAccent: keyed)
-                Text(label)
-                    .font(theme.uiSmall)
-            }
-            .foregroundStyle(keyed ? theme.onAccent : theme.foreground)
-            .padding(theme.spacing.chip)
-            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(keyed ? theme.accent : theme.surface2))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(keyed ? .clear : theme.borderStrong))
-            .contentShape(Rectangle())
+            Text(label)
+                .font(theme.uiSmall)
+                .foregroundStyle(keyed ? theme.onAccent : theme.foreground)
+                .padding(theme.spacing.chip)
+                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(keyed ? theme.accent : theme.surface2))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(keyed ? .clear : theme.borderStrong))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(KeyEntryLabel.tooltip(label, key: "↩"))
         .accessibilityLabel(label)
         .testNode("pane.state/action", role: "button", label: label)
     }

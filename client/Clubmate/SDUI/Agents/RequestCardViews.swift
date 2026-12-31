@@ -694,14 +694,12 @@ private struct ConnectRepoRow: View {
             }
             if let pickOther {
                 Button(action: pickOther) {
-                    HStack(spacing: theme.spacing.s) {
-                        Text("other folder").underline()
-                        if cursor { Text("⌥2").opacity(0.7) }
-                    }
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
+                    Text("other folder").underline()
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
                 }
                 .buttonStyle(.plain)
+                .help(KeyEntryLabel.tooltip("other folder", key: cursor ? "⌥2" : nil))
             }
         }
     }

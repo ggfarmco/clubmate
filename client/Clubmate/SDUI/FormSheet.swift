@@ -14,7 +14,7 @@ struct FormSheetHost: View {
 
     static func hint(_ button: SDUINode) -> String? { cancels(button) ? cancelHint : SDUIPopover.keyLabel(button) }
 
-    static func sends(_ form: SDUINode) -> Bool { form.actionRow?.children.contains { $0.type == "button" && $0.bool("disabled") != true && SDUIPopover.keyLabel($0) == "↩" } == true }
+    static func sends(_ form: SDUINode) -> Bool { form.actionRow?.children.contains { $0.type == "button" && $0.bool("disabled") != true && $0.string("action") == nil } == true }
 
     static let windowID = NSUserInterfaceItemIdentifier("clubmate.formSheet")
 

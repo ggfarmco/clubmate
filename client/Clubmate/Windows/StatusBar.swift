@@ -156,18 +156,18 @@ struct StatusBar<Slot: View>: View {
     private func messageWidth(_ message: Message) -> CGFloat {
         switch message {
         case .text(let text, _): textWidth(text) + 1
-        case .stopped: problemWidth(problem ?? "core stopped", action: "Retry", key: retryKey)
-        case .reconnecting: problemWidth(problem ?? "core reconnecting", action: "Retry now", key: nil)
-        case .folders(let text): textWidth(text) + theme.spacing.m + actionWidth("Seen", key: nil)
+        case .stopped: problemWidth(problem ?? "core stopped", action: "Retry")
+        case .reconnecting: problemWidth(problem ?? "core reconnecting", action: "Retry now")
+        case .folders(let text): textWidth(text) + theme.spacing.m + actionWidth("Seen")
         }
     }
 
-    private func problemWidth(_ text: String, action: String, key: String?) -> CGFloat {
-        textWidth("●") + textWidth(text) + 2 * theme.spacing.m + actionWidth(action, key: key)
+    private func problemWidth(_ text: String, action: String) -> CGFloat {
+        textWidth("●") + textWidth(text) + 2 * theme.spacing.m + actionWidth(action)
     }
 
-    private func actionWidth(_ title: String, key: String?) -> CGFloat {
-        StatusAction.width(title, key: key, theme: theme)
+    private func actionWidth(_ title: String) -> CGFloat {
+        StatusAction.width(title, theme: theme)
     }
 
     private func textWidth(_ text: String) -> CGFloat {
@@ -358,8 +358,8 @@ struct StatusAction: View {
     private static func iconWidth(_ theme: Theme) -> CGFloat { theme.uiSize + theme.spacing.s }
 
     @MainActor
-    static func width(_ title: String, key: String? = nil, icon: Bool = false, short: Bool = false, theme: Theme) -> CGFloat {
-        let parts = [icon ? iconWidth(theme) : nil, short ? nil : DockText.width(title, theme: theme), key.map { DockText.width($0, theme: theme) }].compactMap { $0 }
+    static func width(_ title: String, icon: Bool = false, short: Bool = false, theme: Theme) -> CGFloat {
+        let parts = [icon ? iconWidth(theme) : nil, short ? nil : DockText.width(title, theme: theme)].compactMap { $0 }
         return parts.reduce(0, +) + CGFloat(parts.count - 1) * theme.spacing.s + 2 * theme.spacing.m + 2
     }
 
@@ -368,7 +368,6 @@ struct StatusAction: View {
             HStack(spacing: theme.spacing.s) {
                 if let icon { Image(systemName: icon).frame(width: Self.iconWidth(theme)) }
                 if !short { Text(title) }
-                if let key { Text(key).foregroundStyle(theme.muted) }
             }
             .padding(.horizontal, theme.spacing.m)
             .frame(height: 18)
@@ -378,7 +377,7 @@ struct StatusAction: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.foreground)
         .fixedSize()
-        .help(short ? title : "")
+        .help(short || key != nil ? KeyEntryLabel.tooltip(title, key: key) : "")
         .accessibilityLabel(title)
     }
 }

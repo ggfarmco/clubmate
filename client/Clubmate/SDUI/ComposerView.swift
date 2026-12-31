@@ -245,7 +245,7 @@ struct ComposerNodeView: View {
                     if let lead { leadChip(lead) }
                     ForEach(attachments) { attachment in chip(attachment) }
                     if let contextLabel {
-                        contextControl(contextLabel, alone: attachments.isEmpty)
+                        contextControl(contextLabel)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -385,26 +385,17 @@ struct ComposerNodeView: View {
         return true
     }
 
-    private func contextControl(_ label: String, alone: Bool) -> some View {
+    private func contextControl(_ label: String) -> some View {
         let key = Self.contextCombo?.label ?? ""
         return Button {
             dispatch(node, .named("context", .null))
         } label: {
-            HStack(spacing: theme.spacing.s) {
-                if alone {
-                    Text(label)
-                }
-                KeyCapLabel(label: key)
-            }
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            .padding(alone ? theme.spacing.chip : EdgeInsets())
-            .overlay {
-                if alone {
-                    RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.border, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                }
-            }
-            .contentShape(Rectangle())
+            Text(label)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .padding(theme.spacing.chip)
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.border, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("\(label) \(key)")
@@ -591,9 +582,8 @@ struct ComposerNodeView: View {
 
     @ViewBuilder private var actions: some View {
         if node.bool("stops") == true, screen != nil {
-            CardButton(label: "Stop", icon: "stop.fill", tone: .plain, disabled: stopOffline) { stopAgent() }
+            CardButton(label: "Stop", icon: "stop.fill", shortcut: "⌘.", tone: .plain, disabled: stopOffline, help: stopOffline ? "Connect to stop the agent." : nil) { stopAgent() }
                 .keyboardShortcut(".", modifiers: .command)
-                .help(stopOffline ? "Connect to stop the agent." : "Stop")
                 .fixedSize()
         } else if let stop {
             SDUINodeView(node: stop)

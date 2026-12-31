@@ -87,16 +87,15 @@ struct BarNoteView: View {
 
 struct KeyCapLabel: View {
     let label: String
-    var onAccent = false
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         Text(label)
             .font(theme.uiSmall)
-            .foregroundStyle(onAccent ? theme.onAccent : theme.muted)
+            .foregroundStyle(theme.muted)
             .padding(theme.spacing.badge)
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(onAccent ? theme.onAccent.opacity(0.6) : theme.borderStrong))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.borderStrong))
             .fixedSize()
     }
 }

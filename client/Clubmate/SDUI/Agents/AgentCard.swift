@@ -16,22 +16,15 @@ struct CardButton: View {
     var tone = Tone.plain
     var disabled = false
     var isDefault = false
+    /// In place of the label and the key.
+    var help: String?
     let action: () -> Void
 
     @State private var hovering = false
-    @Environment(\.quietKeys) private var quietKeys
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if quietKeys {
-            button.help(KeyEntryLabel.tooltip(label, key: ShortcutOverrides.shared.label(shown: shortcut, slot: dispatch.slot)))
-        } else {
-            button
-        }
-    }
-
-    private var button: some View {
         Button(action: action) {
             HStack(spacing: theme.spacing.s) {
                 if let icon {
@@ -40,10 +33,6 @@ struct CardButton: View {
                 Text(label)
                     .font(isDefault ? theme.uiSmallStrong : theme.uiSmall)
                     .lineLimit(1)
-                if let shortcut, !quietKeys {
-                    Text(shortcut)
-                        .opacity(0.7)
-                }
             }
             .font(theme.uiSmall)
             .foregroundStyle(foreground)
@@ -56,6 +45,7 @@ struct CardButton: View {
         .disabled(disabled)
         .opacity(disabled && tone != .primary ? 0.6 : 1)
         .onHover { hovering = $0 }
+        .help(help ?? KeyEntryLabel.tooltip(label, key: ShortcutOverrides.shared.label(shown: shortcut, slot: dispatch.slot)))
     }
 
     private var foreground: Color {

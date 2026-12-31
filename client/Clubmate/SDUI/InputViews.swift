@@ -30,13 +30,6 @@ struct ButtonNodeView: View {
     @Environment(\.sduiReading) private var reading
     @Environment(\.chatKeys) private var chatKeys
     @Environment(\.composerDrafts) private var drafts
-    @Environment(\.quietKeys) private var quietKeys
-    @Environment(\.formSheet) private var formSheet
-
-    private static func answers(_ shortcut: String?) -> Bool {
-        guard let shortcut, shortcut.hasPrefix("opt+") else { return false }
-        return Int(shortcut.dropFirst(4)) != nil
-    }
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -45,7 +38,6 @@ struct ButtonNodeView: View {
         return KeysScope.owns(combo, inside: keysHandle != nil, focused: keysFocused)
     }
 
-    private var silent: Bool { quietKeys || popover == nil && !formSheet && desk == nil && !Self.answers(node.string("shortcut")) }
     private var unseen: Bool { node.bool("hidden") == true }
     private var leads: Bool { node.bool("next") == true }
     private var typing: Bool { form?.focusedField != nil }
@@ -138,16 +130,13 @@ struct ButtonNodeView: View {
     private var confirms: Bool { popover != nil && node.string("action") == nil }
 
     private var iconOnly: Bool { node.bool("iconOnly") == true && node.string("icon") != nil }
-    private var keyCap: Bool { node.bool("keyCap") == true || fullWidth }
     private var fullWidth: Bool { node.bool("fill") == true }
     private var flat: Bool { flush && variant == "ghost" }
-    private var square: Bool { iconOnly && !(keyCap && keyLabel != nil) }
 
     private var height: CGFloat { variant == nil ? theme.rowHeight : theme.control }
 
     private var tooltip: String {
-        guard silent else { return node.string("help") ?? (iconOnly ? KeyEntryLabel.tooltip(node.string("label") ?? "", key: keyLabel) : "") }
-        return KeyEntryLabel.tooltip(node.string("help") ?? title, key: combo?.label ?? hintLabel)
+        KeyEntryLabel.tooltip(node.string("help") ?? title, key: combo?.label ?? hintLabel)
     }
 
     private var chrome: some View {
@@ -162,8 +151,8 @@ struct ButtonNodeView: View {
         }
         .font(theme.ui)
         .foregroundStyle(foreground)
-        .padding(.horizontal, square || flat ? 0 : iconOnly ? theme.spacing.s : (variant == nil ? theme : theme.withGutter()).gutter)
-        .frame(width: square ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
+        .padding(.horizontal, iconOnly || flat ? 0 : (variant == nil ? theme : theme.withGutter()).gutter)
+        .frame(width: iconOnly ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear).padding(.horizontal, flat ? -theme.spacing.s : 0))
@@ -186,7 +175,7 @@ struct ButtonNodeView: View {
     static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
 
     private var label: some View {
-        HStack(spacing: iconOnly ? theme.spacing.s : theme.spacing.m) {
+        HStack(spacing: theme.spacing.m) {
             if let icon = node.string("icon") {
                 Image(systemName: SymbolName.resolve(icon))
             }
@@ -206,13 +195,6 @@ struct ButtonNodeView: View {
             if fullWidth, !(row && underRow) {
                 Spacer(minLength: 0)
             }
-            if let keyLabel, keyCap {
-                KeyCapLabel(label: keyLabel, onAccent: variant == "primary")
-            } else if let keyLabel, !iconOnly {
-                Text(keyLabel)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(disabled ? theme.faint : variant == "primary" ? theme.onAccent : theme.muted)
-            }
         }
     }
 
@@ -220,13 +202,9 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { disabled && keyHint != nil || silent || quiet && form?.folds != true ? nil : keyWord }
-
     private var hintLabel: String? {
         ShortcutOverrides.shared.label(node.string("hint"), slot: dispatch.slot) ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint
     }
-
-    private var keyWord: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? hintLabel }
 
     private var foreground: Color {
         if loading != nil { return variant == "primary" ? theme.onAccent : theme.text2 }
@@ -924,8 +902,6 @@ struct SelectNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysPane) private var keysPane
-    @Environment(\.sduiPopover) private var popover
-    @Environment(\.formSheet) private var formSheet
 
     private var plain: Bool { node.bool("plain") == true }
 
@@ -942,18 +918,10 @@ struct SelectNodeView: View {
     private var key: String? { ShortcutOverrides.shared.label(node.string("shortcut"), slot: dispatch.slot) }
 
     var body: some View {
-        HStack(spacing: theme.spacing.m) {
-            ViewThatFits(in: .horizontal) {
-                menu
-                    .fixedSize()
-                menu
-            }
-            if let key, popover != nil || formSheet {
-                Text(key)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .fixedSize()
-            }
+        ViewThatFits(in: .horizontal) {
+            menu
+                .fixedSize()
+            menu
         }
         .background(SelectMenuAnchorView(anchor: anchor))
         .keyMonitor(active: combo != nil, handle: openFromKey)

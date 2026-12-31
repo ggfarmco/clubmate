@@ -285,7 +285,7 @@ struct ChoiceNodeView: View {
 
     @ViewBuilder private var rows: some View {
         ForEach(options) { option in
-            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil, copyText: option.more ? nil : [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")) { pick(option.value) }
+            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? ShortcutOverrides.shared.label("a", slot: dispatch.slot) : nil, copyText: option.more ? nil : [option.label, option.description ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")) { pick(option.value) }
                 .disabled(node.bool("disabled") == true)
         }
         if let other, ownField {
@@ -856,12 +856,6 @@ private struct AsideAskButton: View {
             HStack(spacing: theme.spacing.xs) {
                 Image(systemName: "bubble.left.and.bubble.right")
                 Text("Ask aside")
-                if let key {
-                    Text(key)
-                        .foregroundStyle(theme.faint)
-                        .padding(.horizontal, theme.spacing.xs)
-                        .overlay(RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.border, lineWidth: 1))
-                }
             }
             .font(theme.uiSmall)
             .foregroundStyle(theme.text2)
@@ -870,7 +864,7 @@ private struct AsideAskButton: View {
             .overlay(Capsule().stroke(theme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .help("Ask aside: a read-only side conversation about this option")
+        .help(KeyEntryLabel.tooltip("Ask aside: a read-only side conversation about this option", key: key))
     }
 }
 
