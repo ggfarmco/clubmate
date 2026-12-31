@@ -343,7 +343,7 @@ final class AppNavigation {
         }
     }
 
-    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? id }
+    func sectionTitle(_ id: String, in key: WorkspaceKey?) -> String { namedSection(id, in: key) ?? (id == AgentsPluginInfo.openQueue ? "Open" : id) }
 
     private func namedSection(_ id: String, in key: WorkspaceKey?) -> String? {
         key.flatMap { model?.connection($0.computer)?.workspaceUI($0.workspace).sections.first { $0.id == id }?.title }

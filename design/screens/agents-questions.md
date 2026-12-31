@@ -10,6 +10,7 @@ family_ask.go and companion-session.md. Check with two sessions and a second dev
 | Connect and sign-in | Choose repositories and confirm or refuse. Start or cancel sign-in. |
 | Open items | Each session has a title, count, branch and age, numbered decisions, offers and overflow. Show a folded group, return to the session, convert a possible question or open an aside. |
 | Answer all | Move with j/k or arrows. Pick 1–4, x for a tick, o for Other, a then a number for an aside. L defers, B files tasks, Delete refuses one, Shift Delete refuses all. Return opens the session. Command Return sends filled cards. |
+| Answer all on the iPhone and iPad | The title "Open · 5 items in 2 sessions" scrolls away with the cards and then stands in the bar. A card shows the session title, then count, branch and age with Open session at the right; a branch that does not fit goes away and the age stays. Send answers is in a bar at the bottom, off until something is picked. No line of keys and no tab bar on the iPhone. |
 | After a send | A decision shows its answer. An offer can start work or undo night work. Later folds the group. An empty queue says Nothing open. |
 
 The old queue uses workspace selection, a cursor and session drafts on the host.

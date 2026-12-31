@@ -202,7 +202,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Capture sheet "New": "Write or dictate a thought", then rows from the Mac: "Send to board" (with a menu of boards), "Add to backlog", "Start agent"; "Options", "Cancel" (⌥⌘N) | sheet. The code of the sheet has no mic of Clubmate; the user dictates with the keyboard of iOS |
 | "Put back “…”", "Not sent", "Sent"; "Open Settings" when the microphone is blocked | sheet |
 | Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task and each other page with no mic of its own | pages, top right |
-| Assistant mic that floats, with a free strip under the content so the last row scrolls clear of it. Hidden while the keyboard is up | a graph run, the queue of open items; bottom left |
+| Assistant mic that floats, with a free strip under the content so the last row scrolls clear of it. Hidden while the keyboard is up | a graph run; bottom left |
 | Dictation mic: the first button of the message field of a session and of New Session. These pages have no mic in the bar | message field |
 | **Mac offline**: the mic is crossed out; a tap shows "Mac offline" for 2 s | each mic |
 | **Voice input off on that Mac**: no mic and no wave button on any page. A change on the Mac shows at once, with no restart | all pages |

@@ -21,6 +21,8 @@ struct StackNode: View {
     @Environment(\.pageScroll) private var framed
     @Environment(\.textTitle) private var textTitle
     @Environment(\.sduiInScroll) private var inScroll
+    /// The second row starts under the words of the first, after its icon.
+    @ScaledMetric private var iconLead: CGFloat = 28
 
     private var frame: PageParts? {
         quiet && framed == nil && livePage ? PageParts(node) : nil
@@ -93,11 +95,19 @@ struct StackNode: View {
         Group {
             if node.bool("twoRows") == true, node.children.count == 2, endButtons.isEmpty {
                 ViewThatFits(in: .horizontal) {
-                    row
+                    if node.children[1].children.contains(where: { $0.type == "spacer" }) {
+                        // The spacer takes the free width, so the two halves stand together.
+                        HStack(spacing: gap ?? 8) {
+                            SDUINodeView(node: node.children[0], context: context).fixedSize()
+                            SDUINodeView(node: node.children[1], context: context)
+                        }
+                    } else {
+                        row
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         SDUINodeView(node: node.children[0], context: context)
                         SDUINodeView(node: node.children[1], context: context)
-                            .padding(.leading, Self.buttons(node.children[1]) ? 0 : 16)
+                            .padding(.leading, Self.buttons(node.children[1]) ? 0 : node.children[0].children.first?.type == "icon" ? iconLead : 16)
                     }
                 }
             } else if iconLine || node.children.contains(where: { $0.props["lines"]?.numberValue == 1 }) {
@@ -105,6 +115,9 @@ struct StackNode: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     row
+                    if node.children.contains(where: { $0.string("short") != nil }) {
+                        row.environment(\.sduiShort, true)
+                    }
                     if endButtons.isEmpty {
                         FlowLayout(spacing: gap ?? 8, centred: true) { SDUIChildren(node: node, context: context) }
                     } else {

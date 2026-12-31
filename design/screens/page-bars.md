@@ -13,6 +13,7 @@ No page hides its bar on scroll, and a tap on the text changes no bar.
 | Session | Title, state, place and time, fixed; its other facts in rows under it | No |
 | Factory card and its tabs (Timeline, …), gate page | Number; "#N · title" after the title has scrolled off. The row of tabs stays | No |
 | Factory board | Fixed, with tabs | Yes |
+| Queue of open items | "Open · N items in N sessions" after the title has scrolled off; Send answers in a bar at the bottom | No; yes when nothing is open |
 | Journal, history, reports, other pushed pages with a scroll | Title | Yes, unless a question is open |
 | Decision (Needs you as a page) | Back, title, Later | No |
 

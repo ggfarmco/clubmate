@@ -17,7 +17,6 @@ extension Destination {
     var floatsMic: Bool {
         switch self {
         case .run: true
-        case .section(let id, _): id == AgentsPluginInfo.openQueue
         default: false
         }
     }

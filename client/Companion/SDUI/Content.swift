@@ -64,14 +64,20 @@ struct DiffLinesNode: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The row has no room for its long texts, so each says its `short` form.
+    @Entry var sduiShort = false
+}
+
 struct TextNode: View {
     let node: SDUINode
     @State private var expanded = false
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiFlush) private var flush
+    @Environment(\.sduiShort) private var short
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
-    private var text: String { node.string("text") ?? "" }
+    private var text: String { (short ? node.string("short") : nil) ?? node.string("text") ?? "" }
 
     private var lines: Int? {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 1 ? min($0, 50) : nil }

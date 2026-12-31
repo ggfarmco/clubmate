@@ -26,6 +26,7 @@ const (
 	openKeysNode  = "keys"
 	openBadgeNode = "badge"
 
+	openQueueTitle = "Open"
 	openTitle      = "Open after this turn"
 	openNote       = "Answer any time. Nothing is waiting."
 	openSendNote   = "Send starts a turn with your answers"
@@ -34,11 +35,10 @@ const (
 	openAsideKey   = "a"
 	openAsideHints = "1–4 pick · A ask aside · L later · ⌘↩ send"
 	nextHeader     = "Next"
-	nextQuestion   = "Next — tick what you want me to do"
+	nextQuestion   = "Tick what you want me to do"
 	nextNote       = "any, or none"
 	openIcon       = "checkmark.circle"
 	openGap        = 8
-	queueGap       = 0
 	openTone       = "warning"
 	mayAskDetail   = "may have left a question"
 	mayAskNote     = "Its last message may have left a question."
@@ -310,26 +310,40 @@ func resolvedLine(items []openItem, agent string) string {
 	return strings.Join(parts, " · ")
 }
 
-func openQueueView(q openQueueScreen) sdui.Node {
-	items, sessions := 0, 0
+func (q openQueueScreen) counts() (items, sessions int) {
 	for _, c := range q.Cards {
 		if c.Rec.OpenCount > 0 {
 			items += c.Rec.OpenCount
 			sessions++
 		}
 	}
+	return items, sessions
+}
+
+func (q openQueueScreen) title() string {
+	items, sessions := q.counts()
+	if items == 0 {
+		return openQueueTitle
+	}
+	return openQueueTitle + " · " + counted(items, "item") + " in " + counted(sessions, "session")
+}
+
+func openQueueView(q openQueueScreen) sdui.Node {
 	if len(q.Cards) == 0 {
 		return sdui.EmptyState(noneOpen, sdui.EmptyProps{})
 	}
-	send := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(openQueueNode+"/send", "Send answers", ""), actOpenSendAll), "primary"), "cmd+return")
-
-	title := "Open · " + counted(items, "item") + " in " + counted(sessions, "session")
+	var send []sdui.Node
+	if items, _ := q.counts(); items > 0 {
+		send = append(send, sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(openQueueNode+"/send", "Send answers", ""), actOpenSendAll), "primary"), "cmd+return"))
+	}
 	cards := make([]sdui.Node, 0, len(q.Cards)+1)
 	for _, c := range q.Cards {
 		cards = append(cards, queueCard(c, q.Now))
 	}
-	cards = append(cards, sdui.MutedText(queueHints))
-	body := sdui.VStack(sdui.WithInline(sdui.Header(title, sdui.HeaderProps{}, send)), sdui.Scroll(sdui.WithGap(sdui.VStack(cards...), queueGap)))
+	hints := sdui.MutedText(queueHints)
+	hints.When = &sdui.When{Input: "pointer"}
+	cards = append(cards, hints)
+	body := sdui.VStack(sdui.WithInline(sdui.Header(q.title(), sdui.HeaderProps{}, send...)), sdui.Scroll(sdui.VStack(cards...)))
 	keys := openQueueKeys
 	n := sdui.WithAction(sdui.Keys(openQueueNode, keys, body), actOpenKey)
 	return sdui.WithPaneFocus(n)
@@ -339,18 +353,20 @@ func queueCard(c openQueueCard, now time.Time) sdui.Node {
 	sid := c.Rec.ID
 	link := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openNode+"/session", "Open session", ""), actOpenSession), "ghost")
 	where := strings.Join(nonEmpty(afkDetail(c.Rec), c.Branch, ago(c.Rec.UpdatedAt, now)), " · ")
-	head := []sdui.Node{openGlyph(), sdui.StrongText(cmp.Or(c.Rec.Title, "New session"))}
+	name := sdui.HStack(openGlyph(), sdui.StrongText(cmp.Or(c.Rec.Title, "New session")))
+	var place []sdui.Node
 	if c.Rec.OpenCount > 0 {
-		head = append(head, openCountNode(c.Rec.OpenCount))
+		place = append(place, openCountNode(c.Rec.OpenCount))
 	}
-	head = append(head, sdui.WithShort(sdui.MutedText(where), ago(c.Rec.UpdatedAt, now)), sdui.Spacer(), link)
+	place = append(place, sdui.WithShort(sdui.MutedText(where), ago(c.Rec.UpdatedAt, now)), sdui.Spacer(), link)
+	head := sdui.WithTwoRows(sdui.HStack(sdui.WithGap(name, openGap), sdui.WithGap(sdui.HStack(place...), openGap)))
 	rows := openRows(sid, c.Data)
 	if line := overflowLine(c.Data.Overflow); line != "" {
 		rows = append(rows, sdui.MutedText(line))
 	}
 	if c.Rec.OpenCount == 0 {
 		convert := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openNode+"/convert", convertLabel, ""), actOpenConvert), "ghost")
-		rows = append(rows, sdui.WithGap(sdui.HStack(sdui.Icon(mayAskIcon), sdui.MutedText(mayAskNote), sdui.Spacer(), convert), openGap))
+		rows = append(rows, sdui.WithTwoRows(sdui.HStack(sdui.WithGap(sdui.HStack(sdui.Icon(mayAskIcon), sdui.MutedText(mayAskNote)), openGap), sdui.HStack(sdui.Spacer(), convert))))
 	}
-	return sdui.GiveBack(sdui.WithAccordion(sdui.Form(openFormNode(sid), sdui.WithRows(askingCard("", "", sdui.WithGap(sdui.HStack(head...), openGap), rows...)))), c.Data.Returned)
+	return sdui.GiveBack(sdui.WithAccordion(sdui.Form(openFormNode(sid), sdui.WithRows(askingCard("", "", head, rows...)))), c.Data.Returned)
 }

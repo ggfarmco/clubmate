@@ -345,6 +345,9 @@ struct ScreenPage: View {
             .modifier(ScreenAsks(seat: seat))
             .modifier(ScreenChat(on: behaves.chat != nil, connection: connection, workspace: ref.workspace.workspace, visible: isShown))
             .onChange(of: seat.drawn?.title, initial: true) { _, title in if let seen = seat.drawn { screens.name(seen.ref, title) } }
+            .onChange(of: sendAll != nil, initial: true) { _, asks in
+                if behaves.answers != nil, let entry { navigation.answering(asks, entry) }
+            }
             .onChange(of: seat.sheet) { _, sheet in navigation.recordIdea(sheet, over: ref) }
             .sheet(isPresented: Binding(get: { seat.code != nil }, set: { if !$0 { seat.code = nil } }), onDismiss: { seat.follow(.dismiss) }) {
                 if let code = seat.code { InvitationCode(link: code) }
@@ -465,6 +468,15 @@ struct ScreenPage: View {
             ChatBody(tree: tree, context: context, seat: seat)
         } else if let form = FormParts(tree) {
             ScreenForm(parts: form, context: context, cancel: cancel(form))
+        } else if let send = sendAll {
+            nodes(tree.leaving(out: send))
+                .environment(\.livePage, true)
+                .environment(\.textTitle, textTitle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    PageActionBar { ActionRow(buttons: [send], context: context, spread: false) }
+                        .environment(\.sduiQuiet, true)
+                }
         } else {
             nodes(listColumn ? marked(tree) : tree)
                 .modifier(PageSearch(node: isSheet ? nil : tree.pageSearch, context: context))
@@ -476,6 +488,13 @@ struct ScreenPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .modifier(PullToRefresh(refresh: pull))
         }
+    }
+
+    /// The button that sends the answers of every form of the page. It is off until something is picked.
+    private var sendAll: SDUINode? {
+        guard let answers = behaves.answers, let tree = seat.drawn?.tree, var send = tree.node(answers + "/send") else { return nil }
+        if OpenAnswers(tree).batch["sessions"]?.arrayValue?.isEmpty != false { send.props["disabled"] = .bool(true) }
+        return send
     }
 
     // Notices and queued notes can shift a focused field after the keyboard has settled.
@@ -920,6 +939,14 @@ struct ScreenAsks: ViewModifier {
             } message: {
                 Text(seat.problem ?? "")
             }
+    }
+}
+
+private extension SDUINode {
+    func leaving(out node: SDUINode) -> SDUINode {
+        var copy = self
+        copy.children = children.filter { $0.id != node.id }.map { $0.leaving(out: node) }
+        return copy
     }
 }
 
