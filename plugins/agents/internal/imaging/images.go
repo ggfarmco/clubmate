@@ -69,6 +69,20 @@ func Is(path string) bool {
 	return slices.Contains(exts, strings.ToLower(filepath.Ext(path)))
 }
 
+func Ext(mime string) string {
+	switch mime {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	}
+	return ""
+}
+
 func Ref(path, rel string) sdui.ImageRef {
 	ref := sdui.ImageRef{Path: path, Rel: rel}
 	f, err := os.Open(path)

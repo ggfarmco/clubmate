@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -678,7 +677,7 @@ func (n *notifier) save(ctx context.Context, s *session) error {
 	if deleted {
 		err := n.kv.StorageDelete(ctx, sessionStorageKey(rec))
 		n.storedNews(rec)
-		if err := os.RemoveAll(filepath.Join(n.dir, uploadsDir, rec.ID)); err != nil {
+		if err := os.RemoveAll(uploads(n.dir, rec.ID)); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: drop uploads:", err)
 		}
 		return err

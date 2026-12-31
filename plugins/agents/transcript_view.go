@@ -624,6 +624,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 			return reviewCard(sc, en), true
 		}
 		n := sdui.Message("user", shownPrompt(en.Text), promptAttachments(en.Content, root))
+		if len(en.Images) > 0 {
+			n.Props["images"] = en.Images
+		}
 		if en.Voice != nil {
 			n = sdui.Message("user", en.Text, nil)
 			n.Props["heard"] = en.Voice.Heard

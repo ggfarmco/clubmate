@@ -14,6 +14,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/transcript"
 )
 
 const (
@@ -190,12 +191,17 @@ func (s *session) sendingEntry() *entry {
 	q, turn, root := *s.sending, s.turn, s.rec.Worktree
 	s.mu.Unlock()
 	atts := slices.Clone(q.Attachments)
+	var images []string
 	for i := range atts {
 		atts[i].Data = ""
+		if atts[i].Kind == "image" {
+			images = append(images, atts[i].Path)
+		}
 	}
 	blocks := promptBlocks(promptArgs{Text: q.Text, Attachments: atts}, root, acp.PromptCapabilities{Image: true})
 	en := &entry{Kind: entryUser, ID: promptEntryID(turn), Turn: turn}
 	fillPrompt(en, promptPayload{PromptRequest: acp.PromptRequest{Prompt: blocks}, From: q.From, Voice: q.Voice, Review: q.Review})
+	en.Images = transcript.SentImageRefs(images)
 	return en
 }
 
@@ -246,7 +252,7 @@ func sentInLog(path string, queue []queuedPrompt) map[string]bool {
 }
 
 func queueSpillPath(stateDir, session string) string {
-	return filepath.Join(stateDir, uploadsDir, session, queueSpillName)
+	return filepath.Join(uploads(stateDir, session), queueSpillName)
 }
 
 func spillQueue(stateDir, session string, queue []queuedPrompt) (bool, error) {

@@ -101,7 +101,7 @@ struct EntryView: View {
         switch entry.content {
         case .user(let text, let fromAgent, let images, let files):
             SentTimeStamp(at: entry.at, key: entry.id, edge: .trailing) {
-                UserBubble(text: text, fromAgent: fromAgent, images: images, files: files, key: entry.id)
+                UserBubble(text: text, fromAgent: fromAgent, images: images, refs: entry.images, entry: entry.id, files: files, key: entry.id)
             }
         case .voice(let prompt):
             VoicePromptRow(prompt: prompt, key: entry.id)

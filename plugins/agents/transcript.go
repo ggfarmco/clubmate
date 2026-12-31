@@ -357,6 +357,20 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
+	if lost := s.sent.TakeLost(); lost != nil && !s.deleted {
+		go func() {
+			restored := lost.Restore()
+			s.mu.Lock()
+			for id, refs := range restored {
+				if i, ok := s.index[key(entryUser, id)]; ok {
+					s.entries[i].Images = refs
+					s.touch(s.entries[i])
+				}
+			}
+			s.mu.Unlock()
+			s.changed(changeUpdate, false)
+		}()
+	}
 	v := transcriptView{Session: s.rec, Modes: slices.Clone(s.modes), Configs: slices.Clone(s.configs), Usage: s.usage, Commands: slices.Clone(s.commands), Turns: slices.Clone(s.turns), ReviewStates: maps.Clone(s.reviewStates)}
 	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed, v.Session.HubAsks = nil, nil, nil, false, nil
 	v.Session.PermAskedAt, v.Session.LastEnd = nil, nil
@@ -967,6 +981,7 @@ func (s *session) applyPrompt(e envelope) {
 		s.senders = append(s.senders, req.FromTitle)
 	}
 	fillPrompt(en, req)
+	en.Images = s.sent.Show(id, req.Prompt)
 	if req.Gate != nil {
 		en.Gate = req.Gate
 	}

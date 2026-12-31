@@ -34,6 +34,7 @@ import (
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/agents/internal/selfrepo"
 	"clubmate/plugins/agents/internal/textsearch"
+	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/agents/internal/uistate"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
@@ -698,7 +699,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		a.notes.mark(s, kind, save)
 		a.kick(rec.Workspace)
 	})
-	s.masks = &a.masks
+	s.masks, s.sent = &a.masks, transcript.NewSentImages(uploads(a.stateDir, rec.ID))
 	s.leaked = func(surface string, names []string) { a.tellLeak(s, surface, names) }
 	s.holdOf = heldCopies(rec)
 	s.pauses = &a.pauses

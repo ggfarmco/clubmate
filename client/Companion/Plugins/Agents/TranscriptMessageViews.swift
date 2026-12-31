@@ -7,20 +7,22 @@ struct UserBubble: View {
     let fromAgent: Bool
     var spoken = false
     let images: [Data]
+    var refs: [ImageRef] = []
+    var entry = ""
     var files: [String] = []
     var key: String?
-
-    private var shown: [Data] {
-        images.filter { !$0.isEmpty }
-    }
-
-    private var omitted: Int {
-        images.count - shown.count
-    }
+    @Environment(\.imageSession) private var imageSession
 
     var body: some View {
-        let images = shown
-        VStack(alignment: .trailing, spacing: 4) {
+        ImageOpening(images: refs, entry: entry) { store, open in
+            bubble(store, open)
+        }
+    }
+
+    private func bubble(_ store: AgentsStore?, _ open: @escaping (ImageRef) -> Void) -> some View {
+        let sent = images.compactMap(UIImage.init(data:))
+        let omitted = store == nil ? images.count - sent.count : 0
+        return VStack(alignment: .trailing, spacing: 4) {
             if fromAgent {
                 Label("From another agent", systemImage: "sparkles")
                     .font(.caption)
@@ -43,28 +45,10 @@ struct UserBubble: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if images.count == 1, let image = UIImage(data: images[0]) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 240, maxHeight: 240)
-                    .clipShape(.rect(cornerRadius: 16))
-            } else if images.count > 1 {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(images.enumerated()), id: \.offset) { _, data in
-                            if let image = UIImage(data: data) {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 140, height: 140)
-                                    .clipShape(.rect(cornerRadius: 12))
-                            }
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-                .defaultScrollAnchor(.trailing)
+            if let store {
+                ImageTiles(images: refs, entry: entry, session: imageSession, store: store, named: false, open: open)
+            } else if !sent.isEmpty {
+                SentImageTiles(images: sent)
             }
             if !text.isEmpty {
                 UserText(text: text, key: key)
@@ -179,15 +163,17 @@ struct AgentMessage<Content: View>: View {
     var images: [ImageRef] = []
     @ViewBuilder let text: Content
     @Environment(\.openDoc) private var openDoc
-    @Environment(\.imageStore) private var imageStore
     @Environment(\.imageSession) private var imageSession
-    @Environment(\.openViewer) private var openViewer
-    @State private var shown: ImageRef?
 
     var body: some View {
+        ImageOpening(images: images, entry: entry) { store, show in
+            message(store, show)
+        }
+    }
+
+    private func message(_ store: AgentsStore?, _ show: @escaping (ImageRef) -> Void) -> some View {
         let cards = openDoc == nil ? [] : cards
-        let store = imageSession.isEmpty || images.isEmpty ? nil : imageStore
-        Group {
+        return Group {
             if cards.isEmpty && store == nil {
                 text
             } else {
@@ -210,19 +196,6 @@ struct AgentMessage<Content: View>: View {
         .environment(\.openImage, store == nil ? nil : Opener(key: ([entry] + images.map(\.path)).joined(separator: "\n")) { path in
             if let ref = images.first(where: { $0.path == path }) { show(ref) }
         })
-        .fullScreenCover(item: $shown) { ref in
-            if let store {
-                ModalZoom { ImageScreen(ref: ref, entry: entry, session: imageSession, store: store) }
-            }
-        }
-    }
-
-    private func show(_ ref: ImageRef) {
-        if let openViewer {
-            openViewer(.image(ref, entry: entry, session: imageSession))
-        } else {
-            shown = ref
-        }
     }
 }
 

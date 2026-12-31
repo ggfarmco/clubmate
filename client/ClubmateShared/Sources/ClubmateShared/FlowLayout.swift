@@ -3,16 +3,18 @@ import SwiftUI
 public struct FlowLayout: Layout {
     let spacing: CGFloat
     let rowSpacing: CGFloat
+    let hugs: Bool
 
-    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil) {
+    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil, hugs: Bool = false) {
         self.spacing = spacing
+        self.hugs = hugs
         self.rowSpacing = rowSpacing ?? spacing
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = frames(subviews, width: proposal.width ?? .infinity)
         let width = frames.map(\.maxX).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: frames.map(\.maxY).max() ?? 0)
+        return CGSize(width: hugs ? width : proposal.width ?? width, height: frames.map(\.maxY).max() ?? 0)
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
