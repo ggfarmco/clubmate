@@ -523,7 +523,7 @@ func header(sc screen) sdui.Node {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+reviewedNode, reviewedLabel, "checkmark"), actReviewed))
 	}
 	if sc.Review != nil {
-		buttons = append(buttons, openReviewButton(sid))
+		buttons = append(buttons, openReviewButton(sid, sc.Editors))
 	}
 	if b, ok := contextButton(sc); ok && sc.Context != nil {
 		buttons = append(buttons, b)

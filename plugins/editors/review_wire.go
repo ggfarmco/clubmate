@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"slices"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
@@ -21,15 +20,6 @@ const (
 
 var reviewTopics = []string{gitChangedTopic, contract.TopicWorkspaceUpdated, contract.TopicWorkspaceDeleted, cmdid.TerminalsInstances}
 
-type importArgs struct {
-	Reviews map[string]json.RawMessage `json:"reviews"`
-}
-
-type reviewDesk struct {
-	h      *pluginsdk.Host
-	editor hosted
-}
-
 type reviewArgs struct {
 	Review string `json:"review"`
 }
@@ -39,10 +29,10 @@ type watchDesk struct {
 	heads *editorroot.Heads
 }
 
-func reviewPorts(h *pluginsdk.Host, linked *links.Service, tools *launch.Service, editor hosted) reviews.Ports {
+func reviewPorts(h *pluginsdk.Host, linked *links.Service, tools *launch.Service) reviews.Ports {
 	return reviews.Ports{
-		Linked: linked, Hosted: reviewDesk{h: h, editor: editor}, Tools: tools, Host: h,
-		Watch: watchDesk{h: h, heads: editorroot.NewHeads(func(string) bool { return false })},
+		Linked: linked, Tools: tools, Host: h,
+		Watch: watchDesk{h: h, heads: editorroot.NewHeads()},
 		Nrev:  nrevPath(),
 	}
 }
@@ -63,15 +53,12 @@ func (a *app) startReviews(ctx context.Context, h *pluginsdk.Host) error {
 	return nil
 }
 
-func (a *app) reviewEvent(ctx context.Context, ev pluginsdk.Event) bool {
-	if !slices.Contains(reviewTopics, ev.Topic) {
-		return false
-	}
+func (a *app) reviewEvent(ctx context.Context, ev pluginsdk.Event) {
 	var at struct {
 		Workspace string `json:"workspace"`
 	}
 	if err := json.Unmarshal(ev.Payload, &at); err != nil {
-		return true
+		return
 	}
 	switch ev.Topic {
 	case contract.TopicWorkspaceUpdated:
@@ -83,7 +70,6 @@ func (a *app) reviewEvent(ctx context.Context, ev pluginsdk.Event) bool {
 	case gitChangedTopic:
 		go a.reviews.Sweep(ctx)
 	}
-	return true
 }
 
 func (a *app) reviewCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, bool, error) {
@@ -112,49 +98,19 @@ func (a *app) reviewCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any,
 		return handled(cmd, func(args contract.EditorReviewArgv) (any, error) {
 			return a.reviews.Argv(ctx, cmd.WorkspaceID, args, whoOf(cmd))
 		})
-	case cmdid.EditorsReviewsImport:
-		return handled(cmd, func(args importArgs) (any, error) {
-			return nil, a.reviews.Import(ctx, reviews.Import{Workspace: cmd.WorkspaceID, Who: whoOf(cmd), Reviews: args.Reviews})
-		})
+	case cmdid.EditorsReviewFront:
+		return handled(cmd, func(struct{}) (any, error) { return a.reviews.Fronts(cmd.WorkspaceID), nil })
 	case cmdid.EditorsReviewLayout:
-		return handled(cmd, func(args reviews.Layout) (any, error) { return nil, a.reviews.SetLayout(ctx, args, whoOf(cmd)) })
+		return handled(cmd, func(args reviews.Layout) (any, error) {
+			args.Workspace = cmd.WorkspaceID
+			return nil, a.reviews.SetLayout(ctx, args, whoOf(cmd))
+		})
 	case cmdid.EditorsReviewSendOpen:
 		return handled(cmd, func(args reviewArgs) (any, error) {
 			return nil, a.reviews.OpenSend(ctx, cmd.WorkspaceID, args.Review, whoOf(cmd))
 		})
 	}
 	return nil, false, nil
-}
-
-func (d reviewDesk) Link(ctx context.Context, workspace, worktree string) (links.Link, error) {
-	root, err := d.editor.rootOf(ctx, workspace, worktree)
-	if err != nil {
-		return links.Link{}, err
-	}
-	started, err := d.editor.start(ctx, workspace, root)
-	if err != nil {
-		return links.Link{}, err
-	}
-	return d.editor.connected(ctx, started.Session, contract.EditorCanReview)
-}
-
-func (d reviewDesk) On(ctx context.Context) (bool, error) {
-	return d.editor.On(ctx)
-}
-
-func (d reviewDesk) Reveal(ctx context.Context, link links.Link) error {
-	if link.Session == "" {
-		return nil
-	}
-	var running []nvimStarted
-	if err := d.h.RunCommand(ctx, cmdid.EditorNvimInstances, link.Workspace, struct{}{}, &running); err != nil {
-		return err
-	}
-	i := slices.IndexFunc(running, func(n nvimStarted) bool { return n.Session == link.Session })
-	if i < 0 {
-		return nil
-	}
-	return d.editor.show(ctx, link.Workspace, running[i].Root)
 }
 
 func (d watchDesk) Follow(ctx context.Context, workspace string) error {

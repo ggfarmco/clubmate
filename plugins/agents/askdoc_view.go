@@ -53,7 +53,10 @@ const (
 	askMidTurnShort = "Sends after Claude's turn"
 )
 
-const askOpenLabel = "openInNvim"
+const (
+	askOpenLabel = "openInNvim"
+	askOpenHint  = "openInNvimHint"
+)
 
 var askLabels = map[string]string{
 	"other":           "Other",
@@ -302,7 +305,7 @@ type askViewCtx struct {
 func askLabelsFor(st editorapi.State) map[string]string {
 	labels := maps.Clone(askLabels)
 	if label, ok := st.FileLabel("Open in"); ok {
-		labels[askOpenLabel] = label
+		labels[askOpenLabel], labels[askOpenHint] = label, st.FileHint("Open in")
 	}
 	return labels
 }

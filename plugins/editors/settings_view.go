@@ -102,7 +102,7 @@ func settingsView(now launch.Settings) sdui.Node {
 }
 
 func filesCard(s launch.Setting) []sdui.Node {
-	rows := []sdui.Node{pickRow(launch.ForFiles, "Open files in", "Choose an editor", "editor vs code cursor zed goland idea vim", s, filesCaption(s))}
+	rows := []sdui.Node{pickRow(launch.ForFiles, "Open files in", "Choose an editor", "editor editors neovim nvim vs code cursor zed goland idea vim", s, filesCaption(s))}
 	if s.Field == nil {
 		return rows
 	}
@@ -119,7 +119,7 @@ func filesCard(s launch.Setting) []sdui.Node {
 }
 
 func reviewsCard(s launch.Setting) []sdui.Node {
-	rows := []sdui.Node{pickRow(launch.ForReviews, "Open reviews in", "Choose a command", "review diff full diff", s, []sdui.Node{sdui.MutedText(reviewsCaption(s))})}
+	rows := []sdui.Node{pickRow(launch.ForReviews, "Open reviews in", "Choose a command", "review diff full diff", s, reviewsCaption(s))}
 	if s.Field == nil {
 		return rows
 	}
@@ -139,11 +139,7 @@ func pickRow(what, label, none, keywords string, s launch.Setting, caption []sdu
 	for _, e := range s.Editors {
 		options = append(options, sdui.Option{Value: e.ID, Label: e.Name})
 	}
-	custom := "Custom command"
-	if s.Picked == launch.CommandID {
-		custom = "Custom command"
-	}
-	options = append(options, sdui.Option{Value: launch.CommandID, Label: custom})
+	options = append(options, sdui.Option{Value: launch.CommandID, Label: "Custom command"})
 	control := changes(sdui.Select(actPick+what, options, s.Picked))
 	return sdui.WithKeywords(sdui.SettingRowUnder(label, control, caption...), keywords)
 }
@@ -170,12 +166,14 @@ func filesCaption(s launch.Setting) []sdui.Node {
 	switch {
 	case s.Field != nil && s.Field.Refusal != nil:
 		text = untilItWorks("Files open", "Files don’t open", s)
+	case s.Gone && s.Name == editorapi.NeovimName:
+		return neovimMissing("editor")
 	case s.Gone:
 		return toned(sdui.ToneWarning, s.Name+" is not on this Mac any more.", "Choose another editor.")
 	case s.Picked == "":
-		text = "Neovim is off. Choose another editor to open files from Clubmate."
+		text = editorapi.NoEditorChosen + " Choose one to open files from Clubmate."
 	case s.Picked == editorapi.NeovimID:
-		text = "Files open here in Clubmate, on the Neovim screen."
+		text = "Files open in a Clubmate terminal with your Neovim settings."
 	case s.Field != nil:
 		text = "Save in " + s.Name + " before you switch branches: Clubmate can’t see unsaved changes."
 	case s.Linked:
@@ -186,18 +184,25 @@ func filesCaption(s launch.Setting) []sdui.Node {
 	return []sdui.Node{sdui.MutedText(text)}
 }
 
-func reviewsCaption(s launch.Setting) string {
+func reviewsCaption(s launch.Setting) []sdui.Node {
+	text := "Full diff opens there too, in a Clubmate terminal. No comments on lines, no count of viewed files. Write comments in the chat."
 	switch {
 	case s.Field != nil && s.Field.Refusal != nil:
-		return untilItWorks("Reviews open", "Reviews don’t open", s)
+		text = untilItWorks("Reviews open", "Reviews don’t open", s)
+	case s.Gone && s.Name == editorapi.NeovimName:
+		return neovimMissing("command")
 	case s.Picked == "":
-		return "Neovim is off, so Full diff and the review buttons are hidden. Choose a command to show them."
+		text = "No command is chosen, so Full diff and the review buttons are hidden. Choose one to show them."
 	case s.Field == nil:
-		return "Full diff opens there too. You can comment on lines, and Clubmate counts the files you viewed."
+		text = "Full diff opens there too, in a Clubmate terminal. You can comment on lines, and Clubmate counts the files you viewed."
 	case s.Field.ComparesItself:
-		return "Review buttons open " + s.Name + " in a Clubmate terminal. No comments on lines, no count of viewed files. Write comments in the chat."
+		text = "Review buttons open " + s.Name + " in a Clubmate terminal. No comments on lines, no count of viewed files. Write comments in the chat."
 	}
-	return "Full diff opens there too, in a Clubmate terminal. No comments on lines, no count of viewed files. Write comments in the chat."
+	return []sdui.Node{sdui.MutedText(text)}
+}
+
+func neovimMissing(other string) []sdui.Node {
+	return toned(sdui.ToneWarning, editorapi.NotFound(editorapi.NeovimName), "Install it or choose another "+other+".")
 }
 
 func untilItWorks(open, closed string, s launch.Setting) string {

@@ -444,7 +444,7 @@ func (r *report) appStart() {
 		}
 		compared = append(compared, []string{label, roughly(s.Before), now})
 	}
-	legend := "After update means the first launch of a version. A full start also launches the background service. Terminal and Neovim launches only record the window time."
+	legend := "After update means the first launch of a version. A full start also launches the background service. Terminal launches only record the window time."
 	if len(compared) > 0 {
 		r.add("The last 30 starts compared with the previous 30. On a quick start, Clubmate’s background service was already running.", table([]string{"Start", "Before", "Now"}, compared))
 	} else {

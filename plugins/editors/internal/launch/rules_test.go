@@ -15,10 +15,6 @@ import (
 	"clubmate/plugins/editors/internal/links"
 )
 
-type fakeNeovim struct{ Hosted }
-
-func (fakeNeovim) On(context.Context) (bool, error) { return true, nil }
-
 type fakeMac struct {
 	Store
 	Workspaces
@@ -47,7 +43,12 @@ func (f *fakeMac) Start(_ context.Context, r Run) (Ended, error) {
 	return Ended{}, nil
 }
 
-type fakeLinks struct{ *fakeMac }
+type linkedPort = Linked
+
+type fakeLinks struct {
+	linkedPort
+	*fakeMac
+}
 
 func (f fakeLinks) Find(_, _, name string) (links.Link, bool) {
 	return links.Link{}, name == "" || name == f.linked
@@ -70,7 +71,7 @@ func TestAConnectedEditorGetsOnlyTheFilesOfItsOwnChoice(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeMac{choice: c.choice, linked: c.linked}
-			s := New(Ports{Linked: fakeLinks{f}, Hosted: fakeNeovim{}, Programs: f, Store: f, Workspaces: f})
+			s := New(Ports{Linked: fakeLinks{fakeMac: f}, Programs: f, Store: f, Workspaces: f, NeovimWasOff: func(context.Context) (bool, error) { return false, nil }})
 			_, err := s.Open(t.Context(), Open{Path: "/w/x.go", Who: Who{User: true}})
 			require.NoError(t, err)
 			assert.Equal(t, []string{c.want}, f.opened)

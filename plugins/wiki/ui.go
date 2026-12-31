@@ -111,7 +111,9 @@ func (w *wiki) pageData(ctx context.Context, l library, id string) (pageScreenDa
 	_, isIndex := indexFolder(row.Page.Path, projectPages(l.listed, row.Project))
 	row.Page.By = w.shown(ctx, l.ws.ID, row.Page.By)
 	d := pageScreenData{ID: id, Project: row.Project, Page: row.Page, Now: w.now(), Path: s.path(row.Page.Path), Index: isIndex}
-	d.Edit, _ = w.editors.State().FileLabel("Edit in")
+	editors := w.editors.State()
+	d.Edit, _ = editors.FileLabel("Edit in")
+	d.EditTip = editors.FileHint("Edit in")
 	d.Cards = w.cardsFor(ctx, l.ws.ID).OnPage(id)
 	return d, s, nil
 }

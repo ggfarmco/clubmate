@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	offerLabel     = "Open the scratch screen of %s"
-	switchedDetail = "another worktree · starts its nvim"
-	createdDetail  = "a new worktree · starts its nvim"
+	offerLabel     = "Open %s"
+	switchedDetail = "another worktree"
+	createdDetail  = "a new worktree"
 )
 
 var errNoOfferSession = errors.New("an agent never switches a folder, and there is no agent session to offer the worktree in")

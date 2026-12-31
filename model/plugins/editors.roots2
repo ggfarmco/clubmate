@@ -1,0 +1,299 @@
+type ReviewId "rv_ and 8 hex digits, the same for one worktree, base and head": identifier like Text
+
+[partial("the choice of the programs and their commands, the settings page, the offers to change them")]
+[partial("the protocol that an editor connects through, and which of several editors gets a request")]
+[partial("the review panel of the diffview fork: progress, filters, layout, and the words of the Send sheet")]
+[partial("a call that an agent makes with no session gets no card and moves nothing on the Mac")]
+[partial("another chosen program than Neovim: it opens the file by itself, and a review runs in a terminal")]
+[partial("the old names `editor-nvim.…` of commands and topics, which still work")]
+module Editors
+    "the program that opens files and reviews; Neovim runs in a terminal, one per worktree" in plugins {
+  code at "plugins/editors", "plugins/internal/editorapi", "plugins/internal/editorroot", "nvim"
+  docs at "docs/nvim-integration.md", "docs/editor-protocol.md"
+
+  value Offered { offered: Flag "an agent got a card and nothing moved" }
+  value Opened { terminal: TerminalId? "none: the program has a window of its own" }
+  value ReviewOpened { id: ReviewId; worktree: FolderPath; base: Text; head: Text; offered: Flag }
+
+  record Leaving "a worktree that is being removed: no Neovim starts there" {
+    id: WorktreeKey [key]
+  }
+
+  record Review "of head against base in a worktree; it outlives the Neovim that shows it" {
+    id: ReviewId [key]
+    workspace: WorkspaceId "it belongs to one workspace at a time"
+    worktree: FolderPath
+    base: Text "a branch, compared from its merge-base, or a commit"
+    head: Text "empty: the working tree"
+    opener: SessionId? "the last session that asked for it: Send offers it first"
+    sent: Count [default 0]
+    card: CardId? "a review of a Factory card: Send goes to the card, never to a session"
+    used_at: Time "last asked for or sent"
+  }
+
+  event editors.review { workspace: WorkspaceId; review: ReviewId; closed: Flag }
+
+  port Places "which worktree a request is for" [unbounded, once] {
+    [inherited("the worktree or folder of the workspace that holds the path, else its first folder")]
+    worktree_of(workspace: WorkspaceId, path: FilePath): root(dir: FolderPath)
+    folder(dir: FolderPath): there | gone
+  }
+
+  [inherited("after a restart of the plugin a request waits up to 10 seconds for them to connect again")]
+  port Linked "the Neovims that are connected, each from its terminal" [unbounded, once] {
+    [inherited("also one that the user typed in a terminal; of several the one used last")]
+    of(workspace: WorkspaceId, root: FolderPath): is(terminal: TerminalId) | none_runs
+    wait(terminal: TerminalId): connected | silent [inherited("15 seconds for a new one to connect")]
+    open(terminal: TerminalId, path: FilePath, line: Count, col: Count): opened | refused(why: Text)
+    [not undone]
+    quickfix(terminal: TerminalId, title: Text, items: Document): listed | refused(why: Text) [not undone]
+    [inherited("3 seconds; one that did not connect counts as `silent`")]
+    unsaved(workspace: WorkspaceId, root: FolderPath): clean | unsaved(files: list of FilePath) | silent
+    [inherited("the terminal comes to the front, on the Mac that asked")]
+    show(terminal: TerminalId): done [not undone]
+  }
+
+  port Program "Neovim on the user's Mac, with the user's own config" [unbounded, once] {
+    find(): found(command: list of Text "with the file that connects it") | missing | too_old
+    [decided by owner("1 to 10000 items and 2 MiB in all; only the first 1000 files are kept")]
+    check_quickfix(title: Text, items: Document): fine(first: FilePath) | invalid
+  }
+
+  port Repo "git, asked about a review" [unbounded, once] {
+    [inherited("`cwd`, else the caller's worktree, else the worktree of the Neovim used last")]
+    tree(workspace: WorkspaceId, cwd: FolderPath?, session: SessionId?): at(dir: FolderPath) | unknown
+    [inherited("a head checked out in a worktree is that worktree's working tree: `tip` is empty")]
+    resolve(from: FolderPath, head: Text): tree(worktree: FolderPath, tip: Text) | unknown
+    base(worktree: FolderPath, base: Text): commit | unknown
+  }
+
+  port Shown "a review in the diffview fork of a Neovim, and nrev's comments" [unbounded, once] {
+    open(terminal: TerminalId, review: ReviewId, base: Text, head: Text): opened | failed [not undone]
+    open_comments(worktree: FolderPath): listed(count: Count, comments: Document) | failed
+    card_comments(worktree: FolderPath): listed(comments: list of Threads.Comment) | failed
+  }
+
+  command open(workspace: WorkspaceId, path: FilePath, line: Count [default 0], col: Count [default 0],
+      focus: Flag [default no] "also go there, only for the user"): Offered by user, agent, plugin {
+    reject invalid if path = FilePath("")
+    if caller.session != none {
+      do offer(caller.session, "editor_open", "Open the file")
+      return offered = yes
+    } else {
+      ask Places.worktree_of(workspace, path) { root(dir) goes on }
+      do neovim(workspace, dir, focus)
+      ask Linked.of(workspace, dir) { is(terminal) goes on; none_runs { reject internal } }
+      ask Linked.open(terminal, path, line, col) {
+        opened goes on
+        refused(why) { reject internal with why }
+      }
+      return offered = no
+    }
+  }
+
+  command locations(workspace: WorkspaceId, title: Text, items: Document): Offered by user, agent, plugin {
+    ask Program.check_quickfix(title, items) { fine(first) goes on; invalid { reject invalid } }
+    if caller.session != none {
+      do offer(caller.session, "editor_quickfix", "Show the places")
+      return offered = yes
+    } else {
+      ask Places.worktree_of(workspace, first) { root(dir) goes on }
+      do neovim(workspace, dir, yes)
+      ask Linked.of(workspace, dir) { is(terminal) goes on; none_runs { reject internal } }
+      ask Linked.quickfix(terminal, title, items) {
+        listed goes on
+        refused(why) { reject internal with why }
+      }
+      return offered = no
+    }
+  }
+
+  command open_worktree(workspace: WorkspaceId, root: FolderPath): Opened
+      "⌘J and Open in editor: the terminal of its Neovim, started when there is none" by user {
+    do neovim(workspace, root, no)
+    ask Linked.of(workspace, root) { is(terminal) goes on; none_runs { reject internal } }
+    return terminal
+  }
+
+  [partial("a name that git could read as an option and a `cwd` that is not absolute are refused first")]
+  [partial("the same review open in another workspace moves here")]
+  command review(workspace: WorkspaceId, base: Text [default "main"], head: Text [default ""],
+      cwd: FolderPath?): ReviewOpened by user, agent, plugin {
+    ask Repo.tree(workspace, cwd, caller.session) { at(from) goes on; unknown { reject no_worktree } }
+    ask Repo.resolve(from, head) { tree(worktree, tip) goes on; unknown { reject unknown_head } }
+    ask Repo.base(worktree, base) { commit goes on; unknown { reject unknown_base } }
+    let known = first(x in Review: x.worktree = worktree and x.base = base and x.head = tip)
+    let id = if known != none then known.id else new ReviewId
+    if no Review of id exists {
+      create r: Review { id; workspace; worktree; base; head = tip; used_at = now }
+    }
+    do take(id, workspace)
+    if caller.session != none {
+      do offer(caller.session, "editors_review", "Open the review")
+    } else { do bring(Review of id) }
+    return id, worktree, base, head = tip, offered = caller.session != none
+  }
+
+  command review_show(workspace: WorkspaceId, id: ReviewId)
+      "in front, opened again when no Neovim shows it" by user {
+    reject unknown_review unless a Review of id exists and (Review of id).workspace = workspace
+    do bring(Review of id)
+  }
+
+  command review_end(workspace: WorkspaceId, id: ReviewId) "marks and comments stay" by user {
+    if a Review of id exists {
+      remove Review of id
+      emit editors.review(workspace, review = id, closed = yes)
+    }
+  }
+
+  [partial("Full diff and a card's review: the working tree against `rev` or a branch, for the user only")]
+  command diffview(workspace: WorkspaceId, cwd: FolderPath, rev: Text?, base: Text?, session: SessionId?,
+      turn: Count?, card: CardId?) by user, plugin {}
+
+  [partial("`to` is one that the sheet offered: an open session of this worktree, the opener first")]
+  command send_review(workspace: WorkspaceId, review: ReviewId, to: SessionId? "none: a new session",
+      note: Text?) "the open comments, from the review's Send sheet" by user {
+    reject unknown_review unless a Review of review exists
+    let r = Review of review
+    reject unknown_review unless r.workspace = workspace and r.card = none
+    ask Shown.open_comments(r.worktree) { listed(count, comments) goes on; failed { reject internal } }
+    if count > 0 {
+      ask Turns.send_review(session = to, worktree = r.worktree, base = r.base, head = r.head,
+          comments = comments, note = note) [within 15 seconds, once] {
+        done { do delivered(review, count) }
+        no answer { reject internal }
+      }
+    }
+  }
+
+  [partial("`step` is one that the card named for this review")]
+  command send_card(workspace: WorkspaceId, review: ReviewId,
+      step: StepId? "send the card back to it; none: post to its thread") by user {
+    reject unknown_review unless a Review of review exists
+    let r = Review of review
+    reject unknown_review unless r.workspace = workspace and r.card != none
+    ask Shown.card_comments(r.worktree) { listed(comments) goes on; failed { reject internal } }
+    if count(comments) > 0 {
+      ask Threads.review_send(r.card, if step = none then post else send_back, step,
+          comments) [within 15 seconds, once] {
+        done { do delivered(review, count(comments)) }
+        no answer { reject internal }
+      }
+    }
+  }
+
+  [partial("the last selection of the connected editor of `root`; `no_selection` when there is none")]
+  command selection(workspace: WorkspaceId, root: FolderPath?) by user {}
+  [partial("every connected editor of the workspace reads again what changed on disk")]
+  command reload(workspace: WorkspaceId, root: FolderPath) by user, plugin {}
+  [partial("shows the file of the editor in Finder; a terminal beside it: `terminal_here`")]
+  command reveal(workspace: WorkspaceId, root: FolderPath?) by user, agent {}
+
+  [partial("the unsaved files of one terminal, for the question before it closes")]
+  command unsaved(workspace: WorkspaceId, session: TerminalId) by plugin {}
+
+  command guard_switch(workspace: WorkspaceId, root: FolderPath) "before a branch switch" by user, plugin {
+    do none_unsaved(workspace, root)
+  }
+
+  command leave_worktree(workspace: WorkspaceId, path: FolderPath, force: Flag [default no],
+      released: Flag [default no] "the removal ended, done or not") "before a removal" by user, plugin {
+    let key = WorktreeKey(workspace, root = path)
+    if released {
+      remove Leaving of key if a Leaving of key exists
+    } else {
+      if not force { do none_unsaved(workspace, path) }
+      if no Leaving of key exists { create l: Leaving { id = key } }
+      [inherited("only a terminal that Clubmate opened for a Neovim: one of the user's own stays")]
+      ask Linked.of(workspace, path) {
+        is(terminal) {
+          ask Terminals.close(workspace, terminal) [within 15 seconds, once] {
+            done { change nothing }
+            no answer { reject internal }
+          }
+        }
+        none_runs { change nothing }
+      }
+    }
+  }
+
+  block none_unsaved(workspace: WorkspaceId, root: FolderPath) "what is not known counts as unsaved" {
+    ask Linked.unsaved(workspace, root) { clean goes on; unsaved, silent { reject unsaved_buffers } }
+  }
+
+  block neovim(workspace: WorkspaceId, root: FolderPath, front: Flag) "never a second one in a worktree" {
+    reject stopping if a Leaving of WorktreeKey(workspace, root) exists
+    ask Linked.of(workspace, root) {
+      is(terminal) { ask Linked.show(terminal) if front }
+      none_runs {
+        ask Program.find() {
+          found(command) goes on
+          missing { reject not_installed }
+          too_old { reject too_old }
+        }
+        ask Terminals.new(workspace, root = root, command = command,
+            quiet = not front) [within 15 seconds, once] {
+          done(session) goes on
+          no answer { reject internal }
+        }
+        ask Linked.wait(session) { connected { change nothing }; silent { reject silent } }
+      }
+    }
+  }
+
+  block bring(r: Review) "in the Neovim of its worktree" {
+    do neovim(r.workspace, r.worktree, yes)
+    ask Linked.of(r.workspace, r.worktree) { is(terminal) goes on; none_runs { reject internal } }
+    ask Shown.open(terminal, r.id, r.base, r.head) { opened goes on; failed { reject open_failed } }
+  }
+
+  block take(id: ReviewId, workspace: WorkspaceId) "the asker becomes the opener" {
+    if a Review of id exists {
+      set (Review of id).workspace = workspace
+      set (Review of id).used_at = now
+      set (Review of id).opener = caller.session if caller.session != none
+      set (Review of id).card = none if caller.session != none
+      emit editors.review(workspace, review = id, closed = no)
+    }
+  }
+
+  block delivered(id: ReviewId, count: Count) {
+    if a Review of id exists {
+      set (Review of id).sent = count
+      set (Review of id).used_at = now
+      emit editors.review(workspace = (Review of id).workspace, review = id, closed = no)
+    }
+  }
+
+  block offer(session: SessionId, tool: Text, label: Text) "a card whose key does what the user would" {
+    ask OpenItems.offer(session, tool, label) [within 15 seconds, once] {
+      done goes on
+      no answer { reject internal }
+    }
+  }
+
+  policy follow "what goes away" {
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each key in each(l in Leaving where l.id.workspace = workspace: l.id) { remove Leaving of key }
+    }
+    whenever EditorsPlugin starts {
+      for each id in each(r in Review: r.id) {
+        if a Review of id exists { do prune(Review of id) }
+      }
+    }
+  }
+
+  block prune(r: Review) "after 30 days, or with its worktree" {
+    ask Places.folder(r.worktree) {
+      there { remove Review of r.id if r.used_at < now - 30 days }
+      gone { remove Review of r.id }
+    }
+  }
+
+  call "editors.{command}"
+  call "ui.act editors send" -> send_review
+  call "ui.act editors send-card" -> send_card
+  memory leaving stores Leaving
+  storage reviews stores Review
+}

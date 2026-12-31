@@ -493,7 +493,7 @@ var (
 			required: []string{"offer", "session", "state", "text"},
 			props: map[string]propCheck{
 				"offer": isString, "session": isString, "state": oneOf(toolOfferStates), "icon": isString, "header": isString, "text": isString,
-				"detail": isString, "button": isString, "tone": isString, "word": isString, "until": isString, "browser": isBool, "code": isString, "lead": isString, "quiet": isString,
+				"detail": isString, "button": isString, "tone": isString, "word": isString, "until": isString, "browser": isBool, "code": isString, "lead": isString, "help": isString, "quiet": isString,
 			},
 			children:    noChildren,
 			interactive: true,
@@ -1377,7 +1377,7 @@ func historyMenuCheck(c *validator, v any) error {
 }
 
 func menuEntryCheck(c *validator, v any) error {
-	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck, "detail": isString, "offline": oneOf([]string{OfflineQueue, OfflineRefuse}), "swipe": swipeCheck, "when": whenCheck, "icon": isString, "place": oneOf([]string{MenuEnd, MenuLast})})(c, v)
+	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "confirm": isString, "key": menuKeyCheck, "disabled": isBool, "divider": isBool, "destructive": isBool, "clientAction": oneOf(menuClientActions), "item": nonEmptyString, "plain": isBool, "children": listOf(menuEntryCheck), "now": actionCheck, "help": isString, "detail": isString, "offline": oneOf([]string{OfflineQueue, OfflineRefuse}), "swipe": swipeCheck, "when": whenCheck, "icon": isString, "place": oneOf([]string{MenuEnd, MenuLast})})(c, v)
 }
 
 func whenCheck(c *validator, v any) error {
@@ -1412,7 +1412,7 @@ func toolBodyCheck(c *validator, v any) error {
 }
 
 func cardActionCheck(c *validator, v any) error {
-	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "icon": isString, "value": payloadCheck})(c, v)
+	return objectCheck([]string{"action", "label"}, map[string]propCheck{"action": actionCheck, "label": isString, "icon": isString, "value": payloadCheck, "help": isString})(c, v)
 }
 
 func openPageCheck(c *validator, v any) error {
@@ -1421,7 +1421,7 @@ func openPageCheck(c *validator, v any) error {
 
 func permissionOptionCheck(c *validator, v any) error {
 	return objectCheck([]string{"id", "label"}, map[string]propCheck{
-		"id": uniqueItemID, "label": isString, "kind": oneOf(permissionKinds), "shortcut": shortcutCheck, "short": isString, "tone": oneOf(badgeTones), "menu": isBool, "rule": isString, "scope": isString, "workspace": isString, "right": isString, "confirmTitle": isString, "confirmText": isString,
+		"id": uniqueItemID, "label": isString, "kind": oneOf(permissionKinds), "shortcut": shortcutCheck, "short": isString, "tone": oneOf(badgeTones), "menu": isBool, "rule": isString, "scope": isString, "workspace": isString, "right": isString, "confirmTitle": isString, "confirmText": isString, "help": isString,
 	})(c, v)
 }
 

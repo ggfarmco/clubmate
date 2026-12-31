@@ -121,16 +121,6 @@ EOF
   [[ -n "$RATE" && -n "$MIGRATE" && -n "$REVIEWER" ]] || { echo "seed: missing ids rate=$RATE migrate=$MIGRATE reviewer=$REVIEWER"; return 1; }
 }
 
-close_pickers() {
-  local nvim s
-  nvim="$(find "$APP" -name nvim -type f -perm +111 | head -1)"
-  [[ -n "$nvim" ]] || return 0
-  for s in "$TDIR"/run/p/editor-nvim/*.sock; do
-    [[ -S "$s" ]] || continue
-    "$nvim" -i NONE --clean --headless --server "$s" --remote-expr 'luaeval("(function() for _,p in ipairs(Snacks.picker.get()) do p:close() end return 1 end)()")' >/dev/null 2>&1 || true
-  done
-}
-
 click() {
   cm ui click "$1" --workspace "$(ws)" >/dev/null 2>&1
   sleep "${2:-1.5}"
@@ -210,8 +200,7 @@ pass_screens() {
   cm ui snapshot --workspace "$(ws)" --size 1280x800 --out "$DIR/raw/size" >/dev/null
   press cmd+j
   sleep 5
-  close_pickers
-  cm command run editor-nvim.open path="$TREE/internal/notify/notify.go" line=40 >/dev/null
+  cm command run editors.open path="$TREE/internal/notify/notify.go" line=40 >/dev/null
   sleep 2
   wanted NT-Neovim-1280 && snap NT-Neovim-1280
   if wanted NT-Hidden-1280; then
@@ -236,7 +225,6 @@ pass_light() {
     click "sessions#$RATE" 2
     press cmd+j
     sleep 5
-    close_pickers
     snap NT-Narrow-800 800x800
   fi
   if wanted Agents-640; then

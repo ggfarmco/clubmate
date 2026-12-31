@@ -249,7 +249,7 @@ private struct WorkspaceCommands: Commands {
             Button("Toggle Sidebar") { Motion.disclose { store?.toggleSidebar() } }
                 .keyboardShortcut(AppShortcuts.toggleSidebar)
                 .disabled(store == nil)
-            Button("Session and Its nvim") { store?.toggleCode() }
+            Button("Session and Editor") { store?.toggleCode() }
                 .keyboardShortcut(AppShortcuts.scratch)
                 .disabled(store == nil)
             Divider()

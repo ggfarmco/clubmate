@@ -45,7 +45,7 @@ public struct ShortcutEntry: Identifiable, Equatable, Sendable {
     private static let short = [
         AppShortcuts.new.id: "New Session or Item",
         AppShortcuts.capture.id: "Quick Session",
-        AppShortcuts.scratch.id: "Session and Its nvim",
+        AppShortcuts.scratch.id: "Session and Editor",
         AppShortcuts.closeSession.id: "Close Session or Terminal",
         AppShortcuts.toggleSidebar.id: "Toggle Sidebar",
         AppShortcuts.fontIncrease.id: "Increase Font Size",
@@ -147,6 +147,7 @@ public enum ShortcutCatalog {
 
     public static func plugin(ofSlot slot: String) -> String {
         if ChatColumn.section(ofSlot: slot) != nil { return "agents" }
+        if slot == ReviewSheet.slot { return EditorState.plugin }
         return slot.split(separator: ".", maxSplits: 1).first.map(String.init) ?? slot
     }
 
@@ -215,7 +216,11 @@ public final class ShortcutOverrides {
 
     public init(defaults: UserDefaults = TestMode.defaults) {
         self.defaults = defaults
-        changed = defaults.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
+        var saved = defaults.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
+        let old = saved.removeValue(forKey: ShortcutCatalog.pluginEntryID(plugin: OldNeovim.id, key: ReviewSheet.sendKey))
+        let now = ShortcutCatalog.pluginEntryID(plugin: EditorState.plugin, key: ReviewSheet.sendKey)
+        if saved[now] == nil { saved[now] = old }
+        changed = saved
     }
 
     public func keys(_ entry: ShortcutEntry) -> [String] {

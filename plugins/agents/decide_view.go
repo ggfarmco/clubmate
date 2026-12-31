@@ -570,7 +570,11 @@ func (v *flowView) review(diff string, list *agentsapi.ReviewList) []sdui.Node {
 	if list != nil {
 		word = flowReviewWord
 	}
-	return []sdui.Node{v.row(flowReviewNode, word, diff, flowIconReview, actFlowReview, "r")}
+	row := v.row(flowReviewNode, word, diff, flowIconReview, actFlowReview, "r")
+	if list == nil {
+		row = sdui.WithHelp(row, v.Editors.ReviewHint())
+	}
+	return []sdui.Node{row}
 }
 
 func (v *flowView) reviews(diff string, list *agentsapi.ReviewList) []sdui.Node {

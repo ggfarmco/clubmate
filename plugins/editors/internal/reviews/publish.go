@@ -1,8 +1,10 @@
 package reviews
 
 import (
+	"cmp"
 	"context"
 	"reflect"
+	"slices"
 
 	"clubmate/pkg/contract"
 	"clubmate/plugins/editors/internal/launch"
@@ -113,9 +115,9 @@ func (s *Service) tellFronts(moved *links.Link) {
 
 func (s *Service) tellFront(at seat) {
 	now := editorapi.CurrentReview{WorkspaceID: at.workspace, Worktree: at.root}
-	if id, ok := s.FrontOf(at.root); ok {
-		if rec, ok := s.records.ByID(id); ok && rec.Workspace == at.workspace {
-			now.ID, now.Open = id, len(s.sends.sendable(rec))
+	if link, ok := s.ports.Linked.Serving(at.workspace, at.root, contract.EditorCanReview); ok && link.Active.Review != "" {
+		if rec, ok := s.records.ByID(link.Active.Review); ok && rec.Workspace == at.workspace {
+			now.ID, now.Open, now.Session = rec.ID, len(s.sends.sendable(rec)), link.Session
 		}
 	}
 	s.mu.Lock()
@@ -138,7 +140,15 @@ func (s *Service) tellFront(at seat) {
 	s.fronts[at] = now
 }
 
-func (s *Service) FrontOf(root string) (string, bool) {
-	link, ok := s.ports.Linked.Find(root, contract.EditorCanReview, "")
-	return link.Active.Review, ok && link.Active.Review != ""
+func (s *Service) Fronts(workspace string) []editorapi.CurrentReview {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []editorapi.CurrentReview{}
+	for at, front := range s.fronts {
+		if at.workspace == workspace && front.ID != "" {
+			out = append(out, front)
+		}
+	}
+	slices.SortFunc(out, func(a, b editorapi.CurrentReview) int { return cmp.Compare(a.Worktree, b.Worktree) })
+	return out
 }

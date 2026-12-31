@@ -51,7 +51,7 @@ module Threads "the thread of a card: moves, posts, verdicts, marks and sent rev
           "Post to a card thread: only the agents that the text names with an @ are"
               "woken" by user, agent, plugin {
     reject invalid if text = ""
-    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("editor-nvim")
+    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("editors")
         or caller.plugin = PluginId("remote")
     reject user_only if quiet and caller.session != none
     let fresh = new EntryId
@@ -126,7 +126,7 @@ module Threads "the thread of a card: moves, posts, verdicts, marks and sent rev
       done(path) goes on
     }
     reject no_worktree if path = none
-    ask Nvim.diffview(workspace, path, base = if base != none then Text(base) else "main",
+    ask Editors.diffview(workspace, path, base = if base != none then Text(base) else "main",
         card = card) [within 8 seconds, once] {
       done { change nothing }
       no answer { reject unavailable }
@@ -136,7 +136,7 @@ module Threads "the thread of a card: moves, posts, verdicts, marks and sent rev
   command review_send(card: CardId, mode: ReviewMode, step: StepId?, comments: list of Comment,
       text: Text = unstated "one post: each comment with its file and line"): Sent
           "Send a review: one post, and for send_back the card goes back too" by user, plugin {
-    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("editor-nvim")
+    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("editors")
         or caller.plugin = PluginId("remote")
     reject invalid if mode = send_back and step = none
     reject invalid if count(comments) = 0 or any(c in comments: c.file = "" or c.text = "")

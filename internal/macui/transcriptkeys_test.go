@@ -63,12 +63,13 @@ func TestTranscriptBlockKeys(t *testing.T) {
 		})
 	})
 	t.Run("gf opens the focused edit in nvim", func(t *testing.T) {
+		needsNvim(t)
 		in := in.at(t)
 		in.key("g", "g", "j", "l", "j", "j")
 		in.eventually("the bar is on the edit", in.barOn(edit))
 		in.key("g")
 		in.eventually("the which-key line offers f", func() bool { return strings.Contains(in.statusBar("statusbar.hints"), "f file") })
 		require.Contains(t, in.key("f"), "monitor")
-		in.eventually("the Neovim screen has the keys", in.nvimHasKeys(in.repo))
+		in.eventually("the terminal of the editor has the keys", func() bool { return in.terminalWithKeys() != "" })
 	})
 }

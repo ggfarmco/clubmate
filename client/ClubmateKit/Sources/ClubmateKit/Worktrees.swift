@@ -4,6 +4,8 @@ import Observation
 public struct Worktree: Equatable, Sendable, Identifiable {
     public let repo: String
     public let path: String
+    /// The workspace folder inside this checkout: what an editor opens.
+    public let root: String
     public let branch: String
     public let head: String
     public let main: Bool
@@ -19,6 +21,7 @@ public struct Worktree: Equatable, Sendable, Identifiable {
         guard let fields = value.objectValue, let repo = fields["repo"]?.stringValue, let path = fields["path"]?.stringValue else { return nil }
         self.repo = repo
         self.path = path
+        root = fields["root"]?.stringValue ?? path
         branch = fields["branch"]?.stringValue ?? ""
         head = fields["head"]?.stringValue ?? ""
         main = fields["main"]?.boolValue ?? false
@@ -83,11 +86,10 @@ public final class WorktreeModel {
     public static let branchSwitchCommand = "git.branch-switch"
     static let statusCommand = "git.worktree-op-status"
     static let statusPoll = Duration.milliseconds(250)
-    static let statusPolls = 480
     public static let codeRootCommand = "editor.code-root"
     public static let changedTopic = "git.changed"
     public static let outcomeTopic = "git.outcome"
-    static let rootTopic = "editor-nvim.root"
+    static let rootTopic = "editors.root"
     static let topics = "git.*," + rootTopic
     static let source = "plugin:git"
     static let maxBranchRows = 200
@@ -174,20 +176,18 @@ public final class WorktreeModel {
     }
 
     public func switchBranch(_ branch: Branch, at root: String) async -> Worktree? {
-        let started: JSONValue
-        switch await run(CommandInvocation(id: Self.branchSwitchCommand, args: .object(["repo": .string(branch.repo), "root": .string(root), "branch": .string(branch.name)]))) {
-        case .success(let reply): started = reply
-        case .failure(let failure):
-            report(failure.commandText)
-            return nil
-        }
-        guard let id = started["id"]?.stringValue, let path = await finished(id), !ScreenRules.same(path, root) else { return nil }
+        guard let started = await send(Self.branchSwitchCommand, .object(["repo": .string(branch.repo), "root": .string(root), "branch": .string(branch.name)])) else { return nil }
+        guard let path = await finished(started) else { return nil }
         await load()
-        return worktree(at: path)
+        // A workspace folder below the top of its checkout gives a path below the tree, so the checkouts are compared.
+        let tree = worktree(of: branch.repo, at: checkout(holding: path))
+        return tree == worktree(of: branch.repo, at: checkout(holding: root)) ? nil : tree
     }
 
-    private func finished(_ operation: String) async -> String? {
-        for _ in 0..<Self.statusPolls {
+    /// Nil when the operation failed: git.outcome says why. The setup script of a repo may take minutes, so the wait has no end of its own.
+    private func finished(_ started: JSONValue) async -> String? {
+        guard let operation = started["id"]?.stringValue else { return nil }
+        while !Task.isCancelled {
             guard case .success(let status) = await run(CommandInvocation(id: Self.statusCommand, args: .object(["id": .string(operation)]))) else { return nil }
             if status["done"]?.boolValue == true { return status["path"]?.stringValue }
             try? await Task.sleep(for: Self.statusPoll)
@@ -195,14 +195,24 @@ public final class WorktreeModel {
         return nil
     }
 
-    public func worktree(at root: String) -> Worktree? {
-        worktrees.first { ScreenRules.same($0.path, root) }
+    /// The deepest listed checkout that has the folder in it, since a worktree can stand inside the main checkout.
+    public func checkout(holding folder: String) -> String? {
+        worktrees.map(\.path).filter { ScreenRules.holds($0, folder) }.max { $0.count < $1.count }
     }
 
-    public func root(of repo: String, kept: String?) -> String {
+    /// Two folders of one repo are two rows with the same checkout.
+    public func rows(at checkout: String) -> [Worktree] {
+        worktrees.filter { ScreenRules.same($0.path, checkout) }
+    }
+
+    private func worktree(of repo: String, at checkout: String?) -> Worktree? {
+        checkout.flatMap { rows(at: $0).first { $0.repo == repo } }
+    }
+
+    /// The checkout that the window shows wins over the one it showed before, and both over the home checkout.
+    public func root(of repo: String, shown: String?, kept: String?) -> String {
         let trees = worktrees.filter { $0.repo == repo }
-        let held = kept.flatMap { kept in trees.first { ScreenRules.same($0.path, kept) } }
-        return (held ?? trees.first(where: \.current) ?? trees.first(where: \.main))?.path ?? repo
+        return (worktree(of: repo, at: shown) ?? worktree(of: repo, at: kept) ?? trees.first(where: \.current) ?? trees.first(where: \.main))?.path ?? repo
     }
 
     public func worktree(id: String) -> Worktree? {
@@ -241,12 +251,14 @@ public final class WorktreeModel {
         await load()
     }
 
-    public func create(_ branch: String, repo: String? = nil) async {
+    public func create(_ branch: String, repo: String? = nil) async -> Worktree? {
         let branch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !branch.isEmpty else { return }
+        guard !branch.isEmpty else { return nil }
         var args: [String: JSONValue] = ["branch": .string(branch)]
         if let repo { args["repo"] = .string(repo) }
-        await send(Self.newCommand, .object(args))
+        guard let started = await send(Self.newCommand, .object(args)), let path = await finished(started) else { return nil }
+        await load()
+        return (repo ?? groups.first?.repo).flatMap { worktree(of: $0, at: checkout(holding: path)) }
     }
 
     public func remove(repo: String, path: String) async {
@@ -291,9 +303,13 @@ public final class WorktreeModel {
         }
     }
 
-    private func send(_ id: String, _ args: JSONValue) async {
-        if case .failure(let failure) = await run(CommandInvocation(id: id, args: args)) {
+    @discardableResult
+    private func send(_ id: String, _ args: JSONValue) async -> JSONValue? {
+        switch await run(CommandInvocation(id: id, args: args)) {
+        case .success(let reply): return reply
+        case .failure(let failure):
             report(failure.commandText)
+            return nil
         }
     }
 

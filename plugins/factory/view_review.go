@@ -60,7 +60,7 @@ func (s reviewShown) node(id string) sdui.Node {
 	return section(nodes...)
 }
 
-func (a *app) reviewButton(id, label string, open bool) sdui.Node {
+func (a *app) reviewButton(id, label, hint string, open bool) sdui.Node {
 	if open {
 		label = agentsapi.LabelHideReviews
 	}
@@ -68,27 +68,32 @@ func (a *app) reviewButton(id, label string, open bool) sdui.Node {
 	if a.visit != nil {
 		action = actionChanges
 	}
-	return sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), action)
+	b := sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), action)
+	if hint == "" {
+		return b
+	}
+	return sdui.WithHelp(b, hint)
 }
 
-func (a *app) reviewLabel(ws string, c Card, mac bool) (string, bool) {
+func (a *app) reviewLabel(ws string, c Card, mac bool) (label, hint string, ok bool) {
 	if !a.seesWork() {
-		return "", false
+		return "", "", false
 	}
 	if !mac {
-		return labelChanges, a.visit != nil && a.hasFolder(c.ID)
+		return labelChanges, "", a.visit != nil && a.hasFolder(c.ID)
 	}
-	label, _, ok := a.editors.State().ReviewLabel(labelChanges)
 	if a.visit != nil && a.hasWorktree(c.ID) {
-		return labelChanges, true
+		return labelChanges, "", true
 	}
+	st := a.editors.State()
+	label, _, ok = st.ReviewLabel(labelChanges)
 	if !ok || !a.reviewable(ws, c) {
-		return "", false
+		return "", "", false
 	}
 	if a.reviewListOf(ws, c) != nil {
-		return labelChanges, true
+		return labelChanges, "", true
 	}
-	return label, true
+	return label, st.ReviewHint(), true
 }
 
 func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, mac bool) []sdui.Node {
@@ -96,13 +101,13 @@ func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, m
 		return nil
 	}
 	diff := a.diffLine(ctx, b, c)
-	label, ok := a.reviewLabel(ws, c, mac)
+	label, hint, ok := a.reviewLabel(ws, c, mac)
 	if !ok {
 		return []sdui.Node{sdui.MutedText("Changes" + keySeparator + diff)}
 	}
 	list, open := a.reviewShown(ws, id, c)
 	open = open && mac
-	nodes := []sdui.Node{sdui.WithDetail(sdui.WithFill(a.reviewButton(id, label, open)), diff)}
+	nodes := []sdui.Node{sdui.WithDetail(sdui.WithFill(a.reviewButton(id, label, hint, open)), diff)}
 	if open {
 		nodes = append(nodes, list.node(id))
 	}
@@ -110,7 +115,7 @@ func (a *app) reviewNodes(ctx context.Context, ws, id string, b Board, c Card, m
 }
 
 func (a *app) reviewKeyed(ws, id string, c Card, mac bool) reviewKeyFacts {
-	label, ok := a.reviewLabel(ws, c, mac)
+	label, _, ok := a.reviewLabel(ws, c, mac)
 	if !ok {
 		return reviewKeyFacts{}
 	}

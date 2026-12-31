@@ -13,7 +13,7 @@ import (
 	"clubmate/pkg/contract"
 )
 
-var localOpeners = []string{"agents", "editor-nvim", "editors", "docs"}
+var localOpeners = []string{"agents", "editors", "docs"}
 
 type clientOpenParams struct {
 	contract.ClientOpenParams

@@ -8,11 +8,11 @@ import (
 )
 
 type Ports struct {
-	Events Events
-	Host   Host
-	App    string
-	Nrev   string
-	Shown  func(ctx context.Context, workspace string) (roots []string, err error)
+	Events  Events
+	Host    Host
+	App     string
+	Nrev    string
+	Changed func(ctx context.Context)
 }
 
 type Host interface {

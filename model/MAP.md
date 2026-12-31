@@ -52,7 +52,7 @@
 | [Boards](factory/boards.roots2) | boards: the columns, the steps, the allowed moves and what starts by itself | 3 | 17 | Cards (board_changed, must_keep); Executor (deliver, run_of, start); Team (known, unfilled) | `Executor.run.ended` | `board.changed` |
 | [Team](factory/team.roots2) | the agents of the Factory: who takes which roles, and what each one has learned | 1 | 11 | Boards (agent_in_use, fills_no_role); CardGates (agent_in_use); Memory (apply); StepRuns (agent_in_use, runs_as) | — | — |
 | [Cards](factory/cards.roots2) | cards: the work that moves over a board, step by step | 3 | 25 | Backlog (board_sync, get); Boards (boards, default_board, read, take_intake); CardGates (drop); StepRuns (holds, now_on, release, tell); Team (must_have_taker); Threads (mark, moved); Ui (focus); WayToMain (forget, go) | `Backlog.backlog.ready` | `card.done`, `card.moved`, `card.queued` |
-| [Threads](factory/threads.roots2) | the thread of a card: moves, posts, verdicts, marks and sent reviews | 1 | 10 | Boards (read); CardGates (resume, send_back); Cards (outside_wake, read); Executor (tree); Nvim (diffview); StepRuns (wake, works_on) | — | — |
+| [Threads](factory/threads.roots2) | the thread of a card: moves, posts, verdicts, marks and sent reviews | 1 | 10 | Boards (read); CardGates (resume, send_back); Cards (outside_wake, read); Editors (diffview); Executor (tree); StepRuns (wake, works_on) | — | — |
 | [StepRuns](factory/step_runs.roots2) | the pull of cards: which agent runs which step, and what becomes of the run | 2 | 13 | Boards (read); CardGates (advance, answered, drop_questions, no_question, open_question); Cards (add_conditions, hold, latest, read, set_status, waiting_cards); Executor (deliver, reopen, run_of, show, start, state_of); Retros (is_retro_of); Team (takers); Threads (brief, mark, note); WayToMain (not_landing) | `Boards.board.changed`, `Cards.card.queued`, `Executor.run.answered`, `Executor.run.asks`, `Executor.run.ended`, `Executor.run.failed`, `Executor.run.limit_over`, `Executor.run.limited`, `claim.freed`, `step.wanted` | `claim.freed`, `step.wanted` |
 | [CardGates](factory/card_gates.roots2) | where a card waits for a verdict or an answer | 1 | 14 | Boards (read); Cards (add_conditions, enter, read, round, set_status); Executor (answer, run_of, start, state_of); Team (question_fallback, runner); Threads (mark, note, verdict_entry); WayToMain (go) | `Executor.run.ended`, `Executor.run.failed` | `gate.waits` |
 | [WayToMain](factory/way_to_main.roots2) | how a finished card's branch gets to the base, and how it is taken back | 1 | 5 | Boards (read); CardGates (drop); Cards (landed, landed_late, read, set_status); Executor (first_free, land, start); StepRuns (code_run, keep); Team (takers); Threads (mark) | `Cards.card.queued`, `Executor.run.failed`, `Executor.run.land_refused`, `Executor.run.land_waits`, `Executor.run.landed` | — |
@@ -159,17 +159,17 @@
 |---|---|---|---|---|---|---|
 | [ProcessList](plugins/processes.roots2) | the process tree of a workspace, and how the user kills what is left over | 1 | 3 | Processes (kill, tree) | `Workspaces.workspace.deleted` | `processes.killed` |
 
-## plugin EditorNvimPlugin
+## plugin EditorsPlugin
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [Nvim](plugins/editor_nvim.roots2) | Neovim as the editor of a workspace: one per worktree, started only when needed | 2 | 21 | OpenItems (offer); Sessions (create, kill); Threads (review_send); Turns (send_review) | `Sessions.session.exited`, `Workspaces.workspace.deleted` | `editor_nvim.closed`, `editor_nvim.instances`, `editor_nvim.review` |
+| [Editors](plugins/editors.roots2) | the program that opens files and reviews; Neovim runs in a terminal, one per worktree | 2 | 15 | OpenItems (offer); Terminals (close, new); Threads (review_send); Turns (send_review) | `Workspaces.workspace.deleted` | `editors.review` |
 
 ## app MacApp: Clubmate.app
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [MacWindow](clients/mac_window.roots2) | the window of a workspace: its sidebar, its screens, what is selected | 2 | 28 | Agents (busy, close, discard, new); MacBrowser (take_over); Nvim (close, start); OpenItems (offer_take); Terminals (busy, close, new); Workspaces (delete, home, open, touch) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `window.left`, `window.looked`, `window.turned` |
+| [MacWindow](clients/mac_window.roots2) | the window of a workspace: its sidebar, its screens, what is selected | 2 | 28 | Agents (busy, close, discard, new); Editors (open_worktree); MacBrowser (take_over); OpenItems (offer_take); Terminals (busy, close, new); Workspaces (delete, home, open, touch) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `window.left`, `window.looked`, `window.turned` |
 | [MacPalette](clients/mac_palette.roots2) | the palette, the pickers and the shortcuts of the Mac app | 3 | 10 | Commands (run); Docs (list, open); MacWindow (go_screen); Search (files) | `MacWindow.window.turned` | — |
 | [MacNotices](clients/mac_notices.roots2) | what the Mac tells a user who looks elsewhere: banners, the Dock, the inbox | 4 | 6 | MacWindow (reveal, shows) | `Agents.agents.changed`, `MacWindow.window.left`, `MacWindow.window.looked`, `Notify.notify.posted`, `Workspaces.workspace.deleted` | — |
 | [MacBrowser](clients/mac_browser.roots2) | the browser window an agent drives and the user can take over | 2 | 12 | Notify (post); OpenItems (offer, offer_end) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `browser.handoff_ended` |

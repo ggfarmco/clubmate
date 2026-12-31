@@ -560,8 +560,8 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, line lineWords, mac boo
 	}
 	parent, isPart := a.parentOf(ws, c)
 	_, suggested := a.closeAsk(ws, c)
-	if label, ok := a.reviewLabel(ws, c, mac); ok {
-		review := a.reviewButton(id, label, mac && a.form(ws, id).Kind == formReview)
+	if label, hint, ok := a.reviewLabel(ws, c, mac); ok {
+		review := a.reviewButton(id, label, hint, mac && a.form(ws, id).Kind == formReview)
 		if !mac {
 			review = sdui.WithMenu(review, sdui.MenuWords{Label: label, Group: menuOpen})
 		}

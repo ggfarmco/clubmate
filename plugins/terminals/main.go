@@ -17,9 +17,11 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/coalesce"
 )
 
 const (
+	sectionID    = "terminals"
 	titlePrefix  = "Terminal "
 	refreshEvery = 2 * time.Second
 	offerLabel   = "Show the terminal “%s”"
@@ -31,6 +33,7 @@ var (
 	errUserOnly      = errors.New("command is user-only")
 	errEmptyTitle    = errors.New("empty title")
 	errOnceCommand   = errors.New("once needs command")
+	errEditorCommand = errors.New("editor needs command")
 	errNoTerminal    = errors.New("invalid_params: name the terminal by its id")
 )
 
@@ -45,17 +48,13 @@ type newArgs struct {
 	Quiet   bool     `json:"quiet"`
 	Root    string   `json:"root"`
 	Once    bool     `json:"once"`
+	Editor  bool     `json:"editor"`
 }
 
 type newResult struct {
 	Session string `json:"session"`
 	Offered bool   `json:"offered,omitempty"`
 	ID      string `json:"id"`
-}
-
-type busyResult struct {
-	Busy    bool   `json:"busy"`
-	Process string `json:"process"`
 }
 
 type app struct {
@@ -65,6 +64,8 @@ type app struct {
 	records   map[string]record
 	published map[string][]contract.TerminalInstance
 	clock     int64
+	linked    coalesce.Lists[string, editorLink]
+	asking    map[string]asks
 
 	viewMu sync.Mutex
 	views  map[string][]terminal
@@ -72,7 +73,7 @@ type app struct {
 
 func main() {
 	a := &app{known: map[string]string{}, seen: map[string]time.Time{}, records: map[string]record{},
-		published: map[string][]contract.TerminalInstance{}, views: map[string][]terminal{}}
+		published: map[string][]contract.TerminalInstance{}, views: map[string][]terminal{}, asking: map[string]asks{}}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent})
 }
 
@@ -90,6 +91,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	for _, p := range workspaces {
+		pluginsdk.LogError(sectionID, "take over the old editors", a.takeOver(ctx, h, p))
 		err := a.change(ctx, h, p.ID, func() error {
 			_, err := a.closeEnded(ctx, h, p.ID)
 			pluginsdk.LogError("terminals", "close ended", err)
@@ -104,6 +106,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	if _, err := h.Subscribe(ctx, "session.*", ready.Seq); err != nil {
 		return err
+	}
+	for _, topic := range []string{contract.TopicActivities, cmdid.EditorsLinked} {
+		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
+			return err
+		}
 	}
 	go pluginsdk.Every(ctx, refreshEvery, func() { a.refresh(ctx, h) })
 	return nil
@@ -131,20 +138,7 @@ func (a *app) polled() []string {
 
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 	if cmd.ID == "terminals.busy" {
-		var args closeArgs
-		if err := json.Unmarshal(cmd.Args, &args); err != nil {
-			return nil, fmt.Errorf("terminals.busy args: %w", err)
-		}
-		if args.SessionID == "" {
-			return nil, errNoTerminal
-		}
-		a.mu.Lock()
-		id, err := a.sessionOf(ctx, h, cmd.WorkspaceID, args.SessionID)
-		a.mu.Unlock()
-		if err != nil {
-			return nil, err
-		}
-		return busy(ctx, h, cmd.WorkspaceID, id)
+		return a.busyCommand(ctx, h, cmd)
 	}
 	switch cmd.ID {
 	case "terminals.new":
@@ -155,14 +149,30 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		return a.listInstances(ctx, h, cmd.WorkspaceID)
-	case "terminals.close":
-		var args closeArgs
-		if err := json.Unmarshal(cmd.Args, &args); err != nil {
-			return nil, fmt.Errorf("terminals.close args: %w", err)
-		}
-		return nil, a.close(ctx, h, cmd.WorkspaceID, args.SessionID)
+	case cmdid.TerminalsClose:
+		return nil, a.closeCommand(ctx, h, cmd)
 	}
 	return nil, fmt.Errorf("%w: command %q", errUnknownAction, cmd.ID)
+}
+
+func (a *app) closeCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) error {
+	var args closeArgs
+	if err := json.Unmarshal(cmd.Args, &args); err != nil {
+		return fmt.Errorf("terminals.close args: %w", err)
+	}
+	if args.SessionID == "" {
+		return errNoTerminal
+	}
+	if cmd.Agent || cmd.Caller != "" {
+		asked, title, err := a.askClose(ctx, h, cmd.WorkspaceID, args.SessionID, forClose)
+		if err != nil {
+			return err
+		}
+		if err := agentRefusal(title, asked); err != nil {
+			return err
+		}
+	}
+	return a.close(ctx, h, cmd.WorkspaceID, args.SessionID)
 }
 
 func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -178,6 +188,9 @@ func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.C
 	}
 	if args.Once && len(args.Command) == 0 {
 		return nil, errOnceCommand
+	}
+	if args.Editor && len(args.Command) == 0 {
+		return nil, errEditorCommand
 	}
 	quiet := agent || args.Quiet
 	own := userOwner()
@@ -218,6 +231,14 @@ func (a *app) add(ctx context.Context, h *pluginsdk.Host, workspaceID string, ar
 }
 
 func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
+	switch ev.Topic {
+	case contract.TopicActivities:
+		a.waitingChanged(ctx, h, ev)
+		return
+	case cmdid.EditorsLinked:
+		a.linkedChanged(ctx, h)
+		return
+	}
 	a.mu.Lock()
 	workspaceID, err := a.eventWorkspace(ev)
 	a.mu.Unlock()
@@ -268,6 +289,7 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 		var deleted contract.WorkspaceDeleted
 		err := json.Unmarshal(ev.Payload, &deleted)
 		delete(a.published, deleted.Workspace)
+		delete(a.asking, deleted.Workspace)
 		a.viewMu.Lock()
 		delete(a.views, deleted.Workspace)
 		a.viewMu.Unlock()
@@ -292,21 +314,23 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool, own owner, env []string) (newResult, string, error) {
 	title := args.Title
 	if title == "" {
-		sessions, err := h.ListSessions(ctx, workspaceID, true)
-		if err != nil {
+		var err error
+		if title, err = a.nextTitle(ctx, h, workspaceID); err != nil {
 			return newResult{}, "", err
 		}
-		title = titlePrefix + strconv.Itoa(maxNumber(sessions)+1)
 	}
 	w, err := h.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return newResult{}, "", err
 	}
-	s, err := a.spawn(ctx, h, workspaceID, title, cmp.Or(args.Cwd, args.Root), args.Command, env)
+	s, err := a.spawn(ctx, h, workspaceID, title, cmp.Or(args.Cwd, args.Root), args.Command, env, args.Editor)
 	if err != nil {
 		return newResult{}, "", err
 	}
-	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: own.byAgent(), Caller: own.caller, Opener: own.opener, Once: args.Once}
+	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: own.byAgent(), Caller: own.caller, Opener: own.opener, Once: args.Once, Editor: args.Editor}
+	if args.Editor && args.Root != "" {
+		r.Root = args.Root
+	}
 	if show {
 		r.LastUsed = a.stamp()
 	}
@@ -332,30 +356,37 @@ func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID, id st
 	own := r.owner()
 	env := own.env(ctx, h, workspaceID)
 	return a.change(ctx, h, workspaceID, func() error {
-		old, r, ok, err := a.find(ctx, h, workspaceID, r.ID)
+		was, r, ok, err := a.find(ctx, h, workspaceID, r.ID)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return fmt.Errorf("%w: %q", errUnknownTerminal, id)
 		}
-		if endedOnly && old.State == contract.SessionStateRunning {
+		if endedOnly && was.State == contract.SessionStateRunning {
 			return nil
 		}
-		r.Caller, r.Opener, r.Once = own.caller, own.opener, false
-		return a.replace(ctx, h, workspaceID, old, r, env)
+		if r.Editor || old(was) {
+			// A restart opens a shell, which does not keep the name of the editor.
+			if was.Title, err = a.nextTitle(ctx, h, workspaceID); err != nil {
+				return err
+			}
+			r.Title = ""
+		}
+		r.Caller, r.Opener, r.Once, r.Editor = own.caller, own.opener, false, false
+		return a.replace(ctx, h, workspaceID, was, r, env)
 	})
 }
 
-func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, old pluginsdk.Session, r record, env []string) error {
-	s, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil, env)
+func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, was pluginsdk.Session, r record, env []string) error {
+	s, err := a.spawn(ctx, h, workspaceID, was.Title, was.Cwd, nil, env, false)
 	if err != nil {
 		return err
 	}
 	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
 		return err
 	}
-	return a.removeSession(ctx, h, old)
+	return a.removeSession(ctx, h, was)
 }
 
 func (a *app) close(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
@@ -372,7 +403,7 @@ func (a *app) close(ctx context.Context, h *pluginsdk.Host, workspaceID, id stri
 }
 
 func (a *app) closeSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	sessions, err := ownSessions(ctx, h, workspaceID)
 	if err != nil {
 		return err
 	}
@@ -399,8 +430,11 @@ func (a *app) removeSession(ctx context.Context, h *pluginsdk.Host, s pluginsdk.
 	return h.StorageDelete(ctx, bellKey(s.ID))
 }
 
-func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, cwd string, command, env []string) (pluginsdk.Session, error) {
-	req := pluginsdk.SessionRequest{WorkspaceID: workspaceID, Title: title, Cwd: cwd, Command: command, Env: env}
+func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, cwd string, command, env []string, editor bool) (pluginsdk.Session, error) {
+	req := pluginsdk.SessionRequest{WorkspaceID: workspaceID, Title: title, Cwd: cwd, Command: command, Env: slices.Concat(env, nvimEnv())}
+	if editor {
+		req.Env, req.UnsetEnv = append(req.Env, editorEnv()...), scrubEnv
+	}
 	if tools := pluginsdk.ToolsDir(); tools != "" {
 		req.PathAppend = []string{tools}
 	}
@@ -434,7 +468,7 @@ func (a *app) redraw(ctx context.Context, h *pluginsdk.Host, workspaceID string)
 }
 
 func (a *app) load(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]terminal, error) {
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	sessions, err := ownSessions(ctx, h, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +479,7 @@ func (a *app) load(ctx context.Context, h *pluginsdk.Host, workspaceID string) (
 		if err != nil {
 			return nil, err
 		}
-		t := terminal{ID: r.ID, Session: s.ID, Activity: contract.ActivityID(h.PluginID(), r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt}
+		t := r.row(h.PluginID(), s, a.asking[workspaceID].roots)
 		if s.BellAt != nil {
 			t.BellAt = s.BellAt.UnixMicro()
 		}
@@ -509,45 +543,12 @@ func (a *app) looked(ctx context.Context, h *pluginsdk.Host, workspaceID, id str
 	})
 }
 
-func busy(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) (busyResult, error) {
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
+func (a *app) nextTitle(ctx context.Context, h *pluginsdk.Host, workspaceID string) (string, error) {
+	sessions, err := ownSessions(ctx, h, workspaceID)
 	if err != nil {
-		return busyResult{}, err
+		return "", err
 	}
-	idx := slices.IndexFunc(sessions, func(s pluginsdk.Session) bool { return s.ID == id })
-	if idx < 0 || sessions[idx].State != contract.SessionStateRunning || sessions[idx].ChildPID <= 0 {
-		return busyResult{}, nil
-	}
-	nodes, err := h.ProcessTree(ctx, workspaceID, id)
-	if err != nil {
-		return busyResult{}, err
-	}
-	newest, ok := newestDescendant(nodes, sessions[idx].ChildPID)
-	if !ok {
-		return busyResult{}, nil
-	}
-	return busyResult{Busy: true, Process: newest.Comm}, nil
-}
-
-func newestDescendant(nodes []pluginsdk.ProcessNode, root int) (pluginsdk.ProcessInfo, bool) {
-	children := make(map[int][]pluginsdk.ProcessInfo, len(nodes))
-	for _, n := range nodes {
-		children[n.Process.PPID] = append(children[n.Process.PPID], n.Process)
-	}
-	var newest pluginsdk.ProcessInfo
-	found := false
-	queue := []int{root}
-	for len(queue) > 0 {
-		pid := queue[0]
-		queue = queue[1:]
-		for _, p := range children[pid] {
-			if !found || p.StartTime.After(newest.StartTime) || (p.StartTime.Equal(newest.StartTime) && p.PID > newest.PID) {
-				newest, found = p, true
-			}
-			queue = append(queue, p.PID)
-		}
-	}
-	return newest, found
+	return titlePrefix + strconv.Itoa(maxNumber(sessions)+1), nil
 }
 
 func maxNumber(sessions []pluginsdk.Session) int {

@@ -101,7 +101,7 @@ struct StartupSkeleton: View {
     }
 
     private var mainKind: PaneKind {
-        if let activity, [.nvim, .terminal].contains(ActivityID.kind(of: activity)) { return .terminal }
+        if let activity, ActivityID.kind(of: activity) == .terminal { return .terminal }
         return kind(main)
     }
 

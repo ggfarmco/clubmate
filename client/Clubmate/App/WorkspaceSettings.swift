@@ -676,7 +676,6 @@ private struct WorkspaceFolders: View {
             app.windows.open(workspace.id)
             session.newWorktree(repo: repo)
         case SDUIClientAction.addFolder: app.actions.addFolder(to: workspace.id)
-        case SDUIClientAction.quitNvim: session.quitNvim(ActivityID.nvim(root: item))
         default: return false
         }
         return true

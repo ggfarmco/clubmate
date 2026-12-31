@@ -11,10 +11,12 @@ const (
 )
 
 type SessionInfo struct {
-	ID          string     `json:"id"`
-	WorkspaceID string     `json:"workspaceId"`
-	Title       string     `json:"title"`
-	Owner       string     `json:"owner"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Title       string `json:"title"`
+	Owner       string `json:"owner"`
+	// FormerOwner is the plugin that started the session and is gone; Owner took it over.
+	FormerOwner string     `json:"formerOwner,omitempty"`
 	Command     []string   `json:"command"`
 	Cwd         string     `json:"cwd"`
 	HostPID     int        `json:"hostPid"`

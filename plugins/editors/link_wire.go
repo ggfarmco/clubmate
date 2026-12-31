@@ -11,11 +11,10 @@ import (
 	"clubmate/plugins/editors/internal/links"
 )
 
-func linkPorts(h *pluginsdk.Host, events links.Events) links.Ports {
+func linkPorts(h *pluginsdk.Host, events links.Events, changed func(ctx context.Context)) links.Ports {
 	return links.Ports{
 		Events: events, Host: h, App: buildinfo.String(),
-		Nrev:  nrevPath(),
-		Shown: hosted{h: h}.onScreen,
+		Nrev: nrevPath(), Changed: changed,
 	}
 }
 
@@ -32,7 +31,13 @@ func (a *app) linkCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, b
 	case cmdid.EditorsLinkReply:
 		return handled(cmd, func(args contract.EditorLinkReply) (any, error) { return nil, a.links.Reply(ctx, args) })
 	case cmdid.EditorsLinkNotify:
-		return handled(cmd, func(args contract.EditorLinkNotify) (any, error) { return nil, a.links.Notify(ctx, args) })
+		return handled(cmd, func(args contract.EditorLinkNotify) (any, error) {
+			err := a.links.Notify(ctx, args)
+			if err == nil && args.Method == contract.EditorActiveFile {
+				a.rootChanged(ctx)
+			}
+			return nil, err
+		})
 	case cmdid.EditorsLinkClose:
 		return handled(cmd, func(args contract.EditorLinkClose) (any, error) { return nil, a.links.Close(ctx, args) })
 	}

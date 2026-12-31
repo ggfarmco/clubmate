@@ -25,7 +25,6 @@ struct Theme: Sendable {
     var isDark: Bool
     var backgroundHex: String
     var foregroundHex: String
-    var terminal: ThemeEvent?
     var surface1: Color
     var surface2: Color
     var surface3: Color
@@ -151,8 +150,6 @@ struct Theme: Sendable {
         let l: CGFloat = 8
         let xl: CGFloat = 14
     }
-
-    var event: ThemeEvent? { terminal }
 
     func tone(_ name: String?) -> Color? {
         switch Roles.canonicalTone(name) {
@@ -299,7 +296,7 @@ struct Theme: Sendable {
 
 extension RGB {
     var eventHex: String {
-        ThemeEvent.hex(red: UInt8((red * 255).rounded()), green: UInt8((green * 255).rounded()), blue: UInt8((blue * 255).rounded()))
+        String(format: "#%02x%02x%02x", UInt8((red * 255).rounded()), UInt8((green * 255).rounded()), UInt8((blue * 255).rounded()))
     }
 }
 

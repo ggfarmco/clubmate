@@ -12,7 +12,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Title "‹worktree›" or the workspace name, or "Clubmate"; the title bar is hidden; default 1100×700, minimum 800×500 | window |
 | Full screen: a capsule with the window buttons and the sidebar button | top left |
 | Drag area; a double click zooms or minimises as macOS is set | header |
-| Pages without a header (Terminals, Neovim, plugin sections): the window buttons and the sidebar button show only when the pointer rests in the top left corner | top left corner |
+| Pages without a header (Terminals, plugin sections): the window buttons and the sidebar button show only when the pointer rests in the top left corner | top left corner |
 | Sidebar, main part, and one optional column beside the main part | window |
 
 ## Start, failure, lost connection
@@ -37,7 +37,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | An action of a crashed plugin: banner with "plugin unavailable" | band at the bottom of the window, 3 s |
 | **Plugin turned off**: its section leaves the dock and the window goes to the home section | dock, window |
 | Error of an action: a red band with the text; it goes away after 3 s, there is no button to close it. With no connection: "Can't ‹action› — ‹computer› is offline · as of ‹time›" | bottom of the window; of the Settings window when that one has the keys |
-| A workspace of another computer has no Terminals and no Neovim in the dock, no voice button, and ⌘K leaves out folders, branches, worktrees, terminals and each command that works only on the computer itself (a cron job, a trigger, a graph, Keep Awake). A key for one of them says "‹Terminals, Neovim, Worktrees…› open only in a workspace of this Mac"; voice says "Voice works only in a workspace of this Mac" | dock, ⌘K, the red band |
+| A workspace of another computer has no Terminals in the dock, no voice button, and ⌘K leaves out folders, branches, worktrees, terminals and each command that works only on the computer itself (a cron job, a trigger, a graph, Keep Awake). A key for one of them says "‹Terminals, Neovim, Worktrees…› open only in a workspace of this Mac"; voice says "Voice works only in a workspace of this Mac" | dock, ⌘K, the red band |
 | In a workspace of another computer + and ⌘N on Agents open the New Session form, never a session at once; "Ask an agent" in Settings opens the same form with its text. "Close Session" is off in the menu bar; the menu of the session has it. The workspace's Settings show no "New job" and no "New graph" | page, menu bar, Settings |
 | Rename, folders and Remove of a workspace of another computer are off in the menu; elsewhere the alert "This workspace is on another computer", "Open Clubmate on that computer to change its folders or its name." | File menu, alert |
 
@@ -73,7 +73,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 |---|---|
 | Section title | sidebar, top |
 | Bell with the count (⇧⌘I) | sidebar, top |
-| + with the words "New session" (Agents, Neovim), "New card", "New task", "New page", "New terminal"; other sections have no +. ⌘N does the same as +, but on Factory it starts a session, as on Agents. In a workspace of another computer + is not there when the person has no right to add, and ⌘N says "Your access here does not include this. Ask an owner of the workspace." | sidebar, top |
+| + with the words "New session" (Agents), "New card", "New task", "New page", "New terminal"; other sections have no +. ⌘N does the same as +, but on Factory it starts a session, as on Agents. In a workspace of another computer + is not there when the person has no right to add, and ⌘N says "Your access here does not include this. Ask an owner of the workspace." | sidebar, top |
 | No sidebar when the person may not see the list of the section, for example beside a question to an Observer who does not see sessions | column |
 | Right click on + in Agents: "New session in worktree" (⌃⌘N) | menu |
 | Hide button "Hide the sidebar" / "Show the sidebar" (⌃⌘S); each section remembers its own choice | sidebar, top |
@@ -87,7 +87,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Today | Place |
 |---|---|
 | Main part: the main tree of the plugin, a terminal or nvim | middle |
-| Column: aside of a session (Agents), chat (Factory card, Wiki, Neovim), voice transcript | right |
+| Column: aside of a session (Agents), chat (Factory card, Wiki, a terminal), voice transcript | right |
 | Toggle the column (⌘B, "Toggle Chat") | menu bar, palette |
 | The column goes beside the main part, below it, or slides over from the right, as the window has room; some pages show it alone | column |
 | Drag the splitter: only the aside of a session and the chat of Factory. The others have a fixed width | splitter |
@@ -106,7 +106,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Switcher button: name of the workspace ("‹workspace› · ‹computer›" on another computer, with room for twice as many letters), a dot in the colour of the Mac (only for its own workspaces), count of unread in the other workspaces (at most "99+"), amber dot when a section in More needs you; the tooltip says the same in words | bottom left |
 | Its menu: "Home", "Start"; the open workspaces with a check and "‹n› need you" or "‹n› run"; "All workspaces" (⌃⌘W); "New workspace"; "Workspace settings"; "More" | menu |
 | "More" submenu: sections that are not in the dock, with "needs you" and keys; "Show in dock" | submenu |
-| Icons of the sections; default order Agents, Factory, Wiki, Backlog, Terminals, Neovim; keys ⌘1 to ⌘9 | dock |
+| Icons of the sections; default order Agents, Factory, Wiki, Backlog, Terminals; keys ⌘1 to ⌘9 | dock |
 | Icon: tooltip "‹title› ⌘‹n›"; line under the front one; amber dot when it needs you; the digits show while ⌘ is held for 0.5 s | dock |
 | Right click on an icon: "Move to More" | menu |
 | There is no icon for folders; folders are a page in Settings | – |
@@ -116,7 +116,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Today | Place |
 |---|---|
 | Section name; + when the sidebar is hidden and there is no header | left |
-| Name of the worktree (Neovim) or of the terminal (Terminals) | left |
+| Name of the terminal (Terminals) | left |
 | Message line: next keys, a problem, a short note | middle |
 | New folders: "New folder ‹name› · added while you were away" or "‹n› new folders · added while you were away"; a click opens the folder settings; "Seen" removes it | middle |
 | The status tree of the front plugin | middle |
@@ -138,7 +138,7 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | "New" (⌘N), "Quick Session" (⌥⌘N), "New Home Terminal" (⇧⌘N), "Open Folder" (⌘O), "Open Recent" (Home, at most 10 workspaces, "Clear Menu"), "Open Doc" (⇧⌘D), "Switch Popup Focus" (⇧⌘J) | File |
 | "Add Folder to Workspace", "Rename Workspace", "Close Workspace", "Remove Workspace" | File |
 | "Close Session", "Quit nvim", "Close Terminal" or "Close Page", by what is open (⌥⌘⌫); "Close Pane" or "Close Window" (⌘W); "Close Window" (⇧⌘W) | File |
-| "Command Palette" (⌘K), "Toggle Chat" (⌘B), "Toggle Sidebar" (⌃⌘S), "Session and Its nvim" (⌘J), "Pane on the Left", "Pane on the Right" (⌥⌘← ⌥⌘→) | View |
+| "Command Palette" (⌘K), "Toggle Chat" (⌘B), "Toggle Sidebar" (⌃⌘S), "Session and Editor" (⌘J), "Pane on the Left", "Pane on the Right" (⌥⌘← ⌥⌘→) | View |
 | "Terminal" (⌥⌘T), "New Terminal in Worktree" (⌥⇧⌘T), "Pane Keys" (⌘/), "Increase Font Size" (⌘=), "Decrease Font Size" (⌘-), "Reset Font Size" (⌘0) | View |
 | "Next Workspace", "Previous Workspace" (⌃⌘→ ⌃⌘←); "Next Session", "Previous Session" (⌃⌘↓ ⌃⌘↑); "Next Session That Needs You", "Previous Session That Needs You" (⌃⌘J ⌃⇧⌘J) | Window |
 | "Answer What Needs You" (⌥⌘J), "Open Items Queue" (⌥O), "Go to Session" with "Session 1" to "Session 9" (⌃⌘1 to ⌃⌘9), "Workspace Switcher" (⌃⌘W), "Notifications" (⇧⌘I) | Window |

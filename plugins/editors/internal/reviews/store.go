@@ -186,27 +186,6 @@ func (r *records) inherit(ctx context.Context, rec *Record) error {
 	return nil
 }
 
-func (r *records) leave(ctx context.Context, id string, p people) error {
-	known := false
-	err := r.turns.Alone(id, func() error {
-		if _, known = r.at(id); known {
-			return nil
-		}
-		return r.store.StorageSet(ctx, peoplePrefix+id, p)
-	})
-	if err != nil || !known {
-		return err
-	}
-	_, err = r.Update(ctx, id, func(rec *Record) error {
-		rec.take(p)
-		return nil
-	})
-	if errors.Is(err, errUnknownReview) {
-		return nil
-	}
-	return err
-}
-
 func (r *records) prunePeople(ctx context.Context) error {
 	keys, err := r.store.StorageList(ctx, peoplePrefix)
 	if err != nil {

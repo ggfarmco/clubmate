@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -32,7 +31,6 @@ func (a *app) mcpCmd() *cobra.Command {
 				Poll:      mcpPoll,
 				Caller:    os.Getenv(agentSessionEnv),
 				Terminal:  os.Getenv(sessionEnv),
-				NvimGuide: nvimGuide(),
 				Tools:     tools,
 				Limited:   limited,
 			}
@@ -50,15 +48,4 @@ func (a *app) mcpDial(ctx context.Context) (mcp.Core, error) {
 		return nil, err
 	}
 	return c, nil
-}
-
-func nvimGuide() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(exe), "..", "nvim-distro", "skill", "SKILL.md")
 }

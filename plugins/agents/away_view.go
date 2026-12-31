@@ -510,7 +510,11 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 	hints := make([]string, 0, len(acts))
 	buttons := []sdui.Node{sdui.WithLines(sdui.Text(name), 1)}
 	if label != "" {
-		buttons = append(buttons, sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(awayOpenID+pick, label, ""), actAwayOpen), sdui.VariantSecondary), "return"))
+		open := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(awayOpenID+pick, label, ""), actAwayOpen), sdui.VariantSecondary), "return")
+		if row.Open.Kind == news.OpenDiff {
+			open = sdui.WithHelp(open, p.Editors.ReviewHint())
+		}
+		buttons = append(buttons, open)
 	}
 	for _, act := range acts {
 		b := sdui.WithVariant(sdui.WithAction(sdui.Button(awayActNode(row, act), act.Label, ""), actAwayAct), sdui.VariantGhost)

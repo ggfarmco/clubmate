@@ -40,12 +40,11 @@ public struct SlotFacts: Equatable, Sendable {
 public enum RoutedSlots {
     public static let backlog = "backlog"
     public static let wiki = "wiki"
-    public static let sections = [AgentsSection.id, FactorySection.id, backlog, wiki, TerminalsSection.id, CodeSection.id]
+    public static let sections = [AgentsSection.id, FactorySection.id, backlog, wiki, TerminalsSection.id]
     static let chat = ChatColumn.slot(for: wiki)
     public static let sidebar = ".sidebar"
     public static let main = ".main"
     public static let view = ".view/"
-    public static let status = CodeSection.id + ".status"
 
     /// The seat that draws a slot: one for all pages of a section.
     public static func seat(_ slot: String) -> String {

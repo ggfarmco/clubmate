@@ -208,7 +208,7 @@ private struct MainPane: View {
             } else if let bar, !pinned {
                 PageHeader(bar: bar, title: title(activity)) { PageTitle(text: title(activity)) }
             }
-            content(activity, keyed: keyed)
+            content(activity)
                 .environment(\.pageBar, scrolled == nil ? bar : bar?.of(.below))
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: session ? .bottom : .top)
         }
@@ -238,14 +238,9 @@ private struct MainPane: View {
         return store.sections.first { $0.id == store.front }?.title ?? ""
     }
 
-    @ViewBuilder private func content(_ activity: String?, keyed: Bool) -> some View {
+    @ViewBuilder private func content(_ activity: String?) -> some View {
         let slot = store.mainFocus
         switch activity.map(ActivityID.kind(of:)) {
-        case .nvim:
-            let root = activity.flatMap(ActivityID.nvimRoot(of:)) ?? ""
-            NvimPane(store: store, root: root, slot: slot, keyed: keyed)
-                .modifier(ScreenAppear(screens: app.hosts.screens(store.workspaceID), slot: SectionRoute.pane))
-                .id(root)
         case .terminal:
             let id = activity.flatMap(ActivityID.terminalID(of:)) ?? ""
             TerminalPane(store: store, id: id, slot: slot)
@@ -502,7 +497,6 @@ private struct EmptyScreen: View {
 
     private var text: String {
         switch store.front {
-        case CodeSection.id: "Pick a worktree to open its nvim"
         case TerminalsSection.id: store.terminals.isEmpty ? "No terminals" : "Pick a terminal"
         default: ""
         }

@@ -54,7 +54,7 @@ env -i HOME="$OUT/home" USER="$USER" LOGNAME="${LOGNAME:-$USER}" TMPDIR="${TMPDI
 CORE=$!
 for _ in $(seq 1 100); do cm core status >/dev/null 2>&1 && break; sleep 0.2; done
 cm core status >/dev/null 2>&1 || { echo "core did not start, see $OUT/core.log" >&2; exit 1; }
-cm plugin disable voice >/dev/null && cm plugin disable editor-nvim >/dev/null || exit 1
+cm plugin disable voice >/dev/null || exit 1
 for _ in $(seq 1 100); do cm command run remote.status >/dev/null 2>&1 && cm command run agents.sessions >/dev/null 2>&1 && break; sleep 0.2; done
 
 cp scripts/companion-e2e/graph.json "$OUT/repo/.clubmate/graphs/e2e.json" || exit 1

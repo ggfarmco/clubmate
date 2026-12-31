@@ -110,6 +110,7 @@ type pageScreenData struct {
 	Now      time.Time
 	Index    bool
 	Edit     string
+	EditTip  string
 }
 
 type historyScreenData struct {
@@ -372,7 +373,7 @@ func editButton(d pageScreenData, variant string) []sdui.Node {
 	if d.Edit == "" || d.Page.Report {
 		return nil
 	}
-	return []sdui.Node{sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, d.Edit, "pencil"), actionEdit), variant), "e")}
+	return []sdui.Node{sdui.WithShortcut(sdui.WithVariant(sdui.WithHelp(sdui.WithAction(sdui.Button(editNode, d.Edit, "pencil"), actionEdit), d.EditTip), variant), "e")}
 }
 
 func onTap(b sdui.Node, a sdui.Action) sdui.Node {

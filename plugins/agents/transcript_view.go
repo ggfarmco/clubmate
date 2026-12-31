@@ -500,7 +500,7 @@ func editorWords(st editorapi.State) string {
 	files, _ := st.FileLabel("")
 	review, _, reviewable := st.ReviewLabel("")
 	places, _ := st.PlacesLabel("")
-	return files + "/" + places + "/" + strconv.FormatBool(reviewable) + "/" + review
+	return strings.Join([]string{files, places, strconv.FormatBool(reviewable), review, st.FileHint(""), st.PlacesHint(), st.ReviewHint()}, "/")
 }
 
 func (c *nodeCache) get(key nodeKey, build func() builtNode) builtNode {
@@ -683,19 +683,24 @@ func toolCard(id, root string, en *entry, expanded, reviewable bool, st editorap
 		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenDoc, Label: "Open", Icon: "doc.richtext", Value: en.Doc})
 	}
 	open, openable := st.FileLabel("Open in")
-	if path, line := location(f); openable && path != "" && kind != "execute" {
+	path, line := location(f)
+	opensFile := openable && path != "" && kind != "execute"
+	if opensFile {
 		value := map[string]any{"path": path}
 		if line > 0 {
 			value["line"] = line
 		}
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenLocation, Label: open, Icon: "arrow.up.forward.square", Value: value})
+		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenLocation, Label: open, Help: st.FileHint("Open in"), Icon: "arrow.up.forward.square", Value: value})
 	}
 	if diff, _, ok := st.ReviewLabel("Full diff"); ok && reviewable && slices.Contains(editKinds, kind) {
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actReview, Label: diff, Icon: "plus.forwardslash.minus", Value: map[string]any{"turn": en.Turn}})
+		p.Actions = append(p.Actions, sdui.CardAction{Action: actReview, Label: diff, Help: st.ReviewHint(), Icon: "plus.forwardslash.minus", Value: map[string]any{"turn": en.Turn}})
 	}
 	if _, prompt := f.RawInput["prompt"].(string); openable && (scrolls || p.Truncated || prompt) {
-		output, _ := st.FileLabel("Open output in")
-		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenOutput, Label: output, Icon: "doc.text"})
+		output := open
+		if opensFile {
+			output, _ = st.FileLabel("Open output in")
+		}
+		p.Actions = append(p.Actions, sdui.CardAction{Action: actOpenOutput, Label: output, Help: st.FileHint("Open output in"), Icon: "doc.text"})
 	}
 	if p.Truncated && !expanded {
 		p.Actions = append(p.Actions, showAllOutput(en.ID))

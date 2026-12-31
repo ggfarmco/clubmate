@@ -8,7 +8,10 @@ import (
 	"clubmate/pkg/sdui"
 )
 
-const idleAfter = time.Minute
+const (
+	idleAfter  = time.Minute
+	waitingDot = "warning"
+)
 
 type terminal struct {
 	ID       string
@@ -20,6 +23,8 @@ type terminal struct {
 	OutputAt *time.Time
 	BellAt   int64
 	Bell     bool
+	Editor   bool
+	Dot      bool
 }
 
 func newButton() sdui.Node {
@@ -36,7 +41,14 @@ func listView(terminals []terminal, now time.Time) sdui.Node {
 	}
 	items := make([]sdui.Item, 0, len(terminals))
 	for _, t := range terminals {
-		items = append(items, sdui.Item{ID: t.ID, Label: t.Title, Detail: detail(t, now), Badge: badge(t), Activity: t.Activity})
+		item := sdui.Item{ID: t.ID, Label: t.Title, Detail: detail(t, now), Badge: badge(t), Activity: t.Activity}
+		if t.Editor {
+			item.Truncate = sdui.TruncateMiddle
+		}
+		if t.Dot {
+			item.Dot = waitingDot
+		}
+		items = append(items, item)
 	}
 	list := sdui.List("terminals", items, "")
 	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routeTerminal, map[string]any{paramID: sdui.X("item.id")}, sdui.X("item.label"))}

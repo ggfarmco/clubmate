@@ -101,37 +101,38 @@ func (s *Service) show(ctx context.Context, id string, p press) error {
 }
 
 func (s *Service) elsewhere(ctx context.Context, id string, p press) (stop bool, err error) {
-	state, err := s.target(ctx, p.place.Worktree)
+	state, err := s.target(ctx, p.workspace, p.place.Worktree)
 	if err != nil {
 		return true, err
 	}
 	if state.Review == nil || state.Review.ID == editorapi.NeovimID {
 		return false, nil
 	}
-	if open, err := s.inEditor(ctx, id); open || err != nil {
-		return err != nil, err
+	if s.inEditor(id, p.workspace) {
+		return false, nil
 	}
 	return true, s.startTool(ctx, id, p)
 }
 
-func (s *Service) inEditor(ctx context.Context, id string) (bool, error) {
+func (s *Service) inEditor(id, workspace string) bool {
 	at, _ := s.records.at(id)
 	link, linked := s.ports.Linked.At(at.rec.ShownBy)
-	if !linked || at.state != shown || link.Session == "" {
-		return linked && at.state == shown, nil
-	}
-	return s.ports.Hosted.On(ctx)
+	return linked && at.state == shown && links.Serves(link, workspace)
 }
 
-func (s *Service) target(ctx context.Context, worktree string) (editorapi.State, error) {
+func (s *Service) target(ctx context.Context, workspace, worktree string) (editorapi.State, error) {
 	state, err := s.ports.Tools.State(ctx)
-	if err != nil || state.Review != nil {
+	missing := state.Review != nil && state.Review.Gone && state.Review.ID == editorapi.NeovimID
+	if err != nil || state.Review != nil && !missing {
 		return state, err
 	}
-	if link, ok := s.ports.Linked.Find(worktree, contract.EditorCanReview, ""); !ok || link.Session != "" && link.Editor.Name == editorapi.NeovimName {
-		return state, errors.New(editorapi.NeovimOff)
+	if _, ok := s.ports.Linked.Serving(workspace, worktree, contract.EditorCanReview); ok {
+		return state, nil
 	}
-	return state, nil
+	if missing {
+		return state, errors.New(editorapi.NeovimMissing)
+	}
+	return state, errors.New(editorapi.NoEditorChosen)
 }
 
 func (s *Service) take(ctx context.Context, id string, p press) (Record, error) {
@@ -146,6 +147,11 @@ func (s *Service) note(ctx context.Context, id string, p press, at place, what s
 	var title string
 	if p.opener != "" {
 		title = s.session(ctx, p.workspace, p.opener).Title
+	}
+	if what == pressed {
+		if err := s.leaveOld(ctx, id, p.workspace); err != nil {
+			return Record{}, err
+		}
 	}
 	was, _ := s.records.at(id)
 	if link, ok := s.ports.Linked.At(was.rec.ShownBy); ok && was.state == shown && (what == ran || was.rec.Workspace != p.workspace) {
@@ -179,34 +185,45 @@ func (s *Service) note(ctx context.Context, id string, p press, at place, what s
 	return now.rec, err
 }
 
+func (s *Service) leaveOld(ctx context.Context, id, workspace string) error {
+	was, _ := s.records.at(id)
+	link, ok := s.ports.Linked.At(was.rec.ShownBy)
+	if !ok || was.state != shown || links.Serves(link, workspace) {
+		return nil
+	}
+	if err := s.finish(ctx, id, happening{what: missed, by: link.Instance}); err != nil {
+		return err
+	}
+	logError("move "+id, s.ports.Linked.Call(ctx, link, contract.EditorReviewClose, idParams{ID: id}, nil))
+	return nil
+}
+
 func (s *Service) send(ctx context.Context, rec Record, p press) (links.Link, error) {
-	link, err := s.linkFor(ctx, rec)
+	show := p.who.User || p.from == editorapi.FromMac
+	link, err := s.linkFor(ctx, rec, show)
 	if err != nil {
 		return link, err
 	}
 	reveal := func() {}
-	if p.who.User || p.from == editorapi.FromMac {
-		reveal = func() { logError("show Neovim", s.ports.Hosted.Reveal(ctx, link)) }
+	if show && link.Session != "" {
+		reveal = func() { logError("show Neovim", s.ports.Tools.Reveal(ctx, link)) }
 	}
 	left, right := sides(rec)
 	params := showParams{
-		ID: rec.ID, Worktree: rec.Worktree, BaseName: rec.BaseName, Base: rec.Base, Head: rec.Head, Scope: rec.Scope, Layout: s.layoutOf(link),
+		ID: rec.ID, Worktree: rec.Worktree, BaseName: rec.BaseName, Base: rec.Base, Head: rec.Head, Scope: rec.Scope, Layout: s.layoutOf(ctx, link),
 		Labels: labels{Left: left, Right: right}, About: aboutOf(rec, gitrepo.BranchAt(ctx, rec.Worktree), rec.RecipientTitle),
 	}
 	return link, links.Revealing(reveal, func() error { return s.ports.Linked.Call(ctx, link, contract.EditorReviewShow, params, nil) })
 }
 
-func (s *Service) linkFor(ctx context.Context, rec Record) (links.Link, error) {
-	ours := func(l links.Link, ok bool) bool {
-		return ok && l.Can(contract.EditorCanReview) && (l.Session == "" || l.Workspace == rec.Workspace)
-	}
-	if link, ok := s.ports.Linked.At(rec.ShownBy); ours(link, ok) {
+func (s *Service) linkFor(ctx context.Context, rec Record, show bool) (links.Link, error) {
+	if link, ok := s.ports.Linked.At(rec.ShownBy); ok && link.Can(contract.EditorCanReview) && links.Serves(link, rec.Workspace) {
 		return link, nil
 	}
-	if link, ok := s.ports.Linked.Find(rec.Worktree, contract.EditorCanReview, ""); ours(link, ok) {
+	if link, ok := s.ports.Linked.Serving(rec.Workspace, rec.Worktree, contract.EditorCanReview); ok {
 		return link, nil
 	}
-	return s.ports.Hosted.Link(ctx, rec.Workspace, rec.Worktree)
+	return s.ports.Tools.Nvim(ctx, rec.Workspace, rec.Worktree, show)
 }
 
 func (s *Service) settled(ctx context.Context, id string, link links.Link) bool {

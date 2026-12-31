@@ -100,6 +100,16 @@ struct TerminalPane: View {
         .background(PaneMarker(slot: slot))
         .onFocusPending(router, initial: true) { claim(terminal) }
         .onChange(of: terminal?.session) { claim(store.terminal(id)) }
+        .keyMonitor(active: keyed && app.client.screens("")?.reviewLies(over: store.workspaceID) != true && store.sendsReview(id), overTerminals: true, handle: sendReview)
+    }
+
+    private func sendReview(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags
+        guard ShortcutOverrides.shared.combos(ReviewSheet.sendKey, slot: ReviewSheet.slot).contains(where: {
+            $0.matches(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift))
+        }) else { return false }
+        if !event.isARepeat { store.sendReview(id) }
+        return true
     }
 
     private var keyed: Bool {

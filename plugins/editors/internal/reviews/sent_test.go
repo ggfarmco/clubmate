@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 )
 
 type world struct {
+	mu      sync.Mutex
 	kept    map[string][]byte
 	comment editorapi.ReviewComment
 	entries []string
@@ -125,6 +127,8 @@ func (w *world) OpenPlace(context.Context, contract.ClientOpenParams) (contract.
 }
 
 func (w *world) StorageGet(_ context.Context, key string, out any) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	raw, ok := w.kept[key]
 	if !ok {
 		return false, nil
@@ -133,16 +137,22 @@ func (w *world) StorageGet(_ context.Context, key string, out any) (bool, error)
 }
 
 func (w *world) StorageSet(_ context.Context, key string, v any) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	raw, err := json.Marshal(v)
 	w.kept[key] = raw
 	return err
 }
 
 func (w *world) StorageDelete(_ context.Context, key string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	delete(w.kept, key)
 	return nil
 }
 
 func (w *world) StorageList(_ context.Context, prefix string) ([]string, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	return slices.DeleteFunc(slices.Collect(maps.Keys(w.kept)), func(k string) bool { return !strings.HasPrefix(k, prefix) }), nil
 }

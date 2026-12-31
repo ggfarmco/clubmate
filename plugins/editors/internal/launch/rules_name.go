@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"cmp"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -77,11 +78,31 @@ func oldTitle(title string, taken []string) string {
 	if ok {
 		place = titleDot + place
 	}
-	old := head + oldMark + place
-	for n := 2; slices.Contains(taken, old); n++ {
-		old = head + oldMark + " " + strconv.Itoa(n) + place
+	return untaken(taken, func(mark string) string { return head + oldMark + mark + place })
+}
+
+func nvimTitle(branch, folder, project string, taken []string) string {
+	title := nvimProgram + titleDot + cmp.Or(branch, folder)
+	if !slices.Contains(taken, title) {
+		return title
 	}
-	return old
+	if project != cmp.Or(branch, folder) {
+		title += titleDot + project
+	}
+	return untaken(taken, func(mark string) string { return title + mark })
+}
+
+func renamesNvim(title, branch, folder string) bool {
+	now := nvimProgram + titleDot + cmp.Or(branch, folder)
+	return strings.HasPrefix(title, nvimProgram+titleDot) && title != now && !strings.HasPrefix(title, now+titleDot) && !strings.HasPrefix(title, now+" ")
+}
+
+func untaken(taken []string, title func(mark string) string) string {
+	mark := ""
+	for n := 2; slices.Contains(taken, title(mark)); n++ {
+		mark = " " + strconv.Itoa(n)
+	}
+	return title(mark)
 }
 
 func terminalTitle(name, file string) string {

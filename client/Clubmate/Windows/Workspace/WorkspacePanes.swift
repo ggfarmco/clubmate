@@ -29,9 +29,7 @@ struct SlotPane: View {
     @ViewBuilder private var pane: some View {
         let screens = app.hosts.screens(store.workspaceID)
         Group {
-            if slot == RoutedSlots.status {
-                if let screens, let view = store.slot(slot) { status(view, screens) }
-            } else if let screens {
+            if let screens {
                 ScreenPane(screens: screens, slot: slot, keyed: store.place(of: slot) == store.place, hold: hold, sent: sent, drafts: talks ? store.drafts : nil, opens: { [store, slot] in store.openNewSession(from: slot) }, change: change(screens)) {
                     absent
                 }
@@ -60,14 +58,6 @@ struct SlotPane: View {
         } else {
             EmptyNodeView(text: "")
         }
-    }
-
-    private func status(_ view: SlotView, _ screens: WorkspaceScreens) -> some View {
-        SDUIView(node: view.tree, slot: slot, workspaceID: store.workspaceID, rev: view.rev) { @MainActor [screens] event in
-            screens.send(event, from: SectionRoute.pane)
-            return .success(.null)
-        }
-        .equatable()
     }
 }
 

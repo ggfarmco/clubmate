@@ -8,13 +8,16 @@ public enum SidebarSide: String, Sendable, CaseIterable {
     case right
 }
 
-public enum CodeSection {
+public enum OldNeovim {
     public static let id = "editor-nvim"
-    public static let reviewSlot = "editor-nvim.review"
-    static let narrowBelow: Double = 900
+}
 
-    /// The two columns of a diff do not fit in a narrow window.
-    public static func reviewLayout(width: Double) -> String {
+public enum ReviewSheet {
+    public static let slot = "terminals.review"
+    public static let sendKey = "cmd+return"
+    public static let narrowBelow: Double = 900
+
+    public static func layout(width: Double) -> String {
         width > 0 && width < narrowBelow ? "inline" : "split"
     }
 }
@@ -98,8 +101,17 @@ public enum ChatColumn {
     public static let minWidth: Double = 320
     public static let defaultWidth: Double = 392
 
-    public static func hiddenAtFirst(_ section: String) -> Bool {
-        section != CodeSection.id
+    public static func key(_ section: String, shown: String?) -> String {
+        section == TerminalsSection.id ? shown ?? section : section
+    }
+
+    static func kept(_ hidden: [String: Bool], from old: [TerminalInstance], to list: [TerminalInstance]) -> [String: Bool] {
+        let now = Dictionary(list.map { ($0.id, $0) }) { _, last in last }
+        return old.reduce(into: hidden) { hidden, terminal in
+            let key = ActivityID.terminal(terminal.id)
+            guard let next = now[terminal.id] else { return hidden[key] = nil }
+            if terminal.isEditor, !next.isEditor, hidden[key] == nil { hidden[key] = false }
+        }
     }
 
     public static func hides(_ section: String, tree: SDUINode?) -> Bool {

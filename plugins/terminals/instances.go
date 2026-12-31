@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,6 +37,12 @@ type record struct {
 	Caller   string `json:"caller,omitempty"`
 	Opener   string `json:"opener,omitempty"`
 	Once     bool   `json:"once,omitempty"`
+	Editor   bool   `json:"editor,omitempty"`
+	WorkRoot string `json:"workRoot,omitempty"`
+	WorkFrom string `json:"workFrom,omitempty"`
+
+	nvim bool
+	real string
 }
 
 type idArgs struct {
@@ -93,7 +100,7 @@ func (a *app) dropRecord(ctx context.Context, h *pluginsdk.Host, sessionID strin
 }
 
 func (a *app) find(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) (pluginsdk.Session, record, bool, error) {
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	sessions, err := ownSessions(ctx, h, workspaceID)
 	if err != nil {
 		return pluginsdk.Session{}, record{}, false, err
 	}
@@ -129,7 +136,7 @@ func (a *app) instances(ctx context.Context, h *pluginsdk.Host, workspaceID stri
 			return nil, err
 		}
 		out = append(out, contract.TerminalInstance{ID: r.ID, Title: cmp.Or(r.Title, s.Title), Root: r.Root, Session: s.ID,
-			Exited: s.State != contract.SessionStateRunning, LastUsed: r.LastUsed, ByAgent: r.ByAgent, Caller: r.Caller, Once: r.Once})
+			Exited: s.State != contract.SessionStateRunning, LastUsed: r.LastUsed, ByAgent: r.ByAgent, Caller: r.Caller, Once: r.Once, Editor: r.Editor, Nvim: r.nvim || r.Editor, WorkRoot: r.WorkRoot})
 	}
 	slices.SortFunc(out, func(x, y contract.TerminalInstance) int { return strings.Compare(x.ID, y.ID) })
 	return out, nil
@@ -140,6 +147,7 @@ func (a *app) publish(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	if err != nil {
 		return err
 	}
+	a.placed(ctx, h, workspaceID, list)
 	if err := pluginsdk.PublishActivities(ctx, h, workspaceID, h.PluginID(), activities(h.PluginID(), list)); err != nil {
 		return err
 	}
@@ -153,6 +161,10 @@ func (a *app) publish(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	return nil
 }
 
+func (r record) row(plugin string, s pluginsdk.Session, asking map[string]bool) terminal {
+	return terminal{ID: r.ID, Session: s.ID, Activity: contract.ActivityID(plugin, r.ID), Title: cmp.Or(r.Title, s.Title), State: s.State, ExitCode: s.ExitCode, OutputAt: s.OutputAt, Editor: r.Editor || old(s), Dot: r.nvim && asking[r.real]}
+}
+
 func (a *app) closeEnded(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]string, error) {
 	sessions, err := h.ListSessions(ctx, workspaceID, true)
 	if err != nil {
@@ -160,6 +172,14 @@ func (a *app) closeEnded(ctx context.Context, h *pluginsdk.Host, workspaceID str
 	}
 	var closed []string
 	for _, s := range sessions {
+		if endedOld(s) {
+			if err := a.removeSession(ctx, h, s); err != nil {
+				fmt.Fprintln(os.Stderr, "terminals: remove an old editor:", err)
+				continue
+			}
+			closed = append(closed, contract.ActivityID(h.PluginID(), s.ID))
+			continue
+		}
 		r, err := a.record(ctx, h, workspaceID, s)
 		if err != nil {
 			return closed, err
@@ -195,7 +215,7 @@ func activities(plugin string, list []contract.TerminalInstance) []contract.Acti
 }
 
 func (a *app) listInstances(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]contract.TerminalInstance, error) {
-	sessions, err := h.ListSessions(ctx, workspaceID, true)
+	sessions, err := ownSessions(ctx, h, workspaceID)
 	if err != nil {
 		return nil, err
 	}

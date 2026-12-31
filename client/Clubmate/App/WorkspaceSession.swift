@@ -168,7 +168,7 @@ final class WorkspaceSession {
                 repo = groups[index].repo
             }
             guard let branch = await TextPrompt.ask("New Worktree", text: "", action: "Create") else { return }
-            await worktrees.create(branch, repo: repo)
+            await openWorktree { await $0.create(branch, repo: repo) }
         }
     }
 
@@ -176,7 +176,7 @@ final class WorkspaceSession {
         guard worksHere("Worktrees") else { return }
         Task {
             guard let branch = await TextPrompt.ask("New Worktree", text: "", action: "Create") else { return }
-            await worktrees.create(branch, repo: repo)
+            await openWorktree { await $0.create(branch, repo: repo) }
         }
     }
 
@@ -246,7 +246,7 @@ final class WorkspaceSession {
         case .addRepos: askToAddRepos(path)
         case .remove: askToRemoveFolder(path)
         case .reveal: NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-        case .nvim: store?.openNvim(path)
+        case .editor: store?.openEditor(path)
         case .terminal:
             guard let store else { return }
             Task { await startTerminal(path, store) }
@@ -268,15 +268,32 @@ final class WorkspaceSession {
     }
 
     func switchBranch(_ branch: Branch) {
-        let root = worktrees.root(of: branch.repo, kept: screens?.place.current?.roots[branch.repo])
-        Task {
-            guard let tree = await worktrees.switchBranch(branch, at: root) else { return }
-            if store?.front == CodeSection.id { store?.openNvim(tree.path) } else { showsRoot(tree) }
+        let root = worktrees.root(of: branch.repo, shown: shownCheckout, kept: screens?.place.current?.roots[branch.repo])
+        Task { await openWorktree { await $0.switchBranch(branch, at: root) } }
+    }
+
+    /// The checkout of the terminal or the session on the screen.
+    var shownCheckout: String? {
+        guard isLocal, let store, let root = store.activity.flatMap(store.root(of:)) else { return nil }
+        return worktrees.checkout(holding: root)
+    }
+
+    func keepsRoot(_ checkout: String) {
+        let rows = worktrees.rows(at: checkout)
+        screens?.edit { place in
+            for row in rows { place.setRoot(row.path, of: row.repo) }
         }
     }
 
-    func showsRoot(_ tree: Worktree) {
-        screens?.edit { $0.setRoot(tree.path, of: tree.repo) }
+    /// Opens the worktree that the work ends with in the editor of the user. A user who went to another place while git worked stays there.
+    private func openWorktree(_ work: (WorktreeModel) async -> Worktree?) async {
+        let from = store?.activity
+        guard let tree = await work(worktrees) else { return }
+        keepsRoot(tree.path)
+        guard let store, store.activity == from,
+              EditorState.opensWorktrees(await store.run(CommandInvocation(id: EditorState.stateCommand))),
+              store.activity == from else { return }
+        store.openEditor(tree.root)
     }
 
     func openSession(_ id: String) {
@@ -337,7 +354,7 @@ final class WorkspaceSession {
         case .sidebar: break
         case .column: if store.asideShown { store.hideAside() } else { store.hideChat() }
         case .main:
-            if let id = store.keysTerminal { closeTerminal(TerminalsSection.close(id)) }
+            if let id = store.keysTerminal { closeTerminal(id) }
         }
     }
 
@@ -374,7 +391,7 @@ final class WorkspaceSession {
     func askToRestartTerminal(_ id: String) {
         guard !refusesOffline("restart the terminal") else { return }
         Task {
-            guard await allowed(TerminalsSection.close(id).args, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage, action: "Restart") else { return }
+            guard await allowed(TerminalsSection.asking(id, restart: true), question: { TerminalsSection.question($0, action: "Restart") }) else { return }
             await restartTerminal(id)
         }
     }
@@ -438,6 +455,7 @@ final class WorkspaceSession {
         deck.takesKeys = { [weak store] slot in store?.givesKeys(to: slot) ?? true }
         deck.focusSerial = { [weak store] in store?.focusRequest?.serial ?? 0 }
         store.onNote = { [weak panes] text in panes?.flash(text) }
+        store.onFailure = { [weak banner] text in banner?.show(text) }
         if let waitingTerminal {
             self.waitingTerminal = nil
             Task { _ = await store.newTerminal(waitingTerminal) }
@@ -551,25 +569,12 @@ final class WorkspaceSession {
         guard let store else { return }
         switch SectionCommand(id, store: store, screens: screens, confirm: commands.first { $0.id == id }?.confirm) {
         case .refused(let note): flash(note)
-        case .restartNvim(let root): restartNvim(root)
-        case .closeTerminal(let id): closeTerminal(TerminalsSection.close(id))
+        case .closeTerminal(let id): closeTerminal(id)
         case .run(let invocation, nil): run(invocation)
         case .run(let invocation, let question?):
             Task {
                 if await Confirmation.ask(question, action: "Run") { run(invocation) }
             }
-        }
-    }
-
-    private func restartNvim(_ root: String) {
-        guard let store else { return }
-        store.markUser()
-        let banner = banner
-        Task {
-            let outcome = await NvimRestart.run(root: root, name: store.worktreeName(root), run: { await store.run($0) }) { message in
-                await Confirmation.ask(message, action: "Restart", destructive: true)
-            }
-            if case .failed(let message) = outcome { banner.show(message) }
         }
     }
 
@@ -580,9 +585,9 @@ final class WorkspaceSession {
         return true
     }
 
-    func closeTerminal(_ close: CommandInvocation) {
+    func closeTerminal(_ id: String) {
         guard !refusesOffline("close the terminal") else { return }
-        closeAsking(close, busy: TerminalsSection.busyCommand, message: TerminalsSection.busyMessage)
+        closeAsking(TerminalsSection.close(id), asking: TerminalsSection.asking(id)) { TerminalsSection.question($0, action: "Close") }
     }
 
     func closeAgent(_ session: String, then: (@MainActor () -> Void)? = nil) {
@@ -593,21 +598,21 @@ final class WorkspaceSession {
                 then?()
                 return
             }
-            closeAsking(CommandInvocation(id: AgentsSection.closeCommand, args: args), busy: AgentsSection.busyCommand, message: AgentsSection.busyMessage, then: then)
+            closeAsking(CommandInvocation(id: AgentsSection.closeCommand, args: args), asking: CommandInvocation(id: AgentsSection.busyCommand, args: args), question: { reply in
+                AgentsSection.busyMessage(reply).map { CloseQuestion(title: $0, action: "Close") }
+            }, then: then)
         }
     }
 
     enum Ending: Equatable {
         case session(String)
         case column(String, slot: String)
-        case nvim(String)
         case terminal(String)
         case page(CommandInvocation)
 
         var title: String {
             switch self {
             case .session, .column: "Close Session"
-            case .nvim: "Quit nvim"
             case .terminal: "Close Terminal"
             case .page: "Close Page"
             }
@@ -634,7 +639,6 @@ final class WorkspaceSession {
             guard let activity = store.activity else { return nil }
             switch ActivityID.kind(of: activity) {
             case .session: return ActivityID.sessionID(of: activity).map(Ending.session)
-            case .nvim: return .nvim(activity)
             case .terminal: return ActivityID.terminalID(of: activity).map(Ending.terminal)
             case .page: return CommandInvocation.close(section: ActivityID.plugin(of: activity), main: store.mainTree, commands: commands).map(Ending.page)
             }
@@ -649,41 +653,25 @@ final class WorkspaceSession {
                 guard let store, ChatColumn.section(ofSlot: slot) != nil else { return }
                 Task { _ = await store.send(UIEvent(workspaceId: workspaceID, slot: slot, nodeId: "panel", action: "chatBack")) }
             }
-        case .nvim(let activity): quitNvim(activity)
-        case .terminal(let id): closeTerminal(TerminalsSection.close(id))
+        case .terminal(let id): closeTerminal(id)
         case .page(let close): run(close)
         }
     }
 
-    func quitNvim(_ activity: String) {
-        guard let store, let root = store.activities[activity]?.root ?? ActivityID.nvimRoot(of: activity), !refusesOffline("quit nvim") else { return }
-        let banner = banner
+    private func closeAsking(_ close: CommandInvocation, asking: CommandInvocation, question: @escaping (JSONValue) -> CloseQuestion?, then: (@MainActor () -> Void)? = nil) {
         Task {
-            let outcome = await NvimQuit.run(root: root, name: store.worktreeName(root), run: { await store.run($0) }) { message in
-                switch await Confirmation.choose(message, detail: "Quit nvim?", actions: ["Save All and Quit", "Discard"], destructive: 1) {
-                case 0: .save
-                case 1: .discard
-                default: .cancel
-                }
-            }
-            if case .failed(let message) = outcome { banner.show(message) }
-        }
-    }
-
-    private func closeAsking(_ close: CommandInvocation, busy: String, message: @escaping (JSONValue) -> String?, then: (@MainActor () -> Void)? = nil) {
-        Task {
-            guard await allowed(close.args, busy: busy, message: message, action: "Close"), let store else { return }
+            guard await allowed(asking, question: question), let store else { return }
             if case .failure(let error) = await store.run(close) { return banner.show(error.message) }
             then?()
         }
     }
 
-    private func allowed(_ args: JSONValue, busy: String, message: (JSONValue) -> String?, action: String) async -> Bool {
+    private func allowed(_ asking: CommandInvocation, question: (JSONValue) -> CloseQuestion?) async -> Bool {
         guard let store else { return false }
-        switch await store.run(CommandInvocation(id: busy, args: args)) {
+        switch await store.run(asking) {
         case .success(let result):
-            guard let message = message(result) else { return true }
-            return await Confirmation.ask(message.replacingOccurrences(of: "Close the terminal?", with: "\(action) the terminal?"), action: action)
+            guard let question = question(result) else { return true }
+            return await Confirmation.ask(question.title, detail: question.text, files: question.files ?? [], action: question.button, destructive: question.loses)
         case .failure(let error):
             banner.show(error.message)
             return false

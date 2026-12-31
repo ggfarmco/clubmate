@@ -239,7 +239,7 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
     request: SecretRequestId? "for `secrets_request`"
   ): Offered "a plugin did its part and leaves the last step to the user" by user, plugin {
     reject for_plugins if caller.session != none and caller.plugin = none
-    reject invalid if label = "" or tool not in ("editor_open", "editor_quickfix", "editor_nvim_review",
+    reject invalid if label = "" or tool not in ("editor_open", "editor_quickfix", "editors_review",
       "terminal_new", "ui_focus", "git_worktree_switch", "git_worktree_new", "browser_handoff",
       "secrets_request")
     ask Agents.facts(session) { done(closed) goes on }

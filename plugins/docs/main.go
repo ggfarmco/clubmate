@@ -29,7 +29,6 @@ const (
 	docsID         = "docs"
 	agentsPlugin   = "agents"
 	factoryPlugin  = "factory"
-	nvimPlugin     = "editor-nvim"
 	docGateCommand = cmdid.AgentsDocGate
 	queuedNote     = "queued: shown when this turn is reviewed"
 	unseenNote     = "offered: the user can open the document from the chat or Materials"
@@ -246,7 +245,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 
 func openTarget(ctx context.Context, cmd pluginsdk.CommandRun, args openArgs) string {
 	by, _ := pluginsdk.SubjectFrom(ctx)
-	if by.Kind == contract.KindApp && !cmd.Agent && args.Gated == nil && cmd.Via != nvimPlugin {
+	if by.Kind == contract.KindApp && !cmd.Agent && args.Gated == nil {
 		return ""
 	}
 	return contract.TargetLocal

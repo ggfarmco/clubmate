@@ -1,6 +1,7 @@
 package main
 
 import (
+	"clubmate/plugins/internal/editorcall"
 	"context"
 	"errors"
 	"fmt"
@@ -104,17 +105,13 @@ func (a *app) repoAction(ctx context.Context, ev pluginsdk.UIEvent, action strin
 	case actRepoSession:
 		return a.show(ctx, ev, r.Session)
 	case actRepoCode:
-		return a.openRepoInCode(ctx, ev.WorkspaceID, r)
+		kid := a.session(r.Session)
+		if kid == nil {
+			return errRepoNoChild
+		}
+		return openWorktree(ctx, a.host, ev.Caller, ev.WorkspaceID, kid.snapshot().Worktree, editorcall.From(ev))
 	}
 	return nil
-}
-
-func (a *app) openRepoInCode(ctx context.Context, workspaceID string, r taskRepo) error {
-	kid := a.session(r.Session)
-	if kid == nil {
-		return errRepoNoChild
-	}
-	return openNvim(ctx, a.host, workspaceID, kid.snapshot().Worktree)
 }
 
 func (a *app) repoKids(rec record) map[string]record {

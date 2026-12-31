@@ -1,6 +1,7 @@
 package main
 
 import (
+	"clubmate/plugins/internal/editorapi"
 	"fmt"
 	"hash/fnv"
 	"regexp"
@@ -150,7 +151,7 @@ func reposData(sc screen) (sdui.ReposProps, []sdui.Node) {
 			ID: id, Order: ranks[r.Order], Name: r.Name, Path: r.Path, Session: r.Session, LandsBy: rule, Lands: landsByIcons[r.LandsBy], Source: source,
 			State: word, Tone: tone, Icon: icon, Cursor: i == cursor, Tail: strings.TrimRight(r.Tail, "\n"), FoldKey: r.foldKey(),
 		}
-		bar, hasBar := repoBar(rec, task, i, kid, i == cursor)
+		bar, hasBar := repoBar(rec, task, i, kid, i == cursor, sc.Editors)
 		row.Opens = hasBar || row.Tail != ""
 		row.Open = row.Opens && r.State == landFailed
 		if hasBar {
@@ -205,7 +206,7 @@ func (r taskRepo) holdsNote(t taskRecord, i int) string {
 	return fmt.Sprintf(repoHoldsFormat, strings.Join(held, ", "))
 }
 
-func repoBar(rec record, t taskRecord, i int, kid *record, cursor bool) (sdui.Node, bool) {
+func repoBar(rec record, t taskRecord, i int, kid *record, cursor bool, editors editorapi.State) (sdui.Node, bool) {
 	if rec.closed() {
 		return sdui.Node{}, false
 	}
@@ -224,8 +225,8 @@ func repoBar(rec record, t taskRecord, i int, kid *record, cursor bool) (sdui.No
 	}
 	if kid != nil {
 		row = append(row, button("session", "Open its session", actRepoSession, sdui.VariantSecondary))
-		if !kid.closed() {
-			row = append(row, button("code", "Open in Code", actRepoCode, sdui.VariantGhost))
+		if label, ok := editors.WorktreeLabel(); ok && !kid.closed() {
+			row = append(row, sdui.WithHelp(button("code", label, actRepoCode, sdui.VariantGhost), editors.WorktreeHint()))
 		}
 	}
 	if !r.landed() && r.State != landLeft {

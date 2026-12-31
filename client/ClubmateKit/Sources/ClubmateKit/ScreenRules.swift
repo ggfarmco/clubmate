@@ -3,7 +3,8 @@ import Foundation
 import ClubmateProtocol
 
 public enum CodeMove: Equatable, Sendable {
-    case nvim(root: String)
+    case editor(root: String)
+    case terminal(TerminalInstance)
     case session(String)
     case agents
 }
@@ -23,7 +24,7 @@ public enum ColumnFit: Equatable, Sendable {
 }
 
 public enum ScreenRules {
-    public static let nvimMinWidth: Double = 600
+    public static let terminalMinWidth: Double = 600
     public static let docMinWidth: Double = 590
     public static let docAsideFrom: Double = 990
     public static let docAsideWidth: Double = 400
@@ -50,18 +51,19 @@ public enum ScreenRules {
         return next
     }
 
-    public static func code(_ screens: Screens, root: String?, chat: String?) -> Result<CodeMove, ScreenNote> {
-        if screens.front == CodeSection.id { return .success(chat.map(CodeMove.session) ?? .agents) }
-        if let root { return .success(.nvim(root: root)) }
-        if screens.front == AgentsSection.id { return .failure(.noWorktree) }
-        return screens.nvimRoot.map { .success(.nvim(root: $0)) } ?? .failure(.noNvim)
+    public static func code(_ screens: Screens, root: String?, beside: String?, terminals: [TerminalInstance]) -> Result<CodeMove, ScreenNote> {
+        if screens.front == AgentsSection.id { return root.map { .success(.editor(root: $0)) } ?? .failure(.noWorktree) }
+        if screens.front == TerminalsSection.id, let shown = terminals.first(where: { $0.id == screens.terminalID }) {
+            if let beside { return .success(.session(beside)) }
+            return .success(shown.runsNvim ? .agents : .editor(root: shown.works))
+        }
+        return TerminalInstances.lastNvim(in: terminals).map { .success(.terminal($0)) } ?? .failure(.noEditor)
     }
 
     public static func terminal(_ screens: Screens, root: String?, terminals: [TerminalInstance]) -> TerminalMove {
         if screens.front == TerminalsSection.id { return .back(back(from: screens)) }
         guard let root else { return .refused(.noWorktree) }
-        let shown = screens.shown[TerminalsSection.id].flatMap(ActivityID.terminalID(of:))
-        return TerminalInstances.target(root: root, shown: shown, in: terminals).map(TerminalMove.show) ?? .start(root: root)
+        return TerminalInstances.target(root: root, editor: false, shown: screens.terminalID, in: terminals).map(TerminalMove.show) ?? .start(root: root)
     }
 
     public static func closed(_ screens: Screens, activity: String) -> String? {
@@ -72,11 +74,9 @@ public enum ScreenRules {
         screens.back ?? AgentsSection.id
     }
 
-    public static func needs(_ screens: Screens, session: String, root: String?) -> Screens {
-        guard screens.front == CodeSection.id, let root, let nvim = screens.nvimRoot, same(root, nvim) else {
-            return show(screens, activity: ActivityID.session(session))
-        }
-        return focus(screens, .column)
+    public static func needsBeside(_ terminal: TerminalInstance?, root: String?, chat: Bool) -> Bool {
+        guard let terminal, let root, terminal.runsNvim || chat else { return false }
+        return same(root, terminal.works)
     }
 
     public static func gone(_ screens: Screens, _ activity: String) -> Screens {
@@ -123,7 +123,7 @@ public enum ScreenRules {
 
     public static func chatFits(_ plugin: String, width: Double, gap: Double) -> Bool {
         switch plugin {
-        case CodeSection.id: width - gap - ChatColumn.defaultWidth >= nvimMinWidth
+        case TerminalsSection.id: width - gap - ChatColumn.defaultWidth >= terminalMinWidth
         case FactorySection.id: FactorySection.sideWidth(main: width, gap: gap, saved: nil) != nil
         default: true
         }
@@ -142,19 +142,24 @@ public enum ScreenRules {
         if slot == ChatColumn.slot(for: FactorySection.id) {
             return FactorySection.sideWidth(main: width, gap: gap, saved: factory).map(ColumnFit.beside) ?? .sheet(min(ChatColumn.defaultWidth, width))
         }
-        guard slot == ChatColumn.slot(for: CodeSection.id) else { return .beside(ChatColumn.width(saved: chat, limit: (width - gap) / 2)) }
-        return chatFits(CodeSection.id, width: width, gap: gap) ? .beside(ChatColumn.defaultWidth) : .sheet(min(ChatColumn.defaultWidth, width))
+        guard slot == ChatColumn.slot(for: TerminalsSection.id) else { return .beside(ChatColumn.width(saved: chat, limit: (width - gap) / 2)) }
+        return chatFits(TerminalsSection.id, width: width, gap: gap) ? .beside(ChatColumn.defaultWidth) : .sheet(min(ChatColumn.defaultWidth, width))
     }
 
     public static let voiceColumnWidth: Double = 400
     public static let voiceMainMinWidth: Double = 480
 
     public static func voiceColumnFits(_ plugin: String, width: Double, gap: Double) -> Bool {
-        width - gap - voiceColumnWidth >= (plugin == CodeSection.id ? nvimMinWidth : voiceMainMinWidth)
+        width - gap - voiceColumnWidth >= (plugin == TerminalsSection.id ? terminalMinWidth : voiceMainMinWidth)
     }
 
     public static func same(_ a: String, _ b: String) -> Bool {
-        URL(fileURLWithPath: a).standardized.path == URL(fileURLWithPath: b).standardized.path
+        TerminalInstances.path(a) == TerminalInstances.path(b)
+    }
+
+    static func holds(_ folder: String, _ path: String) -> Bool {
+        let folder = TerminalInstances.path(folder), path = TerminalInstances.path(path)
+        return path == folder || path.hasPrefix(folder + "/")
     }
 
     private static func fronting(_ screens: Screens, _ plugin: String, hasTree: Bool) -> Screens {

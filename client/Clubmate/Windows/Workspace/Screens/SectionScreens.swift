@@ -11,7 +11,6 @@ struct SectionRoute: Equatable {
         SectionRoute(id: RoutedSlots.backlog, page: "backlog.task", param: "id", drawsNone: true),
         SectionRoute(id: RoutedSlots.wiki, page: "wiki.page", param: "page", drawsNone: true),
         SectionRoute(id: TerminalsSection.id, page: "terminals.terminal", param: "id"),
-        SectionRoute(id: CodeSection.id, page: "editor-nvim.pane", param: "root"),
     ]
     static let settings = [
         SectionRoute(id: WorkspacePage.cron.section, page: ScreenRoute.cronJob, param: ScreenRoute.id, settings: .cron, takesRow: true),
@@ -20,7 +19,7 @@ struct SectionRoute: Equatable {
         SectionRoute(id: WorkspacePage.hooks.section, page: "hooks.edit", param: "hook", settings: .hooks),
     ]
     /// Pages that a surface of this Mac draws: they come to the front also when the user did not ask here.
-    static let panes: Set = ["terminals.terminal", "editor-nvim.pane"]
+    static let panes: Set = ["terminals.terminal"]
     /// Pages with no place of their own: Back leaves them for the page they were opened from, such as the board, Needs you or another card.
     /// The parameter is the object of the page, since a form or a view of it is the same page.
     private static let details = ["factory.card": "card", "factory.gate": "card", "factory.agent": "agent"]
@@ -33,7 +32,6 @@ struct SectionRoute: Equatable {
     }
 
     static let lists = Set((all + settings).map(\.sidebar))
-    static let pane = CodeSection.id + RoutedSlots.main
     static let terminal = TerminalsSection.id + RoutedSlots.main
 
     let id: String
@@ -126,15 +124,9 @@ extension WorkspaceScreens: RoutedSections {
         }
     }
 
-    func view(_ slot: String) -> SlotView? {
-        guard slot == RoutedSlots.status else { return seat(slot).view(key, as: slot) }
-        guard let pane = seat(SectionRoute.pane).drawn, let line = pane.tree?.node("status") else { return nil }
-        return SlotView(workspaceId: key, slot: slot, owner: "", rev: pane.revision, tree: line)
-    }
+    func view(_ slot: String) -> SlotView? { seat(slot).view(key, as: slot) }
 
-    func hasView(_ slot: String) -> Bool {
-        slot == RoutedSlots.status ? view(slot) != nil : seat(slot).drawn?.tree != nil
-    }
+    func hasView(_ slot: String) -> Bool { seat(slot).drawn?.tree != nil }
 
     func facts(_ slot: String) -> SlotFacts { seat(slot).facts }
 
@@ -183,9 +175,9 @@ extension WorkspaceScreens: RoutedSections {
     var column: ScreenRef? {
         guard let store = store(), let activity = store.activity else { return nil }
         let chosen = place.current?.besides?[activity]
-        if let root = ActivityID.nvimRoot(of: activity) {
-            guard routes.contains(ScreenRoute.beside) else { return nil }
-            return nvimChat(root, session: chosen?.params["session"])
+        if let terminal = ActivityID.terminalID(of: activity) {
+            guard routes.contains(ScreenRoute.beside), let root = store.terminal(terminal)?.workRoot, !root.isEmpty else { return nil }
+            return terminalChat(root, session: chosen?.params["session"])
         }
         if let chosen { return chosen }
         guard let section = SectionRoute.of(store.front) else { return nil }
@@ -207,22 +199,22 @@ extension WorkspaceScreens: RoutedSections {
         return AgentsSection.shownSession(seat(slot).drawn?.tree) ?? (store.front == AgentsSection.id ? nil : column.params["session"])
     }
 
-    // The pane supplies the current file. Only the session follows the window's choice.
-    private func nvimChat(_ root: String, session: String?) -> ScreenRef {
-        let pane = seat(SectionRoute.pane).drawn
-        let file = pane?.ref.params["root"] == root ? pane?.tree?.children.first?.string("file") : nil
-        var params = ["owner": CodeSection.id, "root": root, "ref": file ?? root]
+    /// The chat follows the worktree where the terminal works now. Only the session is the choice of this window.
+    private func terminalChat(_ root: String, session: String?) -> ScreenRef {
+        var params = ["owner": TerminalsSection.id, "root": root, "ref": root]
         params["session"] = session
         return screen(ScreenRoute.beside, params)
     }
 
     func beside(_ session: String, of activity: String) {
-        let ref = ActivityID.nvimRoot(of: activity).map { nvimChat($0, session: session) } ?? screen("agents.session", ["session": session])
+        let ref = ActivityID.terminalID(of: activity).map { terminalChat(store()?.terminal($0)?.works ?? "", session: session) } ?? screen("agents.session", ["session": session])
         edit { $0.setBeside(ref, of: activity) }
     }
 
     func leaveColumn(_ ref: ScreenRef) {
-        let pages = (place.current?.besides ?? [:]).filter { $0.value == ref }.keys
+        var pages = Set((place.current?.besides ?? [:]).filter { $0.value == ref }.keys)
+        // The worktree of a terminal can be another one than at the time of the choice.
+        if let activity = store()?.activity, ActivityID.kind(of: activity) == .terminal, column == ref { pages.insert(activity) }
         if !pages.isEmpty { edit { place in pages.forEach { place.setBeside(nil, of: $0) } } }
     }
 
@@ -348,7 +340,6 @@ extension WorkspaceScreens: RoutedSections {
 
     func open(_ ref: ScreenRef, in section: SectionRoute, from slot: String?) {
         guard let store = store() else { return }
-        if slot == section.sidebar, section.id == CodeSection.id { return }
         if behaviour(ref).beside { return openColumn(ref, store) }
         edit { [self] place in
             let pages = pages(section)
@@ -401,7 +392,6 @@ extension WorkspaceScreens: RoutedSections {
 
     private func show(_ activity: String, _ store: WindowShell, stays: Bool) {
         if let terminal = ActivityID.terminalID(of: activity) { return store.showTerminal(terminal) }
-        if let root = ActivityID.nvimRoot(of: activity) { return store.openNvim(root) }
         let stays = stays && ActivityID.kind(of: activity) == .page
         store.change(ScreenRules.show(store.screens, activity: activity, at: stays ? store.place : .main), focus: !stays)
     }

@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/editorcall"
 	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/plural"
@@ -29,14 +31,14 @@ const (
 	removeCommand       = "git.worktree-remove"
 	removePromptCommand = "git.worktree-remove-prompt"
 	discardPlugin       = "agents"
-	unsavedMarker       = "unsaved buffers: "
 	removeTitle         = "Remove worktree %s? Its branch is kept."
 	removeDetachedTitle = "Remove detached worktree %s?"
 	lostSecretsDetail   = "Deletes ignored "
 	lostOrphansDetail   = "Loses %d %s on no branch."
 	maxCompared         = 1 << 20
 	terminalsDetail     = "Terminals still in it: "
-	unsavedTitle        = "Worktree %s has %s. Remove it and discard the changes?"
+	unsavedTitle        = "Remove worktree %s?"
+	unsavedButton       = "Discard and remove"
 	missingText         = "Worktree %s no longer exists — back on main"
 	baseDefault         = "default"
 	baseLocal           = "local"
@@ -84,7 +86,7 @@ func (a *app) listWorktrees(ctx context.Context, h *pluginsdk.Host, workspaceID 
 				continue
 			}
 			_, settingUp := a.making.Load(t.Path)
-			list = append(list, worktreeInfo{Repo: f.Repo, Path: t.Path, Branch: t.Branch, Head: heads[t.Head].short, Committed: heads[t.Head].committed, Main: j == 0, Current: f.current(t), SettingUp: settingUp})
+			list = append(list, worktreeInfo{Repo: f.Repo, Path: t.Path, Root: f.OpenRoot(t), Branch: t.Branch, Head: heads[t.Head].short, Committed: heads[t.Head].committed, Main: j == 0, Current: f.current(t), SettingUp: settingUp})
 		}
 		slices.SortStableFunc(list[start:], newestFirst)
 		return nil
@@ -105,20 +107,28 @@ func newestFirst(a, b worktreeInfo) int {
 	return b.Committed.Compare(a.Committed)
 }
 
-func switchWorktree(ctx context.Context, h *pluginsdk.Host, workspaceID string, s *state, repo, path string) error {
-	if !s.claim() {
-		return errOpBusy
-	}
-	defer s.release()
-	f, err := gitFolder(ctx, h, workspaceID, repo)
+func switchWorktree(ctx context.Context, c call) error {
+	root, err := switchRoot(ctx, c)
 	if err != nil {
 		return err
 	}
-	t, err := f.member(path)
-	if err != nil {
-		return err
+	return editorcall.Plain(c.h.RunCommand(ctx, cmdid.EditorsOpenWorktree, c.workspaceID, map[string]string{"root": root, "from": c.from}, nil))
+}
+
+func switchRoot(ctx context.Context, c call) (string, error) {
+	if !c.state.claim() {
+		return "", errOpBusy
 	}
-	return h.ShowPlace(ctx, workspaceID, "editor-nvim.pane", sdui.Params{"root": f.Mapped(t)})
+	defer c.state.release()
+	f, err := gitFolder(ctx, c.h, c.workspaceID, c.args.Repo)
+	if err != nil {
+		return "", err
+	}
+	t, err := f.member(c.args.Path)
+	if err != nil {
+		return "", err
+	}
+	return f.Mapped(t), nil
 }
 
 type worktreeUse struct {
@@ -149,13 +159,19 @@ func worktreeUsers(ctx context.Context, h *pluginsdk.Host, workspaceID, path str
 		return worktreeUse{}, err
 	}
 	out := worktreeUse{terminals: []sessionInfo{}}
+	var editors map[string]bool
 	for _, s := range sessions {
 		if s.State != sessionRunning {
 			continue
 		}
 		started := filepath.IsAbs(s.Cwd) && gitrepo.Within(gitrepo.Canonical(s.Cwd), dir)
+		if started && s.Owner == terminalsPlugin && editors == nil {
+			if editors, err = editorTerminals(ctx, h, workspaceID); err != nil {
+				return worktreeUse{}, err
+			}
+		}
 		switch {
-		case vacate[s.Owner]:
+		case vacate[s.Owner], started && editors[s.ID]:
 			if started {
 				out.editors = append(out.editors, sessionInfo{ID: s.ID, Title: s.Title})
 			}
@@ -308,10 +324,11 @@ func removePrompt(ctx context.Context, h *pluginsdk.Host, workspaceID string, ar
 	if err != nil {
 		return prompt{}, err
 	}
-	sessions, err := worktreeSessions(ctx, h, workspaceID, t.Path)
+	use, err := worktreeUsers(ctx, h, workspaceID, t.Path)
 	if err != nil {
 		return prompt{}, err
 	}
+	sessions := slices.Concat(use.terminals, use.editors)
 	lost, err := readLoss(ctx, f, t)
 	if err != nil {
 		return prompt{}, err
@@ -743,12 +760,23 @@ func removable(ctx context.Context, h *pluginsdk.Host, workspaceID string, args 
 }
 
 func forceable(ctx context.Context, f *folder, t gitrepo.Worktree, args worktreeArgs, err error) error {
-	_, rest, ok := strings.Cut(err.Error(), unsavedMarker)
-	if args.Force || !ok {
+	if args.Force {
 		return err
 	}
-	title := fmt.Sprintf(unsavedTitle, f.treeName(ctx, t), unsavedMarker+rest)
-	return &confirmError{err: err, prompt: prompt{Title: title, Command: removeCommand, Args: removeArgs{Repo: f.Repo, Path: t.Path, Force: true, SeenSecrets: args.SeenSecrets, SeenOrphans: args.SeenOrphans}}}
+	files, unknown, ok := editorapi.UnsavedIn(err.Error())
+	if !ok {
+		return err
+	}
+	title := fmt.Sprintf(unsavedTitle, f.treeName(ctx, t))
+	return &confirmError{err: err, prompt: prompt{Title: title, Detail: unsavedDetail(files, unknown, t.Branch), Button: unsavedButton, Command: removeCommand, Args: removeArgs{Repo: f.Repo, Path: t.Path, Force: true, SeenSecrets: args.SeenSecrets, SeenOrphans: args.SeenOrphans}}}
+}
+
+func unsavedDetail(files []string, unknown bool, branch string) string {
+	text := editorapi.LostText(len(files), unknown)
+	if branch != "" {
+		text += " Its branch is kept."
+	}
+	return strings.Join(append([]string{text}, files...), "\n")
 }
 
 type worktreeLoss struct {

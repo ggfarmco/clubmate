@@ -38,6 +38,7 @@ var (
 type DetailAction struct {
 	Action   string
 	Label    string
+	Help     string
 	Icon     string
 	Variant  string
 	Shortcut string
@@ -48,6 +49,9 @@ func ActionNode(id string, a DetailAction) sdui.Node {
 	n := sdui.WithAction(sdui.Button(id+"/"+a.Action, a.Label, a.Icon), a.Action)
 	if a.Variant != "" {
 		n = sdui.WithVariant(n, a.Variant)
+	}
+	if a.Help != "" {
+		n = sdui.WithHelp(n, a.Help)
 	}
 	if a.Shortcut != "" {
 		n = sdui.WithShortcut(n, a.Shortcut)

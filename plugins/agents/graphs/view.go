@@ -283,11 +283,11 @@ func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed, edi
 	case n != nil && (status == "waiting" || status == "error"):
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	case r.Status == statusRunning && r.runningStep() != "":
-		label, ok := editors.FileLabel("Open " + roleOf(r, r.runningStep()) + " output in")
+		label, ok := editors.FileLabel("Open in")
 		if !ok {
 			break
 		}
-		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actStepOutput, Label: label, Icon: "terminal", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
+		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actStepOutput, Label: label, Help: editors.FileHint("Open " + roleOf(r, r.runningStep()) + " output in"), Icon: "terminal", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	case n != nil:
 		actions = append(actions, automation.ActionNode(r.ID, automation.DetailAction{Action: actOpen, Label: "Open " + n.Role, Icon: "sparkles", Variant: sdui.VariantPrimary, Shortcut: "cmd+return"}))
 	}

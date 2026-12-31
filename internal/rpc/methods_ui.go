@@ -193,9 +193,6 @@ func (s *Server) uiFocus(ctx context.Context, p contract.FocusParams) (delivered
 
 // focusRoute shows the first page of the section on a Mac that has live screens and no slots.
 func (s *Server) focusRoute(ctx context.Context, u *uiState, p contract.FocusParams) bool {
-	if p.Root != "" && p.Section == "editor-nvim" {
-		return s.deliverNav(ctx, s.computer.Get().ID, contract.Place{Workspace: p.WorkspaceID, Route: "editor-nvim.pane", Params: map[string]string{"root": p.Root}, Node: p.Node}).Delivered
-	}
 	for _, route := range []string{p.Section + ".list", p.Section + ".home"} {
 		if _, ok := u.routes.Def(route); ok {
 			return s.deliverNav(ctx, s.computer.Get().ID, contract.Place{Workspace: p.WorkspaceID, Route: route, Node: p.Node}).Delivered

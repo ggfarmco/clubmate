@@ -35,12 +35,8 @@ type capabilityParams struct {
 }
 
 type EditorState struct {
-	Enabled    []string        `json:"enabled"`
-	Review     string          `json:"review"`
-	NvimImport string          `json:"nvimImport"`
-	ImportRow  bool            `json:"importRow"`
-	Caption    string          `json:"caption"`
-	Commands   []EditorCommand `json:"commands"`
+	Commands     []EditorCommand `json:"commands"`
+	NeovimWasOff bool            `json:"neovimWasOff"`
 }
 
 type EditorCommand struct {

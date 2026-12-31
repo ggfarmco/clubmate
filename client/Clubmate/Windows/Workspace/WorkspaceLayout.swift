@@ -5,7 +5,7 @@ import ClubmateDocument
 import ClubmateKit
 
 private struct ReviewFit: Equatable {
-    let root: String
+    let terminal: String
     let layout: String
     let start: Int
 }
@@ -93,7 +93,7 @@ struct WorkspaceLayout: View {
         .modifier(AgentsKeysSink(focus: agentsFocus))
         .overlay(alignment: .bottomTrailing) {
             if let panes, panes.keysShown {
-                PaneKeysCard(pane: panes.mode ?? sectionTitle.uppercased(), groups: PaneKeysHelp.groups(panes.pane, agents: section == AgentsSection.id, label: { ShortcutOverrides.shared.label($0, slot: panes.slot ?? "") })) { panes.keysShown = false }
+                PaneKeysCard(pane: panes.mode ?? sectionTitle.uppercased(), groups: keyGroups(panes)) { panes.keysShown = false }
                     .keyMonitor(active: true, gate: true) { event in
                         guard event.keyCode == 53 else { return false }
                         panes.keysShown = false
@@ -103,12 +103,20 @@ struct WorkspaceLayout: View {
         }
         .onChange(of: reviewFit, initial: true) { _, fit in
             guard let fit else { return }
-            Task { [store] in await store.fitReview(fit.root, layout: fit.layout) }
+            Task { [store] in await store.fitReview(fit.terminal, layout: fit.layout) }
         }
         .onChange(of: section) { mainFind?.hide() }
         .onChange(of: app.voiceSettings.isOn) { _, on in
             if !on { app.sessions.existing(store.workspaceID)?.voice.cancel() }
         }
+    }
+
+    private func keyGroups(_ panes: PaneFocus) -> [ShortcutGroup] {
+        let keys = ShortcutOverrides.shared
+        if let terminal = store.keysTerminal {
+            return PaneKeysHelp.terminal(sendsReview: store.sendsReview(terminal), label: keys.label, reviewKey: keys.label(ReviewSheet.sendKey, slot: ReviewSheet.slot))
+        }
+        return PaneKeysHelp.groups(panes.pane, agents: section == AgentsSection.id, label: { keys.label($0, slot: panes.slot ?? "") })
     }
 
     private func panes(sidebar: String?, side: SidebarSide, bar: PageBar?) -> some View {
@@ -148,8 +156,8 @@ struct WorkspaceLayout: View {
     }
 
     private var reviewFit: ReviewFit? {
-        guard rowWidth > 0, store.connected, store.isLocal, let root = store.screens.nvimRoot else { return nil }
-        return ReviewFit(root: root, layout: CodeSection.reviewLayout(width: Double(rowWidth)), start: store.editorsStarts)
+        guard rowWidth > 0, store.connected, store.isLocal, let terminal = store.activity.flatMap(ActivityID.terminalID(of:)), store.terminal(terminal)?.nvim == true else { return nil }
+        return ReviewFit(terminal: terminal, layout: ReviewSheet.layout(width: Double(rowWidth)), start: store.editorsStarts)
     }
 
     private var sidebarLeads: Bool {
@@ -203,7 +211,6 @@ private struct BottomBand: View {
             bell: store.sidebarSlot == nil,
             needsCount: needsShown ? needYou : 0,
             newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
-            slotShown: store.slot(statusSlot).map { $0.tree.type != "stack" || !$0.tree.children.isEmpty } ?? false,
             queued: app.hosts.queue(store.workspaceID), online: host?.online ?? false, problem: problem
         ) { [app, windowID] kind in
             app.showLinkPanel(kind, in: windowID)
@@ -222,8 +229,6 @@ private struct BottomBand: View {
             app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
         } decide: { [store] in
             store.decide()
-        } slot: {
-            SlotPane(store: store, slot: statusSlot, paneTheme: theme.scaled(theme.uiSize - 1))
         }
     }
 
@@ -231,13 +236,8 @@ private struct BottomBand: View {
         guard let activity = store.activity else { return nil }
         switch ActivityID.kind(of: activity) {
         case .session, .page: return nil
-        case .nvim: return ActivityID.nvimRoot(of: activity).map { StatusName(icon: "arrow.triangle.branch", text: store.worktreeName($0)) }
         case .terminal: return StatusName(icon: "apple.terminal", text: store.title(of: activity))
         }
-    }
-
-    private var statusSlot: String {
-        "\(store.place == .sidebar ? store.screens.tree : store.front).status"
     }
 
     private var needYou: Int {

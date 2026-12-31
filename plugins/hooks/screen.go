@@ -190,7 +190,9 @@ func (a *app) listScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 		return sdui.Screen{}, err
 	}
 	p := page{reply: reply, params: r.Params, event: pickedEvent(reply, r.Params[paramEvent]), now: time.Now()}
-	p.openIn, _ = a.editors.State().FileLabel("Open in")
+	editors := a.editors.State()
+	p.openIn, _ = editors.FileLabel("Open in")
+	p.openTip = editors.FileHint("Open in")
 	return sdui.Screen{Tree: p.view(), Meta: sdui.ScreenMeta{Title: "Hooks"}}, nil
 }
 

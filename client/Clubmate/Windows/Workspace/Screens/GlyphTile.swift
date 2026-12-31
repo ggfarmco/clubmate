@@ -106,8 +106,6 @@ enum TileMark: Equatable {
         switch ActivityID.kind(of: activity) {
         case .session:
             return .letter(model(known?.model))
-        case .nvim:
-            return .symbol("chevron.left.forwardslash.chevron.right")
         case .terminal:
             return .symbol("apple.terminal")
         case .page:

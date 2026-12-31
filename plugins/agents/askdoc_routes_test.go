@@ -209,7 +209,7 @@ func TestSessionColumns(t *testing.T) {
 		{"agents.aside", sdui.Params{"session": sid, "aside": child}},
 		{"agents.beside", sdui.Params{"owner": "wiki", "ref": "a"}},
 		{"agents.beside", sdui.Params{"owner": "wiki", "ref": "a", "session": sid}},
-		{"agents.beside", sdui.Params{"owner": "editor-nvim", "ref": "b", "session": sid, "base": "main", "head": "feature"}},
+		{"agents.beside", sdui.Params{"owner": "terminals", "ref": "b", "session": sid}},
 	} {
 		page, err := f.h.ScreenClient(t).Open(t.Context(), ws, tc.route, tc.p)
 		require.NoError(t, err, tc.route)
@@ -217,12 +217,12 @@ func TestSessionColumns(t *testing.T) {
 	}
 }
 
-func TestNvimHeaderKeepsWorktreeAndFile(t *testing.T) {
+func TestChatBesideATerminalKeepsItsWorktree(t *testing.T) {
 	f := start(t, asideScript())
 	ws := f.workspace(t, newRepo(t))
 	first := f.promptedParent(t, ws)
 	second := f.newSession(t, ws)
-	params := sdui.Params{"owner": "editor-nvim", "root": first.Worktree, "ref": filepath.Join(first.Worktree, "Peach.md"), "session": first.ID}
+	params := sdui.Params{"owner": "terminals", "root": first.Worktree, "ref": first.Worktree, "session": first.ID}
 	page, err := f.h.ScreenClient(t).Open(t.Context(), ws, "agents.beside", params)
 	require.NoError(t, err)
 	got := act(t, page, first.ID, "chatPick", second)

@@ -54,6 +54,10 @@ public enum TerminalsSection {
         CommandInvocation(id: closeCommand, args: .object(["sessionId": .string(id)]))
     }
 
+    public static func asking(_ id: String, restart: Bool = false) -> CommandInvocation {
+        CommandInvocation(id: busyCommand, args: .object(["sessionId": .string(id), "for": .string(restart ? "restart" : "close")]))
+    }
+
     public static func selectEvent(workspace: String, session: String) -> UIEvent {
         UIEvent(workspaceId: workspace, slot: sidebarSlot, nodeId: id, action: "select", value: .string(session))
     }
@@ -64,9 +68,30 @@ public enum TerminalsSection {
         return CommandInvocation(id: closeCommand, args: .object(["sessionId": .string(selected)]))
     }
 
-    public static func busyMessage(_ result: JSONValue) -> String? {
-        guard case .object(let fields) = result, fields["busy"] == .bool(true) else { return nil }
-        return "“\(fields["process"]?.stringValue ?? "")” is running. Close the terminal?"
+    public static func question(_ result: JSONValue, action: String) -> CloseQuestion? {
+        if let question = try? result["close"]?.decode(CloseQuestion.self) { return question }
+        guard result["busy"]?.boolValue == true else { return nil }
+        return CloseQuestion(title: "“\(result["process"]?.stringValue ?? "")” is running. \(action) the terminal?", action: action)
+    }
+}
+
+public struct CloseQuestion: Decodable, Equatable, Sendable {
+    public let title: String
+    public let text: String
+    public let files: [String]?
+    public let button: String
+    public private(set) var loses = true
+
+    private enum CodingKeys: CodingKey {
+        case title, text, files, button
+    }
+
+    public init(title: String, action: String) {
+        self.title = title
+        text = ""
+        files = nil
+        button = action
+        loses = false
     }
 }
 

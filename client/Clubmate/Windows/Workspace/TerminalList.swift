@@ -226,7 +226,7 @@ struct TerminalList: View {
 
     private func close(_ item: TerminalInstance) {
         dismiss()
-        session.closeTerminal(TerminalsSection.close(item.id))
+        session.closeTerminal(item.id)
     }
 
     private func perform(_ action: TerminalAction, _ item: TerminalInstance) {

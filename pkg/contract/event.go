@@ -100,7 +100,6 @@ type UIScreen struct {
 const (
 	ScreenSession = "session:"
 	ScreenPage    = "page:"
-	ScreenNvim    = "nvim:"
 )
 
 func (s UIScreen) Known() bool {

@@ -25,15 +25,15 @@
         "title": "Open file",
         "hidden": true,
         "agent": true,
-        "description": "Open a file in the editor the user chose in Settings › Code and terminal, optionally at a line and column. Neovim is the choice until the user picks another one: there is one Neovim per worktree, and a file inside a git worktree of a workspace folder opens in that worktree's Neovim. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
-        "details": "Open a file in the chosen editor: Neovim, an editor of this Mac, or the user's own command.\n\nThe target: Neovim while it is on and nothing else is chosen; the chosen editor over its connection when it has one with the capability open, else through its command; the user's own command, in a Clubmate terminal or in its own window. It never falls back to another editor by itself.\n\nWho may start an editor outside Clubmate: the user, on the Mac. A press on the phone opens a file only inside Clubmate (Neovim or a Clubmate terminal). An agent gets an offer card. A cron job, a trigger and a graph step start none.\n\nArgs: path (required; absolute, or with root), root, line, col, focus; from (\"mac\" or \"phone\") is for a plugin that calls for the user.\n\nReply: null, {offered: true} for an agent, or {note} with a sentence for the user, such as that the editor is still opening.\n\nRefusals: invalid_params: path must be absolute, or pass root (not for an agent, whose worktree is known). / No editor is chosen. / Neovim is off. / <name> is not on this Mac. Choose another editor in Settings › Code and terminal. / <name> was not found. Choose another command in Settings › Code and terminal. / <file> opens in <name>. Open it on the Mac.",
+        "description": "Open a file in the editor the user chose in Settings › Code and terminal, optionally at a line and column. Neovim is the choice until the user picks another one: it is the user's own nvim in a Clubmate terminal, one per worktree, and a file inside a git worktree of a workspace folder opens in that worktree's Neovim. Called by an agent it opens and moves nothing: your transcript gets an offer card, the user's key on it opens the file, and the reply is {offered: true}; call it when you want the user to look at a place, then go on.",
+        "details": "Open a file in the chosen editor: Neovim, an editor of this Mac, or the user's own command.\n\nThe target: Neovim while it is on this Mac and nothing else is chosen: the nvim that runs in a Clubmate terminal of the same git worktree gets the file, also one that the user typed there and that is connected, else Clubmate starts one with the user's own config; the chosen editor over its connection when it has one with the capability open, else through its command; the user's own command, in a Clubmate terminal or in its own window. It never falls back to another editor by itself.\n\nWho may start an editor outside Clubmate: the user, on the Mac. A press on the phone opens a file only inside Clubmate (Neovim or a Clubmate terminal). An agent gets an offer card. A cron job, a trigger and a graph step start none.\n\nArgs: path (required; absolute, or with root), root, line, col, focus; from (\"mac\" or \"phone\") is for a plugin that calls for the user.\n\nReply: null, {offered: true} for an agent, or {note} with a sentence for the user, such as that the editor is still opening.\n\nRefusals: invalid_params: path must be absolute, or pass root (not for an agent, whose worktree is known). / No editor is chosen. / Neovim was not found. Install it or choose another editor in Settings › Code and terminal. / Clubmate needs Neovim 0.10 or newer. / Neovim did not answer. Check its terminal for a prompt. / <name> is not on this Mac. Choose another editor in Settings › Code and terminal. / <name> was not found. Choose another command in Settings › Code and terminal. / <file> opens in <name>. Open it on the Mac.",
         "args": {
           "properties": {
             "path": {"type": "string", "description": "File to open; absolute, or relative to root. Called by an agent without root, a relative path resolves against the agent's worktree."},
             "root": {"type": "string", "description": "Absolute path of a folder or worktree of the workspace: a relative path starts there, and its Neovim opens the file."},
             "line": {"type": "integer", "description": "1-based line to put the cursor on; 0 or absent keeps the default position."},
             "col": {"type": "integer", "description": "1-based byte column on that line; 0 or absent puts the cursor at the line start. Ignored without line."},
-            "focus": {"type": "boolean", "description": "Also show Neovim and focus it, when the file opens there. Only when the user calls this; ignored for an agent, which only offers."},
+            "focus": {"type": "boolean", "description": "Kept for old callers; it changes nothing. A press of the user on the Mac always shows the terminal of the editor."},
             "from": {"type": "string", "description": "Where the user's press came from: \"mac\" or \"phone\". A plugin that calls for the user sets it from its own ui event; without it a call of a plugin never starts an editor with its own window.", "agentHidden": true}
           },
           "required": [
@@ -50,7 +50,7 @@
         "title": "Show a list of places",
         "hidden": true,
         "agent": true,
-        "description": "Show the given locations as a list in the chosen editor when it is connected and can show one, else in the workspace's Neovim (its quickfix list, on the Neovim screen). Called by an agent it changes and moves nothing: your transcript gets an offer card, the user's key on it fills the list and shows it, and the reply is {offered: true}. A user call returns after the editor accepts the list, or with its error. The first item's path picks the worktree. At most 2 MiB of paths and text in all. Takes 1 to 10000 items; only items in the first 1000 distinct files are kept, and the title then gets \" (first 1000 files)\". When no editor can show a list it fails with No editor can show a list of places. Name them in your reply. Unknown fields are rejected.",
+        "description": "Show the given locations as a list in the chosen editor when it is connected and can show one, else in the Neovim of the first item's worktree (its quickfix list, in its Clubmate terminal). Called by an agent it changes and moves nothing: your transcript gets an offer card, the user's key on it fills the list and shows it, and the reply is {offered: true}. A user call returns after the editor accepts the list, or with its error. The first item's path picks the worktree. At most 2 MiB of paths and text in all. Takes 1 to 10000 items; only items in the first 1000 distinct files are kept, and the title then gets \" (first 1000 files)\". When no editor can show a list it fails with No editor can show a list of places. Name them in your reply. Unknown fields are rejected.",
         "args": {
           "properties": {
             "title": {"type": "string", "description": "List title, at most 512 chars without line breaks or NUL."},
@@ -86,7 +86,7 @@
         "title": "Current selection",
         "hidden": true,
         "agent": false,
-        "description": "The current or last selection of the editor in use: with root the connected editor of that worktree that was active last, else the one of the Neovim that the asking client has on screen, else the one that was active last in the workspace: {path, startLine, endLine, text}. Lines count from 1. Fails with no selection when there is none or no such editor runs.",
+        "description": "The current or last selection of the editor in use: with root the connected editor of that worktree that was active last, else the connected editor of the workspace that was used last: {path, startLine, endLine, text}. Lines count from 1. Fails with no selection when there is none or no such editor runs.",
         "args": {
           "properties": {
             "root": {"type": "string", "description": "Absolute path of the worktree whose editor is asked."}
@@ -118,10 +118,10 @@
         "title": "Guard branch switch",
         "hidden": true,
         "agent": false,
-        "description": "Refuse a branch switch of the given root while a connected editor that announces unsaved has unsaved files inside it, with the name of the editor and the files. An editor that does not answer in 3 s refuses the switch too, by its name. Neovim guards its own files with editor-nvim.guard-switch.",
+        "description": "Refuse a branch switch of the given root while a connected editor that announces unsaved has unsaved files inside it, with the files and, for an editor that is not Neovim, its name. An editor that does not answer in 3 s refuses the switch too, and so does a Neovim in a terminal of the same checkout that is not connected or does not announce unsaved: its files are not known.",
         "args": {
           "properties": {
-            "root": {"type": "string", "description": "Absolute root path of the folder being switched."}
+            "root": {"type": "string", "description": "Absolute path of the top of the checkout being switched, also when the workspace folder is below it."}
           },
           "required": [
             "root"
@@ -136,7 +136,7 @@
         "agent": false,
         "scope": "app",
         "description": "Which editor opens files and what opens reviews now: {open, places?, review, problem?, toolCards?}. open is {id, name, terminal?} or null, review is {id, name, counts, comparesItself?} or null; null means that the matching buttons are hidden, and problem says why in words. A change is published on the bus topic editors.changed.",
-        "details": "Which editor opens files and what opens reviews now, for the whole app.\n\nReply: {open, places?, review, problem?, toolCards?}.\n- open: {id, name, terminal?} or null. terminal is true when the editor runs in a Clubmate terminal. null: no editor, so a client hides its Open in … buttons.\n- places: {id, name} of the editor that shows a list of places: the chosen one when it is connected and can, else Neovim when it is on. Absent: none can.\n- review: {id, name, counts, comparesItself?} or null. counts is false for a tool that reports no viewed files and no comments. comparesItself is true for a command that gets only the worktree and chooses what to compare. null: Full diff and the review buttons are hidden.\n- problem: No editor is chosen. / Neovim is off. / <name> was not found.\n- toolCards: ids of the Factory cards whose review is open in a console program in a Clubmate terminal now. Absent: none.\n\nThe bus topic editors.changed says that the answer changed; read this command again then.",
+        "details": "Which editor opens files and what opens reviews now, for the whole app.\n\nReply: {open, places?, review, problem?, toolCards?, worktree?}.\n- open: {id, name, terminal?} or null. terminal is true when the editor runs in a Clubmate terminal. null: no editor, so a client hides its Open in … buttons.\n- places: {id, name} of the editor that shows a list of places: the chosen one when it is connected and can, else Neovim when it is on. Absent: none can.\n- review: {id, name, counts, comparesItself?} or null. counts is false for a tool that reports no viewed files and no comments. comparesItself is true for a command that gets only the worktree and chooses what to compare. null: Full diff and the review buttons are hidden.\n- problem: No editor is chosen. / Neovim was not found. Install it or choose another editor in Settings › Code and terminal. / <name> was not found.\n- toolCards: ids of the Factory cards whose review is open in a console program in a Clubmate terminal now. Absent: none.\n- worktree: {id, name} of the program that opens a whole worktree. Absent: no editor is chosen, or the choice is a command for files; a client then opens no worktree and shows no button for it.\n\nThe bus topic editors.changed says that the answer changed; read this command again then.",
         "args": {
           "properties": {}
         }
@@ -290,7 +290,7 @@
         "agent": true,
         "timeout": 60,
         "description": "Offer the user a review of head against base, in the review tool they chose (Neovim by default). Call it when your changes are ready to be read. Nothing opens or moves on the Mac: your transcript gets a card with the number of files and open comments, the reply has offered: true, and the user's key opens the review. You become its opener: their Send hands the review comments back to you as one message. base defaults to main, head to your worktree's working tree. Returns {id, worktree, base, head, offered}.",
-        "details": "Offer a review of head against base, or open it when the user runs the command.\n\nbase: a branch is compared from its merge-base with head; a commit is the left side itself. Default main.\nhead: absent for the working tree of your worktree (or of the worktree of cwd). A branch checked out in a worktree of the repo means that worktree's working tree: editable, with its review comments and marks. A branch or commit checked out nowhere is its tip, read-only, in your worktree.\n\nCalled by an agent, nothing opens or moves: your transcript gets an offer card, and offered is true. The card shows the files that the review panel counts, the test and generated files that it leaves out, and the open comments. The offer stores nothing: a review begins when the user opens it, and you become its opener, so their Send hands the comments back to you as one message. Asking again for the same worktree, base and head means the same review. A card opens its review again also after the user closed it.\n\nReply: {id, worktree, base, head, offered?}. id is rv_ and 8 hex digits.\n\nRefusals: \"Neovim is off.\" when nothing can open a review: no card is made. \"review: unknown base …\" and \"review: unknown head …\". \"review: no worktree to review; pass cwd\". \"review: only the user or an agent in a conversation can open a review\" for a caller with no session, such as a cron job.",
+        "details": "Offer a review of head against base, or open it when the user runs the command.\n\nbase: a branch is compared from its merge-base with head; a commit is the left side itself. Default main.\nhead: absent for the working tree of your worktree (or of the worktree of cwd). A branch checked out in a worktree of the repo means that worktree's working tree: editable, with its review comments and marks. A branch or commit checked out nowhere is its tip, read-only, in your worktree.\n\nCalled by an agent, nothing opens or moves: your transcript gets an offer card, and offered is true. The card shows the files that the review panel counts, the test and generated files that it leaves out, and the open comments. The offer stores nothing: a review begins when the user opens it, and you become its opener, so their Send hands the comments back to you as one message. Asking again for the same worktree, base and head means the same review. A card opens its review again also after the user closed it.\n\nReply: {id, worktree, base, head, offered?}. id is rv_ and 8 hex digits.\n\nRefusals: \"Neovim was not found. …\" when nothing can open a review: no card is made. \"review: unknown base …\" and \"review: unknown head …\". \"review: no worktree to review; pass cwd\". \"review: only the user or an agent in a conversation can open a review\" for a caller with no session, such as a cron job.",
         "args": {
           "properties": {
             "base": {"type": "string", "description": "Left side: a branch (compared from its merge-base with head) or a commit; default main."},
@@ -395,29 +395,17 @@
         }
       },
       {
-        "id": "editors.reviews-import",
-        "right": "owner", "needs": ["local"],
-        "title": "Take over reviews",
-        "hidden": true,
-        "agent": false,
-        "scope": "app",
-        "description": "Called once by the Neovim plugin after the update: take over the people, the sent number and the card of the reviews that it stored before Clubmate kept them, and the sends that were not finished. reviews is a map from the storage key (review/… or review-send/…) to its value and is not declared in args. What is known already is left as it is; a review joins its people when Neovim reports it or the user opens it.",
-        "args": {
-          "properties": {}
-        }
-      },
-      {
         "id": "editors.review-layout",
         "right": "owner", "needs": ["local"], "repeat": "safe",
         "title": "Fit the review to the window",
         "hidden": true,
         "agent": false,
-        "description": "The layout that fits the window which shows this Neovim: a wide window takes split, a narrow one inline. It holds for the reviews on this Neovim until a window sends another one, and is not stored. Only the user's app calls it.",
+        "description": "The layout that fits the window which shows this terminal: a wide window takes split, a narrow one inline. It holds for the reviews on the Neovim in it until a window sends another one, and is not stored. Only the user's app calls it.",
         "args": {
           "properties": {
-            "root": {
+            "terminal": {
               "type": "string",
-              "description": "The root of the Neovim that the window shows (params.root of editor-nvim.pane)."
+              "description": "Id of the terminal that the window shows (params.id of terminals.terminal)."
             },
             "layout": {
               "type": "string",
@@ -425,7 +413,7 @@
             }
           },
           "required": [
-            "root",
+            "terminal",
             "layout"
           ]
         }
@@ -436,7 +424,7 @@
         "title": "Open Send review",
         "hidden": true,
         "agent": false,
-        "description": "Open the Send sheet for the review with this id, the screen editors.review {review}, on the device that asks. Only the user, or the Neovim plugin for its Send button. Fails with unknown review when the workspace has no such review, and with No open comments to send.",
+        "description": "Open the Send sheet for the review with this id, the screen editors.review {review}, on the device that asks. Only the user. Fails with unknown review when the workspace has no such review, and with No open comments to send.",
         "args": {
           "properties": {
             "review": {
@@ -448,7 +436,121 @@
             "review"
           ]
         }
+      },
+      {
+        "id": "editors.review-front",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "title": "Reviews in front",
+        "hidden": true,
+        "agent": false,
+        "description": "The reviews that the connected editors of the workspace show in front now: [{workspaceId, worktree, id, open, session}]. open counts the comments that Send would take, session is the terminal of the editor when it runs in one. A change is published on the bus topic editors.review.current, one worktree at a time.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "editors.linked",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "title": "Connected Neovim terminals",
+        "hidden": true,
+        "agent": false,
+        "description": "The terminals of the workspace whose own Neovim is connected now: {links: [{session, root}], settled}. session is the terminal's session, root the top of the git worktree that Neovim started in (its folder without git). While it is connected, root is stronger than the worktree in terminals.instances. settled is false in the first 10 seconds after a start of this plugin, when a running Neovim may not have connected again: keep the former answer then. A change is published on the bus topic editors.linked without data; read this command again.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "editors.open-worktree",
+        "right": "owner", "needs": ["local"],
+        "title": "Open worktree in editor",
+        "hidden": true,
+        "agent": false,
+        "description": "Open a worktree in the chosen editor. Neovim: show the terminal whose Neovim works in that worktree, also one that the user started, else start one there, and return {terminal}, the terminal's id or session. Another editor opens the folder itself, and the reply has no terminal. User only.",
+        "args": {
+          "properties": {
+            "root": {"type": "string", "description": "Absolute path of the worktree."}
+          },
+          "required": ["root"]
+        }
+      },
+      {
+        "id": "editors.unsaved",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "title": "Unsaved files of a terminal",
+        "hidden": true,
+        "agent": false,
+        "description": "The unsaved files of the editor in a terminal, all of them, also those outside its root: {files, unknown}. A file is relative to the root of the editor when it is inside, a buffer with no name is [No Name]. unknown is true when an editor there did not answer in 3 s or cannot say, and with nvim also when none is connected.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session of the terminal."},
+            "nvim": {"type": "boolean", "description": "A Neovim runs in the terminal, so no connection means that its files are not known."}
+          },
+          "required": ["session"]
+        }
+      },
+      {
+        "id": "editors.leave-worktree",
+        "right": "owner", "needs": ["local"],
+        "handles": ["git.worktree.removing", "git.worktree.released"],
+        "timeout": 60,
+        "title": "Leave a worktree",
+        "hidden": true,
+        "agent": false,
+        "description": "Before git removes a worktree: no Neovim starts in it any more; refuse with unsaved buffers: <names> while a Neovim that Clubmate opened there has any unsaved buffer, or another editor has an unsaved file inside path; else close those terminals. The word unknown stands for an editor that did not say. A refusal closes nothing and lets Neovim start again. With released, the removal is over: Neovim may start there again.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "Absolute path of the worktree."},
+            "force": {"type": "boolean", "description": "Close them in spite of unsaved files."},
+            "released": {"type": "boolean", "description": "The removal has ended, done or not."}
+          },
+          "required": ["path"]
+        }
+      },
+      {
+        "id": "editors.root",
+        "right": "owner", "needs": ["local"], "repeat": "safe",
+        "provides": ["editor.code-root"],
+        "title": "Worktree in use",
+        "hidden": true,
+        "agent": false,
+        "description": "The worktree of the Neovim that was used last, else of the chosen folder: {folder, root}; folder is empty when the root is in no folder of the workspace. With folder it makes that folder the chosen one first, which only the user can. A change is published on the bus topic editors.root.",
+        "args": {
+          "properties": {
+            "folder": {"type": "string", "description": "Workspace folder to choose."}
+          }
+        }
+      },
+      {
+        "id": "editors.reveal",
+        "right": "owner", "needs": ["local"],
+        "provides": ["editor.reveal"],
+        "aliases": ["editor-nvim.reveal"],
+        "title": "Reveal file in Finder",
+        "agent": true,
+        "description": "Show a file in Finder: the one at path, else the one open in the connected editor. Fails when there is none.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "Absolute path of the file; the file of the connected editor when absent."},
+            "root": {"type": "string", "agentHidden": true, "description": "Absolute path of the worktree on screen: without path, the file open in the editor of that worktree is meant, not that of another one."}
+          }
+        }
+      },
+      {
+        "id": "editors.terminal-here",
+        "right": "owner", "needs": ["local"],
+        "title": "Open terminal here",
+        "agent": false,
+        "description": "Open a terminal in the folder of the file at path, else of the file open in the connected editor, else in the worktree in use. User only.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "Absolute path of the file; the file of the connected editor when absent."},
+            "root": {"type": "string", "agentHidden": true, "description": "Absolute path of the worktree on screen: without path, the file open in the editor of that worktree is meant, not that of another one."}
+          }
+        }
       }
+    ],
+    "shortcuts": [
+      {"keys": "cmd+return", "action": "Send review: opens the Send window for the review in front in this terminal, and in the window sends its open comments", "when": "the terminal with the keys shows a review with open comments"}
     ]
   }
 }

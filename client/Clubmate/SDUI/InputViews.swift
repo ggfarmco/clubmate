@@ -331,11 +331,11 @@ enum Confirmation {
         await ask(request.question, detail: request.detail, facts: request.facts, body: request.displayBody, font: font, action: "Allow", cancel: "Deny", cancelFirst: true, window: window, expiry: expiry)
     }
 
-    static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, font: NSFont? = nil, action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
+    static func ask(_ message: String, detail: String = "", facts: String = "", body: String? = nil, files: [String] = [], font: NSFont? = nil, action: String, cancel: String = "Cancel", destructive: Bool = false, cancelFirst: Bool = false, window: NSWindow? = nil, expiry: ConfirmExpiry? = nil) async -> Bool {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
-        alert.accessoryView = accessory(facts: facts, body: body, font: font ?? GhosttyApp.shared.theme.nsMono(size: NSFont.smallSystemFontSize, bold: false))
+        alert.accessoryView = files.isEmpty ? accessory(facts: facts, body: body, font: font ?? GhosttyApp.shared.theme.nsMono(size: NSFont.smallSystemFontSize, bold: false)) : fileList(files)
         if TestMode.current, let view = alert.window.contentView {
             TestHarness.shared.probe("alert.detail", role: "text", label: detail, filling: view)
         }
@@ -418,11 +418,26 @@ enum Confirmation {
         (label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? label.fittingSize.height).rounded(.up)
     }
 
+    private static let filesWidth: CGFloat = 320
+    private static let filesHeight: CGFloat = 132
+
+    private static func fileList(_ files: [String]) -> NSView {
+        let text = files.joined(separator: "\n")
+        let scroll = bodyView(text, font: GhosttyApp.shared.theme.nsMono(size: NSFont.smallSystemFontSize, bold: false), size: NSSize(width: filesWidth, height: filesHeight))
+        if let view = scroll.documentView as? NSTextView, let layout = view.layoutManager, let container = view.textContainer {
+            view.textContainerInset = NSSize(width: 4, height: 6)
+            layout.ensureLayout(for: container)
+            scroll.frame.size.height = min(filesHeight, (layout.usedRect(for: container).height + view.textContainerInset.height * 2 + 2).rounded(.up))
+        }
+        if TestMode.current { TestHarness.shared.probe("alert.files", role: "list", label: text, filling: scroll) }
+        return scroll
+    }
+
     private static let factsGap: CGFloat = 10
     private static let headerGap: CGFloat = 8
 
-    private static func bodyView(_ text: String, font: NSFont) -> NSView {
-        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: bodySize))
+    private static func bodyView(_ text: String, font: NSFont, size: NSSize = bodySize) -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: size))
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
         let view = NSTextView(usingTextLayoutManager: false)
@@ -431,7 +446,7 @@ enum Confirmation {
         view.isEditable = false
         view.isSelectable = false
         view.font = font
-        view.minSize = NSSize(width: 0, height: scroll.contentSize.height)
+        view.minSize = NSSize(width: 0, height: size == bodySize ? scroll.contentSize.height : 0)
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
         view.textContainer?.widthTracksTextView = true

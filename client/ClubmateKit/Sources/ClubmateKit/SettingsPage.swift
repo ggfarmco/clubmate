@@ -66,7 +66,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .agents: ["agents"]
         case .voice: ["voice"]
-        case .code: ["editors", "editor-nvim", "terminals"]
+        case .code: ["editors", "terminals"]
         case .awake: ["awake"]
         case .phone: ["remote"]
         case .secrets: ["secrets"]

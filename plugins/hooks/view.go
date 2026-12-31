@@ -60,11 +60,12 @@ const (
 )
 
 type page struct {
-	reply  ListReply
-	params sdui.Params
-	event  string
-	openIn string
-	now    time.Time
+	reply   ListReply
+	params  sdui.Params
+	event   string
+	openIn  string
+	openTip string
+	now     time.Time
 }
 
 var claudeCaptions = map[string]string{
@@ -851,7 +852,7 @@ func (p page) buttons(r Row) sdui.Node {
 	}
 	if r.Path != "" {
 		if p.openIn != "" {
-			strip = append(strip, p.button(actNvim, p.openIn, "chevron.left.forwardslash.chevron.right", sdui.VariantGhost, r))
+			strip = append(strip, sdui.WithHelp(p.button(actNvim, p.openIn, "chevron.left.forwardslash.chevron.right", sdui.VariantGhost, r), p.openTip))
 		}
 		strip = append(strip, sdui.WithShortcut(p.button(actReveal, "Reveal in Finder", "folder", sdui.VariantGhost, r), keyReveal))
 	}

@@ -33,6 +33,27 @@ public enum MovedPlaces {
     }
 }
 
+extension MovedPlaces {
+    /// A place that an older build kept for the Neovim screen, now on Terminals. `root` is the worktree of the nvim that was in front.
+    static func leavingNeovim(_ screens: Screens) -> (screens: Screens, root: String?) {
+        let old = OldNeovim.id, new = TerminalsSection.id
+        let root = screens.front == old ? screens.activity.flatMap(ActivityID.nvimRoot(of:)) : nil
+        let next = screens.map { screens in
+            var next = screens
+            next.shown[old] = nil
+            next.places[old] = nil
+            if next.front == old {
+                next.front = new
+                next.places[new] = screens.places[old]
+            }
+            if next.tree == old { next.tree = new }
+            if next.back == old { next.back = next.front == new ? nil : new }
+            return next
+        }
+        return (next, root)
+    }
+}
+
 public enum TriggerPlace: Equatable, Sendable {
     case devices
     case hooks

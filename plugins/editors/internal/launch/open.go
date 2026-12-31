@@ -50,7 +50,7 @@ func (s *Service) Open(ctx context.Context, in Open) (Reply, error) {
 	case may != offer && !filepath.IsAbs(in.Path):
 		return Reply{}, errNoRoot
 	case t.Neovim && may != offer:
-		return Reply{}, s.ports.Hosted.Open(ctx, in)
+		return Reply{}, s.openNvim(ctx, in, may == start)
 	case may == refuse:
 		return Reply{}, errors.New(onTheMac(in.Path, t.Name))
 	case t.Gone:
@@ -117,7 +117,11 @@ func (s *Service) openProgram(ctx context.Context, t target, at spot) error {
 		}
 		dir = home
 	}
-	ended, err := s.ports.Programs.Start(ctx, Run{Dir: dir, Argv: t.argv(at.inRunes()), StopLate: t.needsTerminal() != ""})
+	return s.run(ctx, t, Run{Dir: dir, Argv: t.argv(at.inRunes()), StopLate: t.needsTerminal() != ""})
+}
+
+func (s *Service) run(ctx context.Context, t target, r Run) error {
+	ended, err := s.ports.Programs.Start(ctx, r)
 	if err != nil {
 		return fmt.Errorf("%s didn’t start: %w", t.Name, err)
 	}

@@ -21,9 +21,6 @@ if [[ "$IDENTITY" != "-" ]]; then
   SIGN+=(--timestamp)
 fi
 
-NVIM_ENTITLEMENTS="$(cd "$(dirname "$0")" && pwd)/nvim.entitlements"
-NVIM_BIN="$APP/Contents/Resources/nvim/bin/nvim"
-
 sign_resources() {
   local file kind args
   {
@@ -37,18 +34,12 @@ sign_resources() {
       if [[ "$IDENTITY" != "-" ]]; then
         args+=(--timestamp)
       fi
-      if [[ "$IDENTITY" == "-" && "$file" == "$APP/Contents/Resources/nvim/"* ]]; then
-        args=(codesign --force --sign -)
-      fi
-      if [[ "$file" == "$NVIM_BIN" && "$IDENTITY" != "-" ]]; then
-        args+=(--entitlements "$NVIM_ENTITLEMENTS")
-      fi
       "${args[@]}" "$file" || exit 255
     done
   } < <(file -0 "$@")
 }
 export -f sign_resources
-export APP IDENTITY NVIM_BIN NVIM_ENTITLEMENTS
+export IDENTITY
 
 find "$APP/Contents/Resources" -type f -print0 |
   xargs -0 -n 100 -P "$(sysctl -n hw.ncpu)" bash -c 'sign_resources "$@"' _
