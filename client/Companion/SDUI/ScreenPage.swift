@@ -234,7 +234,7 @@ final class ScreenSeat {
             if let text = answer.current?.stringValue { material = text }
             acted(answer)
         case .focus(let id): liveFocus.target = id
-        case .native, .scrollTo: break
+        case .native, .scrollTo, .starting: break
         }
     }
 

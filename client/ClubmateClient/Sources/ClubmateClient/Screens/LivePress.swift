@@ -438,11 +438,12 @@ extension LiveScreen {
         let leaves = edit != nil || ["form", "button", "composer"].contains(node?.type) && node?.form?.props["autosave"]?.boolValue != true
         if leaves { left.clear(fields) }
         let draft = local.draft.map { ActionDraft(ref: ref, value: $0, left: left.draft) }
+        let action = QueuedAction(
+            act: act, computer: ref.workspace.computer, object: object, title: title, at: workspace.now(),
+            text: text.isEmpty ? nil : text, check: copy?.tree.meta?["title"]?.stringValue, draft: draft
+        )
         do {
-            try await workspace.queue.enqueue(QueuedAction(
-                act: act, computer: ref.workspace.computer, object: object, title: title, at: workspace.now(),
-                text: text.isEmpty ? nil : text, check: copy?.tree.meta?["title"]?.stringValue, draft: draft
-            ))
+            try await workspace.queue.enqueue(action)
         } catch {
             for (id, value) in fields where [nil, .string("")].contains(local.fields[id]) && copy?.tree.holder(of: id).map({ ScreenField.value(id, on: $0) != value }) == true { set(id, value) }
             switch error as? OutboxError {
@@ -461,7 +462,9 @@ extension LiveScreen {
         }
         if typed { saveDraft() }
         settleTree()
-        if workspace.line == nil, mine?.opening == opening { leave(node) }
+        guard mine?.opening == opening else { return }
+        if workspace.line == nil { return leave(node) }
+        if model.behaves.layout == .start, uses > 0, pending.contains(where: { $0.id == act.requestId && !$0.answered }) { effect(.starting(action)) }
     }
 
     /// What the person wrote in these fields, in the order of the page.

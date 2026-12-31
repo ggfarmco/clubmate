@@ -579,6 +579,7 @@ final class WorkspaceScreens {
     /// The search of the Backlog list that last gave its task.
     @ObservationIgnored var searched: String?
     @ObservationIgnored let status: () -> LinkStatus
+    @ObservationIgnored private let queue: Outbox
 
     init(ref: WorkspaceRef, key: String, storage: any ClientStorage, queue: Outbox, parts: TreeParts, store: @escaping () -> WindowShell?, status: @escaping () -> LinkStatus, banner: @escaping () -> EventBanner?) {
         self.ref = ref
@@ -586,6 +587,7 @@ final class WorkspaceScreens {
         self.banner = banner
         self.store = store
         self.status = status
+        self.queue = queue
         place = ClubmateClient.Place(window: "main", storage: storage)
         client = ClientWorkspace(ref: ref, env: ScreenEnv(idiom: "desktop", width: "regular", input: "pointer"), caps: ClientWorkspace.caps(nodes: SDUINodeView.types), storage: storage, queue: queue, parts: parts) { [weak self] in self?.follow($0, $1) }
         prefetch = Prefetch(client, storage: storage)
@@ -897,6 +899,21 @@ final class WorkspaceScreens {
         leave(ref)
     }
 
+    /// The page of the new session opens when the queue has its first message, not when the core has made the session: that can take seconds.
+    /// A report can already have a session, and then the form must stay to say so.
+    private func start(_ action: QueuedAction, from form: ScreenRef) {
+        guard form.params["from"] == nil, seat(ScreenSlot.sheet).ref == form, let store = store(),
+              let session = action.act.value?["session"]?.stringValue else { return }
+        leave(form)
+        let opening = store.openNewSession(id: session)
+        Task { [weak self, queue] in
+            let made = await queue.delivered(action)
+            opening.done(made)
+            guard !made, let answer = queue.entries(of: action.computer).first(where: { $0.id == action.id })?.answer else { return }
+            self?.banner()?.show(["The session did not start", answer.message].compactMap(\.self).joined(separator: ": "))
+        }
+    }
+
     func back() -> Bool {
         if showsPeople, people.count > 1 {
             edit { $0.pop(in: Self.peopleStack) }
@@ -1022,6 +1039,7 @@ final class WorkspaceScreens {
                 }
             }
             store()?.follow(reply)
+        case .starting(let action): start(action, from: model.ref)
         case .native, .scrollTo, .inlineRefused: break
         }
     }

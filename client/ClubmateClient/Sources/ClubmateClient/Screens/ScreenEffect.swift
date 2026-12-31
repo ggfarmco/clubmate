@@ -18,6 +18,8 @@ public enum ScreenEffect: Sendable {
     case acted(ScreenPress, ScreenActed)
     case refused(ScreenPress, ScreenRefusal)
     case inlineRefused(ScreenPress)
+    /// The queue has the first message of a new session, and the form is empty. The computer did not answer yet.
+    case starting(QueuedAction)
 }
 
 public struct NativeCall: Sendable, Equatable {
