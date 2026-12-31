@@ -40,6 +40,7 @@ type stepSpec struct {
 	Timeout time.Duration
 	OutPath string
 	Main    string
+	Place   string
 }
 
 type stepResult struct {

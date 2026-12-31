@@ -673,7 +673,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃H, ⌃L | The same as ⌥⌘←, ⌥⌘→: the list, the session, also from the composer, where ⌃H no longer deletes backward (Session menu, Go to List / Session (Alternate)) |
 | i, a | Transcript focused (2 pt accent bar at its leading edge): focus the composer, the draft is kept |
 | Space, ⇧Space | Transcript focused: page down, page up |
-| j k ↓ ↑, l → h ←, ↩ | Transcript focused: next, previous block (2 pt accent bar at the block's leading edge; focus arrives on the newest block), unfold, fold, fold or unfold. The same rules as the Mac (CompanionKit `TranscriptCursorRows`, ClubmateProtocol `TranscriptCursor`); on the iPad layout an actions group lists its first 3 actions as blocks, and l / h show all or 3 |
+| j k ↓ ↑, l → h ←, ↩ | Transcript focused: next, previous block (2 pt accent bar at the block's leading edge; focus arrives on the newest block), unfold, fold, fold or unfold. The same rules as the Mac (CompanionKit `TranscriptCursorRows`, ClubmateProtocol `TranscriptCursor`); on the iPad layout an actions group lists its first 3 actions as blocks and then the row "Show all N", and there l / h show all or 3; a group of up to 3 has only its actions |
 | gg, G | Transcript focused: first block (Show earlier runs too), newest block. While the bar is on an older block, new rows do not move the bar and a note "↓ N new · G" shows above the composer for 4 s (rows loaded above by Show earlier are not counted) |
 | ⌘C | Transcript focused: copy the focused block as Markdown |
 | 1 2 3, y n | Transcript focused: answer the pending permission card, as ⌥1 ⌥2 ⌥3 (y Allow once, n Reject once) |

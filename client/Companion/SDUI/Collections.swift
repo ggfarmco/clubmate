@@ -308,16 +308,19 @@ struct MenuEntries: View {
             if entry.divider, index > 0 { Divider() }
             if entry.children.isEmpty || entry.disabled {
                 Button(role: entry.red ? .destructive : nil) { choose(entry) } label: {
+                    if let icon = entry.icon { Image(systemName: icon) }
                     Text(entry.label)
                     if let detail = entry.detail { Text(detail) }
                 }
                 .disabled(entry.disabled)
             } else {
-                Menu(entry.label) {
+                Menu {
                     ForEach(entry.children) { child in
                         Toggle(child.label, isOn: Binding(get: { child.disabled }, set: { _ in choose(child) }))
                             .disabled(child.disabled)
                     }
+                } label: {
+                    if let icon = entry.icon { Label(entry.label, systemImage: icon) } else { Text(entry.label) }
                 }
             }
         }

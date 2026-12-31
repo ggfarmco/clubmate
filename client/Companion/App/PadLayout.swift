@@ -31,6 +31,21 @@ enum PadLayout {
     }
 }
 
+private struct ChatColumn: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: PadLayout.on(sizeClass) ? PadLayout.measure + 2 * PadLayout.margin : nil)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+extension View {
+    /// The one column of a chat, in the middle: the messages, the cards over the field and the field. Its margins are in it.
+    func chatColumn() -> some View { modifier(ChatColumn()) }
+}
+
 struct PadProse: Layout {
     let aside: Bool
 

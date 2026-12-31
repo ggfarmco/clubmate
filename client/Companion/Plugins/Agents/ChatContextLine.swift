@@ -16,7 +16,7 @@ struct ChatContextLine: View {
     }
 
     static func fits(_ header: SDUINode) -> Bool {
-        header.headerContext != nil || handoff(header) != nil
+        header.headerContext != nil
     }
 
     private var used: SDUIHeaderContext? { header.headerContext }
@@ -49,7 +49,7 @@ struct ChatContextLine: View {
 
     private var usage: some View {
         Button { details = true } label: {
-            Text(used.map { "Context \($0.fill)%" } ?? "Session details")
+            Text("Context \(used?.fill ?? 0)%")
                 .monospacedDigit()
                 .foregroundStyle(Color.tone(used?.tone) ?? Color.captionInk)
                 .fixedSize()

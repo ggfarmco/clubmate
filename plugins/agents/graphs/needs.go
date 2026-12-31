@@ -26,6 +26,7 @@ type pendingInfo struct {
 	Command string `json:"command"`
 	Dir     string `json:"dir"`
 	Main    string `json:"main,omitempty"`
+	Place   string `json:"-"`
 	Rule    string `json:"rule,omitempty"`
 }
 
@@ -71,7 +72,7 @@ func rounds(n int) string {
 }
 
 func pendingOf(p pendingStep) *pendingInfo {
-	info := &pendingInfo{Command: p.spec.Shell, Dir: p.spec.Dir, Main: p.spec.Main}
+	info := &pendingInfo{Command: p.spec.Shell, Dir: p.spec.Dir, Main: p.spec.Main, Place: p.spec.Place}
 	if p.spec.inMain() && !strings.ContainsAny(info.Command, "*()") {
 		info.Rule = bashTool + "(" + info.Command + ")"
 	}

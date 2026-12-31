@@ -40,7 +40,6 @@ type runExtras struct {
 	live        *liveOutput
 	summarizing bool
 	now         time.Time
-	home        string
 	editors     editorapi.State
 }
 
@@ -104,7 +103,7 @@ func capCard(r *Run, n *runNeed) sdui.Node {
 	return sdui.Card("warning", "exclamationmark.circle", sdui.WithTone(sdui.Text(text), "warning"))
 }
 
-func approvalCard(r *Run, n *runNeed, p *pendingInfo, home string) sdui.Node {
+func approvalCard(r *Run, n *runNeed, p *pendingInfo) sdui.Node {
 	role := roleOf(r, n.Node)
 	options := []sdui.PermissionOption{{ID: optOnce, Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1"}}
 	if p != nil && p.Rule != "" {
@@ -118,11 +117,18 @@ func approvalCard(r *Run, n *runNeed, p *pendingInfo, home string) sdui.Node {
 		Caption: role + " · a step of " + cmp.Or(r.Title, r.Graph),
 		Options: options,
 	}), actApprove)
-	where := "Reject ends the step with error · rejected"
+	var where []string
 	if p != nil && p.Dir != "" {
-		where = "in " + homeShort(p.Dir, home) + mainSuffix(p) + " · not in the allow list · " + where
+		if p.Place != "" {
+			where = append(where, "in "+p.Place)
+		}
+		if p.inMain() {
+			where = append(where, "the main checkout")
+		}
+		where = append(where, "not in the allow list")
 	}
-	return sdui.VStack(card, sdui.MutedText(where))
+	where = append(where, "Reject ends the step with error · rejected")
+	return sdui.VStack(card, sdui.MutedText(strings.Join(where, " · ")))
 }
 
 func (r *Run) outputStep(selected string) (string, int) {
@@ -323,7 +329,7 @@ func stepGlyph(status string) string {
 
 func (a *app) extras(r *Run, selected pick) runExtras {
 	a.mu.Lock()
-	x := runExtras{pending: map[string]*pendingInfo{}, selected: selected, now: a.now(), home: a.home, editors: a.editors()}
+	x := runExtras{pending: map[string]*pendingInfo{}, selected: selected, now: a.now(), editors: a.editors()}
 	for k, p := range a.pending {
 		if node, ok := strings.CutPrefix(k, r.ID+"/"); ok {
 			x.pending[node] = pendingOf(p)
@@ -414,11 +420,8 @@ func needDetail(r *Run, n *runNeed) string {
 	return fmt.Sprintf("%d of %d", limit, limit)
 }
 
-func mainSuffix(p *pendingInfo) string {
-	if p.Main != "" && filepath.Clean(p.Dir) == filepath.Clean(p.Main) {
-		return " · the main checkout"
-	}
-	return ""
+func (p *pendingInfo) inMain() bool {
+	return p.Main != "" && filepath.Clean(p.Dir) == filepath.Clean(p.Main)
 }
 
 func homeShort(path, home string) string {

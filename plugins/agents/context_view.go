@@ -69,9 +69,9 @@ func contextButton(sc screen) (sdui.Node, bool) {
 	if !hasContext(rec) {
 		return sdui.Node{}, false
 	}
-	label, icon := contextLabel, "list.bullet.rectangle"
+	label, icon := contextLabel, contextIcon
 	if sc.Context != nil {
-		label, icon = transcriptLabel, "bubble.left"
+		label, icon = transcriptLabel, transcriptIcon
 	}
 	return sdui.WithShortcut(sdui.WithAction(sdui.Button(rec.ID+"/"+contextNode+"/toggle", label, icon), actContext), contextKey), true
 }

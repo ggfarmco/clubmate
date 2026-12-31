@@ -92,6 +92,7 @@ struct TranscriptNode: View {
                         column
                         edge(false)
                     }
+                    .chatColumn()
                     .padding(.vertical, 12)
                     .background { TranscriptViewport(page: page) }
                 }
@@ -164,7 +165,7 @@ struct TranscriptNode: View {
                 Group {
                     switch part {
                     case .node(let child): SDUINodeView(node: child.node, context: context)
-                    case .tools(let cards): ToolCardGroup(cards: cards, context: context, group: part.id, preview: preview)
+                    case .tools(let cards): ToolCardGroup(cards: cards, context: context, rows: ToolGroupRows(cards, group: part.id, preview: preview))
                     }
                 }
                 .blockMark(part.id, selected: cursor)
@@ -304,7 +305,7 @@ struct ToolCardNode: View {
             .padding(.vertical, 12)
             .background(Color.surface1, in: .rect(cornerRadius: 20))
             .overlay {
-                if node.string("status") == "failed", node.string("statusLine") == nil {
+                if node.failedCall {
                     RoundedRectangle(cornerRadius: 20).strokeBorder(Color.danger.opacity(0.5), lineWidth: 1)
                 }
             }
@@ -312,62 +313,132 @@ struct ToolCardNode: View {
     }
 }
 
+/// What a group of calls shows, for the view and for the cursor of the keyboard. A wide iPad has no header: the first calls
+/// stand alone, and a row under them shows the rest.
+struct ToolGroupRows {
+    private let cards: [SDUIChild]
+    private let preview: Int
+    /// The id of the header or of the row under the calls: its fold, its mark and its place in the scroll.
+    let id: String
+
+    init(_ cards: [SDUIChild], group: String, preview: Int) {
+        self.cards = cards
+        self.preview = preview
+        id = preview > 0 ? "more:" + group : group
+    }
+
+    var headed: Bool { preview == 0 }
+    var folds: Bool { cards.count > preview }
+
+    func shown(_ open: Bool) -> ArraySlice<SDUIChild> { cards.prefix(open || !folds ? cards.count : preview) }
+
+    var hidden: ArraySlice<SDUIChild> { cards.dropFirst(folds ? preview : cards.count) }
+}
+
 struct ToolCardGroup: View {
     let cards: [SDUIChild]
     let context: SDUIContext
-    let preview: Int
+    let rows: ToolGroupRows
     @Fold private var expanded: Bool
     @Environment(\.foldScope) private var scope
     @Environment(\.transcriptMark) private var mark
 
-    init(cards: [SDUIChild], context: SDUIContext, group: String, preview: Int) {
+    init(cards: [SDUIChild], context: SDUIContext, rows: ToolGroupRows) {
         self.cards = cards
         self.context = context
-        self.preview = preview
-        _expanded = Fold(group)
+        self.rows = rows
+        _expanded = Fold(rows.id)
     }
     @Environment(\.sduiInset) private var inset
 
-    private var running: SDUINode? {
+    private func running(_ cards: some BidirectionalCollection<SDUIChild>) -> SDUINode? {
         cards.last { ToolStatus($0.node.string("status") ?? "pending").isOpen }?.node
+    }
+
+    private var failed: Int { rows.hidden.count { $0.node.failedCall } }
+
+    @ViewBuilder private func runningIcon(_ running: SDUINode?) -> some View {
+        if let icon = running?.string("statusIcon") {
+            Image(systemName: icon).foregroundStyle(Color.captionInk)
+        } else if running != nil {
+            ProgressView().controlSize(.small)
+        }
+    }
+
+    private var arrow: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color.faint)
+            .rotationEffect(.degrees(expanded ? 90 : 0))
+    }
+
+    private var header: some View {
+        let running = running(cards)
+        return Button {
+            Motion.disclose { expanded.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "square.stack.3d.up")
+                    .foregroundStyle(Color.captionInk)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(cards.count) actions")
+                        .font(.callout)
+                    if !expanded {
+                        Text((running ?? cards.last?.node)?.callTitle(.footnote) ?? "")
+                            .font(.footnote)
+                            .foregroundStyle(Color.captionInk)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                Spacer(minLength: 6)
+                runningIcon(running)
+                arrow
+            }
+            .frame(minHeight: 36)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var more: some View {
+        let running = running(rows.hidden)
+        return Button {
+            Motion.disclose { expanded.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                Text(expanded ? "Show less" : "Show all \(cards.count)")
+                    .font(.callout)
+                    .foregroundStyle(Color.accent)
+                Spacer(minLength: 6)
+                if !expanded {
+                    if failed > 0 {
+                        Text("\(failed) failed").foregroundStyle(Color.dangerInk)
+                    }
+                    if running != nil {
+                        HStack(spacing: 6) {
+                            runningIcon(running)
+                            Text("Running").foregroundStyle(Color.captionInk)
+                        }
+                    }
+                }
+                arrow
+            }
+            .font(.footnote)
+            // Under the titles of the calls.
+            .padding(.leading, 30)
+            .frame(minHeight: 36)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tools.more")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                Motion.disclose { expanded.toggle() }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "square.stack.3d.up")
-                        .foregroundStyle(Color.captionInk)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(cards.count) actions")
-                            .font(.callout)
-                        if !expanded {
-                            Text((running ?? cards.last?.node)?.string("title") ?? "")
-                                .font(.footnote)
-                                .foregroundStyle(Color.captionInk)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-                    Spacer(minLength: 6)
-                    if let icon = running?.string("statusIcon") {
-                        Image(systemName: icon).foregroundStyle(Color.captionInk)
-                    } else if running != nil {
-                        ProgressView().controlSize(.small)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.faint)
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                }
-                .frame(minHeight: 36)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            ForEach(cards.prefix(expanded ? cards.count : preview)) { card in
+            if rows.headed { header }
+            ForEach(rows.shown(expanded)) { card in
                 ToolCardLine(node: card.node, context: context, expanded: Binding(
                     get: { FoldStore.shared.isOpen(card.id, false, scope: scope) },
                     set: { FoldStore.shared.set(card.id, $0, scope: scope) }
@@ -375,11 +446,51 @@ struct ToolCardGroup: View {
                 .blockMark(card.id, selected: mark)
                 .id(card.id)
             }
+            if !rows.headed, rows.folds {
+                more
+                    .blockMark(rows.id, selected: mark)
+                    .id(rows.id)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Color.surface1, in: .rect(cornerRadius: 20))
+        .overlay {
+            if !rows.headed, failed > 0 {
+                RoundedRectangle(cornerRadius: 20).strokeBorder(Color.danger.opacity(0.5), lineWidth: 1)
+            }
+        }
         .padding(.horizontal, inset)
+    }
+}
+
+extension SDUINode {
+    /// A call that failed by itself. One with a line of its own state says there what happened.
+    var failedCall: Bool { string("status") == "failed" && string("statusLine") == nil }
+
+    /// The title of a call, with the words between backticks as code.
+    func callTitle(_ style: Font.TextStyle) -> AttributedString {
+        let title = string("title") ?? ""
+        guard ToolKind(string("kind")) != .execute else {
+            // The whole title is a command, so a backtick inside it belongs to the shell.
+            let whole = title.count > 2 && title.first == "`" && title.last == "`" && title.count(where: { $0 == "`" }) == 2
+            return AttributedString(whole ? String(title.dropFirst().dropLast()) : title)
+        }
+        let parts = title.split(separator: "`", omittingEmptySubsequences: false)
+        var text = AttributedString()
+        for (index, part) in parts.enumerated() {
+            if index.isMultiple(of: 2) {
+                text += AttributedString(part)
+            } else if index == parts.count - 1 || part.isEmpty {
+                text += AttributedString("`" + part + (index == parts.count - 1 ? "" : "`"))
+            } else {
+                var code = AttributedString(part)
+                code.font = .mono(style)
+                code.backgroundColor = .surface2
+                text += code
+            }
+        }
+        return text
     }
 }
 
@@ -428,11 +539,11 @@ struct ToolCardLine: View {
             Image(systemName: kind.symbol)
                 .foregroundStyle(Color.captionInk)
                 .frame(width: 20)
-            Text(node.string("title") ?? "")
+            Text(node.callTitle(.callout))
                 .font(kind == .execute ? .mono(.callout) : .callout)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .foregroundStyle(status == .failed && statusLine == nil ? Color.danger : status == .cancelled ? Color.captionInk : .primary)
+                .foregroundStyle(node.failedCall ? Color.danger : status == .cancelled ? Color.captionInk : .primary)
                 // The command gives way to the status word, down to this width.
                 .frame(minWidth: 0, idealWidth: word == nil ? nil : 120, alignment: .leading)
             Spacer(minLength: 6)
@@ -588,6 +699,7 @@ struct PermissionCardNode: View {
     let node: SDUINode
     let context: SDUIContext
     @Environment(\.chatSeat) private var seat
+    @Environment(\.verticalSizeClass) private var height
     @State private var always: Option?
     @Environment(\.chatKeyboard) private var keyboard
     private var requestKey: String? {
@@ -626,69 +738,78 @@ struct PermissionCardNode: View {
         let buttons = options.filter { !$0.menu }
         let menu = options.filter(\.menu)
         DockCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    DockBadge(symbol: "hand.raised.fill")
-                    Text(node.string("title") ?? node.string("text") ?? "")
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(3)
-                    Spacer(minLength: 0)
-                    if !menu.isEmpty, outcome == nil {
-                        Menu {
-                            ForEach(menu) { option in
-                                Button(option.label, systemImage: option.kind.rejects ? "hand.raised.slash" : "checkmark", role: option.kind.rejects ? .destructive : nil) { tap(option) }
+            PinnedAnswers(around: 32) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        DockBadge(symbol: "hand.raised.fill")
+                        Text(node.string("title") ?? node.string("text") ?? "")
+                            .font(.title3.weight(.semibold))
+                            .lineLimit(3)
+                        Spacer(minLength: 0)
+                        if !menu.isEmpty, outcome == nil {
+                            Menu {
+                                ForEach(menu) { option in
+                                    Button(option.label, systemImage: option.kind.rejects ? "hand.raised.slash" : "checkmark", role: option.kind.rejects ? .destructive : nil) { tap(option) }
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Color.captionInk)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.rect)
                             }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.captionInk)
-                                .frame(width: 44, height: 44)
-                                .contentShape(.rect)
-                        }
-                        .tint(Color.captionInk)
-                        .accessibilityLabel("More Answers")
-                    }
-                }
-                if node.string("title") != nil, let command = node.string("command"), !command.isEmpty {
-                    let cut = CardCommand(command)
-                    CodeBlock(text: cut.shown, wraps: true)
-                    if let hidden = cut.hidden {
-                        ShowHiddenButton(hidden: hidden) { showingAll = true }
-                    }
-                } else if let title = node.string("title"), let text = node.string("text"), !text.isEmpty, text != title {
-                    Text(text).fixedSize(horizontal: false, vertical: true)
-                }
-                if let caption = node.string("caption"), !caption.isEmpty {
-                    Text(caption)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                        .lineLimit(2)
-                }
-                if let outcome {
-                    Label(outcome == "cancelled" ? "Cancelled" : options.first { $0.id == outcome }?.label ?? outcome, systemImage: outcome == "cancelled" ? "xmark" : "checkmark")
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                } else {
-                    VStack(spacing: 10) {
-                        if let first = buttons.first {
-                            Button { tap(first) } label: {
-                                Text(first.label)
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 50)
-                                    .foregroundStyle(Color.onAccent)
-                                    .background(Color.accentColor, in: .capsule)
-                                    .contentShape(.capsule)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        HStack(spacing: 10) {
-                            ForEach(buttons.dropFirst()) { option in
-                                PlainCapsule(title: option.label, tint: option.kind.rejects ? Color.danger : .primary) { tap(option) }
-                            }
+                            .tint(Color.captionInk)
+                            .accessibilityLabel("More Answers")
                         }
                     }
-                    if let note = node.string("note"), !note.isEmpty {
+                    if node.string("title") != nil, let command = node.string("command"), !command.isEmpty {
+                        let cut = CardCommand(command)
+                        CodeBlock(text: cut.shown, wraps: true)
+                        if let hidden = cut.hidden {
+                            ShowHiddenButton(hidden: hidden) { showingAll = true }
+                        }
+                    } else if let title = node.string("title"), let text = node.string("text"), !text.isEmpty, text != title {
+                        Text(text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let caption = node.string("caption"), !caption.isEmpty {
+                        Text(caption)
+                            .font(.footnote)
+                            .foregroundStyle(Color.captionInk)
+                            .lineLimit(2)
+                    }
+                    if let outcome {
+                        Label(outcome == "cancelled" ? "Cancelled" : options.first { $0.id == outcome }?.label ?? outcome, systemImage: outcome == "cancelled" ? "xmark" : "checkmark")
+                            .font(.footnote)
+                            .foregroundStyle(Color.captionInk)
+                    } else if let note = node.string("note"), !note.isEmpty {
                         PermissionNote(text: note)
+                    }
+                }
+            } foot: {
+                if outcome == nil {
+                    let first = ForEach(buttons.prefix(1)) { option in
+                        Button { tap(option) } label: {
+                            Text(option.label)
+                                .font(.headline)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .foregroundStyle(Color.onAccent)
+                                .background(Color.accentColor, in: .capsule)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    let others = ForEach(buttons.dropFirst()) { option in
+                        PlainCapsule(title: option.label, tint: option.kind.rejects ? Color.danger : .primary) { tap(option) }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        // A phone on its side has height for one row only.
+                        if height == .compact { HStack(spacing: 10) { first; others } }
+                        VStack(spacing: 10) {
+                            first
+                            HStack(spacing: 10) { others }
+                        }
+                        VStack(spacing: 10) { first; others }
                     }
                 }
             }

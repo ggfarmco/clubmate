@@ -963,6 +963,7 @@ func (a *app) resolveStep(ctx context.Context, r *Run, n *Node, move int) (stepS
 	}
 	return stepSpec{
 		Dir:     dir,
+		Place:   stepPlace(gitrepo.Canonical(cmp.Or(r.GateDir, folder)), gitrepo.Canonical(dir), homeShort(dir, a.home)),
 		Start:   r.startFor(dir, trees),
 		Main:    mainCheckout(trees, dir),
 		Shell:   r.stepShell(n),

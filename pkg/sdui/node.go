@@ -135,7 +135,15 @@ type MenuEntry struct {
 	When         *When       `json:"when,omitempty"`
 	// Detail is a second line, for example why the entry is off.
 	Detail string `json:"detail,omitempty"`
+	Icon   string `json:"icon,omitempty"`
+	// Place moves the entry on a phone or an iPad: after the settings of the client (MenuEnd), or to the last place (MenuLast).
+	Place string `json:"place,omitempty"`
 }
+
+const (
+	MenuEnd  = "end"
+	MenuLast = "last"
+)
 
 type Swipe struct {
 	Edge string `json:"edge"`
@@ -1673,6 +1681,8 @@ type HeaderProps struct {
 type HeaderMaterials struct {
 	Session string `json:"session"`
 	Waiting int    `json:"waiting,omitempty"`
+	// None says that the list is known to be empty. Left out, it may be empty or not known yet.
+	None bool `json:"none,omitempty"`
 }
 
 type HeaderKeysIn struct {

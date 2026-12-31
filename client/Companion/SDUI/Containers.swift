@@ -359,6 +359,7 @@ struct CardNode: View {
     let context: SDUIContext
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiQuiet) private var quiet
+    @Environment(\.dockRoom) private var room
 
     var body: some View {
         if quiet, let tone = Color.toneFill(node.string("tone")) { barred(tone) } else { filled }
@@ -380,15 +381,35 @@ struct CardNode: View {
             .padding(.horizontal, inset)
     }
 
-    private var filled: some View {
-        let tone = Color.toneFill(node.string("tone"))
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+    /// The place after the fields of a question, where its row of answers starts.
+    private var answers: Int? { room == nil ? nil : node.answersFrom }
+
+    private func parts(_ children: some RandomAccessCollection<SDUIChild>) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             if let icon = node.string("icon") {
                 Image(systemName: icon)
                     .foregroundStyle(Color.tone(node.string("tone")) ?? Color.captionInk)
             }
-            VStack(alignment: .leading, spacing: 10) { SDUIChildren(node: node, context: context) }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(children) { SDUINodeView(node: $0.node, context: context) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var filled: some View {
+        let tone = Color.toneFill(node.string("tone"))
+        let children = node.identifiedChildren
+        return Group {
+            if let answers {
+                PinnedAnswers(around: 32) {
+                    parts(children[..<answers])
+                } foot: {
+                    ForEach(children[answers...]) { QuestionFoot(row: $0.node, context: context) }
+                }
+            } else {
+                parts(children)
+            }
         }
         .environment(\.sduiInset, 0)
         .padding(16)
@@ -404,11 +425,20 @@ struct CardNode: View {
     }
 }
 
+extension SDUINode {
+    /// A question has one row of answers after the fields, which are in a `scroll` of their own height.
+    var answersFrom: Int? {
+        guard let fields = children.firstIndex(where: { $0.type == "scroll" && $0.bool("fit") == true }),
+              fields + 2 == children.count, children[fields + 1].string("direction") == "horizontal" else { return nil }
+        return fields + 1
+    }
+}
+
 struct FormNode: View {
     let node: SDUINode
     let context: SDUIContext
     var shared: SDUIFormState?
-    @Environment(\.chatSeat) private var seat
+    @Environment(\.dockRoom) private var room
     @Environment(\.choiceTiles) private var tiles
     @State private var own = SDUIFormState()
     @Environment(\.sduiInset) private var inset
@@ -442,21 +472,14 @@ struct FormNode: View {
         return node.children.contains { UIForm.fieldTypes.contains($0.type) } && !node.children.contains { $0.type == "button" }
     }
 
+    private var ask: AskInDoc? { FormHeaderAction(form: node).map { AskInDoc(action: $0, form: node) } }
+
+    private var pins: Bool { room != nil && node.children.contains { $0.type == "card" && $0.answersFrom != nil } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let header = node.props["headerAction"], let label = header["label"]?.stringValue,
-               let action = header["action"]?.stringValue {
-                Button(label) {
-                    let answers = state.collected
-                    context.run { await $0.fire(node, .named(action, answers)) }
-                }
-                .comboShortcut(header["key"]?.stringValue)
-                .disabled(seat?.drawn?.acting != nil || (seat != nil && seat?.screens.computer.line == nil))
-                .accessibilityIdentifier(header["id"]?.stringValue ?? action)
-                .padding(.horizontal, inset)
-                if seat != nil && seat?.screens.computer.line == nil {
-                    Text("Connect to send answers.").font(.footnote).padding(.horizontal, inset)
-                }
+            if let ask, !pins {
+                AskInDocButton(ask: ask, context: context).padding(.horizontal, inset)
             }
             ForEach(chunks) { chunk in
                 if chunk.grouped {
@@ -473,6 +496,7 @@ struct FormNode: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .scrollsUnlessNested(node)
         .environment(\.sduiForm, state)
+        .environment(\.askInDoc, pins ? ask : nil)
         .onChange(of: node, initial: true) { state.update(node, context: context) }
         .onDisappear { state.flush() }
         .holdsScreen(when: state.unsent)

@@ -103,6 +103,7 @@ private struct MarkdownTable: View {
     let align: [MarkdownAlign]
     let rows: [[String]]
     let inline: (String) -> AttributedString
+    @Environment(\.proseColumn) private var proseColumn
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -130,7 +131,7 @@ private struct MarkdownTable: View {
     }
 
     private func cell(_ text: String, _ column: Int) -> some View {
-        CappedWidth(cap: 240) {
+        CappedWidth(cap: proseColumn == nil ? 240 : 420) {
             Text(inline(text))
                 .multilineTextAlignment(alignment(column) == .trailing ? .trailing : alignment(column) == .center ? .center : .leading)
         }

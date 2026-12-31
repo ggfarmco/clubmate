@@ -25,7 +25,39 @@ const (
 	actChainMenu    = "chainMenu"
 	actShowSession  = "showSession"
 	doneWord        = "Done"
+
+	contextIcon    = "list.bullet.rectangle"
+	transcriptIcon = "bubble.left"
+	openReviewIcon = "checklist"
+	linkIcon       = "link"
 )
+
+// menuIcons are the icons of the first level of the session menu on a phone and an iPad. An action that has an icon elsewhere keeps it.
+var menuIcons = map[string]string{
+	actStop:         "stop.fill",
+	actNoReply:      noReplyIcon,
+	actNoReplyBack:  needBackIcon,
+	actHandoff:      handoffIcon,
+	actOpenReview:   openReviewIcon,
+	actCloseReviews: "xmark.rectangle",
+	actFolderMenu:   folderIcon,
+	actContext:      contextIcon,
+	actTimes:        timesIcon,
+	actBackToCard:   cardIcon,
+	actShowSession:  linkIcon,
+	actChainMenu:    linkIcon,
+	actAsideNext:    asideIcon,
+	actAsideMenu:    asideIcon,
+	actNotifyAll:    "bell.and.waves.left.and.right",
+	actNotifyNeeds:  "bell.badge",
+	actNotifyMuted:  "speaker.slash",
+	actClose:        "xmark.circle",
+	actArchive:      "archivebox",
+	actRestore:      "arrow.uturn.backward",
+	actDelete:       "trash",
+}
+
+var menuPlaces = map[string]string{actArchive: sdui.MenuEnd, actRestore: sdui.MenuEnd, actDelete: sdui.MenuEnd, actClose: sdui.MenuLast}
 
 var sessionMenuActions = []string{actNoReply, actNoReplyBack, actStop, actContext, actTimes, actOpenReview, actCloseReviews, actBackToCard, actAsideNext}
 
@@ -204,6 +236,19 @@ func objectMenu(f objectFacts) []sdui.MenuEntry {
 	group(f.endEntries()...)
 	group(sdui.MenuEntry{Action: actDelete, Label: "Delete Session", Confirm: confirm, Key: removeKey})
 	return menu
+}
+
+// headerMenu gives the entries what only the ••• of the open session needs. The rows of the list send the plain menu.
+func headerMenu(entries []sdui.MenuEntry) []sdui.MenuEntry {
+	out := slices.Clone(entries)
+	for i := range out {
+		e := &out[i]
+		e.Icon, e.Place = menuIcons[e.Action], menuPlaces[e.Action]
+		if e.Action == actContext && e.Label == transcriptLabel {
+			e.Icon = transcriptIcon
+		}
+	}
+	return out
 }
 
 func (f objectFacts) workEntries() []sdui.MenuEntry {

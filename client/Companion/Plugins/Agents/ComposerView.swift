@@ -117,9 +117,8 @@ struct ComposerView: View {
             .padding(.vertical, 10)
             .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? 0 : 16)
         }
-        .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? 16 : 0)
-        .frame(maxWidth: PadLayout.on(horizontalSizeClass) ? 820 : nil)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? PadLayout.margin : 0)
+        .chatColumn()
         .background(Color.ground)
     }
 
@@ -336,9 +335,10 @@ struct ComposerView: View {
                 if session == nil && liveSession == nil { focused = true }
             }
             .onChange(of: voice.dictated, initial: true) { old, new in insertDictation(shown: old == new) }
-            .padding(.horizontal, 12)
+            // The field and its buttons have 4 pt of their own.
+            .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? PadLayout.margin - 4 : 12)
             .padding(.bottom, 8)
-            .frame(maxWidth: 820)
+            .chatColumn()
             .onGeometryChange(for: CGFloat.self) { [maxHeight] in maxHeight == nil ? 0 : $0.size.height } action: { wholeHeight = $0 }
         }
     }
