@@ -19,6 +19,7 @@ struct VoiceButton: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
+    @State private var anchor = RowMenuAnchor()
 
     var body: some View {
         HStack(spacing: theme.spacing.s) {
@@ -39,13 +40,13 @@ struct VoiceButton: View {
             .buttonStyle(VoicePressStyle(
                 press: {
                     if voice.muted, !voice.active { return voice.setMuted(false) }
-                    if case .swallow = app.voicePress() { return }
-                    voice.press(at: ProcessInfo.processInfo.systemUptime)
+                    app.voiceClick(voice, mic: anchor)
                 },
                 release: { voice.release(at: ProcessInfo.processInfo.systemUptime) }
             ))
+            .background(RowMenuAnchorView(anchor: anchor))
             .help(help)
-            .accessibilityLabel(voice.active ? (voice.dictating ? "Stop dictating" : "Stop listening") : voice.muted ? "Voice mode muted: \(modeTitle)" : voice.asleep ? "Voice mode asleep: \(modeTitle)" : voice.conversing ? "Voice mode: \(modeTitle)" : "Talk to Clubmate")
+            .accessibilityLabel(voice.active ? (voice.dictating ? "Stop dictating" : "Stop listening") : voice.muted ? "Voice mode muted: \(modeTitle)" : voice.asleep ? "Voice mode asleep: \(modeTitle)" : voice.conversing ? "Voice mode: \(modeTitle)" : app.voiceSettings.dictationOnly ? "Dictate" : "Talk to Clubmate")
             if voice.conversing {
                 Button {
                     Task { _ = await voice.setConversation(session: nil, on: false) }
@@ -77,6 +78,7 @@ struct VoiceButton: View {
             return "Voice mode for \(modeTitle) is asleep: \(why). Click or ⌥Space to wake it; × or ⌥⇧Space turns it off"
         }
         if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off\n\(app.voiceSettings.privacy)" }
+        if app.voiceSettings.dictationOnly { return "Dictate in a text field (⌥Space)" }
         return "Talk to Clubmate: click, or hold ⌥Space; in a text field it dictates; ⌥⇧Space turns voice mode on for the agent session in view"
     }
 

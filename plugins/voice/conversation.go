@@ -189,8 +189,13 @@ func (v *voice) conversationInit(ctx context.Context) {
 	var rec conversation
 	_, err := v.h.StorageGet(ctx, conversationKey, &rec)
 	logError("load conversation", err)
-	s, _, err := v.loadSettings(ctx)
+	ws := rec.Workspace
+	s, err := v.stored(ctx)
 	logError("load settings", err)
+	if err == nil && s.DictationOnly && rec.Session != "" {
+		rec = conversation{}
+		logError("store conversation", v.h.StorageSet(ctx, conversationKey, rec))
+	}
 	mics := v.loadMicrophones(ctx)
 	c := v.conv
 	c.mu.Lock()
@@ -206,7 +211,7 @@ func (v *voice) conversationInit(ctx context.Context) {
 	go v.turnWorker(ctx)
 	go v.progressWorker(ctx)
 	go pluginsdk.Every(ctx, keepReadyEvery, v.keepSpokenReady)
-	v.convPublish()
+	v.convPublish(ws)
 	if on {
 		v.keepSpokenReady()
 		go v.resumeConversation(ctx)
@@ -252,8 +257,8 @@ func (v *voice) setConversation(ctx context.Context, args conversationSetArgs, a
 		return ConversationState{}, err
 	}
 	mics := v.loadMicrophones(ctx)
-	if !s.Enabled {
-		return ConversationState{}, errVoiceOff
+	if err := s.talks(); err != nil {
+		return ConversationState{}, err
 	}
 	if args.phone && args.Device == "" {
 		return ConversationState{}, errConvNoDevice
@@ -326,7 +331,8 @@ func (v *voice) conversationOff() {
 	v.voiceSpeaker().release()
 	v.turns().release()
 	logError("store conversation", v.h.StorageSet(v.ctx, conversationKey, conversation{}))
-	v.convPublish()
+	// The state has no workspace now. A phone in a call reads only the events of the workspace of its call.
+	v.convPublish(ws)
 }
 
 func (v *voice) conversationTitle(ctx context.Context) {
@@ -533,14 +539,20 @@ func (v *voice) speak(text string, mic bool) {
 	if old != nil {
 		sp.Cancel(old.id)
 	}
-	v.convUpdate(func(st *ConversationState) bool {
+	if !v.convUpdate(func(st *ConversationState) bool {
+		if st.Phase == convOff {
+			return false
+		}
 		st.Phase, st.Speech, st.Hold = convSpeaking, &SpeechRef{ID: s.id, Text: text}, false
 		st.Error = ""
 		if failed != nil {
 			st.Error = failed.Error()
 		}
 		return true
-	})
+	}) {
+		sp.Cancel(s.id)
+		return
+	}
 	c.mu.Lock()
 	uid, ws, barge := c.state.Utterance, c.rec.Workspace, c.state.Barge
 	c.mu.Unlock()
@@ -981,15 +993,16 @@ func (v *voice) convUpdate(change func(*ConversationState) bool) bool {
 		c.state.Hold = false
 	}
 	c.state.Rev++
+	ws := c.state.Workspace
 	c.mu.Unlock()
-	v.convPublish()
+	v.convPublish(ws)
 	return true
 }
 
-func (v *voice) convPublish() {
+func (v *voice) convPublish(workspace string) {
 	c := v.conv
 	c.mu.Lock()
-	ev := conversationChanged{Workspace: c.state.Workspace, Rev: c.state.Rev}
+	ev := conversationChanged{Workspace: workspace, Rev: c.state.Rev}
 	c.mu.Unlock()
 	_, err := v.h.Publish(v.ctx, conversationTopic, ev)
 	logError("publish "+conversationTopic, err)

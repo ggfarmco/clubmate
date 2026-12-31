@@ -193,9 +193,10 @@ struct ChatBody: View {
                     SDUINodeView(node: children[end].node, context: context)
                         .environment(\.chatEditorFocus, $editorFocused)
                         .environment(\.chatPanes, panes)
+                        .voiceDock()
                         .layoutPriority(2)
                 } else if seat.drawn?.ref.route == CompanionKit.ScreenRoute.session {
-                    ComposerMic().frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16)
+                    ComposerMic().frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16).voiceDock()
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chatHeight = $0 }

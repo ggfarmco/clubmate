@@ -33,18 +33,23 @@ const (
 	pauseGap         = 8
 
 	voiceInputHint = "Hold ⌥Space or click the mic in the status bar to talk."
+	dictateHint    = "In a text field, hold ⌥Space or click the mic in the status bar to dictate."
+	onlyHint       = "Turns off voice mode and the voice assistant on this Mac, even when you use it from an iPhone or iPad."
+	keyHint        = "With Scribe, audio and your dictionary's words go to ElevenLabs. With its voices, the text of spoken answers goes there too. The key needs access to Speech to Text, Text to Speech and to read voices."
+	dictateKeyHint = "With Scribe, audio and your dictionary's words go to ElevenLabs. The key needs Speech to Text access."
 	originalWords  = "Your original words will be inserted."
 	rolesTitle     = "Agent roles"
 	rolesPage      = "agents.settings"
 )
 
 var (
-	errVoiceOff    = errors.New("voice is off; turn it on in Settings › Voice")
-	errVoiceNoKey  = errors.New("an ElevenLabs voice needs a key; add it in Settings › Voice")
-	errScribeNoKey = errors.New("ElevenLabs Scribe needs a key; add it in Settings › Voice")
-	errKeyUserOnly = errors.New("only the user sets the ElevenLabs key")
+	errVoiceOff      = errors.New("voice is off; turn it on in Settings › Voice")
+	errDictationOnly = errors.New("Dictation only is on; turn it off in Settings › Voice on your Mac")
+	errVoiceNoKey    = errors.New("an ElevenLabs voice needs a key; add it in Settings › Voice")
+	errScribeNoKey   = errors.New("ElevenLabs Scribe needs a key; add it in Settings › Voice")
+	errKeyUserOnly   = errors.New("only the user sets the ElevenLabs key")
 
-	settingNames = []string{"enabled", "microphone", "voice", "speechSpeed", "dictationSend", "endOfPhrase", "sendAfter", "workSpeech", "speakerBarge", "sounds", "model", actionKey, "keepTurnAudio"}
+	settingNames = []string{"enabled", "dictationOnly", "microphone", "voice", "speechSpeed", "dictationSend", "endOfPhrase", "sendAfter", "workSpeech", "speakerBarge", "sounds", "model", actionKey, "keepTurnAudio"}
 	speechSpeeds = []string{"1", "1.25", "1.5"}
 	sendAfters   = map[string]time.Duration{"0.5": 500 * time.Millisecond, "1": time.Second, "1.5": 1500 * time.Millisecond}
 
@@ -70,6 +75,7 @@ type model struct {
 
 type settings struct {
 	Enabled        bool   `json:"enabled"`
+	DictationOnly  bool   `json:"dictationOnly"`
 	Model          string `json:"model"`
 	EndOfPhrase    string `json:"endOfPhrase,omitempty"`
 	KeepTurnAudio  bool   `json:"keepTurnAudio,omitempty"`
@@ -94,6 +100,7 @@ type settingsResult struct {
 
 type settingsArgs struct {
 	Enabled       *bool   `json:"enabled"`
+	DictationOnly *bool   `json:"dictationOnly"`
 	Model         *string `json:"model"`
 	ScribeKey     *string `json:"scribeKey"`
 	EndOfPhrase   *string `json:"endOfPhrase"`
@@ -143,7 +150,7 @@ func result(s settings, key string) settingsResult {
 		state = keySet
 	}
 	m, _ := findModel(s.Model)
-	return settingsResult{settings: s, Models: models, ScribeKey: state, Privacy: m.privacy()}
+	return settingsResult{settings: s, Models: models, ScribeKey: state, Privacy: s.privacy(m)}
 }
 
 func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) (settingsResult, error) {
@@ -209,11 +216,26 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 			s.Voice, s.VoiceName = "", ""
 		}
 	}
+	if args.Voice != nil {
+		s.Voice, s.VoiceName = *args.Voice, v.elevenName(*args.Voice)
+	}
+	args.apply(&s)
+	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
+		return settingsResult{}, err
+	}
+	return v.use(ctx, s, key), nil
+}
+
+// apply sets the values that need no more than the argument.
+func (args settingsArgs) apply(s *settings) {
 	if args.Model != nil {
 		s.Model = *args.Model
 	}
 	if args.Enabled != nil {
 		s.Enabled = *args.Enabled
+	}
+	if args.DictationOnly != nil {
+		s.DictationOnly = *args.DictationOnly
 	}
 	if args.EndOfPhrase != nil {
 		s.EndOfPhrase = *args.EndOfPhrase
@@ -223,9 +245,6 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	}
 	if args.WorkSpeech != nil {
 		s.WorkSpeech = *args.WorkSpeech
-	}
-	if args.Voice != nil {
-		s.Voice, s.VoiceName = *args.Voice, v.elevenName(*args.Voice)
 	}
 	if args.SpeechSpeed != nil {
 		s.SpeechSpeed = *args.SpeechSpeed
@@ -242,10 +261,6 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if args.DictationSend != nil {
 		s.DictationSend = args.DictationSend
 	}
-	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
-		return settingsResult{}, err
-	}
-	return v.use(ctx, s, key), nil
 }
 
 func (v *voice) use(ctx context.Context, s settings, key string) settingsResult {
@@ -254,10 +269,13 @@ func (v *voice) use(ctx context.Context, s settings, key string) settingsResult 
 		sw.choose(s.speech(key))
 	}
 	v.conversationSettingsChanged(s)
-	if !s.Enabled {
+	if s.talks() != nil {
 		v.convLife.Lock()
 		v.conversationOff()
 		v.convLife.Unlock()
+	}
+	if s.DictationOnly {
+		v.cancelTalk()
 	}
 	logError("draw the settings", v.showSettings(ctx, s, key))
 	res := result(s, key)
@@ -315,16 +333,37 @@ func (v *voice) settingsTree(page settingsPage) sdui.Node {
 		options = append(options, sdui.Option{Value: m.ID, Label: label})
 	}
 	chosen, _ := findModel(s.Model)
+	send := sdui.SettingRow("Send dictation at once", s.dictationHint(), changes(sdui.Toggle("dictationSend", *s.DictationSend)))
+	model := sdui.SettingRow("Model", chosen.Detail, changes(sdui.Select("model", options, s.Model)))
+	privacy := sdui.WithID(sdui.SettingRow("Privacy", s.privacy(chosen), sdui.Spacer()), "privacy")
+	only := sdui.SettingRow("Dictation only", onlyHint, changes(sdui.Toggle("dictationOnly", s.DictationOnly)))
+	if s.DictationOnly {
+		return sdui.VStack(
+			sdui.SettingsMain(
+				sdui.SettingRow("Voice input", dictateHint, changes(sdui.Toggle("enabled", s.Enabled))),
+				only,
+				sdui.SettingRow("Dictation cleanup", page.cleanup, rolesLink()),
+				microphoneRow(page.mics, s),
+			),
+			sdui.SettingsGroup("send", "When to send", s.sendSummary(), send),
+			sdui.SettingsGroup("recognition", "Recognition and privacy", s.recognitionSummary(chosen),
+				model,
+				sdui.SettingRow("ElevenLabs key", dictateKeyHint, keyField(placeholder)),
+				privacy,
+			),
+		)
+	}
 	return sdui.VStack(
 		sdui.SettingsMain(
 			sdui.SettingRow("Voice input", voiceInputHint, changes(sdui.Toggle("enabled", s.Enabled))),
+			only,
 			sdui.SettingRow("Dictation cleanup", page.cleanup, rolesLink()),
 			microphoneRow(page.mics, s),
 			sdui.SettingRow("Agent's voice", s.voiceHint(), changes(sdui.Select("voice", v.voiceOptions(s, page.hasKey), s.Voice))),
 			sdui.SettingRow("Speech speed", "", changes(sdui.WithSegmented(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed)))),
 		),
 		sdui.SettingsGroup("send", "When to send", s.sendSummary(),
-			sdui.SettingRow("Send dictation at once", s.dictationHint(), changes(sdui.Toggle("dictationSend", *s.DictationSend))),
+			send,
 			sdui.SettingRow("End of phrase", s.phraseHint(), changes(sdui.WithSegmented(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase)))),
 			sdui.SettingRowUnder("Send after", changes(sdui.WithSegmented(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter))), s.pauseExample()...),
 		),
@@ -334,10 +373,10 @@ func (v *voice) settingsTree(page settingsPage) sdui.Node {
 			sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error.", changes(sdui.Toggle("sounds", *s.Sounds))),
 		),
 		sdui.SettingsGroup("recognition", "Recognition and privacy", s.recognitionSummary(chosen),
-			sdui.SettingRow("Model", chosen.Detail, changes(sdui.Select("model", options, s.Model))),
-			sdui.SettingRow("ElevenLabs key", "With Scribe, audio and your dictionary's words go to ElevenLabs. With its voices, the text of spoken answers goes there too. The key needs access to Speech to Text, Text to Speech and to read voices.", keyField(placeholder)),
+			model,
+			sdui.SettingRow("ElevenLabs key", keyHint, keyField(placeholder)),
 			sdui.SettingRow("Keep turn recordings", "To tune the end of phrase. Nothing leaves this Mac.", changes(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio))),
-			sdui.WithID(sdui.SettingRow("Privacy", chosen.privacy(), sdui.Spacer()), "privacy"),
+			privacy,
 		),
 	)
 }
@@ -348,11 +387,15 @@ func rolesLink() sdui.Node {
 	return b
 }
 
-func (m model) privacy() string {
-	if m.engine == engineScribe {
-		return "The microphone is open while voice is awake. With " + m.Title + ", your speech goes to ElevenLabs."
+func (s settings) privacy(m model) string {
+	open, goes := "while voice is awake", "audio stays on this Mac"
+	if s.DictationOnly {
+		open = "only while you dictate"
 	}
-	return "The microphone is open while voice is awake. With " + m.Title + ", audio stays on this Mac."
+	if m.engine == engineScribe {
+		goes = "your speech goes to ElevenLabs"
+	}
+	return "The microphone is open " + open + ". With " + m.Title + ", " + goes + "."
 }
 
 func (s settings) voiceHint() string {
@@ -392,6 +435,9 @@ func (s settings) sendSummary() string {
 	if *s.DictationSend {
 		dictation = "Dictation immediately"
 	}
+	if s.DictationOnly {
+		return dictation
+	}
 	if s.EndOfPhrase != endOfPhraseKey {
 		mode = "Voice mode after " + s.SendAfter + " s"
 	}
@@ -413,6 +459,9 @@ func (s settings) workSummary() string {
 }
 
 func (s settings) recognitionSummary(m model) string {
+	if s.DictationOnly {
+		return m.Title
+	}
 	if s.KeepTurnAudio {
 		return m.Title + " · Recordings saved"
 	}
@@ -575,21 +624,38 @@ func deref(p *string) string {
 	return *p
 }
 
+// talks says why voice mode and the assistant may not start; nil: they may.
+func (s settings) talks() error {
+	switch {
+	case !s.Enabled:
+		return errVoiceOff
+	case s.DictationOnly:
+		return errDictationOnly
+	}
+	return nil
+}
+
 func (v *voice) dictationSends(ctx context.Context) bool {
-	var s settings
-	if _, err := v.h.StorageGet(ctx, settingsKey, &s); err != nil {
+	s, err := v.stored(ctx)
+	if err != nil {
 		logError("load settings", err)
 		return false
 	}
-	return *s.withDefaults().DictationSend
+	return *s.DictationSend
+}
+
+// stored reads the settings without the key, so it never waits for the Keychain.
+func (v *voice) stored(ctx context.Context) (settings, error) {
+	var s settings
+	_, err := v.h.StorageGet(ctx, settingsKey, &s)
+	return s.withDefaults(), err
 }
 
 func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
-	var s settings
-	if _, err := v.h.StorageGet(ctx, settingsKey, &s); err != nil {
+	s, err := v.stored(ctx)
+	if err != nil {
 		return settings{}.withDefaults(), "", err
 	}
-	s = s.withDefaults()
 	key, err := v.keys.Load(ctx)
 	if errors.Is(err, errNoKey) {
 		err = nil

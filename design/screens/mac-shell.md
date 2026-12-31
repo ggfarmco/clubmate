@@ -124,7 +124,10 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | Bell, only while no sidebar shows | right |
 | Usage limits: a button with the nearest limit of the computer of the workspace, "Claude · 7d 100%", or the quiet "Usage limits"; a click opens the panel (`usage.md`). It is always there | right |
 | Keep Awake icon: menu with the choices of the plugin and "Keep Awake Settings"; ⌥ click toggles it (⌥⌘A) | right |
-| Voice button: press to talk (⌥Space); name of the session in voice mode; × "Turn voice mode off (⌥⇧Space)" | right |
+| Voice button, a mic. Only while Voice input is on and the workspace is on this Mac; else it is absent. A click or a hold does the same as ⌥Space: with the cursor in a text field it dictates, else it starts the assistant (or acts on voice mode while that is on). Tooltip: "Talk to Clubmate: click, or hold ⌥Space; in a text field it dictates; ⌥⇧Space turns voice mode on for the agent session in view" | right |
+| **Dictation only is on** (Settings › Voice): the mic stays and only dictates; tooltip "Dictate in a text field (⌥Space)". A click with no cursor in a text field starts nothing and shows the note "Click a text field, then click the mic" over the mic for 3 s | right |
+| **It listens**: filled mic in accent with a ring that follows the level; tooltip "Stop dictating (⌥Space)" or "Stop listening (⌥Space)" | right |
+| **Voice mode on**: the voice shape and the name of the session (accent; muted when asleep or muted), × "Turn voice mode off (⌥⇧Space)"; own tooltips for on, text only, muted, asleep | right |
 | **Narrow window**: the section name goes first; then the usage button loses its words and keeps the percentage; then the name of the worktree goes; then "Check connection" and "Queued" lose their words | status bar |
 
 ## Menus of the menu bar
@@ -203,7 +206,12 @@ Source: `client/Clubmate/App/ClubmateApp.swift`, `AppModel.swift`, `WorkspaceSes
 | **Clubmate is not in front**: "Clubmate is not active · microphone closed" | voice column |
 | **Voice is on the phone**: "Voice is on your phone · this Mac neither listens nor speaks" | voice column |
 | Dictation bubble: "Not inserted: focus moved" with "Copy"; "Clubmate cannot use the microphone" with "Open Privacy Settings"; close | near the field |
-| Keys: ⌥Space, ⌥⇧Space, ⌘D or ⌥⇧M mute, ⌥⇧Q quiet, ⎋ | keys |
+| Dictation bubble while it runs: "Release to send" / "⌥Space to send" ("insert", "replace" where nothing is sent), "Cleaning up", "Esc to cancel", the words. In the field of ⌥⌘N the words show in the field itself | near the field |
+| Notes of the same bubble, 3 s, warning icon: "Passwords are not dictated"; "Open a workspace to dictate" | near the field |
+| The same note over the voice button: "Click a text field, then click the mic", only with Dictation only | over the mic in the status bar |
+| **Voice input off**: no mic, no panel. In a text field ⌥Space does nothing and types nothing; a terminal and nvim get ⌥Space and ⌥⇧Space. Turning it off stops what runs | keys |
+| **Dictation only is on**: no assistant panel, no voice mode panel or column. ⌥Space works only in a text field; elsewhere a terminal and nvim get ⌥Space and ⌥⇧Space. Turning it on stops the assistant and voice mode, a dictation goes on | keys |
+| Keys: ⌥Space, ⌥⇧Space, ⌘D or ⌥⇧M mute, ⌥⇧Q quiet, ⎋. The rows of ⌥Space and ⌥⇧Space in the list of shortcuts say "While voice is on; with Dictation only, in a text field" and "While voice is on and Dictation only is off" | keys, list of shortcuts |
 
 ## Sheets and confirmations
 

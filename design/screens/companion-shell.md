@@ -67,7 +67,7 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 | Workspace capsule: dot in the colour of the Mac (a ring when offline), name, chevron when space permits; on iPad with two or more computers the name of the computer under it | top left; on iPad also over the page when the list is hidden |
 | Large tab title that moves into the top bar on scroll | iPhone. At accessibility text sizes in a compact tab root, the workspace menu keeps the status dot and fits the workspace name to the window. It omits the chevron and shortens the name if needed to leave room for the title. Tap for the full workspace name. |
 | Inbox tray, amber dot when something waits (⇧⌘I) | top right |
-| Voice button, when voice can work | top right |
+| Voice button (starts the assistant), between Inbox and +, only while Voice input is on and Dictation only is off on that Mac. On a narrow bar Inbox and the mic go into "…" first, + stays | top right |
 | +: "New Session", "New Task" or "New Card" (⌘N); Wiki and More have none | top right |
 | When the Mac can do it, + in Agents and in Backlog opens the Capture sheet, with the matching row picked; else the form of the tab | top right |
 | Usage line, the nearest limit of the Mac or "Usage limits"; a tap opens the sheet (`usage.md`). In Agents and in Backlog, for the owner | above the list |
@@ -199,9 +199,14 @@ Source: `client/Companion/App/RootView.swift`, `ClientHost.swift`, `AppKeys.swif
 
 | Today | Place |
 |---|---|
-| Capture sheet "New": "Write or dictate a thought", then rows from the Mac: "Send to board" (with a menu of boards), "Add to backlog", "Start agent"; "Options", "Cancel" (⌥⌘N) | sheet |
+| Capture sheet "New": "Write or dictate a thought", then rows from the Mac: "Send to board" (with a menu of boards), "Add to backlog", "Start agent"; "Options", "Cancel" (⌥⌘N) | sheet. The code of the sheet has no mic of Clubmate; the user dictates with the keyboard of iOS |
 | "Put back “…”", "Not sent", "Sent"; "Open Settings" when the microphone is blocked | sheet |
-| Voice button: floating on a run and on open items; in the bar on other pages; in the message field for dictation; "Mac offline" as a hint | pages |
+| Assistant mic in the top bar: tab roots, a card, a wiki page, a document, a backlog task and each other page with no mic of its own | pages, top right |
+| Assistant mic that floats, with a free strip under the content so the last row scrolls clear of it. Hidden while the keyboard is up | a graph run, the queue of open items; bottom left |
+| Dictation mic: the first button of the message field of a session and of New Session. These pages have no mic in the bar | message field |
+| **Mac offline**: the mic is crossed out; a tap shows "Mac offline" for 2 s | each mic |
+| **Voice input off on that Mac**: no mic and no wave button on any page. A change on the Mac shows at once, with no restart | all pages |
+| **Dictation only is on on that Mac**: only the mic of a message field; no other mic, no wave button, no free strip. A change on the Mac shows at once and ends a call and the assistant | all pages |
 | Voice panel: status, what it heard, "Yes" / "No", countdown before it sends, "Open Voice session", "Cancel" / "Close", "Open Settings"; it goes away after 4 s | over the page |
 | Voice mode: a full screen like a call: mute, "Unmute", "Wake", "Continue", "Minimise", end | full screen |
 

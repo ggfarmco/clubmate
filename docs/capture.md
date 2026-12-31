@@ -44,11 +44,11 @@ On the Mac ⌥⌘N opens one field that starts an agent session (§ Quick sessio
 - **A thought that did not go through** has one owner: it stays in the outbox (More › Queued) and shows as a line with Put back until Put back moves it to the field; an empty open field takes it by itself. Dismiss gives the text back too. For a lost answer the text is "‹Mac› stopped answering. It may have gone through: check before you send it again."
 - **A plugin that is off:** the Mac's `hello` lists only the commands of plugins that run, so a plugin that is off, restarts or has not started yet looks the same. A thought for it says "Sending" and goes out at once when the plugin is there; after 10 s on a live link (`ActionQueue.pluginGrace`, counted again after each reconnect) the text comes back with "‹Plugin› is off or not running".
 - The draft is kept per Mac and workspace, and removed with the Mac or when the Mac no longer has the workspace.
-- The sheet is native, not SDUI: it works offline, keeps the draft on the phone and inserts dictation at the cursor.
+- The sheet is native, not SDUI: it works offline, and keeps the draft on the phone.
 
 ## Dictation
 
-⌥Space dictates into the field while it is open (`docs/voice.md` § Dictation). The words show in the field at the cursor; they are only inserted, never sent, also when "Send dictation at once" is on. Esc cancels the dictation first and closes the field on the next press. Closing the field, or leaving Start, while it listens ends the recording and keeps the words in the draft. On the phone the mic of the sheet does the same, with Cancel beside it.
+⌥Space dictates into the field while it is open (`docs/voice.md` § Dictation). The words show in the field at the cursor; they are only inserted, never sent, also when "Send dictation at once" is on. Esc cancels the dictation first and closes the field on the next press. Closing the field, or leaving Start, while it listens ends the recording and keeps the words in the draft. On the phone the sheet has no mic of its own: the keyboard of iOS dictates.
 
 ## Code
 

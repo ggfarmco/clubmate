@@ -100,7 +100,7 @@ final class AppModel {
             return conversationVoice
         },
         toggle: { [weak self] in
-            guard let self, voiceSettings.isOn else { return false }
+            guard let self, voiceSettings.talks else { return false }
             toggleVoiceMode()
             return true
         }
@@ -383,12 +383,21 @@ final class AppModel {
         let field = FocusedField(in: NSApp.keyWindow)
         let target = field.target(in: session)
         let voice = target.isField || session?.voice.active == true ? session?.voice : conversationVoice ?? session?.voice
-        switch target.press(voiceOn: voiceSettings.isOn, workspace: voice != nil) {
+        switch target.press(voiceOn: target.isField ? voiceSettings.isOn : voiceSettings.talks, workspace: voice != nil) {
         case .pass: return .pass
         case .talk: return voice.map(VoiceHotkeys.Press.talk) ?? .pass
         case .swallow(let note):
             if let note { DictationBubble.shared.show(.note(note), over: field.window) { field.frame } }
             return .swallow
+        }
+    }
+
+    func voiceClick(_ voice: VoiceController, mic: RowMenuAnchor) {
+        switch voicePress() {
+        case .swallow: return
+        case .pass where voiceSettings.dictationOnly:
+            DictationBubble.shared.show(.note(DictationTarget.fieldNote), over: mic.view?.window) { mic.view.flatMap { FocusedField.screen($0.bounds, of: $0) } }
+        case .pass, .talk: voice.press(at: ProcessInfo.processInfo.systemUptime)
         }
     }
 

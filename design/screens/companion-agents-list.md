@@ -9,7 +9,7 @@ Source: `client/Companion/Plugins/Agents/AgentsPlugin.swift`, `client/Companion/
 | Workspace capsule: the current workspace and whether its Mac is online; on iPad with two or more computers also the name of the computer. Its menu switches the workspace: the workspaces of this Mac with their state, and of each other Mac (Other Macs, with Mac Details); Pair a Mac | top, leading |
 | Agents title | On iPhone the large title moves into the top bar on scroll. At accessibility text sizes the workspace name can shorten. Agents stays readable and the workspace menu, Inbox and + remain available. |
 | Inbox with an amber dot | top, trailing |
-| Voice | top, trailing |
+| Mic: starts the assistant ("Talk to Clubmate"). Absent while Voice input is off or Dictation only is on on the Mac; crossed out while the Mac is offline | top, trailing, between Inbox and + |
 | New Session (+) | top, trailing |
 | Search all sessions of the workspace, with no connection only the loaded ones, and show matches or no results | under the title |
 | Usage line (`usage.md`), for the owner; a tap opens the limits of each Mac | under the search, trailing, above the groups |

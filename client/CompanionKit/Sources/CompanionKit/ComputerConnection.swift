@@ -98,6 +98,7 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var lastEventID: Int?
     public private(set) var lastSeen: Date?
     public private(set) var voiceEnabled: Bool?
+    private var dictationOnly = false
     public private(set) var awake: AwakeState?
     public private(set) var usage: UsageReport?
     public private(set) var answers = WaitingAnswers()
@@ -749,9 +750,14 @@ public final class ComputerConnection: CommandRunner {
         return supports("voice.start") && (!supports(Self.voiceSettings) || voiceEnabled == true)
     }
 
+    /// Every mic outside a text field, and voice mode.
+    public var assistantAvailable: Bool {
+        voiceAvailable && !dictationOnly
+    }
+
     public var voiceModeAvailable: Bool {
         guard hello != nil else { return false }
-        return supports(Self.voiceModeCommand) && voiceAvailable
+        return supports(Self.voiceModeCommand) && assistantAvailable
     }
 
     func heard(_ event: BusEvent) {
@@ -765,7 +771,7 @@ public final class ComputerConnection: CommandRunner {
         switch event.topic {
         case Self.voiceSettingsTopic:
             voiceSeq += 1
-            voiceEnabled = event.payload["enabled"]?.boolValue
+            show(voice: event.payload)
         case Self.awakeTopic:
             if supports(Self.awakeState), let state = try? event.payload.decode(AwakeState.self) { show(awake: state) }
         case Self.usageTopic:
@@ -798,12 +804,17 @@ public final class ComputerConnection: CommandRunner {
 
     private func loadVoiceSettings() async {
         guard supports(Self.voiceSettings) else {
-            voiceEnabled = nil
+            show(voice: nil)
             return
         }
         let seq = voiceSeq
         guard let settings = try? await command(Self.voiceSettings, workspace: nil, args: nil), !Task.isCancelled, seq == voiceSeq else { return }
-        voiceEnabled = settings["enabled"]?.boolValue
+        show(voice: settings)
+    }
+
+    private func show(voice settings: JSONValue?) {
+        voiceEnabled = settings?["enabled"]?.boolValue
+        dictationOnly = settings?["dictationOnly"]?.boolValue ?? false
     }
 
     private func loadAwake() async {
@@ -885,7 +896,7 @@ public final class ComputerConnection: CommandRunner {
         // The accounts of the Mac leave this device with the access.
         if usage != nil { show(usage: nil) }
         hello = nil
-        voiceEnabled = nil
+        show(voice: nil)
         awake = nil
         workspaces = []
         answers.clear()

@@ -17,14 +17,31 @@ Source: `plugins/editors/settings_view.go`, `plugins/voice/settings.go`, `plugin
 
 ## Voice
 
+Turning Voice input off hides no row. Every value stays stored.
+
+**With "Dictation only" on** these are absent: "Agent's voice", "Speech speed", "End of phrase", "Send after", "While the agent works", "Keep turn recordings". Their values come back when it goes off.
+
 | Today | Place |
 |---|---|
-| "Voice input", "Hold ⌥Space or click the mic in the status bar to talk." | first card |
+| "Voice input", switch, off by default. "Hold ⌥Space or click the mic in the status bar to talk."; with Dictation only "In a text field, hold ⌥Space or click the mic in the status bar to dictate." | first card |
+| "Dictation only", switch, off by default. "Turns off voice mode and the voice assistant on this Mac, even when you use it from an iPhone or iPad." It stops what runs, a dictation goes on | first card, under Voice input |
 | "Dictation cleanup": "‹Codex› edits the text. If it takes over 3 s, Clubmate inserts the original words.", or why it can't now and "Your original words will be inserted."; the button "Agent roles" opens Settings › Agents with that group open | first card |
-| "Microphone", "Agent's voice" (Local voice, ElevenLabs voices, "paid plan"), "Speech speed" | first card |
-| "When to send": "Send dictation at once", "End of phrase" (Automatic, ⌥Space only), "Send after" with an example line | group that folds |
-| "While the agent works": "Spoken updates", "Interrupt by voice on speakers", "Voice mode sounds" | group that folds |
-| "Recognition and privacy": "Model", "ElevenLabs key" (hidden field: "Paste an ElevenLabs key" or "Key stored · type a new one to replace it"), "Keep turn recordings", "Privacy" | group that folds |
+| "Microphone", menu: System default and each connected microphone. For dictation, the assistant and voice mode | first card |
+| "Agent's voice", menu: Local voice, ElevenLabs voices ("paid plan"). "Speaks on this Mac, without a network." or "The text of spoken answers goes to ElevenLabs." | first card |
+| "Speech speed": 1×, 1.25×, 1.5× | first card |
+| "When to send", folded. At the right: "Dictation immediately" or "Dictation waits for you", then "Voice mode after ‹1› s" or "Voice mode on ⌥Space" (not with Dictation only) | group |
+| "Send dictation at once", switch. "In a message field, stopping dictation sends the message." or "The text goes into the message field, and you send it yourself." | When to send |
+| "End of phrase": Automatic, ⌥Space only. "In voice mode, a pause ends a phrase if it sounds complete." or "In voice mode, a phrase goes only when you press ⌥Space." | When to send |
+| "Send after": 0.5 s, 1 s, 1.5 s; under it "You speak → ‹1› s to go on → Sent to the agent". No example with ⌥Space only | When to send |
+| "While the agent works", folded. At the right: "Says what it does", "Sounds on", "Interrupt by voice" (only when nothing else is on) or "Off" | group |
+| "Spoken updates": Says what it does, Sounds only. "A short line about what the agent is about to do." | While the agent works |
+| "Interrupt by voice on speakers", switch. "Turn it off if the agent interrupts itself. ⌥Space always interrupts." | While the agent works |
+| "Voice mode sounds", switch. "Soft sounds: prompt sent, reply ready, asleep, error." | While the agent works |
+| "Recognition and privacy", folded. At the right: "‹model› · No recordings saved" or "‹model› · Recordings saved"; with Dictation only the model alone | group |
+| "Model", menu of five, each with its own caption; marks "2.2 GB download", "cloud" | Recognition and privacy |
+| "ElevenLabs key", hidden field: "Paste an ElevenLabs key" or "Key stored · type a new one to replace it". "With Scribe, audio and your dictionary's words go to ElevenLabs. With its voices, the text of spoken answers goes there too. The key needs access to Speech to Text, Text to Speech and to read voices." With Dictation only: "With Scribe, audio and your dictionary's words go to ElevenLabs. The key needs Speech to Text access." | Recognition and privacy |
+| "Keep turn recordings", switch. "To tune the end of phrase. Nothing leaves this Mac." | Recognition and privacy |
+| "Privacy", text only. "The microphone is open while voice is awake. With ‹model›, audio stays on this Mac." or "…, your speech goes to ElevenLabs." With Dictation only it starts "The microphone is open only while you dictate." | Recognition and privacy |
 | A Scribe model or an ElevenLabs voice with no key: refused with the reason | – |
 | An empty key removes the key; the model and the voice go back to the local ones | – |
 

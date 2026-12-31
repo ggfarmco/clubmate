@@ -698,7 +698,7 @@ actor FixtureServer {
             if case .object(let state) = awakeState { publish("awake.changed", state) }
             return awakeState
         case "voice.settings":
-            return .object(["enabled": .bool(!FixtureFlags.bool(forKey: "voiceOff")), "model": .string("nemotron"), "models": .array([])])
+            return .object(["enabled": .bool(!FixtureFlags.bool(forKey: "voiceOff")), "dictationOnly": .bool(FixtureFlags.bool(forKey: "voiceDictationOnly")), "model": .string("nemotron"), "models": .array([])])
         case "voice.start":
             voicePhase = FixtureFlags.string(forKey: "voicePhase") ?? "listening"
             voiceMode = args["mode"]?.stringValue ?? "assistant"

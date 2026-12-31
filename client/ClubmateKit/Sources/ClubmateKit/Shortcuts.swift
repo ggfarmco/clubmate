@@ -100,9 +100,9 @@ public enum AppShortcuts {
         ShortcutGroup(id: "app", title: "App and windows", shortcuts: [
             new, capture, newHomeTerminal, openFolder, openHome, openDoc, close, closeWindow, closeSession, palette, toggleChat, toggleSidebar,
             fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, decide, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
-            Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, or press at the start and at the end; in a text field it inserts the words at the cursor", when: "While voice is on"),
+            Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, or press at the start and at the end; in a text field it inserts the words at the cursor", when: "While voice is on; with Dictation only, in a text field"),
             Shortcut("voice.dictation-cancel", ["esc"], "Cancel the dictation; the field stays as it was", when: "Dictating into a text field"),
-            Shortcut("voice.conversation", ["opt+shift+space"], "Voice mode: turn on for the agent session in view, or off", when: "While voice is on"),
+            Shortcut("voice.conversation", ["opt+shift+space"], "Voice mode: turn on for the agent session in view, or off", when: "While voice is on and Dictation only is off"),
             Shortcut("voice.conversation-mute", ["cmd+d", "opt+shift+m"], "Voice mode: mute or unmute the microphone", when: "Voice mode on this Mac"),
             Shortcut("voice.conversation-skip", ["esc"], "Voice mode: stop the speech, or drop the phrase", when: "Voice mode, Speaking or Listening"),
             Shortcut("voice.confirm", ["return", "esc"], "Voice confirmation: yes, no", when: "Voice panel"),

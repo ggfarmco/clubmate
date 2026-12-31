@@ -134,7 +134,7 @@ struct VoiceSlot: ToolbarContent {
     let context: PluginContext
 
     var body: some ToolbarContent {
-        if context.navigation.voiceTarget(context.model) != nil {
+        if context.navigation.assistantTarget(context.model) != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 VoiceBarButton()
             }
@@ -155,7 +155,7 @@ struct PageVoiceItem: ToolbarContent {
     @Environment(CompanionModel.self) private var model: CompanionModel?
 
     var body: some ToolbarContent {
-        if let navigation, let model, navigation.voiceTarget(model) != nil {
+        if let navigation, let model, navigation.assistantTarget(model) != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 VoiceBarButton()
             }

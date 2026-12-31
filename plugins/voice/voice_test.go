@@ -28,6 +28,7 @@ type fakeHost struct {
 	storage   map[string]json.RawMessage
 	published []changedEvent
 	convTold  int
+	convSaid  conversationChanged
 	settings  []settingsResult
 	commands  map[string]func(args json.RawMessage) (any, error)
 	methods   map[string]func(params any) (any, error)
@@ -182,6 +183,7 @@ func (h *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 	if topic == conversationTopic {
 		h.mu.Lock()
 		h.convTold++
+		h.convSaid, _ = payload.(conversationChanged)
 		h.mu.Unlock()
 	}
 	if res, ok := payload.(settingsResult); ok && topic == settingsTopic {

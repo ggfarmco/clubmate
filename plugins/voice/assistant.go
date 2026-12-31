@@ -289,7 +289,13 @@ func (v *voice) promptSession(ctx context.Context, u *utterance, text, stale str
 		return sid, errUtteranceOver
 	}
 	v.armTurn(u)
-	return sid, v.h.RunCommand(ctx, cmdid.AgentsPrompt, u.workspace, promptArgs{Session: sid, Text: text}, nil)
+	err = v.h.RunCommand(ctx, cmdid.AgentsPrompt, u.workspace, promptArgs{Session: sid, Text: text}, nil)
+	if v.cancelled(u) {
+		// The stop of the cancel can reach the session before this prompt does.
+		v.stopTurn(u)
+		return sid, errUtteranceOver
+	}
+	return sid, err
 }
 
 func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (string, error) {
@@ -456,6 +462,12 @@ func (v *voice) live(u *utterance) error {
 		return errUtteranceOver
 	}
 	return nil
+}
+
+func (v *voice) cancelled(u *utterance) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return u.state.Phase == phaseCancelled
 }
 
 func (v *voice) stopTurn(u *utterance) {
