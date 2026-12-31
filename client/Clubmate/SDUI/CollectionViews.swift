@@ -812,9 +812,14 @@ struct TreeNodeView: View {
         let badges = item.badges.reduce(CGFloat.zero) { $0 + TextLines.width($1.text, font: small) + theme.spacing.xl }
         if badges > 0 { taken += badges + theme.gutter + theme.spacing.m * 2 }
         let room = width - taken
-        if let keep = item.keep, item.second != nil { return RowWrap(under: TextLines.count(keep, font: small, width: room, limit: 3)) }
+        if let keep = item.keep, let second = item.second {
+            let narrow = RowTitles.narrow(keep) { TextLines.width($0, font: small) <= room }
+            return RowWrap(under: TextLines.count(narrow, font: small, width: room, limit: 3), second: narrow + second.dropFirst(keep.count))
+        }
         guard item.keep == nil else { return RowWrap() }
-        return RowWrap(label: TextLines.count(item.item.label, font: font, width: room, limit: 4), under: item.item.caption.map { TextLines.count($0, font: small, width: room, limit: 4) } ?? 1)
+        let titles = RowTitles.of(id: row.id, label: item.item.label)
+        let title = titles.first { $0.split(separator: "\n").allSatisfy { TextLines.width(String($0), font: font) <= room } } ?? titles.last ?? item.item.label
+        return RowWrap(label: TextLines.count(title, font: font, width: room, limit: 4), under: item.item.caption.map { TextLines.count(RowTitles.caption(id: row.id, $0), font: small, width: room, limit: 4) } ?? 1, title: title)
     }
 
     private func pinnedHeight(_ row: Row, columns: Columns) -> Double {
@@ -1344,6 +1349,25 @@ struct ItemRow<Leading: View>: View {
             .testRow(item.id, label: item.label, selected: selected, focused: cursor, keyCap: keyCap != nil, hovered: hovering)
     }
 
+    @ViewBuilder private var labelText: some View {
+        let titles = RowTitles.of(id: item.id, label: item.label)
+        if wrap.grows, titles.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                ForEach(titles.dropLast(), id: \.self) { title in
+                    Text(title).fixedSize()
+                }
+                Text(titles[titles.count - 1]).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement()
+            .accessibilityLabel(item.label)
+        } else {
+            Text(wrap.title ?? item.label)
+                .lineLimit(wrap.label > 1 ? wrap.label : lines ?? 1)
+                .fixedSize(horizontal: false, vertical: wrap.grows)
+                .accessibilityLabel(item.label)
+        }
+    }
+
     private var row: some View {
         HStack(spacing: theme.spacing.m) {
             leading()
@@ -1381,10 +1405,8 @@ struct ItemRow<Leading: View>: View {
             RowLayout(hasDetail: item.detail != nil && lines == nil && !detailHidden && !parted, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: wrap.grows ? max(keptDetail, detailIdeal) : keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }, grows: wrap.grows) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: theme.spacing.s) {
-                        Text(item.label)
+                        labelText
                             .foregroundStyle(faint ? theme.faint : muted ? theme.muted : theme.foreground)
-                            .lineLimit(wrap.label > 1 ? wrap.label : lines ?? 1)
-                            .fixedSize(horizontal: false, vertical: wrap.grows)
                             .truncationMode(Text.TruncationMode(item.truncate))
                             .help(help ?? item.label)
                             .layoutPriority(1)
@@ -1400,14 +1422,14 @@ struct ItemRow<Leading: View>: View {
                         }
                     }
                     if let second = under {
-                        Text(second)
+                        Text(wrap.second ?? second)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.tone(detailTone) ?? theme.muted)
                             .lineLimit(wrap.under)
                             .truncationMode(.tail)
                             .help(second)
                     } else if let caption = item.caption {
-                        Text(caption)
+                        Text(RowTitles.caption(id: item.id, caption))
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
                             .lineLimit(wrap.under)

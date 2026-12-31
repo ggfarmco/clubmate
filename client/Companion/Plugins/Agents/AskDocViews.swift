@@ -427,10 +427,9 @@ struct AskDocBarView: View {
                     Text(bar.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    Text(bar.line)
+                    UnitLine(text: bar.line)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
-                        .wholeText()
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
@@ -585,10 +584,9 @@ struct AskAnswerBar: View {
                     AskDots(bars: footer.bars)
                 }
                 if let second = wide || urgent ? footer.second(urgent: urgent) : footer.short ?? footer.comments {
-                    Text(second)
+                    UnitLine(text: second)
                         .font(.caption)
                         .foregroundStyle(urgent ? Color.warningInk : Color.captionInk)
-                        .wholeText()
                         .accessibilityIdentifier("askdoc.answer.left")
                 }
             }
@@ -601,8 +599,7 @@ struct AskAnswerBar: View {
                 Image(systemName: "checkmark")
                     .foregroundStyle(Color.successInk)
                     .accessibilityHidden(true)
-                Text(wide ? sent.line : sent.short ?? String(sent.line.prefix { $0 != "·" }).trimmingCharacters(in: .whitespaces))
-                    .wholeText()
+                UnitLine(text: wide ? sent.line : sent.short ?? String(sent.line.prefix { $0 != "·" }).trimmingCharacters(in: .whitespaces))
             }
             .font(.subheadline.weight(.semibold))
             Text(sent.next.map { sent.nextLabel + " " + $0.label.trimmingCharacters(in: CharacterSet(charactersIn: "→ ")) } ?? sent.none)

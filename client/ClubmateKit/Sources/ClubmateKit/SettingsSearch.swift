@@ -107,7 +107,7 @@ public enum SettingsSearch {
 
     public static func entries(shortcuts sections: [ShortcutSection], keys: (ShortcutEntry) -> [String]) -> [SettingsSearchEntry] {
         sections.flatMap(\.entries).map { entry in
-            SettingsSearchEntry(page: .shortcuts, anchor: SettingsPage.shortcutAnchor(entry.id), title: entry.shown, keywords: [entry.action], value: keys(entry).map(ShortcutCatalog.label).joined(separator: " "), safe: entry.editable)
+            SettingsSearchEntry(page: .shortcuts, anchor: SettingsPage.shortcutAnchor(entry.id), title: entry.shown, keywords: [entry.action, entry.detail].filter { !$0.isEmpty }, value: keys(entry).map(ShortcutCatalog.label).joined(separator: " "), safe: entry.editable)
         }
     }
 

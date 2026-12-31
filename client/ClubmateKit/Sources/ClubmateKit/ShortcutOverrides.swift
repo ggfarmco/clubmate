@@ -39,15 +39,28 @@ public struct ShortcutEntry: Identifiable, Equatable, Sendable {
 
     public var editable: Bool { lock == nil }
 
-    /// What the Settings rows show in place of a long action. Help and search keep the action.
+    /// The name the Settings rows show, short enough for one line. Help and search keep the action.
     public var shown: String { Self.short[id] ?? action }
 
     private static let short = [
-        AppShortcuts.new.id: "New Agents session in this worktree. In another plugin’s sidebar, add an item.",
-        AppShortcuts.capture.id: "Quick session from any screen. Send text to start or press again to close.",
-        AppShortcuts.scratch.id: "Switch between a session and its worktree’s nvim",
-        AppShortcuts.closeSession.id: "Close the focused session or terminal, or quit nvim",
-        AppShortcuts.toggleSidebar.id: "Toggle sidebar or Settings page list",
+        AppShortcuts.new.id: "New Session or Item",
+        AppShortcuts.capture.id: "Quick Session",
+        AppShortcuts.scratch.id: "Session and Its nvim",
+        AppShortcuts.closeSession.id: "Close Session or Terminal",
+        AppShortcuts.toggleSidebar.id: "Toggle Sidebar",
+        AppShortcuts.fontIncrease.id: "Increase Font Size",
+        AppShortcuts.fontDecrease.id: "Decrease Font Size",
+        AppShortcuts.fontReset.id: "Reset Font Size",
+        AppShortcuts.terminal.id: "Toggle Terminal",
+        AppShortcuts.secondTerminal.id: "New Terminal",
+        AppShortcuts.paneLeft.id: "Focus Left Pane",
+        AppShortcuts.paneRight.id: "Focus Right Pane",
+        AppShortcuts.keys.id: "Toggle Shortcuts",
+        AppShortcuts.nextNeeds.id: "Next in Needs You",
+        AppShortcuts.previousNeeds.id: "Previous in Needs You",
+        AppShortcuts.decide.id: "Answer Requests",
+        AppShortcuts.openItems.id: "Toggle Open Items",
+        AppShortcuts.keepAwake.id: "Toggle Keep Awake",
     ]
 
     public var scopeLabel: String { scope == .everywhere ? "everywhere" : place }

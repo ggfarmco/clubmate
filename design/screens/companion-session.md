@@ -8,7 +8,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 
 | Action or state | Place |
 |---|---|
-| Title in one line and under it the status glyph in its tone, the state, the place and the time of the turn ("Running · shop · 2 min") | System bar, between Back and Voice on, •••, Materials. In the centre on the iPhone, at the left on the iPad. It never hides on scroll. |
+| Title in one line and under it the status glyph in its tone, the state, the place and the time of the turn ("Running · shop · 2 min"). A part that does not fit the line is left out whole, from the end; Session details has all of them | System bar, between Back and Voice on, •••, Materials. In the centre on the iPhone, at the left on the iPad. It never hides on scroll. |
 | Session details, with the whole title first | A tap on the title. Also the arrow of the Context line. |
 | Badges: Needs you or what it asks, error, landing, review, "‹n› open", "Ungated", countdown of held answers | First row under the bar, only when there is one. |
 | Card and step, AFK, notifications, access and, after a jump from another section, that section. Two lines at most | Next row under the bar, only when there is one. An older Mac sends no such field: then the whole `meta` line stands here. |

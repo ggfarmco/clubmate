@@ -195,14 +195,19 @@ struct ComposerView: View {
     /// The height left for the text and the hint under `maxHeight`.
     private var room: CGFloat? { maxHeight.map { $0 - (wholeHeight - textHeight) } }
 
+    /// "with your answers" stays together, so a narrow field breaks the hint before "with".
+    private var hintWords: String {
+        placeholder.replacingOccurrences(of: "with your answers", with: "with\u{a0}your\u{a0}answers")
+    }
+
     /// A hint sizes the empty field, so under `maxHeight` one that is too tall gives its place to shorter words.
     @ViewBuilder private var emptyHint: some View {
         if maxHeight == nil {
-            Text(placeholder).wholeText()
+            Text(hintWords).wholeText()
         } else {
             HeightCap(height: ComposerTextView.limit(line: UIFont.preferredFont(forTextStyle: .body).lineHeight, singleLine: compactInput, room: room) + 1) {
                 ViewThatFits(in: .vertical) {
-                    Text(placeholder).wholeText()
+                    Text(hintWords).wholeText()
                     Text("Describe the task").wholeText()
                 }
             }
@@ -299,6 +304,7 @@ struct ComposerView: View {
                             if let instead {
                                 Button(instead.label, action: instead.run)
                                     .font(.subheadline.weight(.semibold))
+                                    .fixedSize()
                                     .buttonStyle(.borderless)
                                     .tint(Color.accent)
                                     .contentShape(.rect.inset(by: -12))

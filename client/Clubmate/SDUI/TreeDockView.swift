@@ -30,20 +30,11 @@ struct TreeDockView: View {
 
     private func header(_ section: SDUITreeDock) -> some View {
         HStack(spacing: 0) {
-            let page = section.open
-            ItemRow(item: item(section), selected: page != nil && page == selected, active: active, cursor: cursor == section.id, tone: nil, fold: page == nil ? nil : false, foldTap: { open(section.id) }, note: section.state.map { ItemNote(text: $0, attention: section.attention) }, reserveTrailing: section.add == nil ? addColumn : 0, wrap: .free, action: { page == nil ? toggle(section.id) : open(section.id) }) {
-                if page == nil {
-                    Button { toggle(section.id) } label: {
-                        Image(systemName: "chevron.up")
-                            .font(.system(size: 8, weight: .semibold))
-                            .rotationEffect(.degrees(section.expanded ? 180 : 0))
-                            .foregroundStyle(theme.muted)
-                            .frame(width: theme.indent, height: theme.rowHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(section.expanded ? "Fold \(section.label)" : "Unfold \(section.label)")
-                }
+            // The chevron only decorates: it leaves before the label breaks in two lines.
+            ViewThatFits(in: .horizontal) {
+                headerRow(section, chevron: true)
+                headerRow(section, chevron: false)
+                headerRow(section, chevron: false, wrap: .free)
             }
             if let action = section.add {
                 Button { add(section) } label: {
@@ -56,6 +47,24 @@ struct TreeDockView: View {
                 .buttonStyle(.plain)
                 .help(action.label)
                 .accessibilityLabel(action.label)
+            }
+        }
+    }
+
+    private func headerRow(_ section: SDUITreeDock, chevron: Bool, wrap: RowWrap = RowWrap()) -> some View {
+        let page = section.open
+        return ItemRow(item: item(section), selected: page != nil && page == selected, active: active, cursor: cursor == section.id, tone: nil, fold: page == nil || !chevron ? nil : false, foldTap: { open(section.id) }, note: section.state.map { ItemNote(text: $0, attention: section.attention) }, reserveTrailing: section.add == nil ? addColumn : 0, wrap: wrap, action: { page == nil ? toggle(section.id) : open(section.id) }) {
+            if page == nil {
+                Button { toggle(section.id) } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 8, weight: .semibold))
+                        .rotationEffect(.degrees(section.expanded ? 180 : 0))
+                        .foregroundStyle(theme.muted)
+                        .frame(width: theme.indent, height: theme.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(section.expanded ? "Fold \(section.label)" : "Unfold \(section.label)")
             }
         }
     }

@@ -101,12 +101,15 @@ const (
 	gatePausedHeld     = "%s · %s"
 	gateWaitsWidth     = 230
 	gateCheckWidth     = 156
+	gateMacWidth       = 128
 	gateByCheck        = " · by check"
 	gateByCarried      = " · carried"
 	gateCheckRunning   = "Running %s"
 	gateCheckQueued    = "Waiting: another landing's tests run"
 	gateCheckTailLines = 6
 	gateRanUngated     = "ran ungated"
+	gateReleasedWord   = "released"
+	gateAskedSuffix    = " · asked again"
 )
 
 var gateHelpFacts = [][2]string{
@@ -365,9 +368,9 @@ func verdictLook(v gateVerdict, point string) gateVerdictLook {
 	case v.Outcome == gateUngated:
 		return gateVerdictLook{Word: gateRanUngated, Tone: "warning", Cell: "warn", Icon: "exclamationmark.triangle"}
 	case v.Outcome == gateAskedAgain:
-		return gateVerdictLook{Word: "you: land · asked again", Tone: "accent", Icon: "arrow.clockwise"}
+		return gateVerdictLook{Word: "you: land" + gateAskedSuffix, Tone: "accent", Icon: "arrow.clockwise"}
 	case v.Outcome == gateReleased:
-		return gateVerdictLook{Word: "released: " + releasedWords[v.By], Tone: "warning", Cell: "warn", Icon: "lock.open"}
+		return gateVerdictLook{Word: gateReleasedWord + ": " + releasedWords[v.By], Tone: "warning", Cell: "warn", Icon: "lock.open"}
 	case v.By == landgate.ByDocs:
 		return gateVerdictLook{Word: "docs only", Icon: "doc.text"}
 	case v.By == landgate.ByUser && point == gatePointTurn:
@@ -386,6 +389,28 @@ func verdictLook(v gateVerdict, point string) gateVerdictLook {
 		return gateVerdictLook{Word: "changes", Tone: "warning", Cell: "warn", Icon: "exclamationmark.triangle"}
 	}
 	return gateVerdictLook{Word: "approved", Tone: "success", Cell: "ok", Icon: "checkmark"}
+}
+
+func verdictCell(mac bool, look gateVerdictLook) sdui.Cell {
+	cell := sdui.Cell{Text: look.Word, Tone: look.Cell, Wrap: true}
+	if mac {
+		cell.Text, cell.Detail = macVerdict(look.Word)
+	}
+	return cell
+}
+
+// macVerdict is the verdict of a history row on the Mac: the reason of a compound one stands under it, so no part breaks.
+func macVerdict(word string) (string, string) {
+	if reason, ok := strings.CutPrefix(word, gateReleasedWord+": "); ok {
+		if reason == releasedWords[byChildren] {
+			reason = "children running"
+		}
+		return upperFirst(gateReleasedWord), upperFirst(reason)
+	}
+	if outcome, ok := strings.CutSuffix(word, gateAskedSuffix); ok {
+		return upperFirst(outcome), "Asked again"
+	}
+	return upperFirst(word), ""
 }
 
 func gatesHelp(rows []gateRow) sdui.Node {
@@ -461,6 +486,9 @@ func gateMain(sc gateScreen) sdui.Node {
 		{ID: "verdict", Title: "Verdict", Width: 90},
 		{ID: "landing", Title: "Landing"},
 		{ID: "into", Title: "Into", Width: 120, Truncate: "middle", Priority: 1},
+	}
+	if sc.Mac {
+		columns[1].Width = gateMacWidth
 	}
 	if slices.ContainsFunc(sc.History, func(v gateVerdict) bool { return v.By == landgate.ByCheck }) {
 		columns[1].Width = gateCheckWidth
@@ -708,7 +736,7 @@ func gateTableRows(sc gateScreen) ([]sdui.TableRow, string) {
 		case done:
 			landing = roundFirst(round, landingWords(v.Title, v.Source, 0, len(v.Findings)))
 		}
-		add(gateRowID(v.At, v.Reviewer), []sdui.Cell{{Text: when(v.At)}, {Text: look.Word, Tone: look.Cell, Wrap: true}, sessionLink(sc, landing, v.Reviewer, "Open review", false), {Text: v.Into}})
+		add(gateRowID(v.At, v.Reviewer), []sdui.Cell{{Text: when(v.At)}, verdictCell(sc.Mac, look), sessionLink(sc, landing, v.Reviewer, "Open review", false), {Text: v.Into}})
 		if v.Summary != "" && v.Outcome == gateApproved && (v.By == landgate.ByReviewer || v.By == landgate.ByCarried) {
 			id := gateRowID(v.At, gateSummaryRow)
 			ids[id] = true

@@ -574,6 +574,22 @@ private struct HeaderTitleField: View {
     }
 }
 
+/// A line of short units of ours, such as "At usage limit · back 04:00". When it is too wide, it breaks between the units and drops the dot there.
+struct UnitLine: View {
+    let text: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).lineLimit(1)
+            FlowLayout(spacing: 10, rowSpacing: 2) {
+                ForEach(Array(text.components(separatedBy: " · ").enumerated()), id: \.offset) { _, unit in
+                    Text(unit).multilineTextAlignment(.leading)
+                }
+            }
+        }
+    }
+}
+
 extension View {
     /// Words that Clubmate writes: every line they need at the width they get.
     func wholeText() -> some View {

@@ -61,10 +61,9 @@ struct PageHeaderInline: View {
                         .lineLimit(2)
                 }
                 if let meta {
-                    Text(meta)
+                    UnitLine(text: meta)
                         .font(.subheadline)
                         .foregroundStyle(Color.captionInk)
-                        .wholeText()
                 }
                 let badges = node.headerBadges()
                 if !badges.isEmpty {
@@ -117,10 +116,9 @@ struct PageHeaderColumn: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("page.title")
             if let meta, !meta.isEmpty {
-                Text(meta)
+                UnitLine(text: meta)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
-                    .wholeText()
             }
             if !badges.isEmpty {
                 FlowLayout(spacing: 6) {

@@ -34,11 +34,6 @@ struct StackNode: View {
         node.props["gap"]?.numberValue.map { CGFloat($0) }
     }
 
-    private var propertyKey: SDUINode? {
-        guard formRow, node.string("direction") == "horizontal", node.children.count > 1, let first = node.children.first, first.type == "text", first.string("style") == "muted" else { return nil }
-        return first
-    }
-
     private var iconLine: Bool {
         node.children.map(\.type) == ["icon", "text"]
     }
@@ -60,9 +55,35 @@ struct StackNode: View {
         node.type == "button" || node.type == "stack" && !node.children.isEmpty && node.children.allSatisfy(buttons)
     }
 
+    /// The icon buttons that end a row, such as the × that closes it.
+    private var endButtons: [SDUIChild] {
+        let end = node.identifiedChildren.reversed().prefix { $0.node.type == "button" && $0.node.bool("iconOnly") == true }
+        return end.count < node.children.count ? end.reversed() : []
+    }
+
+    /// The narrow form of such a row: the first text keeps the buttons on its line, the rest goes below.
+    private func closed(by end: [SDUIChild]) -> some View {
+        let before = node.identifiedChildren.dropLast(end.count).filter { $0.node.type != "spacer" }
+        let first = before.firstIndex { $0.node.type == "text" } ?? before.count - 1
+        let lead = before.prefix(first + 1)
+        let rest = before.dropFirst(first + 1)
+        return VStack(alignment: .leading, spacing: gap ?? 8) {
+            HStack(spacing: gap ?? 8) {
+                ForEach(lead) { SDUINodeView(node: $0.node, context: context) }
+                Spacer(minLength: 0)
+                ForEach(end) { SDUINodeView(node: $0.node, context: context) }
+            }
+            if !rest.isEmpty {
+                FlowLayout(spacing: gap ?? 8, centred: true) {
+                    ForEach(rest) { SDUINodeView(node: $0.node, context: context) }
+                }
+            }
+        }
+    }
+
     private var horizontal: some View {
         Group {
-            if node.bool("twoRows") == true, node.children.count == 2 {
+            if node.bool("twoRows") == true, node.children.count == 2, endButtons.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     row
                     VStack(alignment: .leading, spacing: 4) {
@@ -76,7 +97,11 @@ struct StackNode: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     row
-                    FlowLayout(spacing: gap ?? 8, centred: true) { SDUIChildren(node: node, context: context) }
+                    if endButtons.isEmpty {
+                        FlowLayout(spacing: gap ?? 8, centred: true) { SDUIChildren(node: node, context: context) }
+                    } else {
+                        closed(by: endButtons)
+                    }
                 }
             }
         }
@@ -138,7 +163,7 @@ struct StackNode: View {
             FoldRow(id: node.id ?? "", fold: fold, context: context)
         } else if node.toggleColumns != nil || !node.children.isEmpty && node.children.allSatisfy({ $0.fold != nil }) {
             RowsCard(rows: node.identifiedChildren, context: context)
-        } else if let key = propertyKey {
+        } else if formRow, let key = node.propertyKey {
             PropertyRow(node: node, key: key, context: context)
         } else if panelRows != nil, node.string("inset") == "bar" {
             VStack(spacing: 0) {
@@ -170,27 +195,24 @@ private struct PropertyRow: View {
     let context: SDUIContext
     @State private var room = 0.0
     @State private var wanted = 0.0
-    /// Fields under each other begin at one line.
-    @ScaledMetric private var fieldLabel: CGFloat = 80
+    @Environment(\.fieldKeys) private var keys
     @Environment(\.sduiForm) private var form
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var control: SDUINode? { node.children.last }
     private var typed: Bool { control?.type == "textField" }
 
-    /// What the control has to show whole: the chosen option, or the hint of a one-line field, typed in or not.
+    /// The chosen option of a select, which it shows whole.
     private var words: String {
-        guard let control else { return "" }
-        if control.type == "select" {
-            let chosen = control.id.flatMap { form?.values[$0]?.stringValue } ?? control.string("value")
-            return control.options().first { $0.value == chosen }?.label ?? ""
-        }
-        guard control.type == "textField", (control.props["lines"]?.numberValue ?? 0) < 2 else { return "" }
-        return control.string("placeholder") ?? ""
+        guard let control, control.type == "select" else { return "" }
+        let chosen = control.id.flatMap { form?.values[$0]?.stringValue } ?? control.string("value")
+        return control.options().first { $0.value == chosen }?.label ?? ""
     }
 
+    /// The text fields of a card stack together; a select only when its own row is too narrow.
     private var stacked: Bool {
-        textSize.isAccessibilitySize && (typed || control?.type == "select") || room > 0 && wanted > room
+        if typed { return keys?.stacked == true }
+        return textSize.isAccessibilitySize && control?.type == "select" || room > 0 && wanted > room
     }
 
     var body: some View {
@@ -201,7 +223,7 @@ private struct PropertyRow: View {
             Text(key.string("text") ?? "")
                 .foregroundStyle(Color.captionInk)
                 .lineLimit(stacked ? nil : 1)
-                .frame(minWidth: typed ? fieldLabel : nil, alignment: .leading)
+                .frame(width: typed && !stacked ? keys?.width : nil, alignment: .leading)
             if !stacked, !typed { Spacer(minLength: 8) }
             ForEach(node.identifiedChildren.dropFirst()) { child in
                 SDUINodeView(node: child.node, context: context)
@@ -213,11 +235,10 @@ private struct PropertyRow: View {
             if !words.isEmpty {
                 HStack(spacing: 12) {
                     Text(key.string("text") ?? "")
-                        .frame(minWidth: typed ? fieldLabel : nil, alignment: .leading)
-                    if !typed { Spacer(minLength: 8) }
+                    Spacer(minLength: 8)
                     HStack(spacing: 6) {
                         Text(words)
-                        if control?.type == "select" { Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)) }
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
                     }
                 }
                 .fixedSize()

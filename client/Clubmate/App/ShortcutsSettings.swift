@@ -11,6 +11,8 @@ struct ShortcutsSettings: View {
     @State private var byKey: ByKey?
     @State private var edit: KeyEdit?
     @State private var cursor: String?
+    @State private var listWidth: CGFloat = 0
+    @State private var widest: [String: ShortcutWidths] = [:]
     @FocusState private var searchFocused: Bool
     @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
@@ -140,6 +142,7 @@ struct ShortcutsSettings: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(shown) { section in
                     ShortcutSectionLabel(title: section.title, locked: section.locked)
+                        .background(alignment: .topLeading) { measure(section) }
                     ForEach(section.entries) { entry in
                         ShortcutEditorRow(
                             entry: entry,
@@ -149,6 +152,7 @@ struct ShortcutsSettings: View {
                             cursor: cursor == entry.id,
                             losing: losing(entry),
                             ghostty: ghostty(entry),
+                            columns: columns(section.id),
                             record: { slot in startRecording(entry, slot: slot) },
                             reset: { reset(entry) },
                             focus: {
@@ -162,7 +166,50 @@ struct ShortcutsSettings: View {
                     }
                 }
             }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { listWidth = $0 }
         }
+    }
+
+    /// The widest action, scope and idle key group of a section, from the views its rows draw.
+    private func measure(_ section: ShortcutSection) -> some View {
+        ZStack {
+            ZStack {
+                ForEach(section.entries) { entry in
+                    Text(entry.shown)
+                }
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { widest[section.id, default: ShortcutWidths()].action = $0 }
+            ZStack {
+                ForEach(section.entries) { entry in
+                    Text(entry.place)
+                        .font(theme.uiSmall)
+                }
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { widest[section.id, default: ShortcutWidths()].place = $0 }
+            ZStack {
+                ForEach(section.entries) { entry in
+                    ShortcutKeys(entry: entry, keys: overrides.keys(entry), changed: overrides.isChanged(entry), plus: true)
+                }
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { widest[section.id, default: ShortcutWidths()].keys = $0 }
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    /// Before an action of a section takes two lines, the column of the keys and then the column of the scope give
+    /// it their free width, in every row of that section.
+    private func columns(_ section: String) -> (place: CGFloat, keys: CGFloat) {
+        let place = ShortcutColumns.place(theme), keys = ShortcutColumns.keys(theme)
+        guard let widths = widest[section], listWidth > 0 else { return (place, keys) }
+        let room = listWidth - theme.spacing.l * 4
+        if widths.action + place + max(keys, widths.keys) <= room { return (place, max(keys, widths.keys)) }
+        if widths.action + place + widths.keys <= room { return (place, widths.keys) }
+        return (min(place, widths.place), widths.keys)
     }
 
     private var emptyText: String {
@@ -351,6 +398,12 @@ struct KeyEdit: Equatable {
     var conflict: Conflict?
 }
 
+private struct ShortcutWidths: Equatable {
+    var action: CGFloat = 0
+    var place: CGFloat = 0
+    var keys: CGFloat = 0
+}
+
 private enum ShortcutColumns {
     static func place(_ theme: Theme) -> CGFloat { (theme.uiSize * 23 / 3).rounded() }
     static func keys(_ theme: Theme) -> CGFloat { max(theme.uiSize * 8, 288 - theme.uiSize * 10) }
@@ -389,6 +442,7 @@ private struct ShortcutEditorRow: View {
     let cursor: Bool
     let losing: String?
     let ghostty: String?
+    let columns: (place: CGFloat, keys: CGFloat)
     let record: (Int) -> Void
     let reset: () -> Void
     let focus: () -> Void
@@ -397,8 +451,6 @@ private struct ShortcutEditorRow: View {
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
-
-    private var recording: Bool { edit != nil && edit?.conflict == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
@@ -420,21 +472,37 @@ private struct ShortcutEditorRow: View {
     }
 
     private var row: some View {
-        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
-            Text(entry.shown)
-                .foregroundStyle(entry.editable ? theme.foreground : theme.text2)
-                .wholeText()
-                .help(entry.detail.isEmpty ? entry.action : "\(entry.action)\n\(entry.detail)")
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(entry.place)
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.muted)
-                .wholeText()
-                .help(entry.detail.isEmpty ? entry.place : entry.detail)
-                .frame(width: ShortcutColumns.place(theme), alignment: .leading)
-            keysView
-                .fixedSize()
-                .frame(minWidth: ShortcutColumns.keys(theme), alignment: .trailing)
+        Group {
+            if edit == nil {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    action.wholeText().frame(maxWidth: .infinity, alignment: .leading)
+                    place
+                    ViewThatFits(in: .horizontal) {
+                        keysView(hint: hint)
+                        keysView(hint: nil)
+                    }
+                    .frame(width: columns.keys, alignment: .trailing)
+                }
+            } else {
+                // The controls of a recording are wider than the column: then they stand under the action.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                        action.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                        place
+                        keysView(hint: nil)
+                            .fixedSize()
+                            .frame(minWidth: columns.keys, alignment: .trailing)
+                    }
+                    VStack(alignment: .trailing, spacing: theme.spacing.s) {
+                        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                            action.wholeText().frame(maxWidth: .infinity, alignment: .leading)
+                            place
+                            Color.clear.frame(width: columns.keys, height: 0)
+                        }
+                        keysView(hint: nil)
+                    }
+                }
+            }
         }
         .padding(.horizontal, theme.spacing.l)
         .padding(.vertical, theme.spacing.s)
@@ -447,7 +515,63 @@ private struct ShortcutEditorRow: View {
         .testNode("shortcuts.row.\(entry.id)", role: "row", label: cursor ? "\(entry.action) · cursor" : entry.action)
     }
 
-    @ViewBuilder private var keysView: some View {
+    private var action: some View {
+        Text(entry.shown)
+            .foregroundStyle(entry.editable ? theme.foreground : theme.text2)
+            .help(entry.detail.isEmpty ? entry.action : "\(entry.action)\n\(entry.detail)")
+    }
+
+    private var place: some View {
+        Text(entry.place)
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .wholeText()
+            .help(entry.detail.isEmpty ? entry.place : entry.detail)
+            .frame(width: columns.place, alignment: .leading)
+    }
+
+    private var hint: String? {
+        guard entry.editable, !changed, hovering || cursor else { return nil }
+        return cursor && !hovering ? "↩ to change" : "click to change"
+    }
+
+    private func keysView(hint: String?) -> some View {
+        ShortcutKeys(entry: entry, keys: keys, changed: changed, edit: edit, losing: losing, hint: hint, plus: hovering && edit == nil, measuring: false, record: record, reset: reset)
+    }
+
+    private func caption(_ edit: KeyEdit) -> some View {
+        Group {
+            if let refusal = edit.refusal {
+                Text(refusal)
+                    .foregroundStyle(theme.dangerInk)
+            } else {
+                Text("⎋ cancel · ⌫ no key · click elsewhere keeps \(edit.was ?? "no key")")
+                    .foregroundStyle(theme.muted)
+            }
+        }
+        .font(theme.uiSmall)
+        .lineLimit(2)
+        .testNode("shortcuts.caption", role: "text", label: edit.refusal ?? "recording")
+    }
+}
+
+private struct ShortcutKeys: View {
+    let entry: ShortcutEntry
+    let keys: [String]
+    let changed: Bool
+    var edit: KeyEdit?
+    var losing: String?
+    var hint: String?
+    var plus = false
+    var measuring = true
+    var record: (Int) -> Void = { _ in }
+    var reset: () -> Void = {}
+
+    @Environment(\.theme) private var theme
+
+    private var recording: Bool { edit != nil && edit?.conflict == nil }
+
+    var body: some View {
         HStack(spacing: theme.spacing.m) {
             if !entry.editable {
                 Image(systemName: "lock")
@@ -468,14 +592,14 @@ private struct ShortcutEditorRow: View {
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
                 } else if changed {
-                    ResetKeyButton(old: entry.defaults.map(ShortcutCatalog.label).joined(separator: " "), action: reset)
-                        .testNode("shortcuts.reset.\(entry.id)", role: "button", label: "reset")
-                } else if hovering || cursor, edit == nil {
-                    Text(cursor && !hovering ? "↩ to change" : "click to change")
+                    tested(ResetKeyButton(old: entry.defaults.map(ShortcutCatalog.label).joined(separator: " "), action: reset), "shortcuts.reset.\(entry.id)", "reset")
+                } else if let hint {
+                    Text(hint)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
+                        .lineLimit(1)
                 }
-                if hovering, edit == nil, keys.count < ShortcutOverrides.maxKeys, !keys.isEmpty {
+                if plus, keys.count < ShortcutOverrides.maxKeys, !keys.isEmpty {
                     GhostButton(label: "+") { record(keys.count) }
                         .help("Add a second key")
                 }
@@ -483,8 +607,7 @@ private struct ShortcutEditorRow: View {
                     if recording, edit?.slot == index {
                         RecordingField()
                     } else {
-                        KeyCapButton(label: ShortcutCatalog.label(edit?.slot == index ? edit?.conflict?.key ?? key : key), warning: edit?.conflict != nil && edit?.slot == index) { record(index) }
-                            .testNode("shortcuts.cap.\(entry.id).\(index)", role: "button", label: ShortcutCatalog.label(key))
+                        tested(KeyCapButton(label: ShortcutCatalog.label(edit?.slot == index ? edit?.conflict?.key ?? key : key), warning: edit?.conflict != nil && edit?.slot == index) { record(index) }, "shortcuts.cap.\(entry.id).\(index)", ShortcutCatalog.label(key))
                     }
                 }
                 if keys.isEmpty || (recording && edit?.slot == keys.count) || (edit?.conflict != nil && edit?.slot == keys.count) {
@@ -493,27 +616,19 @@ private struct ShortcutEditorRow: View {
                     } else if let conflict = edit?.conflict {
                         KeyCapButton(label: ShortcutCatalog.label(conflict.key), warning: true) {}
                     } else {
-                        KeyCapButton(label: "no key", muted: true) { record(0) }
-                            .testNode("shortcuts.cap.\(entry.id).0", role: "button", label: "no key")
+                        tested(KeyCapButton(label: "no key", muted: true) { record(0) }, "shortcuts.cap.\(entry.id).0", "no key")
                     }
                 }
             }
         }
     }
 
-    private func caption(_ edit: KeyEdit) -> some View {
-        Group {
-            if let refusal = edit.refusal {
-                Text(refusal)
-                    .foregroundStyle(theme.dangerInk)
-            } else {
-                Text("⎋ cancel · ⌫ no key · click elsewhere keeps \(edit.was ?? "no key")")
-                    .foregroundStyle(theme.muted)
-            }
+    @ViewBuilder private func tested(_ view: some View, _ id: String, _ label: String) -> some View {
+        if measuring {
+            view
+        } else {
+            view.testNode(id, role: "button", label: label)
         }
-        .font(theme.uiSmall)
-        .lineLimit(2)
-        .testNode("shortcuts.caption", role: "text", label: edit.refusal ?? "recording")
     }
 }
 

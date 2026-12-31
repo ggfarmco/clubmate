@@ -467,11 +467,9 @@ struct ToolCardLine: View {
     @ViewBuilder
     private var slotLine: some View {
         if let statusLine {
-            Text(statusLine)
+            UnitLine(text: statusLine)
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)
-                .multilineTextAlignment(.leading)
-                .wholeText()
                 .padding(.leading, 30)
         }
     }

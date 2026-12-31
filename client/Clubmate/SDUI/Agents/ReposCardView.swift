@@ -52,10 +52,8 @@ struct ReposCardView: View {
                         Spacer(minLength: theme.spacing.m)
                         headChevron
                     }
-                    summary
+                    summaryFlow
                         .font(theme.uiSmall)
-                        .multilineTextAlignment(.leading)
-                        .wholeText()
                 }
                 .padding(.vertical, theme.spacing.m)
             }
@@ -114,11 +112,25 @@ struct ReposCardView: View {
         }
     }
 
+    /// The counts under the folder: each count stays whole, and the rows of them need no dots.
+    private var summaryFlow: some View {
+        FlowLayout(spacing: theme.spacing.xl, rowSpacing: theme.spacing.xs) {
+            ForEach(Array(node.reposSummary().enumerated()), id: \.offset) { _, segment in
+                Text(segment.text)
+                    .foregroundStyle(theme.tone(segment.tone) ?? theme.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var columnWeights: [CGFloat] { showsRule ? [1.1, 1, 1.6] : [1, 1.2] }
+
+    /// Without the rule column the state keeps room for "waits for 1" on one line, and the repo name yields.
+    private var stateFloor: CGFloat { showsRule ? 0 : theme.uiSize * 8.5 }
 
     private var columnTitles: some View {
         let titles = (node.props["columns"]?.arrayValue ?? []).compactMap(\.stringValue)
-        return ReposRowLayout(lead: Self.ordinal, gap: theme.spacing.l, weights: columnWeights) {
+        return ReposRowLayout(lead: Self.ordinal, gap: theme.spacing.l, weights: columnWeights, lastFloor: stateFloor) {
             Color.clear.frame(height: 1)
             ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
                 if showsRule || index != 1 {
@@ -146,7 +158,7 @@ struct ReposCardView: View {
         Button {
             if row.opens { dispatch(node, .named(node.string("rowAction") ?? "", .string(row.id))) }
         } label: {
-            ReposRowLayout(lead: Self.ordinal, gap: theme.spacing.l, weights: columnWeights) {
+            ReposRowLayout(lead: Self.ordinal, gap: theme.spacing.l, weights: columnWeights, lastFloor: stateFloor) {
                 Text(String(row.order))
                     .font(theme.count)
                     .foregroundStyle(theme.text2)
@@ -190,25 +202,43 @@ struct ReposCardView: View {
         .help(row.name)
     }
 
+    private static let shortLands = ["stays on its branch": "Branch only", "pull request": "PR"]
+
     private func rule(_ row: SDUIReposRow) -> some View {
-        let full = [row.landsBy, row.source].compactMap { $0 }.joined(separator: " · ")
+        let full = [row.landsBy, row.source].compactMap { $0 }.joined(separator: SDUIItem.separator)
+        let short = Self.shortLands[row.landsBy] ?? row.landsBy
         return HStack(spacing: theme.spacing.s) {
             if let icon = row.landsIcon {
                 Image(systemName: SymbolName.resolve(icon))
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
             }
-            ruleText(row)
-                .multilineTextAlignment(.leading)
-                .wholeText()
+            ViewThatFits(in: .horizontal) {
+                oneLineRule(row).fixedSize()
+                tightRule(row.landsBy, row.source).fixedSize()
+                tightRule(short, row.source).fixedSize()
+                tightRule(short, row.source).wholeText()
+            }
         }
         .help(full)
     }
 
-    private func ruleText(_ row: SDUIReposRow) -> Text {
+    private func oneLineRule(_ row: SDUIReposRow) -> Text {
         let rule = Text(row.landsBy).foregroundStyle(theme.muted)
         guard let source = row.source else { return rule }
-        return rule + Text(" · " + source).font(theme.uiSmall).foregroundStyle(theme.faint)
+        return rule + Text(SDUIItem.separator + source).font(theme.uiSmall).foregroundStyle(theme.faint)
+    }
+
+    private func tightRule(_ rule: String, _ source: String?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(rule)
+                .foregroundStyle(theme.muted)
+            if let source {
+                Text(source)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.faint)
+            }
+        }
     }
 
     private func state(_ row: SDUIReposRow) -> some View {
@@ -219,12 +249,22 @@ struct ReposCardView: View {
                     .font(theme.uiSmall)
                     .foregroundStyle(ink)
             }
-            Text(row.state)
-                .foregroundStyle(ink)
-                .multilineTextAlignment(.leading)
-                .wholeText()
+            ViewThatFits(in: .horizontal) {
+                Text(row.state).fixedSize()
+                Text(Self.tightState(row.state)).fixedSize()
+                Text(Self.tightState(row.state)).wholeText()
+            }
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.leading)
         }
         .help(row.state)
+    }
+
+    /// The two parts of a state on two lines: "on branch" above "waits for 1".
+    private static func tightState(_ state: String) -> String {
+        guard let split = state.range(of: SDUIItem.separator) else { return state }
+        let first = String(state[..<split.lowerBound]), rest = String(state[split.upperBound...])
+        return (first == "on its branch" ? "on branch" : first) + "\n" + rest
     }
 
     private var detailInset: CGFloat { theme.gutter + Self.ordinal + theme.spacing.l }
@@ -318,11 +358,18 @@ struct ReposRowLayout: Layout {
     let lead: CGFloat
     let gap: CGFloat
     let weights: [CGFloat]
+    let lastFloor: CGFloat
 
     private func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
         let free = max(total - lead - gap * CGFloat(max(count - 1, 0)), 0)
         let sum = weights.reduce(0, +)
-        return [lead] + weights.map { sum > 0 ? free * $0 / sum : 0 }
+        var columns = weights.map { sum > 0 ? free * $0 / sum : 0 }
+        if let last = columns.indices.last, last > 0, columns[last] < lastFloor {
+            let taken = min(lastFloor - columns[last], columns[last - 1])
+            columns[last] += taken
+            columns[last - 1] -= taken
+        }
+        return [lead] + columns
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

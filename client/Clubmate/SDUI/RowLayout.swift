@@ -13,10 +13,41 @@ struct RowPartKey: LayoutValueKey {
     static let defaultValue = RowPart.plain
 }
 
+/// The words of a short row of Clubmate, the full form first: a row draws the first form that fits, so it never cuts one.
+enum RowTitles {
+    private static let away = "away"
+
+    static func of(id: String, label: String) -> [String] {
+        if id == away { return [label, "While away"] }
+        guard SDUITreeMore.key(id) != nil, label.hasPrefix("Show ") else { return [label] }
+        let parts = label.components(separatedBy: SDUIItem.separator)
+        guard parts.count == 2 else { return [label, String(label.dropFirst(5))] }
+        return [label, parts.joined(separator: "\n"), "\(parts[0].dropFirst(5))\n\(parts[1])"]
+    }
+
+    /// The start of a second line that must stay whole, when one line is too short for it: a unit a line, and the
+    /// state of the children without its noun if even its own line is too short.
+    static func narrow(_ keep: String, fits: (String) -> Bool) -> String {
+        guard !fits(keep) else { return keep }
+        return keep.components(separatedBy: SDUIItem.separator).map { part in
+            fits(part) ? part : part.replacingOccurrences(of: "^(Awaiting \\d+) child(ren)?$", with: "$1", options: .regularExpression)
+        }.joined(separator: "\n")
+    }
+
+    /// Each count of the activity row stays on the line of its word.
+    static func caption(id: String, _ caption: String) -> String {
+        id == away ? caption.replacingOccurrences(of: "(\\d) ", with: "$1\u{00A0}", options: .regularExpression) : caption
+    }
+}
+
 struct RowWrap {
     var label = 1
     var under = 1
     var grows = false
+    /// The form of the label that fits, when the row measured it.
+    var title: String?
+    /// The second line in that form; its tooltip keeps the full words.
+    var second: String?
 
     static let free = RowWrap(label: 20, under: 20, grows: true)
 

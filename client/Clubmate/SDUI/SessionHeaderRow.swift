@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct SessionHeaderRow: View {
     let node: SDUINode
@@ -29,8 +30,7 @@ struct SessionHeaderRow: View {
                 if fold.under {
                     VStack(alignment: .leading, spacing: theme.spacing.xs) {
                         row(fold)
-                        status
-                            .wholeText()
+                        statusFlow
                             // Its own width must not choose the fold.
                             .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
@@ -148,8 +148,28 @@ struct SessionHeaderRow: View {
         .help(text)
     }
 
+    private var statusInk: Color? {
+        node.headerStatusTone.flatMap { ["warning", "danger"].contains($0) ? theme.tone($0) : nil }
+    }
+
+    /// The status under the title: each of its parts stays whole, and the rows of them need no dots.
+    private var statusFlow: some View {
+        let whole = segments.joined(separator: " · ")
+        return FlowLayout(spacing: theme.spacing.xl, rowSpacing: theme.spacing.xs) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                Text(segment)
+                    .foregroundStyle(index == 0 ? statusInk ?? theme.text2 : theme.text2)
+            }
+        }
+        .font(theme.uiSmall)
+        .help(whole)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(whole)
+        .testNode("header.status", role: "text", label: whole)
+    }
+
     private var status: some View {
-        let tone = node.headerStatusTone.flatMap { ["warning", "danger"].contains($0) ? theme.tone($0) : nil }
+        let tone = statusInk
         return (Text(segments[0]).foregroundStyle(tone ?? theme.text2) + Text(segments.dropFirst().map { " · " + $0 }.joined()).foregroundStyle(theme.text2))
             .font(theme.uiSmall)
             .help(segments.joined(separator: " · "))

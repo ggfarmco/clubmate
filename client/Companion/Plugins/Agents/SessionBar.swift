@@ -13,8 +13,17 @@ struct SessionBarTitle: View {
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
+    private var units: [String] {
+        header.headerSegments() + [header.string("time")].compactMap(\.self)
+    }
+
     private var state: String {
-        (header.headerSegments() + [header.string("time")].compactMap(\.self)).joined(separator: " · ")
+        units.joined(separator: " · ")
+    }
+
+    /// The state with all its units, then with fewer: a narrow bar drops whole units from the end. The details have them all.
+    private var fits: [String] {
+        units.indices.reversed().map { units.prefix($0 + 1).joined(separator: " · ") }
     }
 
     var body: some View {
@@ -34,9 +43,11 @@ struct SessionBarTitle: View {
                                 .imageScale(.small)
                                 .foregroundStyle(Color.tone(header.headerStatusTone) ?? Color.captionInk)
                         }
-                        Text(state)
-                            .monospacedDigit()
-                            .foregroundStyle(Color.captionInk)
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(fits, id: \.self) { Text($0) }
+                        }
+                        .monospacedDigit()
+                        .foregroundStyle(Color.captionInk)
                     }
                     .font(pad ? .subheadline : .caption)
                 }

@@ -25,7 +25,7 @@ Source: `plugins/hooks/{view,edit,screen,list,commands,actions,local,events}.go`
 | Name of the event, one sentence on when it runs, "New hook" (⌘N) | header |
 | "Hooks are off in ‹sources› settings (disableAllHooks)." | under the header |
 | Card "‹file› changed since you allowed it. Until you allow it, it does not run." or "The script of this Mac changed since you saved it. …", "Allow" | under the header |
-| Claude Code event: table On, Matcher, Runs, From, Timeout, in the groups "Yours · edit here" and "Set elsewhere · read-only"; "No hooks of yours here.", "None from plugins, managed settings or Clubmate." | main part |
+| Claude Code event: table On, Matcher, Runs, From, Timeout, in the groups "Yours · edit here" and "Other · read-only"; "No hooks of yours here.", "None from plugins, managed settings or Clubmate." | main part |
 | Clubmate event: table On, Does, What, From, Last run; "needs trust" in the row, its "Allow" is on the card above and in the card of the hook; "not run yet", "paused", "—" | main part |
 | Mark: ● on, ○ off, 🔒 read-only, ▲ needs trust | first column |
 | **No hook**: "No hook on ‹event›." with a hint, "New hook" | main part |

@@ -46,7 +46,7 @@ const (
 	convertLabel   = "Turn into items"
 	queueHints     = "j/k item · 1–4 pick · x tick · o other · L later · B backlog · ⌫ no · ⌘↩ send all answered · ↩ open session"
 	noneOpen       = "Nothing open"
-	withAnswers    = " — your answers go with it"
+	withAnswers    = " with your answers"
 
 	closedFromMessage = "%s closed from your message: %s"
 )
