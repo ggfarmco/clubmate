@@ -52,7 +52,7 @@ Sources include `client/Companion/Plugins/Agents/SessionDetailView.swift`, `Mate
 | Closed report | Opening the report online also saves the form for this run and folder. New Session can open it for the first time offline. Offline Send queues the first message. Undo restores it to this form. If it has an open continuation, Open new session opens that chat. The Report link in the chat returns to the original run. |
 | Closed session with a continuation | The footer keeps dictation and shows the continuation and the action to open it. |
 | Started by (opens the parent); Reviewed (button) | start and end of transcript respectively |
-| Show earlier rows; docs that wait for an answer; Repos card with its actions and Archive; Working…; held round (opens its run) | transcript |
+| Show earlier rows; docs that wait for an answer; Repos card with its actions and Archive; Working; held round (opens its run) | transcript |
 | Result page of a finished session, folds to the transcript | instead of the transcript |
 | Loading; Couldn't Load the Transcript with Try Again; No Messages Yet | centre |
 | Aside: Forked from; Full Screen, Beside, Close Aside; Send back and Keep; full screen also the strip "The parent asks" with its options | sheet, column or full screen |

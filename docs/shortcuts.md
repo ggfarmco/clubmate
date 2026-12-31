@@ -190,7 +190,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | B | Branches: the branch that the cards of the board merge into, and how their branches are called (Workflow page); the form opens with the keyboard on Merge into; Esc closes the form | factory |
 | J / K, ↓ / ↑ | Next / previous row (team page and the page of a role); next / previous choice while the form of a role is open | factory |
 | ↩ | Open what the cursor is on (team page and the page of a role): a role opens its page, an agent its page, a step on Workflow, an invitation or a request to join its form, `Give it to ‹agent›` gives the agent the role; in the form of a role: check or uncheck the choice | factory |
-| J / K, ↓ / ↑ and ↩ | Next / previous board, and pick it (Move a board to a server, from “Move a board here…”) | factory |
+| J / K, ↓ / ↑ and ↩ | Next / previous board, and pick it (Move a board to a server, from “Move a board here”) | factory |
 | C | Change who has the role under the cursor (team page), or the role of the page | factory |
 | E | Open the instructions of the board for the role under the cursor, or the role of the page (team page) | factory |
 | ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page; also in ••• of each view) | factory |
@@ -260,7 +260,7 @@ A plugin button with a `shortcut` presses on it while the button is on screen; t
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the blocked card picked on While you were away | agents |
 | V | Open the card's pull request on GitHub or GitLab in the browser (card page, only when the card has one) | factory |
 | B | Send the card back to the developer when its pull request has failed checks, a conflict or asked changes, was closed, or did not open (card page) | factory |
-| W | Won't do… for the blocked card picked on While you were away (confirmed) | agents |
+| W | Won't do for the blocked card picked on While you were away (confirmed) | agents |
 | G | Take back what was decided without you, for the card picked on While you were away: its gate asks you again | agents |
 | ↑ ↓ or J K / ← → / ↩ | On While you were away: the row above or below / fold or unfold / open | agents |
 | Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
