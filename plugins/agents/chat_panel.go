@@ -613,6 +613,7 @@ func (d documentRoutes) addColumns(h *pluginsdk.Host) {
 	c := &d.a.chatRoutes
 	for _, route := range []string{routeAside, routeBeside, routeDiscuss} {
 		h.Route(route, d.column)
+		h.OnOpen(route, c.opened)
 		if route == routeDiscuss {
 			h.OnClose(route, c.closed)
 			for _, act := range discussActions {
